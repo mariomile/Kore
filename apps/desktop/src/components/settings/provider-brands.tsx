@@ -77,6 +77,12 @@ export const PROVIDER_BRANDS: ProviderBrand[] = [
         description: 'Runs through the installed Codex CLI and bills your ChatGPT plan.',
       },
       {
+        provider: 'chatgpt',
+        label: 'ChatGPT plan',
+        description:
+          'Sign in with ChatGPT: chat bills your Plus or Pro plan, no key or CLI needed.',
+      },
+      {
         provider: 'openai',
         label: 'API key',
         description: 'Calls the OpenAI API directly with your key.',

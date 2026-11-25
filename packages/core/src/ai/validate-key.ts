@@ -76,8 +76,9 @@ function keyProbe(input: ApiKeyValidationInput): KeyProbe | null {
   if (input.provider === 'openai-compatible') {
     return openAiCompatibleProbe(input)
   }
-  if (isCliAgentProvider(input.provider)) {
-    // No key to probe — the desktop dialog verifies the CLI itself instead.
+  if (isCliAgentProvider(input.provider) || input.provider === 'chatgpt') {
+    // No key to probe — the desktop dialog verifies the CLI itself instead,
+    // and a ChatGPT plan proves itself by signing in.
     return null
   }
   return PROBES[input.provider]

@@ -81,6 +81,7 @@ function AddAiProviderSheet({
   const provider = aiProvider(providerId)
   const isOpenAICompatible = provider.id === 'openai-compatible'
   const apiKeyRequired = aiProviderRequiresApiKey(provider.id)
+  const isChatGptPlan = provider.id === 'chatgpt'
 
   const submitDraft = async (): Promise<void> => {
     setSubmitting(true)
@@ -199,22 +200,28 @@ function AddAiProviderSheet({
           </label>
         ) : null}
 
-        <label className="flex flex-col gap-1">
-          <span className={FIELD_LABEL_CLASS}>
-            {apiKeyRequired ? 'API key' : 'API key (optional)'}
-          </span>
-          <Input
-            type="password"
-            placeholder={provider.keyPlaceholder}
-            autoComplete="off"
-            spellCheck={false}
-            value={apiKey}
-            onChange={(event) => {
-              setApiKey(event.target.value)
-              resetUnverified()
-            }}
-          />
-        </label>
+        {isChatGptPlan ? (
+          <p className="text-sm text-text-muted">
+            Opens OpenAI’s sign-in page in Kore. Chat then bills your ChatGPT Plus or Pro plan.
+          </p>
+        ) : (
+          <label className="flex flex-col gap-1">
+            <span className={FIELD_LABEL_CLASS}>
+              {apiKeyRequired ? 'API key' : 'API key (optional)'}
+            </span>
+            <Input
+              type="password"
+              placeholder={provider.keyPlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+              value={apiKey}
+              onChange={(event) => {
+                setApiKey(event.target.value)
+                resetUnverified()
+              }}
+            />
+          </label>
+        )}
 
         <AiProviderConsent
           provider={provider}
@@ -239,7 +246,7 @@ function AddAiProviderSheet({
           </InlineAlert>
         ) : null}
         <Button disabled={submitDisabled} onClick={() => void submitDraft()}>
-          {unverified ? 'Save anyway' : 'Add provider'}
+          {isChatGptPlan ? 'Sign in with ChatGPT' : unverified ? 'Save anyway' : 'Add provider'}
         </Button>
       </DrawerBody>
     </>

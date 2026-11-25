@@ -12,6 +12,7 @@ export const aiProviderIdSchema = z.enum([
   'google',
   'openrouter',
   'openai-compatible',
+  'chatgpt',
   'claude-cli',
   'codex-cli',
   'cursor-cli',
@@ -79,6 +80,17 @@ const openAiCompatibleProviderConfigSchema = aiProviderConfigBaseSchema.extend({
 export type OpenAiCompatibleProviderConfig = z.infer<typeof openAiCompatibleProviderConfigSchema>
 
 /**
+ * Sign in with ChatGPT: no API key — the user's ChatGPT Plus/Pro plan pays,
+ * through OAuth tokens kept in the keychain (`ai/chatgpt-sign-in`). Works on
+ * every platform, iPhone included: no local binary is involved.
+ */
+const chatGptProviderConfigSchema = aiProviderConfigBaseSchema.extend({
+  provider: z.literal('chatgpt'),
+})
+
+export type ChatGptProviderConfig = z.infer<typeof chatGptProviderConfigSchema>
+
+/**
  * The Claude Code CLI provider ("subscription" AI): no API key — the locally
  * installed `claude` binary carries its own Claude sign-in, so chat bills
  * the user's subscription. Desktop-only (the CLI can't run on iOS).
@@ -118,6 +130,7 @@ export const aiProviderConfigSchema = z.discriminatedUnion('provider', [
   googleProviderConfigSchema,
   openRouterProviderConfigSchema,
   openAiCompatibleProviderConfigSchema,
+  chatGptProviderConfigSchema,
   claudeCliProviderConfigSchema,
   codexCliProviderConfigSchema,
   cursorCliProviderConfigSchema,

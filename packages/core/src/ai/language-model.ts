@@ -2,6 +2,8 @@ import type { LanguageModel } from 'ai'
 import type { AiProviderConfig } from '../settings/schema'
 import { anthropicDirectBrowserAccessHeaders } from './anthropic-headers'
 import { APP_REVIEW_STUB_KEY, createDemoModel } from './app-review-demo'
+import { chatGptPlanFetch } from './chatgpt-plan-fetch'
+import { chatGptAccessToken } from './chatgpt-sign-in'
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from './openai-compatible'
 import { OPENROUTER_BASE_URL, openRouterAttributionHeaders } from './openrouter'
 
@@ -60,6 +62,18 @@ export async function languageModel(
         includeUsage: true,
         ...(apiKey.trim() === '' ? {} : { apiKey }),
       }).chatModel(config.model)
+    }
+    case 'chatgpt': {
+      // The plan's OAuth token stands in for a key, refreshed here so every
+      // call starts with one that is valid for the whole turn.
+      const accessToken = await chatGptAccessToken(fetchFn)
+      if (accessToken === null) {
+        throw new Error('Signed out of ChatGPT — sign in again in Settings → AI providers.')
+      }
+      const { createOpenAI } = await import('@ai-sdk/openai')
+      return createOpenAI({ apiKey: accessToken, fetch: chatGptPlanFetch(fetchFn) }).responses(
+        config.model,
+      )
     }
     case 'claude-cli':
     case 'codex-cli':

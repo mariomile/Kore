@@ -9,6 +9,16 @@ export {
   type AiModelOption,
 } from '../ai/provider-catalog'
 export { aiKeySecretName, aiApiKeyForConfig } from '../ai/secrets'
+export {
+  chatGptAccessToken,
+  chatGptModels,
+  chatGptSession,
+  signInWithChatGpt,
+  signOutOfChatGpt,
+  type ChatGptSession,
+  type ChatGptSignInBrowser,
+} from '../ai/chatgpt-sign-in'
+export { closeAuthSheet, openAuthSheet } from '../oauth/loopback'
 export { APP_REVIEW_STUB_KEY } from '../ai/app-review-demo'
 export {
   DEFAULT_OPENAI_COMPATIBLE_BASE_URL,

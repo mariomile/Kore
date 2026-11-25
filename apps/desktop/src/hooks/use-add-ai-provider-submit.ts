@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import {
   aiProvider,
   aiProviderRequiresApiKey,
+  chatGptAccessToken,
+  chatGptModels,
   checkCliAgentProvider,
   CLAUDE_CLI_DEFAULT_MODEL,
   CODEX_CLI_DEFAULT_MODEL,
@@ -10,8 +12,10 @@ import {
   errorMessage,
   isHttpBaseUrl,
   normalizeOpenAICompatibleBaseUrl,
+  signInWithChatGpt,
   validateApiKey,
 } from '@kore/core'
+import { chatGptSignInBrowser } from '@/lib/chatgpt-sign-in-browser'
 import { providerFetch } from '@/lib/provider-fetch'
 import type { NewAiProvider } from '@/hooks/use-ai-providers'
 
@@ -88,6 +92,21 @@ export function useAddAiProviderSubmit({
         (baseUrl === undefined || !isHttpBaseUrl(baseUrl))
       ) {
         setSubmitError('Enter an http(s) endpoint URL.')
+        return
+      }
+      if (draft.provider === 'chatgpt') {
+        // The plan proves itself by signing in; the entry keeps the model
+        // asked for when the plan offers it, else the plan's first model.
+        try {
+          await signInWithChatGpt(chatGptSignInBrowser(), providerFetch)
+          const accessToken = await chatGptAccessToken(providerFetch)
+          const models = accessToken === null ? [] : await chatGptModels(accessToken, providerFetch)
+          const model = models.includes(draft.model) ? draft.model : (models[0] ?? draft.model)
+          await onAdd({ ...draft, apiKey: '', model })
+          onDone()
+        } catch (error: unknown) {
+          setSubmitError(errorMessage(error))
+        }
         return
       }
       if (isCliAgentProvider(draft.provider)) {

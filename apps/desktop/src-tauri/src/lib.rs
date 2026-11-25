@@ -16,6 +16,7 @@
 
 mod agent_cli;
 mod app_dir;
+mod auth_sheet;
 mod background_task;
 mod blocking;
 mod calendar;
@@ -42,6 +43,7 @@ mod liquid_glass;
 mod logs;
 mod mcp_clients;
 mod menu;
+mod oauth_loopback;
 mod process_memory;
 mod process_tree;
 mod proposals;
@@ -460,6 +462,10 @@ pub fn run() {
             secrets::secret_set,
             secrets::secret_get,
             secrets::secret_delete,
+            oauth_loopback::oauth_loopback_start,
+            oauth_loopback::oauth_loopback_wait,
+            auth_sheet::auth_sheet_open,
+            auth_sheet::auth_sheet_close,
             db::index_open,
             db::index_apply,
             db::index_apply_batch,

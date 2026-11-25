@@ -4,6 +4,7 @@ import { anthropicDirectBrowserAccessHeaders } from './anthropic-headers'
 import { APP_REVIEW_STUB_KEY, createDemoModel } from './app-review-demo'
 import { chatGptPlanFetch } from './chatgpt-plan-fetch'
 import { chatGptAccessToken } from './chatgpt-sign-in'
+import { loadAiSdk } from './load-sdk'
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from './openai-compatible'
 import { OPENROUTER_BASE_URL, openRouterAttributionHeaders } from './openrouter'
 
@@ -70,10 +71,20 @@ export async function languageModel(
       if (accessToken === null) {
         throw new Error('Signed out of ChatGPT — sign in again in Settings → AI providers.')
       }
-      const { createOpenAI } = await import('@ai-sdk/openai')
-      return createOpenAI({ apiKey: accessToken, fetch: chatGptPlanFetch(fetchFn) }).responses(
-        config.model,
-      )
+      const [{ createOpenAI }, { defaultSettingsMiddleware, wrapLanguageModel }] =
+        await Promise.all([import('@ai-sdk/openai'), loadAiSdk()])
+      // `store: false` must reach the SDK too, not only the wire: with the
+      // default it sends earlier steps of a tool loop as `item_reference`s
+      // to stored items, which a plan-billed (never stored) call can't use,
+      // and it skips the encrypted reasoning that carries across steps.
+      return wrapLanguageModel({
+        model: createOpenAI({ apiKey: accessToken, fetch: chatGptPlanFetch(fetchFn) }).responses(
+          config.model,
+        ),
+        middleware: defaultSettingsMiddleware({
+          settings: { providerOptions: { openai: { store: false } } },
+        }),
+      })
     }
     case 'claude-cli':
     case 'codex-cli':

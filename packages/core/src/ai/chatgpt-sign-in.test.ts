@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import {
   chatGptAccessToken,
@@ -91,5 +91,28 @@ describe('signInWithChatGpt', () => {
     ).rejects.toThrow(/interrupted/u)
     expect(calls).toHaveLength(0)
     expect(await chatGptSession()).toBeNull()
+  })
+
+  it('refreshes once for concurrent callers and keeps the session through an outage', async () => {
+    const { opened } = installBridge(
+      (url) => `code=c&state=${url.searchParams.get('state')}&client_id=oaiapp_kore`,
+    )
+    const calls: URLSearchParams[] = []
+    await signInWithChatGpt(browser(opened), tokenFetch('chatgpt.tokens.use.direct', calls))
+    vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000 })
+    try {
+      const outage: typeof fetch = async () => new Response('', { status: 503 })
+      await expect(chatGptAccessToken(outage)).rejects.toThrow(/503/u)
+      expect(await chatGptSession()).not.toBeNull()
+
+      const tokens = await Promise.all([
+        chatGptAccessToken(tokenFetch('chatgpt.tokens.use.direct', calls)),
+        chatGptAccessToken(tokenFetch('chatgpt.tokens.use.direct', calls)),
+      ])
+      expect(tokens).toEqual(['access-2', 'access-2'])
+      expect(calls.filter((call) => call.get('grant_type') === 'refresh_token')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

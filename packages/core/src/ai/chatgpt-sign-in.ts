@@ -49,6 +49,12 @@ const SESSION_SECRET = 'chatgpt-plan-session'
 /** The per-device host id the agent registration is bound to. Survives sign-out. */
 const HOST_ID_SECRET = 'chatgpt-plan-host-id'
 
+/**
+ * The client id OpenAI issued at the first sign-in, reused by every later
+ * one (OpenAI's rule: register once per host). Survives sign-out too.
+ */
+const CLIENT_ID_SECRET = 'chatgpt-plan-client-id'
+
 const sessionSchema = z.object({
   clientId: z.string().min(1),
   accessToken: z.string().min(1),
@@ -127,6 +133,26 @@ function displayEmail(idToken: string): string | null {
   }
 }
 
+/** OAuth error codes that mean the grant is gone for good: sign in again. */
+const DEAD_GRANT_ERRORS = new Set([
+  'invalid_grant',
+  'invalid_refresh_token',
+  'token_expired',
+  'refresh_token_expired',
+  'refresh_token_invalidated',
+  'refresh_token_reused',
+])
+
+/** A token-endpoint refusal, with the OAuth `error` code when one came back. */
+class TokenRequestError extends KoreError {
+  readonly code: string | null
+
+  constructor(code: string | null, status: number) {
+    super('auth', `ChatGPT sign-in failed (${code ?? status}).`)
+    this.code = code
+  }
+}
+
 async function tokenRequest(
   fetchFn: typeof fetch,
   fields: Record<string, string>,
@@ -138,11 +164,8 @@ async function tokenRequest(
   })
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    const code = z.object({ error: z.string() }).safeParse(body)
-    throw new KoreError(
-      'auth',
-      `ChatGPT sign-in failed (${code.success ? code.data.error : response.status}).`,
-    )
+    const error = z.object({ error: z.string() }).safeParse(body)
+    throw new TokenRequestError(error.success ? error.data.error : null, response.status)
   }
   return tokenResponseSchema.parse(body)
 }
@@ -179,14 +202,13 @@ export async function signInWithChatGpt(
   browser: ChatGptSignInBrowser,
   fetchFn: typeof fetch,
 ): Promise<ChatGptSession> {
-  const previous = await chatGptSession()
+  const issuedClientId = await getSecret(CLIENT_ID_SECRET)
   const port = await startLoopbackListener(PREFERRED_PORT, CALLBACK_PATH)
   const redirectUri = `http://127.0.0.1:${port}${CALLBACK_PATH}`
   const state = randomToken()
   const verifier = randomToken()
-  const requestClientId = previous?.clientId ?? REGISTRATION_CLIENT_ID
   const params = new URLSearchParams({
-    client_id: requestClientId,
+    client_id: issuedClientId ?? REGISTRATION_CLIENT_ID,
     ext_agent_host_id: await hostId(),
     response_type: 'code',
     redirect_uri: redirectUri,
@@ -197,7 +219,7 @@ export async function signInWithChatGpt(
     code_challenge_method: 'S256',
     code_challenge: await pkceChallenge(verifier),
   })
-  if (previous === null) {
+  if (issuedClientId === null) {
     params.set('agent_name_hint', AGENT_NAME)
   }
 
@@ -218,11 +240,11 @@ export async function signInWithChatGpt(
   const code = query.get('code')
   // A first sign-in learns its issued client id here; a returning one may
   // omit it, and must never be switched to a different one.
-  const clientId = query.get('client_id') ?? previous?.clientId ?? null
+  const clientId = query.get('client_id') ?? issuedClientId
   if (code === null || clientId === null || clientId === REGISTRATION_CLIENT_ID) {
     throw new KoreError('auth', 'ChatGPT sign-in returned an incomplete answer. Try again.')
   }
-  if (previous !== null && clientId !== previous.clientId) {
+  if (issuedClientId !== null && clientId !== issuedClientId) {
     throw new KoreError('auth', 'ChatGPT sign-in answered for a different app. Try again.')
   }
 
@@ -240,14 +262,51 @@ export async function signInWithChatGpt(
       'This ChatGPT account can’t share its plan with Kore (Plus or Pro needed).',
     )
   }
+  await setSecret(CLIENT_ID_SECRET, clientId)
   await setJsonSecret(SESSION_SECRET, session)
   return session
 }
 
 /**
+ * The refresh in flight, shared by concurrent callers: refresh tokens
+ * rotate, so a second refresh with the same token would be refused as
+ * reused and sign the user out.
+ */
+let refreshInFlight: Promise<string | null> | null = null
+
+async function refreshSession(
+  session: ChatGptSession,
+  fetchFn: typeof fetch,
+): Promise<string | null> {
+  let tokens: z.infer<typeof tokenResponseSchema>
+  try {
+    tokens = await tokenRequest(fetchFn, {
+      grant_type: 'refresh_token',
+      client_id: session.clientId,
+      refresh_token: session.refreshToken,
+    })
+  } catch (cause) {
+    // Only a grant OpenAI says is dead signs out; an outage or a rate
+    // limit keeps the session for the next attempt.
+    if (
+      cause instanceof TokenRequestError &&
+      cause.code !== null &&
+      DEAD_GRANT_ERRORS.has(cause.code)
+    ) {
+      await deleteSecret(SESSION_SECRET)
+      return null
+    }
+    throw cause
+  }
+  const refreshed = sessionFrom(session.clientId, tokens, session)
+  await setJsonSecret(SESSION_SECRET, refreshed)
+  return refreshed.accessToken
+}
+
+/**
  * A usable access token for the signed-in plan, refreshed (and the rotated
  * refresh token kept) when it is close to expiry. `null` when signed out; a
- * refresh the server rejects signs out, so the next attempt asks again.
+ * refresh OpenAI refuses for good signs out, so the next attempt asks again.
  */
 export async function chatGptAccessToken(fetchFn: typeof fetch): Promise<string | null> {
   const session = await chatGptSession()
@@ -257,23 +316,10 @@ export async function chatGptAccessToken(fetchFn: typeof fetch): Promise<string 
   if (session.expiresAtMs - REFRESH_MARGIN_MS > Date.now()) {
     return session.accessToken
   }
-  let tokens: z.infer<typeof tokenResponseSchema>
-  try {
-    tokens = await tokenRequest(fetchFn, {
-      grant_type: 'refresh_token',
-      client_id: session.clientId,
-      refresh_token: session.refreshToken,
-    })
-  } catch (cause) {
-    if (cause instanceof KoreError && cause.kind === 'auth') {
-      await deleteSecret(SESSION_SECRET)
-      return null
-    }
-    throw cause
-  }
-  const refreshed = sessionFrom(session.clientId, tokens, session)
-  await setJsonSecret(SESSION_SECRET, refreshed)
-  return refreshed.accessToken
+  refreshInFlight ??= refreshSession(session, fetchFn).finally(() => {
+    refreshInFlight = null
+  })
+  return await refreshInFlight
 }
 
 /** The model slugs this plan may use, in OpenAI's listing order. */

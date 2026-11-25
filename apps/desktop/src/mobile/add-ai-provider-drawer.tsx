@@ -104,8 +104,9 @@ function AddAiProviderSheet({
       <DrawerTitle>Add AI provider</DrawerTitle>
       <DrawerBody>
         <p className="text-sm text-text-muted">
-          The API key is stored in this device’s keychain, never in your vault — add it on each
-          device you chat from.
+          {isChatGptPlan
+            ? 'Your ChatGPT sign-in is stored in this device’s keychain, never in your vault, and never leaves this iPhone.'
+            : 'The API key is stored in this device’s keychain, never in your vault — add it on each device you chat from.'}
         </p>
 
         <div className="flex flex-col gap-1">

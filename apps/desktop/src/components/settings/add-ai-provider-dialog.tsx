@@ -262,11 +262,7 @@ export function AddAiProviderDialog({ onAdd, onClose }: AddAiProviderDialogProps
             </>
           ) : null}
 
-          {isChatGptPlan ? (
-            <p className="text-xs text-text-muted">
-              Opens OpenAI’s sign-in page in your browser. The sign-in stays in your OS keychain.
-            </p>
-          ) : isCliProvider ? (
+          {isChatGptPlan ? null : isCliProvider ? (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-text-muted">
                 No API key — install the{' '}

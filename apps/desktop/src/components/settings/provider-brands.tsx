@@ -80,7 +80,7 @@ export const PROVIDER_BRANDS: ProviderBrand[] = [
         provider: 'chatgpt',
         label: 'ChatGPT plan',
         description:
-          'Sign in with ChatGPT: chat bills your Plus or Pro plan, no key or CLI needed.',
+          'Sign in with your ChatGPT account. Chat bills your Plus or Pro plan, no key or CLI.',
       },
       {
         provider: 'openai',

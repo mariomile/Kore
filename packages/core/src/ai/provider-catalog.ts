@@ -136,7 +136,7 @@ export const AI_PROVIDERS: NonEmptyArray<AiProviderInfo> = [
     // so it works on iPhone too. Which models a plan may use is OpenAI's
     // call: sign-in stores the first one its model list offers.
     id: 'chatgpt',
-    label: 'ChatGPT (plan)',
+    label: 'ChatGPT',
     apiKeyRequired: false,
     keyPlaceholder: 'No API key — uses Sign in with ChatGPT',
     models: OPENAI_MODELS,

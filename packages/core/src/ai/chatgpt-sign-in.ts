@@ -76,9 +76,25 @@ const tokenResponseSchema = z.object({
   scope: z.string().optional(),
 })
 
-const modelsResponseSchema = z.object({
-  data: z.array(z.object({ id: z.string(), visibility: z.string().optional() }).passthrough()),
-})
+const modelEntrySchema = z
+  .object({
+    id: z.string().optional(),
+    slug: z.string().optional(),
+    visibility: z.string().optional(),
+  })
+  .passthrough()
+
+/**
+ * The model list as the plan route answers it. The public API shape is
+ * `{ data: [{ id }] }`; the plan route has also been seen without `data`, so
+ * `models: [{ slug }]` is read too and anything else yields no models.
+ */
+const modelsResponseSchema = z
+  .object({
+    data: z.array(modelEntrySchema).optional(),
+    models: z.array(modelEntrySchema).optional(),
+  })
+  .passthrough()
 
 /** How the host shows the OpenAI sign-in page and takes it away again. */
 export interface ChatGptSignInBrowser {
@@ -330,10 +346,40 @@ export async function chatGptModels(accessToken: string, fetchFn: typeof fetch):
   if (!response.ok) {
     throw new KoreError('network', `Couldn’t list ChatGPT models (${response.status}).`)
   }
-  const { data } = modelsResponseSchema.parse(await response.json())
-  return data
+  const parsed = modelsResponseSchema.safeParse(await response.json())
+  if (!parsed.success) {
+    return []
+  }
+  return [...(parsed.data.data ?? []), ...(parsed.data.models ?? [])]
     .filter((model) => model.visibility === undefined || model.visibility === 'list')
-    .map((model) => model.id)
+    .flatMap((model) => {
+      const id = model.id ?? model.slug
+      return id === undefined ? [] : [id]
+    })
+}
+
+/**
+ * Connect the ChatGPT plan for a new provider entry: reuse a live session or
+ * sign in, then pick the model to store. The plan's model list only refines
+ * the choice; when it can't be read, `wantedModel` stands.
+ */
+export async function connectChatGpt(
+  browser: ChatGptSignInBrowser,
+  fetchFn: typeof fetch,
+  wantedModel: string,
+): Promise<string> {
+  let accessToken = await chatGptAccessToken(fetchFn)
+  if (accessToken === null) {
+    await signInWithChatGpt(browser, fetchFn)
+    accessToken = await chatGptAccessToken(fetchFn)
+  }
+  if (accessToken === null) {
+    throw new KoreError('auth', 'ChatGPT sign-in did not complete. Try again.')
+  }
+  const models = await chatGptModels(accessToken, fetchFn).catch((): string[] => [])
+  return models.length === 0 || models.includes(wantedModel)
+    ? wantedModel
+    : (models[0] ?? wantedModel)
 }
 
 /**

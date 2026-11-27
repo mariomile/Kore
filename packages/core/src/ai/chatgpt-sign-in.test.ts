@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import {
   chatGptAccessToken,
+  chatGptModels,
   chatGptSession,
   signInWithChatGpt,
   type ChatGptSignInBrowser,
@@ -114,5 +115,31 @@ describe('signInWithChatGpt', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('chatGptModels', () => {
+  function answering(body: unknown): typeof fetch {
+    return async () => await Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+  }
+
+  it('reads the public list shape and drops hidden models', async () => {
+    const models = await chatGptModels(
+      'token',
+      answering({
+        data: [
+          { id: 'gpt-a', visibility: 'list' },
+          { id: 'gpt-b', visibility: 'hide' },
+        ],
+      }),
+    )
+    expect(models).toEqual(['gpt-a'])
+  })
+
+  it('reads a slug list and yields nothing for an unknown shape', async () => {
+    expect(await chatGptModels('token', answering({ models: [{ slug: 'gpt-c' }] }))).toEqual([
+      'gpt-c',
+    ])
+    expect(await chatGptModels('token', answering({ object: 'list' }))).toEqual([])
   })
 })

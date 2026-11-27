@@ -13,6 +13,7 @@ export {
   chatGptAccessToken,
   chatGptModels,
   chatGptSession,
+  connectChatGpt,
   signInWithChatGpt,
   signOutOfChatGpt,
   type ChatGptSession,

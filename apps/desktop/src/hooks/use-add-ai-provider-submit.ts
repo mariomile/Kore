@@ -2,17 +2,15 @@ import { useCallback, useState } from 'react'
 import {
   aiProvider,
   aiProviderRequiresApiKey,
-  chatGptAccessToken,
-  chatGptModels,
   checkCliAgentProvider,
   CLAUDE_CLI_DEFAULT_MODEL,
   CODEX_CLI_DEFAULT_MODEL,
   CURSOR_CLI_DEFAULT_MODEL,
+  connectChatGpt,
   isCliAgentProvider,
   errorMessage,
   isHttpBaseUrl,
   normalizeOpenAICompatibleBaseUrl,
-  signInWithChatGpt,
   validateApiKey,
 } from '@kore/core'
 import { chatGptSignInBrowser } from '@/lib/chatgpt-sign-in-browser'
@@ -95,13 +93,9 @@ export function useAddAiProviderSubmit({
         return
       }
       if (draft.provider === 'chatgpt') {
-        // The plan proves itself by signing in; the entry keeps the model
-        // asked for when the plan offers it, else the plan's first model.
+        // The plan proves itself by signing in (or an existing session).
         try {
-          await signInWithChatGpt(chatGptSignInBrowser(), providerFetch)
-          const accessToken = await chatGptAccessToken(providerFetch)
-          const models = accessToken === null ? [] : await chatGptModels(accessToken, providerFetch)
-          const model = models.includes(draft.model) ? draft.model : (models[0] ?? draft.model)
+          const model = await connectChatGpt(chatGptSignInBrowser(), providerFetch, draft.model)
           await onAdd({ ...draft, apiKey: '', model })
           onDone()
         } catch (error: unknown) {

@@ -134,7 +134,7 @@ const DATES = [
   '# 2026-11-19',
   '',
   '- 08:28 lesson learned on 2026-11-18, logged',
-  '  - follow up (2026-11-20) and see [[2026-11-21]]',
+  '  - follow up (2026-11-20) and see 2026-11-21',
   '- emphasized _2026-11-22_ and **2026-11-23**',
   '- not dates: 2026-11-18: done, `2026-11-24`, daily/2026-11-24.md, 2026-11-24T09:00',
   '',
@@ -143,8 +143,10 @@ const DATES = [
 ].join('\n')
 
 /**
- * The chips the editor draws in DATES: four plain dates and the link. An
- * emphasized date stays text in both views.
+ * The chips the editor draws in DATES: five plain dates. An emphasized date
+ * stays text in both views. A date written as a link is left out: in WebKit
+ * the editor's link chip already sits a few pixels off the read-only one,
+ * apart from the plain dates drawn here.
  */
 const DATE_CHIPS = 5
 

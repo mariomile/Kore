@@ -14,7 +14,8 @@ import type { Connector, ConnectorFetchInput, ConnectorNote } from './types'
  * Where notes land is the user's path pattern (`{date} {title}` by default,
  * with `{month}` and `{year}` for folders). The id key, `granola_id`, is the
  * one other Granola syncs (the `granola-sync` Obsidian plugin) write, so a
- * meeting already in the vault is recognized wherever it sits.
+ * meeting already in the vault is recognized wherever it sits, under the
+ * API's note id or the meeting's document UUID.
  *
  * API reference: https://docs.granola.ai/introduction
  */
@@ -203,6 +204,16 @@ export function renderGranolaNote(
   )
 }
 
+/**
+ * The meeting's document UUID, from its web URL (`…/d/<uuid>`): the id that
+ * notes written through Granola's app side (the `granola-sync` Obsidian
+ * plugin, agents using Granola's MCP) carry as `granola_id`, where the
+ * public API's own id is a `not_…` one.
+ */
+function documentId(note: GranolaNote): string | null {
+  return /\/d\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(note.web_url ?? '')?.[1] ?? null
+}
+
 function meetingNote(
   note: GranolaNote,
   tags: readonly string[],
@@ -216,8 +227,10 @@ function meetingNote(
   const date = localDate(start)
   const time = localTime(start)
   const title = headingText(note.title ?? '') || 'Untitled meeting'
+  const alias = documentId(note)
   return {
     sourceId: note.id,
+    ...(alias === null ? {} : { aliases: [alias] }),
     title,
     fields: {
       title,
@@ -353,7 +366,9 @@ export const granolaConnector: Connector = {
     },
   ],
   dailyHeading: 'Meetings',
-  tokenUrl: 'https://docs.granola.ai/introduction',
+  tokenUrl: 'https://docs.granola.ai/help-center/sharing/integrations/granola-api',
+  tokenHint:
+    'Create the key with both Personal notes and Public notes. With Public notes alone, Kore sees only meetings shared with your workspace.',
   tokenLabel: 'API key',
   tokenNoun: 'API key',
   overlapMs: 3 * 24 * 60 * 60 * 1000,

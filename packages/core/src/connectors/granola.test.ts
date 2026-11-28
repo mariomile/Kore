@@ -76,7 +76,10 @@ describe('granolaConnector.fetchNotes', () => {
       urls.push(url)
       expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer grn_key')
       if (url.includes('/notes/not_abc')) {
-        return Response.json(meeting)
+        return Response.json({
+          ...meeting,
+          web_url: 'https://notes.granola.ai/d/5211b93d-d2a8-43ba-ac2f-50f9973af269',
+        })
       }
       if (url.includes('cursor=next')) {
         return Response.json({ notes: [{ id: 'not_known' }], hasMore: false, cursor: null })
@@ -110,5 +113,7 @@ describe('granolaConnector.fetchNotes', () => {
       ]),
     ).toEqual([['2026-10-08 Weekly sync roadmap', '2026-10']])
     expect(notes[0]?.merge('anything')).toBeNull()
+    // The document UUID other Granola tools key the meeting by.
+    expect(notes[0]?.aliases).toEqual(['5211b93d-d2a8-43ba-ac2f-50f9973af269'])
   })
 })

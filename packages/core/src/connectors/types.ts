@@ -15,6 +15,13 @@ export interface ConnectorNote {
    */
   readonly sourceId: string
   /**
+   * Other ids the same item carries in notes another tool wrote (a Granola
+   * meeting is keyed by its document UUID there, by a `not_…` note id in the
+   * API). A note whose `idKey` holds one of these is this item, so it is
+   * never written twice. Omitted: none.
+   */
+  readonly aliases?: readonly string[]
+  /**
    * The values this item offers to the user's path pattern, by token name
    * (`title`, `category`, `date`...). See {@link Connector.patternFields}.
    * When the user's pattern renders to nothing, the engine names the file
@@ -108,6 +115,11 @@ export interface Connector {
   readonly dailyHeading: string
   /** Where the user creates the credential this connector needs. */
   readonly tokenUrl: string
+  /**
+   * What the credential must allow, shown where it is pasted ("create it
+   * with both scopes"). Omitted: nothing to say.
+   */
+  readonly tokenHint?: string
   /** Label for the credential field. */
   readonly tokenLabel: string
   /** The credential's name mid-sentence ("Get API key", "Add your access token"). */

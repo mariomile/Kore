@@ -126,6 +126,25 @@ describe('syncConnector', () => {
   })
 })
 
+describe('syncConnector aliases', () => {
+  it('recognizes an item another tool wrote under one of its aliases', async () => {
+    const aliased = { ...note('not_1', 'Weekly', 'alpha'), aliases: ['uuid-1'] }
+
+    // Indexed elsewhere under the alias: merged into there, no second note.
+    files.set('Input/Weekly, 2026-11-27.md', '---\nsample_id: uuid-1\n---\nTheirs\n')
+    indexedRows.set('uuid-1', 'Input/Weekly, 2026-11-27.md')
+    expect(await run([aliased])).toMatchObject({ created: 0, updated: 1 })
+    expect(files.get('Input/Weekly, 2026-11-27.md')).toContain('alpha')
+    expect(files.has('Sample/Weekly.md')).toBe(false)
+
+    // Not indexed yet, but at the note's natural path under the alias.
+    indexedRows.clear()
+    files.set('Sample/Weekly.md', '---\nsample_id: uuid-1\n---\nalpha\n')
+    expect(await run([aliased])).toMatchObject({ created: 0, updated: 0 })
+    expect(files.has('Sample/Weekly 2.md')).toBe(false)
+  })
+})
+
 describe('syncConnector naming', () => {
   it('names a file whose pattern renders to nothing by the default pattern, then by its id', async () => {
     const untitled = { ...note('3', '', 'gamma'), fields: { title: '', kind: '' } }

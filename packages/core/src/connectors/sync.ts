@@ -92,11 +92,20 @@ function frontmatterId(source: string, idKey: string): string | null {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : null
 }
 
+/** Every id the item may carry in a note: its source id, then its aliases. */
+function itemIds(note: ConnectorNote): readonly string[] {
+  return [note.sourceId, ...(note.aliases ?? [])]
+}
+
+function isItemId(id: string | null, note: ConnectorNote): boolean {
+  return id !== null && itemIds(note).includes(id)
+}
+
 /** Ours by id, or adoptable: the same item, written without our id by another app. */
 function ownsFile(existing: string, note: ConnectorNote, idKey: string): boolean {
   const id = frontmatterId(existing, idKey)
   if (id !== null) {
-    return id === note.sourceId
+    return isItemId(id, note)
   }
   return note.adopts?.(existing) === true
 }
@@ -193,11 +202,22 @@ export async function syncConnector(input: SyncConnectorInput): Promise<Connecto
     return placed.get(sourceId) ?? (await indexedPath(connector.idKey, sourceId))
   }
 
+  /** The indexed note under the item's id, else under one of its aliases. */
+  async function knownItemPath(note: ConnectorNote): Promise<string | null> {
+    for (const id of itemIds(note)) {
+      const path = await knownPath(id)
+      if (path !== null) {
+        return path
+      }
+    }
+    return null
+  }
+
   async function place(note: ConnectorNote): Promise<Placement> {
-    const known = await knownPath(note.sourceId)
+    const known = await knownItemPath(note)
     if (known !== null) {
       const existing = await readIfPresent(known, generation)
-      if (existing !== null && frontmatterId(existing, connector.idKey) === note.sourceId) {
+      if (existing !== null && isItemId(frontmatterId(existing, connector.idKey), note)) {
         placed.set(note.sourceId, known)
         return await mergeInto(known, existing, note, generation)
       }

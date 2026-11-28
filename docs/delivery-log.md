@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.159.3 (2026-11-28): #745 no duplicate Granola meetings, key scope explained.
 - 0.159.2 (2026-11-28): #740 smoother daily notes scrolling.
 - 0.159.1 (2026-11-28): #735 less work per keystroke on long notes.
 - 0.159.0 (2026-11-28): #736 Kore Cloud version history, trash and server deletion guard; #738 two-way live Mac sync with Kore Cloud and CLI deletion guard.

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-28 — 0.159.3
+
+- Shipped #745: Granola meetings already in the vault under their document UUID are not written twice; the connect form explains the key needs the Personal notes scope.
+
 ## 2026-11-28 — 0.159.2
 
 - Shipped #740: daily notes with X/YouTube posts or typed dates stay static while scrolling instead of mounting a full editor.

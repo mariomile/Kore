@@ -3,6 +3,7 @@ import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-prov
 import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
 import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
+import { LIVE_INSTANCE, liveKey } from './live'
 import { handleMcp } from './mcp'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
@@ -29,16 +30,32 @@ export interface Env {
   KORE_OWNER_KEY: string
   /** The vault's layout as JSON (see `layout.ts`); absent means Kore's default. */
   KORE_VAULT_LAYOUT?: string
+  /** The live channel (`live.ts`); absent on a Worker deployed before it existed. */
+  LIVE?: DurableObjectNamespace<import('./live').VaultLive>
   /** Installed by the OAuth provider on requests it forwards. */
   OAUTH_PROVIDER: OAuthHelpers
 }
 
 let schemaReady: Promise<void> | null = null
 
+function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
+  return env.LIVE === undefined ? null : env.LIVE.get(env.LIVE.idFromName(LIVE_INSTANCE))
+}
+
+/** Wakes every open window after a write, without holding up the response. */
+function notifyLive(env: Env, ctx: ExecutionContext): (seq: number) => void {
+  const channel = live(env)
+  return (seq) => {
+    if (channel !== null) {
+      ctx.waitUntil(channel.notify(seq).catch(() => {}))
+    }
+  }
+}
+
 /** The store, with the schema ensured once per isolate. */
-async function storeFor(env: Env): Promise<NoteStore> {
+async function storeFor(env: Env, onWrite?: (seq: number) => void): Promise<NoteStore> {
   installVaultLayout(env.KORE_VAULT_LAYOUT)
-  const store = new NoteStore(env.DB)
+  const store = new NoteStore(env.DB, undefined, onWrite)
   schemaReady ??= store.ensureSchema().catch((cause: unknown) => {
     schemaReady = null
     throw cause
@@ -97,7 +114,11 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
       apiRoute: '/mcp',
       apiHandler: {
         fetch: async (request, env, ctx) =>
-          await handleMcp(request, await storeFor(env), callerFromProps(ctx.props)),
+          await handleMcp(
+            request,
+            await storeFor(env, notifyLive(env, ctx)),
+            callerFromProps(ctx.props),
+          ),
       },
       defaultHandler: {
         fetch: async (request, env) => {
@@ -160,6 +181,8 @@ async function handleAgents(request: Request, env: Env): Promise<Response> {
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
+export { VaultLive } from './live'
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -170,11 +193,24 @@ export default {
         pages: env.PAGES !== undefined,
       })
     }
+    if (url.pathname === '/sync/live') {
+      const channel = live(env)
+      if (channel === null) {
+        return Response.json({ error: 'not found' }, { status: 404 })
+      }
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+        return Response.json({ error: 'expected a WebSocket upgrade' }, { status: 426 })
+      }
+      if (!(await accessKeyMatches(liveKey(request), env.KORE_OWNER_KEY))) {
+        return Response.json({ error: 'unauthorized' }, { status: 401 })
+      }
+      return await channel.fetch(request)
+    }
     if (url.pathname.startsWith('/sync/')) {
       if (!(await accessKeyMatches(bearer(request), env.KORE_OWNER_KEY))) {
         return Response.json({ error: 'unauthorized' }, { status: 401 })
       }
-      return await handleSync(request, await storeFor(env))
+      return await handleSync(request, await storeFor(env, notifyLive(env, ctx)))
     }
     const key = bearer(request)
     if (
@@ -182,7 +218,7 @@ export default {
       key !== null &&
       (await accessKeyMatches(key, env.KORE_OWNER_KEY))
     ) {
-      return await handleMcp(request, await storeFor(env))
+      return await handleMcp(request, await storeFor(env, notifyLive(env, ctx)))
     }
     return await providerFor(url.origin, env).fetch(request, env, ctx)
   },

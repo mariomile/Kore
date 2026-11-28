@@ -1188,8 +1188,12 @@ kore --graph ~/vault mcp --http 127.0.0.1:8765 --sync   # --sync-every 60 (secon
 agent write (author `Kore host`). It never merges text: a write that
 collides with a Mac edit is re-run as the same CLI operation on top of the
 Mac's version, and one that no longer applies is dropped and logged.
+A pass that would delete at least 100 files, or a quarter of the vault, in
+either direction stops before deleting anything, the same rule the app's
+sync follows. `kore sync --confirm-deletions` lets it through once.
 `kore sync [--json]` runs one such pass by hand
-(`{ "pulled", "pushed", "replayed", "dropped", "reindexed", "offline"? }`).
+(`{ "pulled", "pushed", "replayed", "dropped", "reindexed", "offline"?, "paused"? }`,
+where `paused` is `{ "direction": "incoming" | "outgoing", "deleted", "tracked" }`).
 The design, the Docker image and the systemd unit are in
 [always-on.md](always-on.md).
 

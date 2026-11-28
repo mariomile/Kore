@@ -31,26 +31,34 @@ import { withDateLinks } from './static-day-dates'
  *
  * Returns the body to draw, or null when the day needs its editor.
  */
-/** Bounded LRU cache of `checkRoundTrip(body) !== 'lossy'` to avoid re-parsing on scroll revisits. */
-const ROUNDTRIP_CACHE_CAP = 128
-const roundTripCache = new Map<string, boolean>()
+/**
+ * Bounded LRU of {@link parsedBody}: the two meowdown parses it runs cost a
+ * couple of milliseconds per day, and a scroll revisits the same days.
+ */
+const PARSED_CACHE_CAP = 128
+const parsedCache = new Map<string, string | null>()
 
-function isLosslessBody(body: string): boolean {
-  const cached = roundTripCache.get(body)
-  if (cached !== undefined) {
-    roundTripCache.delete(body)
-    roundTripCache.set(body, cached)
+/**
+ * The body to draw, judged on meowdown's parse: null when the editor would
+ * not own it losslessly (the session's own gate), else the body with its
+ * plain dates as date links.
+ */
+function parsedBody(body: string): string | null {
+  if (parsedCache.has(body)) {
+    const cached = parsedCache.get(body) ?? null
+    parsedCache.delete(body)
+    parsedCache.set(body, cached)
     return cached
   }
-  const ok = checkRoundTrip(body) !== 'lossy'
-  roundTripCache.set(body, ok)
-  if (roundTripCache.size > ROUNDTRIP_CACHE_CAP) {
-    const oldest = roundTripCache.keys().next().value
+  const drawn = body.trim() !== '' && checkRoundTrip(body) === 'lossy' ? null : withDateLinks(body)
+  parsedCache.set(body, drawn)
+  if (parsedCache.size > PARSED_CACHE_CAP) {
+    const oldest = parsedCache.keys().next().value
     if (oldest !== undefined) {
-      roundTripCache.delete(oldest)
+      parsedCache.delete(oldest)
     }
   }
-  return ok
+  return drawn
 }
 
 export function staticDayBody(source: string): string | null {
@@ -70,11 +78,7 @@ export function staticDayBody(source: string): string | null {
   if (embeds.transclusions.length > 0 || embeds.bases.length > 0) {
     return null
   }
-  // The same gate the session applies before it lets the editor own a note.
-  if (body.trim() !== '' && !isLosslessBody(body)) {
-    return null
-  }
-  return withDateLinks(body)
+  return parsedBody(body)
 }
 
 /** Meowdown's cap on the height an image without a stored size is drawn at. */

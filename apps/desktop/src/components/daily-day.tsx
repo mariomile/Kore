@@ -20,6 +20,7 @@ import type { NoteEditorHandle } from '@/editor/note-editor'
 import { cacheNoteContent, getCachedNoteContent } from '@/editor/note-content-cache'
 import { editorImageSize, staticDayBody } from '@/editor/static-day'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
+import { usePostEmbedResolvers } from '@/editor/use-post-embed-resolvers'
 import { useNoteRow } from '@/hooks/use-note-row'
 import { useFileChanges } from '@/lib/use-file-changes'
 import { cn } from '@/lib/utils'
@@ -271,6 +272,11 @@ function StaticDay({
 }: StaticDayProps): ReactElement {
   const { graph } = useGraph()
   const { resolveImageUrl } = useAssetPersistence(graph?.generation ?? null, path)
+  // Post cards fetch as the editor's do, only for a note known to be public.
+  // The note's privacy is read after the dwell (StaticDayExtras); until then
+  // a card holds its loading state, as the editor's does.
+  const [embedsAllowed, setEmbedsAllowed] = useState<boolean | undefined>(undefined)
+  const postEmbeds = usePostEmbedResolvers(embedsAllowed)
   const hostRef = useRef<HTMLDivElement>(null)
   // A day scrolled past in <120ms skips note-row, backlink, and
   // link-preview work entirely, avoiding a SQLite/disk/HTTP burst mid-scroll.
@@ -310,6 +316,7 @@ function StaticDay({
         content={body}
         resolveImageUrl={resolveImageUrl}
         interactive={false}
+        postEmbeds={postEmbeds}
         dateFormat={dateFormat}
         className={cn('kore-note-surface', gutterClassName, editorClassName)}
       />
@@ -319,6 +326,7 @@ function StaticDay({
           body={body}
           hostRef={hostRef}
           gutterClassName={gutterClassName}
+          onPrivacy={setEmbedsAllowed}
         />
       ) : null}
     </div>
@@ -330,17 +338,26 @@ function StaticDayExtras({
   body,
   hostRef,
   gutterClassName,
+  onPrivacy,
 }: {
   path: string
   body: string
   hostRef: RefObject<HTMLDivElement | null>
   gutterClassName: string | undefined
+  /** Whether the note may fetch embeds, once its row is known. */
+  onPrivacy: (embedsAllowed: boolean) => void
 }): ReactElement {
   // The editor draws a line holding only a URL as a preview card
   // (link-card-plugin), wherever that line sits: a top-level paragraph or a
   // bullet's. Same rule here, from the same session cache, and only for a
   // note known to be public: a preview reaches the linked host.
-  const cardsAllowed = useNoteRow(path)?.isPrivate === false
+  const noteRow = useNoteRow(path)
+  const cardsAllowed = noteRow?.isPrivate === false
+  useEffect(() => {
+    if (noteRow !== null) {
+      onPrivacy(!noteRow.isPrivate)
+    }
+  }, [noteRow, onPrivacy])
   useLayoutEffect(() => {
     const host = hostRef.current
     if (host === null || !cardsAllowed) {

@@ -21,8 +21,20 @@ describe('staticDayBody', () => {
     ['a remote image', '![chart](https://example.com/chart.png)\n'],
     ['an embedded image file', '![[photo.jpeg]]\n'],
     ['a sized embedded image', '![[photo.png|300]]\n'],
+    ['an X post', '![](https://x.com/someone/status/1900000000000)\n'],
+    ['an X post in a bullet', '- read later ![](https://x.com/someone/status/1900000000000)\n'],
+    ['a YouTube video', '![](https://www.youtube.com/watch?v=abc123)\n'],
   ])('draws a day with %s', (_, source) => {
     expect(staticDayBody(source)).toBe(source)
+  })
+
+  it('draws a plain date as a date link, the chip the editor draws', () => {
+    expect(staticDayBody('call on 2026-11-24\n')).toBe('call on [[2026-11-24]]\n')
+  })
+
+  it('draws an emphasized date as text, as the editor does', () => {
+    const body = 'call on _2026-11-24_ and __2026-11-25__\n'
+    expect(staticDayBody(body)).toBe(body)
   })
 
   it('draws a day whose dates are links or parts of longer names', () => {
@@ -39,8 +51,6 @@ describe('staticDayBody', () => {
     ['an icon', '---\nicon: ✨\n---\nhello\n'],
     ['a note embed', 'see ![[Other note]]\n'],
     ['an embedded file', '![[report.pdf]]\n'],
-    ['an X post', '![](https://x.com/someone/status/1900000000000)\n'],
-    ['a YouTube video', '![](https://www.youtube.com/watch?v=abc123)\n'],
     ['a malformed image', 'look ![alt](\n'],
     ['an image with a stored size', '![a](a.png)<!-- {"width":320,"height":240} -->\n'],
     ['a file in image syntax', '![](assets/report.pdf)\n'],
@@ -52,8 +62,7 @@ describe('staticDayBody', () => {
     ['a callout', '> [!note] Title\n> body\n'],
     ['raw HTML', 'a <details>b</details>\n'],
     ['an attached file', '[report.pdf](assets/report.pdf)\n'],
-    ['a plain date', 'call on 2026-11-24\n'],
-    ['an emphasized plain date', 'call on _2026-11-24_ and __2026-11-25__\n'],
+    ['a plain date in brackets', 'see [2026-11-24]\n'],
     ['conflict markers', '<<<<<<< this device\na\n=======\nb\n>>>>>>> other device\n'],
   ])('keeps the editor for %s', (_, source) => {
     expect(staticDayBody(source)).toBeNull()

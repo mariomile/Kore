@@ -181,6 +181,15 @@ describe('DailyDay', () => {
     })
   })
 
+  it('draws a day with a saved X post as static text, with its post card', async () => {
+    serveNote('- read later ![](https://x.com/someone/status/1900000000000)\n')
+    await renderDay(<Day live={false} />)
+
+    await expect.element(staticDay()).toBeInTheDocument()
+    expect(probe().query()).toBeNull()
+    await expect.element(page.locate('[data-post-embed="x-post"]')).toBeInTheDocument()
+  })
+
   it('keeps the editor for a day the static view cannot draw exactly', async () => {
     serveNote('a table\n\n| a | b |\n| - | - |\n| 1 | 2 |\n')
     await renderDay(<Day live={false} />)

@@ -5,8 +5,8 @@ import {
   wikiEmbedKind,
 } from '@kore/core'
 import { parseBodyEmbeds } from '@/components/body-embeds'
-import { bareDateRanges } from './date-chip-plugin'
 import { checkRoundTrip } from './roundtrip'
+import { withDateLinks } from './static-day-dates'
 
 /**
  * Whether a daily note may be drawn as static text while the stream scrolls
@@ -14,41 +14,51 @@ import { checkRoundTrip } from './roundtrip'
  *
  * The static drawing is meowdown's read-only view in the editor's own
  * classes. It matches the editor pixel for pixel on plain writing: text,
- * headings, lists, quotes, wiki links, tags, links and images (the static
- * picture is given the editor's box, see `editorImageSize`). Everything the
- * live pane draws with a part the static view lacks keeps its editor
- * instead, so a row never changes height when its editor takes over:
+ * headings, lists, quotes, wiki links, tags, links, images (the static
+ * picture is given the editor's box, see `editorImageSize`), X and YouTube
+ * post cards, and dates typed as plain text (drawn as the editor's chip, see
+ * `withDateLinks`). Everything the live pane draws with a part the static
+ * view lacks keeps its editor instead, so a row never changes height when
+ * its editor takes over:
  *
  * - a cover or an icon in the frontmatter (they sit above the editor),
  * - sync conflict markers and notes the editor opens read-only,
- * - dates typed as plain text, which the editor draws as chips,
+ * - a plain date in brackets (see `withDateLinks`),
  * - note and base embeds under the editor,
- * - X and YouTube posts, embedded files, images with a stored size, code
- *   fences (collections, diagrams, link embeds), math, tables, callouts,
- *   raw HTML and attached files.
+ * - embedded files, images with a stored size, code fences (collections,
+ *   diagrams, link embeds), math, tables, callouts, raw HTML and attached
+ *   files.
  *
  * Returns the body to draw, or null when the day needs its editor.
  */
-/** Bounded LRU cache of `checkRoundTrip(body) !== 'lossy'` to avoid re-parsing on scroll revisits. */
-const ROUNDTRIP_CACHE_CAP = 128
-const roundTripCache = new Map<string, boolean>()
+/**
+ * Bounded LRU of {@link parsedBody}: the two meowdown parses it runs cost a
+ * couple of milliseconds per day, and a scroll revisits the same days.
+ */
+const PARSED_CACHE_CAP = 128
+const parsedCache = new Map<string, string | null>()
 
-function isLosslessBody(body: string): boolean {
-  const cached = roundTripCache.get(body)
-  if (cached !== undefined) {
-    roundTripCache.delete(body)
-    roundTripCache.set(body, cached)
+/**
+ * The body to draw, judged on meowdown's parse: null when the editor would
+ * not own it losslessly (the session's own gate), else the body with its
+ * plain dates as date links.
+ */
+function parsedBody(body: string): string | null {
+  if (parsedCache.has(body)) {
+    const cached = parsedCache.get(body) ?? null
+    parsedCache.delete(body)
+    parsedCache.set(body, cached)
     return cached
   }
-  const ok = checkRoundTrip(body) !== 'lossy'
-  roundTripCache.set(body, ok)
-  if (roundTripCache.size > ROUNDTRIP_CACHE_CAP) {
-    const oldest = roundTripCache.keys().next().value
+  const drawn = body.trim() !== '' && checkRoundTrip(body) === 'lossy' ? null : withDateLinks(body)
+  parsedCache.set(body, drawn)
+  if (parsedCache.size > PARSED_CACHE_CAP) {
+    const oldest = parsedCache.keys().next().value
     if (oldest !== undefined) {
-      roundTripCache.delete(oldest)
+      parsedCache.delete(oldest)
     }
   }
-  return ok
+  return drawn
 }
 
 export function staticDayBody(source: string): string | null {
@@ -64,18 +74,11 @@ export function staticDayBody(source: string): string | null {
   if (text === null || UNSAFE.test(text) || detectConflictMarkers(body)) {
     return null
   }
-  if (bareDateRanges(text.replaceAll(WIKILINK, '').replaceAll(EMPHASIS, ' ')).length > 0) {
-    return null
-  }
   const embeds = parseBodyEmbeds(body)
   if (embeds.transclusions.length > 0 || embeds.bases.length > 0) {
     return null
   }
-  // The same gate the session applies before it lets the editor own a note.
-  if (body.trim() !== '' && !isLosslessBody(body)) {
-    return null
-  }
-  return body
+  return parsedBody(body)
 }
 
 /** Meowdown's cap on the height an image without a stored size is drawn at. */
@@ -123,30 +126,16 @@ const UNSAFE = new RegExp(
  */
 const MARKDOWN_IMAGE =
   /!\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g
-/**
- * Emphasis delimiters, read as spaces when looking for plain dates: in the
- * source `_2026-11-16_` the underscores are word characters, while the editor
- * shows (and chips) the emphasized date.
- */
-const EMPHASIS = /[_*~=]/g
-/** A `[[wiki link]]`: a date inside one is a link, not plain text. */
-const WIKILINK = /\[\[[^\]\n]*\]\]/g
 /** `![[target|size]]`, capturing what is inside. */
 const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g
 const REMOTE = /^https?:\/\//i
 /**
- * Hosts whose image syntax the editor draws as a post card, which the
- * static view leaves out. Wider than meowdown's own matcher on purpose.
- */
-const POST_HOST =
-  /^https?:\/\/(?:[\w-]+\.)?(?:x\.com|twitter\.com|youtube\.com|youtube-nocookie\.com|youtu\.be)\//i
-
-/**
  * The body with every image both views draw the same way taken out, so the
  * rules above only judge the writing around them: a markdown image of an
- * image file or a remote picture, or a wiki embed of an image file. Null
- * when a `![` is anything else: a post card, a note or file embed, or a
- * shape this does not recognize.
+ * image file or of anything remote (a picture, or an X post or YouTube video,
+ * which both views draw with meowdown's same post card element), or a wiki
+ * embed of an image file. Null when a `![` is anything else: a note or file
+ * embed, or a shape this does not recognize.
  */
 function withoutPlainImages(body: string): string | null {
   if (!body.includes('![')) {
@@ -161,7 +150,7 @@ function withoutPlainImages(body: string): string | null {
     })
     .replaceAll(MARKDOWN_IMAGE, (_match, angled?: string, bare?: string) => {
       const src = (angled ?? bare ?? '').trim()
-      plain &&= REMOTE.test(src) ? !POST_HOST.test(src) : wikiEmbedKind(src) === 'image'
+      plain &&= REMOTE.test(src) || wikiEmbedKind(src) === 'image'
       return ''
     })
   return plain && !text.includes('![') ? text : null

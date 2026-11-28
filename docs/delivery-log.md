@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.159.2 (2026-11-28): #740 smoother daily notes scrolling.
 - 0.159.1 (2026-11-28): #735 less work per keystroke on long notes.
 - 0.159.0 (2026-11-28): #736 Kore Cloud version history, trash and server deletion guard; #738 two-way live Mac sync with Kore Cloud and CLI deletion guard.
 - 0.158.0 (2026-11-27): #724 smoother typing in long notes; #727 fewer reloads on save in big vaults; #730 long notes open faster; #722 folder Files section; #723 hide a property from every note; #731 sync pauses before a large delete; #732 no freeze saving large tables; #721 one-line folder breadcrumb; #728 late attachments show without restart; #734 Memory episodes; #733 instant tab switching.

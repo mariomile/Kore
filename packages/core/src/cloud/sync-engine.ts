@@ -7,13 +7,7 @@ import {
   type CloudWrite,
   type CloudWriteResult,
 } from './client'
-import {
-  MAX_SOURCE_BYTES,
-  byteLength,
-  describeNote,
-  isNotePath,
-  isPrivateSource,
-} from './note-rules'
+import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource, noteWrite } from './note-rules'
 import type { CloudSyncState, SyncedNote } from './sync-state'
 import { PUSH_BATCH } from './upload'
 
@@ -177,13 +171,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       }
       return undefined
     }
-    const { title, tags, text } = describeNote(path, local.source)
-    return {
-      path,
-      source: local.source,
-      baseVersion: base?.version ?? 0,
-      meta: { title, tags, text },
-    }
+    return noteWrite(path, local.source, base?.version ?? 0)
   }
 
   /** Settle one result; returns the retry write after a lost race. */
@@ -241,13 +229,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     if (merged !== write.source) {
       await writeLocal(write.path, merged)
     }
-    const { title, tags, text } = describeNote(write.path, merged)
-    return {
-      path: write.path,
-      source: merged,
-      baseVersion: result.version,
-      meta: { title, tags, text },
-    }
+    return noteWrite(write.path, merged, result.version)
   }
 
   async function pushPending(): Promise<void> {

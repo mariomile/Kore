@@ -1,4 +1,4 @@
-import { MAX_SOURCE_BYTES, byteLength, describeNote, isPrivateSource } from './note-rules'
+import { MAX_SOURCE_BYTES, byteLength, isPrivateSource, noteWrite } from './note-rules'
 import type { KoreCloud } from './client'
 
 /**
@@ -74,12 +74,7 @@ export async function uploadNotes(
   }
   for (let start = 0; start < pending.length; start += PUSH_BATCH) {
     const batch = pending.slice(start, start + PUSH_BATCH)
-    const { results } = await cloud.push(
-      batch.map((note) => {
-        const { title, tags, text } = describeNote(note.path, note.source)
-        return { path: note.path, source: note.source, baseVersion: 0, meta: { title, tags, text } }
-      }),
-    )
+    const { results } = await cloud.push(batch.map((note) => noteWrite(note.path, note.source, 0)))
     for (const result of results) {
       if (result.status === 'ok') {
         report.uploaded += 1

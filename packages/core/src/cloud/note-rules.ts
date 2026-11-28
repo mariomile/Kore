@@ -1,3 +1,4 @@
+import type { CloudWrite } from './client'
 import { dateFromDailyPath } from '../graph/paths'
 import { parseNote } from '../markdown/extract'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
@@ -21,6 +22,12 @@ export const MAX_SOURCE_BYTES = 1_000_000
  */
 export function isPrivateSource(source: string): boolean {
   return parseFrontmatter(splitFrontmatter(source).raw).data.private
+}
+
+/** The write that puts `source` at `path`, with the fields Kore Cloud searches. */
+export function noteWrite(path: string, source: string, baseVersion: number): CloudWrite {
+  const { title, tags, text } = describeNote(path, source)
+  return { path, source, baseVersion, meta: { title, tags, text } }
 }
 
 /** Title, tags, text and daily date, by the same parser the app indexes with. */

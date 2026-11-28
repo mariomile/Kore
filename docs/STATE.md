@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-28 — 0.159.2
+
+- Shipped #740: daily notes with X/YouTube posts or typed dates stay static while scrolling instead of mounting a full editor.
+
 ## 2026-11-28 — 0.159.1
 
 - Shipped #735: less work per keystroke on long notes (no full re-read, callouts redraw only what changed; key-to-paint 45 to 28 ms on a 283k-character note).

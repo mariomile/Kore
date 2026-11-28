@@ -20,7 +20,12 @@ import { memoByNode } from './node-memo'
  */
 
 /** Marks a plain date may carry and still read as a date, not as code or a link. */
-const PLAIN_MARKS = new Set(['mdStrong', 'mdEm', 'mdDel', 'mdHighlight'])
+export const PLAIN_MARKS: ReadonlySet<string> = new Set([
+  'mdStrong',
+  'mdEm',
+  'mdDel',
+  'mdHighlight',
+])
 
 /**
  * A free-standing `YYYY-MM-DD`: not part of a longer token such as a

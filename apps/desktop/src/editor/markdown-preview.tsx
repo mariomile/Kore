@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
-import { NO_POST_EMBEDS } from '@/editor/use-post-embed-resolvers'
+import { NO_POST_EMBEDS, type PostEmbedResolvers } from '@/editor/use-post-embed-resolvers'
 import { MarkdownView } from '@meowdown/react'
 import {
   separateCalloutTitles,
@@ -54,6 +54,13 @@ interface MarkdownPreviewProps {
    * Omitted, they show the daily-note key.
    */
   dateFormat?: DateFormat
+  /**
+   * Draw X post and YouTube images as the editor's post cards, fetching
+   * through these resolvers (the host gates them on the note's privacy).
+   * Omitted, they draw nothing. A passive preview that draws them stays
+   * passive: its links and checkboxes swallow clicks.
+   */
+  postEmbeds?: PostEmbedResolvers
   /** Extra classes for the rendered root. */
   className?: string
 }
@@ -64,6 +71,7 @@ export function MarkdownPreview({
   onWikiLinkClick,
   interactive = true,
   dateFormat,
+  postEmbeds,
   className,
 }: MarkdownPreviewProps): ReactElement {
   const openExternalLink = useOpenExternalLink()
@@ -82,6 +90,11 @@ export function MarkdownPreview({
   // preview omits the handler so a chip click is a no-op rather than a dead
   // navigation.
   const navigates = interactive && onWikiLinkClick != null
+  // Meowdown draws post cards only in an interactive view, which also turns
+  // links into anchors and checkboxes live; a passive host that wants the
+  // cards keeps those inert by swallowing clicks below.
+  const drawsActiveView = interactive || postEmbeds !== undefined
+  const embeds = postEmbeds ?? NO_POST_EMBEDS
 
   const resolveImageUrlStable = useCallback(
     (src: string) => resolveRef.current?.(src) ?? undefined,
@@ -129,16 +142,23 @@ export function MarkdownPreview({
                 }
               },
             }
-          : {})}
+          : drawsActiveView
+            ? {
+                onClickCapture: (event) => {
+                  event.preventDefault()
+                },
+              }
+            : {})}
       >
         <MarkdownView
           markdown={markdown}
           markMode="hide"
-          interactive={interactive}
+          interactive={drawsActiveView}
           resolveImageUrl={resolveImageUrlStable}
-          // Read-only views never fetch embed data: they can show private notes.
-          resolveXPost={NO_POST_EMBEDS.resolveXPost}
-          resolveYouTubeVideo={NO_POST_EMBEDS.resolveYouTubeVideo}
+          // Embed data is fetched only through a host's resolvers: a preview
+          // can show a private note.
+          resolveXPost={embeds.resolveXPost}
+          resolveYouTubeVideo={embeds.resolveYouTubeVideo}
           resolveWikiEmbed={resolveWikiEmbed}
           resolveWikilink={resolveWikilink}
           {...(interactive ? { onLinkClick: openExternalLink } : {})}

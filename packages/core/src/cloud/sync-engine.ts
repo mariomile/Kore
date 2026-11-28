@@ -141,14 +141,17 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     }
   }
 
-  async function writeLocal(path: string, source: string | null): Promise<number> {
+  /**
+   * Write (or with null, remove) a note on disk. Its new mtime is learned
+   * when the watcher reports the write back (see `outgoing`).
+   */
+  async function writeLocal(path: string, source: string | null): Promise<void> {
     if (source === null) {
       await files.remove(path)
     } else {
       await files.write(path, source)
     }
     options.onLocalWrites?.([path])
-    return (await files.read(path))?.modifiedMs ?? 0
   }
 
   /** What this device would send for `path` now, or undefined when nothing. */
@@ -168,6 +171,10 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         : { path, source: null, baseVersion: base.version }
     }
     if (base?.source === local.source) {
+      if ('modifiedMs' in local && local.modifiedMs !== base.modifiedMs) {
+        // An echo of a write that already agrees: remember its mtime so launch scans skip it.
+        await remember(path, { ...base, modifiedMs: local.modifiedMs })
+      }
       return undefined
     }
     const { title, tags, text } = describeNote(path, local.source)
@@ -207,8 +214,12 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     if (write.source === null) {
       // Deleted here, changed there: their writing wins, the note comes back.
       if (result.source !== null) {
-        const modifiedMs = await writeLocal(write.path, result.source)
-        await remember(write.path, { version: result.version, source: result.source, modifiedMs })
+        await writeLocal(write.path, result.source)
+        await remember(write.path, {
+          version: result.version,
+          source: result.source,
+          modifiedMs: 0,
+        })
       }
       return undefined
     }
@@ -311,10 +322,12 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       return
     }
     if (local === null || untouched || local.source === change.source) {
-      const modifiedMs =
-        local?.source === change.source
-          ? local.modifiedMs
-          : await writeLocal(change.path, change.source)
+      let modifiedMs = 0
+      if (local?.source === change.source) {
+        modifiedMs = local.modifiedMs
+      } else {
+        await writeLocal(change.path, change.source)
+      }
       await remember(change.path, { version: change.version, source: change.source, modifiedMs })
       return
     }

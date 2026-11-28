@@ -68,6 +68,7 @@ function vaultFiles(generation: number, mtimes: Map<string, number>): CloudSyncF
       }
     },
     async write(path, source) {
+      // The watcher's echo of this write teaches the engine the file's new mtime.
       await writeNote(path, source, generation)
     },
     async remove(path) {

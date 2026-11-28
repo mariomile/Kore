@@ -411,6 +411,10 @@ enum Command {
         /// timer keeps Readwise and Granola flowing into the vault
         #[arg(long)]
         sources: bool,
+        /// Go ahead with a pass that was paused because it would delete
+        /// many notes (at least 100, or a quarter of the vault)
+        #[arg(long)]
+        confirm_deletions: bool,
     },
 }
 
@@ -706,13 +710,20 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             mcp_http::serve(mcp_http::HttpServer::new(server, options), address)?;
             Ok(())
         }
-        Command::Sync { sources } => {
+        Command::Sync {
+            sources,
+            confirm_deletions,
+        } => {
             let runner = mcp::ProcessRunner {
                 exe: std::env::current_exe()?,
                 graph: graph.root.clone(),
             };
             let sync = vault_sync::VaultSync::open(&graph.root, runner, Default::default())?;
-            let mut report = sync.sync()?;
+            let mut report = if *confirm_deletions {
+                sync.sync_confirming_deletions()?
+            } else {
+                sync.sync()?
+            };
             if *sources {
                 // A journaled write like an agent's: committed, pushed, and
                 // re-run over the same window if the Mac's push wins the race.
@@ -734,6 +745,9 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             }
             if let Some(offline) = &report.offline {
                 return Err(CliError::runtime(format!("remote unreachable: {offline}")));
+            }
+            if let Some(paused) = &report.paused {
+                return Err(CliError::runtime(paused.message()));
             }
             println!(
                 "Pulled {}, pushed {}, replayed {} commit(s){}.",

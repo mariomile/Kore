@@ -54,7 +54,14 @@ const DAY =
 
 function StaticDay(): ReactElement {
   const postEmbeds = usePostEmbedResolvers(true)
-  return <MarkdownPreview content={DAY} interactive={false} postEmbeds={postEmbeds} />
+  return (
+    <MarkdownPreview
+      className={SURFACE}
+      content={DAY}
+      interactive={false}
+      postEmbeds={postEmbeds}
+    />
+  )
 }
 
 /** Each post card's and the last line's height, and how far each sits below the first card. */
@@ -82,7 +89,7 @@ describe('post cards in a static day', () => {
   it('draw at the size the editor draws them', async () => {
     const editor = await render(
       <div style={{ width: 640 }}>
-        <NoteEditor initialContent={DAY} embedsAllowed />
+        <NoteEditor className={SURFACE} initialContent={DAY} embedsAllowed />
       </div>,
     )
     const edited = await cardLayout(editor.container)
@@ -115,6 +122,9 @@ describe('post cards in a static day', () => {
     expect(click.defaultPrevented).toBe(true)
   })
 })
+
+/** The note surface both the stream's editor and its static day are drawn in. */
+const SURFACE = 'kore-note-surface'
 
 const DATES = [
   // Not a date first: the editor's caret starts here, and a date it
@@ -182,7 +192,7 @@ describe('plain dates in a static day', () => {
     expect(body).not.toBeNull()
     const editor = await render(
       <div style={{ width: 640 }}>
-        <NoteEditor initialContent={DATES} dateFormat="mdy" />
+        <NoteEditor className={SURFACE} initialContent={DATES} dateFormat="mdy" />
       </div>,
     )
     await expect
@@ -193,7 +203,7 @@ describe('plain dates in a static day', () => {
 
     const drawn = await render(
       <div style={{ width: 640 }}>
-        <MarkdownPreview content={body!} interactive={false} dateFormat="mdy" />
+        <MarkdownPreview className={SURFACE} content={body!} interactive={false} dateFormat="mdy" />
       </div>,
     )
     await expect

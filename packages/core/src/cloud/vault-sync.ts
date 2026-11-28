@@ -3,6 +3,7 @@ import { deleteNote, listFiles, readNote, writeNote } from '../graph/commands'
 import { subscribeFileChanges } from '../indexing/file-changes'
 import { koreCloudClient, type StoredKoreCloud } from './app'
 import type { Fetch } from './cloudflare'
+import { openLiveChannel } from './live-channel'
 import { isNotePath } from './note-rules'
 import {
   createCloudSync,
@@ -16,9 +17,10 @@ import type { CloudSyncState } from './sync-state'
  * The open vault kept in two-way sync with its Kore Cloud while the app runs
  * (Plan 34, slice 3): the engine's disk side over the graph commands, the
  * watcher feeding it, and the cadence. A local edit goes up
- * {@link PUSH_DELAY_MS} after the last keystroke; Kore Cloud is asked for
- * other writers' changes every {@link ACTIVE_POLL_MS} while the window is in
- * use and every {@link IDLE_POLL_MS} otherwise.
+ * {@link PUSH_DELAY_MS} after the last keystroke. Other writers' changes
+ * arrive the moment Kore Cloud's live channel announces them; polling is the
+ * safety net, every {@link ACTIVE_POLL_MS} while the window is in use with no
+ * live channel and every {@link IDLE_POLL_MS} otherwise.
  */
 
 /** Quiet time after a change before it is pushed. */
@@ -85,8 +87,26 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     onStatus: options.onStatus,
   })
   let stopped = false
+  let live = false
+  let pulling: Promise<void> | null = null
+  let pullAgain = false
   let pushTimer: ReturnType<typeof setTimeout> | undefined
   let pollTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** One pull at a time; announcements during it fold into one more. */
+  function pullSoon(): void {
+    if (pulling !== null) {
+      pullAgain = true
+      return
+    }
+    pulling = engine.pull().finally(() => {
+      pulling = null
+      if (pullAgain && !stopped) {
+        pullAgain = false
+        pullSoon()
+      }
+    })
+  }
 
   function schedulePoll(): void {
     clearTimeout(pollTimer)
@@ -95,9 +115,10 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     }
     pollTimer = setTimeout(
       () => {
-        void engine.pull().finally(schedulePoll)
+        pullSoon()
+        schedulePoll()
       },
-      options.isActive() ? ACTIVE_POLL_MS : IDLE_POLL_MS,
+      options.isActive() && !live ? ACTIVE_POLL_MS : IDLE_POLL_MS,
     )
   }
 
@@ -116,6 +137,14 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     pushTimer = setTimeout(() => void engine.flush(), PUSH_DELAY_MS)
   })
   void engine.reconcile().finally(schedulePoll)
+  const closeLive = openLiveChannel({
+    url: options.stored.url,
+    ownerKey: options.stored.ownerKey,
+    onChange: pullSoon,
+    onConnected: (connected) => {
+      live = connected
+    },
+  })
 
   return {
     confirmDeletions: () => engine.confirmDeletions(),
@@ -123,6 +152,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       stopped = true
       clearTimeout(pushTimer)
       clearTimeout(pollTimer)
+      closeLive()
       unlisten()
       engine.stop()
     },

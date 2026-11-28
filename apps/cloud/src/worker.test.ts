@@ -233,8 +233,8 @@ describe('client registration', () => {
 })
 
 describe('main module', () => {
-  it('exports only the handler, as workerd requires', async () => {
+  it('exports only entrypoints, as workerd requires', async () => {
     // workerd starts every named export as an entrypoint and fails on a constant.
-    expect(Object.keys(await import('./worker'))).toEqual(['default'])
+    expect(Object.keys(await import('./worker')).sort()).toEqual(['VaultLive', 'default'])
   })
 })

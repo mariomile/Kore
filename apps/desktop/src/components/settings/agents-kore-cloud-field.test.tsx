@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { setBridge } from '@kore/core'
-import { AgentsKoreCloudField, uploadSummary } from './agents-kore-cloud-field'
+import { AgentsKoreCloudField, CloudSyncLine, uploadSummary } from './agents-kore-cloud-field'
 
 const opened: string[] = []
 vi.mock('@tauri-apps/plugin-opener', () => ({
@@ -192,5 +192,29 @@ describe('uploadSummary', () => {
         failed: [],
       }),
     ).toBe('5,102 notes uploaded, 3 private stayed on this Mac.')
+  })
+})
+
+describe('CloudSyncLine', () => {
+  it('asks before a paused mass deletion and says nothing was deleted', async () => {
+    const confirm = vi.fn()
+    const screen = await render(
+      <CloudSyncLine
+        status={{ state: 'paused', direction: 'incoming', deleted: 312, tracked: 6133 }}
+        onConfirm={confirm}
+      />,
+    )
+    await expect
+      .element(screen.getByText(/would delete 312 of 6,133 notes on this Mac/))
+      .toBeVisible()
+    await screen.getByRole('button', { name: 'Delete them anyway' }).click()
+    expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('reads as one quiet line otherwise', async () => {
+    const screen = await render(
+      <CloudSyncLine status={{ state: 'offline', message: 'down' }} onConfirm={() => {}} />,
+    )
+    await expect.element(screen.getByRole('status')).toHaveTextContent(/out of reach/)
   })
 })

@@ -74,7 +74,7 @@ export async function uploadNotes(
   }
   for (let start = 0; start < pending.length; start += PUSH_BATCH) {
     const batch = pending.slice(start, start + PUSH_BATCH)
-    const results = await cloud.push(
+    const { results } = await cloud.push(
       batch.map((note) => {
         const { title, tags, text } = describeNote(note.path, note.source)
         return { path: note.path, source: note.source, baseVersion: 0, meta: { title, tags, text } }
@@ -86,7 +86,10 @@ export async function uploadNotes(
       } else {
         report.failed.push({
           path: result.path,
-          reason: result.reason ?? 'changed in Kore Cloud during the upload',
+          reason:
+            result.status === 'rejected'
+              ? result.reason
+              : 'changed in Kore Cloud during the upload',
         })
       }
     }

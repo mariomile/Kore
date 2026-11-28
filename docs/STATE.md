@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-28 — 0.159.1
+
+- Shipped #735: less work per keystroke on long notes (no full re-read, callouts redraw only what changed; key-to-paint 45 to 28 ms on a 283k-character note).
+
 ## 2026-11-28 — 0.159.0
 
 - Shipped #736: Kore Cloud version history, trash and a server-side mass-deletion guard (worker 0.3.0). #738: two-way live sync between the Mac and Kore Cloud, plus a `kore sync` mass-deletion guard.

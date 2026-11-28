@@ -135,18 +135,12 @@ const WIKILINK = /\[\[[^\]\n]*\]\]/g
 const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g
 const REMOTE = /^https?:\/\//i
 /**
- * Hosts whose image syntax the editor draws as a post card, which the
- * static view leaves out. Wider than meowdown's own matcher on purpose.
- */
-const POST_HOST =
-  /^https?:\/\/(?:[\w-]+\.)?(?:x\.com|twitter\.com|youtube\.com|youtube-nocookie\.com|youtu\.be)\//i
-
-/**
  * The body with every image both views draw the same way taken out, so the
  * rules above only judge the writing around them: a markdown image of an
- * image file or a remote picture, or a wiki embed of an image file. Null
- * when a `![` is anything else: a post card, a note or file embed, or a
- * shape this does not recognize.
+ * image file or of anything remote (a picture, or an X post or YouTube video,
+ * which both views draw with meowdown's same post card element), or a wiki
+ * embed of an image file. Null when a `![` is anything else: a note or file
+ * embed, or a shape this does not recognize.
  */
 function withoutPlainImages(body: string): string | null {
   if (!body.includes('![')) {
@@ -161,7 +155,7 @@ function withoutPlainImages(body: string): string | null {
     })
     .replaceAll(MARKDOWN_IMAGE, (_match, angled?: string, bare?: string) => {
       const src = (angled ?? bare ?? '').trim()
-      plain &&= REMOTE.test(src) ? !POST_HOST.test(src) : wikiEmbedKind(src) === 'image'
+      plain &&= REMOTE.test(src) || wikiEmbedKind(src) === 'image'
       return ''
     })
   return plain && !text.includes('![') ? text : null

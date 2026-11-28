@@ -21,6 +21,9 @@ describe('staticDayBody', () => {
     ['a remote image', '![chart](https://example.com/chart.png)\n'],
     ['an embedded image file', '![[photo.jpeg]]\n'],
     ['a sized embedded image', '![[photo.png|300]]\n'],
+    ['an X post', '![](https://x.com/someone/status/1900000000000)\n'],
+    ['an X post in a bullet', '- read later ![](https://x.com/someone/status/1900000000000)\n'],
+    ['a YouTube video', '![](https://www.youtube.com/watch?v=abc123)\n'],
   ])('draws a day with %s', (_, source) => {
     expect(staticDayBody(source)).toBe(source)
   })
@@ -39,8 +42,6 @@ describe('staticDayBody', () => {
     ['an icon', '---\nicon: ✨\n---\nhello\n'],
     ['a note embed', 'see ![[Other note]]\n'],
     ['an embedded file', '![[report.pdf]]\n'],
-    ['an X post', '![](https://x.com/someone/status/1900000000000)\n'],
-    ['a YouTube video', '![](https://www.youtube.com/watch?v=abc123)\n'],
     ['a malformed image', 'look ![alt](\n'],
     ['an image with a stored size', '![a](a.png)<!-- {"width":320,"height":240} -->\n'],
     ['a file in image syntax', '![](assets/report.pdf)\n'],

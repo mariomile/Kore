@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { MarkdownPreview } from './markdown-preview'
 import { NoteEditor } from './note-editor'
+import { staticDayBody } from './static-day'
 import { usePostEmbedResolvers } from './use-post-embed-resolvers'
 
 /**
- * The daily stream draws a day with an X post or a YouTube video as static
- * text while it scrolls, then hands the day to the editor. That handover only
- * holds still when both draw the post at the same size, so this pins the two
- * against each other with the same answers from the network.
+ * The daily stream draws a day as static text while it scrolls, then hands
+ * the day to the editor. That handover only holds still when both draw the
+ * day the same, so this pins the two against each other: post cards (with
+ * the same answers from the network) and plain dates drawn as chips.
  */
 
 vi.mock('@/editor/open-external-link', async (importOriginal) => ({
@@ -104,5 +105,74 @@ describe('post cards in a static day', () => {
     const click = new MouseEvent('click', { bubbles: true, cancelable: true })
     link.dispatchEvent(click)
     expect(click.defaultPrevented).toBe(true)
+  })
+})
+
+const DATES = [
+  // Not a date first: the editor's caret starts here, and a date it
+  // touches shows as text.
+  'Morning',
+  '',
+  '# 2026-11-19',
+  '',
+  '- 08:28 lesson learned on 2026-11-18, logged',
+  '  - follow up (2026-11-20) and see [[2026-11-21]]',
+  '- emphasized _2026-11-22_ and **2026-11-23**',
+  '- not dates: 2026-11-18: done, `2026-11-24`, daily/2026-11-24.md, 2026-11-24T09:00',
+  '',
+  'Plain text closes 2026-11-25.',
+  '',
+].join('\n')
+
+/**
+ * The chips the editor draws in DATES: four plain dates and the link. An
+ * emphasized date stays text in both views.
+ */
+const DATE_CHIPS = 5
+
+/** Each chip's label and where it sits in its line, and every line's box. */
+function chipLayout(root: Element): unknown[] {
+  const chips = [...root.querySelectorAll('.kore-date-chip')].map((chip) => {
+    const box = chip.getBoundingClientRect()
+    const line = chip.closest('p, h1')!.getBoundingClientRect()
+    return [
+      chip.textContent,
+      Math.round(box.left - line.left),
+      Math.round(box.top - line.top),
+      Math.round(box.width),
+    ]
+  })
+  const lines = [...root.querySelectorAll('p, h1')].map((line) => {
+    const box = line.getBoundingClientRect()
+    return [Math.round(box.width), Math.round(box.height)]
+  })
+  return [chips, lines]
+}
+
+describe('plain dates in a static day', () => {
+  it('draw as the chips the editor draws, where it draws them', async () => {
+    const body = staticDayBody(DATES)
+    expect(body).not.toBeNull()
+    const editor = await render(
+      <div style={{ width: 640 }}>
+        <NoteEditor initialContent={DATES} dateFormat="mdy" />
+      </div>,
+    )
+    await expect
+      .poll(() => editor.container.querySelectorAll('.kore-date-chip').length)
+      .toBeGreaterThan(2)
+    const edited = chipLayout(editor.container)
+    await editor.unmount()
+
+    const drawn = await render(
+      <div style={{ width: 640 }}>
+        <MarkdownPreview content={body!} interactive={false} dateFormat="mdy" />
+      </div>,
+    )
+    await expect
+      .poll(() => drawn.container.querySelectorAll('.kore-date-chip').length)
+      .toBeGreaterThan(2)
+    expect(chipLayout(drawn.container)).toEqual(edited)
+    expect((edited[0] as unknown[]).length).toBe(DATE_CHIPS)
   })
 })

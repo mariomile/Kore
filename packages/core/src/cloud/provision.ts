@@ -102,9 +102,25 @@ async function ensureNamespace(cf: Cloudflare, account: string, title: string): 
   return created.id
 }
 
-async function workerExists(cf: Cloudflare, account: string, name: string): Promise<boolean> {
-  const scripts = await cf.call<{ id: string }[]>('GET', `/accounts/${account}/workers/scripts`)
-  return scripts.some((script) => script.id === name)
+/**
+ * The Durable Object migration that creates the live channel (`VaultLive` in
+ * `apps/cloud/src/live.ts`). Cloudflare applies a migration once per tag, so
+ * an upload sends it only to a Worker that has not run it yet.
+ */
+export const LIVE_MIGRATION_TAG = 'live-v1'
+
+/** The deployed Worker's migration tag (null before any), or undefined when there is no Worker. */
+async function deployedWorker(
+  cf: Cloudflare,
+  account: string,
+  name: string,
+): Promise<{ migrationTag: string | null } | undefined> {
+  const scripts = await cf.call<{ id: string; migration_tag?: string | null }[]>(
+    'GET',
+    `/accounts/${account}/workers/scripts`,
+  )
+  const script = scripts.find((candidate) => candidate.id === name)
+  return script === undefined ? undefined : { migrationTag: script.migration_tag ?? null }
 }
 
 /** The account's `*.workers.dev` subdomain, registering one on a fresh account. */
@@ -138,12 +154,15 @@ export function workerUpload(options: {
   pagesNamespace: string
   layout: string
   ownerKey: string | null
+  /** True when the Worker has not run {@link LIVE_MIGRATION_TAG} yet. */
+  createLive: boolean
 }): FormData {
   const bindings: Record<string, string>[] = [
     { type: 'd1', name: 'DB', id: options.databaseId },
     { type: 'kv_namespace', name: 'OAUTH_KV', namespace_id: options.oauthNamespace },
     { type: 'kv_namespace', name: 'PAGES', namespace_id: options.pagesNamespace },
     { type: 'plain_text', name: 'KORE_VAULT_LAYOUT', text: options.layout },
+    { type: 'durable_object_namespace', name: 'LIVE', class_name: 'VaultLive' },
   ]
   if (options.ownerKey !== null) {
     bindings.push({ type: 'secret_text', name: 'KORE_OWNER_KEY', text: options.ownerKey })
@@ -153,6 +172,9 @@ export function workerUpload(options: {
     compatibility_date: COMPATIBILITY_DATE,
     compatibility_flags: COMPATIBILITY_FLAGS,
     bindings,
+    ...(options.createLive
+      ? { migrations: { new_tag: LIVE_MIGRATION_TAG, new_sqlite_classes: ['VaultLive'] } }
+      : {}),
     // Without a new key, the secret already on the Worker stays as it is.
     ...(options.ownerKey === null ? { keep_bindings: ['secret_text'] } : {}),
   }
@@ -176,7 +198,8 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
   const oauthNamespace = await ensureNamespace(cf, account.id, OAUTH_NAMESPACE)
   const pagesNamespace = await ensureNamespace(cf, account.id, PAGES_NAMESPACE)
   log('Storage ready')
-  const created = !(await workerExists(cf, account.id, workerName))
+  const deployed = await deployedWorker(cf, account.id, workerName)
+  const created = deployed === undefined
   await cf.call(
     'PUT',
     `/accounts/${account.id}/workers/scripts/${workerName}`,
@@ -187,6 +210,7 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
       pagesNamespace,
       layout: options.layout,
       ownerKey: created || options.replaceKey ? options.ownerKey : null,
+      createLive: deployed?.migrationTag !== LIVE_MIGRATION_TAG,
     }),
   )
   log(created ? 'Worker uploaded' : 'Worker updated')

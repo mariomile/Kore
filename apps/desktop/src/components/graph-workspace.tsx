@@ -24,6 +24,7 @@ import { useWorkspaceStatePublisher } from '@/providers/use-workspace-state-publ
 import { VaultReplaceProvider } from '@/providers/vault-replace-provider'
 import { WorkspaceLayoutProvider } from '@/providers/workspace-layout-provider'
 import { SidebarProvider } from '@/providers/sidebar-provider'
+import { CloudSyncProvider } from '@/providers/cloud-sync-provider'
 import { SyncProvider } from '@/providers/sync-provider'
 import { RouterProvider } from '@/routing/router'
 
@@ -99,37 +100,39 @@ function WorkspaceProviders({
 }): ReactElement {
   return (
     <SyncProvider graph={graph}>
-      {isMainWindow() ? <EnableLocalSyncDialog /> : null}
-      <PaletteProvider>
-        <ShortcutsProvider>
-          <VaultReplaceProvider>
-            <NoteTemplatesProvider>
-              <SidebarProvider>
-                {/* Above the sidebar: a recording must survive the sidebar (and its
+      <CloudSyncProvider graph={graph}>
+        {isMainWindow() ? <EnableLocalSyncDialog /> : null}
+        <PaletteProvider>
+          <ShortcutsProvider>
+            <VaultReplaceProvider>
+              <NoteTemplatesProvider>
+                <SidebarProvider>
+                  {/* Above the sidebar: a recording must survive the sidebar (and its
                   mic button) unmounting on collapse. */}
-                <AudioMemoProvider graph={graph}>
-                  <CaptureProvider graph={graph}>
-                    {/* Inside the router (deep links navigate) and beside capture
+                  <AudioMemoProvider graph={graph}>
+                    <CaptureProvider graph={graph}>
+                      {/* Inside the router (deep links navigate) and beside capture
                       (deep-link writes spool into the same inbox drain). */}
-                    <DeepLinkProvider graph={graph}>
-                      <AssetDescribeProvider graph={graph}>
-                        <ConnectorSyncProvider graph={graph}>
-                          <ChatProvider graph={graph}>
-                            {children}
-                            {/* Window-wide, on the active pane's router: a note
+                      <DeepLinkProvider graph={graph}>
+                        <AssetDescribeProvider graph={graph}>
+                          <ConnectorSyncProvider graph={graph}>
+                            <ChatProvider graph={graph}>
+                              {children}
+                              {/* Window-wide, on the active pane's router: a note
                               or folder moved from any pane. */}
-                            <MoveToDialog />
-                          </ChatProvider>
-                        </ConnectorSyncProvider>
-                      </AssetDescribeProvider>
-                    </DeepLinkProvider>
-                  </CaptureProvider>
-                </AudioMemoProvider>
-              </SidebarProvider>
-            </NoteTemplatesProvider>
-          </VaultReplaceProvider>
-        </ShortcutsProvider>
-      </PaletteProvider>
+                              <MoveToDialog />
+                            </ChatProvider>
+                          </ConnectorSyncProvider>
+                        </AssetDescribeProvider>
+                      </DeepLinkProvider>
+                    </CaptureProvider>
+                  </AudioMemoProvider>
+                </SidebarProvider>
+              </NoteTemplatesProvider>
+            </VaultReplaceProvider>
+          </ShortcutsProvider>
+        </PaletteProvider>
+      </CloudSyncProvider>
     </SyncProvider>
   )
 }

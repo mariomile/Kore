@@ -2,11 +2,11 @@ import { z } from 'zod'
 import { listFiles, readNote } from '../graph/commands'
 import { getVaultLayout } from '../graph/vault-layout'
 import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
-import { activateKoreCloud, waitForWorker, type Activated } from './activate'
+import { activateKoreCloud, type Activated } from './activate'
 import { KoreCloud } from './client'
 import type { Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
-import { uploadNotes, type LocalNote, type UploadReport } from './upload'
+import type { LocalNote } from './upload'
 
 /**
  * The app's side of Kore Cloud (Plan 34): Settings → Agents turns it on for
@@ -90,19 +90,7 @@ export async function activateKoreCloudForVault(
   })
 }
 
-/** The saved Kore Cloud as a client: agents, revoking one, pushes. */
+/** The saved Kore Cloud as a client: agents, revoking one, sync. */
 export function koreCloudClient(stored: StoredKoreCloud, fetchFn: Fetch): KoreCloud {
   return new KoreCloud(stored.url, stored.ownerKey, fetchFn)
-}
-
-/** Send the open vault's notes Kore Cloud lacks (no Cloudflare token needed). */
-export async function uploadVaultToKoreCloud(
-  stored: StoredKoreCloud,
-  fetchFn: Fetch,
-  generation: number,
-  onUpload?: (sent: number, total: number) => void,
-): Promise<UploadReport> {
-  const cloud = koreCloudClient(stored, fetchFn)
-  await waitForWorker(cloud)
-  return await uploadNotes(cloud, await readVaultNotes(generation), onUpload)
 }

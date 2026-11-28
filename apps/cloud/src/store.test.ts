@@ -189,3 +189,19 @@ describe('NoteStore history', () => {
     expect(await aging.history('n.md', 10)).toEqual([])
   })
 })
+
+describe('NoteStore write notifications', () => {
+  it('reports the newest seq after a batch that changed the vault, and nothing after a lost race', async () => {
+    const heard: number[] = []
+    const noisy = new NoteStore(fakeD1().binding, undefined, (seq) => {
+      heard.push(seq)
+    })
+    await noisy.ensureSchema()
+    await noisy.writeMany([
+      { path: 'a.md', source: '# A\n', baseVersion: 0 },
+      { path: 'b.md', source: '# B\n', baseVersion: 0 },
+    ])
+    await noisy.write({ path: 'a.md', source: '# stale\n', baseVersion: 0 })
+    expect(heard).toEqual([2])
+  })
+})

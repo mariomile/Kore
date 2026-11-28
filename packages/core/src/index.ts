@@ -18,12 +18,19 @@ export {
   forgetKoreCloud,
   koreCloudClient,
   loadKoreCloud,
-  uploadVaultToKoreCloud,
   type StoredKoreCloud,
 } from './cloud/app'
 export {
+  startVaultCloudSync,
+  type VaultCloudSync,
+  type VaultCloudSyncOptions,
+} from './cloud/vault-sync'
+export {
   connectorUrl as koreCloudConnectorUrl,
   tokenPageUrl as koreCloudTokenPageUrl,
+  type CloudSyncState,
+  type CloudSyncStatus,
   type KoreCloudAgent,
+  type SyncedNote,
   type UploadReport as KoreCloudUploadReport,
 } from './cloud'

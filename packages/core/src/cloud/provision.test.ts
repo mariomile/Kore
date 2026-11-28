@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Cloudflare, TOKEN_PERMISSIONS, tokenPageUrl, type Fetch } from './cloudflare'
-import { provision, workerUpload } from './provision'
+import { LIVE_MIGRATION_TAG, provision, workerUpload } from './provision'
 
 interface Call {
   method: string
@@ -169,8 +169,15 @@ describe('Kore Cloud setup', () => {
       pagesNamespace: 'p',
       layout: '{"dailyFolder":"Daily"}',
       ownerKey: null,
+      createLive: false,
     })
     const metadata = await metadataOf(form)
+    expect(metadata.migrations).toBeUndefined()
+    expect(metadata.bindings).toContainEqual({
+      type: 'durable_object_namespace',
+      name: 'LIVE',
+      class_name: 'VaultLive',
+    })
     expect(metadata.main_module).toBe('worker.js')
     expect(metadata.bindings).toContainEqual({ type: 'd1', name: 'DB', id: 'db' })
     expect(metadata.bindings).toContainEqual({
@@ -181,5 +188,26 @@ describe('Kore Cloud setup', () => {
     const script = form.get('worker.js') as Blob
     expect(script.type).toBe('application/javascript+module')
     expect(await script.text()).toBe('export default {}')
+  })
+
+  it('creates the live channel once: on a new Worker and on one deployed before it', async () => {
+    for (const [scripts, expected] of [
+      [[], { new_tag: LIVE_MIGRATION_TAG, new_sqlite_classes: ['VaultLive'] }],
+      [[{ id: 'kore-cloud' }], { new_tag: LIVE_MIGRATION_TAG, new_sqlite_classes: ['VaultLive'] }],
+      [[{ id: 'kore-cloud', migration_tag: LIVE_MIGRATION_TAG }], undefined],
+    ] as const) {
+      const cf = fakeCloudflare({ ...fresh, [`GET /accounts/${ACCOUNT}/workers/scripts`]: scripts })
+      await provision(new Cloudflare('t', cf.fetch), {
+        bundle: 'export default {}',
+        layout: '{}',
+        ownerKey: 'k',
+        replaceKey: false,
+      })
+      const upload = cf.calls.find(
+        (call) => call.method === 'PUT' && call.path.endsWith('/kore-cloud'),
+      )
+      const metadata = await metadataOf(upload?.body as FormData)
+      expect(metadata.migrations).toEqual(expected)
+    }
   })
 })

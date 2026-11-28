@@ -14,6 +14,8 @@ This is Plan 32's slice 2. The pieces:
   its remote: it pulls and reindexes in the background, and commits and pushes
   every write an agent makes.
 - `kore sync` is one pass of the same thing, for cron or for a look by hand.
+  A pass that would delete many notes (at least 100, or a quarter of the
+  vault) pauses instead, and `kore sync --confirm-deletions` lets it through.
 - `kore sync --sources` also pulls Readwise and Granola into the vault and
   pushes the result, so those flows keep running with the Mac asleep and
   Obsidian closed (see below).

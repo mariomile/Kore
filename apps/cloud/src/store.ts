@@ -193,10 +193,17 @@ const ROW_COLUMNS = 'path, source, title, daily, version, seq, updated_at, delet
 export class NoteStore {
   readonly #db: D1Database
   readonly #now: () => string
+  readonly #onWrite: (seq: number) => void
 
-  constructor(db: D1Database, now: () => string = () => new Date().toISOString()) {
+  /** `onWrite` hears the newest `seq` after every batch that changed the vault. */
+  constructor(
+    db: D1Database,
+    now: () => string = () => new Date().toISOString(),
+    onWrite: (seq: number) => void = () => {},
+  ) {
     this.#db = db
     this.#now = now
+    this.#onWrite = onWrite
   }
 
   /** Create or upgrade the tables. Idempotent. */
@@ -370,6 +377,13 @@ export class NoteStore {
       const row = results[index + 1]?.results[0]
       return row === undefined ? null : { status: 'ok', version: row.version, seq: row.seq }
     })
+    const newest = Math.max(
+      0,
+      ...outcomes.map((outcome) => (outcome?.status === 'ok' ? outcome.seq : 0)),
+    )
+    if (newest > 0) {
+      this.#onWrite(newest)
+    }
     const lost = requests.filter((_, index) => outcomes[index] === null).map(({ path }) => path)
     if (lost.length === 0) {
       return outcomes as WriteOutcome[]

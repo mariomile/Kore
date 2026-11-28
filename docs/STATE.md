@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-28 — 0.159.0
+
+- Shipped #736: Kore Cloud version history, trash and a server-side mass-deletion guard (worker 0.3.0). #738: two-way live sync between the Mac and Kore Cloud, plus a `kore sync` mass-deletion guard.
+
 ## 2026-11-27 — 0.158.0
 
 - Shipped #724: long notes no longer restyle the whole document on every keystroke. #727: tag tree and lists reload on save only when tags changed; properties panel measures at most once per frame. #730: editor sets up in one pass, long notes open faster. #722: folder files in a compact Files section above notes. #723: Hide in notes per property, saved in the vault. #731: sync pauses before a merge or push that would delete 100+ files or a quarter of the vault, with "Delete files anyway" in Settings. #732: saving notes with large tables no longer freezes the app. #721: folder page title as a one-line clickable breadcrumb. #728: attachments added after the vault opens resolve without a restart. #734: Memory opens on Episodes (one note per agent session, changed lines, Undo on Mac; iPhone in Settings → Memory), needs cyber-brain kit 0.3. #733: switching back to a recent tab is instant and saving no longer re-parses the whole note.

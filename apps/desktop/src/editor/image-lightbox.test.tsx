@@ -69,7 +69,7 @@ async function renderMobileLightbox(): Promise<RenderedLightbox> {
   await vi.waitFor(() => {
     expect(preview.getBoundingClientRect().height).toBe(window.innerHeight)
   })
-  const backdrop = dialog.element().querySelector('.bg-black')
+  const backdrop = dialog.element().querySelector('.bg-scrim')
   return {
     onClose,
     preview,
@@ -322,8 +322,8 @@ describe('ImageLightbox desktop surface', () => {
     const dialogLocator = page.getByRole('dialog', { name: 'Image preview' })
     await expect.element(dialogLocator).toBeInTheDocument()
     const dialog = dialogLocator.element()
-    expect(dialog.querySelector('.bg-black')).toBeNull()
-    expect(dialog.className).toContain('bg-black/80')
+    expect(dialog.querySelector('.bg-scrim')).toBeNull()
+    expect(dialog.className).toContain('bg-scrim/80')
 
     const preview = page.getByRole('button', { name: 'Close image preview' }).element()
     const image = preview.querySelector('img')

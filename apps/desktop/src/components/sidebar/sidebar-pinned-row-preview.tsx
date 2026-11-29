@@ -18,7 +18,7 @@ export function SidebarPinnedRowPreview({
   const stateClass = placeholder
     ? 'bg-surface-hover text-transparent'
     : overlay
-      ? 'bg-white text-text-secondary'
+      ? 'bg-surface text-text-secondary'
       : sidebarRowState(active)
 
   return (

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
  * (one literal key) and `ShortcutKeys` (a whole binding in one pill).
  */
 export const KBD_FRAME_CLASS =
-  'inline-flex items-center justify-center rounded-md border border-border-strong bg-surface px-1 py-0.5 text-[10px] font-semibold uppercase text-text-muted shadow-input dark:border-white/10 dark:bg-white/5'
+  'inline-flex items-center justify-center rounded-md border border-border-strong bg-surface px-1 py-0.5 text-[10px] font-semibold uppercase text-text-muted shadow-input dark:border-border dark:bg-input-bg'
 
 interface KbdProps {
   children: ReactNode

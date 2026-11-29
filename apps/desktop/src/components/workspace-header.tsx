@@ -36,7 +36,7 @@ export function WorkspaceHeader({
   onOpenSettings,
 }: WorkspaceHeaderProps): ReactElement {
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-black/10 px-6 py-3 dark:border-white/10">
+    <header className="flex items-center justify-between gap-4 border-b border-border px-6 py-3">
       <Tooltip>
         <TooltipTrigger
           delay={700}
@@ -57,7 +57,7 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="rounded-md border border-black/10 px-2.5 py-1 text-xs font-medium dark:border-white/10"
+          className="rounded-md border border-border px-2.5 py-1 text-xs font-medium"
         >
           {isDarkResolvedTheme(resolvedTheme) ? 'Light' : 'Dark'} mode
         </button>
@@ -68,7 +68,7 @@ export function WorkspaceHeader({
                 type="button"
                 aria-label="Open settings"
                 onClick={onOpenSettings}
-                className="rounded-md border border-black/10 p-1.5 text-[color:var(--text-secondary)] dark:border-white/10"
+                className="rounded-md border border-border p-1.5 text-[color:var(--text-secondary)]"
               >
                 <Settings aria-hidden className="size-3.5" />
               </button>

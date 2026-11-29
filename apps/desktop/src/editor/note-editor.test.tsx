@@ -456,7 +456,7 @@ describe('NoteEditor image lightbox', () => {
       'left-[max(env(safe-area-inset-left),1rem)]',
     )
     await expect
-      .element(page.getByRole('dialog', { name: 'Image preview' }).locate('.bg-black'))
+      .element(page.getByRole('dialog', { name: 'Image preview' }).locate('.bg-scrim'))
       .toBeInTheDocument()
   })
 

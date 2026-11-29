@@ -183,7 +183,7 @@ export function DayCalendar({ selectedDate, today }: DayCalendarProps): ReactEle
                       <span
                         aria-hidden
                         data-testid={`note-dot-${cell.date}`}
-                        className="pointer-events-none absolute bottom-1 left-1/2 -ml-0.5 h-1 w-1 rounded-full bg-surface-inverse/50 opacity-0 transition-opacity group-hover:opacity-100 dark:bg-white/50"
+                        className="pointer-events-none absolute bottom-1 left-1/2 -ml-0.5 h-1 w-1 rounded-full bg-surface-inverse/50 opacity-0 transition-opacity group-hover:opacity-100"
                       />
                     ) : null}
 

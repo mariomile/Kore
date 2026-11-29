@@ -61,7 +61,10 @@ pub struct ChangedFile {
     pub path: String,
     pub kind: ChangeKind,
     /// Last-modified time of the written file (epoch ms; upserts only), so
-    /// the reindex stamps the real mtime like the watcher path does.
+    /// the reindex stamps the real mtime like the watcher path does. Omitted
+    /// for removals: the TS contract types it optional, and a `null` there
+    /// failed every pull that deleted a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub modified_ms: Option<u64>,
 }
 
@@ -474,6 +477,33 @@ mod path_tests {
         assert_eq!(
             conflict_copy_path("assets/.hidden"),
             "assets/.hidden (conflict)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod serialization_tests {
+    use super::{ChangeKind, ChangedFile};
+
+    #[test]
+    fn a_removal_carries_no_modified_time() {
+        let removed = ChangedFile {
+            path: "notes/gone.md".into(),
+            kind: ChangeKind::Remove,
+            modified_ms: None,
+        };
+        let upserted = ChangedFile {
+            path: "notes/new.md".into(),
+            kind: ChangeKind::Upsert,
+            modified_ms: Some(7),
+        };
+        assert_eq!(
+            serde_json::to_value(&removed).unwrap(),
+            serde_json::json!({ "path": "notes/gone.md", "kind": "remove" }),
+        );
+        assert_eq!(
+            serde_json::to_value(&upserted).unwrap(),
+            serde_json::json!({ "path": "notes/new.md", "kind": "upsert", "modifiedMs": 7 }),
         );
     }
 }

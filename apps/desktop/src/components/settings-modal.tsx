@@ -47,7 +47,7 @@ export function SettingsModal(): ReactElement {
       <DialogContent
         aria-label="Settings"
         showCloseButton={false}
-        overlayClassName="bg-black/25 supports-backdrop-filter:backdrop-blur-sm dark:bg-black/50"
+        overlayClassName="bg-scrim/25 supports-backdrop-filter:backdrop-blur-sm dark:bg-scrim/50"
         className="block h-[min(740px,calc(100vh-4rem))] w-[min(1100px,calc(100vw-4rem))] max-w-none overflow-hidden rounded-2xl bg-surface-app p-0 shadow-pop ring-1 ring-border"
       >
         <Suspense fallback={null}>

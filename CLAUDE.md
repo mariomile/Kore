@@ -61,7 +61,9 @@ principles").
 - **Tokens only.** Colors, type, spacing, radius, and motion come from
   `design-system/tokens/` through their Tailwind names (`bg-surface-hover`,
   `text-text-muted`, `bg-accent`, `bg-destructive`…). No hex values, no
-  one-off sizes when a token exists.
+  one-off sizes when a token exists. `pnpm lint:colors` enforces it (raw
+  colors outside the tokens, WCAG AA for every theme and accent); a solid
+  accent block is `bg-accent-fill text-text-on-brand`, a scrim `bg-scrim/NN`.
 - **Primitives before custom UI.** Use `apps/desktop/src/components/ui/`
   and the icons in `apps/desktop/src/components/icons/`. Search fields:
   `ui/search-pill.tsx` on Mac, `mobile/search-input.tsx` on iPhone. Toggles:

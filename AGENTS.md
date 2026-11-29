@@ -483,6 +483,7 @@ nothing else: UI primitives are the shadcn components in
 - `apps/desktop/src/components/ui/`: the shadcn components. Check here before building custom UI
 - `docs/design.md`: the design reference — principles, token usage, states (hover / focus / disabled), overlays, motion, do/don't
 - The fork's own design language is described in the README
+- `pnpm lint:colors` (`scripts/check-colors.mjs`, part of `pnpm lint`): a raw color (hex, `rgb()`/`hsl()`/`oklch()`, Tailwind palette classes like `bg-red-500` or `text-white`) outside `design-system/tokens/` fails, unless its file is in `scripts/colors-allowlist.json` with a reason and the exact count. It also resolves the token cascade for every theme and preset accent and fails a text/background pair under WCAG AA. Overlays use `bg-scrim/NN`, never `bg-black/NN`.
 
 **Frontend ↔ Rust bridge**
 

@@ -314,6 +314,12 @@ export interface CodexAppServerTurnOptions {
   handshake: string
   cwd: string | null
   mcpServers: readonly ResolvedMcpServer[]
+  /**
+   * Run on the app-managed CODEX_HOME (the default), so the user's own
+   * ~/.codex setup stays out. False only for a chat whose vault opted in to
+   * the user's own MCP servers.
+   */
+  isolatedCodexHome?: boolean | undefined
   /** The text of `turn/start`, sent once the thread exists. */
   userPrompt: string
   attachments: readonly AgentCliAttachment[]
@@ -378,7 +384,7 @@ export function streamCodexAppServerTurn(
     prompt: `${options.handshake}\n`,
     cwd: options.cwd,
     env: mcpSpawnEnv([...options.mcpServers]),
-    isolatedCodexHome: true,
+    isolatedCodexHome: options.isolatedCodexHome ?? true,
     keepStdinOpen: true,
     parseLine: options.parseLine,
     startFailureMessage: 'Could not start the Codex CLI.',

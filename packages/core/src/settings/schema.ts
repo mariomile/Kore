@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { agentRoutinesSchema } from '../ai/agent-routines'
-import { mcpServersSchema } from '../ai/mcp'
+import { mcpServersSchema, ownMcpVaultsSchema } from '../ai/mcp'
 import {
   activeAgentProfileSchema,
   aiProvidersSchema,
@@ -436,6 +436,7 @@ const settingsDocumentSchema = z.looseObject({
   memoryWriteApproval: memoryWriteApprovalSchema,
   agentRoutines: agentRoutinesSchema,
   mcpServers: mcpServersSchema,
+  ownMcpVaults: ownMcpVaultsSchema,
   aiPrompts: aiPromptsSchema,
   connectors: connectorsSchema,
 })

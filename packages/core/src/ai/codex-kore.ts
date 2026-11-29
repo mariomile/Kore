@@ -78,6 +78,11 @@ export interface StreamCodexKoreChatOptions {
   tools: HostToolRunner
   /** The user's MCP servers for this turn ([] = none). */
   mcpServers: readonly ResolvedMcpServer[]
+  /**
+   * Also load the user's own Codex MCP setup: the run uses the real
+   * CODEX_HOME (their config.toml servers) instead of the isolated one.
+   */
+  ownMcp: boolean
   /** Aborts the run mid-stream (the UI's stop button). */
   signal?: AbortSignal | undefined
   /** Mid-turn steering through `turn/steer`. */
@@ -111,6 +116,7 @@ export function streamCodexKoreChat(
     // No file tools, so the run needs no place in the vault.
     cwd: null,
     mcpServers: options.mcpServers,
+    isolatedCodexHome: !options.ownMcp,
     userPrompt: input.text,
     attachments: input.attachments,
     parseLine: (line) => {

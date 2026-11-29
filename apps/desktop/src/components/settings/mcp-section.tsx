@@ -13,9 +13,12 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
+import { useOwnMcp } from '@/hooks/use-own-mcp'
+import { isMacosDesktop } from '@/lib/platform'
 import { useSettings } from '@/providers/settings-provider'
 import { SettingsField } from './field'
 import { SettingsSection } from './section'
+import { SettingsSwitchField } from './switch-field'
 
 /** `MCP_NAME_RE`'s UI-side normalizer: what the user types becomes a slug. */
 function toServerName(raw: string): string {
@@ -35,6 +38,7 @@ function toServerName(raw: string): string {
 export function McpSection(): ReactElement {
   const { settings, updateSettingsWith } = useSettings()
   const [addOpen, setAddOpen] = useState(false)
+  const ownMcp = useOwnMcp()
   const servers = settings.mcpServers
 
   const patch = (id: string, change: Partial<McpServer>): void => {
@@ -106,6 +110,15 @@ export function McpSection(): ReactElement {
           Add MCP server
         </Button>
       </SettingsField>
+      {/* Claude Code and Codex, the engines that load their own setup, run only on the Mac. */}
+      {isMacosDesktop ? (
+        <SettingsSwitchField
+          legend="Let Kore chat use your own MCP servers and connectors"
+          description="In this vault, Claude Code and Codex chat also get the servers and connectors you set up in those apps, like Gmail or Granola. Your messages and the notes the agent reads can reach them. Private notes stay locked, unless a server reads your files itself."
+          checked={ownMcp.enabled}
+          onCheckedChange={ownMcp.setEnabled}
+        />
+      ) : null}
       <AddMcpServerDialog
         open={addOpen}
         onOpenChange={setAddOpen}

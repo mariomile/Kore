@@ -31,7 +31,12 @@ vi.mock('@/providers/graph-provider', () => ({
 }))
 vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({
-    settings: { aiProviders: [], defaultAiProviderId: null, chatModelSelection: null },
+    settings: {
+      aiProviders: [],
+      defaultAiProviderId: null,
+      chatModelSelection: null,
+      ownMcpVaults: [],
+    },
     updateSettings: vi.fn(),
   }),
 }))

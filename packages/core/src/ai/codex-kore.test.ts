@@ -74,6 +74,7 @@ describe('streamCodexKoreChat', () => {
         return { ok: false, error: 'This note is private.' }
       }),
       mcpServers: [],
+      ownMcp: false,
     })
     const events: ChatStreamEvent[] = []
     const drained = (async () => {
@@ -85,6 +86,7 @@ describe('streamCodexKoreChat', () => {
 
     const run = fake.runs[0] ?? {}
     expect(run['cwd']).toBeNull()
+    expect(run['isolatedCodexHome']).toBe(true)
     const prompt = String(run['prompt'])
     expect(prompt).toContain('"experimentalApi":true')
     expect(prompt).toContain('"baseInstructions":"Kore prompt"')

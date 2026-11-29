@@ -25,6 +25,7 @@ import {
 import { toast } from '@/components/ui/toast'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useChatModelOptions } from '@/hooks/use-chat-model-options'
+import { useOwnMcp } from '@/hooks/use-own-mcp'
 import { toChatAttachment, type ChatAttachment } from '@/lib/chat-attachments'
 import { emitChatConversationDeleted } from '@/lib/chat-events'
 import { isNativeShell } from '@/lib/platform'
@@ -136,6 +137,8 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   const activeAgentProfileRef = useRef(settings.activeAgentProfile)
   const memoryWriteApprovalRef = useRef(settings.memoryWriteApproval)
   const mcpServersRef = useRef(settings.mcpServers)
+  const ownMcp = useOwnMcp().enabled
+  const ownMcpRef = useRef(ownMcp)
   const instructionsRef = useRef(instructions)
   const chatToolsRef = useRef(chatTools)
   useEffect(() => {
@@ -150,6 +153,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     activeAgentProfileRef.current = settings.activeAgentProfile
     memoryWriteApprovalRef.current = settings.memoryWriteApproval
     mcpServersRef.current = settings.mcpServers
+    ownMcpRef.current = ownMcp
     instructionsRef.current = instructions
     chatToolsRef.current = chatTools
   })
@@ -234,6 +238,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
           activeAgentProfileRef,
           memoryWriteApprovalRef,
           mcpServersRef,
+          ownMcpRef,
           semanticSearchEnabledRef,
           queuedRef,
           deliverRef,

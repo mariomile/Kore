@@ -182,6 +182,8 @@ export interface ChatDeliverDeps {
   activeAgentProfileRef: RefObject<string | null>
   memoryWriteApprovalRef: RefObject<boolean>
   mcpServersRef: RefObject<McpServer[]>
+  /** Whether the open vault opted in to the user's own MCP setup. */
+  ownMcpRef: RefObject<boolean>
   semanticSearchEnabledRef: RefObject<boolean>
   queuedRef: RefObject<QueuedChatMessage[]>
   deliverRef: RefObject<((text: string, attached: ChatAttachment[]) => Promise<void>) | null>
@@ -214,6 +216,7 @@ export async function deliverChatTurn(
     activeAgentProfileRef,
     memoryWriteApprovalRef,
     mcpServersRef,
+    ownMcpRef,
     semanticSearchEnabledRef,
     queuedRef,
     deliverRef,
@@ -235,6 +238,7 @@ export async function deliverChatTurn(
   const agentProfile = activeAgentProfileRef.current
   const memoryWriteApproval = memoryWriteApprovalRef.current
   const mcpServerSettings = mcpServersRef.current
+  const ownMcpVault = ownMcpRef.current
   const semanticSearchEnabled = semanticSearchEnabledRef.current
   // The conversation's own instructions ride after the global prompt so a
   // per-chat tone or format override wins where the two disagree.
@@ -458,6 +462,9 @@ export async function deliverChatTurn(
         // event itself, exactly where the reply split.
         steering: { onSteerReady: (inject) => steerRelay.arm(inject) },
         mcpServers,
+        // The vault's opt-in widens the same gate: the user's own servers
+        // and connectors ride only a turn that may use MCP at all.
+        ownMcp: mcpAllowed && ownMcpVault,
       })
     })()
     if (events === null) {

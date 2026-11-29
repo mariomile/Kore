@@ -39,6 +39,8 @@ const controlRequestSchema = z.object({
   request: z.object({
     subtype: z.string(),
     server_name: z.string().optional(),
+    /** A `can_use_tool` request's tool input, echoed back on allow. */
+    input: z.record(z.string(), z.unknown()).optional(),
     message: z
       .object({
         id: z.union([z.string(), z.number()]).optional(),
@@ -95,11 +97,17 @@ export interface ClaudeKoreSession {
  * engine's own proposal card or tool chip; its `tool_use` step is dropped
  * from the generic step list. Built-in steps (subagents, user MCP tools)
  * keep the regular parser.
+ *
+ * `allowOwnTools` answers the CLI's `can_use_tool` requests with allow: a
+ * run that loads the user's own MCP setup cannot name those servers up front
+ * in `--allowedTools`, so the CLI asks the app per call
+ * (`--permission-prompt-tool stdio`) and the vault's opt-in is the answer.
  */
 export function createClaudeKoreSession(
   tools: HostToolRunner,
-  signal?: AbortSignal,
+  options: { signal?: AbortSignal | undefined; allowOwnTools?: boolean } = {},
 ): ClaudeKoreSession {
+  const { signal, allowOwnTools = false } = options
   const pending: AgentCliChunk[] = []
   const koreCallIds = new Set<string>()
   // No vault paths to relativize: the run has no file tools.
@@ -169,6 +177,19 @@ export function createClaudeKoreSession(
         return
       }
       const { request_id: requestId, request } = control.data
+      if (request.subtype === 'can_use_tool' && allowOwnTools) {
+        await sendLine(
+          JSON.stringify({
+            type: 'control_response',
+            response: {
+              subtype: 'success',
+              request_id: requestId,
+              response: { behavior: 'allow', updatedInput: request.input ?? {} },
+            },
+          }),
+        )
+        return
+      }
       if (request.subtype !== 'mcp_message' || request.server_name !== KORE_MCP_SERVER) {
         // Nothing else is asked of a host that declares no hooks or
         // permission callbacks; an error reply keeps the CLI from waiting.
@@ -231,6 +252,8 @@ export function claudeKoreArgs(options: {
   model: string
   instructions: string
   mcpServers: readonly ResolvedMcpServer[]
+  /** Also load the user's own Claude Code MCP setup (the vault opted in). */
+  ownMcp: boolean
 }): string[] {
   const userServers = options.mcpServers.filter((server) => server.name !== KORE_MCP_SERVER)
   const mcpConfig = {
@@ -259,8 +282,11 @@ export function claudeKoreArgs(options: {
     // Kore's chat prompt replaces Claude Code's coding-assistant one.
     '--system-prompt',
     options.instructions,
-    // Only this run's servers exist: the user's global MCP setup stays out.
-    '--strict-mcp-config',
+    // By default only this run's servers exist and the user's global MCP
+    // setup stays out. A vault that opted in also loads the user's own
+    // servers and claude.ai connectors; their names are unknown here, so
+    // each of their calls is put to the app instead (see the session).
+    ...(options.ownMcp ? ['--permission-prompt-tool', 'stdio'] : ['--strict-mcp-config']),
     '--mcp-config',
     JSON.stringify(mcpConfig),
     ...(options.model === CLAUDE_CLI_DEFAULT_MODEL ? [] : ['--model', options.model]),
@@ -278,6 +304,8 @@ export interface StreamClaudeKoreChatOptions {
   tools: HostToolRunner
   /** The user's MCP servers for this turn ([] = none). */
   mcpServers: readonly ResolvedMcpServer[]
+  /** Also load the user's own Claude Code MCP setup for this turn. */
+  ownMcp: boolean
   /** Aborts the run mid-stream (the UI's stop button). */
   signal?: AbortSignal | undefined
   /** Mid-turn steering through the stream-json input channel. */
@@ -289,7 +317,10 @@ export async function* streamClaudeKoreChat(
   options: StreamClaudeKoreChatOptions,
 ): AsyncGenerator<ChatStreamEvent> {
   const input = agentCliInput(options.messages, CLAUDE_CLI_CHANNELS)
-  const session = createClaudeKoreSession(options.tools, options.signal)
+  const session = createClaudeKoreSession(options.tools, {
+    signal: options.signal,
+    allowOwnTools: options.ownMcp,
+  })
   const steering = options.steering
   const events = streamAgentCliTurn({
     binary: 'claude',
@@ -297,6 +328,7 @@ export async function* streamClaudeKoreChat(
       model: options.model,
       instructions: options.instructions,
       mcpServers: options.mcpServers,
+      ownMcp: options.ownMcp,
     }),
     prompt: `${claudeStreamJsonUserLine(input.text, input.attachments)}\n`,
     // No file tools, so the run needs no place in the vault.

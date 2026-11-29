@@ -1,4 +1,5 @@
 import type { CloudSyncStatus } from './sync-engine'
+import type { DeviceKind } from './client'
 
 /**
  * What Settings → Sync shows, whatever carries the vault between devices
@@ -24,7 +25,7 @@ export interface SyncOverviewStatus {
 
 export interface SyncDevice {
   name: string
-  kind: 'mac' | 'iphone' | 'ipad'
+  kind: DeviceKind
   lastSeenAt: number
   isThisDevice: boolean
 }

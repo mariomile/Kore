@@ -1,7 +1,8 @@
 import { isAppError } from '../errors'
 import { deleteNote, listFiles, readNote, writeNote } from '../graph/commands'
 import { subscribeFileChanges } from '../indexing/file-changes'
-import { koreCloudClient, type StoredKoreCloud } from './app'
+import type { KoreCloudAccess } from './app'
+import { KoreCloud } from './client'
 import type { Fetch } from './cloudflare'
 import { openLiveChannel } from './live-channel'
 import { isNotePath } from './note-rules'
@@ -31,7 +32,7 @@ export const ACTIVE_POLL_MS = 3_000
 export const IDLE_POLL_MS = 30_000
 
 export interface VaultCloudSyncOptions {
-  stored: StoredKoreCloud
+  access: KoreCloudAccess
   generation: number
   fetch: Fetch
   state: CloudSyncState
@@ -82,9 +83,10 @@ function vaultFiles(generation: number, mtimes: Map<string, number>): CloudSyncF
 export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promise<VaultCloudSync> {
   const mtimes = new Map<string, number>()
   const engine: CloudSync = createCloudSync({
-    cloud: koreCloudClient(options.stored, options.fetch),
+    cloud: new KoreCloud(options.access.url, options.access.key, options.fetch),
     files: vaultFiles(options.generation, mtimes),
     state: options.state,
+    role: options.access.role,
     onStatus: options.onStatus,
   })
   let stopped = false
@@ -139,8 +141,8 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   })
   void engine.reconcile().finally(schedulePoll)
   const closeLive = openLiveChannel({
-    url: options.stored.url,
-    ownerKey: options.stored.ownerKey,
+    url: options.access.url,
+    key: options.access.key,
     onChange: pullSoon,
     onConnected: (connected) => {
       live = connected

@@ -29,6 +29,13 @@ import { PUSH_BATCH } from './upload'
  *   so a pull never mistakes this device's own write for someone else's.
  * - Private notes, notes over 1 MB and hidden folders never leave the device;
  *   a note made private is deleted from Kore Cloud.
+ * - **A note both sides hold with no agreed text yet** (the first sync) has
+ *   no base to merge from. On the owner's Mac, Kore Cloud's copy came from
+ *   this Mac's own upload, so the Mac's text is newer and wins. A device
+ *   joining with a pairing code holds an older copy of the vault (from GitHub
+ *   or iCloud), so Kore Cloud's text wins, a note deleted there is deleted
+ *   here too, and this device's own copy goes to the trash, where it stays
+ *   recoverable.
  */
 
 /** The disk side, scoped by the host to the open vault. */
@@ -57,6 +64,8 @@ export interface CloudSyncOptions {
   cloud: CloudSyncApi
   files: CloudSyncFiles
   state: CloudSyncState
+  /** Who this device is to Kore Cloud; decides first-sync clashes (see above). */
+  role: 'owner' | 'device'
   onStatus?: (status: CloudSyncStatus) => void
   /** Notes this engine changed on disk, for the host to reindex at once. */
   onLocalWrites?: (paths: string[]) => void
@@ -288,7 +297,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     const local = await files.read(change.path)
     const untouched = local !== null && base !== undefined && local.source === base.source
     if (change.source === null) {
-      if (local === null || untouched) {
+      if (local === null || untouched || (base === undefined && options.role === 'device')) {
         if (local !== null) {
           await writeLocal(change.path, null)
         }
@@ -313,10 +322,25 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       await remember(change.path, { version: change.version, source: change.source, modifiedMs })
       return
     }
-    // Changed on both sides. With no agreed base and the owner as the other
-    // writer (this device's own earlier upload), this device's text is newer.
-    await remember(change.path, { version: change.version, source: change.source, modifiedMs: 0 })
+    // Changed on both sides.
+    if (base === undefined && options.role === 'device') {
+      // Joining: Kore Cloud's text wins; this device's copy goes to the trash.
+      await writeLocal(change.path, null)
+      await writeLocal(change.path, change.source)
+      await remember(change.path, {
+        version: change.version,
+        source: change.source,
+        modifiedMs: 0,
+      })
+      return
+    }
+    await remember(change.path, {
+      version: change.version,
+      source: change.source,
+      modifiedMs: 0,
+    })
     if (base === undefined && change.author === null) {
+      // The owner's own earlier upload: this Mac's text is newer.
       pending.set(change.path, { kind: 'local' })
       return
     }

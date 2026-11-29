@@ -3,9 +3,10 @@ import { listFiles, readNote } from '../graph/commands'
 import { getVaultLayout } from '../graph/vault-layout'
 import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
 import { activateKoreCloud, type Activated } from './activate'
-import { KoreCloud } from './client'
+import { KoreCloud, type DeviceKind } from './client'
 import type { Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
+import type { PairingInvite } from './pairing'
 import type { LocalNote } from './upload'
 
 /**
@@ -13,11 +14,14 @@ import type { LocalNote } from './upload'
  * the open vault. The Worker's URL and the owner key are kept together in
  * the OS keychain (the key is a secret, and the URL means nothing without
  * it), with the vault they belong to, so another vault opened later is told
- * Kore Cloud serves a different one.
+ * Kore Cloud serves a different one. A phone that joined with a pairing code
+ * keeps its own device key the same way, in its own entry.
  */
 
 /** Keychain entry holding {@link StoredKoreCloud} as JSON. */
 export const KORE_CLOUD_SECRET = 'kore-cloud'
+/** Keychain entry holding a paired device's {@link KoreCloudAccess}. */
+export const KORE_CLOUD_DEVICE_SECRET = 'kore-cloud-device'
 
 const storedSchema = z.object({
   url: z.string().url(),
@@ -30,14 +34,85 @@ const storedSchema = z.object({
 
 export type StoredKoreCloud = z.infer<typeof storedSchema>
 
+const deviceSchema = z.object({
+  url: z.string().url(),
+  key: z.string().min(1),
+  deviceId: z.string(),
+  vaultRoot: z.string(),
+})
+
+/**
+ * What sync needs to reach Kore Cloud from this app: the owner's setup on the
+ * Mac that made it, or a paired device's own key.
+ */
+export interface KoreCloudAccess {
+  url: string
+  key: string
+  vaultRoot: string
+  /** `owner` set Kore Cloud up and holds the owner key; `device` joined with a code. */
+  role: 'owner' | 'device'
+}
+
 /** The Kore Cloud this app turned on, or null. */
 export async function loadKoreCloud(): Promise<StoredKoreCloud | null> {
   return await getJsonSecret(KORE_CLOUD_SECRET, storedSchema)
 }
 
-/** Forget Kore Cloud on this Mac. The Worker and its notes stay in Cloudflare. */
+/** How this app reaches Kore Cloud for sync, or null when it does not. */
+export async function loadKoreCloudAccess(): Promise<KoreCloudAccess | null> {
+  const owner = await loadKoreCloud()
+  if (owner !== null) {
+    return {
+      url: owner.url,
+      key: owner.ownerKey,
+      vaultRoot: owner.vaultRoot,
+      role: 'owner',
+    }
+  }
+  const device = await getJsonSecret(KORE_CLOUD_DEVICE_SECRET, deviceSchema)
+  return device === null
+    ? null
+    : {
+        url: device.url,
+        key: device.key,
+        vaultRoot: device.vaultRoot,
+        role: 'device',
+      }
+}
+
+/**
+ * Join the Kore Cloud in `invite` with this device and the open vault: the
+ * code becomes this device's own key, kept in the keychain.
+ */
+export async function pairKoreCloud(options: {
+  invite: PairingInvite
+  name: string
+  kind: DeviceKind
+  vaultRoot: string
+  fetch: Fetch
+}): Promise<KoreCloudAccess> {
+  const { device, key } = await KoreCloud.claim(
+    options.invite.url,
+    { code: options.invite.code, name: options.name, kind: options.kind },
+    options.fetch,
+  )
+  const stored = {
+    url: options.invite.url,
+    key,
+    deviceId: device.id,
+    vaultRoot: options.vaultRoot,
+  }
+  await setJsonSecret(KORE_CLOUD_DEVICE_SECRET, stored satisfies z.infer<typeof deviceSchema>)
+  return { url: stored.url, key, vaultRoot: stored.vaultRoot, role: 'device' }
+}
+
+/**
+ * Forget Kore Cloud on this device, as owner and as a paired device. The
+ * Worker and its notes stay in Cloudflare.
+ */
 export async function forgetKoreCloud(): Promise<void> {
   await deleteSecret(KORE_CLOUD_SECRET)
+  await deleteSecret(KORE_CLOUD_DEVICE_SECRET)
 }
 
 /** Every note of the open vault that may go to Kore Cloud, read from disk. */
@@ -90,7 +165,7 @@ export async function activateKoreCloudForVault(
   })
 }
 
-/** The saved Kore Cloud as a client: agents, revoking one, sync. */
+/** The saved Kore Cloud as a client: agents, revoking one, pairing, sync. */
 export function koreCloudClient(stored: StoredKoreCloud, fetchFn: Fetch): KoreCloud {
   return new KoreCloud(stored.url, stored.ownerKey, fetchFn)
 }

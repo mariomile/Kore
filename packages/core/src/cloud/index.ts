@@ -8,6 +8,7 @@
 export * from './activate'
 export * from './client'
 export * from './cloudflare'
+export * from './pairing'
 export * from './provision'
 export * from './sync-engine'
 export * from './sync-overview'

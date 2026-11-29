@@ -99,6 +99,36 @@ jobs:
         env:
           KORE_TEST_BROWSER: ${{ matrix.config.browser }}
 
+  # Blocks a change that makes Kore slower: times note open, tab switch,
+  # typing, the save after it and daily scrolling on the seeded Obsidian vault
+  # at a throttled CPU, against apps/desktop/e2e/perf-budgets.json.
+  perf:
+    name: performance gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright
+        run: pnpm --filter @kore/desktop exec playwright install chromium
+
+      - name: Performance gate
+        run: pnpm --filter @kore/desktop perf
+
   rust:
     name: fmt · clippy · test (Rust)
     runs-on: ubuntu-latest
@@ -219,7 +249,7 @@ jobs:
     timeout-minutes: 10
 
     if: always()
-    needs: [node, test, rust, apple-rust]
+    needs: [node, test, perf, rust, apple-rust]
 
     steps:
       - name: Verify that all jobs succeeded

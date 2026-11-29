@@ -37,6 +37,9 @@ export const OBSIDIAN_VAULT_DEFAULTS: ObsidianVaultOptions = {
   sidecars: 347,
 }
 
+/** The vault's one huge note (see the end of {@link seedObsidianVaultFiles}). */
+export const HUGE_NOTE_PATH = 'Input/Readwise/Books/The Long Import.md'
+
 /** Mulberry32: tiny, fast, and the same sequence for the same seed. */
 function createRandom(seed: number): () => number {
   let state = seed >>> 0
@@ -478,6 +481,19 @@ export function seedObsidianVaultFiles(
     'Dates move.',
     '```',
     '',
+  ].join('\n')
+  // The daily-notes plugin config every vault with dailies carries, so the
+  // dailies above read as Kore's daily stream.
+  files['.obsidian/daily-notes.json'] = JSON.stringify({
+    format: 'DD-MM-YYYY',
+    folder: 'Journal/Daily',
+  })
+  // One note the size of the longest real ones (~300k characters, an
+  // imported book): the "huge note" case of the performance gate.
+  files[HUGE_NOTE_PATH] = [
+    ...frontmatter('type/reading', ['source: readwise']),
+    '',
+    ...body(760, 0.2),
   ].join('\n')
   return files
 }

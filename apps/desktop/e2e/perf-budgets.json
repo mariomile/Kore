@@ -1,0 +1,33 @@
+{
+  "cpuThrottle": 4,
+  "metrics": {
+    "noteOpen": {
+      "budgetMs": 1000,
+      "targetMs": 100
+    },
+    "hugeNoteOpen": {
+      "budgetMs": 1100,
+      "targetMs": 500
+    },
+    "tabSwitch": {
+      "budgetMs": 350,
+      "targetMs": 50
+    },
+    "keystroke": {
+      "budgetMs": 50,
+      "targetMs": 16
+    },
+    "hugeNoteKeystroke": {
+      "budgetMs": 230,
+      "targetMs": 16
+    },
+    "saveBlock": {
+      "budgetMs": 1000,
+      "targetMs": 50
+    },
+    "dailyScrollFrame": {
+      "budgetMs": 180,
+      "targetMs": 16
+    }
+  }
+}

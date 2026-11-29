@@ -3,6 +3,7 @@ import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-prov
 import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
 import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
+import { DeviceRegistry, handleDevices } from './devices'
 import { LIVE_INSTANCE, liveKey } from './live'
 import { handleMcp } from './mcp'
 import { NoteStore } from './store'
@@ -16,8 +17,10 @@ import { handleSync } from './sync'
  *   approves each one once, under a name and with read or write access, and
  *   every write it makes carries that name. The owner's own tools may send
  *   the owner key itself as `Authorization: Bearer <key>`.
- * - `/sync/*` is the Kore app's two-way sync, and `/agents` lists and revokes
- *   connected agents: owner key only. The owner key stays in the app.
+ * - `/sync/*` is the Kore app's two-way sync: the owner key, or the key of a
+ *   device that joined with a pairing code (`devices.ts`). `/devices` pairs,
+ *   lists and revokes devices; `/agents` lists and revokes connected agents.
+ *   The owner key stays in the app.
  * - `/info` is public: the Worker's version, so the app can tell when the
  *   deployed Worker is older than itself.
  */
@@ -152,9 +155,29 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
   return provider
 }
 
+async function isOwner(key: string | null, env: Env): Promise<boolean> {
+  return await accessKeyMatches(key, env.KORE_OWNER_KEY)
+}
+
+/**
+ * Whether `key` may sync: the owner key (its Mac may name itself with
+ * `x-kore-device` to show as seen) or a paired device's key.
+ */
+async function maySync(key: string | null, request: Request, env: Env): Promise<boolean> {
+  const devices = new DeviceRegistry(env.DB)
+  if (await isOwner(key, env)) {
+    const id = request.headers.get('x-kore-device')
+    if (id !== null && id !== '') {
+      await devices.seen(id)
+    }
+    return true
+  }
+  return (await devices.authenticate(key)) !== null
+}
+
 /** `GET /agents` lists connected agents; `DELETE /agents/<grant>` disconnects one. */
 async function handleAgents(request: Request, env: Env): Promise<Response> {
-  if (!(await accessKeyMatches(bearer(request), env.KORE_OWNER_KEY))) {
+  if (!(await isOwner(bearer(request), env))) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   const url = new URL(request.url)
@@ -201,16 +224,23 @@ export default {
       if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
         return Response.json({ error: 'expected a WebSocket upgrade' }, { status: 426 })
       }
-      if (!(await accessKeyMatches(liveKey(request), env.KORE_OWNER_KEY))) {
+      await storeFor(env)
+      if (!(await maySync(liveKey(request), request, env))) {
         return Response.json({ error: 'unauthorized' }, { status: 401 })
       }
       return await channel.fetch(request)
     }
     if (url.pathname.startsWith('/sync/')) {
-      if (!(await accessKeyMatches(bearer(request), env.KORE_OWNER_KEY))) {
+      const store = await storeFor(env, notifyLive(env, ctx))
+      if (!(await maySync(bearer(request), request, env))) {
         return Response.json({ error: 'unauthorized' }, { status: 401 })
       }
-      return await handleSync(request, await storeFor(env, notifyLive(env, ctx)))
+      return await handleSync(request, store)
+    }
+    if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
+      await storeFor(env)
+      const key = bearer(request)
+      return await handleDevices(request, env.DB, key, await isOwner(key, env))
     }
     const key = bearer(request)
     if (

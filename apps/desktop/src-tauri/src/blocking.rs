@@ -191,6 +191,11 @@ mod tests {
             "reads a cached container path",
         ),
         (
+            "opened_urls_take",
+            "opened_urls.rs",
+            "drains an in-memory queue under a mutex",
+        ),
+        (
             "pty_ack",
             "pty.rs",
             "writes to an already-open PTY handle: a buffered fd write, not a file open",

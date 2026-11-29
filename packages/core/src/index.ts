@@ -18,6 +18,9 @@ export {
   forgetKoreCloud,
   koreCloudClient,
   loadKoreCloud,
+  loadKoreCloudAccess,
+  pairKoreCloud,
+  type KoreCloudAccess,
   type StoredKoreCloud,
 } from './cloud/app'
 export {
@@ -31,6 +34,12 @@ export {
   type CloudSyncState,
   type CloudSyncStatus,
   type KoreCloudAgent,
+  type KoreCloudDevice,
+  type DeviceKind as KoreCloudDeviceKind,
+  type KoreCloudDevices,
+  type PairingInvite,
+  pairingLink,
+  parsePairingLink,
   cloudOverviewStatus,
   type AgentApp,
   type ConnectLink,

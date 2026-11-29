@@ -14,6 +14,24 @@ interface RemoteNote {
   source: string | null
 }
 
+export type DeviceKind = 'mac' | 'iphone' | 'ipad'
+
+/** A device that syncs with Kore Cloud (see `apps/cloud/src/devices.ts`). */
+export interface KoreCloudDevice {
+  id: string
+  name: string
+  kind: DeviceKind
+  /** ISO times. */
+  createdAt: string
+  lastSeenAt: string
+}
+
+/** What `GET /devices` answers: the devices and the database's size. */
+export interface KoreCloudDevices {
+  devices: KoreCloudDevice[]
+  storage: { usedBytes: number; limitBytes: number } | null
+}
+
 /** One entry of Kore Cloud's change feed; `source: null` is a deletion. */
 export interface CloudChange {
   path: string
@@ -61,16 +79,42 @@ export interface CloudSyncApi {
   push(writes: CloudWrite[], confirmDeletions?: boolean): Promise<CloudPushResult>
 }
 
-/** A client for one Kore Cloud Worker, authenticated with the owner key. */
+/**
+ * A client for one Kore Cloud Worker, authenticated with the owner key or a
+ * paired device's key (sync and the device list only).
+ */
 export class KoreCloud implements CloudSyncApi {
   readonly #url: string
   readonly #key: string
   readonly #fetch: Fetch
 
-  constructor(url: string, ownerKey: string, fetcher: Fetch = fetch) {
+  constructor(url: string, key: string, fetcher: Fetch = fetch) {
     this.#url = url.replace(/\/+$/, '')
-    this.#key = ownerKey
+    this.#key = key
     this.#fetch = fetcher
+  }
+
+  /**
+   * Trade a pairing code for this device's own key. Throws a plain-words
+   * error when the code expired or was already used.
+   */
+  static async claim(
+    url: string,
+    claim: { code: string; name: string; kind: DeviceKind },
+    fetcher: Fetch = fetch,
+  ): Promise<{ device: KoreCloudDevice; key: string }> {
+    const response = await fetcher(`${url.replace(/\/+$/, '')}/devices/claim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(claim),
+    })
+    if (response.status === 410) {
+      throw new Error('This code expired or was already used. Show a new one on your Mac.')
+    }
+    if (!response.ok) {
+      throw new Error(`Kore Cloud could not add this device (HTTP ${response.status})`)
+    }
+    return (await response.json()) as { device: KoreCloudDevice; key: string }
   }
 
   async #request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -123,6 +167,18 @@ export class KoreCloud implements CloudSyncApi {
       method: 'POST',
       body: JSON.stringify({ writes, ...(confirmDeletions ? { confirmDeletions } : {}) }),
     })
+  }
+
+  /** A pairing code for a new device (owner key only), valid ten minutes. */
+  async startPairing(): Promise<{ code: string; expiresAt: string }> {
+    return await this.#request<{ code: string; expiresAt: string }>('/devices/pair', {
+      method: 'POST',
+    })
+  }
+
+  /** The devices that sync this vault, and how much of the database it uses. */
+  async devices(): Promise<KoreCloudDevices> {
+    return await this.#request<KoreCloudDevices>('/devices')
   }
 
   /** The agents approved on the consent page, newest first. */

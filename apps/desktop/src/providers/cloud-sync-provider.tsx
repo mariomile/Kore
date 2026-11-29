@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  loadKoreCloud,
+  loadKoreCloudAccess,
   startVaultCloudSync,
   type CloudSyncStatus,
   type GraphInfo,
@@ -18,14 +18,16 @@ import {
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
-import { isMacosDesktop } from '@/lib/platform'
+import { isNativeShell } from '@/lib/platform'
 import { providerFetch } from '@/lib/provider-fetch'
 import { useGraph } from '@/providers/graph-provider'
 
 /**
- * Two-way sync of the open vault with its Kore Cloud (Plan 34, slice 3), on
- * the Mac's main window only, alongside git sync. Mounts nothing until Kore
- * Cloud is on for this vault; `restart` picks up an activation or a forget.
+ * Two-way sync of the open vault with its Kore Cloud (Plan 34, slices 3-4),
+ * in the main window, alongside git sync: on the Mac that set Kore Cloud up
+ * (owner key) and on a phone that joined with a pairing code (device key).
+ * Mounts nothing until Kore Cloud is on for this vault; `restart` picks up an
+ * activation, a pairing or a forget.
  */
 
 interface CloudSyncContextValue {
@@ -55,20 +57,20 @@ export function CloudSyncProvider({
   const running = useRef<VaultCloudSync | null>(null)
 
   useMainWindowEffect(() => {
-    if (!bridgeReady || !isMacosDesktop) {
+    if (!bridgeReady || !isNativeShell()) {
       return
     }
     let cancelled = false
     let sync: VaultCloudSync | null = null
     void (async () => {
-      const stored = await loadKoreCloud().catch(() => null)
-      if (cancelled || stored === null || stored.vaultRoot !== graph.root) {
+      const access = await loadKoreCloudAccess().catch(() => null)
+      if (cancelled || access === null || access.vaultRoot !== graph.root) {
         setStatus(null)
         return
       }
-      const state = await indexedDbCloudSyncState(stored)
+      const state = await indexedDbCloudSyncState(access)
       const started = await startVaultCloudSync({
-        stored,
+        access,
         generation: graph.generation,
         fetch: providerFetch,
         state,

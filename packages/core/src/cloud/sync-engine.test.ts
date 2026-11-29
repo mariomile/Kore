@@ -92,7 +92,13 @@ class FakeDisk implements CloudSyncFiles {
   async write(path: string, source: string) {
     this.put(path, source)
   }
+  /** What `remove` sent to the trash, in order. */
+  trashed: string[] = []
   async remove(path: string) {
+    const note = this.notes.get(path)
+    if (note !== undefined) {
+      this.trashed.push(note.source)
+    }
     this.notes.delete(path)
   }
 }
@@ -103,15 +109,12 @@ let sync: CloudSync
 let statuses: CloudSyncStatus[]
 let written: string[]
 
-beforeEach(() => {
-  cloud = new FakeCloud()
-  disk = new FakeDisk()
-  statuses = []
-  written = []
-  sync = createCloudSync({
+function start(role: 'owner' | 'device'): CloudSync {
+  return createCloudSync({
     cloud,
     files: disk,
     state: memoryCloudSyncState(),
+    role,
     onStatus: (status) => {
       statuses.push(status)
     },
@@ -120,6 +123,14 @@ beforeEach(() => {
     },
     now: () => 42,
   })
+}
+
+beforeEach(() => {
+  cloud = new FakeCloud()
+  disk = new FakeDisk()
+  statuses = []
+  written = []
+  sync = start('owner')
 })
 
 async function edit(path: string, source: string): Promise<void> {
@@ -253,5 +264,22 @@ describe('cloud sync', () => {
     cloud.push = push
     await sync.flush()
     expect(cloud.source('n.md')).toBe('# N\n')
+  })
+
+  it('on a device joining, keeps Kore Cloud’s text and trashes its own older copy', async () => {
+    sync = start('device')
+    cloud.write('notes/a.md', '# A\n\nnewer on the Mac\n')
+    cloud.write('notes/gone.md', '# Gone\n')
+    cloud.write('notes/gone.md', null)
+    disk.put('notes/a.md', '# A\n\nolder on the phone\n')
+    disk.put('notes/gone.md', '# Gone\n')
+    disk.put('notes/phone-only.md', '# Phone\n')
+    await sync.reconcile()
+    expect(disk.notes.get('notes/a.md')?.source).toBe('# A\n\nnewer on the Mac\n')
+    expect(disk.notes.has('notes/gone.md')).toBe(false)
+    expect(disk.trashed).toEqual(['# A\n\nolder on the phone\n', '# Gone\n'])
+    expect(cloud.source('notes/a.md')).toBe('# A\n\nnewer on the Mac\n')
+    expect(cloud.source('notes/gone.md')).toBeNull()
+    expect(cloud.source('notes/phone-only.md')).toBe('# Phone\n')
   })
 })

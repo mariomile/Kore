@@ -1,4 +1,4 @@
-import type { CloudSyncState, StoredKoreCloud, SyncedNote } from '@kore/core'
+import type { CloudSyncState, KoreCloudAccess, SyncedNote } from '@kore/core'
 
 /**
  * Two-way Kore Cloud sync's memory (cursor, last agreed text per note) in the
@@ -10,8 +10,8 @@ import type { CloudSyncState, StoredKoreCloud, SyncedNote } from '@kore/core'
 const NOTES = 'notes'
 const META = 'meta'
 
-function databaseName(stored: StoredKoreCloud): string {
-  return `kore.cloud-sync:${stored.url}:${stored.vaultRoot}`
+function databaseName(access: KoreCloudAccess): string {
+  return `kore.cloud-sync:${access.url}:${access.vaultRoot}`
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
@@ -30,9 +30,9 @@ function open(name: string): Promise<IDBDatabase> {
   return request(req)
 }
 
-/** The {@link CloudSyncState} for `stored`'s vault. */
-export async function indexedDbCloudSyncState(stored: StoredKoreCloud): Promise<CloudSyncState> {
-  const db = await open(databaseName(stored))
+/** The {@link CloudSyncState} for `access`'s vault. */
+export async function indexedDbCloudSyncState(access: KoreCloudAccess): Promise<CloudSyncState> {
+  const db = await open(databaseName(access))
   const store = (name: string, mode: IDBTransactionMode) =>
     db.transaction(name, mode).objectStore(name)
   return {

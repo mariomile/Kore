@@ -15,12 +15,14 @@ import {
 } from '@/mobile/use-keyboard'
 import { useTaskCheckboxHaptics } from '@/mobile/use-task-haptics'
 import { CaptureProvider } from '@/providers/capture-provider'
+import { CloudSyncProvider } from '@/providers/cloud-sync-provider'
 import { ConnectorSyncProvider } from '@/providers/connector-sync-provider'
 import { ChatProvider } from '@/providers/chat-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { SyncProvider } from '@/providers/sync-provider'
 import { RouterProvider } from '@/routing/router'
 import { DailyWidgetSync } from '@/mobile/daily-widget-sync'
+import { KoreCloudPairing } from '@/mobile/kore-cloud-pairing'
 import { AppBootScreen } from '@/components/app-boot-screen'
 
 /**
@@ -78,31 +80,36 @@ export function MobileApp(): ReactElement {
               controller owns resume/edit/online; mobile adds only the
               plain-language status pill (step 10). */}
           <SyncProvider graph={graph}>
-            {/* Link capture (Plan 11, iOS share extension): relay the App
+            {/* Kore Cloud (Plan 34): instant two-way sync once this phone
+                joined with the Mac's pairing code, alongside GitHub. */}
+            <CloudSyncProvider graph={graph}>
+              {/* Link capture (Plan 11, iOS share extension): relay the App
                 Group inbox + drain on launch and on every resume. */}
-            <CaptureProvider graph={graph}>
-              {/* Same chat session engine as desktop (Plan 23): the
+              <CaptureProvider graph={graph}>
+                {/* Same chat session engine as desktop (Plan 23): the
                   conversation and composer draft live here so the Chat tab
                   survives tab switches; semantic search is forced off on
                   this surface inside the provider. */}
-              {/* Readwise, Granola …: same loop as desktop, resumed on foreground. */}
-              <ConnectorSyncProvider graph={graph}>
-                <ChatProvider graph={graph}>
-                  {/* Native recording over the shared capture pipeline — the
+                {/* Readwise, Granola …: same loop as desktop, resumed on foreground. */}
+                <ConnectorSyncProvider graph={graph}>
+                  <ChatProvider graph={graph}>
+                    {/* Native recording over the shared capture pipeline — the
                     mobile leg of desktop's audio memos. Mounted here so the
                     queue, the reconciler, and the orphan scan survive tab
                     switches. */}
-                  <MobileAudioMemoProvider graph={graph}>
-                    <MobileShell />
-                    <MobileStatusLayer />
-                    <DailyWidgetSync graph={graph} />
-                    {/* Mounted beside the shell (not inside the daily screen)
+                    <MobileAudioMemoProvider graph={graph}>
+                      <MobileShell />
+                      <MobileStatusLayer />
+                      <DailyWidgetSync graph={graph} />
+                      {/* Mounted beside the shell (not inside the daily screen)
                       so a live recording's sheet survives tab switches. */}
-                    <RecordingDrawer />
-                  </MobileAudioMemoProvider>
-                </ChatProvider>
-              </ConnectorSyncProvider>
-            </CaptureProvider>
+                      <RecordingDrawer />
+                      <KoreCloudPairing graph={graph} />
+                    </MobileAudioMemoProvider>
+                  </ChatProvider>
+                </ConnectorSyncProvider>
+              </CaptureProvider>
+            </CloudSyncProvider>
           </SyncProvider>
         </RouterProvider>
       </MobileErrorBoundary>

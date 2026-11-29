@@ -5,7 +5,7 @@
  * ping, and reports whether it is up so the caller can relax its polling.
  */
 
-/** The subprotocol the Worker expects first; the owner key goes second. */
+/** The subprotocol the Worker expects first; the owner or device key goes second. */
 export const LIVE_PROTOCOL = 'kore-live'
 
 const PING_MS = 30_000
@@ -15,7 +15,8 @@ const LAST_RETRY_MS = 30_000
 export interface LiveChannelOptions {
   /** The Worker's https URL. */
   url: string
-  ownerKey: string
+  /** The owner key or a paired device's key. */
+  key: string
   /** The vault changed (or the channel just opened and may have missed some). */
   onChange: () => void
   onConnected?: (connected: boolean) => void
@@ -38,7 +39,7 @@ export function openLiveChannel(options: LiveChannelOptions): () => void {
     if (closed) {
       return
     }
-    socket = connect(target, [LIVE_PROTOCOL, options.ownerKey])
+    socket = connect(target, [LIVE_PROTOCOL, options.key])
     socket.addEventListener('open', () => {
       retryMs = FIRST_RETRY_MS
       options.onConnected?.(true)

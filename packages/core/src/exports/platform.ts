@@ -63,6 +63,7 @@ export {
   type MobileStorageKind,
 } from '../ipc/commands'
 export { confirmQuit, subscribeQuitRequested } from '../app/quit'
+export { subscribeOpenedUrls, takeOpenedUrls } from '../app/opened-urls'
 export {
   beginBackgroundTask,
   endBackgroundTask,

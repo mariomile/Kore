@@ -33,7 +33,7 @@ describe('live channel client', () => {
     const states: boolean[] = []
     const close = openLiveChannel({
       url: 'https://kore-cloud.mario.workers.dev/',
-      ownerKey: 'owner',
+      key: 'owner',
       onChange: changes,
       onConnected: (connected) => {
         states.push(connected)

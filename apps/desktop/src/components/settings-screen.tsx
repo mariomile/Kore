@@ -20,7 +20,7 @@ import { DestructiveSection } from './settings/destructive-section'
 import { EditorSection } from './settings/editor-section'
 import { IntegrationsPage } from './settings/integrations-page'
 import { IntegrationsSection } from './settings/integrations-section'
-import { SyncDevicesSection, SyncOverviewSection } from './settings/sync-overview-section'
+import { SyncOverviewSection } from './settings/sync-overview-section'
 import { KoreCloudSection } from './settings/kore-cloud-section'
 import { McpSection } from './settings/mcp-section'
 import { PastedResourcesSection } from './settings/pasted-resources-section'
@@ -55,7 +55,6 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   'agent-workspace': AgentsScreen,
   agents: AgentsSection,
   'sync-overview': SyncOverviewSection,
-  'sync-devices': SyncDevicesSection,
   'kore-cloud': KoreCloudSection,
   sync: SyncSection,
   granola: () => <ConnectorSection id="granola" />,

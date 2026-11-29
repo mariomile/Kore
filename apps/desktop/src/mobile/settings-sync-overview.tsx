@@ -42,7 +42,7 @@ export function MobileSyncOverview(): ReactElement | null {
       {sync.devices !== null ? (
         <SettingsGroup header="Devices" footer="Add an iPhone from Kore on your Mac.">
           <div className="flex flex-col gap-4 px-4 py-3">
-            <SyncDeviceList devices={sync.devices} canAdd={false} onAdd={() => {}} />
+            <SyncDeviceList devices={sync.devices} />
             {sync.storage !== null ? <SyncStorageMeter storage={sync.storage} /> : null}
           </div>
         </SettingsGroup>

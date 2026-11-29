@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import { formatAgo } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
+import { CopyButton } from './copy-button'
 import { BrandMark } from './provider-brands'
 
 /**
@@ -53,12 +54,14 @@ interface Tone {
   wash: string
 }
 
-const TONES: Record<SyncOverviewStatus['state'] | 'off', Tone> = {
+const TONES: Record<SyncOverviewStatus['state'] | 'on' | 'off', Tone> = {
   'in-sync': { icon: CheckCircle, ink: 'text-success', wash: 'bg-success-soft' },
   syncing: { icon: Refresh, ink: 'text-info', wash: 'bg-info-soft' },
   offline: { icon: CloudOff, ink: 'text-text-secondary', wash: 'bg-surface-active' },
   paused: { icon: AlertTriangle, ink: 'text-warning', wash: 'bg-warning-soft' },
   error: { icon: AlertTriangle, ink: 'text-danger', wash: 'bg-danger-soft' },
+  // Set up, with no state read yet: claim nothing.
+  on: { icon: Cloud, ink: 'text-text-secondary', wash: 'bg-surface-active' },
   off: { icon: CloudOff, ink: 'text-text-secondary', wash: 'bg-surface-active' },
 }
 
@@ -109,7 +112,7 @@ export function SyncStatusHero({
 }): ReactElement {
   // Read once per mount: "2 minutes ago" needs no ticking clock here.
   const [now] = useState(Date.now)
-  const state = primary === 'off' ? 'off' : (status?.state ?? 'in-sync')
+  const state = primary === 'off' ? 'off' : (status?.state ?? 'on')
   const tone = TONES[state]
   const ToneIcon = tone.icon
   const headline =
@@ -225,23 +228,24 @@ export function SyncMethodTiles({
   )
 }
 
-/** Every device that syncs, each with its icon; the owner's Mac can add an iPhone. */
+/** Every device that syncs, each with its icon; with `onAdd`, an Add iPhone row. */
 export function SyncDeviceList({
   devices,
-  canAdd,
   onAdd,
 }: {
   devices: readonly SyncDevice[]
-  canAdd: boolean
-  onAdd: () => void
+  onAdd?: () => void
 }): ReactElement {
   const [now] = useState(Date.now)
   return (
     <div className="flex flex-col gap-1">
-      {devices.map((device) => {
+      {devices.map((device, index) => {
         const DeviceIcon = device.kind === 'mac' ? Monitor : Phone
         return (
-          <div key={`${device.kind}:${device.name}`} className="flex min-h-11 items-center gap-3">
+          <div // Names repeat (two phones called "iPhone") and devices carry no id here.
+            key={`${index}:${device.name}`}
+            className="flex min-h-11 items-center gap-3"
+          >
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-active text-text-secondary">
               <DeviceIcon aria-hidden className="size-4.5" />
             </span>
@@ -252,7 +256,7 @@ export function SyncDeviceList({
           </div>
         )
       })}
-      {canAdd ? (
+      {onAdd !== undefined ? (
         <button
           type="button"
           onClick={onAdd}
@@ -305,7 +309,8 @@ export function SyncStorageMeter({ storage }: { storage: SyncStorage }): ReactEl
 
 /**
  * Add iPhone: a QR code the iPhone's camera opens in Kore, plus the same
- * link to copy. Asks for a fresh single-use code each time it opens.
+ * link to copy (to AirDrop or paste). Asks for a fresh single-use code each
+ * time it opens.
  */
 export function AddDeviceDialog({
   open,
@@ -393,13 +398,20 @@ function PairingCodeView({
         )}
       </div>
       {pairing.kind === 'ready' ? (
-        <p className="text-center text-xs text-text-muted">
-          The code works once, until{' '}
-          {new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(
-            pairing.code.expiresAt,
-          )}
-          .
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-text-muted">
+            Works once, until{' '}
+            {new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(
+              pairing.code.expiresAt,
+            )}
+            .
+          </p>
+          <CopyButton
+            text={pairing.code.payload}
+            label="Copy link"
+            onError={(message) => message !== null && setPairing({ kind: 'error', message })}
+          />
+        </div>
       ) : null}
     </>
   )

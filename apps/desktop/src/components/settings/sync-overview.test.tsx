@@ -46,6 +46,12 @@ describe('SyncStatusHero', () => {
     expect(confirm).toHaveBeenCalledOnce()
   })
 
+  it('claims nothing while the state is still unknown', async () => {
+    await render(<SyncStatusHero primary="github" status={null} onConfirmDeletions={() => {}} />)
+    await expect.element(page.getByText('Sync is on')).toBeVisible()
+    await expect.element(page.getByText('With GitHub')).toBeVisible()
+  })
+
   it('reads as off when nothing syncs', async () => {
     await render(<SyncStatusHero primary="off" status={null} onConfirmDeletions={() => {}} />)
     await expect.element(page.getByText('Sync is off')).toBeVisible()
@@ -70,9 +76,15 @@ describe('SyncDeviceList', () => {
     { name: 'iPhone', kind: 'iphone', lastSeenAt: now - 2 * 3_600_000, isThisDevice: false },
   ]
 
+  it('offers no Add row without a way to add', async () => {
+    await render(<SyncDeviceList devices={devices} />)
+    await expect.element(page.getByText('MacBook Pro')).toBeVisible()
+    expect(page.getByRole('button', { name: 'Add iPhone' }).elements()).toHaveLength(0)
+  })
+
   it('lists each device with when it was last seen, and adds an iPhone', async () => {
     const add = vi.fn()
-    await render(<SyncDeviceList devices={devices} canAdd onAdd={add} />)
+    await render(<SyncDeviceList devices={devices} onAdd={add} />)
     await expect.element(page.getByText('This device')).toBeVisible()
     await expect.element(page.getByText('Seen 2 hours ago')).toBeVisible()
     await page.getByRole('button', { name: 'Add iPhone' }).click()
@@ -98,6 +110,7 @@ describe('AddDeviceDialog', () => {
     }))
     await render(<AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} />)
     await expect.element(page.getByRole('img', { name: 'QR code to add an iPhone' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
     expect(startPairing).toHaveBeenCalledOnce()
   })
 

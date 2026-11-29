@@ -28,11 +28,11 @@ const problems = []
 // 1. Palette
 // ---------------------------------------------------------------------------
 
-const SOURCE = /^(apps|packages)\/.*\.(css|html|tsx?|jsx?|mjs)$/
+const SOURCE = /^(?:apps|packages)\/.*\.(?:css|html|tsx?|jsx?|mjs)$/
 const NOT_SOURCE =
-  /(\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$)/
+  /\.test\.|\.spec\.|\.gen\.|\/src-tauri\/|\/test\/|\/tests\/|\/__fixtures__\/|\/fixtures\/|\.d\.ts$/
 
-const HEX = /(?<![\w&#/-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])/g
+const HEX = /(?<![\w&#/-])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/gi
 // A color function with literal channels. Relative colors built from a token
 // (`oklch(from var(--primary) …)`, Tailwind's `from_var(`) are derived, not raw.
 const COLOR_FN =
@@ -52,7 +52,7 @@ const TAILWIND = new RegExp(
  * issue refs in comments and markdown `#tags` built in code stay out.
  */
 function colorBearingText(file, text) {
-  if (/\.(css|html)$/.test(file)) {
+  if (/\.(?:css|html)$/.test(file)) {
     return text.replaceAll(/\/\*[\s\S]*?\*\//g, ' ').replaceAll(/<!--[\s\S]*?-->/g, ' ')
   }
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, scriptKind(file))
@@ -125,11 +125,13 @@ for (const [file, entry] of Object.entries(allowlist)) {
 // ---------------------------------------------------------------------------
 
 const COLORS = read('design-system/tokens/colors.css')
-const scoped = (attr) => [
-  ...new Set(
-    [...COLORS.matchAll(new RegExp(String.raw`\[${attr}='([a-z-]+)'\]`, 'g'))].map((m) => m[1]),
-  ),
-]
+function scoped(attr) {
+  return [
+    ...new Set(
+      [...COLORS.matchAll(new RegExp(String.raw`\[${attr}='([a-z-]+)'\]`, 'g'))].map((m) => m[1]),
+    ),
+  ]
+}
 // The theme family lives in the settings schema (DARK_THEME_IDS), which
 // theme-tokens.test.ts keeps in step with the scopes here.
 const darkIds = /DARK_THEME_IDS[^=]*=\s*\[([^\]]*)\]/.exec(

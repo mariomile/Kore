@@ -63,6 +63,7 @@ export {
   type MobileStorageKind,
 } from '../ipc/commands'
 export { confirmQuit, subscribeQuitRequested } from '../app/quit'
+export { subscribeOpenedUrls, takeOpenedUrls } from '../app/opened-urls'
 export {
   beginBackgroundTask,
   endBackgroundTask,
@@ -293,6 +294,7 @@ export {
   type NoteSkeletonRow,
 } from '../markdown/note-skeleton'
 export {
+  applyAttachmentChanges,
   loadAttachmentIndex,
   noteAttachmentAdded,
   resolveAttachmentSource,

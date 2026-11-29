@@ -13,4 +13,6 @@
     { "binding": "OAUTH_KV", "id": "local-dev" },
     { "binding": "PAGES", "id": "local-dev-pages" },
   ],
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "VaultLive" }] },
+  "migrations": [{ "tag": "live-v1", "new_sqlite_classes": ["VaultLive"] }],
 }

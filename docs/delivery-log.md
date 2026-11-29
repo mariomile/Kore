@@ -7,6 +7,14 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.159.3 (2026-11-28): #745 no duplicate Granola meetings, key scope explained.
+- 0.159.2 (2026-11-28): #740 smoother daily notes scrolling.
+- 0.159.1 (2026-11-28): #735 less work per keystroke on long notes.
+- 0.159.0 (2026-11-28): #736 Kore Cloud version history, trash and server deletion guard; #738 two-way live Mac sync with Kore Cloud and CLI deletion guard.
+- 0.158.0 (2026-11-27): #724 smoother typing in long notes; #727 fewer reloads on save in big vaults; #730 long notes open faster; #722 folder Files section; #723 hide a property from every note; #731 sync pauses before a large delete; #732 no freeze saving large tables; #721 one-line folder breadcrumb; #728 late attachments show without restart; #734 Memory episodes; #733 instant tab switching.
+- 0.157.0 (2026-11-27): #704 bases as folder cards that open as databases; #713 icon and cover from the breadcrumb and the iPhone ⋯ menu; #720 long text properties in full, empty fields folded; #714 monochrome share sheet.
+- 0.156.4 (2026-11-27): #715 line authors no longer stall the Mac on long notes.
+- 0.156.3 (2026-11-26): #708 44pt days and round selection in the iPhone date grid.
 - 0.156.2 (2026-11-26): #705 Kore calendar only for date properties on iPhone.
 - 0.156.1 (2026-11-26): #701 one card per selected block and a swipe that commits with a check on iPhone.
 - 0.156.0 (2026-11-25): #696 pasted iframes as sandboxed cards, link previews kept across launches.

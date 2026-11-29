@@ -32,6 +32,7 @@ export {
   subscribeIndexChanges,
   applyIndexChanges,
   type ApplyErrorHandler,
+  type IndexApplyResult,
   type MovedHandler,
 } from './live'
 export { hashContent } from './hash'
@@ -242,6 +243,8 @@ export {
   folderTreeAffectedBy,
   folderDisplayName,
   noteFolderCrumbs,
+  folderParentCrumbs,
+  foldCrumbs,
   type FolderCrumb,
   hasOwnFolders,
   isProtectedFolder,

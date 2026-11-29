@@ -43,6 +43,7 @@ mod liquid_glass;
 mod logs;
 mod mcp_clients;
 mod menu;
+mod opened_urls;
 mod process_memory;
 mod process_tree;
 mod proposals;
@@ -351,6 +352,7 @@ pub fn run() {
         .manage(db::IndexState::default())
         .manage(watcher::WatcherState::default())
         .manage(quit::QuitState::default())
+        .manage(opened_urls::OpenedUrls::default())
         .manage(windows::WindowInit::default())
         .manage(embed::EmbedState::default())
         .manage(agent_cli::AgentCliState::default())
@@ -363,6 +365,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_version,
             app_platform,
+            opened_urls::opened_urls_take,
             db::backup::graph_backup_export,
             db::backup::graph_backup_restore,
             background_task::background_task_begin,
@@ -522,6 +525,7 @@ pub fn run() {
             git::git_agent_writes_clear,
             git::git_fetch,
             git::git_merge_remote,
+            git::git_sync_deletions,
             git::git_push,
             git::git_note_history,
             git::git_agent_snapshot,
@@ -616,9 +620,9 @@ pub fn run() {
             // The widgets open `kore://record-audio` (start a memo) and
             // `kore://daily` (show today's note); hand them to the recording
             // plugin's persisted action queue (the V1 handshake) so the
-            // request survives webview churn and cold starts. Desktop scheme
-            // opens flow through tauri-plugin-deep-link to the frontend
-            // instead.
+            // request survives webview churn and cold starts. Any other
+            // `kore://` URL queues for the frontend (`opened_urls`). Desktop
+            // scheme opens flow through tauri-plugin-deep-link instead.
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             tauri::RunEvent::Opened { urls } => {
                 #[cfg(mobile)]
@@ -628,6 +632,13 @@ pub fn run() {
                         ("kore", Some("daily")) => Some("openDaily"),
                         _ => None,
                     };
+                    if action.is_none() && url.scheme() == "kore" {
+                        // Anything else is the frontend's (a pairing link).
+                        app.state::<opened_urls::OpenedUrls>().push(url.to_string());
+                        if let Err(err) = app.emit(opened_urls::OPENED_URL_EVENT, ()) {
+                            tracing::warn!(error = %err, "announcing an opened URL failed");
+                        }
+                    }
                     if let Some(action) = action {
                         // This callback runs on the main thread, and
                         // `run_mobile_plugin` blocks its caller until the

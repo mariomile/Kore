@@ -41,7 +41,7 @@ interface AllNotesGridProps {
   /** The typed tag's collection rows, for the property values by path. */
   entries?: readonly CollectionEntry[] | undefined
   /**
-   * A folder page's loose files, dealt among the notes in the page's sort
+   * The loose files a File type filter lists, as cards in the page's sort
    * (already filtered like the notes).
    */
   files?: readonly LooseFile[]
@@ -53,6 +53,20 @@ interface AllNotesGridProps {
 const NO_FILES: readonly LooseFile[] = []
 
 const noteTitle = (note: NoteListEntry): string => note.title
+
+/** Collection rows as the grid's note cards (a collection that isn't a tag page). */
+export function collectionGridNotes(
+  entries: readonly CollectionEntry[] | undefined,
+): NoteListEntry[] | undefined {
+  return entries?.map((entry) => ({
+    path: entry.path,
+    title: entry.title,
+    snippet: '',
+    tags: [],
+    mtime: entry.mtime,
+    isPinned: entry.isPinned,
+  }))
+}
 
 /** How many cards mount at once; scrolling near the end reveals the next batch. */
 const GRID_CHUNK = 120
@@ -114,7 +128,7 @@ export function AllNotesGrid({
   const { settings } = useSettings()
   const [visibleCount, setVisibleCount] = useState(GRID_CHUNK)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  // A folder's files are documents of it like its notes: one grid, one order.
+  // Files and notes share one order: the page's sort.
   const items = useMemo(
     () =>
       notes === undefined

@@ -95,6 +95,9 @@ function ConnectForm({
           <ExternalLink aria-hidden />
         </Button>
       </div>
+      {connector.tokenHint === undefined ? null : (
+        <p className="mt-2 text-xs text-text-muted">{connector.tokenHint}</p>
+      )}
       <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
         <Checkbox
           checked={form.importHistory}

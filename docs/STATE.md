@@ -1,5 +1,37 @@
 # Kore working state
 
+## 2026-11-28 — 0.159.3
+
+- Shipped #745: Granola meetings already in the vault under their document UUID are not written twice; the connect form explains the key needs the Personal notes scope.
+
+## 2026-11-28 — 0.159.2
+
+- Shipped #740: daily notes with X/YouTube posts or typed dates stay static while scrolling instead of mounting a full editor.
+
+## 2026-11-28 — 0.159.1
+
+- Shipped #735: less work per keystroke on long notes (no full re-read, callouts redraw only what changed; key-to-paint 45 to 28 ms on a 283k-character note).
+
+## 2026-11-28 — 0.159.0
+
+- Shipped #736: Kore Cloud version history, trash and a server-side mass-deletion guard (worker 0.3.0). #738: two-way live sync between the Mac and Kore Cloud, plus a `kore sync` mass-deletion guard.
+
+## 2026-11-27 — 0.158.0
+
+- Shipped #724: long notes no longer restyle the whole document on every keystroke. #727: tag tree and lists reload on save only when tags changed; properties panel measures at most once per frame. #730: editor sets up in one pass, long notes open faster. #722: folder files in a compact Files section above notes. #723: Hide in notes per property, saved in the vault. #731: sync pauses before a merge or push that would delete 100+ files or a quarter of the vault, with "Delete files anyway" in Settings. #732: saving notes with large tables no longer freezes the app. #721: folder page title as a one-line clickable breadcrumb. #728: attachments added after the vault opens resolve without a restart. #734: Memory opens on Episodes (one note per agent session, changed lines, Undo on Mac; iPhone in Settings → Memory), needs cyber-brain kit 0.3. #733: switching back to a recent tab is instant and saving no longer re-parses the whole note.
+
+## 2026-11-27 — 0.157.0
+
+- Shipped #704: Obsidian .base files as folder cards that open as databases with the type-page view bar on Mac and iPhone; view changes written back to the .base file. #713: icon and cover buttons at the end of the breadcrumb on Mac, icon and cover from the ⋯ menu on iPhone. #720: long text properties wrap and edit in place, empty fields fold behind "N empty", loose up: link hidden. #714: iPhone share sheet follows the monochrome design.
+
+## 2026-11-27 — 0.156.4
+
+- Shipped #715: line authors no longer stall the Mac on long notes (blame computed once, not the whole git history in parallel).
+
+## 2026-11-26 — 0.156.3
+
+- Shipped #708: Kore date grid on iPhone with 44pt days, round selection, stable height across months.
+
 ## 2026-11-26 — 0.156.2
 
 - Shipped #705: date properties on iPhone open only Kore's calendar, no iOS date picker on top.

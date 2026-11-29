@@ -1,0 +1,121 @@
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
+import {
+  loadKoreCloudAccess,
+  startVaultCloudSync,
+  type CloudSyncStatus,
+  type GraphInfo,
+  type VaultCloudSync,
+} from '@kore/core'
+import { useBridgeReady } from '@/hooks/use-bridge-ready'
+import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
+import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
+import { isNativeShell } from '@/lib/platform'
+import { providerFetch } from '@/lib/provider-fetch'
+import { useGraph } from '@/providers/graph-provider'
+
+/**
+ * Two-way sync of the open vault with its Kore Cloud (Plan 34, slices 3-4),
+ * in the main window, alongside git sync: on the Mac that set Kore Cloud up
+ * (owner key) and on a phone that joined with a pairing code (device key).
+ * Mounts nothing until Kore Cloud is on for this vault; `restart` picks up an
+ * activation, a pairing or a forget.
+ */
+
+interface CloudSyncContextValue {
+  /** Null while Kore Cloud is off for this vault. */
+  status: CloudSyncStatus | null
+  confirmDeletions: () => Promise<void>
+  restart: () => void
+}
+
+const CloudSyncContext = createContext<CloudSyncContextValue | null>(null)
+
+function windowInUse(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus()
+}
+
+export function CloudSyncProvider({
+  graph,
+  children,
+}: {
+  graph: GraphInfo
+  children: ReactNode
+}): ReactElement {
+  const { indexGeneration } = useGraph()
+  const bridgeReady = useBridgeReady()
+  const [status, setStatus] = useState<CloudSyncStatus | null>(null)
+  const [epoch, setEpoch] = useState(0)
+  const running = useRef<VaultCloudSync | null>(null)
+
+  useMainWindowEffect(() => {
+    if (!bridgeReady || !isNativeShell()) {
+      return
+    }
+    let cancelled = false
+    let sync: VaultCloudSync | null = null
+    void (async () => {
+      const access = await loadKoreCloudAccess().catch(() => null)
+      if (cancelled || access === null || access.vaultRoot !== graph.root) {
+        setStatus(null)
+        return
+      }
+      const state = await indexedDbCloudSyncState(access)
+      const started = await startVaultCloudSync({
+        access,
+        generation: graph.generation,
+        fetch: providerFetch,
+        state,
+        isActive: windowInUse,
+        onStatus: (next) => {
+          if (!cancelled) {
+            setStatus(next)
+          }
+        },
+      })
+      if (cancelled) {
+        started.stop()
+        return
+      }
+      sync = started
+      running.current = started
+    })().catch((cause: unknown) => {
+      console.error('Kore Cloud sync did not start:', cause)
+    })
+    return () => {
+      cancelled = true
+      sync?.stop()
+      running.current = null
+    }
+  }, [bridgeReady, graph, indexGeneration, epoch])
+
+  const restart = useCallback(() => {
+    setEpoch((value) => value + 1)
+  }, [])
+
+  const value = useMemo<CloudSyncContextValue>(
+    () => ({
+      status,
+      confirmDeletions: async () => {
+        await running.current?.confirmDeletions()
+      },
+      restart,
+    }),
+    [status, restart],
+  )
+
+  return <CloudSyncContext value={value}>{children}</CloudSyncContext>
+}
+
+/** Kore Cloud sync state, or null outside a {@link CloudSyncProvider}. */
+export function useCloudSync(): CloudSyncContextValue | null {
+  return use(CloudSyncContext)
+}

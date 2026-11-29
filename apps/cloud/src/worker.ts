@@ -3,6 +3,8 @@ import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-prov
 import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consent'
 import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
+import { DeviceRegistry, handleDevices } from './devices'
+import { LIVE_INSTANCE, liveKey } from './live'
 import { handleMcp } from './mcp'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
@@ -15,8 +17,10 @@ import { handleSync } from './sync'
  *   approves each one once, under a name and with read or write access, and
  *   every write it makes carries that name. The owner's own tools may send
  *   the owner key itself as `Authorization: Bearer <key>`.
- * - `/sync/*` is the Kore app's two-way sync, and `/agents` lists and revokes
- *   connected agents: owner key only. The owner key stays in the app.
+ * - `/sync/*` is the Kore app's two-way sync: the owner key, or the key of a
+ *   device that joined with a pairing code (`devices.ts`). `/devices` pairs,
+ *   lists and revokes devices; `/agents` lists and revokes connected agents.
+ *   The owner key stays in the app.
  * - `/info` is public: the Worker's version, so the app can tell when the
  *   deployed Worker is older than itself.
  */
@@ -29,16 +33,32 @@ export interface Env {
   KORE_OWNER_KEY: string
   /** The vault's layout as JSON (see `layout.ts`); absent means Kore's default. */
   KORE_VAULT_LAYOUT?: string
+  /** The live channel (`live.ts`); absent on a Worker deployed before it existed. */
+  LIVE?: DurableObjectNamespace<import('./live').VaultLive>
   /** Installed by the OAuth provider on requests it forwards. */
   OAUTH_PROVIDER: OAuthHelpers
 }
 
 let schemaReady: Promise<void> | null = null
 
+function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
+  return env.LIVE === undefined ? null : env.LIVE.get(env.LIVE.idFromName(LIVE_INSTANCE))
+}
+
+/** Wakes every open window after a write, without holding up the response. */
+function notifyLive(env: Env, ctx: ExecutionContext): (seq: number) => void {
+  const channel = live(env)
+  return (seq) => {
+    if (channel !== null) {
+      ctx.waitUntil(channel.notify(seq).catch(() => {}))
+    }
+  }
+}
+
 /** The store, with the schema ensured once per isolate. */
-async function storeFor(env: Env): Promise<NoteStore> {
+async function storeFor(env: Env, onWrite?: (seq: number) => void): Promise<NoteStore> {
   installVaultLayout(env.KORE_VAULT_LAYOUT)
-  const store = new NoteStore(env.DB)
+  const store = new NoteStore(env.DB, undefined, onWrite)
   schemaReady ??= store.ensureSchema().catch((cause: unknown) => {
     schemaReady = null
     throw cause
@@ -97,7 +117,11 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
       apiRoute: '/mcp',
       apiHandler: {
         fetch: async (request, env, ctx) =>
-          await handleMcp(request, await storeFor(env), callerFromProps(ctx.props)),
+          await handleMcp(
+            request,
+            await storeFor(env, notifyLive(env, ctx)),
+            callerFromProps(ctx.props),
+          ),
       },
       defaultHandler: {
         fetch: async (request, env) => {
@@ -131,9 +155,29 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
   return provider
 }
 
+async function isOwner(key: string | null, env: Env): Promise<boolean> {
+  return await accessKeyMatches(key, env.KORE_OWNER_KEY)
+}
+
+/**
+ * Whether `key` may sync: the owner key (its Mac may name itself with
+ * `x-kore-device` to show as seen) or a paired device's key.
+ */
+async function maySync(key: string | null, request: Request, env: Env): Promise<boolean> {
+  const devices = new DeviceRegistry(env.DB)
+  if (await isOwner(key, env)) {
+    const id = request.headers.get('x-kore-device')
+    if (id !== null && id !== '') {
+      await devices.seen(id)
+    }
+    return true
+  }
+  return (await devices.authenticate(key)) !== null
+}
+
 /** `GET /agents` lists connected agents; `DELETE /agents/<grant>` disconnects one. */
 async function handleAgents(request: Request, env: Env): Promise<Response> {
-  if (!(await accessKeyMatches(bearer(request), env.KORE_OWNER_KEY))) {
+  if (!(await isOwner(bearer(request), env))) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   const url = new URL(request.url)
@@ -160,6 +204,8 @@ async function handleAgents(request: Request, env: Env): Promise<Response> {
   return Response.json({ error: 'not found' }, { status: 404 })
 }
 
+export { VaultLive } from './live'
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -170,11 +216,31 @@ export default {
         pages: env.PAGES !== undefined,
       })
     }
-    if (url.pathname.startsWith('/sync/')) {
-      if (!(await accessKeyMatches(bearer(request), env.KORE_OWNER_KEY))) {
+    if (url.pathname === '/sync/live') {
+      const channel = live(env)
+      if (channel === null) {
+        return Response.json({ error: 'not found' }, { status: 404 })
+      }
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+        return Response.json({ error: 'expected a WebSocket upgrade' }, { status: 426 })
+      }
+      await storeFor(env)
+      if (!(await maySync(liveKey(request), request, env))) {
         return Response.json({ error: 'unauthorized' }, { status: 401 })
       }
-      return await handleSync(request, await storeFor(env))
+      return await channel.fetch(request)
+    }
+    if (url.pathname.startsWith('/sync/')) {
+      const store = await storeFor(env, notifyLive(env, ctx))
+      if (!(await maySync(bearer(request), request, env))) {
+        return Response.json({ error: 'unauthorized' }, { status: 401 })
+      }
+      return await handleSync(request, store)
+    }
+    if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
+      await storeFor(env)
+      const key = bearer(request)
+      return await handleDevices(request, env.DB, key, await isOwner(key, env))
     }
     const key = bearer(request)
     if (
@@ -182,7 +248,7 @@ export default {
       key !== null &&
       (await accessKeyMatches(key, env.KORE_OWNER_KEY))
     ) {
-      return await handleMcp(request, await storeFor(env))
+      return await handleMcp(request, await storeFor(env, notifyLive(env, ctx)))
     }
     return await providerFor(url.origin, env).fetch(request, env, ctx)
   },

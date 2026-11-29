@@ -13,6 +13,7 @@ import {
 import type { BackupState } from '@/lib/backup-controller'
 import { expectLocatorToHaveCount } from '@/test-utils/expect'
 import '@/test-utils/locator'
+import type { SettingsGroupId } from '@/components/settings/sections'
 import { MobileSettings } from './settings'
 
 /**
@@ -41,7 +42,9 @@ vi.mock('@/providers/graph-provider', () => ({
     platform: graphState.platform,
   }),
 }))
-vi.mock('@/hooks/use-app-version', () => ({ useAppVersion: () => '1.2.3-beta.4' }))
+vi.mock('@/hooks/use-app-version', () => ({
+  useAppVersion: () => '1.2.3-beta.4',
+}))
 
 const openUrl = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl }))
@@ -52,7 +55,11 @@ const updateSettings = vi.hoisted(() => vi.fn())
 // edits assert on the patch their functional update produces.
 const updateSettingsWith = vi.hoisted(() => vi.fn())
 vi.mock('@/providers/settings-provider', () => ({
-  useSettings: () => ({ settings: settingsState.current, updateSettings, updateSettingsWith }),
+  useSettings: () => ({
+    settings: settingsState.current,
+    updateSettings,
+    updateSettingsWith,
+  }),
 }))
 
 const navigate = vi.hoisted(() => vi.fn())
@@ -101,7 +108,9 @@ let queryClient: QueryClient
 
 beforeEach(async () => {
   await page.viewport(375, 700)
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   settingsState.current = { ...DEFAULT_SETTINGS }
   graphState.mobileStorageKind = 'icloud'
   graphState.platform = undefined
@@ -122,25 +131,50 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-function mount() {
+function mount(group: SettingsGroupId | null = null) {
   return render(
     <QueryClientProvider client={queryClient}>
       <div style={{ height: '100dvh' }}>
-        <MobileSettings />
+        <MobileSettings group={group} />
       </div>
     </QueryClientProvider>,
   )
 }
 
 describe('MobileSettings', () => {
-  it('keeps settings scrollable within the mobile viewport', async () => {
+  it('lists the pages under the vault and opens one as its own card', async () => {
     await mount()
+
+    for (const title of [
+      'Sync',
+      'Agents',
+      'Connected apps',
+      'AI',
+      'Appearance',
+      'Writing',
+      'About Kore',
+    ]) {
+      await expect
+        .element(page.getByRole('button', { name: new RegExp(`^${title}`) }))
+        .toBeVisible()
+    }
+    await userEvent.click(page.getByRole('button', { name: /^Writing/ }))
+
+    expect(navigate).toHaveBeenCalledWith({
+      kind: 'settings',
+      group: 'writing',
+    })
+  })
+
+  it('keeps settings scrollable within the mobile viewport', async () => {
+    await page.viewport(375, 420)
+    await mount('ai')
     const main = page.getByRole('main').element()
     expect(main.scrollHeight).toBeGreaterThan(main.clientHeight)
     main.scrollTop = main.scrollHeight
     expect(main.scrollTop).toBeGreaterThan(0)
-    const policy = page.getByRole('button', { name: 'Privacy Policy' }).element()
-    expect(policy.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
+    const last = page.getByRole('button', { name: 'Add prompt' }).element()
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
   })
 
   it('filters settings by section and row labels', async () => {
@@ -163,7 +197,7 @@ describe('MobileSettings', () => {
 
     for (const theme of ['Ink', 'Paper', 'Midnight']) {
       await user.fill(page.getByRole('searchbox', { name: 'Search settings' }), theme)
-      await expect.element(page.getByText('Appearance', { exact: true })).toBeVisible()
+      await expect.element(page.getByText('Theme and text', { exact: true })).toBeVisible()
       await expect.element(page.getByText('Graph', { exact: true })).not.toBeInTheDocument()
     }
   })
@@ -175,7 +209,9 @@ describe('MobileSettings', () => {
     await expect.element(page.getByText('Subscription', { exact: true })).not.toBeInTheDocument()
     await expect
       .element(
-        page.getByRole('button', { name: /Upgrade to Pro|Restore Purchases|Manage Subscription/ }),
+        page.getByRole('button', {
+          name: /Upgrade to Pro|Restore Purchases|Manage Subscription/,
+        }),
       )
       .not.toBeInTheDocument()
     await expect.element(page.getByText('Field Notes')).toBeVisible()
@@ -183,7 +219,7 @@ describe('MobileSettings', () => {
 
   it('discloses the graph row into the Graphs screen', async () => {
     const user = userEvent
-    await mount()
+    await mount('vault')
 
     const graphRow = page.getByRole('button', { name: /Field Notes/ })
     await expect.element(graphRow).toHaveTextContent('iCloud Drive')
@@ -194,7 +230,7 @@ describe('MobileSettings', () => {
 
   it('opens the privacy policy from the About group', async () => {
     const user = userEvent
-    await mount()
+    await mount('about')
 
     await user.click(page.getByRole('button', { name: 'Privacy Policy' }))
 
@@ -205,7 +241,7 @@ describe('MobileSettings', () => {
 
   it('writes appearance choices to the settings document', async () => {
     const user = userEvent
-    await mount()
+    await mount('appearance')
 
     await user.click(page.getByRole('radio', { name: 'Dark' }))
     expect(updateSettings).toHaveBeenCalledWith({ theme: 'dark' })
@@ -223,14 +259,16 @@ describe('MobileSettings', () => {
     expect(updateSettings).toHaveBeenCalledWith({ editorFontFamily: 'serif' })
 
     await user.click(page.getByRole('radio', { name: 'Relaxed' }))
-    expect(updateSettings).toHaveBeenCalledWith({ editorLineSpacing: 'relaxed' })
+    expect(updateSettings).toHaveBeenCalledWith({
+      editorLineSpacing: 'relaxed',
+    })
   })
 
   // The theme chips are derived from the schema's id list; this fails if the
   // picker ever goes back to a hand-written subset and drops a variant, as it
   // did for the two sober neutrals.
   it('offers every theme the schema defines', async () => {
-    await mount()
+    await mount('appearance')
 
     const themes = page.getByRole('radiogroup', { name: 'Theme' })
     await expectLocatorToHaveCount(themes.getByRole('radio'), THEME_PREFERENCE_IDS.length)
@@ -241,7 +279,7 @@ describe('MobileSettings', () => {
   // 'Small' is also a text-size step, so both queries scope to their group.
   it('writes the corner radius', async () => {
     const user = userEvent
-    await mount()
+    await mount('appearance')
 
     const corners = page.getByRole('radiogroup', { name: 'Corners' })
     await user.click(corners.getByRole('radio', { name: 'Round' }))
@@ -252,7 +290,7 @@ describe('MobileSettings', () => {
   })
 
   it('animates the inline segmented control and respects Reduce Motion', async () => {
-    await mount()
+    await mount('appearance')
 
     const textSize = page.getByRole('radiogroup', { name: 'Text size' })
     const indicator = textSize.element().querySelector<HTMLElement>('[data-sliding-indicator]')
@@ -263,23 +301,29 @@ describe('MobileSettings', () => {
 
   it('toggles the editor switches', async () => {
     const user = userEvent
-    await mount()
+    await mount('writing')
 
     await user.click(page.getByRole('switch', { name: 'Smooth caret animation' }))
-    expect(updateSettings).toHaveBeenCalledWith({ editorSmoothCaretAnimation: false })
+    expect(updateSettings).toHaveBeenCalledWith({
+      editorSmoothCaretAnimation: false,
+    })
 
     await user.click(page.getByRole('switch', { name: 'Start with a bullet' }))
     expect(updateSettings).toHaveBeenCalledWith({ editorDefaultBullet: false })
 
     await user.click(page.getByRole('switch', { name: 'Bullet after a heading' }))
-    expect(updateSettings).toHaveBeenCalledWith({ editorBulletAfterHeading: false })
+    expect(updateSettings).toHaveBeenCalledWith({
+      editorBulletAfterHeading: false,
+    })
   })
 
   it('toggles audio transcription formatting', async () => {
     const user = userEvent
-    await mount()
+    await mount('ai')
 
-    const toggle = page.getByRole('switch', { name: 'Transcription auto-format' })
+    const toggle = page.getByRole('switch', {
+      name: 'Transcription auto-format',
+    })
     const descriptionId = toggle.element().getAttribute('aria-describedby')
     expect(descriptionId).not.toBeNull()
     expect(document.getElementById(descriptionId ?? '')?.textContent).toContain(
@@ -293,10 +337,12 @@ describe('MobileSettings', () => {
 
   it('edits the AI chat system prompt', async () => {
     const user = userEvent
-    await mount()
+    await mount('ai')
 
     await user.click(page.getByRole('button', { name: /System prompt.*Default/ }))
-    const textarea = page.getByRole('textbox', { name: 'System prompt instructions' })
+    const textarea = page.getByRole('textbox', {
+      name: 'System prompt instructions',
+    })
     await user.type(textarea, 'Challenge my assumptions.')
     await user.click(page.getByRole('button', { name: 'Save' }))
 
@@ -307,7 +353,7 @@ describe('MobileSettings', () => {
 
   it('tracks a prompt that hydrates while its editor is open', async () => {
     const user = userEvent
-    const view = await mount()
+    const view = await mount('ai')
     await user.click(page.getByRole('button', { name: /System prompt.*Default/ }))
 
     settingsState.current = {
@@ -317,12 +363,14 @@ describe('MobileSettings', () => {
     await view.rerender(
       <QueryClientProvider client={queryClient}>
         <div style={{ height: '100dvh' }}>
-          <MobileSettings />
+          <MobileSettings group="ai" />
         </div>
       </QueryClientProvider>,
     )
 
-    const textarea = page.getByRole('textbox', { name: 'System prompt instructions' })
+    const textarea = page.getByRole('textbox', {
+      name: 'System prompt instructions',
+    })
     await expect.element(textarea).toHaveValue('Persisted instructions loaded from disk.')
     await user.click(page.getByRole('button', { name: 'Save' }))
     expect(updateSettings).toHaveBeenCalledWith({
@@ -336,7 +384,7 @@ describe('MobileSettings', () => {
       ...settingsState.current,
       chatSystemPrompt: 'Always answer in haiku.',
     }
-    await mount()
+    await mount('ai')
 
     await user.click(page.getByRole('button', { name: /System prompt.*Custom/ }))
     await user.click(page.getByRole('button', { name: 'Use default' }))
@@ -349,7 +397,7 @@ describe('MobileSettings', () => {
 
   it('adds a saved AI prompt from the AI prompts group', async () => {
     const user = userEvent
-    await mount()
+    await mount('ai')
 
     await user.click(page.getByRole('button', { name: 'Add prompt' }))
     const sheet = page.getByTestId('drawer')
@@ -377,7 +425,7 @@ describe('MobileSettings', () => {
       mode: 'replace' as const,
     }
     settingsState.current = { ...settingsState.current, aiPrompts: [saved] }
-    await mount()
+    await mount('ai')
 
     await user.click(page.getByRole('button', { name: 'Translate to French' }))
     const sheet = page.getByTestId('drawer')
@@ -395,7 +443,7 @@ describe('MobileSettings', () => {
       ...settingsState.current,
       aiPrompts: [{ id: 'p1', label: 'Shorten', body: 'Shorten this.', mode: 'replace' }],
     }
-    await mount()
+    await mount('ai')
 
     await user.click(page.getByRole('button', { name: 'Shorten' }))
     await user.click(page.getByTestId('drawer').getByRole('button', { name: 'Remove' }))
@@ -404,7 +452,7 @@ describe('MobileSettings', () => {
   })
 
   it('shows the connected repo and the live plain-language status', async () => {
-    await mount()
+    await mount('sync')
 
     await expect.element(page.getByText('alex/notes')).toBeVisible()
     await expect.element(page.getByText('Synced', { exact: true })).toBeVisible()
@@ -414,7 +462,7 @@ describe('MobileSettings', () => {
 
   it('routes Disconnect through the backup controller and signs out', async () => {
     const user = userEvent
-    await mount()
+    await mount('sync')
 
     await user.click(page.getByRole('button', { name: 'Disconnect GitHub' }))
 
@@ -432,7 +480,7 @@ describe('MobileSettings', () => {
       disconnectGraph: vi.fn(async () => {}),
       signOut: vi.fn(async () => {}),
     }
-    await mount()
+    await mount('sync')
 
     await expect
       .element(page.getByText('Sync notes with Kore on your other devices.'))
@@ -444,7 +492,7 @@ describe('MobileSettings', () => {
 
   it('hides the connect row once the local graph is connected', async () => {
     graphState.mobileStorageKind = 'local'
-    await mount()
+    await mount('sync')
 
     await expect.element(page.getByText('alex/notes')).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Disconnect GitHub' })).toBeVisible()
@@ -459,7 +507,7 @@ describe('MobileSettings', () => {
       disconnectGraph: vi.fn(async () => {}),
       signOut: vi.fn(async () => {}),
     }
-    await mount()
+    await mount('sync')
 
     await expect
       .element(page.getByRole('button', { name: 'Connect GitHub' }))
@@ -474,7 +522,7 @@ describe('MobileSettings', () => {
       disconnectGraph: vi.fn(async () => {}),
       signOut: vi.fn(async () => {}),
     }
-    await mount()
+    await mount('sync')
 
     await expect
       .element(page.getByRole('button', { name: 'Connect GitHub' }))
@@ -484,13 +532,13 @@ describe('MobileSettings', () => {
 
   it('shows today’s meetings on iOS', async () => {
     graphState.platform = 'ios'
-    await mount()
+    await mount('integrations')
 
     await expect.element(page.getByText('Show today’s meetings')).toBeVisible()
   })
 
   it('hides calendar settings off iOS', async () => {
-    await mount()
+    await mount('integrations')
 
     await expect.element(page.getByText('Show today’s meetings')).not.toBeInTheDocument()
   })
@@ -501,7 +549,7 @@ describe('MobileSettings', () => {
 
     await expect.element(page.getByText('Field Notes')).toBeVisible()
     await expect.element(page.getByText('1.2.3')).toBeVisible()
-    await expect.element(page.getByText('2', { exact: true })).toBeVisible() // the note count
+    await expect.element(page.getByText(/^2 notes/)).toBeVisible()
     await expect.element(page.getByText('Synced', { exact: true })).not.toBeInTheDocument()
     await expect
       .element(page.getByRole('button', { name: 'Disconnect GitHub' }))

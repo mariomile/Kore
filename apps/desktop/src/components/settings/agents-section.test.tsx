@@ -8,7 +8,10 @@ import { AgentsSection } from './agents-section'
 // A browser-mode module mock materializes value exports once, so this file
 // keeps the flag statically true; the off-macOS test lives in
 // `agents-section-non-macos.test.tsx`.
-vi.mock('@/lib/platform', () => ({ isMacosDesktop: true, isNativeShell: () => true }))
+vi.mock('@/lib/platform', () => ({
+  isMacosDesktop: true,
+  isNativeShell: () => true,
+}))
 
 const GRAPH = { root: '/graphs/Personal', name: 'Personal', generation: 7 }
 vi.mock('@/providers/graph-provider', () => ({
@@ -17,7 +20,12 @@ vi.mock('@/providers/graph-provider', () => ({
 
 vi.mock('@/providers/settings-provider', async () => {
   const { DEFAULT_SETTINGS } = await import('@kore/core')
-  return { useSettings: () => ({ settings: DEFAULT_SETTINGS, updateSettings: () => {} }) }
+  return {
+    useSettings: () => ({
+      settings: DEFAULT_SETTINGS,
+      updateSettings: () => {},
+    }),
+  }
 })
 
 type InstallState = 'missing' | 'current' | 'stale' | 'conflict'
@@ -98,7 +106,9 @@ function installFakeBridge(): void {
 }
 
 async function renderSection(): Promise<void> {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   await render(
     <QueryClientProvider client={queryClient}>
       <AgentsSection />
@@ -164,12 +174,12 @@ describe('AgentsSection', () => {
       await expect.element(page.getByRole('heading', { name: title })).toBeVisible()
       await expect.element(page.getByText(when, { exact: true })).toBeVisible()
     }
-    // Kore Cloud and the GitHub repository both work with this Mac off.
-    await expect.element(page.getByRole('heading', { name: 'Always on' })).toBeVisible()
+    // The GitHub repository works with this Mac off; Kore Cloud lives on the Sync page.
+    expect(page.getByRole('heading', { name: 'Always on' }).query()).toBeNull()
     await expect
       .element(page.getByRole('heading', { name: 'With their own computer' }))
       .toBeVisible()
-    expect(page.getByText('Always', { exact: true }).elements()).toHaveLength(2)
+    expect(page.getByText('Always', { exact: true }).elements()).toHaveLength(1)
     // No sync provider here: the repo path explains what it needs first.
     await expect.element(page.getByText(/Turn on GitHub sync first/)).toBeVisible()
   })

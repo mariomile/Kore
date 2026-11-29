@@ -15,7 +15,8 @@ export function bearer(request: Request): string | null {
   return header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : null
 }
 
-async function digest(value: string): Promise<Uint8Array> {
+/** SHA-256 of `value`. */
+export async function digest(value: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
 }
 

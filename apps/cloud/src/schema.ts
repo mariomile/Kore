@@ -85,4 +85,17 @@ export const SCHEMA: readonly string[] = [
     INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by, deleted)
     VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at, new.author, new.deleted);
   END`,
+  // The devices that sync this vault (see `devices.ts`); keys are stored hashed.
+  `CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS pairing_codes (
+    code_hash TEXT PRIMARY KEY,
+    expires_at TEXT NOT NULL
+  )`,
 ]

@@ -238,3 +238,51 @@ describe('main module', () => {
     expect(Object.keys(await import('./worker')).sort()).toEqual(['VaultLive', 'default'])
   })
 })
+
+describe('devices', () => {
+  const owner = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }
+
+  it('pairs a phone with a one-time code, whose key then syncs but cannot pair others', async () => {
+    const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+    expect(pair.status).toBe(200)
+    const { code } = (await pair.json()) as { code: string }
+    const claim = await fetchWorker('/devices/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
+    })
+    expect(claim.status).toBe(200)
+    const { key, device } = (await claim.json()) as { key: string; device: { id: string } }
+    const again = await fetchWorker('/devices/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
+    })
+    expect(again.status).toBe(410)
+
+    const phone = { authorization: `Bearer ${key}` }
+    expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(200)
+    expect((await fetchWorker('/devices/pair', { method: 'POST', headers: phone })).status).toBe(
+      401,
+    )
+    expect((await fetchWorker('/agents', { headers: phone })).status).toBe(401)
+    const listed = (await (await fetchWorker('/devices', { headers: phone })).json()) as {
+      devices: { id: string }[]
+    }
+    expect(listed.devices.map((entry) => entry.id)).toContain(device.id)
+
+    const revoke = await fetchWorker(`/devices/${device.id}`, { method: 'DELETE', headers: owner })
+    expect(revoke.status).toBe(204)
+    expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
+  })
+
+  it('refuses a malformed claim and anonymous listing', async () => {
+    const bad = await fetchWorker('/devices/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'x', name: 'iPhone', kind: 'toaster' }),
+    })
+    expect(bad.status).toBe(400)
+    expect((await fetchWorker('/devices')).status).toBe(401)
+  })
+})

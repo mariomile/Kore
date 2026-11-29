@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-29 — 0.160.0
+
+- Shipped #754: Kore chat can use the user's Claude Code / Codex MCP servers and connectors, per vault, off by default (Settings → Chat tools). #750: Kore Cloud device pairing with a one-time code and storage per device (Worker 0.4.0). Internal groundwork: #748 sync overview contract, #751 iPhone pairing link (inert until the Mac Add iPhone button), #752 useSyncControls hook. #756: Settings is eight simple pages on Mac and iPhone, Kore Cloud under Sync.
+
 ## 2026-11-28 — 0.159.3
 
 - Shipped #745: Granola meetings already in the vault under their document UUID are not written twice; the connect form explains the key needs the Personal notes scope.

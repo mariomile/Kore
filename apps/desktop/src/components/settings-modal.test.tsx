@@ -52,7 +52,7 @@ describe('SettingsModal', () => {
     const store = createRouterStore({ kind: 'tasks' })
     await render(<Harness store={store} />)
     store.navigate({ kind: 'settings' })
-    store.navigate({ kind: 'settings', group: 'notes' })
+    store.navigate({ kind: 'settings', group: 'writing' })
     await expect.element(page.getByText('Settings screen')).toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')

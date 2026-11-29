@@ -117,7 +117,7 @@ export function MobileScreen({
     case 'chat':
       return <MobileChat key="chat" />
     case 'settings':
-      return <MobileSettings key="settings" />
+      return <MobileSettings key={`settings:${route.group ?? ''}`} group={route.group ?? null} />
     case 'graphs':
       return <MobileGraphs key="graphs" />
     case 'memory':

@@ -147,10 +147,15 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
         // restoring the old scroll position.
         scrollById.delete(entry.id)
       }
-    } else if (entry.route.kind === 'settings' && target.kind === 'settings') {
-      // Settings is one overlay. Switching pages (navigator, palette Agents,
-      // the chat chip) replaces the current entry so Close, Escape, ⌘,, and
-      // ⌘W leave Settings in one step instead of walking the group stack.
+    } else if (
+      entry.route.kind === 'settings' &&
+      target.kind === 'settings' &&
+      !isMobileSurface()
+    ) {
+      // On the Mac Settings is one overlay. Switching pages (navigator,
+      // palette Agents, the chat chip) replaces the current entry so Close,
+      // Escape, ⌘,, and ⌘W leave Settings in one step instead of walking the
+      // group stack. The iPhone pushes each page over the list instead.
       stack = stack.map((item, position) =>
         position === index ? { ...item, route: target } : item,
       )

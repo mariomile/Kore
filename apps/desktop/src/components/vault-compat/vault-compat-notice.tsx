@@ -58,7 +58,7 @@ export function VaultCompatNotice({ graph }: VaultCompatNoticeProps): null {
         children: 'View report',
         onClick: () => {
           toast.close(id)
-          navigate(settingsRoute('data'))
+          navigate(settingsRoute('vault'))
         },
       },
     })

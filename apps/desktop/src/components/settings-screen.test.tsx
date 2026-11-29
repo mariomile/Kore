@@ -93,7 +93,7 @@ function installFakeBridge(): void {
 
 let queryClient: QueryClient
 
-async function renderScreen(settingsPage = 'General') {
+async function renderScreen(settingsPage = 'Sync') {
   const view = await render(
     <QueryClientProvider client={queryClient}>
       <SettingsProvider>
@@ -112,7 +112,7 @@ async function renderScreen(settingsPage = 'General') {
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  if (settingsPage !== 'General') {
+  if (settingsPage !== 'Sync') {
     await page.getByRole('button', { name: settingsPage, exact: true }).click()
   }
   return view
@@ -153,7 +153,7 @@ afterEach(() => {
 describe('SettingsScreen', () => {
   it('uses the local sidebar to switch between settings pages', async () => {
     await renderScreen()
-    await expect.element(page.getByRole('heading', { name: 'General' })).toBeVisible()
+    await expect.element(page.getByRole('heading', { name: 'Sync', exact: true })).toBeVisible()
     expect(page.getByRole('region', { name: 'AI providers' }).query()).toBeNull()
 
     await page.getByRole('button', { name: 'AI', exact: true }).click()
@@ -247,7 +247,7 @@ describe('SettingsScreen', () => {
   })
 
   it('shows update controls when the native bridge is available', async () => {
-    await renderScreen('Application')
+    await renderScreen('About Kore')
     await expect
       .element(page.getByRole('button', { name: /check for updates/i }))
       .toBeInTheDocument()
@@ -255,7 +255,9 @@ describe('SettingsScreen', () => {
 
   it('persists the default-on transcription auto-format preference', async () => {
     await renderScreen('AI')
-    const toggle = page.getByRole('switch', { name: /transcription auto-format/i })
+    const toggle = page.getByRole('switch', {
+      name: /transcription auto-format/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
     const descriptionId = toggle.element().getAttribute('aria-describedby')
     expect(descriptionId).not.toBeNull()
@@ -273,7 +275,9 @@ describe('SettingsScreen', () => {
     stored = { transcriptionFormat: false }
     await renderScreen('AI')
 
-    const toggle = page.getByRole('switch', { name: /transcription auto-format/i })
+    const toggle = page.getByRole('switch', {
+      name: /transcription auto-format/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
@@ -283,7 +287,9 @@ describe('SettingsScreen', () => {
     }
     await renderScreen('AI')
 
-    const picker = page.getByRole('combobox', { name: /openai transcription model/i })
+    const picker = page.getByRole('combobox', {
+      name: /openai transcription model/i,
+    })
     // Nothing chosen yet, so the picker shows the app's built-in default — by
     // the label from the transcription list, not the chat catalog's fallback
     // to the raw id.
@@ -308,7 +314,7 @@ describe('SettingsScreen', () => {
 
   it('confirms before forgetting the open graph from saved graphs', async () => {
     graph.current = { root: '/graphs/work', name: 'Work', generation: 1 }
-    await renderScreen('Application')
+    await renderScreen('Vault')
 
     const section = page.getByRole('region', { name: 'Danger zone' })
     await section.getByRole('button', { name: /forget vault/i }).click()
@@ -324,7 +330,7 @@ describe('SettingsScreen', () => {
 
   it('requires typing the graph name before deleting the graph', async () => {
     graph.current = { root: '/graphs/work', name: 'Work', generation: 1 }
-    await renderScreen('Application')
+    await renderScreen('Vault')
 
     const section = page.getByRole('region', { name: 'Danger zone' })
     await section.getByRole('button', { name: /delete vault/i }).click()
@@ -353,13 +359,13 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted markdown syntax mode', async () => {
     stored = { editorMarkdownSyntax: 'show' }
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^show/i)).toBeChecked()
     await expect.element(radio(/^hide/i)).not.toBeChecked()
   })
 
   it('selecting Show applies instantly and persists', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^hide/i)).toBeChecked()
 
     await pickRadio(/^show/i)
@@ -373,13 +379,13 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted text size', async () => {
     stored = { editorTextSize: 'large' }
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^large/i)).toBeChecked()
     await expect.element(radio(/^medium/i)).not.toBeChecked()
   })
 
   it('selecting Large applies instantly and persists the text size', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^small/i)).toBeChecked()
 
     await pickRadio(/^large/i)
@@ -392,7 +398,7 @@ describe('SettingsScreen', () => {
   })
 
   it('enables full-width notes instantly and persists the preference', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const toggle = page.getByRole('switch', { name: /full-width notes/i })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
 
@@ -403,8 +409,10 @@ describe('SettingsScreen', () => {
   })
 
   it('turns who-wrote-each-line shading on and persists it', async () => {
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /show who wrote each line/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /show who wrote each line/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
 
     await toggle.click()
@@ -415,13 +423,13 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted spell check opt-out', async () => {
     stored = { editorSpellCheck: false }
-    await renderScreen()
+    await renderScreen('Writing')
     const toggle = page.getByRole('switch', { name: /spell check/i })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
   it('toggling spell check off applies instantly and persists', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const toggle = page.getByRole('switch', { name: /spell check/i })
     // On by default.
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
@@ -436,14 +444,18 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted smooth caret animation opt-out', async () => {
     stored = { editorSmoothCaretAnimation: false }
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /smooth caret animation/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /smooth caret animation/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
   it('disables smooth caret animation instantly and persists the preference', async () => {
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /smooth caret animation/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /smooth caret animation/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
 
     await toggle.click()
@@ -455,7 +467,7 @@ describe('SettingsScreen', () => {
   })
 
   it('disables Quick Entry and records a new global shortcut', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const quickEntry = page.getByRole('switch', { name: 'Quick Entry' })
     await expect.element(quickEntry).toHaveAttribute('aria-checked', 'true')
 
@@ -488,13 +500,13 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted default-bullet opt-out', async () => {
     stored = { editorDefaultBullet: false }
-    await renderScreen()
+    await renderScreen('Writing')
     const toggle = page.getByRole('switch', { name: /start with a bullet/i })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
   it('toggling the default bullet off applies instantly and persists', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const toggle = page.getByRole('switch', { name: /start with a bullet/i })
     // On by default.
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
@@ -509,14 +521,18 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted bullet-after-heading opt-out', async () => {
     stored = { editorBulletAfterHeading: false }
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /bullet after a heading/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /bullet after a heading/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
   it('toggling bullet-after-heading off persists independently of the seed bullet', async () => {
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /bullet after a heading/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /bullet after a heading/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
 
     await toggle.click()
@@ -529,7 +545,7 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted theme and persists a new choice', async () => {
     stored = { theme: 'dark' }
-    await renderScreen()
+    await renderScreen('Appearance')
     await expect.element(radio(/^dark/i)).toBeChecked()
 
     await pickRadio(/^light/i)
@@ -540,14 +556,14 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted date format', async () => {
     stored = { dateFormat: 'dmy' }
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Date format' })
     // The options label themselves with today's date in each order.
     await expect.element(trigger).toHaveTextContent(formatFullDate(new Date(), 'dmy'))
   })
 
   it('selecting day-month-year persists the date format', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Date format' })
     await expect.element(trigger).toHaveTextContent(formatFullDate(new Date(), 'mdy'))
 
@@ -563,7 +579,7 @@ describe('SettingsScreen', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(now)
 
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Date format' })
     const isoLabel = formatFullDate(now, 'iso')
     await expect.element(trigger).toHaveTextContent(formatFullDate(now, 'mdy'))
@@ -576,18 +592,16 @@ describe('SettingsScreen', () => {
   })
 
   it('shows the week start setting in Date & time', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const dateTime = page.getByRole('region', { name: 'Date & time' })
-    const appearance = page.getByRole('region', { name: 'Appearance' })
 
     await expect
       .element(dateTime.getByRole('combobox', { name: 'Start week on' }))
       .toBeInTheDocument()
-    expect(appearance.getByRole('combobox', { name: 'Start week on' }).query()).toBeNull()
   })
 
   it('selecting Sunday persists the week start day', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Start week on' })
     await expect.element(trigger).toHaveTextContent('Monday')
 
@@ -599,7 +613,7 @@ describe('SettingsScreen', () => {
   })
 
   it('selecting Saturday persists the week start day', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Start week on' })
     await trigger.click()
     await page.getByRole('option', { name: 'Saturday' }).click()
@@ -610,13 +624,13 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted time format', async () => {
     stored = { timeFormat: '24h' }
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Time format' })
     await expect.element(trigger).toHaveTextContent('24-hour')
   })
 
   it('selecting 24-hour persists the time format', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const trigger = page.getByRole('combobox', { name: 'Time format' })
     await expect.element(trigger).toHaveTextContent('12-hour')
 
@@ -629,13 +643,13 @@ describe('SettingsScreen', () => {
 
   it('reflects the persisted browser search engine', async () => {
     stored = { browserSearchEngine: 'google' }
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^google/i)).toBeChecked()
     await expect.element(radio(/^duckduckgo/i)).not.toBeChecked()
   })
 
   it('selecting Google persists the browser search engine', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     await expect.element(radio(/^duckduckgo/i)).toBeChecked()
 
     await pickRadio(/^google/i)
@@ -646,14 +660,18 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted opt-out of in-app browser links', async () => {
     stored = { browserOpenLinksInApp: false }
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /open links in the in-app browser/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /open links in the in-app browser/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
   it('toggling in-app browser links off persists the preference', async () => {
-    await renderScreen()
-    const toggle = page.getByRole('switch', { name: /open links in the in-app browser/i })
+    await renderScreen('Writing')
+    const toggle = page.getByRole('switch', {
+      name: /open links in the in-app browser/i,
+    })
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
 
     await toggle.click()
@@ -663,7 +681,7 @@ describe('SettingsScreen', () => {
   })
 
   it('adds an All Notes filter tag, normalized, and persists it', async () => {
-    await renderScreen('Notes')
+    await renderScreen('Writing')
     const input = page.getByLabelText('Add filter type')
 
     await input.fill(' #Meeting ')
@@ -672,13 +690,16 @@ describe('SettingsScreen', () => {
     await expect.element(page.getByText('#meeting')).toBeInTheDocument()
     await vi.waitFor(() =>
       expect(saved).toEqual([
-        { ...DEFAULT_SETTINGS, allNotesFilterTags: ['book', 'link', 'person', 'meeting'] },
+        {
+          ...DEFAULT_SETTINGS,
+          allNotesFilterTags: ['book', 'link', 'person', 'meeting'],
+        },
       ]),
     )
   })
 
   it('rejects a tag name outside the #tag grammar with an inline error', async () => {
-    await renderScreen('Notes')
+    await renderScreen('Writing')
     const input = page.getByLabelText('Add filter type')
 
     await input.fill('my tag')
@@ -692,7 +713,7 @@ describe('SettingsScreen', () => {
 
   it('ignores adding a duplicate filter tag', async () => {
     stored = { allNotesFilterTags: ['book'] }
-    await renderScreen('Notes')
+    await renderScreen('Writing')
     // Defaults render before the disk document lands — wait for hydration
     // (the stored list has no `person`) so the click edits the loaded list.
     await expectLocatorToHaveCount(page.getByText('#person'), 0)
@@ -706,7 +727,7 @@ describe('SettingsScreen', () => {
 
   it('removes a filter tag and persists the rest', async () => {
     stored = { allNotesFilterTags: ['book', 'person'] }
-    await renderScreen('Notes')
+    await renderScreen('Writing')
     // Wait for hydration (the stored list has no `link`), not just defaults.
     await expectLocatorToHaveCount(page.getByText('#link'), 0)
     await expect.element(page.getByText('#book')).toBeInTheDocument()
@@ -720,8 +741,10 @@ describe('SettingsScreen', () => {
   })
 
   it('enabling semantic search persists the opt-in', async () => {
-    await renderScreen('Notes')
-    const enable = page.getByRole('button', { name: /enable semantic search/i })
+    await renderScreen('Vault')
+    const enable = page.getByRole('button', {
+      name: /enable semantic search/i,
+    })
 
     await enable.click()
 
@@ -737,8 +760,11 @@ describe('SettingsScreen', () => {
 
   it('shows byte-level progress while the model downloads', async () => {
     stored = { semanticSearchEnabled: true }
-    embedStatus = { status: 'loading', progress: { downloaded: 45_000_000, total: 90_000_000 } }
-    await renderScreen('Notes')
+    embedStatus = {
+      status: 'loading',
+      progress: { downloaded: 45_000_000, total: 90_000_000 },
+    }
+    await renderScreen('Vault')
 
     const bar = page.getByRole('progressbar', { name: /model download/i })
     await expect.element(bar).toHaveAttribute('aria-valuenow', '50')
@@ -750,7 +776,7 @@ describe('SettingsScreen', () => {
   it('shows the downloaded model once ready and persists a disable', async () => {
     stored = { semanticSearchEnabled: true }
     embedStatus = { status: 'ready', model: 'all-MiniLM-L6-v2' }
-    await renderScreen('Notes')
+    await renderScreen('Vault')
 
     await expect
       .element(page.getByText(/model downloaded \(all-MiniLM-L6-v2\)/i))
@@ -770,8 +796,10 @@ describe('SettingsScreen', () => {
 
   it('re-enabling after a failed load retries the download', async () => {
     embedStatus = { status: 'failed', message: 'offline' }
-    await renderScreen('Notes')
-    const enable = page.getByRole('button', { name: /enable semantic search/i })
+    await renderScreen('Vault')
+    const enable = page.getByRole('button', {
+      name: /enable semantic search/i,
+    })
 
     await enable.click()
 
@@ -787,7 +815,7 @@ describe('SettingsScreen', () => {
   it('surfaces a failed load with retry and disable affordances', async () => {
     stored = { semanticSearchEnabled: true }
     embedStatus = { status: 'failed', message: 'no disk space' }
-    await renderScreen('Notes')
+    await renderScreen('Vault')
 
     await expect.element(page.getByRole('alert')).toBeInTheDocument()
     await expect.element(page.getByText(/no disk space/i)).toBeInTheDocument()
@@ -804,7 +832,7 @@ describe('SettingsScreen', () => {
 
   it('rebuilding the index wipes and re-applies the projection through the bridge', async () => {
     try {
-      await renderScreen('Notes')
+      await renderScreen('Vault')
 
       await page.getByRole('button', { name: /rebuild index/i }).click()
 
@@ -820,13 +848,13 @@ describe('SettingsScreen', () => {
 
   it('disables the index rebuild until a graph index is open', async () => {
     graph.indexGeneration = null
-    await renderScreen('Notes')
+    await renderScreen('Vault')
     const button = page.getByRole('button', { name: /rebuild index/i })
     await expect.element(button).toBeDisabled()
   })
 
   it('opens the global shortcuts dialog from the editor settings row', async () => {
-    await renderScreen()
+    await renderScreen('Writing')
     const section = page.getByRole('region', { name: 'Editor' })
 
     await section.getByRole('button', { name: /show all/i }).click()
@@ -919,7 +947,12 @@ describe('SettingsScreen', () => {
   it('removing a saved AI prompt persists the emptied list', async () => {
     stored = {
       aiPrompts: [
-        { id: 'p1', label: 'Translate to French', body: '{{selectedText}}', mode: 'replace' },
+        {
+          id: 'p1',
+          label: 'Translate to French',
+          body: '{{selectedText}}',
+          mode: 'replace',
+        },
       ],
     }
     await renderScreen('AI')
@@ -936,12 +969,19 @@ describe('SettingsScreen', () => {
   it('editing a saved AI prompt persists the change', async () => {
     stored = {
       aiPrompts: [
-        { id: 'p1', label: 'Translate to French', body: '{{selectedText}}', mode: 'replace' },
+        {
+          id: 'p1',
+          label: 'Translate to French',
+          body: '{{selectedText}}',
+          mode: 'replace',
+        },
       ],
     }
     await renderScreen('AI')
     const section = page.getByRole('region', { name: 'AI prompts' })
-    const edit = section.getByRole('button', { name: /edit translate to french/i })
+    const edit = section.getByRole('button', {
+      name: /edit translate to french/i,
+    })
 
     await edit.click()
     const dialog = page.getByRole('dialog', { name: /edit prompt/i })
@@ -953,7 +993,12 @@ describe('SettingsScreen', () => {
         {
           ...DEFAULT_SETTINGS,
           aiPrompts: [
-            { id: 'p1', label: 'Translate to German', body: '{{selectedText}}', mode: 'replace' },
+            {
+              id: 'p1',
+              label: 'Translate to German',
+              body: '{{selectedText}}',
+              mode: 'replace',
+            },
           ],
         },
       ]),

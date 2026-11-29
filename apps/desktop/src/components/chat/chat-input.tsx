@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNoteMentionAutocomplete } from '@/hooks/use-note-mention-autocomplete'
+import { useOwnMcp } from '@/hooks/use-own-mcp'
 import { cn } from '@/lib/utils'
 import { attachableFilesFrom } from '@/lib/chat-attachments'
 import { groupModelOptions, shortModelLabel } from '@/lib/chat-model-groups'
@@ -58,6 +59,19 @@ const CHAT_MODES: ReadonlyArray<{ value: ChatMode; label: string }> = [
   { value: 'auto', label: 'Auto' },
   { value: 'plan', label: 'Plan' },
 ]
+
+/**
+ * What the Tools confirmation names: the servers added in Kore, the user's
+ * own setup in Claude Code or Codex (the vault's opt-in), or both.
+ */
+function externalToolsSummary(serverNames: readonly string[], ownMcp: boolean): string {
+  const own = 'the MCP servers and connectors you set up in Claude Code or Codex'
+  if (serverNames.length === 0) {
+    return own
+  }
+  const kore = `your MCP ${serverNames.length === 1 ? 'server' : 'servers'} in Kore (${serverNames.join(', ')})`
+  return ownMcp ? `${kore} and ${own}` : kore
+}
 
 /**
  * The composer: a textarea (Enter sends — or steers the reply already
@@ -100,13 +114,15 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
   const [toolsDialogOpen, setToolsDialogOpen] = useState(false)
   // The Tools toggle exists only where it could do something: an MCP-capable
   // CLI engine (Claude Code / Codex — Cursor's per-run config denies MCP) and
-  // at least one enabled server configured in Settings.
+  // at least one enabled server configured in Settings, or a vault that lets
+  // chat use the user's own MCP setup.
   const enabledMcpServers = settings.mcpServers.filter((server) => server.enabled)
+  const ownMcp = useOwnMcp().enabled
   const toolsAvailable =
     activeModel !== null &&
     isCliAgentProvider(activeModel.provider) &&
     cliProviderSupportsMcp(activeModel.provider) &&
-    enabledMcpServers.length > 0
+    (enabledMcpServers.length > 0 || ownMcp)
   const { navigate } = useRouter()
   const composerRef = useComposerHeightVar()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -466,11 +482,13 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
           <DialogHeader>
             <DialogTitle>Turn on external tools?</DialogTitle>
             <DialogDescription>
-              For this conversation, agent chat can call your configured MCP{' '}
-              {enabledMcpServers.length === 1 ? 'server' : 'servers'} (
-              {enabledMcpServers.map((server) => server.name).join(', ')}). What you write and the
-              notes the agent reads may be sent to them. Private notes stay locked. Turns off on New
-              chat or when you switch conversations.
+              For this conversation, agent chat can call{' '}
+              {externalToolsSummary(
+                enabledMcpServers.map((server) => server.name),
+                ownMcp,
+              )}
+              . What you write and the notes the agent reads may be sent to them. Private notes stay
+              locked. Turns off on New chat or when you switch conversations.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

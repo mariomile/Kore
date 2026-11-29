@@ -9,14 +9,23 @@ const updated = vi.hoisted(() => [] as Partial<Settings>[])
 vi.mock('@/providers/settings-provider', () => ({
   SETTINGS_QUERY_KEY: ['settings'],
   useSettings: () => ({
-    settings: { mcpServers: settingsState.mcpServers },
+    settings: { mcpServers: settingsState.mcpServers, ownMcpVaults: [] },
     updateSettings: (patch: Partial<Settings>) => {
       updated.push(patch)
     },
-    updateSettingsWith: (updater: (current: { mcpServers: McpServer[] }) => Partial<Settings>) => {
-      updated.push(updater({ mcpServers: settingsState.mcpServers }))
+    updateSettingsWith: (
+      updater: (current: { mcpServers: McpServer[]; ownMcpVaults: string[] }) => Partial<Settings>,
+    ) => {
+      updated.push(updater({ mcpServers: settingsState.mcpServers, ownMcpVaults: [] }))
     },
   }),
+}))
+vi.mock('@/providers/graph-provider', () => ({
+  useGraph: () => ({ graph: { root: '/vault' } }),
+}))
+vi.mock('@/lib/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/platform')>()),
+  isMacosDesktop: true,
 }))
 const setSecret = vi.hoisted(() => vi.fn(async () => {}))
 const deleteSecret = vi.hoisted(() => vi.fn(async () => {}))
@@ -54,6 +63,16 @@ describe('McpSection', () => {
 
     await view.getByRole('switch', { name: 'github enabled' }).click()
     expect(updated.at(-1)?.mcpServers?.[0]).toMatchObject({ id: 'id-1', enabled: false })
+    await view.unmount()
+  })
+
+  it('lets this vault’s chat use the user’s own MCP setup', async () => {
+    reset([])
+    const view = await render(<McpSection />)
+    await view
+      .getByRole('switch', { name: 'Let Kore chat use your own MCP servers and connectors' })
+      .click()
+    expect(updated.at(-1)).toEqual({ ownMcpVaults: ['/vault'] })
     await view.unmount()
   })
 

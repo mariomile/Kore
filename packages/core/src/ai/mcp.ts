@@ -15,7 +15,8 @@ import { getSecret } from '../secrets/keychain'
  * but the model sees note content). Both CLIs receive the
  * configuration per run on the command line — Claude Code as one inline
  * `--mcp-config` JSON document (with `--strict-mcp-config`, so the user's
- * global MCP configuration never bleeds into a vault run), Codex as
+ * global MCP configuration never bleeds into a vault run unless the vault
+ * opted in, see {@link ownMcpVaultsSchema}), Codex as
  * `-c mcp_servers.*` overrides — and spawn the servers themselves. The
  * configuration on the command line carries **no secrets**: env values
  * travel in the CLI process's environment ({@link mcpSpawnEnv}), which the
@@ -62,6 +63,16 @@ export const mcpServersSchema = z
       return parsed.success ? [parsed.data] : []
     }),
   )
+
+/**
+ * The vaults (absolute roots) whose chat also loads the user's own MCP setup:
+ * the servers and connectors configured in Claude Code (claude.ai connectors
+ * included) or in Codex, next to the ones added in Kore. Off unless listed,
+ * because note text the agent reads can then reach services Kore never sees
+ * configured. Private notes stay out either way: chat reaches the vault only
+ * through Kore's own gated tools.
+ */
+export const ownMcpVaultsSchema = z.array(z.string()).catch([])
 
 /** Keychain entry name for one server's env variable value. */
 export function mcpSecretName(serverId: string, key: string): string {

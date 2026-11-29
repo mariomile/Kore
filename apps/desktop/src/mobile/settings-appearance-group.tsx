@@ -97,7 +97,7 @@ export function MobileAppearanceGroup(): ReactElement {
   const { settings, updateSettings } = useSettings()
 
   return (
-    <SettingsGroup header="Appearance">
+    <SettingsGroup header="Theme and text">
       <SettingsChipsRow
         label="Theme"
         value={settings.theme}

@@ -31,6 +31,7 @@ export {
 export {
   connectorUrl as koreCloudConnectorUrl,
   tokenPageUrl as koreCloudTokenPageUrl,
+  KoreCloud,
   type CloudSyncState,
   type CloudSyncStatus,
   type KoreCloudAgent,
@@ -40,7 +41,10 @@ export {
   type PairingInvite,
   pairingLink,
   parsePairingLink,
+  choosePrimary,
   cloudOverviewStatus,
+  gitOverviewStatus,
+  overviewDevices,
   type AgentApp,
   type ConnectLink,
   type PairingCode,

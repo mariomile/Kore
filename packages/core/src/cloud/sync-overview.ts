@@ -1,5 +1,6 @@
 import type { CloudSyncStatus } from './sync-engine'
-import type { DeviceKind } from './client'
+import type { SyncStatus } from '../sync/engine'
+import type { DeviceKind, KoreCloudDevice } from './client'
 
 /**
  * What Settings → Sync shows, whatever carries the vault between devices
@@ -93,4 +94,62 @@ export function cloudOverviewStatus(
         },
       }
   }
+}
+
+/**
+ * Which system writes the vault between devices, from what is set up: Kore
+ * Cloud when this vault has it, else GitHub, else iCloud Drive (a vault
+ * stored there), else nothing.
+ */
+export function choosePrimary(setUp: {
+  koreCloud: boolean
+  github: boolean
+  icloud: boolean
+}): SyncPrimary {
+  if (setUp.koreCloud) {
+    return 'kore-cloud'
+  }
+  if (setUp.github) {
+    return 'github'
+  }
+  return setUp.icloud ? 'icloud' : 'off'
+}
+
+/** GitHub sync's engine status in the provider-neutral shape. */
+export function gitOverviewStatus(status: SyncStatus): SyncOverviewStatus {
+  switch (status.state) {
+    case 'idle':
+      return { state: 'in-sync', lastChangeAt: null }
+    case 'syncing':
+      return { state: 'syncing', lastChangeAt: null }
+    case 'offline':
+      return { state: 'offline', lastChangeAt: null, message: status.message }
+    case 'error':
+      return {
+        state: status.errorKind === 'massDeletion' ? 'paused' : 'error',
+        lastChangeAt: null,
+        message: status.message,
+      }
+  }
+}
+
+/**
+ * Kore Cloud's device list for Settings. The owner's Mac holds the owner key
+ * rather than a device key, so it is not in the Worker's list: it is added
+ * here as this device.
+ */
+export function overviewDevices(
+  devices: readonly KoreCloudDevice[],
+  me: { role: 'owner' | 'device'; deviceId: string | null },
+  now: number,
+): SyncDevice[] {
+  const listed = devices.map((device) => ({
+    name: device.name,
+    kind: device.kind,
+    lastSeenAt: Date.parse(device.lastSeenAt),
+    isThisDevice: me.role === 'device' && device.id === me.deviceId,
+  }))
+  return me.role === 'owner'
+    ? [{ name: 'This Mac', kind: 'mac', lastSeenAt: now, isThisDevice: true }, ...listed]
+    : listed
 }

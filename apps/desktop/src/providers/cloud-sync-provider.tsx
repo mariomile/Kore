@@ -13,6 +13,7 @@ import {
   startVaultCloudSync,
   type CloudSyncStatus,
   type GraphInfo,
+  type KoreCloudAccess,
   type VaultCloudSync,
 } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
@@ -31,6 +32,8 @@ import { useGraph } from '@/providers/graph-provider'
  */
 
 interface CloudSyncContextValue {
+  /** How this app reaches Kore Cloud for the open vault; null while it is off. */
+  access: KoreCloudAccess | null
   /** Null while Kore Cloud is off for this vault. */
   status: CloudSyncStatus | null
   confirmDeletions: () => Promise<void>
@@ -53,6 +56,7 @@ export function CloudSyncProvider({
   const { indexGeneration } = useGraph()
   const bridgeReady = useBridgeReady()
   const [status, setStatus] = useState<CloudSyncStatus | null>(null)
+  const [access, setAccess] = useState<KoreCloudAccess | null>(null)
   const [epoch, setEpoch] = useState(0)
   const running = useRef<VaultCloudSync | null>(null)
 
@@ -63,14 +67,16 @@ export function CloudSyncProvider({
     let cancelled = false
     let sync: VaultCloudSync | null = null
     void (async () => {
-      const access = await loadKoreCloudAccess().catch(() => null)
-      if (cancelled || access === null || access.vaultRoot !== graph.root) {
+      const found = await loadKoreCloudAccess().catch(() => null)
+      if (cancelled || found === null || found.vaultRoot !== graph.root) {
         setStatus(null)
+        setAccess(null)
         return
       }
-      const state = await indexedDbCloudSyncState(access)
+      setAccess(found)
+      const state = await indexedDbCloudSyncState(found)
       const started = await startVaultCloudSync({
-        access,
+        access: found,
         generation: graph.generation,
         fetch: providerFetch,
         state,
@@ -103,13 +109,14 @@ export function CloudSyncProvider({
 
   const value = useMemo<CloudSyncContextValue>(
     () => ({
+      access,
       status,
       confirmDeletions: async () => {
         await running.current?.confirmDeletions()
       },
       restart,
     }),
-    [status, restart],
+    [access, status, restart],
   )
 
   return <CloudSyncContext value={value}>{children}</CloudSyncContext>

@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  KoreCloud,
+  choosePrimary,
+  cloudOverviewStatus,
+  gitOverviewStatus,
+  overviewDevices,
+  pairingLink,
+  type KoreCloudAccess,
+  type SyncControls,
+  type SyncDevice,
+  type SyncStorage,
+} from '@kore/core'
+import { isICloudRoot } from '@/lib/icloud-controller'
+import { providerFetch } from '@/lib/provider-fetch'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
+import { useGraph } from '@/providers/graph-provider'
+import { useSyncContext } from '@/providers/sync-provider'
+
+/**
+ * What Settings → Sync reads and does (Plan 34, slice 4), over the providers
+ * that already run sync: Kore Cloud ({@link useCloudSync}), GitHub
+ * ({@link useSyncContext}) and iCloud Drive (a vault stored there). The rules
+ * (which system is primary, how each status reads) are core's; this hook only
+ * composes them. Null outside an open vault.
+ */
+export function useSyncControls(): SyncControls | null {
+  const { graph } = useGraph()
+  const cloud = useCloudSync()
+  const git = useSyncContext()
+  const access = cloud?.access ?? null
+  // Tagged with the access it was fetched for, so a stale list never shows.
+  const [fetched, setFetched] = useState<{
+    access: KoreCloudAccess
+    devices: SyncDevice[]
+    storage: SyncStorage | null
+  } | null>(null)
+  const fleet = fetched !== null && fetched.access === access ? fetched : null
+
+  useEffect(() => {
+    if (access === null) {
+      return
+    }
+    let cancelled = false
+    void koreCloud(access)
+      .devices()
+      .then((answer) => {
+        if (!cancelled) {
+          setFetched({
+            access,
+            devices: overviewDevices(answer.devices, access, Date.now()),
+            storage: answer.storage,
+          })
+        }
+      })
+      .catch((cause: unknown) => {
+        // A Worker older than 0.4.0 has no /devices: Settings shows no list.
+        console.warn('Kore Cloud devices unavailable:', cause)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [access])
+
+  const backup = git?.backup ?? null
+  const primary = choosePrimary({
+    koreCloud: access !== null,
+    github: backup?.phase === 'connected',
+    icloud: graph !== null && isICloudRoot(graph.root),
+  })
+
+  const startPairing = useCallback(async () => {
+    if (access?.role !== 'owner') {
+      throw new Error('Only the Mac that set up Kore Cloud can add a device.')
+    }
+    const { code, expiresAt } = await koreCloud(access).startPairing()
+    return { payload: pairingLink({ url: access.url, code }), expiresAt: Date.parse(expiresAt) }
+  }, [access])
+
+  return useMemo(() => {
+    if (graph === null) {
+      return null
+    }
+    let status: SyncControls['status'] = null
+    if (primary === 'kore-cloud' && cloud?.status != null) {
+      status = cloudOverviewStatus(cloud.status, null)
+    } else if (primary === 'github' && backup?.phase === 'connected') {
+      status = gitOverviewStatus(backup.status)
+    }
+    return {
+      primary,
+      status,
+      devices: fleet?.devices ?? null,
+      storage: fleet?.storage ?? null,
+      backups: { githubMirror: null },
+      setPrimary: async (next) => {
+        if (next !== primary) {
+          throw new Error('Switching the sync method is not available yet.')
+        }
+      },
+      confirmDeletions: async () => {
+        await (primary === 'kore-cloud' ? cloud?.confirmDeletions() : git?.confirmDeletions())
+      },
+      startPairing,
+      connectLink: async () => {
+        throw new Error('Connect links for agents are not available yet.')
+      },
+    }
+  }, [graph, primary, cloud, backup, git, fleet, startPairing])
+}
+
+function koreCloud(access: KoreCloudAccess): KoreCloud {
+  return new KoreCloud(access.url, access.key, providerFetch)
+}

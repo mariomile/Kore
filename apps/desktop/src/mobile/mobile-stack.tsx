@@ -353,7 +353,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {scrim ? (
         <div
           aria-hidden
-          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-black/25 ${scrim.className ?? ''}`}
+          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-scrim/25 ${scrim.className ?? ''}`}
           style={scrim.style}
         />
       ) : null}

@@ -119,6 +119,8 @@ radius setting rescales everything together.
 - Light: near-white canvas, `#17181c` ink. Dark: charcoal, `#ededf0` ink,
   a lifted accent (`#7b7ef4`) so it holds contrast on dark. Each theme
   variant re-declares only what it changes.
+- `pnpm lint:colors` checks every promise below for every theme and preset
+  accent, and fails a raw color written outside `design-system/tokens/`.
 - Body copy and control labels meet 4.5:1 (`--text`, `--text-secondary`).
   `--text-muted` is for placeholders, shortcut hints and meta only — never
   for something the user must read to act.
@@ -144,7 +146,7 @@ the same tokens everywhere.
 
 | State | Treatment |
 | --- | --- |
-| Hover | `bg-surface-hover` wash on rows and ghost buttons; `--accent-hover` on solid accent buttons; `text-text` on muted icon buttons. Nothing moves. |
+| Hover | `bg-surface-hover` wash on rows and ghost buttons; `--accent-fill-hover` on solid accent buttons (deeper under a white label, lighter under a dark one, so the label keeps 4.5:1); `text-text` on muted icon buttons. Nothing moves. |
 | Active (pressed) | `active:scale-[0.97]` on buttons (150ms, `ease-swift`); `bg-surface-active` on rows. |
 | Selected / current | `bg-surface-active` row, `text-text`; accent (`bg-accent`, `bg-accent-soft`) only when selection is *the* primary state of the surface (checked box, current tab pill, chosen option). |
 | Disabled | `opacity-50` and `pointer-events-none` / `cursor-not-allowed`. No greyed color swaps. |

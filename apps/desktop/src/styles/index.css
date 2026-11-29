@@ -59,6 +59,8 @@ Cascade layer order, low to high priority.
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-surface-inverse: var(--surface-inverse);
+  --color-scrim: var(--scrim);
+  --color-on-scrim: var(--on-scrim);
 
   --color-text: var(--text);
   --color-text-secondary: var(--text-secondary);
@@ -127,11 +129,6 @@ Cascade layer order, low to high priority.
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-accent-foreground: var(--accent-foreground);
@@ -187,8 +184,7 @@ Cascade layer order, low to high priority.
    describe one theme and `.dark` / `.kore-space` keep working untouched.
    `--accent`, `--border`, `--destructive`, and `--radius` are NOT redefined
    here: the DS already owns those names (and `--accent` is the brand color,
-   not shadcn's hover wash; see the @theme note above). Chart colors have no
-   DS equivalent and keep the generated neutral ramp. */
+   not shadcn's hover wash; see the @theme note above). */
 :root {
   --background: var(--surface-app);
   --foreground: var(--text);
@@ -211,11 +207,6 @@ Cascade layer order, low to high priority.
   --accent-foreground: var(--text-on-brand);
   --input: var(--border-strong);
   --ring: var(--focus-ring);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --sidebar: var(--surface-sunken);
   --sidebar-foreground: var(--text);
   --sidebar-primary: var(--accent);
@@ -380,16 +371,16 @@ html:root {
   --meowdown-mark: var(--text-muted);
   --meowdown-bullet: var(--text-muted); /* resting bullet dot; collapsed stays themed */
   --meowdown-border: var(--border);
-  --meowdown-code-bg: var(--surface-sunken, rgb(0 0 0 / 5%));
+  --meowdown-code-bg: var(--surface-sunken);
   --meowdown-table-border: var(--border);
-  --meowdown-table-header-bg: var(--surface-sunken, rgb(0 0 0 / 5%));
+  --meowdown-table-header-bg: var(--surface-sunken);
   --meowdown-font-mono: var(--font-mono, monospace);
   /* Selection: meowdown defaults warm; Reflect keeps its blue-violet accent.
      The node outline is deliberately translucent (Plan 28 slice 4): a
      selected block reads as Craft's soft tinted field, not a hard ring —
      the wash carries the state, the faint ring only sharpens its edge. */
   --meowdown-node-outline: color-mix(in srgb, var(--accent) 45%, transparent);
-  --meowdown-node-selection: var(--accent-soft, rgb(99 102 241 / 12%));
+  --meowdown-node-selection: var(--accent-soft);
   /* Text selection hugs the text (see .kore-selection-block below), so it
      needs a touch more presence than the old full-width wash: the accent at
      a fixed strength reads the same on every theme and accent. */
@@ -1576,18 +1567,18 @@ html[data-sidebar-resizing] aside {
    setting does too. */
 .kore-palette {
   overflow: hidden;
-  border: 1px solid var(--border, rgb(0 0 0 / 10%));
+  border: 1px solid var(--border);
   border-radius: var(--radius-xl, 0.75rem);
-  background: var(--popover, var(--surface, #fff));
+  background: var(--popover);
   -webkit-backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
   backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
-  box-shadow: var(--shadow-pop, 0 16px 48px rgb(0 0 0 / 18%));
+  box-shadow: var(--shadow-pop);
 }
 .kore-palette-input {
   width: 100%;
   padding: 0.875rem 1rem;
   border: none;
-  border-bottom: 1px solid var(--border, rgb(0 0 0 / 10%));
+  border-bottom: 1px solid var(--border);
   background: transparent;
   font-size: 0.9375rem;
 }
@@ -1618,7 +1609,7 @@ html[data-sidebar-resizing] aside {
   cursor: pointer;
 }
 .kore-palette-item[data-selected='true'] {
-  background: var(--accent-soft, rgb(99 102 241 / 12%));
+  background: var(--accent-soft);
 }
 .kore-palette-empty {
   padding: 1.25rem;

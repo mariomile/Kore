@@ -150,7 +150,7 @@ export function MobileBlockActionBar({ selection }: { selection: BlockSelection 
               }
               className="relative flex size-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 motion-reduce:transition-none"
             >
-              <span className="flex size-8 items-center justify-center rounded-full bg-accent text-white [&>svg]:size-[18px]">
+              <span className="flex size-8 items-center justify-center rounded-full bg-accent-fill text-text-on-brand [&>svg]:size-[18px]">
                 <Check aria-hidden strokeWidth={2.4} />
               </span>
               {state.count > 1 ? (

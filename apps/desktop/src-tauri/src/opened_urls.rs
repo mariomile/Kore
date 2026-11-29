@@ -5,14 +5,17 @@
 //! A URL that launches the app arrives before the webview listens, so URLs
 //! queue here until the frontend takes them, and an event tells a running
 //! frontend to take them now. The shell only carries them: what a URL means
-//! is decided in TypeScript.
+//! is decided in TypeScript. Only the iPhone is opened with URLs; on the Mac
+//! the queue stays empty.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Event telling the frontend that [`opened_urls_take`] has something.
+#[cfg(mobile)]
 pub const OPENED_URL_EVENT: &str = "app:opened-url";
 
 /// At most this many URLs wait; older ones are dropped first.
+#[cfg(any(mobile, test))]
 const MAX_QUEUED: usize = 8;
 
 #[derive(Default)]
@@ -24,6 +27,7 @@ impl OpenedUrls {
     }
 
     /// Queue `url`, dropping the oldest past [`MAX_QUEUED`].
+    #[cfg(any(mobile, test))]
     pub fn push(&self, url: String) {
         let mut queue = self.lock();
         queue.push(url);

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cloudOverviewStatus } from './sync-overview'
+import {
+  choosePrimary,
+  cloudOverviewStatus,
+  gitOverviewStatus,
+  overviewDevices,
+} from './sync-overview'
 
 describe('cloudOverviewStatus', () => {
   it('maps every engine state to the provider-neutral line', () => {
@@ -20,5 +25,56 @@ describe('cloudOverviewStatus', () => {
         null,
       ).pausedDeletion,
     ).toEqual({ direction: 'incoming', deleted: 120, tracked: 400 })
+  })
+})
+
+describe('choosePrimary', () => {
+  it('prefers Kore Cloud, then GitHub, then iCloud', () => {
+    expect(choosePrimary({ koreCloud: true, github: true, icloud: true })).toBe('kore-cloud')
+    expect(choosePrimary({ koreCloud: false, github: true, icloud: true })).toBe('github')
+    expect(choosePrimary({ koreCloud: false, github: false, icloud: true })).toBe('icloud')
+    expect(choosePrimary({ koreCloud: false, github: false, icloud: false })).toBe('off')
+  })
+})
+
+describe('gitOverviewStatus', () => {
+  it('shows a held mass deletion as paused and other errors as errors', () => {
+    expect(gitOverviewStatus({ state: 'idle' }).state).toBe('in-sync')
+    expect(
+      gitOverviewStatus({ state: 'error', errorKind: 'massDeletion', message: 'held' }).state,
+    ).toBe('paused')
+    expect(gitOverviewStatus({ state: 'error', errorKind: 'auth', message: 'sign in' })).toEqual({
+      state: 'error',
+      lastChangeAt: null,
+      message: 'sign in',
+    })
+  })
+})
+
+describe('overviewDevices', () => {
+  const phone = {
+    id: 'd1',
+    name: 'iPhone',
+    kind: 'iphone' as const,
+    createdAt: '2026-11-29T10:00:00.000Z',
+    lastSeenAt: '2026-11-29T11:00:00.000Z',
+  }
+
+  it('puts the owner Mac first as this device', () => {
+    expect(overviewDevices([phone], { role: 'owner', deviceId: null }, 7)).toEqual([
+      { name: 'This Mac', kind: 'mac', lastSeenAt: 7, isThisDevice: true },
+      {
+        name: 'iPhone',
+        kind: 'iphone',
+        lastSeenAt: Date.parse(phone.lastSeenAt),
+        isThisDevice: false,
+      },
+    ])
+  })
+
+  it('marks a paired device by its id', () => {
+    expect(overviewDevices([phone], { role: 'device', deviceId: 'd1' }, 7)[0]?.isThisDevice).toBe(
+      true,
+    )
   })
 })

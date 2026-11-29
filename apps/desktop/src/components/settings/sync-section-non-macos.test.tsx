@@ -56,7 +56,7 @@ describe('SyncSection off macOS desktop', () => {
       </QueryClientProvider>,
     )
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     expect(section.locate('legend').filter({ hasText: 'iCloud Drive' }).query()).toBeNull()
     await expect
       .element(section.locate('legend').filter({ hasText: 'GitHub sync' }))

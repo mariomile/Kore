@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { cn } from '@/lib/utils'
+import { SETTINGS_GROUP_BREAKS, SETTINGS_GROUP_ICONS } from './group-icons'
 import type { SettingsGroupId } from './sections'
 import type { VisibleSettingsGroup } from './use-visible-settings-sections'
 
@@ -11,8 +12,9 @@ interface SettingsNavigatorProps {
 }
 
 /**
- * Settings' local page navigation. Groups are the pages: section-level
- * controls stay together instead of becoming one long document of anchors.
+ * Settings' page navigation on the Mac: one row per page with its glyph,
+ * clustered by space (never a divider) into what connects to the vault, how
+ * Kore looks and behaves, and the vault itself.
  */
 export function SettingsNavigator({
   groups,
@@ -21,9 +23,10 @@ export function SettingsNavigator({
   className,
 }: SettingsNavigatorProps): ReactElement {
   return (
-    <nav aria-label="Settings pages" className={cn('flex flex-col gap-1', className)}>
+    <nav aria-label="Settings pages" className={cn('flex flex-col gap-0.5', className)}>
       {groups.map((group) => {
         const isActive = group.id === activeGroupId
+        const GroupIcon = SETTINGS_GROUP_ICONS[group.id]
         return (
           <button
             key={group.id}
@@ -31,12 +34,20 @@ export function SettingsNavigator({
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelectGroup(group.id)}
             className={cn(
-              'rounded-md px-2.5 py-2 text-left text-[13px] font-medium outline-none transition-colors duration-150',
+              'group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium outline-none transition-colors duration-150',
+              SETTINGS_GROUP_BREAKS.has(group.id) && 'mt-3.5',
               isActive
                 ? 'bg-surface-active text-text'
                 : 'text-text-secondary hover:bg-surface-hover hover:text-text',
             )}
           >
+            <GroupIcon
+              aria-hidden
+              className={cn(
+                'size-4 shrink-0 transition-colors duration-150',
+                isActive ? 'text-text' : 'text-text-muted group-hover:text-text-secondary',
+              )}
+            />
             {group.title}
           </button>
         )

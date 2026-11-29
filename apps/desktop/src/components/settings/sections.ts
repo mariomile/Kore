@@ -13,6 +13,8 @@ export const SETTINGS_GROUPS = [
     description:
       'Keep your notes the same on every device, and get them back if something goes wrong.',
     sections: [
+      // The state at a glance, the "Sync with" choice, devices and space.
+      { id: 'sync-overview', title: 'Status' },
       // Kore Cloud: instant sync between devices, reachable by agents.
       { id: 'kore-cloud', title: 'Kore Cloud' },
       // GitHub sync, iCloud Drive and the scheduled backup.

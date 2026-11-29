@@ -27,6 +27,7 @@ import { AiProviderActionsDrawer } from '@/mobile/ai-provider-actions-drawer'
 import { ChatSystemPromptDrawer } from '@/mobile/chat-system-prompt-drawer'
 import { MobileConnectorsGroup } from '@/mobile/connectors-group'
 import { MobileGithubSyncGroup } from '@/mobile/settings-github-sync-group'
+import { MOBILE_GITHUB_SYNC_ANCHOR, MobileSyncOverview } from '@/mobile/settings-sync-overview'
 import { useGithubSyncSummary } from '@/mobile/use-github-sync-summary'
 import { PRIVACY_POLICY_URL } from '@/mobile/legal-urls'
 import { MobileCalendarSettings } from '@/mobile/mobile-calendar-settings'
@@ -171,6 +172,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
       repo?.name ?? '',
       status?.label ?? '',
     ])
+  const showStatus = showsMobileSettingsSection('status', group, settingsQuery)
   const showConnectors = showsMobileSettingsSection('connectors', group, settingsQuery)
   const showAbout = showsMobileSettingsSection('about', group, settingsQuery, [version ?? ''])
   const hasMatches =
@@ -182,6 +184,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
     showAi ||
     showPrompts ||
     showAudio ||
+    showStatus ||
     showBackup ||
     showConnectors ||
     showAbout
@@ -383,7 +386,13 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
             </SettingsGroup>
           ) : null}
 
-          {showBackup ? <MobileGithubSyncGroup /> : null}
+          {showStatus ? <MobileSyncOverview /> : null}
+
+          {showBackup ? (
+            <div id={MOBILE_GITHUB_SYNC_ANCHOR} className="scroll-mt-4">
+              <MobileGithubSyncGroup />
+            </div>
+          ) : null}
 
           {showConnectors ? <MobileConnectorsGroup /> : null}
 

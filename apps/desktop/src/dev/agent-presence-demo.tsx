@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useApplyNoteEdit } from '@/hooks/use-apply-note-edit'
-import type { AgentPresenceEvent } from '@kore/core'
-import { agentPresenceStore, agentShowStore } from '@/lib/agent-presence'
+import { agentPresenceStore, applyAgentEvent } from '@/lib/agent-presence'
 
 /**
  * Dev harness only (`?agentDemo`): scripts what the live channel will say
@@ -11,7 +10,7 @@ import { agentPresenceStore, agentShowStore } from '@/lib/agent-presence'
  * in place exactly as an outside write would. `?agentDemo=writing` stops
  * mid-write, to look at the caret. `?agentDemo=show` instead has it read a
  * note and show the user a passage of it (`open_note`), the way the feed
- * hands a `show` line to both stores.
+ * hands a `show` line to the app.
  */
 const AGENT = 'Claude Code'
 
@@ -45,10 +44,6 @@ export function AgentPresenceDemo(): null {
         }),
       )
     }
-    const show = (event: AgentPresenceEvent): void => {
-      agentPresenceStore.apply(event)
-      agentShowStore.request(event)
-    }
     if (stopAt === 'show') {
       const note = 'notes/local-first-software.md'
       return runScript([
@@ -56,7 +51,7 @@ export function AgentPresenceDemo(): null {
         [
           3000,
           () =>
-            show({
+            applyAgentEvent({
               agent: AGENT,
               kind: 'show',
               path: note,

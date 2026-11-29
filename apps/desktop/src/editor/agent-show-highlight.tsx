@@ -7,11 +7,12 @@ import { whenEditorMounted } from './when-editor-mounted'
 
 /**
  * A NoteEditor child: the passages an agent is showing the user in this
- * note, lit until they type here, press Esc, or leave the note. Its plugin
+ * note, lit until they type here or press Esc (leaving the note puts them
+ * away too: {@link AgentShowNavigator}). Its plugin
  * is always mounted and holds nothing until an agent shows something.
  */
 export function AgentShowHighlight({ path }: { path: string }): null {
-  const controller = useMemo(createAgentShowController, [])
+  const controller = useMemo(() => createAgentShowController(), [])
   useExtension(useMemo(() => definePlugin(controller.plugin), [controller]))
   const editor = useEditor()
   const shown = useAgentShownIn(path)
@@ -35,27 +36,5 @@ export function AgentShowHighlight({ path }: { path: string }): null {
     }
   }, [controller, editor, shown])
 
-  useEffect(() => holdNote(path), [path])
   return null
-}
-
-/** Editors showing each note now (a note can be open in two panes). */
-const holders = new Map<string, number>()
-
-/**
- * Leaving the note puts the highlight away, so coming back later finds the
- * page as the user left it. Checked a tick after the editor goes, so a
- * remount of the same note (StrictMode, a pane move) keeps it.
- */
-function holdNote(path: string): () => void {
-  holders.set(path, (holders.get(path) ?? 0) + 1)
-  return () => {
-    holders.set(path, (holders.get(path) ?? 1) - 1)
-    setTimeout(() => {
-      const current = agentShowStore.shownIn(path)
-      if ((holders.get(path) ?? 0) === 0 && current !== null) {
-        agentShowStore.dismiss(current.id)
-      }
-    }, 0)
-  }
 }

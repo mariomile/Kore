@@ -34,6 +34,8 @@ export interface AgentShowStore {
   waitMs(nowMs: number, lastTypedAtMs: number): number | null
   /** The app opened the note: its passages are lit from now on. */
   markShown(show: AgentShow): void
+  /** What is lit now, if anything. */
+  shown(): AgentShow | null
   /** What is lit in `path`, if anything. */
   shownIn(path: string): AgentShow | null
   /** The user dealt with it (edited the note, pressed Esc, left it). */
@@ -92,6 +94,9 @@ export function createAgentShowStore(): AgentShowStore {
       }
       shown = show
       notify()
+    },
+    shown() {
+      return shown
     },
     shownIn(path) {
       return shown?.path === path ? shown : null

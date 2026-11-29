@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { agentShowStore } from '@/lib/agent-presence'
-import { routeForPath } from '@/routing/route'
+import { todayIso } from '@/lib/dates'
+import { notePathForRoute, routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 
 /** Keys that are not typing (moving, shortcuts' modifiers) leave the user "idle". */
@@ -11,10 +12,19 @@ const NOT_TYPING = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Esca
  * moment: never under the user's fingers. A request that arrives mid-sentence
  * waits until they have been still for a few seconds (core's
  * `AGENT_SHOW_TYPING_GRACE_MS`); the note then lights the passages itself
- * ({@link AgentShowHighlight}). Headless; one per workspace.
+ * ({@link AgentShowHighlight}). Leaving that note puts the highlight away,
+ * so coming back later finds the page as the user left it. Headless; one
+ * per workspace.
  */
 export function AgentShowNavigator(): null {
-  const { navigate } = useRouter()
+  const { route, navigate } = useRouter()
+
+  useEffect(() => {
+    const shown = agentShowStore.shown()
+    if (shown !== null && notePathForRoute(route, todayIso()) !== shown.path) {
+      agentShowStore.dismiss(shown.id)
+    }
+  }, [route])
 
   useEffect(() => {
     let lastTypedAt = 0
@@ -43,11 +53,11 @@ export function AgentShowNavigator(): null {
         timer = setTimeout(check, Math.max(wait, 50))
       }
     }
-    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('keydown', onKey, { capture: true })
     const unsubscribe = agentShowStore.subscribe(check)
     return () => {
       unsubscribe()
-      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onKey, { capture: true })
       if (timer !== null) {
         clearTimeout(timer)
       }

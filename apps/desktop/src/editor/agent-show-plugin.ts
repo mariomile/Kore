@@ -31,7 +31,7 @@ const agentShowKey = new PluginKey('kore-agent-show')
 const MIN_LINE_LENGTH = 2
 
 /** Markdown a line starts with that the editor draws as structure, not text. */
-const LINE_PREFIX = /^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)*/
+const LINE_PREFIX = /^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s+)?)*/i
 
 /** Inline syntax the editor may or may not show: left out on both sides. */
 const SYNTAX = new Set(['*', '_', '=', '~', '`', '[', ']'])
@@ -44,8 +44,8 @@ function passageLines(passage: string): string[] {
       line
         .replace(LINE_PREFIX, '')
         // A Markdown link reads as its label; a wiki alias as its alias.
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1'),
+        .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replaceAll(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1'),
     )
     .map((line) => normalize(line).text)
     .filter((line) => line.length >= MIN_LINE_LENGTH)

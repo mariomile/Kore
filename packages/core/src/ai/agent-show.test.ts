@@ -6,8 +6,9 @@ import {
   createAgentShowStore,
 } from './agent-show'
 
-const show = (atMs: number, path = 'notes/plan.md') =>
-  ({ agent: 'Claude Code', kind: 'show', path, passages: ['- ship it'], atMs }) as const
+function show(atMs: number, path = 'notes/plan.md') {
+  return { agent: 'Claude Code', kind: 'show', path, passages: ['- ship it'], atMs } as const
+}
 
 describe('agent show', () => {
   it('reads a show line from the activity log', () => {

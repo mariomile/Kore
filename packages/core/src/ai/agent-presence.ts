@@ -149,8 +149,8 @@ export function createAgentPresenceStore(): AgentPresenceStore {
           : state.showing
             ? 'showing'
             : lastWrite !== undefined && lastWrite.atMs === state.lastAtMs
-            ? 'writing'
-            : 'reading'
+              ? 'writing'
+              : 'reading'
         const reading = [...state.reads]
           .filter(([, atMs]) => nowMs - atMs <= AGENT_READ_GLOW_MS && !idle)
           .sort((a, b) => b[1] - a[1])

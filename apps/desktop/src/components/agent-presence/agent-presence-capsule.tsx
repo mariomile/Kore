@@ -75,7 +75,8 @@ function Capsules({
       {agents.map((agent) => {
         // Showing is pointing, not working: the ring rests.
         const working = agent.status === 'reading' || agent.status === 'writing'
-        const undoable = agent.status === 'idle' && agent.writes.some((write) => write.undo !== null)
+        const undoable =
+          agent.status === 'idle' && agent.writes.some((write) => write.undo !== null)
         const target = agent.current ?? agent.writes.at(-1)?.path ?? null
         const line = statusLine(agent)
         return (

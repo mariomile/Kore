@@ -3,6 +3,7 @@ import {
   createAgentPresenceStore,
   createAgentShowStore,
   type AgentPresence,
+  type AgentPresenceEvent,
   type AgentShow,
 } from '@kore/core'
 
@@ -84,4 +85,10 @@ function subscribeShow(listener: () => void): () => void {
 /** What an agent is showing in `path` right now, if anything. */
 export function useAgentShownIn(path: string): AgentShow | null {
   return useSyncExternalStore(subscribeShow, () => agentShowStore.shownIn(path))
+}
+
+/** One event from an agent, into every picture it belongs to. */
+export function applyAgentEvent(event: AgentPresenceEvent): void {
+  agentPresenceStore.apply(event)
+  agentShowStore.request(event)
 }

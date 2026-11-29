@@ -51,6 +51,8 @@ export interface KoreCloudAccess {
   vaultRoot: string
   /** `owner` set Kore Cloud up and holds the owner key; `device` joined with a code. */
   role: 'owner' | 'device'
+  /** A paired device's id in Kore Cloud's device list; null for the owner. */
+  deviceId: string | null
 }
 
 /** The Kore Cloud this app turned on, or null. */
@@ -67,6 +69,7 @@ export async function loadKoreCloudAccess(): Promise<KoreCloudAccess | null> {
       key: owner.ownerKey,
       vaultRoot: owner.vaultRoot,
       role: 'owner',
+      deviceId: null,
     }
   }
   const device = await getJsonSecret(KORE_CLOUD_DEVICE_SECRET, deviceSchema)
@@ -77,6 +80,7 @@ export async function loadKoreCloudAccess(): Promise<KoreCloudAccess | null> {
         key: device.key,
         vaultRoot: device.vaultRoot,
         role: 'device',
+        deviceId: device.deviceId,
       }
 }
 
@@ -103,7 +107,13 @@ export async function pairKoreCloud(options: {
     vaultRoot: options.vaultRoot,
   }
   await setJsonSecret(KORE_CLOUD_DEVICE_SECRET, stored satisfies z.infer<typeof deviceSchema>)
-  return { url: stored.url, key, vaultRoot: stored.vaultRoot, role: 'device' }
+  return {
+    url: stored.url,
+    key,
+    vaultRoot: stored.vaultRoot,
+    role: 'device',
+    deviceId: device.id,
+  }
 }
 
 /**

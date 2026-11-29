@@ -164,7 +164,7 @@ async function openVault(page) {
   // thread has been free of long tasks for three seconds.
   await page.waitForFunction(
     () => {
-      const dev = window.__reflectDev
+      const dev = window.__koreDev
       if (dev === undefined) return false
       const indexed = dev.query('select count(*) as count from notes', [])[0].count
       const last = window.__perf.longTasks.at(-1)
@@ -177,7 +177,7 @@ async function openVault(page) {
   // The seed's huge note (~280k characters) is by far its longest; the
   // runner-up is an ordinary long note (~12k).
   const notes = await page.evaluate((samples) => {
-    const dev = window.__reflectDev
+    const dev = window.__koreDev
     const plain = dev.query(
       "select path from notes where kind = 'note' and path like 'Knowledge/%' order by path limit ?",
       [samples],
@@ -197,7 +197,7 @@ async function openVault(page) {
 function openNote(page, note) {
   return page.evaluate(async ({ path, snippet }) => {
     const start = performance.now()
-    window.__reflectDev.openLink(`kore://note/${encodeURIComponent(path)}`)
+    window.__koreDev.openLink(`kore://note/${encodeURIComponent(path)}`)
     return (await window.__perf.paintedWhen(window.__perf.showing(snippet))) - start
   }, note)
 }
@@ -303,7 +303,7 @@ async function typing(page, record, note, keystrokeMetric, saveMetric) {
     if (saveMetric !== undefined) record(saveMetric, Math.max(0, ...blocks))
   }
   const saved = await page.evaluate(
-    ({ path, typed }) => String(window.__reflectDev.files.read(path)).includes(typed.trim()),
+    ({ path, typed }) => String(window.__koreDev.files.read(path)).includes(typed.trim()),
     { path: note.path, typed: TYPED },
   )
   if (!saved) {
@@ -314,7 +314,7 @@ async function typing(page, record, note, keystrokeMetric, saveMetric) {
 
 /** Daily scroll: three passes of wheel scrolling down the stream. */
 async function dailyScroll(page, record) {
-  await page.evaluate(() => window.__reflectDev.openLink('kore://today'))
+  await page.evaluate(() => window.__koreDev.openLink('kore://today'))
   await page.waitForTimeout(3000)
   await page.mouse.move(720, 450)
   for (let pass = 0; pass < 3; pass += 1) {

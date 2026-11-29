@@ -3,6 +3,7 @@ import { createDevBridge } from '@/dev/dev-bridge'
 import { createDevFileStore } from '@/dev/dev-file-store'
 import { createDevIndexDb } from '@/dev/dev-index-db'
 import { seedGraphFiles } from '@/dev/seed-graph'
+import { dispatchDeepLink } from '@/lib/deep-links/intake'
 
 let installation: Promise<void> | null = null
 
@@ -53,7 +54,10 @@ async function install(platform: AppPlatform): Promise<void> {
   // exactly the mobile arrangement — or edits never reindex until reload.
   setLocalWriteEcho(true)
   // A console handle for poking the shim while debugging mobile surfaces:
-  // `__reflectDev.query('select path, title from notes')`, `.files.read(...)`.
-  Object.assign(window, { __reflectDev: { query: index.query, files } })
+  // `__koreDev.query('select path, title from notes')`, `.files.read(...)`,
+  // `.openLink('kore://note/<path>')` (how the performance gate navigates).
+  Object.assign(window, {
+    __koreDev: { query: index.query, files, openLink: dispatchDeepLink },
+  })
   console.info(`[dev-bridge] installed: platform=${platform}, in-memory graph + wasm SQLite index`)
 }

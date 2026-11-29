@@ -53,6 +53,7 @@ const settingsState = vi.hoisted(() => ({
   semanticSearchEnabled: false,
   chatSystemPrompt: '',
   mcpServers: [] as McpServer[],
+  ownMcpVaults: [] as string[],
 }))
 const updateSettings = vi.hoisted(() => vi.fn<(patch: Partial<Settings>) => void>())
 // Stateful like the real provider: a chatModelSelection patch re-renders with
@@ -70,6 +71,7 @@ vi.mock('@/providers/settings-provider', async () => {
           semanticSearchEnabled: settingsState.semanticSearchEnabled,
           chatSystemPrompt: settingsState.chatSystemPrompt,
           mcpServers: settingsState.mcpServers,
+          ownMcpVaults: settingsState.ownMcpVaults,
         },
         updateSettings: (patch: Partial<Settings>) => {
           updateSettings(patch)
@@ -147,6 +149,7 @@ beforeEach(() => {
   settingsState.semanticSearchEnabled = false
   settingsState.chatSystemPrompt = ''
   settingsState.mcpServers = []
+  settingsState.ownMcpVaults = []
   core.hasBridge.mockReturnValue(true)
   core.aiApiKeyForConfig.mockResolvedValue('sk-test')
   core.getSecret.mockResolvedValue('sk-test')
@@ -844,6 +847,26 @@ describe('ChatProvider read-mode external tools', () => {
       expect(core.streamChat.mock.lastCall?.[0]['allowEdits']).toBe(false)
     },
   )
+
+  it('loads the user’s own MCP setup only in an opted-in vault, behind the same opt-in', async () => {
+    settingsState.models = [{ ...CODEX, provider: 'claude-cli' }]
+    settingsState.ownMcpVaults = ['/g']
+    const { act } = await renderProvider()
+    await vi.waitFor(() => expect(core.listChatConversations).toHaveBeenCalled())
+
+    await act(async () => {
+      await session?.send('what did we decide with Luca?')
+    })
+    expect(core.streamChat.mock.lastCall?.[0]['ownMcp']).toBe(false)
+
+    await act(async () => {
+      session?.setChatTools(true)
+    })
+    await act(async () => {
+      await session?.send('what did we decide with Luca?')
+    })
+    expect(core.streamChat.mock.lastCall?.[0]['ownMcp']).toBe(true)
+  })
 
   it('New chat turns the opt-in back off', async () => {
     const { act } = await renderProvider()

@@ -19,18 +19,19 @@ import {
 import { isIsoDate } from '@/lib/dates'
 
 /**
- * Settings navigator pages. Keep in lockstep with {@link SETTINGS_GROUPS}
- * in `components/settings/sections.ts` — the screen treats an unknown id as
- * General.
+ * Settings pages. Keep in lockstep with {@link SETTINGS_GROUPS} in
+ * `components/settings/sections.ts` — the Mac screen treats an unknown or
+ * missing id as the first page.
  */
 export type SettingsRouteGroup =
-  | 'general'
-  | 'notes'
-  | 'ai'
+  | 'sync'
   | 'agents'
   | 'integrations'
-  | 'data'
-  | 'app'
+  | 'ai'
+  | 'appearance'
+  | 'writing'
+  | 'vault'
+  | 'about'
 
 export type Route =
   | { kind: 'today' }
@@ -49,8 +50,8 @@ export type Route =
   // `focus` opens it on one note's neighborhood (the note sidebar's local
   // graph hands off here).
   | { kind: 'graphMap'; focus?: string }
-  // Optional `group` selects a Settings navigator page. Omitted (or
-  // `'general'`) is the first page. Agents lives here, not as a workspace tab.
+  // Optional `group` selects a Settings page. Omitted, the Mac shows the
+  // first page and the iPhone shows the list of pages.
   | { kind: 'settings'; group?: SettingsRouteGroup }
   // The graph-switcher screen — a mobile settings sub-screen; desktop renders
   // it as the settings screen (its switcher lives in the sidebar footer).
@@ -92,16 +93,14 @@ export function isWeeklyNoteRoute(route: Route): boolean {
   return route.kind === 'note' && weekFromWeeklyPath(route.path) !== null
 }
 
-/** The Settings route for a navigator page. General omits `group`. */
-export function settingsRoute(
-  group: SettingsRouteGroup = 'general',
-): Extract<Route, { kind: 'settings' }> {
-  return group === 'general' ? { kind: 'settings' } : { kind: 'settings', group }
+/** The Settings route for one page, or for Settings itself when omitted. */
+export function settingsRoute(group?: SettingsRouteGroup): Extract<Route, { kind: 'settings' }> {
+  return group === undefined ? { kind: 'settings' } : { kind: 'settings', group }
 }
 
-/** The Settings page a route is showing, or General when it isn't Settings. */
-export function settingsGroupOf(route: Route): SettingsRouteGroup {
-  return route.kind === 'settings' ? (route.group ?? 'general') : 'general'
+/** The Settings page a route names, or null (Settings itself, or not Settings). */
+export function settingsGroupOf(route: Route): SettingsRouteGroup | null {
+  return route.kind === 'settings' ? (route.group ?? null) : null
 }
 
 /**

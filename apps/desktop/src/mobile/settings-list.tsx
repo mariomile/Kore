@@ -7,7 +7,8 @@ import { useSlidingIndicator } from '@/mobile/use-sliding-indicator'
 
 /**
  * iOS-style inset-grouped list primitives for the mobile settings screens:
- * rounded section cards with hairline row separators, a small muted header
+ * rounded section cards whose rows are separated by space alone (no
+ * divider lines, the Craft idiom), a small muted header
  * above and an explanatory footer below (the platform's Settings idiom).
  * Rows come in the standard shapes — static value, disclosure (chevron),
  * switch, inline segmented choice, action, and checkmark selection.
@@ -41,9 +42,7 @@ export function SettingsGroup({
       {header !== undefined ? (
         <h2 className="px-4 pb-1.5 text-[13px] font-medium text-text-muted">{header}</h2>
       ) : null}
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-        {children}
-      </div>
+      <div className="overflow-hidden rounded-xl border border-border bg-surface">{children}</div>
       {footer != null ? (
         <p id={footerId} className="px-4 pt-1.5 text-[13px] text-text-muted">
           {footer}

@@ -125,7 +125,7 @@ describe('ActivityScreen', () => {
     await view.getByRole('button', { name: 'Open backup settings' }).click()
     await expect
       .element(view.getByTestId('route'))
-      .toHaveTextContent('{"kind":"settings","group":"data"}')
+      .toHaveTextContent('{"kind":"settings","group":"sync"}')
   })
 
   it('undoes a sitting after confirming', async () => {

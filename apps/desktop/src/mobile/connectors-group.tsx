@@ -15,7 +15,7 @@ export function MobileConnectorsGroup(): ReactElement {
   return (
     <>
       <SettingsGroup
-        header="Integrations"
+        header="Meetings and highlights"
         footer="Meetings and highlights arrive as plain notes in your vault."
       >
         {actions.items.map((item) => (

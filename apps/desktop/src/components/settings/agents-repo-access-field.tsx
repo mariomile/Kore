@@ -48,7 +48,7 @@ export function AgentsRepoAccessField(): ReactElement {
             size="xs"
             variant="outline"
             disabled={backup?.phase === 'loading'}
-            onClick={() => router.navigate(settingsRoute('data'))}
+            onClick={() => router.navigate(settingsRoute('sync'))}
           >
             Set up GitHub sync
           </Button>

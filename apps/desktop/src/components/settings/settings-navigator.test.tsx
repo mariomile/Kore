@@ -9,7 +9,7 @@ import type { VisibleSettingsGroup } from './use-visible-settings-sections'
 const GROUPS = SETTINGS_GROUPS as readonly VisibleSettingsGroup[]
 
 function NavigatorHarness(): ReactElement {
-  const [activeGroupId, setActiveGroupId] = useState<SettingsGroupId>('general')
+  const [activeGroupId, setActiveGroupId] = useState<SettingsGroupId>('sync')
   return (
     <SettingsNavigator
       groups={GROUPS}
@@ -34,7 +34,7 @@ describe('SettingsNavigator', () => {
     await render(<NavigatorHarness />)
 
     await expect
-      .element(page.getByRole('button', { name: 'General' }))
+      .element(page.getByRole('button', { name: 'Sync' }))
       .toHaveAttribute('aria-current', 'page')
 
     await page.getByRole('button', { name: 'AI' }).click()
@@ -43,7 +43,7 @@ describe('SettingsNavigator', () => {
       .element(page.getByRole('button', { name: 'AI' }))
       .toHaveAttribute('aria-current', 'page')
     await expect
-      .element(page.getByRole('button', { name: 'General' }))
+      .element(page.getByRole('button', { name: 'Sync' }))
       .not.toHaveAttribute('aria-current')
   })
 })

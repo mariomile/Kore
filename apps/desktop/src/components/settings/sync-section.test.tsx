@@ -98,7 +98,7 @@ describe('SyncSection', () => {
   it('combines iCloud Drive and GitHub sync under Sync for local graphs', async () => {
     await renderSection()
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     await expect.element(legend(section, 'iCloud Drive')).toBeInTheDocument()
     await expect.element(section.getByText('1 vault in iCloud Drive.')).toBeInTheDocument()
     await expect.element(legend(section, 'GitHub sync')).toBeInTheDocument()
@@ -116,7 +116,7 @@ describe('SyncSection', () => {
 
     await renderSection()
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     await expect.element(legend(section, 'iCloud Drive')).toBeInTheDocument()
     await expect.element(section.getByText('All note files are downloaded.')).toBeInTheDocument()
     await expect.element(section.getByText('No notes need review.')).toBeInTheDocument()
@@ -138,7 +138,7 @@ describe('SyncSection', () => {
 
     await renderSection()
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     await expect
       .element(section.getByText('2 notes are still downloading from iCloud.'))
       .toBeInTheDocument()
@@ -159,7 +159,7 @@ describe('SyncSection', () => {
 
     await renderSection()
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     await section.getByRole('button', { name: /Conflicted note.*notes\/conflicted\.md/ }).click()
 
     await expect.element(page.getByTestId('route')).toHaveTextContent('notes/conflicted.md')
@@ -176,7 +176,7 @@ describe('SyncSection', () => {
 
     await renderSection()
 
-    const section = page.getByRole('region', { name: 'Sync' })
+    const section = page.getByRole('region', { name: 'GitHub and iCloud' })
     await section
       .getByRole('button', { name: /Conflicted note.*notes\/conflicted\.md/ })
       .click({ modifiers: ['ControlOrMeta'] })

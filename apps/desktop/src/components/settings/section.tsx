@@ -38,13 +38,13 @@ interface SettingsSectionProps {
    * heading text and the DOM anchor the sticky navigator jumps to.
    */
   id: SettingsSectionId
-  /** The card's rows, separated by hairline dividers. */
+  /** The card's rows, separated by space and tone alone (no divider lines). */
   children: ReactNode
 }
 
 /**
  * The settings page idiom (the original app's): a small section heading over
- * a bordered card whose rows are separated by hairline dividers. Every card is
+ * a card on the sunken surface tone, its rows separated by space alone. Every card is
  * registered in the sections registry so the navigator can list and target it.
  *
  * The heading doubles as a disclosure: clicking it folds the card away so a
@@ -80,11 +80,7 @@ export function SettingsSection({ id, children }: SettingsSectionProps): ReactEl
           />
         </button>
       </h2>
-      {collapsed ? null : (
-        <div className="mt-2 divide-y divide-border rounded-lg border border-border bg-surface shadow-sm">
-          {children}
-        </div>
-      )}
+      {collapsed ? null : <div className="mt-2 rounded-xl bg-surface-sunken py-1">{children}</div>}
     </section>
   )
 }

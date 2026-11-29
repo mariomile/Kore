@@ -138,7 +138,7 @@ export function ActivityScreen(): ReactElement {
           title="Turn on backup to see activity"
           description="Activity is read from the vault’s backup history: once backup is on, everything you and your agents change is listed here."
           action={
-            <Button variant="outline" size="sm" onClick={() => navigate(settingsRoute('data'))}>
+            <Button variant="outline" size="sm" onClick={() => navigate(settingsRoute('sync'))}>
               Open backup settings
             </Button>
           }

@@ -22,23 +22,11 @@ const BUNDLE_DIR = 'node_modules/.cache/perf-gate'
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url))
 const OUT_DIR = fileURLToPath(new URL('./shots/', import.meta.url))
 const BUDGETS = JSON.parse(readFileSync(new URL('./perf-budgets.json', import.meta.url), 'utf8'))
-// Must match HUGE_NOTE_PATH in src/dev/seed-obsidian-vault.ts.
-const HUGE_NOTE = 'Input/Readwise/Books/The Long Import.md'
 // The seeded dailies end on this day; the page's clock starts there so the
 // daily stream opens on a dense run of days, not weeks of empty ones.
 const SEED_TODAY = '2026-10-09T10:00:00'
 const SAMPLES = 5
 const TYPED = 'the quick brown fox '
-
-const BUDGET_LABELS = {
-  noteOpen: 'Note open',
-  hugeNoteOpen: 'Huge note open',
-  tabSwitch: 'Tab switch',
-  keystroke: 'Keystroke (long note)',
-  hugeNoteKeystroke: 'Keystroke (huge note)',
-  saveBlock: 'Longest block after typing (save)',
-  dailyScrollFrame: 'Daily scroll, 95th percentile frame',
-}
 
 // ---- build + server --------------------------------------------------------
 if (!process.argv.includes('--skip-build')) {
@@ -165,9 +153,10 @@ function percentile(values, fraction) {
 }
 
 // ---- one measured session --------------------------------------------------
-async function measure(browser) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  page.setDefaultTimeout(60000)
+// Each scenario takes the page and a `record(metric, ms)` sink.
+
+/** Opens the seeded vault, waits for the index, and picks the notes to use. */
+async function openVault(page) {
   await page.addInitScript(installProbes, SEED_TODAY)
   page.on('pageerror', (error) => console.error('pageerror', String(error).slice(0, 300)))
   await page.goto(`${BASE}?seed=obsidian`)
@@ -185,51 +174,47 @@ async function measure(browser) {
     undefined,
     { timeout: 300000, polling: 1000 },
   )
-  const notes = await page.evaluate(
-    ({ hugePath, samples }) => {
-      const dev = window.__reflectDev
-      const plain = dev.query(
-        "select path from notes where kind = 'note' and path like 'Knowledge/%' order by path limit ?",
-        [samples],
-      )
-      const long = dev.query(
-        "select n.path from notes n join note_text t on t.note_path = n.path where n.kind = 'note' and n.path <> ? order by length(t.text) desc limit 1",
-        [hugePath],
-      )
-      return [...plain, ...long, { path: hugePath }].map(({ path }) => ({
-        path,
-        markdown: dev.files.read(path),
-      }))
-    },
-    { hugePath: HUGE_NOTE, samples: SAMPLES },
-  )
+  // The seed's huge note (~280k characters) is by far its longest; the
+  // runner-up is an ordinary long note (~12k).
+  const notes = await page.evaluate((samples) => {
+    const dev = window.__reflectDev
+    const plain = dev.query(
+      "select path from notes where kind = 'note' and path like 'Knowledge/%' order by path limit ?",
+      [samples],
+    )
+    const longest = dev.query(
+      "select n.path from notes n join note_text t on t.note_path = n.path where n.kind = 'note' order by length(t.text) desc limit 2",
+      [],
+    )
+    return [...plain, ...longest].map(({ path }) => ({ path, markdown: dev.files.read(path) }))
+  }, SAMPLES)
   const recognisable = notes.map((note) => ({ ...note, snippet: snippetOf(note.markdown) }))
-  const plain = recognisable.slice(0, SAMPLES)
-  const [longNote, hugeNote] = recognisable.slice(SAMPLES)
+  const [hugeNote, longNote] = recognisable.slice(SAMPLES)
+  return { plain: recognisable.slice(0, SAMPLES), longNote, hugeNote }
+}
 
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: BUDGETS.cpuThrottle })
+/** Opens a note through a `kore://` link; resolves with the time to paint it. */
+function openNote(page, note) {
+  return page.evaluate(async ({ path, snippet }) => {
+    const start = performance.now()
+    window.__reflectDev.openLink(`kore://note/${encodeURIComponent(path)}`)
+    return (await window.__perf.paintedWhen(window.__perf.showing(snippet))) - start
+  }, note)
+}
 
-  const open = (note) =>
-    page.evaluate(async ({ path, snippet }) => {
-      const start = performance.now()
-      window.__reflectDev.openLink(`kore://note/${encodeURIComponent(path)}`)
-      return (await window.__perf.paintedWhen(window.__perf.showing(snippet))) - start
-    }, note)
-  const settle = () => page.waitForTimeout(1500)
+const settle = (page) => page.waitForTimeout(1500)
 
-  const samples = {}
-  const record = (name, value) => {
-    ;(samples[name] ??= []).push(value)
+/** Note open, a fresh note each sample; each open also leaves a tab. */
+async function noteOpens(page, record, notes) {
+  for (const note of notes) {
+    record('noteOpen', await openNote(page, note))
+    await settle(page)
   }
+}
 
-  // Note open: a fresh note each sample (each also becomes a tab).
-  for (const note of plain) {
-    record('noteOpen', await open(note))
-    await settle()
-  }
-  // Tab switch: click back through the tabs those opens left.
-  for (const note of plain.toReversed()) {
+/** Tab switch: click back through the tabs `noteOpens` left. */
+async function tabSwitches(page, record, notes) {
+  for (const note of notes.toReversed()) {
     const tab = page.locator(`[role="tab"][data-tab-key="note:${note.path}"]`).first()
     const [elapsed] = await Promise.all([
       page.evaluate(
@@ -250,79 +235,85 @@ async function measure(browser) {
       tab.click(),
     ])
     record('tabSwitch', elapsed)
-    await settle()
+    await settle(page)
   }
-  // Huge note open: away and back, so every sample builds the document anew.
-  for (let index = 0; index < 3; index += 1) {
-    record('hugeNoteOpen', await open(hugeNote))
-    await settle()
-    await open(plain[index])
-    await settle()
-  }
+}
 
-  // Typing: three bursts at human speed into a paragraph, then the quiet
-  // after each burst is where the save lands.
-  async function type(note, metric) {
-    await open(note)
-    await settle()
-    // At the very start of the line: the snippet's plain words, never a link.
-    await page
-      .locator('.ProseMirror:visible p')
-      .filter({ hasText: note.snippet })
-      .first()
-      .click({ position: { x: 2, y: 8 } })
-    for (let burst = 0; burst < 3; burst += 1) {
-      const from = await page.evaluate(() => performance.now())
-      for (const key of TYPED) {
-        await page.keyboard.press(key === ' ' ? 'Space' : key)
-        await page.waitForTimeout(90)
-      }
-      const typedAt = await page.evaluate(() => performance.now())
-      await page.waitForTimeout(3000)
-      const { durations, blocks } = await page.evaluate(
-        ({ from, typedAt }) => {
-          const perInteraction = new Map()
-          for (const entry of window.__perf.events) {
-            if (
-              entry.start >= from &&
-              entry.start <= typedAt &&
-              entry.id > 0 &&
-              entry.name.startsWith('key')
-            ) {
-              perInteraction.set(
-                entry.id,
-                Math.max(perInteraction.get(entry.id) ?? 0, entry.duration),
-              )
-            }
-          }
-          return {
-            durations: [...perInteraction.values()],
-            blocks: window.__perf.longTasks
-              .filter((task) => task.start >= typedAt)
-              .map((task) => task.duration),
-          }
-        },
-        { from, typedAt },
-      )
-      // Event Timing reports only interactions of 16 ms or more; the rest
-      // count as 16 (an upper bound), so the median never flatters.
-      const padded = [...durations, ...Array(Math.max(0, TYPED.length - durations.length)).fill(16)]
-      record(metric, median(padded))
-      if (metric === 'keystroke') record('saveBlock', Math.max(0, ...blocks))
+/** Huge note open: away and back, so every sample builds the document anew. */
+async function hugeNoteOpens(page, record, hugeNote, elsewhere) {
+  for (const note of elsewhere.slice(0, 3)) {
+    record('hugeNoteOpen', await openNote(page, hugeNote))
+    await settle(page)
+    await openNote(page, note)
+    await settle(page)
+  }
+}
+
+/**
+ * Three bursts of typing at human speed: each burst's median keystroke goes
+ * to `keystrokeMetric`, and the longest block in the quiet after it, where
+ * the save lands, to `saveMetric` when given.
+ */
+async function typing(page, record, note, keystrokeMetric, saveMetric) {
+  await openNote(page, note)
+  await settle(page)
+  // At the very start of the line: the snippet's plain words, never a link.
+  await page
+    .locator('.ProseMirror:visible p')
+    .filter({ hasText: note.snippet })
+    .first()
+    .click({ position: { x: 2, y: 8 } })
+  for (let burst = 0; burst < 3; burst += 1) {
+    const from = await page.evaluate(() => performance.now())
+    for (const key of TYPED) {
+      await page.keyboard.press(key === ' ' ? 'Space' : key)
+      await page.waitForTimeout(90)
     }
-    const saved = await page.evaluate(
-      ({ path, typed }) => String(window.__reflectDev.files.read(path)).includes(typed.trim()),
-      { path: note.path, typed: TYPED },
+    const typedAt = await page.evaluate(() => performance.now())
+    await page.waitForTimeout(3000)
+    const { durations, blocks } = await page.evaluate(
+      ({ from, typedAt }) => {
+        const perInteraction = new Map()
+        for (const entry of window.__perf.events) {
+          if (
+            entry.start >= from &&
+            entry.start <= typedAt &&
+            entry.id > 0 &&
+            entry.name.startsWith('key')
+          ) {
+            perInteraction.set(
+              entry.id,
+              Math.max(perInteraction.get(entry.id) ?? 0, entry.duration),
+            )
+          }
+        }
+        return {
+          durations: [...perInteraction.values()],
+          blocks: window.__perf.longTasks
+            .filter((task) => task.start >= typedAt)
+            .map((task) => task.duration),
+        }
+      },
+      { from, typedAt },
     )
-    if (!saved) {
-      await page.screenshot({ path: `${OUT_DIR}perf-failure.png` })
-      throw new Error(`typing into ${note.path} never reached the file`)
-    }
+    // Event Timing reports only interactions of 16 ms or more; the rest
+    // count as 16 (an upper bound), so the median never flatters.
+    const padded = [...durations, ...Array(Math.max(0, TYPED.length - durations.length)).fill(16)]
+    record(keystrokeMetric, median(padded))
+    if (saveMetric !== undefined) record(saveMetric, Math.max(0, ...blocks))
   }
-  await type(longNote, 'keystroke')
-  await type(hugeNote, 'hugeNoteKeystroke')
+  const saved = await page.evaluate(
+    ({ path, typed }) => String(window.__reflectDev.files.read(path)).includes(typed.trim()),
+    { path: note.path, typed: TYPED },
+  )
+  if (!saved) {
+    await page.screenshot({ path: `${OUT_DIR}perf-failure.png` })
+    throw new Error(`typing into ${note.path} never reached the file`)
+  }
+}
 
-  // Daily scroll: three passes of wheel scrolling down the stream.
+/** Daily scroll: three passes of wheel scrolling down the stream. */
+async function dailyScroll(page, record) {
   await page.evaluate(() => window.__reflectDev.openLink('kore://today'))
   await page.waitForTimeout(3000)
   await page.mouse.move(720, 450)
@@ -350,27 +341,47 @@ async function measure(browser) {
     record('dailyScrollFrame', percentile(frames, 0.95))
     await page.waitForTimeout(1500)
   }
+}
+
+/** One full pass over every scenario on a fresh page: metric → samples. */
+async function measure(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(60000)
+  const { plain, longNote, hugeNote } = await openVault(page)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: BUDGETS.cpuThrottle })
+
+  const samples = {}
+  const record = (metric, value) => {
+    ;(samples[metric] ??= []).push(value)
+  }
+  await noteOpens(page, record, plain)
+  await tabSwitches(page, record, plain)
+  await hugeNoteOpens(page, record, hugeNote, plain)
+  await typing(page, record, longNote, 'keystroke', 'saveBlock')
+  await typing(page, record, hugeNote, 'hugeNoteKeystroke')
+  await dailyScroll(page, record)
 
   await page.screenshot({ path: `${OUT_DIR}perf-last.png` })
   await page.close()
   return Object.fromEntries(
-    Object.entries(samples).map(([name, values]) => [name, { median: median(values), values }]),
+    Object.entries(samples).map(([metric, values]) => [metric, { median: median(values), values }]),
   )
 }
 
 // ---- verdict ---------------------------------------------------------------
 function report(attempts) {
-  const rows = Object.entries(BUDGETS.metrics).map(([name, { budgetMs, targetMs }]) => {
+  const rows = Object.entries(BUDGETS.metrics).map(([name, { label, budgetMs, targetMs }]) => {
     const medians = attempts.map((attempt) => attempt[name]?.median ?? Infinity)
     const best = Math.min(...medians)
-    return { name, budgetMs, targetMs, best, medians, ok: best <= budgetMs }
+    return { name, label, budgetMs, targetMs, best, medians, ok: best <= budgetMs }
   })
   const lines = [
     `| Metric | Median (ms) | Budget (ms) | Target (ms) | |`,
     `| --- | ---: | ---: | ---: | --- |`,
     ...rows.map(
       (row) =>
-        `| ${BUDGET_LABELS[row.name] ?? row.name} | ${row.medians.map((value) => value.toFixed(0)).join(' → ')} | ${row.budgetMs} | ${row.targetMs} | ${row.ok ? 'ok' : '**over budget**'} |`,
+        `| ${row.label} | ${row.medians.map((value) => value.toFixed(0)).join(' → ')} | ${row.budgetMs} | ${row.targetMs} | ${row.ok ? 'ok' : '**over budget**'} |`,
     ),
   ]
   const table = lines.join('\n')
@@ -403,9 +414,7 @@ try {
   writeFileSync(`${OUT_DIR}perf.json`, JSON.stringify({ budgets: BUDGETS, attempts }, null, 1))
   const over = rows.filter((row) => !row.ok)
   if (over.length > 0) {
-    console.error(
-      `Performance gate failed: ${over.map((row) => BUDGET_LABELS[row.name] ?? row.name).join(', ')}`,
-    )
+    console.error(`Performance gate failed: ${over.map((row) => row.label).join(', ')}`)
     exitCode = 1
   }
 } catch (error) {

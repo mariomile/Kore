@@ -37,9 +37,6 @@ export const OBSIDIAN_VAULT_DEFAULTS: ObsidianVaultOptions = {
   sidecars: 347,
 }
 
-/** The vault's one huge note (see the end of {@link seedObsidianVaultFiles}). */
-export const HUGE_NOTE_PATH = 'Input/Readwise/Books/The Long Import.md'
-
 /** Mulberry32: tiny, fast, and the same sequence for the same seed. */
 function createRandom(seed: number): () => number {
   let state = seed >>> 0
@@ -489,8 +486,9 @@ export function seedObsidianVaultFiles(
     folder: 'Journal/Daily',
   })
   // One note the size of the longest real ones (~300k characters, an
-  // imported book): the "huge note" case of the performance gate.
-  files[HUGE_NOTE_PATH] = [
+  // imported book), and by far the vault's longest: the "huge note" case of
+  // the performance gate (e2e/perf-gate.mjs).
+  files['Input/Readwise/Books/The Long Import.md'] = [
     ...frontmatter('type/reading', ['source: readwise']),
     '',
     ...body(760, 0.2),

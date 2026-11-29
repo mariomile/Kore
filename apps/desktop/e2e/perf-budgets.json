@@ -2,30 +2,37 @@
   "cpuThrottle": 4,
   "metrics": {
     "noteOpen": {
+      "label": "Note open",
       "budgetMs": 1000,
       "targetMs": 100
     },
     "hugeNoteOpen": {
+      "label": "Huge note open",
       "budgetMs": 1100,
       "targetMs": 500
     },
     "tabSwitch": {
+      "label": "Tab switch",
       "budgetMs": 350,
       "targetMs": 50
     },
     "keystroke": {
+      "label": "Keystroke (long note)",
       "budgetMs": 50,
       "targetMs": 16
     },
     "hugeNoteKeystroke": {
+      "label": "Keystroke (huge note)",
       "budgetMs": 230,
       "targetMs": 16
     },
     "saveBlock": {
+      "label": "Longest block after typing (save)",
       "budgetMs": 1000,
       "targetMs": 50
     },
     "dailyScrollFrame": {
+      "label": "Daily scroll, 95th percentile frame",
       "budgetMs": 180,
       "targetMs": 16
     }

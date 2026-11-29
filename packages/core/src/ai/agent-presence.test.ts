@@ -43,4 +43,13 @@ describe('agent presence', () => {
     })
     expect(store.snapshot(AGENT_IDLE_AFTER_MS + 2)[0]!.titles).toEqual({ 'b.md': 'B' })
   })
+
+  it('says an agent is showing a note until it does something else', () => {
+    const store = createAgentPresenceStore()
+    store.apply({ agent: 'Claude Code', kind: 'show', path: 'a.md', passages: ['x'], atMs: 100 })
+    expect(store.snapshot(200)[0]).toMatchObject({ status: 'showing', current: 'a.md' })
+    expect(store.snapshot(200)[0]?.reading).toEqual(['a.md'])
+    store.apply({ agent: 'Claude Code', kind: 'read', path: 'b.md', atMs: 300 })
+    expect(store.snapshot(400)[0]).toMatchObject({ status: 'reading', current: 'b.md' })
+  })
 })

@@ -432,10 +432,13 @@ impl Caller {
     }
 }
 
-/// Tools that read folders outside the vault (the Library, which holds the
-/// user's other agents' rules and memory). Only a server for this machine
+/// Tools that only make sense on this machine: reading folders outside the
+/// vault (the Library, which holds the user's other agents' rules and
+/// memory) and showing a note in the app. Only a server for this machine
 /// offers them; the HTTP server never does, whoever calls.
 const LOCAL_ONLY_TOOLS: &[&str] = &[
+    // Shows a note in the app on this machine, which a remote caller is not at.
+    "open_note",
     "library_sources",
     "library_files",
     "library_grep",
@@ -1265,6 +1268,37 @@ mod tests {
             ]
         );
         assert_eq!(calls[1].0, ["library", "read", "--", "claude/CLAUDE.md"]);
+    }
+
+    #[test]
+    fn open_note_asks_the_app_to_show_the_passages() {
+        let recorder = Recorder::default();
+        let local = Server::new(&recorder, true).for_this_machine();
+        // A read: offered even to a read-only server.
+        call(
+            &local,
+            "open_note",
+            json!({ "note": "Plan", "highlight": ["- ship it", "--force"] }),
+        );
+        let bad = call(
+            &local,
+            "open_note",
+            json!({ "note": "Plan", "highlight": "x" }),
+        );
+        assert_eq!(bad["result"]["isError"], true);
+        let calls = recorder.calls.borrow();
+        assert_eq!(
+            calls[0].0,
+            [
+                "open",
+                "--show",
+                "--highlight=- ship it",
+                "--highlight=--force",
+                "--",
+                "Plan"
+            ]
+        );
+        assert_eq!(calls.len(), 1, "invalid arguments never run");
     }
 
     #[test]

@@ -13,8 +13,9 @@ import type { NoteEdit } from './chat/note-edit'
 export interface AgentPresenceEvent {
   /** The agent's display name, as its key or client names it ("Claude Code"). */
   readonly agent: string
-  readonly kind: 'read' | 'write' | 'done'
-  /** The note read or written; absent on `done`. */
+  /** `show`: the agent asked to put the note in front of the user (`open_note`). */
+  readonly kind: 'read' | 'write' | 'show' | 'done'
+  /** The note read, written or shown; absent on `done`. */
   readonly path?: string
   /** The note's title, when the channel knows it (the index does). */
   readonly title?: string
@@ -22,6 +23,8 @@ export interface AgentPresenceEvent {
   readonly lines?: readonly string[]
   /** For a write: the edit that takes it back. */
   readonly undo?: NoteEdit
+  /** For a show: exact passages of the note to highlight. */
+  readonly passages?: readonly string[]
   readonly atMs: number
 }
 
@@ -32,7 +35,8 @@ export interface AgentWrite {
   readonly atMs: number
 }
 
-export type AgentStatus = 'reading' | 'writing' | 'idle'
+/** `showing`: it just put a note in front of the user (`open_note`). */
+export type AgentStatus = 'reading' | 'writing' | 'showing' | 'idle'
 
 export interface AgentPresence {
   readonly agent: string
@@ -56,6 +60,8 @@ export const AGENT_IDLE_AFTER_MS = 12_000
 interface AgentState {
   current: string | null
   done: boolean
+  /** The last event was a show. */
+  showing: boolean
   reads: Map<string, number>
   writes: AgentWrite[]
   titles: Record<string, string>
@@ -91,6 +97,7 @@ export function createAgentPresenceStore(): AgentPresenceStore {
       const state: AgentState = (ended ? undefined : previous) ?? {
         current: null,
         done: false,
+        showing: false,
         reads: new Map(),
         writes: [],
         titles: {},
@@ -98,11 +105,13 @@ export function createAgentPresenceStore(): AgentPresenceStore {
       }
       state.lastAtMs = event.atMs
       state.done = event.kind === 'done'
+      state.showing = event.kind === 'show'
       state.current = event.kind === 'done' ? null : (event.path ?? null)
       if (event.path !== undefined && event.title !== undefined) {
         state.titles[event.path] = event.title
       }
-      if (event.kind === 'read' && event.path !== undefined) {
+      // Showing a note is the agent looking at it with the user.
+      if ((event.kind === 'read' || event.kind === 'show') && event.path !== undefined) {
         state.reads.set(event.path, event.atMs)
       }
       if (event.kind === 'write' && event.path !== undefined) {
@@ -137,7 +146,9 @@ export function createAgentPresenceStore(): AgentPresenceStore {
         const lastWrite = state.writes.at(-1)
         const status: AgentStatus = idle
           ? 'idle'
-          : lastWrite !== undefined && lastWrite.atMs === state.lastAtMs
+          : state.showing
+            ? 'showing'
+            : lastWrite !== undefined && lastWrite.atMs === state.lastAtMs
             ? 'writing'
             : 'reading'
         const reading = [...state.reads]

@@ -483,3 +483,43 @@ fn an_agent_tool_call_logs_what_it_read_and_the_lines_it_changed() {
     assert!(events[1]["added"].as_str().unwrap().contains("second"));
     assert_eq!(events[1]["contextBefore"], "- first\n");
 }
+
+#[test]
+fn an_agent_asks_the_app_to_show_a_passage_it_quoted_exactly() {
+    let fixture = graph();
+    fixture.write_note("notes/dune.md", "# Dune\n\n- first line\n  of the plan\n");
+    let log = fixture.root().join(".kore/agent-activity.jsonl");
+    let as_agent = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kore"))
+            .args(args)
+            .current_dir(fixture.root())
+            .env_remove("KORE_GRAPH")
+            .env("KORE_AGENT", "MCP")
+            .env("KORE_AGENT_EMAIL", "mcp@agents.kore")
+            .env("KORE_AGENT_GRAPH", fixture.root())
+            .output()
+            .unwrap()
+    };
+
+    let owner = kore(&fixture, &["open", "Dune", "--show"]);
+    assert_eq!(owner.status.code(), Some(2), "only an agent's call shows");
+    assert!(!log.exists());
+
+    let misquoted = as_agent(&["open", "--show", "--highlight=second line", "Dune"]);
+    assert_eq!(misquoted.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&misquoted.stderr).contains("not in notes/dune.md"));
+    assert!(!log.exists(), "a misquote shows nothing");
+
+    let shown = as_agent(&[
+        "open",
+        "--show",
+        "--highlight=first line of the plan",
+        "Dune",
+    ]);
+    assert_eq!(shown.status.code(), Some(0));
+    let event: serde_json::Value =
+        serde_json::from_str(fs::read_to_string(&log).unwrap().trim()).unwrap();
+    assert_eq!(event["kind"], "show");
+    assert_eq!(event["path"], "notes/dune.md");
+    assert_eq!(event["passages"][0], "first line of the plan");
+}

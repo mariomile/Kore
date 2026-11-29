@@ -5,8 +5,9 @@ import type { NoteEdit } from './chat/note-edit'
 
 /**
  * The live log `kore mcp` keeps of what agents do in the vault
- * (`.kore/agent-activity.jsonl`): the notes a tool call opened and the lines
- * each write changed, appended by the CLI as it works. This module is the
+ * (`.kore/agent-activity.jsonl`): the notes a tool call opened, the lines
+ * each write changed, and the notes an agent asked to show the user
+ * (`open_note`), appended by the CLI as it works. This module is the
  * policy over it: which agent to name, which lines to light up in the note,
  * and the edit that takes a write back. The app tails the log
  * ({@link agentActivitySince}) and feeds the events to the presence store.
@@ -16,7 +17,7 @@ const activityLineSchema = z.object({
   at: z.number(),
   agent: z.string(),
   path: z.string(),
-  kind: z.enum(['read', 'write']),
+  kind: z.enum(['read', 'write', 'show']),
   /** The MCP client's own name (`clientInfo.name`), for an unnamed agent. */
   client: z.string().optional(),
   created: z.boolean().optional(),
@@ -24,6 +25,8 @@ const activityLineSchema = z.object({
   added: z.string().optional(),
   contextBefore: z.string().optional(),
   contextAfter: z.string().optional(),
+  /** For a show: exact passages of the note to highlight. */
+  passages: z.array(z.string()).optional(),
 })
 type ActivityLine = z.infer<typeof activityLineSchema>
 
@@ -123,6 +126,9 @@ function toEvent(raw: string): AgentPresenceEvent | null {
   const agent = agentDisplayName(line.agent, line.client)
   if (line.kind === 'read') {
     return { agent, kind: 'read', path: line.path, atMs: line.at }
+  }
+  if (line.kind === 'show') {
+    return { agent, kind: 'show', path: line.path, passages: line.passages ?? [], atMs: line.at }
   }
   const undo = undoFor(line)
   return {

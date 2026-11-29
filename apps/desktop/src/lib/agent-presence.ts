@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { createAgentPresenceStore, type AgentPresence } from '@kore/core'
+import {
+  createAgentPresenceStore,
+  createAgentShowStore,
+  type AgentPresence,
+  type AgentShow,
+} from '@kore/core'
 
 /**
  * The app's one picture of agents working in the vault (core's
@@ -64,4 +69,19 @@ export function useAgentReading(path: string): string | null {
     subscribe,
     () => picture.find((agent) => agent.reading.includes(path))?.agent ?? null,
   )
+}
+
+/**
+ * Notes agents asked to show the user (`open_note`): waiting for a polite
+ * moment to switch, then lit in the note until the user deals with them.
+ */
+export const agentShowStore = createAgentShowStore()
+
+function subscribeShow(listener: () => void): () => void {
+  return agentShowStore.subscribe(listener)
+}
+
+/** What an agent is showing in `path` right now, if anything. */
+export function useAgentShownIn(path: string): AgentShow | null {
+  return useSyncExternalStore(subscribeShow, () => agentShowStore.shownIn(path))
 }

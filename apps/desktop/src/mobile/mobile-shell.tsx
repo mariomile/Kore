@@ -10,6 +10,7 @@ import { GlobalSearchSheet } from '@/mobile/global-search-sheet'
 import { MobileStack } from '@/mobile/mobile-stack'
 import { MobileTabBar, tabRootFor, type MobileTab } from '@/mobile/mobile-tab-bar'
 import { AgentPresenceLayer } from '@/components/agent-presence/agent-presence-layer'
+import { AgentShowNavigator } from '@/components/agent-presence/agent-show-navigator'
 import { EMPTY_ALL_NOTES_FILTERS, type AllNotesFilters } from '@/mobile/search-filters/filter-state'
 import { useKeyboardVisible } from '@/mobile/use-keyboard'
 import { PullToSearchIndicator, usePullToSearch } from '@/mobile/pull-to-search'
@@ -151,6 +152,7 @@ export function MobileShell(): ReactElement {
           newTaskRequested={newTaskRequested}
           onNewTaskConsumed={() => setNewTaskRequested(false)}
         />
+        <AgentShowNavigator />
         {keyboardVisible ? null : (
           <AgentPresenceLayer className="pointer-events-none absolute inset-x-4 bottom-[calc(var(--mobile-tab-bar-height,5rem)+0.75rem)] z-30 justify-center" />
         )}

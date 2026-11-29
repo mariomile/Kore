@@ -5,6 +5,7 @@ import { CommandPalette } from '@/components/command-palette/command-palette'
 import { ContextCollapsedRail } from '@/components/context-sidebar/context-collapsed-rail'
 import { ContextSidebar } from '@/components/context-sidebar/context-sidebar'
 import { AgentActivityFeed } from '@/components/agent-presence/agent-activity-feed'
+import { AgentShowNavigator } from '@/components/agent-presence/agent-show-navigator'
 import { AgentRoutinesRunner } from '@/components/agent-routines-runner'
 import { RemoteAccessRunner } from '@/components/remote-access-runner'
 import { TaskRemindersRunner } from '@/components/task-reminders-runner'
@@ -121,6 +122,7 @@ export function WorkspaceContent({ graph }: WorkspaceContentProps): ReactElement
       <EmbeddingsSync />
       <AgentRoutinesRunner />
       <AgentActivityFeed generation={graph.generation} />
+      <AgentShowNavigator />
       <TaskRemindersRunner />
       <RemoteAccessRunner />
       <VaultCompatNotice graph={graph} />

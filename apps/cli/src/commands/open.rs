@@ -5,20 +5,35 @@
 //! carries one (it survives renames), else the graph-relative path form.
 //! `--print` emits the URL on stdout without launching anything — the
 //! scriptable half, and how the integration tests exercise this command.
+//!
+//! `--show` is the agent's form (`kore mcp`'s `open_note`): instead of a
+//! deep link it asks the running app, through the live activity log the app
+//! already tails, to put the note in front of the user with `--highlight`
+//! passages lit, signed by the agent. No OS launch, no focus stolen: the
+//! app decides when it is polite to switch (`@kore/core` `ai/agent-activity.ts`).
 
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 use crate::commands::open_index_for_resolution;
-use crate::commands::output::{print_json, OpenJson};
+use crate::commands::output::{print_json, OpenJson, ShowJson};
 use crate::error::CliError;
 use crate::graph::Graph;
 use crate::note_file::{ensure_not_private, parse_note_meta};
 use crate::paths::{date_from_daily_path, parse_calendar_date};
 use crate::resolve::{resolve_note, ResolvedNote};
 
-pub fn run(graph: &Graph, json: bool, note_arg: &str, print: bool) -> Result<(), CliError> {
+/// How `kore open` reaches the app.
+pub enum OpenMode {
+    /// Hand the OS a `kore://` deep link (`print`: only print it).
+    DeepLink { print: bool },
+    /// Ask the running app to show the note as the calling agent, with these
+    /// passages highlighted.
+    Show { highlights: Vec<String> },
+}
+
+pub fn run(graph: &Graph, json: bool, note_arg: &str, mode: OpenMode) -> Result<(), CliError> {
     let index = open_index_for_resolution(&graph.root);
     let resolved = resolve_note(note_arg, &graph.root, index.as_ref().map(|open| &open.conn))?;
 
@@ -27,6 +42,10 @@ pub fn run(graph: &Graph, json: bool, note_arg: &str, print: bool) -> Result<(),
     // A daily that doesn't exist yet is fine — navigation creates it lazily.
     let rel_path = resolved.rel_path();
     ensure_not_private(&graph.root, rel_path)?;
+    let print = match mode {
+        OpenMode::DeepLink { print } => print,
+        OpenMode::Show { highlights } => return show(graph, json, rel_path, &highlights),
+    };
 
     let url = deep_link_url(&graph.root, &resolved);
     let launched = !print;
@@ -48,6 +67,48 @@ pub fn run(graph: &Graph, json: bool, note_arg: &str, print: bool) -> Result<(),
         launch(&url)?;
     }
     Ok(())
+}
+
+/// `--show`: check every passage is in the note (an agent that misquotes
+/// should hear it now, not watch nothing light up), then log the request.
+fn show(graph: &Graph, json: bool, rel_path: &str, highlights: &[String]) -> Result<(), CliError> {
+    let passages: Vec<String> = highlights
+        .iter()
+        .map(|passage| passage.trim().to_string())
+        .filter(|passage| !passage.is_empty())
+        .collect();
+    if !passages.is_empty() {
+        let content = fs::read_to_string(graph.root.join(rel_path)).unwrap_or_default();
+        let body = collapse_whitespace(&content);
+        if let Some(missing) = passages
+            .iter()
+            .find(|passage| !body.contains(&collapse_whitespace(passage)))
+        {
+            return Err(CliError::Usage(format!(
+                "this passage is not in {rel_path}: read the note and copy it verbatim: {missing}"
+            )));
+        }
+    }
+    if !crate::agent_activity::record_show(&graph.root.join(rel_path), &passages) {
+        return Err(CliError::Usage(
+            "--show is for agents calling through kore mcp (open_note); use kore open without it"
+                .to_string(),
+        ));
+    }
+    if json {
+        return print_json(&ShowJson {
+            path: rel_path,
+            highlights: passages.len(),
+        });
+    }
+    println!("Showing {rel_path} in Kore (when the app has this vault open)");
+    Ok(())
+}
+
+/// Runs of whitespace as one space, so a passage copied across a line
+/// break or with different indentation still counts as the note's text.
+fn collapse_whitespace(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The most durable `kore://` address for a resolved note. Mirrors the
@@ -133,6 +194,11 @@ fn launcher(url: &str) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whitespace_collapses_across_lines_and_indents() {
+        assert_eq!(collapse_whitespace("  - one\n\t- two  "), "- one - two");
+    }
 
     #[test]
     fn encoding_matches_encode_uri_component() {

@@ -1,6 +1,7 @@
 //! The live log of what agents do in the vault while they do it
 //! (`.kore/agent-activity.jsonl`, one JSON object per line): the notes a
-//! tool call opened and the passage each write changed. The app tails it to
+//! tool call opened, the passage each write changed, and the notes an agent
+//! asked the app to put in front of the user (`open_note`). The app tails it to
 //! show an agent at work and offer Undo; what to show and how to undo is
 //! its policy (`@kore/core`, `ai/agent-activity.ts`). Local to the machine
 //! like the rest of `.kore/`, appended only by the child that runs a tool
@@ -30,6 +31,13 @@ const MAX_BYTES: u64 = 256 * 1024;
 /// An agent opened the note at `path` (`kore show`, `kore today`).
 pub fn record_read(path: &Path) {
     record(path, json!({ "kind": "read" }));
+}
+
+/// An agent asks the app to show the note at `path`, with `passages` (exact
+/// text from the note) highlighted. False when nothing was recorded: the
+/// call does not come from an agent, or the log could not be written.
+pub fn record_show(path: &Path, passages: &[String]) -> bool {
+    record(path, json!({ "kind": "show", "passages": passages }))
 }
 
 /// An agent changed the note at `path` from `before` to `after` (`before`
@@ -89,14 +97,14 @@ fn changed_lines(before: &str, after: &str) -> LineChange {
 }
 
 /// Append one event for the agent this process runs a tool call for. Best
-/// effort: the log only feeds the live view, so a failure never fails the
-/// command.
-fn record(path: &Path, mut event: Value) {
+/// effort: the log only feeds the live view, so a failure never fails a
+/// read or a write (it says whether the event landed, for `record_show`).
+fn record(path: &Path, mut event: Value) -> bool {
     let Some(agent) = current_agent() else {
-        return;
+        return false;
     };
     let Some((root, rel_path)) = graph_relative(path) else {
-        return;
+        return false;
     };
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -122,9 +130,10 @@ fn record(path: &Path, mut event: Value) {
             fs::OpenOptions::new().create(true).append(true).open(&log)
         })
         .and_then(|mut file| writeln!(file, "{event}"));
-    if let Err(err) = appended {
+    if let Err(err) = &appended {
         eprintln!("kore: could not record agent activity in {AGENT_ACTIVITY}: {err}");
     }
+    appended.is_ok()
 }
 
 #[cfg(test)]

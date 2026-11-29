@@ -25,6 +25,9 @@ function statusLine(agent: AgentPresence): string {
   if (agent.status === 'writing' && current !== null) {
     return `Writing in ${noteLabel(current, agent.titles)}`
   }
+  if (agent.status === 'showing' && current !== null) {
+    return `Showing you ${noteLabel(current, agent.titles)}`
+  }
   if (agent.status === 'reading' && current !== null) {
     return `Reading ${noteLabel(current, agent.titles)}`
   }
@@ -70,8 +73,9 @@ function Capsules({
   return (
     <div role="status" aria-live="polite" className={cn('flex items-center gap-2', className)}>
       {agents.map((agent) => {
-        const working = agent.status !== 'idle'
-        const undoable = !working && agent.writes.some((write) => write.undo !== null)
+        // Showing is pointing, not working: the ring rests.
+        const working = agent.status === 'reading' || agent.status === 'writing'
+        const undoable = agent.status === 'idle' && agent.writes.some((write) => write.undo !== null)
         const target = agent.current ?? agent.writes.at(-1)?.path ?? null
         const line = statusLine(agent)
         return (

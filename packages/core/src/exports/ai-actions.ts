@@ -536,3 +536,10 @@ export {
   parseAgentActivity,
   type AgentActivityChunk,
 } from '../ai/agent-activity'
+export {
+  AGENT_SHOW_EXPIRES_MS,
+  AGENT_SHOW_TYPING_GRACE_MS,
+  createAgentShowStore,
+  type AgentShow,
+  type AgentShowStore,
+} from '../ai/agent-show'

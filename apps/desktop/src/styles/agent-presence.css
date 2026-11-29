@@ -261,21 +261,53 @@
   .kore-agent-avatar[data-working='true'] .kore-agent-avatar-ring,
   .kore-agent-caret,
   .kore-editor .kore-agent-ink,
+  .kore-editor .kore-agent-highlight,
   .kore-agent-capsule,
   .kore-agent-capsule-line {
     animation: none;
   }
-  /* A 16px avatar is a fine mark but a poor target: on touch the mark answers
-   a finger-sized area around it (44pt), without growing on screen. */
-  @media (pointer: coarse) {
-    .kore-agent-mark[data-writing='false']::after {
-      content: '';
-      position: absolute;
-      inset: -14px;
-    }
-  }
-
   .kore-agent-mark-drawer {
     transition: none;
+  }
+}
+
+/* A 16px avatar is a fine mark but a poor target: on touch the mark answers
+   a finger-sized area around it (44pt), without growing on screen. */
+@media (pointer: coarse) {
+  .kore-agent-mark[data-writing='false']::after {
+    content: '';
+    position: absolute;
+    inset: -14px;
+  }
+}
+
+/* ── An agent showing you a passage (open_note) ───────────────────────── */
+
+/* A highlighter pen in the accent: a band over the lower part of the words
+   (so it never reads as a selection), sweeping in once, left to right, line
+   by line. It stays until you type here or press Esc. The agent's avatar
+   sits where the last passage ends. No bars, no borders. */
+.kore-editor .kore-agent-highlight {
+  --kore-agent-pen: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 3px;
+  background-image: linear-gradient(transparent 42%, var(--kore-agent-pen) 42%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: kore-agent-highlight 700ms var(--ease-swift) both;
+}
+
+/* On dark pages the same ink needs more body to read as a pen. */
+.dark .kore-editor .kore-agent-highlight {
+  --kore-agent-pen: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+@keyframes kore-agent-highlight {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
   }
 }

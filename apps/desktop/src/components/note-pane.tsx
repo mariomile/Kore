@@ -56,6 +56,7 @@ import { CalloutHighlighter } from '@/editor/callout-highlighter'
 import { CollectionFenceGuard } from '@/editor/collection-fence-guard'
 import { LineAuthorShading } from '@/editor/line-author-shading'
 import { AgentLiveShading } from '@/editor/agent-live-shading'
+import { AgentShowHighlight } from '@/editor/agent-show-highlight'
 import { LinkPreviewCards } from '@/editor/link-preview-cards'
 import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
@@ -695,6 +696,7 @@ export function NotePaneComponent({
           header={document.header}
         />
         <AgentLiveShading path={path} />
+        <AgentShowHighlight path={path} />
         {/* Touch only: the gutter grip is pointer-only and pinned off there,
             so the sideways swipe is the only block-structure gesture a thumb
             has. */}

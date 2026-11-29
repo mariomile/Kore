@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { agentActivitySince, parseAgentActivity } from '@kore/core'
-import { agentPresenceStore } from '@/lib/agent-presence'
+import { agentPresenceStore, agentShowStore } from '@/lib/agent-presence'
 
 /** How often the log is checked: a `stat` when nothing changed. */
 const POLL_MS = 1_000
@@ -49,6 +49,7 @@ export function AgentActivityFeed({ generation }: { generation: number }): null 
       offset = chunk.offset
       for (const event of parseAgentActivity(chunk.text, Date.now() - RECENT_MS)) {
         agentPresenceStore.apply(event)
+        agentShowStore.request(event)
       }
       schedule()
     }

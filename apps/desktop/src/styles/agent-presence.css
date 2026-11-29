@@ -283,14 +283,17 @@
 
 /* ── An agent showing you a passage (open_note) ───────────────────────── */
 
-/* A highlighter pen in the accent: a band over the lower part of the words
-   (so it never reads as a selection), sweeping in once, left to right, line
-   by line. It stays until you type here or press Esc. The agent's avatar
-   sits where the last passage ends. No bars, no borders. */
+/* A highlighter pen in the accent's tone over the whole height of the
+   words, a hair wider than them (padding taken back by the margin, so no
+   text moves), sweeping in once, left to right, line by line. It stays
+   until you type here or press Esc. The agent's avatar sits where the last
+   passage ends. No bars, no borders. */
 .kore-editor .kore-agent-highlight {
-  --kore-agent-pen: color-mix(in srgb, var(--accent) 24%, transparent);
-  border-radius: 3px;
-  background-image: linear-gradient(transparent 42%, var(--kore-agent-pen) 42%);
+  --kore-agent-pen: color-mix(in srgb, var(--accent) 20%, transparent);
+  margin: 0 -0.12em;
+  padding: 0.08em 0.12em;
+  border-radius: 4px;
+  background-image: linear-gradient(var(--kore-agent-pen), var(--kore-agent-pen));
   background-repeat: no-repeat;
   background-size: 100% 100%;
   -webkit-box-decoration-break: clone;
@@ -300,7 +303,7 @@
 
 /* On dark pages the same ink needs more body to read as a pen. */
 .dark .kore-editor .kore-agent-highlight {
-  --kore-agent-pen: color-mix(in srgb, var(--accent) 34%, transparent);
+  --kore-agent-pen: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 @keyframes kore-agent-highlight {

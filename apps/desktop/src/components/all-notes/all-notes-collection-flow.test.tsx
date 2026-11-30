@@ -55,6 +55,7 @@ vi.mock('@/providers/settings-provider', () => ({
       collectionSavedViews: settingsState.collectionSavedViews,
       collectionActiveViewId: settingsState.collectionActiveViewId,
       allNotesView: settingsState.allNotesView,
+      allNotesFileKind: null,
       uiDensity: 'default',
     },
     updateSettings,

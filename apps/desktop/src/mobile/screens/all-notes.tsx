@@ -5,12 +5,13 @@ import {
   fileKindShowsNotes,
   foldTag,
   listNoteTags,
+  sortLooseFiles,
   sortNoteList,
   type AllNotesSort,
   type NoteTagFacet,
 } from '@kore/core'
-import { FolderFiles, useLooseFilesQuery } from '@/components/all-notes/folder-files'
-import { MOBILE_CARD_SECTION_CLASS } from '@/components/all-notes/grid-card-classes'
+import { useLooseFilesQuery } from '@/components/all-notes/folder-files'
+import { FileRowList } from '@/mobile/file-row-list'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -27,6 +28,7 @@ import {
   filesForFilters,
   pendingTagToken,
   type AllNotesFilters,
+  withFilterChange,
 } from '@/mobile/search-filters/filter-state'
 import { NoteRowList } from '@/mobile/note-row-list'
 import type { NoteRowModel } from '@/mobile/swipeable-note-row'
@@ -129,6 +131,8 @@ export function MobileAllNotes({
     () => filesForFilters(vaultFiles, parsed.text, filters),
     [vaultFiles, parsed.text, filters],
   )
+  // The list layout's rows, in the persisted sort (the grid sorts its cards).
+  const listedFiles = useMemo(() => sortLooseFiles(files, sort), [files, sort])
   const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
   const { openAsset: openFile, viewer: fileViewer } = useAssetOpener({
     resolveUrl: resolveImageUrl,
@@ -146,7 +150,7 @@ export function MobileAllNotes({
   const addPendingTag = (facet: NoteTagFacet): void => {
     const key = foldTag(facet.tag)
     if (!filters.tags.includes(key)) {
-      onFiltersChange({ ...filters, tags: [...filters.tags, key] })
+      onFiltersChange(withFilterChange(filters, { tags: [...filters.tags, key] }))
     }
     onQueryChange(pending?.rest ?? '')
   }
@@ -207,19 +211,7 @@ export function MobileAllNotes({
             onOpenFile={openVaultFile}
           />
         ) : (
-          <div
-            className="min-h-0 flex-1 overflow-y-auto"
-            style={{
-              paddingTop: 'var(--mobile-header-height, 0px)',
-              paddingBottom: 'var(--mobile-tab-bar-height, env(safe-area-inset-bottom))',
-            }}
-          >
-            <FolderFiles
-              files={files}
-              onOpen={openVaultFile}
-              className={cn(MOBILE_CARD_SECTION_CLASS, 'pt-4')}
-            />
-          </div>
+          <FileRowList files={listedFiles} onOpen={openVaultFile} />
         )
       ) : isError ? (
         <div

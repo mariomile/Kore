@@ -58,11 +58,27 @@ export function mergeFolderItems<T extends MergeableNote>(
     return noteItems.map((row) => row.item)
   }
   const fileItems = files.map((file) => ({
-    path: file.path,
-    title: looseFileTitle(file),
-    mtime: file.modifiedMs,
-    isPinned: false,
+    ...sortableFile(file),
     item: { kind: 'file', path: file.path, file } as const,
   }))
   return sortNoteList([...noteItems, ...fileItems], sort).map((row) => row.item)
+}
+
+/**
+ * Loose files alone in the page's sort, the order the list view shows them
+ * in (the grid's {@link mergeFolderItems} with no notes beside them).
+ */
+export function sortLooseFiles(
+  files: readonly LooseFile[],
+  sort: AllNotesSort,
+): readonly LooseFile[] {
+  return sortNoteList(
+    files.map((file) => ({ ...sortableFile(file), file })),
+    sort,
+  ).map((row) => row.file)
+}
+
+/** A file as the note sort reads it: by its name and date, never pinned. */
+function sortableFile(file: LooseFile): SortableNoteRow {
+  return { path: file.path, title: looseFileTitle(file), mtime: file.modifiedMs, isPinned: false }
 }

@@ -8,6 +8,7 @@ import {
   hasActiveFilters,
   type AllNotesFilters,
   type NoteFilterRef,
+  withFilterChange,
 } from './filter-state'
 import { FileKindDrawer } from './file-kind-drawer'
 import { NotePickerDrawer } from './note-picker-drawer'
@@ -49,7 +50,7 @@ export function FilterBar({ filters, onFiltersChange, facets }: FilterBarProps):
   const active = hasActiveFilters(filters)
 
   const patch = (changes: Partial<AllNotesFilters>): void => {
-    onFiltersChange({ ...filters, ...changes })
+    onFiltersChange(withFilterChange(filters, changes))
   }
 
   const reset = (): void => {

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.163.0
+
+- Shipped #770: plain-words error when Kore Cloud can't be reached during iPhone pairing, round Connect button, local Worker in dev.
+
 ## 2026-11-30 — 0.162.0
 
 - Shipped #763: saving a note no longer freezes Kore, even with long notes open in other tabs. #764: Kore Cloud space meter (500 MB), nearly-full warning, daily limit explained. #765: edits from two devices merge line by line; same-line conflicts keep saving and offer Keep both.

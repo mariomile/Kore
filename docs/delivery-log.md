@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.165.1 (2026-11-30): #781 File filter works with list view, Inbox and type chips.
 - 0.165.0 (2026-11-30): #777 Kore Cloud keeps itself up to date.
 - 0.164.1 (2026-11-30): #775 Kore Cloud live channel and already-paired iPhone fixes.
 - 0.164.0 (2026-11-30): #757 agents live in the vault and `open_note`; #769 dev builds isolated from the installed app.

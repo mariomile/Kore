@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.165.1
+
+- Shipped #781: File type filter composes with Inbox, type chips, sort and list view, remembered, Mac and iPhone.
+
 ## 2026-11-30 — 0.165.0
 
 - Shipped #777: Kore Cloud's Worker updates itself after one last Cloudflare token paste (Settings shows Update Kore Cloud), bringing iPhone pairing to older Kore Clouds.

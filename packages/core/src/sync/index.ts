@@ -92,6 +92,7 @@ export {
   type SyncStep,
 } from './engine'
 export { AGENT_TRAILER, commitAgentWrites } from './agent-commits'
+export { mergeNoteText, mergeNoteTextCleanly } from './note-merge'
 export {
   SITTING_GAP_MS,
   activityAuthor,

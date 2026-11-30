@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.164.0
+
+- Shipped #757: agents visible live in the vault (avatar + capsule on the note being read or written) and the `open_note` tool in `kore mcp` that opens a note and highlights passages (supersedes #711). #769: Kore Dev builds keep their own settings, vault list and keychain entries.
+
 ## 2026-11-30 — 0.163.0
 
 - Shipped #770: plain-words error when Kore Cloud can't be reached during iPhone pairing, round Connect button, local Worker in dev. #768: heavier icons (2px stroke, 16px navigation) and centred collapsed rail icons, Mac and iPhone.

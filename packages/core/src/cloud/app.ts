@@ -2,12 +2,13 @@ import { z } from 'zod'
 import { listFiles, readNote } from '../graph/commands'
 import { getVaultLayout } from '../graph/vault-layout'
 import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
-import { activateKoreCloud, type Activated } from './activate'
+import { activateKoreCloud, updateKoreCloudWorker, type Activated } from './activate'
 import { KoreCloud, type DeviceKind } from './client'
 import type { Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
 import type { PairingInvite } from './pairing'
 import type { LocalNote } from './upload'
+import { WORKER_VERSION, isOlderVersion } from './worker-version'
 
 /**
  * The app's side of Kore Cloud (Plan 34): Settings → Agents turns it on for
@@ -30,6 +31,12 @@ const storedSchema = z.object({
   workerName: z.string(),
   /** The vault root this Kore Cloud serves. */
   vaultRoot: z.string(),
+  /**
+   * The Cloudflare token Kore Cloud was turned on with, kept so a newer
+   * Worker shipped with the app can be installed without asking again.
+   * Absent for setups made before it was kept.
+   */
+  token: z.string().optional(),
 })
 
 export type StoredKoreCloud = z.infer<typeof storedSchema>
@@ -168,11 +175,61 @@ export async function activateKoreCloudForVault(
       await setJsonSecret(KORE_CLOUD_SECRET, {
         ...config,
         vaultRoot: options.vaultRoot,
+        token: options.token.trim(),
       } satisfies StoredKoreCloud)
     },
     ...(options.onStep === undefined ? {} : { onStep: options.onStep }),
     ...(options.onUpload === undefined ? {} : { onUpload: options.onUpload }),
   })
+}
+
+/**
+ * Where the Worker in the user's Cloudflare account stands against the one
+ * this app ships: `current` (or nothing to compare), `updated` just now,
+ * `needs-token` when it is older and no token was kept (a setup made before
+ * tokens were kept, or one Cloudflare stopped accepting), `unreachable`
+ * while it does not answer.
+ */
+export type WorkerRefresh = 'current' | 'updated' | 'needs-token' | 'unreachable'
+
+/**
+ * On the Mac that set Kore Cloud up: install the app's newer Worker when the
+ * running one is older, with the token kept at activation. The bundle is
+ * loaded only when an update is due (it is a large module).
+ */
+export async function refreshKoreCloudWorker(options: {
+  fetch: Fetch
+  loadBundle: () => Promise<string>
+  pollMs?: number
+}): Promise<WorkerRefresh> {
+  const stored = await loadKoreCloud()
+  if (stored === null) {
+    return 'current'
+  }
+  const info = await koreCloudClient(stored, options.fetch).info()
+  if (info === null) {
+    return 'unreachable'
+  }
+  if (!isOlderVersion(info.version, WORKER_VERSION)) {
+    return 'current'
+  }
+  if (stored.token === undefined || stored.token === '') {
+    return 'needs-token'
+  }
+  try {
+    await updateKoreCloudWorker({
+      token: stored.token,
+      fetch: options.fetch,
+      bundle: await options.loadBundle(),
+      layout: getVaultLayout(),
+      config: stored,
+      ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
+    })
+  } catch (cause) {
+    console.error('Kore Cloud update failed:', cause)
+    return 'needs-token'
+  }
+  return 'updated'
 }
 
 /** The saved Kore Cloud as a client: agents, revoking one, pairing, sync. */

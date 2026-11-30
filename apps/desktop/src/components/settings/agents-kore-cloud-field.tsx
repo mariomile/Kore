@@ -68,10 +68,11 @@ export function uploadSummary(report: KoreCloudUploadReport): string {
  * Settings → Agents → Always on → Kore Cloud (Plan 34): turn the vault into
  * a service in the user's own Cloudflare account, so Claude, ChatGPT and
  * other agents reach it with this Mac off. One button opens Cloudflare's
- * token page with the permissions filled in; the pasted token is used for
- * this run only and never stored. The Worker's address and the owner key go
- * to the keychain; once on, the field copies both, lists the agents that
- * connected and disconnects them, and sends notes added since.
+ * token page with the permissions filled in. The pasted token goes to the
+ * keychain with the Worker's address and the owner key, so a newer Worker
+ * shipped with the app installs itself. Once on, the field copies the
+ * connector URL and owner key, lists the agents that connected and
+ * disconnects them, and sends notes added since.
  */
 export function AgentsKoreCloudField({
   graphName,
@@ -252,7 +253,10 @@ export function AgentsKoreCloudField({
                   Open it again
                 </button>
               </li>
-              <li>Copy the token and paste it here. Kore uses it once and doesn’t keep it.</li>
+              <li>
+                Copy the token and paste it here. Kore keeps it in this Mac’s keychain, only to keep
+                Kore Cloud up to date.
+              </li>
             </ol>
             <div className="flex items-center gap-2">
               <Input
@@ -310,6 +314,17 @@ export function AgentsKoreCloudField({
                 On
               </Badge>
             </CloudflareRow>
+            {cloudSync?.workerRefresh === 'needs-token' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1 text-xs text-text-secondary">
+                  A newer Kore Cloud is ready, with iPhone pairing. Paste your Cloudflare token once
+                  more and Kore keeps it up to date by itself from then on.
+                </p>
+                <Button size="xs" onClick={begin}>
+                  Update Kore Cloud
+                </Button>
+              </div>
+            ) : null}
             {report !== null ? (
               <p className="text-xs text-text-muted">{uploadSummary(report)}</p>
             ) : null}

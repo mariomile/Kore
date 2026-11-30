@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.161.0 (2026-11-29): #759 visual Sync page and Add iPhone QR; #753 contrast fixes and palette/contrast CI gate; #755 CI performance gate; #760 pulls that delete files no longer fail.
 - 0.160.0 (2026-11-29): #754 chat uses your MCP servers and connectors; #750 Kore Cloud device pairing and storage; #748 #751 #752 sync groundwork; #756 Settings in eight pages.
 - 0.159.3 (2026-11-28): #745 no duplicate Granola meetings, key scope explained.
 - 0.159.2 (2026-11-28): #740 smoother daily notes scrolling.

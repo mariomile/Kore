@@ -40,6 +40,7 @@ import {
 import {
   allNotesFilterTagsSchema,
   allNotesSortSchema,
+  allNotesFileKindSchema,
   folderPagesWithoutSubfoldersSchema,
   allNotesViewSchema,
   collectionActiveViewIdSchema,
@@ -399,6 +400,7 @@ const settingsDocumentSchema = z.looseObject({
   allNotesFilterTags: allNotesFilterTagsSchema,
   allNotesView: allNotesViewSchema,
   allNotesSort: allNotesSortSchema,
+  allNotesFileKind: allNotesFileKindSchema,
   folderPagesWithoutSubfolders: folderPagesWithoutSubfoldersSchema,
   savedSearches: savedSearchesSchema,
   collectionSorts: collectionSortsSchema,

@@ -83,6 +83,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {
         pinned: true,
@@ -435,6 +436,13 @@ describe('settingsSchema', () => {
     ])
     expect(settingsSchema.parse({ allNotesSort: 'random' }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ allNotesSort: 42 }).allNotesSort).toBe('updated-desc')
+  })
+
+  it('keeps a known File type for the Notes page and drops anything else', () => {
+    expect(DEFAULT_SETTINGS.allNotesFileKind).toBeNull()
+    expect(settingsSchema.parse({ allNotesFileKind: 'html' }).allNotesFileKind).toBe('html')
+    expect(settingsSchema.parse({ allNotesFileKind: 'slides' }).allNotesFileKind).toBeNull()
+    expect(settingsSchema.parse({ allNotesFileKind: 3 }).allNotesFileKind).toBeNull()
     expect(
       settingsSchema.parse({ folderPagesWithoutSubfolders: ['CRM/People'] })
         .folderPagesWithoutSubfolders,
@@ -519,6 +527,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {
         pinned: true,

@@ -6,7 +6,9 @@ import type { LooseFile, LooseFileKind } from './loose-files'
  * keeps each list's own mix: notes on the Notes page, notes and their
  * folder's files on a folder page.
  */
-export type FileKindFilter = 'notes' | 'pdf' | 'image' | 'html' | 'media' | 'views' | 'other'
+export const FILE_KINDS = ['notes', 'pdf', 'image', 'html', 'media', 'views', 'other'] as const
+
+export type FileKindFilter = (typeof FILE_KINDS)[number]
 
 /** The choices in the order the menus list them, with their labels. */
 export const FILE_KIND_FILTERS: readonly {

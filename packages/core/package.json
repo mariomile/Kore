@@ -16,6 +16,7 @@
     "./graph/vault-layout": "./src/graph/vault-layout.ts",
     "./cloud": "./src/cloud/index.ts",
     "./cloud/note-rules": "./src/cloud/note-rules.ts",
+    "./cloud/worker-version": "./src/cloud/worker-version.ts",
     "./cloud/upload": "./src/cloud/upload.ts",
     "./sync/mass-deletion": "./src/sync/mass-deletion.ts",
     "./cyber-brain/format": "./src/cyber-brain/format.ts"

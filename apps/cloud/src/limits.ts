@@ -4,8 +4,8 @@
  * entrypoint and refuses to start on one that is not a handler.
  */
 
-/** The Worker's own version, reported on `/info`; bump with any API change. */
-export const WORKER_VERSION = '0.4.1'
+/** The Worker's own version, reported on `/info`; it lives in core so the app can compare. */
+export { WORKER_VERSION } from '@kore/core/cloud/worker-version'
 
 /**
  * Dynamic client registrations allowed per day. Registration is open (the

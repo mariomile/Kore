@@ -277,7 +277,9 @@ so a second one reads as a double click. A new `DndContext` gets
   focus classes.
 - Use `focus-within:border-border-focus` on a composite text field's frame,
   and nothing else for its focus.
-- Keep icons on the Solar linear set at `size-3.5`/`size-4`, 1.5px stroke.
+- Keep icons on the Solar linear set at `size-3.5`/`size-4` with the shared
+  stroke (`ICON_STROKE_WIDTH`, 2 on the 24px grid); navigation icons
+  (sidebar rows, collapsed rails) are `size-4`.
 - Match control heights (`h-8`, `h-7`) and the 4px grid.
 
 **Don't**

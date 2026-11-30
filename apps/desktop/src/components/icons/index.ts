@@ -10,6 +10,6 @@
  *
  * See `readme.md` for how to add or repoint an icon.
  */
-export { type Icon, type IconProps } from './create-icon'
+export { ICON_STROKE_WIDTH, type Icon, type IconProps } from './create-icon'
 export * from './custom-icons'
 export * from './solar-icons.gen'

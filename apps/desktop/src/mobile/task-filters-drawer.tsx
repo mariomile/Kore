@@ -93,7 +93,7 @@ function FilterRow({
           checked ? 'border-accent bg-accent-fill text-text-on-brand' : 'border-border',
         )}
       >
-        {checked ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
+        {checked ? <Check aria-hidden className="size-3.5" /> : null}
       </span>
       {label}
     </button>

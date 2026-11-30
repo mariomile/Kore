@@ -100,7 +100,7 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
             pressed={false}
             onClick={toggleSidebar}
           >
-            <PanelLeft className="size-3.5" />
+            <PanelLeft className="size-4" />
           </RailIconButton>
         </div>
       </div>
@@ -111,7 +111,7 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
           binding={PALETTE_BINDING}
           onClick={() => context.openPalette()}
         >
-          <Search className="size-3.5" />
+          <Search className="size-4" />
         </RailIconButton>
 
         {visibleNav.map((id) => {
@@ -137,7 +137,7 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
           active={route.kind === 'chat'}
           onClick={() => void runCommand('chat.open', context)}
         >
-          <Chat className="size-3.5" />
+          <Chat className="size-4" />
         </RailIconButton>
 
         <div className="flex size-8 items-center justify-center">
@@ -162,7 +162,7 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
           active={route.kind === 'settings'}
           onClick={() => void runCommand('settings.open', context)}
         >
-          <Settings className="size-3.5" />
+          <Settings className="size-4" />
         </RailIconButton>
       </div>
     </div>

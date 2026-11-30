@@ -284,6 +284,16 @@ describe('WorkspaceContent', () => {
     expect(Math.round(rightRect.left - cardRect.right)).toBe(8)
     expect(Math.round(window.innerWidth - rightRect.right)).toBe(0)
     expect(Math.round(window.innerHeight - cardRect.bottom)).toBe(8)
+    // The icons centre on the sunken column the eye sees (rail + gutter),
+    // not on the rail's own box.
+    const contentCentre = (rail: Element, rect: DOMRect): number => {
+      const style = getComputedStyle(rail)
+      const left = rect.left + parseFloat(style.paddingLeft)
+      const right = rect.right - parseFloat(style.paddingRight)
+      return (left + right) / 2
+    }
+    expect(contentCentre(leftRail, leftRect)).toBe(cardRect.left / 2)
+    expect(contentCentre(rightRail, rightRect)).toBe((cardRect.right + window.innerWidth) / 2)
   })
 
   it('reserves the traffic-light band only while the lights occupy the top', async () => {

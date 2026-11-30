@@ -141,11 +141,15 @@ function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement {
   const { route } = useRouter()
   const contextTarget = useDailyContextTarget()
   if (collapsed) {
+    // The 8px gutter beside the card is the same sunken ground as the rail,
+    // so the eye reads rail + gutter as one 52px column. `pr-2` centres the
+    // icons on that column instead of on the rail's own 44px box (Mario,
+    // 2026-11-30: "qui non sono centrate").
     return (
       <nav
         aria-label="Context rail"
         data-testid="context-collapsed-rail"
-        className="app-window-chrome kore-rail-in-end ml-2 hidden w-11 shrink-0 bg-surface-sunken lg:flex lg:flex-col"
+        className="app-window-chrome kore-rail-in-end ml-2 hidden w-11 shrink-0 bg-surface-sunken pr-2 lg:flex lg:flex-col"
       >
         <ContextCollapsedRail showDetails routeKind={route.kind} />
       </nav>
@@ -232,10 +236,12 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
       )}
     >
       {collapsed ? (
+        // Mirrors the context rail: `pl-2` centres the icons on rail + the
+        // card's 8px gutter, the column the eye actually sees.
         <nav
           aria-label="Workspace rail"
           data-testid="workspace-collapsed-rail"
-          className="app-window-chrome kore-rail-in-start flex w-11 shrink-0 flex-col bg-surface-sunken"
+          className="app-window-chrome kore-rail-in-start flex w-11 shrink-0 flex-col bg-surface-sunken pl-2"
         >
           <SidebarCollapsedRail graph={graph} context={commandContext} />
         </nav>

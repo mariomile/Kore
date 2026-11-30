@@ -60,7 +60,7 @@ function SyncIndicator({ kind, label }: { kind: VisibleKind; label: string }): R
           'active:scale-95 motion-safe:transition-transform',
         )}
       >
-        <Glyph aria-hidden size={16} strokeWidth={1.75} className={glyph.className} />
+        <Glyph aria-hidden size={16} className={glyph.className} />
         <span className="sr-only">{label}</span>
       </button>
     </div>

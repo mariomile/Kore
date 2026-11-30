@@ -13,13 +13,14 @@ import {
   Chat,
   ExternalLink,
   Globe,
+  ICON_STROKE_WIDTH,
   Image as ImageIcon,
   Microphone,
   Note,
   Play,
   Terminal,
+  type Icon,
 } from '@/components/icons'
-import type { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
   linkCardElement,
@@ -52,7 +53,7 @@ function LayoutGlyph(): ReactElement {
       aria-hidden
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.75}
+      strokeWidth={ICON_STROKE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

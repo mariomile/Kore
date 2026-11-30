@@ -8,12 +8,21 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
    */
   size?: number | string
   /**
-   * Stroke weight on the 24px grid. Defaults to Solar's `1.5` hairline; raise
-   * it for glyphs that have to hold up against bold text or a filled surface.
+   * Stroke weight on the 24px grid. Defaults to {@link ICON_STROKE_WIDTH};
+   * raise it for glyphs that have to hold up against bold text or a filled
+   * surface.
    */
   strokeWidth?: number | string
   ref?: Ref<SVGSVGElement>
 }
+
+/**
+ * The stroke every glyph draws at on its 24px grid. Solar ships a `1.5`
+ * hairline, which at the 14–16px the chrome renders icons at comes out under
+ * a pixel and reads fainter than the label beside it; `2` gives the glyph the
+ * same presence as the text (Mario, 2026-11-30: "darei più peso alle icone").
+ */
+export const ICON_STROKE_WIDTH = 2
 
 /** Every icon exported from `@/components/icons` has this signature. */
 export type Icon = (props: IconProps) => ReactElement
@@ -39,7 +48,7 @@ export function createIcon(name: string, body: ReactNode): Icon {
         height={size}
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.5}
+        strokeWidth={ICON_STROKE_WIDTH}
         className={className === undefined ? baseClassName : `${baseClassName} ${className}`}
         {...props}
       >

@@ -11,6 +11,7 @@ import {
   updatedPresetFilter,
   updatedRangeFilter,
   type AllNotesFilters,
+  withFilterChange,
 } from './filter-state'
 
 function filtersWith(overrides: Partial<AllNotesFilters>): AllNotesFilters {
@@ -215,5 +216,39 @@ describe('filesForFilters', () => {
 
   it('lists no file under a badge only notes can match', () => {
     expect(filesForFilters(files, '', filtersWith({ fileKind: 'pdf', pinned: true }))).toEqual([])
+  })
+})
+
+describe('withFilterChange', () => {
+  it('composes File type with Updated and the other badges with each other', () => {
+    const updated = { label: 'Last 7 days', afterMs: 1, beforeMs: null }
+    expect(withFilterChange(filtersWith({ updated }), { fileKind: 'pdf' })).toEqual(
+      filtersWith({ updated, fileKind: 'pdf' }),
+    )
+    expect(withFilterChange(filtersWith({ pinned: true }), { tags: ['book'] })).toEqual(
+      filtersWith({ pinned: true, tags: ['book'] }),
+    )
+  })
+
+  it('clears the notes-only badges when a file kind is picked', () => {
+    const before = filtersWith({ pinned: true, daily: true, tags: ['book'] })
+    expect(withFilterChange(before, { fileKind: 'html' })).toEqual(
+      filtersWith({ fileKind: 'html' }),
+    )
+  })
+
+  it('clears a file kind when a notes-only badge is turned on', () => {
+    expect(withFilterChange(filtersWith({ fileKind: 'pdf' }), { tags: ['person'] })).toEqual(
+      filtersWith({ tags: ['person'] }),
+    )
+    expect(withFilterChange(filtersWith({ fileKind: 'pdf' }), { pinned: true })).toEqual(
+      filtersWith({ pinned: true }),
+    )
+  })
+
+  it('keeps the notes-only badges under the Notes kind', () => {
+    expect(withFilterChange(filtersWith({ tags: ['book'] }), { fileKind: 'notes' })).toEqual(
+      filtersWith({ tags: ['book'], fileKind: 'notes' }),
+    )
   })
 })

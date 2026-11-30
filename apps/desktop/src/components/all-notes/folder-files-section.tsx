@@ -3,7 +3,7 @@ import type { LooseFile } from '@kore/core'
 import { formatBytes } from '@/lib/format-bytes'
 import { cn } from '@/lib/utils'
 import { columnsThatFit } from '@/lib/deal-columns'
-import { fileStem, fileTypeLabel, KIND_ICON, useFilePicture } from './folder-files'
+import { FileThumb, fileStem, fileTypeLabel } from './folder-files'
 import { GRID_CARD_SURFACE_CLASS } from './grid-card-classes'
 
 /** A row is at least this wide: two to four side by side on a Mac page, one on a phone. */
@@ -28,7 +28,8 @@ interface FolderFilesSectionProps {
  * as a compact section above its notes: a couple of lines of small rows and
  * "Show all" for the rest, so the notes the folder is about start right
  * under it instead of a few screens down. The rest are not mounted until
- * asked for. The File type filter still lists them as big cards.
+ * asked for. The File type filter lists them on their own: rows in the list
+ * view (all-notes-file-table.tsx), cards in the grid.
  */
 export function FolderFilesSection({
   files,
@@ -105,8 +106,6 @@ const FileRow = memo(function FileRow({
   file: LooseFile
   onOpen: (path: string) => void
 }): ReactElement {
-  const { picture, showPicture, onPictureError } = useFilePicture(file)
-  const KindIcon = KIND_ICON[file.kind]
   const meta = `${fileTypeLabel(file)} · ${formatBytes(file.size)}`
   // The type is in the line under it: two files of one name stay told apart.
   const name = fileStem(file)
@@ -121,24 +120,7 @@ const FileRow = memo(function FileRow({
         GRID_CARD_SURFACE_CLASS,
       )}
     >
-      <span
-        aria-hidden
-        className="flex size-10 flex-none items-center justify-center overflow-hidden rounded-lg bg-surface-hover"
-      >
-        {showPicture ? (
-          <img
-            src={picture}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            onError={onPictureError}
-            className={cn('size-full object-cover', file.kind === 'pdf' && 'object-top')}
-          />
-        ) : (
-          <KindIcon className="size-5 text-text-muted" />
-        )}
-      </span>
+      <FileThumb file={file} size="md" />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-[13px] font-medium text-text">{name}</span>
         <span className="text-2xs tabular-nums text-text-secondary">{meta}</span>

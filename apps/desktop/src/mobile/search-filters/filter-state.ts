@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import {
+  fileKindShowsNotes,
   filterLooseFiles,
   filterLooseFilesByKind,
   foldTag,
@@ -86,6 +87,45 @@ export function hasActiveFilters(filters: AllNotesFilters): boolean {
   )
 }
 
+/** Does any badge ask about notes alone (pins, tags, links, dailies)? */
+function asksAboutNotes(filters: AllNotesFilters): boolean {
+  return (
+    filters.pinned ||
+    filters.daily ||
+    filters.tags.length > 0 ||
+    filters.linkedTo !== null ||
+    filters.linkedBy !== null
+  )
+}
+
+/**
+ * The badges after a change, kept coherent: a loose file is never pinned,
+ * tagged, linked or a daily, so a file kind and a notes-only badge never
+ * stand together. Turning one on clears the other, so the list always shows
+ * what the active badges say, never an empty "No matching files" for a
+ * combination nothing can match. File type and Updated (and the search
+ * text) compose with everything.
+ */
+export function withFilterChange(
+  filters: AllNotesFilters,
+  changes: Partial<AllNotesFilters>,
+): AllNotesFilters {
+  const next = { ...filters, ...changes }
+  if (fileKindShowsNotes(next.fileKind) || !asksAboutNotes(next)) {
+    return next
+  }
+  return 'fileKind' in changes
+    ? {
+        ...next,
+        pinned: false,
+        daily: false,
+        tags: [],
+        linkedTo: null,
+        linkedBy: null,
+      }
+    : { ...next, fileKind: null }
+}
+
 /**
  * The loose files a file-kind badge lists: that kind, named like the search
  * text, changed within the Updated range. The other badges ask about notes
@@ -96,13 +136,7 @@ export function filesForFilters(
   text: string,
   filters: AllNotesFilters,
 ): readonly LooseFile[] {
-  if (
-    filters.pinned ||
-    filters.daily ||
-    filters.tags.length > 0 ||
-    filters.linkedTo !== null ||
-    filters.linkedBy !== null
-  ) {
+  if (asksAboutNotes(filters)) {
     return []
   }
   const afterMs = filters.updated?.afterMs ?? null

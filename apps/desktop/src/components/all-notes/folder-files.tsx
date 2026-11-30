@@ -31,7 +31,7 @@ import { formatBytes } from '@/lib/format-bytes'
 import { cn } from '@/lib/utils'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { useGraph } from '@/providers/graph-provider'
-import { CARD_SECTION_CLASS, GRID_CARD_BUTTON_CLASS, GRID_CARD_CLASS } from './grid-card-classes'
+import { GRID_CARD_BUTTON_CLASS, GRID_CARD_CLASS } from './grid-card-classes'
 
 const NO_FILES: readonly LooseFile[] = []
 
@@ -90,6 +90,12 @@ export function fileTypeLabel(file: LooseFile): string {
 /** The file's name without its extension, which its type line carries. */
 export function fileStem(file: LooseFile): string {
   return file.extension === '' ? file.name : file.name.slice(0, -(file.extension.length + 1))
+}
+
+/** The folder a file sits in, `/`-joined; the vault's root reads as itself. */
+export function fileFolderLabel(file: LooseFile): string {
+  const slash = file.path.lastIndexOf('/')
+  return slash === -1 ? 'Vault' : file.path.slice(0, slash)
 }
 
 /** The kind a card names under its title: a page, its file name. */
@@ -169,35 +175,47 @@ export function useFilePicture(file: LooseFile): {
   }
 }
 
-interface FolderFilesProps {
-  files: readonly LooseFile[]
-  /** Opens a file the way Kore opens every vault file (use-asset-opener.tsx). */
-  onOpen: (path: string) => void
-  /** The section's grid; the Mac page's columns unless the phone passes its own. */
-  className?: string
-}
+/** The two sizes a row leads with: a table row's, a folder or phone row's. */
+const THUMB_CLASS = {
+  sm: { box: 'size-6 rounded-md', icon: 'size-3.5' },
+  md: { box: 'size-10 rounded-lg', icon: 'size-5' },
+} as const
 
 /**
- * Loose files as big cards: what the File type filter lists in the list
- * view (the grid deals them in all-notes-grid.tsx). A folder page's own
- * files sit above its notes as compact rows (folder-files-section.tsx).
+ * A file's small square at the head of a row: its picture (an image, a
+ * PDF's first page) when it has one, else its kind's icon.
  */
-export function FolderFiles({
-  files,
-  onOpen,
-  className = CARD_SECTION_CLASS,
-}: FolderFilesProps): ReactElement | null {
-  if (files.length === 0) {
-    return null
-  }
+export function FileThumb({
+  file,
+  size,
+}: {
+  file: LooseFile
+  size: keyof typeof THUMB_CLASS
+}): ReactElement {
+  const { picture, showPicture, onPictureError } = useFilePicture(file)
+  const KindIcon = KIND_ICON[file.kind]
   return (
-    <ul aria-label="Files" className={className}>
-      {files.map((file) => (
-        <li key={file.path} className="min-w-0">
-          <FileCard file={file} onOpen={onOpen} />
-        </li>
-      ))}
-    </ul>
+    <span
+      aria-hidden
+      className={cn(
+        'flex flex-none items-center justify-center overflow-hidden bg-surface-hover',
+        THUMB_CLASS[size].box,
+      )}
+    >
+      {showPicture ? (
+        <img
+          src={picture}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={onPictureError}
+          className={cn('size-full object-cover', file.kind === 'pdf' && 'object-top')}
+        />
+      ) : (
+        <KindIcon className={cn('text-text-muted', THUMB_CLASS[size].icon)} />
+      )}
+    </span>
   )
 }
 

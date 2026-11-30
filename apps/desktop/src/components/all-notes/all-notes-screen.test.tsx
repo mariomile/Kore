@@ -21,10 +21,12 @@ const settingsState = vi.hoisted(
     dateFormat: 'mdy' | 'dmy' | 'iso'
     allNotesView: 'list' | 'grid'
     allNotesSort: 'updated-desc' | 'updated-asc' | 'title-asc' | 'title-desc'
+    allNotesFileKind: 'html' | null
   } => ({
     dateFormat: 'mdy',
     allNotesView: 'list',
     allNotesSort: 'updated-desc',
+    allNotesFileKind: null,
   }),
 )
 const updateSettings = vi.hoisted(() => vi.fn())
@@ -62,6 +64,7 @@ vi.mock('@/providers/settings-provider', () => ({
       collectionActiveViewId: {},
       allNotesView: settingsState.allNotesView,
       allNotesSort: settingsState.allNotesSort,
+      allNotesFileKind: settingsState.allNotesFileKind,
       folderPagesWithoutSubfolders: [],
       uiDensity: 'default',
     },
@@ -144,6 +147,7 @@ beforeEach(() => {
   settingsState.dateFormat = 'mdy'
   settingsState.allNotesView = 'list'
   settingsState.allNotesSort = 'updated-desc'
+  settingsState.allNotesFileKind = null
   updateSettings.mockReset()
   openRouteInNewWindow.mockReset().mockResolvedValue(true)
   mockInvoke.mockReset()
@@ -397,6 +401,71 @@ describe('AllNotesScreen', () => {
     )
     expect(view.getByRole('button', { name: /Trash \(/ }).query()).toBeNull()
     await view.unmount()
+  })
+
+  describe('File type', () => {
+    // Two loose pages no note references: the vault catalog lists them and the
+    // assets query (the default empty rows) finds no note pointing at them.
+    const PAGE_MTIME = new Date(2020, 0, 12, 12, 0).getTime()
+    beforeEach(() => {
+      const notesImplementation = mockInvoke.getMockImplementation()!
+      mockInvoke.mockImplementation(async (command, args) =>
+        command === 'list_attachments'
+          ? [
+              { path: 'Decks/zeta-deck.html', size: 2048, modifiedMs: PAGE_MTIME },
+              { path: 'alpha-page.html', size: 1024, modifiedMs: PAGE_MTIME - 1 },
+            ]
+          : await notesImplementation(command, args),
+      )
+    })
+
+    it('lists files as rows in the list view, in the page sort', async () => {
+      settingsState.allNotesFileKind = 'html'
+      settingsState.allNotesSort = 'title-asc'
+      const view = await renderScreen()
+
+      await expect.element(view.getByText('Name', { exact: true })).toBeVisible()
+      await expect.element(view.getByText('Folder', { exact: true })).toBeVisible()
+      const rows = (): string[] =>
+        view
+          .getByRole('button', { name: /alpha-page|zeta-deck/ })
+          .elements()
+          .map((element) => element.getAttribute('title') ?? '')
+      await expect.poll(rows).toEqual(['alpha-page.html', 'Decks/zeta-deck.html'])
+      expect(view.getByTestId('file-card-cover').query()).toBeNull()
+      expect(view.getByText('Health Stacked').query()).toBeNull()
+      await view.unmount()
+    })
+
+    it('keeps the File type menu on the Inbox', async () => {
+      const view = await renderScreen(undefined, { kind: 'inbox' })
+      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
+      await view.unmount()
+    })
+
+    it('turns a file kind back to notes when Inbox or a type chip narrows the notes', async () => {
+      settingsState.allNotesFileKind = 'html'
+      const view = await renderScreen()
+      await expect.element(view.getByText('alpha-page')).toBeVisible()
+
+      await view.getByRole('button', { name: '#person' }).click()
+      expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: null })
+      expect(probedRoute(view)).toEqual({
+        kind: 'allNotes',
+        filter: { kind: 'all', tag: 'person' },
+      })
+      await view.unmount()
+    })
+
+    it('lists the whole vault when a file kind is picked on the Inbox', async () => {
+      const view = await renderScreen(undefined, { kind: 'inbox' })
+      await view.getByRole('combobox', { name: 'File type' }).click()
+      await view.getByRole('option', { name: 'HTML pages' }).click()
+
+      expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: 'html' })
+      expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
+      await view.unmount()
+    })
   })
 
   it('renders pinned tags from settings as tabs that filter All notes in place', async () => {

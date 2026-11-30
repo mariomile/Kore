@@ -200,8 +200,13 @@ fn a_named_agents_write_is_signed_with_its_name_even_after_a_replay() {
     git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
     let write = args(&["capture", "from grok", "--to", "daily/2026-11-04.md"]);
     assert!(
-        sync.run_as(&write, None, &AgentIdentity::for_caller(Some("Grok <bot>")))
-            .success
+        sync.run_as(
+            &write,
+            None,
+            &AgentIdentity::for_caller(Some("Grok <bot>")),
+            None
+        )
+        .success
     );
     mac_capture(&fixture, "- later on the mac");
     git(

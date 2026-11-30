@@ -1,10 +1,11 @@
 # Icons
 
 The app draws from a single icon family: [Solar](https://www.figma.com/community/file/1166831539721848736)'s
-`-linear` set — a 24×24 grid, a 1.5px hairline stroke, and rounded terminals.
-That weight is the point: at the 14–18px the UI actually renders icons at, a
-2px stroke crowds its own counters and reads as a heavier, blunter glyph than
-the text beside it.
+`-linear` set — a 24×24 grid and rounded terminals — drawn at a 2px stroke
+(`ICON_STROKE_WIDTH`) instead of Solar's 1.5 hairline. At the 14–16px the UI
+renders icons at, the hairline comes out under a pixel and reads fainter than
+the label beside it; 2 gives the glyph the same presence as the text (Mario,
+2026-11-30).
 
 ## Using an icon
 
@@ -15,7 +16,7 @@ import { Search } from '@/components/icons'
 ```
 
 Every icon takes the SVG props plus `size` (default `24`, overridden by any
-`size-*` class) and `strokeWidth` (default `1.5`). `fill`, `stroke`, and
+`size-*` class) and `strokeWidth` (default `ICON_STROKE_WIDTH`). `fill`, `stroke`, and
 `strokeWidth` all live on the `<svg>` root, so setting one on the element
 re-weights the whole glyph.
 

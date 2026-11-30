@@ -67,7 +67,7 @@ export function navRowSpec(
     case 'daily':
       return {
         label,
-        icon: <Pencil className="size-3.5" />,
+        icon: <Pencil className="size-4" />,
         commandId: 'nav.today',
         active:
           // A week is the daily surface zoomed out: it lights Daily notes.
@@ -80,7 +80,7 @@ export function navRowSpec(
       // note off to ordinary navigation, releasing the highlight.
       return {
         label,
-        icon: <NoteEdit className="size-3.5" />,
+        icon: <NoteEdit className="size-4" />,
         commandId: 'note.new',
         active: route.kind === 'note' && isUntitledNotePath(route.path),
       }
@@ -91,7 +91,7 @@ export function navRowSpec(
       // page: its row in the Types or Folders shelf lights instead.
       return {
         label,
-        icon: <Note className="size-3.5" />,
+        icon: <Note className="size-4" />,
         commandId: 'nav.allNotes',
         active:
           (route.kind === 'allNotes' &&
@@ -105,21 +105,21 @@ export function navRowSpec(
     case 'tasks':
       return {
         label,
-        icon: <Checklist className="size-3.5" />,
+        icon: <Checklist className="size-4" />,
         commandId: 'nav.tasks',
         active: route.kind === 'tasks',
       }
     case 'graph':
       return {
         label,
-        icon: <Graph className="size-3.5" />,
+        icon: <Graph className="size-4" />,
         commandId: 'nav.graphMap',
         active: route.kind === 'graphMap',
       }
     case 'memory':
       return {
         label,
-        icon: <Notebook className="size-3.5" />,
+        icon: <Notebook className="size-4" />,
         commandId: 'nav.memory',
         active: route.kind === 'memory',
       }

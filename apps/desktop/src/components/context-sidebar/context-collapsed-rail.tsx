@@ -70,7 +70,7 @@ export function ContextCollapsedRail({
                   onClick={toggleContextSidebar}
                   className={ICON_BUTTON_CLASS}
                 >
-                  <PanelRight aria-hidden className="size-3.5" />
+                  <PanelRight aria-hidden className="size-4" />
                 </button>
               }
             />
@@ -100,7 +100,7 @@ export function ContextCollapsedRail({
                       isLastActive && 'bg-surface-hover/70 text-text-secondary',
                     )}
                   >
-                    <Glyph aria-hidden className="size-3.5" />
+                    <Glyph aria-hidden className="size-4" />
                   </button>
                 }
               />
@@ -117,7 +117,7 @@ export function ContextCollapsedRail({
                   <DropdownMenuTrigger
                     render={
                       <button type="button" aria-label="Open a panel" className={ICON_BUTTON_CLASS}>
-                        <Plus aria-hidden className="size-3.5" />
+                        <Plus aria-hidden className="size-4" />
                       </button>
                     }
                   />

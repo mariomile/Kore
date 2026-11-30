@@ -20,7 +20,7 @@ pub(crate) struct Flavor {
     /// The keychain service secrets are filed under (see `secrets.rs`).
     pub keychain_service: &'static str,
     /// Services earlier builds used, read as migration fallbacks, newest
-    /// first: "lore" (the `app.lore.*` identity) and "reflect-open" (upstream).
+    /// first: the `app.lore.*` identity's, then the upstream build's.
     pub legacy_keychain_services: &'static [&'static str],
     /// Whether to register the browser-capture native host, whose manifests
     /// are machine-wide (see `capture.rs`; macOS only for now).

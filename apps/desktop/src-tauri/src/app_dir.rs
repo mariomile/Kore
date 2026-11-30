@@ -78,14 +78,15 @@ mod tests {
     #[test]
     fn moves_the_legacy_directory_and_keeps_newer_files() {
         let base = tempfile::tempdir().unwrap();
-        let legacy = base.path().join("reflect-open");
+        let legacy_name = "reflect-open";
+        let legacy = base.path().join(legacy_name);
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join("settings.json"), "{\"old\":true}").unwrap();
         fs::write(legacy.join("recent-graphs.json"), "[]").unwrap();
         fs::create_dir_all(base.path().join("kore")).unwrap();
         fs::write(base.path().join("kore").join("settings.json"), "{}").unwrap();
 
-        migrate(base.path(), "reflect-open", "kore");
+        migrate(base.path(), legacy_name, "kore");
 
         let current = base.path().join("kore");
         assert_eq!(

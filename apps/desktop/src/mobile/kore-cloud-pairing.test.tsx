@@ -5,12 +5,18 @@ import { pairingLink, setBridge } from '@kore/core'
 import { KoreCloudPairing } from './kore-cloud-pairing'
 
 const mocks = vi.hoisted(() => ({
+  access: null as { url: string } | null,
   restart: vi.fn(),
   fetch: vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(),
 }))
 
 vi.mock('@/providers/cloud-sync-provider', () => ({
-  useCloudSync: () => ({ status: null, confirmDeletions: async () => {}, restart: mocks.restart }),
+  useCloudSync: () => ({
+    access: mocks.access,
+    status: null,
+    confirmDeletions: async () => {},
+    restart: mocks.restart,
+  }),
 }))
 vi.mock('@/lib/provider-fetch', () => ({ providerFetch: mocks.fetch }))
 
@@ -24,6 +30,7 @@ let secrets: Map<string, string>
 beforeEach(() => {
   queued = [pairingLink({ url: WORKER, code: CODE })]
   secrets = new Map()
+  mocks.access = null
   mocks.restart.mockReset()
   mocks.fetch.mockReset()
   setBridge({
@@ -86,5 +93,14 @@ describe('KoreCloudPairing', () => {
     await render(<KoreCloudPairing graph={graph} />)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(page.getByText('Connect to Kore Cloud').query()).toBeNull()
+  })
+
+  it('says so when this phone already syncs with that Kore Cloud', async () => {
+    mocks.access = { url: WORKER }
+    await render(<KoreCloudPairing graph={graph} />)
+    await expect.element(page.getByText(/already connected to this Kore Cloud/)).toBeInTheDocument()
+    expect(page.getByRole('button', { name: 'Connect' }).query()).toBeNull()
+    await page.getByRole('button', { name: 'Done' }).click()
+    expect(mocks.fetch).not.toHaveBeenCalled()
   })
 })

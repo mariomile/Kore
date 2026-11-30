@@ -72,15 +72,15 @@ mod imp {
 /// Command: present `url` (https only) in the in-app sheet. iPhone only.
 #[cfg(target_os = "ios")]
 #[tauri::command]
-pub async fn auth_sheet_open(window: tauri::WebviewWindow, url: String) -> AppResult<()> {
+pub async fn auth_sheet_open(webview: tauri::Webview, url: String) -> AppResult<()> {
     if !url.starts_with("https://") {
         return Err(AppError::io("the sign-in sheet only opens https pages"));
     }
-    window
-        .with_webview(move |webview| {
+    webview
+        .with_webview(move |platform| {
             // SAFETY: `with_webview` runs on the main thread with the live
             // webview, whose view controller hosts the sheet.
-            unsafe { imp::present(webview.view_controller().cast(), &url) }
+            unsafe { imp::present(platform.view_controller().cast(), &url) }
         })
         .map_err(|err| AppError::io(err.to_string()))
 }

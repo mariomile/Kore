@@ -28,7 +28,7 @@
     },
     "saveBlock": {
       "label": "Longest block after typing (save)",
-      "budgetMs": 1200,
+      "budgetMs": 150,
       "targetMs": 50
     },
     "dailyScrollFrame": {

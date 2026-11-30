@@ -365,6 +365,25 @@ describe('getBacklinksWithContext', () => {
     expect(contextQuery?.sql).toContain('"backlinks"."pos_from"')
   })
 
+  it('reflects an edited source on the next refetch', async () => {
+    const source = (content: string): MockBacklinkSource => ({
+      path: 'notes/edited.md',
+      title: 'Edited',
+      recencyMs: 1_000,
+      content,
+      positions: [content.indexOf('[[target]]')],
+    })
+    const read = async (): Promise<string[]> =>
+      (await getBacklinksWithContext('notes/target.md', { cursor: null, limit: 5 })).contexts.map(
+        (row) => row.snippet,
+      )
+
+    mockBacklinkPage({ indexedLinkCount: 1, sources: [source('before [[target]]')] })
+    expect(await read()).toEqual(['before [[target]]'])
+    mockBacklinkPage({ indexedLinkCount: 1, sources: [source('after, longer [[target]]')] })
+    expect(await read()).toEqual(['after, longer [[target]]'])
+  })
+
   it('uses the recency/path keyset after a cursor and returns null at the end', async () => {
     const content = 'next [[target]]'
     mockBacklinkPage({

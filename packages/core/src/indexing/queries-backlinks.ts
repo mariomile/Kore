@@ -72,6 +72,35 @@ export interface BacklinkContextPage {
   readonly indexedLinkCount: number
 }
 
+/** How many parsed source notes {@link preparedSource} keeps. */
+const PREPARED_SOURCE_LIMIT = 32
+
+/** Parsed backlink sources by path, least recently used first. */
+const preparedSources = new Map<string, { content: string; source: BlockContextSource }>()
+
+/**
+ * {@link prepareBlockContext}, reusing the last parse of `path` while its
+ * content is unchanged. Every autosave refetches the backlinks of every open
+ * note, and each refetch reads all their sources again: without this, one
+ * keystroke burst re-parsed every unchanged source note, a long one costing
+ * hundreds of milliseconds on the main thread. Keyed by content, so an edit,
+ * an external change or a graph switch can never serve a stale tree.
+ */
+function preparedSource(path: string, content: string): BlockContextSource {
+  const cached = preparedSources.get(path)
+  preparedSources.delete(path)
+  const source =
+    cached !== undefined && cached.content === content
+      ? cached.source
+      : prepareBlockContext(content)
+  preparedSources.set(path, { content, source })
+  const oldest = preparedSources.keys().next().value
+  if (preparedSources.size > PREPARED_SOURCE_LIMIT && oldest !== undefined) {
+    preparedSources.delete(oldest)
+  }
+  return source
+}
+
 const sourceRecency = sql<number>`coalesce(
   strftime('%s', "notes"."daily_date") * 1000,
   "notes"."updated_at"
@@ -198,13 +227,13 @@ export async function getBacklinksWithContext(
       .filter((key): key is string => typeof key === 'string'),
   )
 
-  // One read *and one parse* per distinct source: a well-linked source
-  // contributes many rows, and context extraction walks the parsed body.
+  // One read *and at most one parse* per distinct source: a well-linked
+  // source contributes many rows, and context extraction walks the parsed body.
   const sources = new Map<string, BlockContextSource | null>()
   await Promise.all(
     pageSources.map(async ({ sourcePath }) => {
       try {
-        sources.set(sourcePath, prepareBlockContext(await readNote(sourcePath)))
+        sources.set(sourcePath, preparedSource(sourcePath, await readNote(sourcePath)))
       } catch {
         sources.set(sourcePath, null)
       }

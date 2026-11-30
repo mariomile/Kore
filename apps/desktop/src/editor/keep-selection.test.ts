@@ -10,12 +10,13 @@ const schema = new Schema({
   },
 })
 
-const doc = (...lines: string[]) =>
-  schema.node(
+function doc(...lines: string[]) {
+  return schema.node(
     'doc',
     null,
     lines.map((line) => schema.node('paragraph', null, line ? schema.text(line) : [])),
   )
+}
 
 describe('mapAcrossChange', () => {
   const before = doc('mine', 'middle', 'end')

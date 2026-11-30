@@ -1,5 +1,9 @@
+import type { SettingsGroupId } from '@/components/settings/sections'
+
 const SETTINGS_SEARCH_TERMS = {
-  graph: 'vault graph storage device icloud this device',
+  status: 'sync status devices iphone space storage kore cloud github icloud',
+  graph: 'vault graph storage device icloud this device switch',
+  memory: 'agents memory remember episodes',
   appearance:
     'appearance theme system light ash paper dark graphite ink space midnight accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration',
   calendar: 'calendar events access open settings',
@@ -27,4 +31,36 @@ export function matchesMobileSettingsSection(
   return `${SETTINGS_SEARCH_TERMS[section]} ${dynamicLabels.join(' ')}`
     .toLowerCase()
     .includes(needle)
+}
+
+/** The Settings page each mobile section lives on (the Mac pages, same names). */
+export const MOBILE_SECTION_PAGE: Record<MobileSettingsSection, SettingsGroupId> = {
+  status: 'sync',
+  backup: 'sync',
+  memory: 'agents',
+  connectors: 'integrations',
+  calendar: 'integrations',
+  ai: 'ai',
+  prompts: 'ai',
+  audio: 'ai',
+  appearance: 'appearance',
+  editor: 'writing',
+  graph: 'vault',
+  about: 'about',
+}
+
+/**
+ * Whether a section shows: while searching, every page's sections that match;
+ * otherwise only the open page's own. The list itself (no page) shows none.
+ */
+export function showsMobileSettingsSection(
+  section: MobileSettingsSection,
+  page: SettingsGroupId | null,
+  query: string,
+  dynamicLabels: readonly string[] = [],
+): boolean {
+  if (query.trim() !== '') {
+    return matchesMobileSettingsSection(query, section, dynamicLabels)
+  }
+  return page !== null && MOBILE_SECTION_PAGE[section] === page
 }

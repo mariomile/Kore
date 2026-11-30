@@ -55,7 +55,11 @@ import { PageBlocks } from '@/editor/page-blocks'
 import { CalloutHighlighter } from '@/editor/callout-highlighter'
 import { CollectionFenceGuard } from '@/editor/collection-fence-guard'
 import { LineAuthorShading } from '@/editor/line-author-shading'
+import { AgentLiveShading } from '@/editor/agent-live-shading'
+import { AgentShowHighlight } from '@/editor/agent-show-highlight'
 import { LinkPreviewCards } from '@/editor/link-preview-cards'
+import { VaultMedia } from '@/editor/vault-media'
+import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
@@ -331,7 +335,7 @@ export function NotePaneComponent({
     typedEmbeds.seed === document.initialContent
       ? typedEmbeds.embeds
       : seedEmbeds
-  const handleEditorChange = useCallback(
+  const showTypedEmbeds = useCallback(
     (markdown: string) => {
       const next = parseBodyEmbeds(markdown)
       const epoch = document.sessionEpoch
@@ -343,9 +347,29 @@ export function NotePaneComponent({
             : seedEmbeds
         return sameBodyEmbeds(shown, next) ? current : { embeds: next, epoch, seed }
       })
+    },
+    [document.sessionEpoch, document.initialContent, seedEmbeds],
+  )
+  const handleEditorChange = useCallback(
+    (markdown: string) => {
+      showTypedEmbeds(markdown)
       document.onEditorChange(markdown)
     },
-    [document, seedEmbeds],
+    [document, showTypedEmbeds],
+  )
+  // Typing hands the session a reader, not the markdown: it serializes the
+  // note once typing pauses, and the embeds below the editor follow then.
+  const handleEditorDirtied = useCallback(
+    (read: () => string | null) => {
+      document.onEditorDirtied(() => {
+        const markdown = read()
+        if (markdown !== null) {
+          showTypedEmbeds(markdown)
+        }
+        return markdown
+      })
+    },
+    [document, showTypedEmbeds],
   )
   const {
     menu: tagMenu,
@@ -567,7 +591,11 @@ export function NotePaneComponent({
         ) : null}
 
         {document.conflict !== null ? (
-          <NoteConflictBanner onKeepMine={document.keepMine} onLoadTheirs={document.loadTheirs} />
+          <NoteConflictBanner
+            onKeepMine={document.keepMine}
+            onLoadTheirs={document.loadTheirs}
+            onKeepBoth={document.keepBoth}
+          />
         ) : null}
 
         <SyncConflictNotice path={path} className="mb-4" />
@@ -588,7 +616,7 @@ export function NotePaneComponent({
         // for that would throw away the cursor mid-thought.
         key={document.sessionEpoch}
         initialContent={editorSeed}
-        onChange={handleEditorChange}
+        onDocChanged={handleEditorDirtied}
         markMode={markModeFromSyntax(settings.editorMarkdownSyntax)}
         spellCheck={settings.editorSpellCheck}
         searchQuery={searchQuery}
@@ -656,6 +684,8 @@ export function NotePaneComponent({
             note previews nothing — and an unresolved row counts as private,
             the same fail-closed rule the AI menu applies. */}
         <LinkPreviewCards enabled={noteRow?.isPrivate === false} />
+        <VaultMedia resolveUrl={resolveImageUrl} />
+        <IframeCards />
         <LinkLayoutMenu />
         <NoteTitleIcon
           header={document.header}
@@ -669,6 +699,8 @@ export function NotePaneComponent({
           generation={generation}
           header={document.header}
         />
+        <AgentLiveShading path={path} />
+        <AgentShowHighlight path={path} />
         {/* Touch only: the gutter grip is pointer-only and pinned off there,
             so the sideways swipe is the only block-structure gesture a thumb
             has. */}

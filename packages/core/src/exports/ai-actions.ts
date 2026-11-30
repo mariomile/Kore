@@ -46,6 +46,7 @@ export {
   type LiveModelLists,
 } from '../ai/chat/model-options'
 export { listCliModels } from '../ai/cli-models'
+export { listConfiguredModels, listHostedModels } from '../ai/hosted-models'
 export {
   validateApiKey,
   type ApiKeyValidation,
@@ -450,7 +451,11 @@ export {
   parseLinkPreview,
   parseXLinkPreview,
   loadLinkPreview,
+  setLinkPreviewStore,
+  LINK_PREVIEW_MAX_AGE_MS,
   type LinkPreview,
+  type LinkPreviewStore,
+  type StoredLinkPreview,
   type PageLinkPreview,
   type PostLinkPreview,
 } from '../actions/link-preview'
@@ -521,3 +526,26 @@ export {
   type ResourceOrigin,
 } from '../actions/resource-collection'
 export { fetchLinkText, saveLinkText, type LinkText } from '../actions/link-text'
+export {
+  AGENT_IDLE_AFTER_MS,
+  AGENT_READ_GLOW_MS,
+  createAgentPresenceStore,
+  type AgentPresence,
+  type AgentPresenceEvent,
+  type AgentPresenceStore,
+  type AgentStatus,
+  type AgentWrite,
+} from '../ai/agent-presence'
+export {
+  agentActivitySince,
+  agentDisplayName,
+  parseAgentActivity,
+  type AgentActivityChunk,
+} from '../ai/agent-activity'
+export {
+  AGENT_SHOW_EXPIRES_MS,
+  AGENT_SHOW_TYPING_GRACE_MS,
+  createAgentShowStore,
+  type AgentShow,
+  type AgentShowStore,
+} from '../ai/agent-show'

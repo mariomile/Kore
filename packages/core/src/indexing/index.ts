@@ -32,6 +32,7 @@ export {
   subscribeIndexChanges,
   applyIndexChanges,
   type ApplyErrorHandler,
+  type IndexApplyResult,
   type MovedHandler,
 } from './live'
 export { hashContent } from './hash'
@@ -207,6 +208,7 @@ export {
   listTagOccurrences,
   type TagOccurrence,
   type NoteListEntry,
+  type ClassifiedNoteListEntry,
   type FolderPeekNote,
   type NoteListFolder,
   type NoteListOptions,
@@ -241,6 +243,8 @@ export {
   folderTreeAffectedBy,
   folderDisplayName,
   noteFolderCrumbs,
+  folderParentCrumbs,
+  foldCrumbs,
   type FolderCrumb,
   hasOwnFolders,
   isProtectedFolder,
@@ -344,7 +348,20 @@ export {
 } from './filtered-search'
 export { firstImageAssets } from './asset-refs'
 export { looseFiles, looseFilesAffectedBy, type LooseFile, type LooseFileKind } from './loose-files'
-export { filterLooseFiles, looseFileTitle, mergeFolderItems, type FolderItem } from './folder-items'
+export {
+  filterLooseFiles,
+  looseFileTitle,
+  mergeFolderItems,
+  sortLooseFiles,
+  type FolderItem,
+} from './folder-items'
+export {
+  FILE_KIND_FILTERS,
+  fileKindLabel,
+  fileKindShowsNotes,
+  filterLooseFilesByKind,
+  type FileKindFilter,
+} from './file-kind-filter'
 export { recallSearchHits, type RecallHit } from './recall-search'
 export {
   rewriteLinksForTitleChange,

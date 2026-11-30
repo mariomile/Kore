@@ -1,5 +1,93 @@
 # Kore working state
 
+## 2026-11-30 — 0.165.0
+
+- Shipped #777: Kore Cloud's Worker updates itself after one last Cloudflare token paste (Settings shows Update Kore Cloud), bringing iPhone pairing to older Kore Clouds.
+
+## 2026-11-30 — 0.164.1
+
+- Shipped #775 (Worker 0.4.1): dropped live sockets close cleanly; an already-paired iPhone says so on a new pairing link.
+
+## 2026-11-30 — 0.164.0
+
+- Shipped #757: agents visible live in the vault (avatar + capsule on the note being read or written) and the `open_note` tool in `kore mcp` that opens a note and highlights passages (supersedes #711). #769: Kore Dev builds keep their own settings, vault list and keychain entries.
+
+## 2026-11-30 — 0.163.0
+
+- Shipped #770: plain-words error when Kore Cloud can't be reached during iPhone pairing, round Connect button, local Worker in dev. #768: heavier icons (2px stroke, 16px navigation) and centred collapsed rail icons, Mac and iPhone.
+
+## 2026-11-30 — 0.162.0
+
+- Shipped #763: saving a note no longer freezes Kore, even with long notes open in other tabs. #764: Kore Cloud space meter (500 MB), nearly-full warning, daily limit explained. #765: edits from two devices merge line by line; same-line conflicts keep saving and offer Keep both.
+
+## 2026-11-29 — 0.161.0
+
+- Shipped #759: visual Settings → Sync page (status, sync method, devices, Kore Cloud space) and Add iPhone QR pairing on the Mac. #753: CI fails on off-palette colors and contrast below WCAG AA; fixed low-contrast accent button labels and Space theme inverse text. #755: CI performance gate blocks PRs that make Kore slower (budgets in apps/desktop/e2e/perf-budgets.json). #760: a GitHub pull that deletes files no longer fails with "unexpected response".
+
+## 2026-11-29 — 0.160.0
+
+- Shipped #754: Kore chat can use the user's Claude Code / Codex MCP servers and connectors, per vault, off by default (Settings → Chat tools). #750: Kore Cloud device pairing with a one-time code and storage per device (Worker 0.4.0). Internal groundwork: #748 sync overview contract, #751 iPhone pairing link (inert until the Mac Add iPhone button), #752 useSyncControls hook. #756: Settings is eight simple pages on Mac and iPhone, Kore Cloud under Sync.
+
+## 2026-11-28 — 0.159.3
+
+- Shipped #745: Granola meetings already in the vault under their document UUID are not written twice; the connect form explains the key needs the Personal notes scope.
+
+## 2026-11-28 — 0.159.2
+
+- Shipped #740: daily notes with X/YouTube posts or typed dates stay static while scrolling instead of mounting a full editor.
+
+## 2026-11-28 — 0.159.1
+
+- Shipped #735: less work per keystroke on long notes (no full re-read, callouts redraw only what changed; key-to-paint 45 to 28 ms on a 283k-character note).
+
+## 2026-11-28 — 0.159.0
+
+- Shipped #736: Kore Cloud version history, trash and a server-side mass-deletion guard (worker 0.3.0). #738: two-way live sync between the Mac and Kore Cloud, plus a `kore sync` mass-deletion guard.
+
+## 2026-11-27 — 0.158.0
+
+- Shipped #724: long notes no longer restyle the whole document on every keystroke. #727: tag tree and lists reload on save only when tags changed; properties panel measures at most once per frame. #730: editor sets up in one pass, long notes open faster. #722: folder files in a compact Files section above notes. #723: Hide in notes per property, saved in the vault. #731: sync pauses before a merge or push that would delete 100+ files or a quarter of the vault, with "Delete files anyway" in Settings. #732: saving notes with large tables no longer freezes the app. #721: folder page title as a one-line clickable breadcrumb. #728: attachments added after the vault opens resolve without a restart. #734: Memory opens on Episodes (one note per agent session, changed lines, Undo on Mac; iPhone in Settings → Memory), needs cyber-brain kit 0.3. #733: switching back to a recent tab is instant and saving no longer re-parses the whole note.
+
+## 2026-11-27 — 0.157.0
+
+- Shipped #704: Obsidian .base files as folder cards that open as databases with the type-page view bar on Mac and iPhone; view changes written back to the .base file. #713: icon and cover buttons at the end of the breadcrumb on Mac, icon and cover from the ⋯ menu on iPhone. #720: long text properties wrap and edit in place, empty fields fold behind "N empty", loose up: link hidden. #714: iPhone share sheet follows the monochrome design.
+
+## 2026-11-27 — 0.156.4
+
+- Shipped #715: line authors no longer stall the Mac on long notes (blame computed once, not the whole git history in parallel).
+
+## 2026-11-26 — 0.156.3
+
+- Shipped #708: Kore date grid on iPhone with 44pt days, round selection, stable height across months.
+
+## 2026-11-26 — 0.156.2
+
+- Shipped #705: date properties on iPhone open only Kore's calendar, no iOS date picker on top.
+
+## 2026-11-26 — 0.156.1
+
+- Shipped #701: iPhone selected blocks as one card each (tables too), swipe check that fills on select with firmer haptics, block swipe on the daily no longer turns the day. Haptics need a real iPhone check on TestFlight.
+
+## 2026-11-25 — 0.156.0
+
+- Shipped #696: pasted iframes become sandboxed cards that load on Show; link previews cached on device for a week.
+
+## 2026-11-25 — 0.155.0
+
+- Shipped #693: Play on link cards for playable links, inline vault video and audio (Range support in kore-asset, media-src in the CSP), one player at a time.
+
+## 2026-11-25 — 0.154.0
+
+- Shipped #692 (provider model lists refreshed live from each key's /models) and #689 (link preview cards for URLs alone in bullets in the static daily; failed fetches retried after 30 s).
+
+## 2026-11-25 — 0.153.0
+
+- Shipped #677: canvas editing and whiteboard tools on the Mac (move/resize on grid, edit, add, delete, undo, arrows, colours, Advanced Canvas shapes, no page header, smoother pan/zoom). iPhone canvases stay view-only.
+
+## 2026-11-25 — 0.152.0
+
+- Shipped #682 (subscription chat on Claude Code and Codex runs Kore tools: proposal cards, private-note protection, CLI model list), #673 (Craft-like block swipe and one-row action bar on iPhone), #684 (no large title on iPhone Notes and Tasks), #685 (filter Notes by file type on Mac and iPhone).
+
 ## 2026-11-25 — 0.151.0
 
 - Shipped #675: sign in to Claude Code from Settings → AI (same sign-in for Codex), clearer CLI-missing and login-expired messages. Next: #682 (Claude Code and Codex chat on Kore tools).

@@ -1,6 +1,7 @@
 import type { TaskMarker } from '@kore/core'
 import type { FrontmatterPatch } from './note-session-frontmatter'
 import type { RoundTripFidelity } from './roundtrip'
+import type { EditorRead } from './note-session-editor-read'
 
 export type NoteSessionStatus = 'loading' | 'ready' | 'error'
 
@@ -133,6 +134,20 @@ export interface NoteSession {
   load: () => void
   /** Every editor document change enters the pipeline here. Completing a `@repeat` task via the in-editor checkbox also appends the next occurrence. */
   editorChanged: (markdown: string) => void
+  /**
+   * The editor's document changed; `read` serializes it, or returns `null`
+   * once that editor is gone. The session reads it later, after typing
+   * pauses, and before anything reads or writes the buffer, so serializing a
+   * long note never runs on every keystroke. While the session is pushing
+   * content into the editor (`applyContent`) the read is immediate, which
+   * keeps that re-entrant change recognizable.
+   */
+  editorDirtied: (read: EditorRead) => void
+  /**
+   * Read a change {@link NoteSession.editorDirtied} left pending now. Call it
+   * before the editor that reported it goes away.
+   */
+  settleEditor: () => void
   /** The watcher reported an on-disk change to this note; reconcile. */
   externalChanged: () => void
   /**
@@ -143,15 +158,17 @@ export interface NoteSession {
   flush: () => Promise<void>
   /**
    * The final flush of a closing note (tab close, note switch, quit). Like
-   * {@link NoteSession.flush}, but under a parked conflict — where saves are
-   * paused — the unsaved buffer goes to a conflict copy beside the note, and
-   * the note keeps the version from disk. Resolves once that write settles.
+   * {@link NoteSession.flush}, but under a parked conflict the other side's
+   * version goes to a conflict copy beside the note, which keeps this
+   * device's version. Resolves once that write settles.
    */
   flushOnClose: () => Promise<void>
-  /** Resolve a conflict by keeping the buffer (rewrites the file). */
+  /** Settle a clash by keeping the buffer (it has been saving all along). */
   keepMine: () => void
-  /** Resolve a conflict by loading the external content (discards the buffer). */
+  /** Settle a clash by loading the other side's version (discards the buffer). */
   loadTheirs: () => void
+  /** Settle a clash by keeping both versions of the clashing lines, mine first. */
+  keepBoth: () => void
   /** The full current document (frontmatter + buffer), as a save would write it. */
   content: () => string
   /**
@@ -181,11 +198,8 @@ export interface NoteSession {
   updateFrontmatter: (patch: FrontmatterPatch) => boolean
   /**
    * {@link NoteSession.updateFrontmatter}, but the patch **lands on disk now**
-   * regardless of session state. Normally that's a flush; under a parked
-   * conflict — where saves are paused and a flush is a deliberate no-op — the
-   * contested content is patched and written through too, so the index sees
-   * the change immediately and *both* resolutions keep it ("keep mine" writes
-   * the patched header, "load theirs" adopts the patched park). Same gating
+   * regardless of session state: a flush. Under a parked conflict the parked
+   * version is patched too, so every resolution keeps it. Same gating
    * and false-return as `updateFrontmatter`. For patches that should ride the
    * resolution instead (the rename alias), use `updateFrontmatter`.
    */

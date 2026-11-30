@@ -9,7 +9,7 @@ import babel from '@rolldown/plugin-babel'
 const host: string | undefined = process.env.TAURI_DEV_HOST
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     babel({
@@ -21,6 +21,11 @@ export default defineConfig({
 
   define: {
     __KORE_VERSION__: JSON.stringify(pkg.version),
+    // `vite build --mode bench`: the production bundle (minified, React's
+    // production build) that still carries the in-browser dev bridge, so the
+    // performance gate (e2e/perf-gate.mjs) drives the real app over a seeded
+    // vault. Every other build keeps Vite's own value.
+    ...(mode === 'bench' ? { 'import.meta.env.DEV': 'true' } : {}),
   },
 
   build: {
@@ -75,4 +80,4 @@ export default defineConfig({
       logLevels: ['error', 'warn', 'info', 'log', 'debug'],
     },
   },
-})
+}))

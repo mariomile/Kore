@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { emptySearchFilters } from '@kore/core'
+import { emptySearchFilters, type LooseFile } from '@kore/core'
 import {
   EMPTY_ALL_NOTES_FILTERS,
   buildAllNotesSearch,
+  filesForFilters,
   folderSearchQuery,
   hasActiveFilters,
   pendingTagToken,
@@ -10,6 +11,7 @@ import {
   updatedPresetFilter,
   updatedRangeFilter,
   type AllNotesFilters,
+  withFilterChange,
 } from './filter-state'
 
 function filtersWith(overrides: Partial<AllNotesFilters>): AllNotesFilters {
@@ -185,5 +187,68 @@ describe('updatedRangeFilter', () => {
   it('labels one-sided ranges', () => {
     expect(updatedRangeFilter('2026-06-01', '')?.label).toBe('Since Jun 1')
     expect(updatedRangeFilter('', '2026-06-15')?.label).toBe('Until Jun 15')
+  })
+})
+
+describe('filesForFilters', () => {
+  const file = (name: string, kind: LooseFile['kind'], modifiedMs: number): LooseFile => ({
+    path: `Docs/${name}`,
+    name,
+    extension: name.slice(name.lastIndexOf('.') + 1),
+    kind,
+    size: 1,
+    modifiedMs,
+  })
+  const files = [
+    file('Contract.pdf', 'pdf', 300),
+    file('Invoice.pdf', 'pdf', 100),
+    file('Photo.jpg', 'image', 200),
+  ]
+
+  it('keeps the chosen kind, named like the text, within the Updated range', () => {
+    const filters = filtersWith({
+      fileKind: 'pdf',
+      updated: { label: 'Since', afterMs: 200, beforeMs: null },
+    })
+    expect(filesForFilters(files, '', filters).map((entry) => entry.name)).toEqual(['Contract.pdf'])
+    expect(filesForFilters(files, 'invoice', filtersWith({ fileKind: 'pdf' }))).toEqual([files[1]])
+  })
+
+  it('lists no file under a badge only notes can match', () => {
+    expect(filesForFilters(files, '', filtersWith({ fileKind: 'pdf', pinned: true }))).toEqual([])
+  })
+})
+
+describe('withFilterChange', () => {
+  it('composes File type with Updated and the other badges with each other', () => {
+    const updated = { label: 'Last 7 days', afterMs: 1, beforeMs: null }
+    expect(withFilterChange(filtersWith({ updated }), { fileKind: 'pdf' })).toEqual(
+      filtersWith({ updated, fileKind: 'pdf' }),
+    )
+    expect(withFilterChange(filtersWith({ pinned: true }), { tags: ['book'] })).toEqual(
+      filtersWith({ pinned: true, tags: ['book'] }),
+    )
+  })
+
+  it('clears the notes-only badges when a file kind is picked', () => {
+    const before = filtersWith({ pinned: true, daily: true, tags: ['book'] })
+    expect(withFilterChange(before, { fileKind: 'html' })).toEqual(
+      filtersWith({ fileKind: 'html' }),
+    )
+  })
+
+  it('clears a file kind when a notes-only badge is turned on', () => {
+    expect(withFilterChange(filtersWith({ fileKind: 'pdf' }), { tags: ['person'] })).toEqual(
+      filtersWith({ tags: ['person'] }),
+    )
+    expect(withFilterChange(filtersWith({ fileKind: 'pdf' }), { pinned: true })).toEqual(
+      filtersWith({ pinned: true }),
+    )
+  })
+
+  it('keeps the notes-only badges under the Notes kind', () => {
+    expect(withFilterChange(filtersWith({ tags: ['book'] }), { fileKind: 'notes' })).toEqual(
+      filtersWith({ tags: ['book'], fileKind: 'notes' }),
+    )
   })
 })

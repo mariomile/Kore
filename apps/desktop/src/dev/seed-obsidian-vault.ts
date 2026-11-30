@@ -479,5 +479,19 @@ export function seedObsidianVaultFiles(
     '```',
     '',
   ].join('\n')
+  // The daily-notes plugin config every vault with dailies carries, so the
+  // dailies above read as Kore's daily stream.
+  files['.obsidian/daily-notes.json'] = JSON.stringify({
+    format: 'DD-MM-YYYY',
+    folder: 'Journal/Daily',
+  })
+  // One note the size of the longest real ones (~300k characters, an
+  // imported book), and by far the vault's longest: the "huge note" case of
+  // the performance gate (e2e/perf-gate.mjs).
+  files['Input/Readwise/Books/The Long Import.md'] = [
+    ...frontmatter('type/reading', ['source: readwise']),
+    '',
+    ...body(760, 0.2),
+  ].join('\n')
   return files
 }

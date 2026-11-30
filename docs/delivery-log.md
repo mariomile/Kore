@@ -7,6 +7,28 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.165.0 (2026-11-30): #777 Kore Cloud keeps itself up to date.
+- 0.164.1 (2026-11-30): #775 Kore Cloud live channel and already-paired iPhone fixes.
+- 0.164.0 (2026-11-30): #757 agents live in the vault and `open_note`; #769 dev builds isolated from the installed app.
+- 0.163.0 (2026-11-30): #770 clearer iPhone pairing errors and buttons; #768 heavier icons.
+- 0.162.0 (2026-11-30): #763 save no longer freezes; #764 Kore Cloud nearly-full warning and daily limit; #765 two-device merge and Keep both.
+- 0.161.0 (2026-11-29): #759 visual Sync page and Add iPhone QR; #753 contrast fixes and palette/contrast CI gate; #755 CI performance gate; #760 pulls that delete files no longer fail.
+- 0.160.0 (2026-11-29): #754 chat uses your MCP servers and connectors; #750 Kore Cloud device pairing and storage; #748 #751 #752 sync groundwork; #756 Settings in eight pages.
+- 0.159.3 (2026-11-28): #745 no duplicate Granola meetings, key scope explained.
+- 0.159.2 (2026-11-28): #740 smoother daily notes scrolling.
+- 0.159.1 (2026-11-28): #735 less work per keystroke on long notes.
+- 0.159.0 (2026-11-28): #736 Kore Cloud version history, trash and server deletion guard; #738 two-way live Mac sync with Kore Cloud and CLI deletion guard.
+- 0.158.0 (2026-11-27): #724 smoother typing in long notes; #727 fewer reloads on save in big vaults; #730 long notes open faster; #722 folder Files section; #723 hide a property from every note; #731 sync pauses before a large delete; #732 no freeze saving large tables; #721 one-line folder breadcrumb; #728 late attachments show without restart; #734 Memory episodes; #733 instant tab switching.
+- 0.157.0 (2026-11-27): #704 bases as folder cards that open as databases; #713 icon and cover from the breadcrumb and the iPhone ⋯ menu; #720 long text properties in full, empty fields folded; #714 monochrome share sheet.
+- 0.156.4 (2026-11-27): #715 line authors no longer stall the Mac on long notes.
+- 0.156.3 (2026-11-26): #708 44pt days and round selection in the iPhone date grid.
+- 0.156.2 (2026-11-26): #705 Kore calendar only for date properties on iPhone.
+- 0.156.1 (2026-11-26): #701 one card per selected block and a swipe that commits with a check on iPhone.
+- 0.156.0 (2026-11-25): #696 pasted iframes as sandboxed cards, link previews kept across launches.
+- 0.155.0 (2026-11-25): #693 Play on link cards, inline vault video and audio.
+- 0.154.0 (2026-11-25): #692 live model lists per API key; #689 link cards in bullets and retry after a failed fetch.
+- 0.153.0 (2026-11-25): #677 canvas editing and whiteboard tools on the Mac; iPhone view-only.
+- 0.152.0 (2026-11-25): #682 subscription chat on Kore tools; #673 iPhone block swipe and one-row action bar; #684 no large title on iPhone Notes and Tasks; #685 filter Notes by file type.
 - 0.151.0 (2026-11-25): #675 sign in to Claude Code from Settings → AI, shared with Codex; clearer CLI messages.
 - Files: HTML files as sandboxed pages, page and PDF previews on folder cards
   (#668).

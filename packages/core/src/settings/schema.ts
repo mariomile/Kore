@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { agentRoutinesSchema } from '../ai/agent-routines'
-import { mcpServersSchema } from '../ai/mcp'
+import { mcpServersSchema, ownMcpVaultsSchema } from '../ai/mcp'
 import {
   activeAgentProfileSchema,
   aiProvidersSchema,
@@ -40,6 +40,7 @@ import {
 import {
   allNotesFilterTagsSchema,
   allNotesSortSchema,
+  allNotesFileKindSchema,
   folderPagesWithoutSubfoldersSchema,
   allNotesViewSchema,
   collectionActiveViewIdSchema,
@@ -399,6 +400,7 @@ const settingsDocumentSchema = z.looseObject({
   allNotesFilterTags: allNotesFilterTagsSchema,
   allNotesView: allNotesViewSchema,
   allNotesSort: allNotesSortSchema,
+  allNotesFileKind: allNotesFileKindSchema,
   folderPagesWithoutSubfolders: folderPagesWithoutSubfoldersSchema,
   savedSearches: savedSearchesSchema,
   collectionSorts: collectionSortsSchema,
@@ -436,6 +438,7 @@ const settingsDocumentSchema = z.looseObject({
   memoryWriteApproval: memoryWriteApprovalSchema,
   agentRoutines: agentRoutinesSchema,
   mcpServers: mcpServersSchema,
+  ownMcpVaults: ownMcpVaultsSchema,
   aiPrompts: aiPromptsSchema,
   connectors: connectorsSchema,
 })

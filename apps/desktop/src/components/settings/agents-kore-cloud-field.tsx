@@ -8,9 +8,9 @@ import {
   koreCloudConnectorUrl,
   koreCloudTokenPageUrl,
   loadKoreCloud,
-  uploadVaultToKoreCloud,
   type KoreCloudAgent,
   type KoreCloudUploadReport,
+  type CloudSyncStatus,
   type StoredKoreCloud,
 } from '@kore/core'
 import { Check } from '@/components/icons'
@@ -23,6 +23,7 @@ import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { openUrlSync } from '@/lib/open-url'
 import { providerFetch } from '@/lib/provider-fetch'
 import { cn } from '@/lib/utils'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { CopyButton } from './copy-button'
 import { SettingsField } from './field'
 import { BrandTile } from './provider-brands'
@@ -67,10 +68,11 @@ export function uploadSummary(report: KoreCloudUploadReport): string {
  * Settings → Agents → Always on → Kore Cloud (Plan 34): turn the vault into
  * a service in the user's own Cloudflare account, so Claude, ChatGPT and
  * other agents reach it with this Mac off. One button opens Cloudflare's
- * token page with the permissions filled in; the pasted token is used for
- * this run only and never stored. The Worker's address and the owner key go
- * to the keychain; once on, the field copies both, lists the agents that
- * connected and disconnects them, and sends notes added since.
+ * token page with the permissions filled in. The pasted token goes to the
+ * keychain with the Worker's address and the owner key, so a newer Worker
+ * shipped with the app installs itself. Once on, the field copies the
+ * connector URL and owner key, lists the agents that connected and
+ * disconnects them, and sends notes added since.
  */
 export function AgentsKoreCloudField({
   graphName,
@@ -87,6 +89,8 @@ export function AgentsKoreCloudField({
   const [report, setReport] = useState<KoreCloudUploadReport | null>(null)
   const [agents, setAgents] = useState<KoreCloudAgent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const cloudSync = useCloudSync()
 
   const mine = stored !== null && stored.vaultRoot === graphRoot ? stored : null
 
@@ -163,30 +167,12 @@ export function AgentsKoreCloudField({
       setReport(done.report)
       setStored(await loadKoreCloud())
       setPhase({ kind: 'on' })
+      cloudSync?.restart()
     } catch (caught) {
       setError(errorMessage(caught))
       const saved = await loadKoreCloud().catch(() => null)
       setStored(saved)
       setPhase({ kind: saved !== null && saved.vaultRoot === graphRoot ? 'on' : 'token' })
-    }
-  }
-
-  async function uploadNew(): Promise<void> {
-    if (mine === null) {
-      return
-    }
-    setError(null)
-    setPhase({ kind: 'working', step: 'Reading your notes', sent: 0, total: 0 })
-    try {
-      setReport(
-        await uploadVaultToKoreCloud(mine, providerFetch, generation, (sent, total) =>
-          setPhase({ kind: 'working', step: 'Uploading notes', sent, total }),
-        ),
-      )
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setPhase({ kind: 'on' })
     }
   }
 
@@ -208,6 +194,7 @@ export function AgentsKoreCloudField({
     setError(null)
     try {
       await forgetKoreCloud()
+      cloudSync?.restart()
       setStored(null)
       setAgents(null)
       setReport(null)
@@ -220,7 +207,7 @@ export function AgentsKoreCloudField({
   return (
     <SettingsField
       legend="Kore Cloud"
-      description={`Keep “${graphName}” reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account, and Kore runs nothing. Private notes never leave this Mac.`}
+      description={`Keep “${graphName}” reachable by Claude, ChatGPT and other agents even when this Mac is off. It runs free in your own Cloudflare account, and Kore runs nothing. Notes sync both ways within seconds while Kore is open, and private notes never leave this Mac.`}
     >
       <div className="mt-3 flex flex-col gap-2">
         {phase.kind === 'loading' ? <p className="text-xs text-text-muted">Checking…</p> : null}
@@ -266,7 +253,10 @@ export function AgentsKoreCloudField({
                   Open it again
                 </button>
               </li>
-              <li>Copy the token and paste it here. Kore uses it once and doesn’t keep it.</li>
+              <li>
+                Copy the token and paste it here. Kore keeps it in this Mac’s keychain, only to keep
+                Kore Cloud up to date.
+              </li>
             </ol>
             <div className="flex items-center gap-2">
               <Input
@@ -324,6 +314,17 @@ export function AgentsKoreCloudField({
                 On
               </Badge>
             </CloudflareRow>
+            {cloudSync?.workerRefresh === 'needs-token' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1 text-xs text-text-secondary">
+                  A newer Kore Cloud is ready, with iPhone pairing. Paste your Cloudflare token once
+                  more and Kore keeps it up to date by itself from then on.
+                </p>
+                <Button size="xs" onClick={begin}>
+                  Update Kore Cloud
+                </Button>
+              </div>
+            ) : null}
             {report !== null ? (
               <p className="text-xs text-text-muted">{uploadSummary(report)}</p>
             ) : null}
@@ -335,10 +336,13 @@ export function AgentsKoreCloudField({
                 onError={setError}
               />
               <CopyButton text={mine.ownerKey} label="Copy owner key" onError={setError} />
-              <Button size="xs" variant="outline" onClick={() => void uploadNew()}>
-                Upload new notes
-              </Button>
             </div>
+            {cloudSync?.status ? (
+              <CloudSyncLine
+                status={cloudSync.status}
+                onConfirm={() => void cloudSync.confirmDeletions()}
+              />
+            ) : null}
             <p className="text-xs text-text-muted">
               In Claude or ChatGPT, add a custom connector with the URL above. When Kore asks, name
               the agent, choose what it may do, and paste the owner key.
@@ -387,6 +391,48 @@ export function AgentsKoreCloudField({
         {error !== null ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
     </SettingsField>
+  )
+}
+
+const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+
+/** What two-way sync with Kore Cloud is doing, in one line; a paused wipe asks for a yes. */
+export function CloudSyncLine({
+  status,
+  onConfirm,
+}: {
+  status: CloudSyncStatus
+  onConfirm: () => void
+}): ReactElement {
+  if (status.state === 'paused') {
+    const share = `${count.format(status.deleted)} of ${count.format(status.tracked)} notes`
+    return (
+      <div className="flex flex-col gap-1.5" role="status">
+        <p className="text-xs text-text-secondary">
+          {status.direction === 'incoming'
+            ? `Sync paused: changes in Kore Cloud would delete ${share} on this Mac. Nothing has been deleted.`
+            : `Sync paused: this Mac would delete ${share} in Kore Cloud. Nothing has been deleted.`}
+        </p>
+        <div className="-ml-2">
+          <Button size="xs" variant="ghost" className="text-destructive" onClick={onConfirm}>
+            Delete them anyway
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  const line =
+    status.state === 'syncing'
+      ? 'Syncing…'
+      : status.state === 'offline'
+        ? 'Kore Cloud is out of reach. Changes wait here and go up on their own.'
+        : status.syncedAt === null
+          ? 'In sync'
+          : `In sync both ways · ${time.format(status.syncedAt)}`
+  return (
+    <p className="text-xs text-text-muted" role="status" aria-live="polite">
+      {line}
+    </p>
   )
 }
 

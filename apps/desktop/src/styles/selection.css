@@ -29,12 +29,6 @@
   background: var(--kore-selection-bg, var(--meowdown-selection));
 }
 
-/* On desaturated slate dark mode, tint the highlight with a cleaner cool slate-blue
-   wash rather than a flat muddy gray slab. */
-:root.dark[data-accent='slate'] {
-  --kore-selection-bg: rgba(148, 174, 212, 0.24);
-}
-
 .ProseMirror[data-kore-custom-selection] ::selection {
   background: transparent;
 }

@@ -122,6 +122,8 @@ export interface BackupController {
   signOut(): Promise<void>
   /** Full cycle now: commit, pull/merge, push. */
   backUpNow(): Promise<void>
+  /** The user's yes to a sync paused before a mass deletion: apply it once. */
+  confirmDeletions(): Promise<void>
   /** Tear everything down; the controller is unusable afterwards. */
   dispose(): void
 }
@@ -188,7 +190,7 @@ export function createBackupController(options: BackupControllerOptions): Backup
         if (disposed || notificationEpoch !== remoteIndexEpoch) {
           return
         }
-        const mutations = await applyIndexChanges(
+        const { mutations } = await applyIndexChanges(
           indexable,
           indexGeneration,
           undefined,
@@ -456,6 +458,9 @@ export function createBackupController(options: BackupControllerOptions): Backup
     },
     backUpNow: async () => {
       await engine?.syncNow()
+    },
+    confirmDeletions: async () => {
+      await engine?.confirmDeletions()
     },
     dispose: () => {
       disposed = true

@@ -26,6 +26,7 @@ use crate::agent_keys::Access;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
@@ -84,9 +85,16 @@ pub trait Runner {
 
     /// Run a tool call on behalf of `agent`, so a runner that records writes
     /// can sign them as that agent ([`Runner::run`] is the vault's owner).
-    /// Runners that record nothing just run.
-    fn run_as(&self, args: &[String], stdin: Option<&str>, agent: &AgentIdentity) -> RunOutput {
-        let _ = agent;
+    /// `client` is the MCP client the call came from (its `clientInfo.name`),
+    /// for the live activity log. Runners that record nothing just run.
+    fn run_as(
+        &self,
+        args: &[String],
+        stdin: Option<&str>,
+        agent: &AgentIdentity,
+        client: Option<&str>,
+    ) -> RunOutput {
+        let _ = (agent, client);
         self.run(args, stdin)
     }
 }
@@ -99,12 +107,19 @@ pub struct ProcessRunner {
 
 impl Runner for ProcessRunner {
     fn run(&self, args: &[String], stdin: Option<&str>) -> RunOutput {
-        self.spawn(args, stdin, None)
+        self.spawn(args, stdin, None, None)
     }
 
-    /// A tool call: the child records the notes it writes as this agent's.
-    fn run_as(&self, args: &[String], stdin: Option<&str>, agent: &AgentIdentity) -> RunOutput {
-        self.spawn(args, stdin, Some(agent))
+    /// A tool call: the child records the notes it writes as this agent's,
+    /// and what it reads and writes in the live activity log.
+    fn run_as(
+        &self,
+        args: &[String],
+        stdin: Option<&str>,
+        agent: &AgentIdentity,
+        client: Option<&str>,
+    ) -> RunOutput {
+        self.spawn(args, stdin, Some(agent), client)
     }
 }
 
@@ -114,8 +129,13 @@ impl ProcessRunner {
         args: &[String],
         stdin: Option<&str>,
         agent: Option<&AgentIdentity>,
+        client: Option<&str>,
     ) -> RunOutput {
         let mut command = Command::new(&self.exe);
+        match client {
+            Some(client) => command.env(crate::agent_activity::AGENT_CLIENT_ENV, client),
+            None => command.env_remove(crate::agent_activity::AGENT_CLIENT_ENV),
+        };
         match agent {
             Some(agent) => command
                 .env(crate::write::AGENT_ENV, &agent.name)
@@ -412,10 +432,13 @@ impl Caller {
     }
 }
 
-/// Tools that read folders outside the vault (the Library, which holds the
-/// user's other agents' rules and memory). Only a server for this machine
+/// Tools that only make sense on this machine: reading folders outside the
+/// vault (the Library, which holds the user's other agents' rules and
+/// memory) and showing a note in the app. Only a server for this machine
 /// offers them; the HTTP server never does, whoever calls.
 const LOCAL_ONLY_TOOLS: &[&str] = &[
+    // Shows a note in the app on this machine, which a remote caller is not at.
+    "open_note",
     "library_sources",
     "library_files",
     "library_grep",
@@ -434,6 +457,10 @@ pub struct Server<R: Runner> {
     memory_only: bool,
     /// Who the stdio client is, for signing its writes (`kore mcp --agent`).
     owner_name: Option<String>,
+    /// The stdio client's own name from `initialize` (`clientInfo.name`),
+    /// passed to the live activity log. Never kept for the HTTP server,
+    /// whose callers are many and name themselves by key.
+    client_name: Mutex<Option<String>>,
 }
 
 impl<R: Runner> Server<R> {
@@ -447,6 +474,7 @@ impl<R: Runner> Server<R> {
             memory_kit: false,
             memory_only: false,
             owner_name: None,
+            client_name: Mutex::new(None),
         }
     }
 
@@ -555,6 +583,17 @@ impl<R: Runner> Server<R> {
     }
 
     fn initialize(&self, params: &Value) -> Value {
+        if self.local {
+            let client = params
+                .pointer("/clientInfo/name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(|name| name.chars().take(64).collect::<String>());
+            if let Ok(mut slot) = self.client_name.lock() {
+                *slot = client;
+            }
+        }
         let requested = params.get("protocolVersion").and_then(Value::as_str);
         let version = requested
             .filter(|version| PROTOCOL_VERSIONS.contains(version))
@@ -637,9 +676,13 @@ impl<R: Runner> Server<R> {
         if caller.access == Access::Propose && tool.effect != Effect::Read {
             return Ok(self.propose(&agent, &tool, args));
         }
-        let output = self
-            .runner
-            .run_as(&invocation.args, invocation.stdin.as_deref(), &agent);
+        let client = self.client_name.lock().ok().and_then(|slot| slot.clone());
+        let output = self.runner.run_as(
+            &invocation.args,
+            invocation.stdin.as_deref(),
+            &agent,
+            client.as_deref(),
+        );
         Ok(tool_text(output.text, !output.success))
     }
 
@@ -1064,6 +1107,16 @@ mod tests {
             "forget",
             json!({ "text": "Acme Corp", "reason": "former client" }),
         );
+        call(
+            &server,
+            "log_episode",
+            json!({
+                "title": "Pricing call",
+                "summary": "Read the call notes.",
+                "facts": ["Alice runs pricing -> People/Alice.md"],
+                "touched": ["People/Alice.md"]
+            }),
+        );
         let missing = call(&server, "record_decision", json!({ "title": "x" }));
         let calls = recorder.calls.borrow();
         assert_eq!(
@@ -1100,7 +1153,18 @@ mod tests {
                 "--exclude-only"
             ]
         );
-        assert_eq!(calls.len(), 4, "a decision without its fields never runs");
+        assert_eq!(
+            calls[4].0,
+            [
+                "brain",
+                "episode",
+                "--title=Pricing call",
+                "--summary=Read the call notes.",
+                "--fact=Alice runs pricing -> People/Alice.md",
+                "--touched=People/Alice.md"
+            ]
+        );
+        assert_eq!(calls.len(), 5, "a decision without its fields never runs");
         assert_eq!(missing["result"]["isError"], true);
     }
 
@@ -1204,6 +1268,37 @@ mod tests {
             ]
         );
         assert_eq!(calls[1].0, ["library", "read", "--", "claude/CLAUDE.md"]);
+    }
+
+    #[test]
+    fn open_note_asks_the_app_to_show_the_passages() {
+        let recorder = Recorder::default();
+        let local = Server::new(&recorder, true).for_this_machine();
+        // A read: offered even to a read-only server.
+        call(
+            &local,
+            "open_note",
+            json!({ "note": "Plan", "highlight": ["- ship it", "--force"] }),
+        );
+        let bad = call(
+            &local,
+            "open_note",
+            json!({ "note": "Plan", "highlight": "x" }),
+        );
+        assert_eq!(bad["result"]["isError"], true);
+        let calls = recorder.calls.borrow();
+        assert_eq!(
+            calls[0].0,
+            [
+                "open",
+                "--show",
+                "--highlight=- ship it",
+                "--highlight=--force",
+                "--",
+                "Plan"
+            ]
+        );
+        assert_eq!(calls.len(), 1, "invalid arguments never run");
     }
 
     #[test]
@@ -1425,6 +1520,52 @@ mod tests {
             .handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "completion/complete" }))
             .unwrap();
         assert_eq!(unknown["error"]["code"], -32601);
+    }
+
+    /// Remembers the client name each tool call was made for.
+    #[derive(Default)]
+    struct ClientRecorder {
+        clients: RefCell<Vec<Option<String>>>,
+    }
+
+    impl Runner for &ClientRecorder {
+        fn run(&self, _args: &[String], _stdin: Option<&str>) -> RunOutput {
+            RunOutput {
+                success: true,
+                text: "{}".to_string(),
+            }
+        }
+
+        fn run_as(
+            &self,
+            args: &[String],
+            stdin: Option<&str>,
+            _agent: &AgentIdentity,
+            client: Option<&str>,
+        ) -> RunOutput {
+            self.clients.borrow_mut().push(client.map(str::to_string));
+            self.run(args, stdin)
+        }
+    }
+
+    #[test]
+    fn the_stdio_clients_own_name_reaches_its_tool_calls_and_the_http_ones_never_does() {
+        let initialize = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize",
+            "params": { "protocolVersion": "2024-11-05", "clientInfo": { "name": "claude-code", "version": "2.0" } } });
+        let today = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "today", "arguments": {} } });
+
+        let stdio = ClientRecorder::default();
+        let server = Server::new(&stdio, false).for_this_machine();
+        server.handle(&initialize);
+        server.handle(&today);
+        assert_eq!(*stdio.clients.borrow(), [Some("claude-code".to_string())]);
+
+        let http = ClientRecorder::default();
+        let server = Server::new(&http, false);
+        server.handle(&initialize);
+        server.handle(&today);
+        assert_eq!(*http.clients.borrow(), [None]);
     }
 
     /// Answers each subcommand from a canned table; anything missing fails

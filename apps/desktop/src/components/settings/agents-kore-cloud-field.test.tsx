@@ -2,13 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { setBridge } from '@kore/core'
-import { AgentsKoreCloudField, uploadSummary } from './agents-kore-cloud-field'
+import { AgentsKoreCloudField, CloudSyncLine, uploadSummary } from './agents-kore-cloud-field'
 
 const opened: string[] = []
 vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: async (url: string) => {
     opened.push(url)
   },
+}))
+const cloudSync = vi.hoisted(() => ({ workerRefresh: null as string | null }))
+vi.mock('@/providers/cloud-sync-provider', () => ({
+  useCloudSync: () => ({
+    access: null,
+    status: null,
+    workerRefresh: cloudSync.workerRefresh,
+    confirmDeletions: async () => {},
+    restart: () => {},
+  }),
 }))
 vi.mock('@/lib/kore-cloud-bundle', () => ({
   loadKoreCloudWorker: async () => 'export default {}',
@@ -109,6 +119,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setBridge(null)
+  cloudSync.workerRefresh = null
 })
 
 async function renderField(): Promise<void> {
@@ -135,12 +146,13 @@ describe('AgentsKoreCloudField', () => {
     expect(tokenSeen).toBe('Bearer cf-token')
     // The private note never left.
     expect(pushed).toEqual(['Kore.md'])
-    // The address and owner key are kept in the keychain, never the token.
+    // The address, owner key and token are kept in the keychain, so a newer
+    // Worker can be installed later without asking again.
     const stored = JSON.parse(secrets.get('kore-cloud') ?? '{}') as Record<string, string>
     expect(stored.url).toBe(WORKER)
     expect(stored.vaultRoot).toBe('/vaults/marioverse')
     expect(stored.ownerKey?.length).toBeGreaterThan(30)
-    expect(JSON.stringify(stored)).not.toContain('cf-token')
+    expect(stored.token).toBe('cf-token')
   })
 
   it('lists connected agents and disconnects one', async () => {
@@ -161,6 +173,24 @@ describe('AgentsKoreCloudField', () => {
     await expect.element(page.getByText('Claude phone')).toBeVisible()
     await page.getByRole('button', { name: 'Disconnect Claude phone' }).click()
     await expect.element(page.getByText('None yet.')).toBeVisible()
+  })
+
+  it('asks for the token once more when the Worker is out of date', async () => {
+    secrets.set(
+      'kore-cloud',
+      JSON.stringify({
+        url: WORKER,
+        ownerKey: 'owner-key-owner-key-owner-key-1',
+        accountId: ACCOUNT,
+        workerName: 'kore-cloud',
+        vaultRoot: '/vaults/marioverse',
+      }),
+    )
+    cloudSync.workerRefresh = 'needs-token'
+    await renderField()
+    await expect.element(page.getByText(/A newer Kore Cloud is ready/)).toBeVisible()
+    await page.getByRole('button', { name: 'Update Kore Cloud' }).click()
+    await expect.element(page.getByLabelText('Cloudflare API token')).toBeVisible()
   })
 
   it('says when Kore Cloud serves another vault', async () => {
@@ -192,5 +222,29 @@ describe('uploadSummary', () => {
         failed: [],
       }),
     ).toBe('5,102 notes uploaded, 3 private stayed on this Mac.')
+  })
+})
+
+describe('CloudSyncLine', () => {
+  it('asks before a paused mass deletion and says nothing was deleted', async () => {
+    const confirm = vi.fn()
+    const screen = await render(
+      <CloudSyncLine
+        status={{ state: 'paused', direction: 'incoming', deleted: 312, tracked: 6133 }}
+        onConfirm={confirm}
+      />,
+    )
+    await expect
+      .element(screen.getByText(/would delete 312 of 6,133 notes on this Mac/))
+      .toBeVisible()
+    await screen.getByRole('button', { name: 'Delete them anyway' }).click()
+    expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('reads as one quiet line otherwise', async () => {
+    const screen = await render(
+      <CloudSyncLine status={{ state: 'offline', message: 'down' }} onConfirm={() => {}} />,
+    )
+    await expect.element(screen.getByRole('status')).toHaveTextContent(/out of reach/)
   })
 })

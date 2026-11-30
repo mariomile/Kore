@@ -8,6 +8,8 @@ function fakeSession(path: string, log: string[]): NoteSession {
     retarget: () => {},
     load: () => {},
     editorChanged: () => {},
+    editorDirtied: () => {},
+    settleEditor: () => {},
     externalChanged: () => {},
     flush: async () => {},
     flushOnClose: async () => {
@@ -16,6 +18,7 @@ function fakeSession(path: string, log: string[]): NoteSession {
     keepMine: () => {},
     isDirty: () => false,
     loadTheirs: () => {},
+    keepBoth: () => {},
     commitFrontmatter: async () => true,
     content: () => '',
     liveContent: () => '',

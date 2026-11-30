@@ -12,6 +12,7 @@ import { Check, ExternalLink, Star } from '@/components/icons'
 import {
   editorSeedList,
   editorSeedText,
+  singleLineText,
   typedValueForText,
   useRelationCreateEntry,
   useRelationSuggestions,
@@ -21,6 +22,8 @@ import { selectOptionBadgeClass } from '@/components/tags/select-colors'
 import { Drawer, DrawerBody, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/haptics'
+import { useToday } from '@/lib/use-today'
+import { DateGrid } from '@/mobile/date-grid'
 import { SearchInput } from '@/mobile/search-input'
 
 /** The tapped mobile table cell currently open in the editor sheet. */
@@ -111,6 +114,14 @@ export function MobileCellEditorDrawer({
               ) : target.property.type === 'rating' ? (
                 <MobileRatingBody
                   key={`${target.entryPath}:${target.property.key}`}
+                  value={target.value}
+                  onCommit={commit}
+                  onClose={onClose}
+                />
+              ) : target.property.type === 'date' ? (
+                <MobileDateBody
+                  key={`${target.entryPath}:${target.property.key}`}
+                  property={target.property}
                   value={target.value}
                   onCommit={commit}
                   onClose={onClose}
@@ -297,17 +308,75 @@ function MobileRatingBody({
         })}
       </div>
       {current !== null ? (
-        <button
-          type="button"
-          onClick={() => {
-            haptic('action')
-            onCommit(undefined)
-            onClose()
-          }}
-          className="flex h-11 items-center justify-center rounded-xl text-[15px] text-text-muted active:bg-surface-hover"
-        >
-          Clear rating
-        </button>
+        <ClearValueButton label="Clear rating" onCommit={onCommit} onClose={onClose} />
+      ) : null}
+    </div>
+  )
+}
+
+/** The quiet full-width row under a picker body that removes the value and closes. */
+function ClearValueButton({
+  label,
+  onCommit,
+  onClose,
+}: {
+  label: string
+  onCommit: (value: unknown) => void
+  onClose: () => void
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        haptic('action')
+        onCommit(undefined)
+        onClose()
+      }}
+      className="flex h-11 items-center justify-center rounded-xl text-[15px] text-text-muted active:bg-surface-hover"
+    >
+      {label}
+    </button>
+  )
+}
+
+/** `YYYY-MM-DD` plus whatever follows it (a time), split so a pick keeps the time. */
+const ISO_DAY = /^(\d{4}-\d{2}-\d{2})(.*)$/
+
+/**
+ * Date property editor: Kore's own month grid, inline in the sheet. Never a
+ * native `<input type="date">`: on iPhone focusing one opens WebKit's calendar
+ * popover on top of the sheet, so the user saw two calendars at once.
+ * Tapping a day saves it and closes the sheet; a stored time is kept.
+ */
+function MobileDateBody({
+  property,
+  value,
+  onCommit,
+  onClose,
+}: {
+  property: TagProperty
+  value: CollectionValue | undefined
+  onCommit: (value: unknown) => void
+  onClose: () => void
+}): ReactElement {
+  const today = useToday()
+  const stored = ISO_DAY.exec(editorSeedText(value))
+  const selected = stored?.[1] ?? null
+  const timeSuffix = stored?.[2] ?? ''
+
+  const pick = (isoDate: string): void => {
+    haptic('action')
+    if (isoDate !== selected) {
+      onCommit(typedValueForText(property, isoDate + timeSuffix))
+    }
+    onClose()
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <DateGrid today={today} selected={selected} onPick={pick} />
+      {value !== undefined ? (
+        <ClearValueButton label="Clear date" onCommit={onCommit} onClose={onClose} />
       ) : null}
     </div>
   )
@@ -329,25 +398,33 @@ function MobileInputBody({
   const seed = property.type === 'files' ? editorSeedList(value).join(', ') : editorSeedText(value)
   const [draft, setDraft] = useState(seed)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const textRef = useRef<HTMLTextAreaElement | null>(null)
   const settledRef = useRef(false)
   const inputId = useId()
+  // Plain text can be long (a description, a tldr): it gets a field that
+  // grows with it, so the whole value is visible while editing.
+  const longText = property.type === 'text'
 
   useEffect(() => {
-    inputRef.current?.focus()
+    const text = textRef.current
+    if (text === null) {
+      inputRef.current?.focus()
+      return
+    }
+    text.focus()
+    text.setSelectionRange(text.value.length, text.value.length)
   }, [])
 
   const inputType =
     property.type === 'number'
       ? 'number'
-      : property.type === 'date'
-        ? 'date'
-        : property.type === 'email'
-          ? 'email'
-          : property.type === 'phone'
-            ? 'tel'
-            : property.type === 'url'
-              ? 'url'
-              : 'text'
+      : property.type === 'email'
+        ? 'email'
+        : property.type === 'phone'
+          ? 'tel'
+          : property.type === 'url'
+            ? 'url'
+            : 'text'
 
   const inputMode =
     property.type === 'number'
@@ -398,18 +475,38 @@ function MobileInputBody({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <input
-        id={inputId}
-        ref={inputRef}
-        type={inputType}
-        inputMode={inputMode}
-        enterKeyHint="done"
-        value={draft}
-        aria-label={property.name}
-        placeholder={property.name}
-        onChange={(event) => setDraft(event.target.value)}
-        className="h-12 w-full rounded-xl border border-border-strong bg-input-bg px-3.5 text-[16px] text-text outline-none focus:border-border-focus placeholder:text-text-muted"
-      />
+      {longText ? (
+        <textarea
+          id={inputId}
+          ref={textRef}
+          rows={1}
+          enterKeyHint="done"
+          value={draft}
+          aria-label={property.name}
+          placeholder={property.name}
+          onChange={(event) => setDraft(singleLineText(event.target.value))}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
+          className="field-sizing-content block max-h-[40vh] min-h-12 w-full resize-none rounded-xl border border-border-strong bg-input-bg px-3.5 py-3 text-[16px] leading-6 text-text outline-none focus:border-border-focus placeholder:text-text-muted"
+        />
+      ) : (
+        <input
+          id={inputId}
+          ref={inputRef}
+          type={inputType}
+          inputMode={inputMode}
+          enterKeyHint="done"
+          value={draft}
+          aria-label={property.name}
+          placeholder={property.name}
+          onChange={(event) => setDraft(event.target.value)}
+          className="h-12 w-full rounded-xl border border-border-strong bg-input-bg px-3.5 text-[16px] text-text outline-none focus:border-border-focus placeholder:text-text-muted"
+        />
+      )}
       <div className="flex items-center gap-2">
         {value !== undefined ? (
           <button

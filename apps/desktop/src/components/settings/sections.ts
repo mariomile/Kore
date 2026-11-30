@@ -8,30 +8,49 @@ import type { SettingsRouteGroup } from '@/routing/route'
  */
 export const SETTINGS_GROUPS = [
   {
-    id: 'general',
-    title: 'General',
+    id: 'sync',
+    title: 'Sync',
+    description:
+      'Keep your notes the same on every device, and get them back if something goes wrong.',
     sections: [
-      { id: 'appearance', title: 'Appearance' },
-      { id: 'editor', title: 'Editor' },
-      { id: 'date-time', title: 'Date & time' },
-      { id: 'browser', title: 'Browser' },
+      // The state at a glance, the "Sync with" choice, devices and space.
+      { id: 'sync-overview', title: 'Status' },
+      // Kore Cloud: instant sync between devices, reachable by agents.
+      { id: 'kore-cloud', title: 'Kore Cloud' },
+      // GitHub sync, iCloud Drive and the scheduled backup.
+      { id: 'sync', title: 'GitHub and iCloud' },
     ],
   },
   {
-    id: 'notes',
-    title: 'Notes',
+    id: 'agents',
+    title: 'Agents',
+    description:
+      'Let Claude, ChatGPT and other agents read and write your notes. Notes marked private never leave your devices.',
     sections: [
-      { id: 'templates', title: 'Note templates' },
-      { id: 'all-notes', title: 'All notes' },
-      { id: 'tasks', title: 'Tasks' },
-      // Whether a paste also files a resource card in Links / Images / PDFs / Files.
-      { id: 'pasted-resources', title: 'Pasted links & files' },
-      { id: 'search', title: 'Search' },
+      // macOS only — every way another agent reaches this vault.
+      { id: 'agents', title: 'Add Kore to an agent' },
+      // Profiles, memory, and automations — the former workspace Agents screen.
+      { id: 'agent-workspace', title: 'Profiles and routines' },
+    ],
+  },
+  {
+    // Everything that brings outside context into the vault, on a page of
+    // its own: one card per source (where notes land, what they hold, when
+    // they sync) and the Apple frameworks.
+    id: 'integrations',
+    title: 'Connected apps',
+    description: 'Bring meetings, highlights and your calendar into your notes.',
+    sections: [
+      { id: 'granola', title: 'Granola' },
+      { id: 'readwise', title: 'Readwise' },
+      // Only shown where the OS frameworks exist — see use-visible-settings-sections.
+      { id: 'apple', title: 'Calendar & contacts' },
     ],
   },
   {
     id: 'ai',
     title: 'AI',
+    description: 'The AI inside Kore: which model answers, the chat, your prompts and voice memos.',
     sections: [
       { id: 'ai-providers', title: 'AI providers' },
       { id: 'ai-chat', title: 'AI chat' },
@@ -42,50 +61,50 @@ export const SETTINGS_GROUPS = [
     ],
   },
   {
-    id: 'agents',
-    title: 'Agents',
+    id: 'appearance',
+    title: 'Appearance',
+    description: 'Theme, color, font and how dense Kore feels.',
+    sections: [{ id: 'appearance', title: 'Appearance' }],
+  },
+  {
+    id: 'writing',
+    title: 'Writing',
+    description: 'How the editor behaves, and what Kore does with what you paste and plan.',
     sections: [
-      // Profiles, memory, and automations — the former workspace Agents screen.
-      { id: 'agent-workspace', title: 'Profiles' },
-      // macOS only — every way another agent reaches this vault.
-      { id: 'agents', title: 'Agent access' },
+      { id: 'editor', title: 'Editor' },
+      { id: 'date-time', title: 'Date & time' },
+      { id: 'templates', title: 'Note templates' },
+      { id: 'tasks', title: 'Tasks' },
+      // Whether a paste also files a resource card in Links / Images / PDFs / Files.
+      { id: 'pasted-resources', title: 'Pasted links & files' },
+      { id: 'all-notes', title: 'All notes' },
+      { id: 'browser', title: 'Browser' },
     ],
   },
   {
-    // Everything that brings outside context into the vault, on a page of
-    // its own: one card per source (where notes land, what they hold, when
-    // they sync) and the Apple frameworks.
-    id: 'integrations',
-    title: 'Integrations',
+    id: 'vault',
+    title: 'Vault',
+    description: 'The folder your notes live in, and how Kore reads it.',
     sections: [
-      { id: 'granola', title: 'Granola' },
-      { id: 'readwise', title: 'Readwise' },
-      // Only shown where the OS frameworks exist — see use-visible-settings-sections.
-      { id: 'apple', title: 'Calendar & contacts' },
-    ],
-  },
-  {
-    id: 'data',
-    title: 'Sync & data',
-    sections: [
-      { id: 'sync', title: 'Sync' },
+      { id: 'search', title: 'Search' },
       // Only shown for vaults with Obsidian settings — see use-visible-settings-sections.
       { id: 'vault-compat', title: 'Obsidian compatibility' },
       // Same visibility rule: a dry run of converting the vault to Kore's layout.
       { id: 'obsidian-import', title: 'Convert to Kore layout' },
+      { id: 'destructive', title: 'Danger zone' },
     ],
   },
   {
-    id: 'app',
-    title: 'Application',
-    sections: [
-      { id: 'about', title: 'About' },
-      { id: 'destructive', title: 'Danger zone' },
-    ],
+    id: 'about',
+    title: 'About Kore',
+    description: 'Version, updates and privacy.',
+    sections: [{ id: 'about', title: 'About' }],
   },
 ] as const satisfies readonly {
   readonly id: SettingsRouteGroup
   readonly title: string
+  /** One plain sentence under the page title: what the page is for. */
+  readonly description: string
   readonly sections: readonly { readonly id: string; readonly title: string }[]
 }[]
 

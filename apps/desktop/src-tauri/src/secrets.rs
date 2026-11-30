@@ -12,17 +12,17 @@ use crate::error::{AppError, AppResult};
 #[cfg(target_os = "ios")]
 mod ios;
 
-/// The keychain service every Kore secret is filed under.
-const SERVICE: &str = "kore";
-
-/// Service names earlier builds filed secrets under, newest first: "lore"
-/// (the inherited Apple identity, until the rename to `app.kore.*`) and
-/// "reflect-open" (the upstream build). Reads fall back to them and migrate
-/// the entry forward, so an upgrade never silently loses a configured key.
-const LEGACY_SERVICES: [&str; 2] = ["lore", "reflect-open"];
-
+/// The keychain service this build files secrets under: `"kore"`, or
+/// `"kore-dev"` for the dev flavor so it never touches the installed app's
+/// keys (see `flavor.rs`).
 fn entry(name: &str) -> AppResult<Entry> {
-    service_entry(SERVICE, name)
+    service_entry(crate::flavor::current().keychain_service, name)
+}
+
+/// Services earlier builds filed secrets under. Reads fall back to them and
+/// migrate the entry forward, so an upgrade never silently loses a key.
+fn legacy_services() -> &'static [&'static str] {
+    crate::flavor::current().legacy_keychain_services
 }
 
 fn service_entry(service: &str, name: &str) -> AppResult<Entry> {
@@ -37,7 +37,7 @@ fn get_migrating(name: &str) -> AppResult<Option<String>> {
     if let Some(value) = get_from(&entry(name)?)? {
         return Ok(Some(value));
     }
-    for service in LEGACY_SERVICES {
+    for service in legacy_services() {
         if let Some(value) = get_from(&service_entry(service, name)?)? {
             write_secret(name, &value)?;
             return Ok(Some(value));
@@ -96,7 +96,10 @@ async fn run_blocking<T: Send + 'static>(
 fn pin_existing_secrets_once() {
     static PINNED: std::sync::Once = std::sync::Once::new();
     PINNED.call_once(|| {
-        for service in std::iter::once(SERVICE).chain(LEGACY_SERVICES) {
+        let flavor = crate::flavor::current();
+        for service in std::iter::once(flavor.keychain_service)
+            .chain(flavor.legacy_keychain_services.iter().copied())
+        {
             if let Err(err) = ios::pin_service_to_device(service) {
                 tracing::warn!("keychain: could not pin {service} items to this device: {err:?}");
             }
@@ -115,14 +118,14 @@ fn write_secret(name: &str, value: &str) -> AppResult<()> {
 /// On iOS the item is pinned to this device (see [`ios`]).
 #[cfg(target_os = "ios")]
 fn write_secret(name: &str, value: &str) -> AppResult<()> {
-    ios::set_device_only(SERVICE, name, value)
+    ios::set_device_only(crate::flavor::current().keychain_service, name, value)
 }
 
 /// Delete under every service name so a cleared key cannot resurrect from a
 /// legacy entry that `secret_get` still migrates.
 fn erase_secret(name: &str) -> AppResult<()> {
     delete_from(&entry(name)?)?;
-    for service in LEGACY_SERVICES {
+    for service in legacy_services() {
         delete_from(&service_entry(service, name)?)?;
     }
     Ok(())

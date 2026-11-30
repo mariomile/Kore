@@ -83,6 +83,12 @@ export interface StreamChatOptions {
    * loop has no MCP client.
    */
   mcpServers?: ResolvedMcpServer[] | undefined
+  /**
+   * Also load the user's own MCP setup from the CLI's config (servers and
+   * connectors set up outside Kore). Only for a turn that may use MCP at all
+   * and whose vault opted in (`ownMcpVaults`).
+   */
+  ownMcp?: boolean | undefined
 }
 
 /**
@@ -161,6 +167,7 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<Ch
       messages,
       tools: await createHostToolRunner(setup.tools, setup.activeTools),
       mcpServers: options.mcpServers ?? [],
+      ownMcp: options.ownMcp === true,
       signal: options.signal,
       steering: options.steering,
     })

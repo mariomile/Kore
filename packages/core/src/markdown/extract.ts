@@ -13,11 +13,12 @@ import { foldTag } from './keys'
 import { parseInlineLink } from './link-syntax'
 import { headingLevelOf } from './node-types'
 import {
-  buildPlainText,
   plainTextOfRange,
+  plainTextSpans,
   unescapeMarkdownText,
   WORD_BREAK,
   type Cut,
+  type PlainTextSpans,
 } from './plain-text'
 import { isPreviewNoiseNode, isPreviewWordBreak, previewSpans } from './preview-noise'
 import { buildPreviewText } from './preview-text'
@@ -70,20 +71,19 @@ export function isTagName(value: string): boolean {
  */
 function plainTextWithEmbeds(
   body: string,
-  cuts: readonly Cut[],
-  literalRanges: Span[],
+  spans: PlainTextSpans,
   embeds: readonly (Span & { text: string })[],
 ): string {
   if (embeds.length === 0) {
-    return buildPlainText(body, cuts, literalRanges)
+    return plainTextOfRange(body, 0, body.length, spans)
   }
   const parts: string[] = []
   let pos = 0
   for (const embed of embeds) {
-    parts.push(plainTextOfRange(body, pos, embed.from, cuts, literalRanges), embed.text)
+    parts.push(plainTextOfRange(body, pos, embed.from, spans), embed.text)
     pos = embed.to
   }
-  parts.push(plainTextOfRange(body, pos, body.length, cuts, literalRanges))
+  parts.push(plainTextOfRange(body, pos, body.length, spans))
   return parts
     .filter((part) => part !== '')
     .join(' ')
@@ -217,8 +217,7 @@ function readTask(
   body: string,
   taskNode: SyntaxNode,
   bodyOffset: number,
-  cuts: readonly Cut[],
-  literalRanges: Span[],
+  spans: PlainTextSpans,
   wikiLinks: WikiLink[],
   tagExcluded: Span[],
 ): Omit<ParsedTask, 'section'> | null {
@@ -244,8 +243,8 @@ function readTask(
   }
   return {
     tags,
-    text: plainTextOfRange(body, from, lineEnd, cuts, literalRanges),
-    breadcrumbs: taskBreadcrumbs(body, taskNode, cuts, literalRanges),
+    text: plainTextOfRange(body, from, lineEnd, spans),
+    breadcrumbs: taskBreadcrumbs(body, taskNode, spans),
     raw: body.slice(from, lineEnd),
     checked: marker.checked,
     markerOffset,
@@ -384,6 +383,51 @@ function authoredTitle(frontmatter: Frontmatter, headings: Heading[]): string | 
  */
 export function hasAuthoredTitle(note: Pick<ParsedNote, 'frontmatter' | 'headings'>): boolean {
   return authoredTitle(note.frontmatter, note.headings) !== null
+}
+
+/**
+ * Every line that could open or underline an H1, anywhere in a container
+ * (blockquote, list item): an ATX `#` after any run of container markers, or a
+ * setext `===` underline. A deliberate superset of what the parser accepts —
+ * a miss here would hide a title, a false hit only costs one more parse.
+ */
+const H1_CANDIDATE_LINE = /^[ \t>*+\-\d.)]*#(?:[ \t\r]|$)|^[ \t>]*=+[ \t]*\r?$/gm
+
+/** Prefix parses to try before one full parse is cheaper than another prefix. */
+const MAX_PREFIX_PARSES = 3
+
+function authoredTitleOfPrefix(source: string): string | null {
+  const parsed = parseNote({ path: '', source })
+  return authoredTitle(parsed.frontmatter, parsed.headings)
+}
+
+/**
+ * The title `source` authors (frontmatter `title:` or its first non-empty H1),
+ * or `null` when it authors none — the same answer as {@link hasAuthoredTitle}
+ * on a full {@link parseNote}, without parsing the whole note. Markdown block
+ * structure is decided top-down, so the note cut right after an H1 candidate
+ * line parses its headings exactly like the full note does. A long note
+ * typically has its title near the top: the editor asks this on every save,
+ * and a full parse of a 300k-character note blocked the main thread for
+ * ~170 ms each time.
+ */
+export function authoredTitleOfSource(source: string): string | null {
+  const { body, bodyOffset } = splitFrontmatter(source)
+  let parses = 0
+  for (const candidate of body.matchAll(H1_CANDIDATE_LINE)) {
+    if (parses === MAX_PREFIX_PARSES) {
+      return authoredTitleOfPrefix(source)
+    }
+    parses += 1
+    const lineEnd = body.indexOf('\n', candidate.index)
+    const end = bodyOffset + (lineEnd === -1 ? body.length : lineEnd)
+    const title = authoredTitleOfPrefix(source.slice(0, end))
+    if (title !== null) {
+      return title
+    }
+  }
+  // No H1 anywhere: only the frontmatter can title the note.
+  return authoredTitleOfPrefix(source.slice(0, bodyOffset))
 }
 
 function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string): string {
@@ -609,19 +653,12 @@ export function parseNote(input: { path: string; source: string }): ParsedNote {
   // Obsidian `^id` anchors (Plan 33 C3) are addresses, not words: no task
   // title, search text or preview carries one.
   cuts.push(...blockIdSpans(body))
+  const plainSpans = plainTextSpans(cuts, literalPlainText)
 
   const tasks: ParsedTask[] = []
   const sections = headings.filter((heading) => heading.topLevel)
   for (const taskNode of taskNodes) {
-    const task = readTask(
-      body,
-      taskNode,
-      bodyOffset,
-      cuts,
-      literalPlainText,
-      wikiLinks,
-      tagExcluded,
-    )
+    const task = readTask(body, taskNode, bodyOffset, plainSpans, wikiLinks, tagExcluded)
     if (task) {
       tasks.push({ ...task, section: taskSection(sections, task.markerOffset) })
     }
@@ -640,7 +677,7 @@ export function parseNote(input: { path: string; source: string }): ParsedNote {
     headings,
     assets,
     tasks,
-    text: plainTextWithEmbeds(body, cuts, literalPlainText, embedSnapshots),
+    text: plainTextWithEmbeds(body, plainSpans, embedSnapshots),
     previewText: buildPreviewText(body, {
       noise: [...cuts, ...previewNoise],
       headings: previewHeadings,

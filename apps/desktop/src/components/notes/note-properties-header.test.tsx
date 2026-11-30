@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import type { ReactElement } from 'react'
 import type { CollectionValue, NoteTagEntry, TagSuggestion, TagTypeEntry } from '@kore/core'
@@ -11,7 +12,13 @@ const data = vi.hoisted(() => ({
   tagTypes: [] as TagTypeEntry[],
   suggestions: [] as TagSuggestion[],
   values: {} as Record<string, CollectionValue>,
+  vault: {} as Record<string, unknown>,
 }))
+const writeVaultSettings = vi.hoisted(() =>
+  vi.fn(async (next: Record<string, unknown>) => {
+    data.vault = next
+  }),
+)
 const commitProperty = vi.hoisted(() => vi.fn())
 
 vi.mock('@kore/core', async (importOriginal) => ({
@@ -20,6 +27,8 @@ vi.mock('@kore/core', async (importOriginal) => ({
   listTagTypes: async () => data.tagTypes,
   suggestTags: async () => data.suggestions,
   getNoteProperties: async () => data.values,
+  readVaultSettings: async () => data.vault,
+  writeVaultSettings,
 }))
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', generation: 1 } }),
@@ -72,6 +81,8 @@ beforeEach(() => {
   data.tagTypes = []
   data.suggestions = []
   data.values = {}
+  data.vault = {}
+  writeVaultSettings.mockClear()
   commitProperty.mockClear()
   removeTag.mockClear()
   addTag.mockClear()
@@ -237,6 +248,7 @@ describe('NotePropertiesHeader', () => {
         type: { properties: [{ name: 'Company', key: 'company', type: 'relation' }] },
       },
     ]
+    data.values = { company: { value: '[[Acme]]', valueType: 'string', valueNumber: null } }
     const view = await render(<Subject />)
 
     await view.getByRole('button', { name: 'Company (Relation)' }).click()
@@ -259,6 +271,7 @@ describe('NotePropertiesHeader', () => {
         type: { properties: [{ name: 'Author', key: 'author', type: 'text' }] },
       },
     ]
+    data.values = { author: { value: 'Le Guin', valueType: 'string', valueNumber: null } }
     const view = await render(<Subject />)
 
     await view.getByRole('button', { name: 'Author (Text)' }).click()
@@ -267,6 +280,131 @@ describe('NotePropertiesHeader', () => {
     await vi.waitFor(() =>
       expect(setTagPropertyType).toHaveBeenCalledWith('book', 1, 'author', 'number'),
     )
+  })
+
+  it('keeps a loose up: link out of the panel', async () => {
+    data.values = {
+      up: { value: '[[Projects]]', valueType: 'string', valueNumber: null },
+      related: { value: '[[Ada]]', valueType: 'string', valueNumber: null },
+    }
+    const view = await render(<Subject />)
+    const header = view.getByRole('region', { name: 'Properties' })
+    await expect.element(header.getByText('related')).toBeInTheDocument()
+    expect(header.getByText('up', { exact: true }).elements()).toHaveLength(0)
+  })
+
+  it('lists up when a type declares it', async () => {
+    data.tags = [
+      {
+        tag: 'area',
+        tagKey: 'area',
+        definitionPath: 'tags/area.md',
+        type: { properties: [{ name: 'Parent', key: 'up', type: 'relation' }] },
+      },
+    ]
+    data.values = { up: { value: '[[Projects]]', valueType: 'string', valueNumber: null } }
+    const view = await render(<Subject />)
+    await expect.element(view.getByText('Parent')).toBeInTheDocument()
+  })
+
+  it('folds empty fields behind one toggle and unfolds them on this note only', async () => {
+    data.tags = [
+      {
+        tag: 'project',
+        tagKey: 'project',
+        definitionPath: 'tags/project.md',
+        type: {
+          properties: [
+            { name: 'Status', key: 'status', type: 'status', options: ['active'] },
+            { name: 'Due', key: 'due', type: 'date' },
+            { name: 'Priority', key: 'priority', type: 'select', options: ['High'] },
+            { name: 'Done', key: 'done', type: 'checkbox' },
+          ],
+        },
+      },
+    ]
+    data.values = { status: { value: 'active', valueType: 'string', valueNumber: null } }
+    const view = await render(<Subject />)
+    const header = view.getByRole('region', { name: 'Properties' })
+
+    await expect.element(header.getByText('active')).toBeInTheDocument()
+    // An unchecked checkbox is an answer, not an empty field.
+    await expect.element(header.getByRole('checkbox', { name: 'Done' })).toBeInTheDocument()
+    expect(header.getByText('Due').elements()).toHaveLength(0)
+
+    await header.getByRole('button', { name: '2 empty' }).click()
+    await expect.element(header.getByText('Due')).toBeInTheDocument()
+    await expect.element(header.getByText('Priority')).toBeInTheDocument()
+
+    await header.getByRole('button', { name: 'Show less' }).click()
+    await expect.element(header.getByText('Due')).not.toBeInTheDocument()
+  })
+
+  it('folds fields the vault hides, even with a value, and hides one from its label', async () => {
+    data.vault = { properties: { hiddenInNote: ['created_by'] } }
+    data.values = {
+      created_by: { value: 'career', valueType: 'string', valueNumber: null },
+      updated: { value: '2026-11-26', valueType: 'string', valueNumber: null },
+      tldr: { value: 'Friday call', valueType: 'string', valueNumber: null },
+    }
+    const view = await render(<Subject />)
+    const header = view.getByRole('region', { name: 'Properties' })
+
+    await expect.element(header.getByRole('button', { name: '1 hidden' })).toBeInTheDocument()
+    expect(header.getByText('career').elements()).toHaveLength(0)
+
+    await header.getByRole('button', { name: 'updated (Text)' }).click()
+    await view.getByRole('menuitem', { name: 'Hide in notes' }).click()
+    await expect.element(header.getByRole('button', { name: '2 hidden' })).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(data.vault).toEqual({ properties: { hiddenInNote: ['created_by', 'updated'] } }),
+    )
+
+    await header.getByRole('button', { name: '2 hidden' }).click()
+    await expect.element(header.getByText('career')).toBeInTheDocument()
+    await header.getByRole('button', { name: 'created_by (Text)' }).click()
+    await view.getByRole('menuitem', { name: 'Show in notes' }).click()
+    await vi.waitFor(() =>
+      expect(data.vault).toEqual({ properties: { hiddenInNote: ['updated'] } }),
+    )
+  })
+
+  it('shows a long text value in full and edits it in place', async () => {
+    const long =
+      'Documento unico per la Product Deep Dive del 27 nov con contesto della call, ' +
+      'walkthrough sui 4 pilastri, seconda storia, follow-up, domande da fare e cose da non dire'
+    data.values = { description: { value: long, valueType: 'string', valueNumber: null } }
+    const view = await render(<Subject />)
+    const header = view.getByRole('region', { name: 'Properties' })
+
+    const face = header.getByText(long)
+    await expect.element(face).toBeVisible()
+    const element = face.element() as HTMLElement
+    // Wrapped onto several lines, never cut with an ellipsis.
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
+    expect(element.getBoundingClientRect().height).toBeGreaterThan(30)
+
+    await header.getByRole('button', { name: 'Edit description' }).click()
+    const field = header.getByRole('textbox', { name: 'description' })
+    await expect.element(field).toHaveValue(long)
+    await field.fill('Short\nand sweet')
+    await expect.element(field).toHaveValue('Short and sweet')
+    await userEvent.keyboard('{Enter}')
+    expect(commitProperty).toHaveBeenCalledWith(
+      'notes/dispossessed.md',
+      'description',
+      'Short and sweet',
+    )
+  })
+
+  it('cancels an in-place text edit on Escape', async () => {
+    data.values = { tldr: { value: 'Friday call', valueType: 'string', valueNumber: null } }
+    const view = await render(<Subject />)
+    await view.getByRole('button', { name: 'Edit tldr' }).click()
+    await view.getByRole('textbox', { name: 'tldr' }).fill('Changed')
+    await userEvent.keyboard('{Escape}')
+    await expect.element(view.getByText('Friday call')).toBeInTheDocument()
+    expect(commitProperty).not.toHaveBeenCalled()
   })
 
   it('names a loose field type without offering a change', async () => {

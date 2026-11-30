@@ -98,7 +98,7 @@ function ConnectForm({
   const form = useConnectForm(connector, actions)
   return (
     <form className="flex flex-col gap-5" onSubmit={form.onSubmit}>
-      <SettingsGroup footer={connector.description}>
+      <SettingsGroup footer={connector.tokenHint ?? connector.description}>
         <FieldRow label={connector.tokenLabel}>
           <Input
             type="password"

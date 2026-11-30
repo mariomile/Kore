@@ -67,8 +67,15 @@ enum Command {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
         note: String,
         /// Print the URL without launching the app
-        #[arg(long)]
+        #[arg(long, conflicts_with = "show")]
         print: bool,
+        /// Ask the running app to show the note as the calling agent
+        /// (kore mcp's open_note), instead of a deep link
+        #[arg(long)]
+        show: bool,
+        /// With --show: exact text from the note to highlight (repeatable)
+        #[arg(long, requires = "show")]
+        highlight: Vec<String>,
     },
     /// List the graph's tasks (open ones by default), from the search index
     Tasks {
@@ -411,6 +418,10 @@ enum Command {
         /// timer keeps Readwise and Granola flowing into the vault
         #[arg(long)]
         sources: bool,
+        /// Go ahead with a pass that was paused because it would delete
+        /// many notes (at least 100, or a quarter of the vault)
+        #[arg(long)]
+        confirm_deletions: bool,
     },
 }
 
@@ -526,7 +537,21 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         }
         Command::Show { note } => commands::show::run(&graph, cli.json, note),
         Command::Path { note } => commands::path::run(&graph, cli.json, note),
-        Command::Open { note, print } => commands::open::run(&graph, cli.json, note, *print),
+        Command::Open {
+            note,
+            print,
+            show,
+            highlight,
+        } => {
+            let mode = if *show {
+                commands::open::OpenMode::Show {
+                    highlights: highlight.clone(),
+                }
+            } else {
+                commands::open::OpenMode::DeepLink { print: *print }
+            };
+            commands::open::run(&graph, cli.json, note, mode)
+        }
         Command::Tasks { all, limit } => commands::tasks::run(&graph, cli.json, *all, *limit),
         Command::Capture {
             text,
@@ -706,13 +731,20 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             mcp_http::serve(mcp_http::HttpServer::new(server, options), address)?;
             Ok(())
         }
-        Command::Sync { sources } => {
+        Command::Sync {
+            sources,
+            confirm_deletions,
+        } => {
             let runner = mcp::ProcessRunner {
                 exe: std::env::current_exe()?,
                 graph: graph.root.clone(),
             };
             let sync = vault_sync::VaultSync::open(&graph.root, runner, Default::default())?;
-            let mut report = sync.sync()?;
+            let mut report = if *confirm_deletions {
+                sync.sync_confirming_deletions()?
+            } else {
+                sync.sync()?
+            };
             if *sources {
                 // A journaled write like an agent's: committed, pushed, and
                 // re-run over the same window if the Mac's push wins the race.
@@ -734,6 +766,9 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             }
             if let Some(offline) = &report.offline {
                 return Err(CliError::runtime(format!("remote unreachable: {offline}")));
+            }
+            if let Some(paused) = &report.paused {
+                return Err(CliError::runtime(paused.message()));
             }
             println!(
                 "Pulled {}, pushed {}, replayed {} commit(s){}.",

@@ -1,0 +1,134 @@
+import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
+import { describe, expect, it, vi } from 'vitest'
+import type { SyncDevice } from '@kore/core'
+import {
+  AddDeviceDialog,
+  SyncDeviceList,
+  SyncMethodTiles,
+  SyncStatusHero,
+  SyncStorageMeter,
+} from './sync-overview'
+
+const now = Date.now()
+
+describe('SyncStatusHero', () => {
+  it('says the vault is in sync and when it last changed', async () => {
+    await render(
+      <SyncStatusHero
+        primary="kore-cloud"
+        status={{ state: 'in-sync', lastChangeAt: now - 5 * 60_000 }}
+        onConfirmDeletions={() => {}}
+      />,
+    )
+    await expect.element(page.getByText('Everything is in sync')).toBeVisible()
+    await expect
+      .element(page.getByText('With Kore Cloud · last change 5 minutes ago'))
+      .toBeVisible()
+  })
+
+  it('asks before a paused mass deletion goes through', async () => {
+    const confirm = vi.fn()
+    await render(
+      <SyncStatusHero
+        primary="github"
+        status={{
+          state: 'paused',
+          lastChangeAt: null,
+          pausedDeletion: { direction: 'incoming', deleted: 812, tracked: 900 },
+        }}
+        onConfirmDeletions={confirm}
+      />,
+    )
+    await expect.element(page.getByText('Sync is paused')).toBeVisible()
+    await expect.element(page.getByText(/deleting 812 of 900 notes/)).toBeVisible()
+    await page.getByRole('button', { name: 'Delete them anyway' }).click()
+    expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('claims nothing while the state is still unknown', async () => {
+    await render(<SyncStatusHero primary="github" status={null} onConfirmDeletions={() => {}} />)
+    await expect.element(page.getByText('Sync is on')).toBeVisible()
+    await expect.element(page.getByText('With GitHub')).toBeVisible()
+  })
+
+  it('reads as off when nothing syncs', async () => {
+    await render(<SyncStatusHero primary="off" status={null} onConfirmDeletions={() => {}} />)
+    await expect.element(page.getByText('Sync is off')).toBeVisible()
+  })
+})
+
+describe('SyncMethodTiles', () => {
+  it('marks the active method and hands back another', async () => {
+    const pick = vi.fn()
+    await render(<SyncMethodTiles primary="github" onPick={pick} />)
+    await expect
+      .element(page.getByRole('button', { name: /GitHub/ }))
+      .toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: /Kore Cloud/ }).click()
+    expect(pick).toHaveBeenCalledWith('kore-cloud')
+  })
+})
+
+describe('SyncDeviceList', () => {
+  const devices: SyncDevice[] = [
+    { name: 'MacBook Pro', kind: 'mac', lastSeenAt: now, isThisDevice: true },
+    { name: 'iPhone', kind: 'iphone', lastSeenAt: now - 2 * 3_600_000, isThisDevice: false },
+  ]
+
+  it('offers no Add row without a way to add', async () => {
+    await render(<SyncDeviceList devices={devices} />)
+    await expect.element(page.getByText('MacBook Pro')).toBeVisible()
+    expect(page.getByRole('button', { name: 'Add iPhone' }).elements()).toHaveLength(0)
+  })
+
+  it('lists each device with when it was last seen, and adds an iPhone', async () => {
+    const add = vi.fn()
+    await render(<SyncDeviceList devices={devices} onAdd={add} />)
+    await expect.element(page.getByText('This device')).toBeVisible()
+    await expect.element(page.getByText('Seen 2 hours ago')).toBeVisible()
+    await page.getByRole('button', { name: 'Add iPhone' }).click()
+    expect(add).toHaveBeenCalledOnce()
+  })
+})
+
+describe('SyncStorageMeter', () => {
+  const limitBytes = 500 * 1024 * 1024
+
+  it('shows the space used against the 500 MB cap', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }} />)
+    await expect.element(page.getByText('42 MB of 500 MB')).toBeVisible()
+    await expect
+      .element(page.getByRole('meter', { name: 'Space used' }))
+      .toHaveAttribute('aria-valuenow', String(42 * 1024 * 1024))
+    await expect.element(page.getByText(/Nothing is lost or charged/)).toBeVisible()
+  })
+
+  it('says when the database is nearly full', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 0.85 * limitBytes, limitBytes }} />)
+    await expect.element(page.getByText(/^Almost full/)).toBeVisible()
+  })
+})
+
+describe('AddDeviceDialog', () => {
+  it('draws a fresh pairing code as a QR code', async () => {
+    const startPairing = vi.fn(async () => ({
+      payload: 'kore://pair?url=https%3A%2F%2Fexample.workers.dev&code=ABC123',
+      expiresAt: now + 10 * 60_000,
+    }))
+    await render(<AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} />)
+    await expect.element(page.getByRole('img', { name: 'QR code to add an iPhone' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
+    expect(startPairing).toHaveBeenCalledOnce()
+  })
+
+  it('explains why a code could not be made', async () => {
+    const startPairing = vi.fn(async () => {
+      throw new Error('Only the Mac that set up Kore Cloud can add a device.')
+    })
+    await render(<AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} />)
+    await expect
+      .element(page.getByText('Only the Mac that set up Kore Cloud can add a device.'))
+      .toBeVisible()
+  })
+})

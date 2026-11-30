@@ -2,27 +2,36 @@ import { useDeferredValue, useId, useMemo, useRef, useState, type ReactElement }
 import { useQuery } from '@tanstack/react-query'
 import { Note, SearchOff, SortVertical } from '@/components/icons'
 import {
+  fileKindShowsNotes,
   foldTag,
   listNoteTags,
+  sortLooseFiles,
   sortNoteList,
   type AllNotesSort,
   type NoteTagFacet,
 } from '@kore/core'
+import { useLooseFilesQuery } from '@/components/all-notes/folder-files'
+import { FileRowList } from '@/mobile/file-row-list'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
+import { useAssetPersistence } from '@/editor/use-asset-persistence'
+import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
-import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
+import { allNotesTagsQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
 import { LayoutToggle, type NotesLayout } from '@/mobile/layout-toggle'
 import { NoteCardGrid } from '@/mobile/note-card-grid'
 import { FilterBar } from '@/mobile/search-filters/filter-bar'
 import {
   buildAllNotesSearch,
+  filesForFilters,
   pendingTagToken,
   type AllNotesFilters,
+  withFilterChange,
 } from '@/mobile/search-filters/filter-state'
 import { NoteRowList } from '@/mobile/note-row-list'
+import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { SearchInput } from '@/mobile/search-input'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
@@ -38,6 +47,8 @@ export function matchingTagFacets(facets: NoteTagFacet[], partial: string): Note
   const needle = foldTag(partial)
   return facets.filter((facet) => foldTag(facet.tag).includes(needle))
 }
+
+const NO_ROWS: NoteRowModel[] = []
 
 interface MobileAllNotesProps {
   /** The live search text — lifted to the shell so it survives navigation. */
@@ -90,7 +101,7 @@ export function MobileAllNotes({
   )
 
   const { data: facets } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'all-notes-tags'],
+    queryKey: allNotesTagsQueryKey(graph?.root),
     queryFn: () => listNoteTags(),
     enabled,
   })
@@ -109,6 +120,25 @@ export function MobileAllNotes({
       feed?.recall === true && sort !== 'updated-desc' ? sortNoteList(feed.hits, sort) : hits
     return (ordered ?? []).map(rowForHit)
   }, [feed, hits, sort])
+  // A file-type badge lists the vault's loose files of that kind in place of
+  // the notes: the cards a folder page shows, from every folder.
+  const filesOnly = !fileKindShowsNotes(filters.fileKind)
+  const { files: vaultFiles, loading: filesLoading } = useLooseFilesQuery(
+    filesOnly ? '' : null,
+    true,
+  )
+  const files = useMemo(
+    () => filesForFilters(vaultFiles, parsed.text, filters),
+    [vaultFiles, parsed.text, filters],
+  )
+  // The list layout's rows, in the persisted sort (the grid sorts its cards).
+  const listedFiles = useMemo(() => sortLooseFiles(files, sort), [files, sort])
+  const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
+  const { openAsset: openFile, viewer: fileViewer } = useAssetOpener({
+    resolveUrl: resolveImageUrl,
+    openExternally: openAsset,
+  })
+  const openVaultFile = (path: string): void => void openFile(path)
   const [sorting, setSorting] = useState(false)
   const pristine = parsed.text === '' && !parsed.filtered
   const view: NotesLayout = settings.allNotesView === 'grid' ? 'grid' : 'list'
@@ -120,7 +150,7 @@ export function MobileAllNotes({
   const addPendingTag = (facet: NoteTagFacet): void => {
     const key = foldTag(facet.tag)
     if (!filters.tags.includes(key)) {
-      onFiltersChange({ ...filters, tags: [...filters.tags, key] })
+      onFiltersChange(withFilterChange(filters, { tags: [...filters.tags, key] }))
     }
     onQueryChange(pending?.rest ?? '')
   }
@@ -162,7 +192,28 @@ export function MobileAllNotes({
       </header>
       {/* Undefined hits mean "still fetching" only while the query can run —
           with no bridge/graph it never will, and the empty state is honest. */}
-      {isError ? (
+      {filesOnly ? (
+        filesLoading ? (
+          <div
+            className="flex flex-1 items-center justify-center"
+            style={{ paddingTop: 'var(--mobile-header-height, 0px)' }}
+            aria-label="Loading files"
+          >
+            <Spinner className="size-5 text-text-muted" />
+          </div>
+        ) : files.length === 0 ? (
+          <Empty icon={<SearchOff className="size-6" />} message="No matching files" />
+        ) : view === 'grid' ? (
+          <NoteCardGrid
+            rows={NO_ROWS}
+            onOpen={openVaultFile}
+            files={files}
+            onOpenFile={openVaultFile}
+          />
+        ) : (
+          <FileRowList files={listedFiles} onOpen={openVaultFile} />
+        )
+      ) : isError ? (
         <div
           role="alert"
           className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
@@ -203,6 +254,7 @@ export function MobileAllNotes({
         sort={sort}
         onSortChange={(next) => updateSettings({ allNotesSort: next })}
       />
+      {fileViewer}
     </div>
   )
 }

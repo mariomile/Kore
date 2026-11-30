@@ -35,7 +35,7 @@ export function SearchSection(): ReactElement {
           // retries on an explicit action like this.
           void retryFailedEmbeddings()
         }}
-        className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-text-on-brand shadow-sm transition-colors duration-100 hover:bg-accent-hover"
+        className="inline-flex items-center gap-1.5 rounded-md bg-accent-fill px-2.5 py-1.5 text-xs font-medium text-text-on-brand shadow-sm transition-colors duration-100 hover:bg-accent-fill-hover"
       >
         <Sparkles aria-hidden className="size-3.5" />
         Enable semantic search

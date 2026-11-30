@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { COLLECTION_EMBED_VIEWS, type CollectionEmbedView } from '../tags/collection-embed'
+import { FILE_KINDS } from '../indexing/file-kind-filter'
 import {
   collectionSortChainSchema,
   savedCollectionViewSchema,
@@ -72,6 +73,13 @@ export const ALL_NOTES_SORTS = ['updated-desc', 'updated-asc', 'title-asc', 'tit
 export const allNotesSortSchema = z.enum(ALL_NOTES_SORTS).catch('updated-desc')
 
 export type AllNotesSort = z.infer<typeof allNotesSortSchema>
+
+/**
+ * The Notes page's File type choice, kept like its sort and layout: `null`
+ * (no filter, the notes) or one of {@link FILE_KINDS}. Folder pages keep
+ * their own, for the visit.
+ */
+export const allNotesFileKindSchema = z.enum(FILE_KINDS).nullable().catch(null)
 
 /**
  * The collection view an All Notes view persists as in an embed fence: the

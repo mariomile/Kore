@@ -17,7 +17,9 @@ Cascade layer order, low to high priority.
 @import '@meowdown/react/style.css';
 @import './callouts.css';
 @import './link-cards.css';
+@import './vault-media.css';
 @import './line-authors.css';
+@import './agent-presence.css';
 @import './block-zoom.css';
 @import './block-ids.css';
 @import './post-embeds.css';
@@ -58,6 +60,8 @@ Cascade layer order, low to high priority.
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-surface-inverse: var(--surface-inverse);
+  --color-scrim: var(--scrim);
+  --color-on-scrim: var(--on-scrim);
 
   --color-text: var(--text);
   --color-text-secondary: var(--text-secondary);
@@ -126,11 +130,6 @@ Cascade layer order, low to high priority.
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-accent-foreground: var(--accent-foreground);
@@ -186,8 +185,7 @@ Cascade layer order, low to high priority.
    describe one theme and `.dark` / `.kore-space` keep working untouched.
    `--accent`, `--border`, `--destructive`, and `--radius` are NOT redefined
    here: the DS already owns those names (and `--accent` is the brand color,
-   not shadcn's hover wash; see the @theme note above). Chart colors have no
-   DS equivalent and keep the generated neutral ramp. */
+   not shadcn's hover wash; see the @theme note above). */
 :root {
   --background: var(--surface-app);
   --foreground: var(--text);
@@ -210,11 +208,6 @@ Cascade layer order, low to high priority.
   --accent-foreground: var(--text-on-brand);
   --input: var(--border-strong);
   --ring: var(--focus-ring);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --sidebar: var(--surface-sunken);
   --sidebar-foreground: var(--text);
   --sidebar-primary: var(--accent);
@@ -379,16 +372,16 @@ html:root {
   --meowdown-mark: var(--text-muted);
   --meowdown-bullet: var(--text-muted); /* resting bullet dot; collapsed stays themed */
   --meowdown-border: var(--border);
-  --meowdown-code-bg: var(--surface-sunken, rgb(0 0 0 / 5%));
+  --meowdown-code-bg: var(--surface-sunken);
   --meowdown-table-border: var(--border);
-  --meowdown-table-header-bg: var(--surface-sunken, rgb(0 0 0 / 5%));
+  --meowdown-table-header-bg: var(--surface-sunken);
   --meowdown-font-mono: var(--font-mono, monospace);
   /* Selection: meowdown defaults warm; Reflect keeps its blue-violet accent.
      The node outline is deliberately translucent (Plan 28 slice 4): a
      selected block reads as Craft's soft tinted field, not a hard ring —
      the wash carries the state, the faint ring only sharpens its edge. */
   --meowdown-node-outline: color-mix(in srgb, var(--accent) 45%, transparent);
-  --meowdown-node-selection: var(--accent-soft, rgb(99 102 241 / 12%));
+  --meowdown-node-selection: var(--accent-soft);
   /* Text selection hugs the text (see .kore-selection-block below), so it
      needs a touch more presence than the old full-width wash: the accent at
      a fixed strength reads the same on every theme and accent. */
@@ -1575,18 +1568,18 @@ html[data-sidebar-resizing] aside {
    setting does too. */
 .kore-palette {
   overflow: hidden;
-  border: 1px solid var(--border, rgb(0 0 0 / 10%));
+  border: 1px solid var(--border);
   border-radius: var(--radius-xl, 0.75rem);
-  background: var(--popover, var(--surface, #fff));
+  background: var(--popover);
   -webkit-backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
   backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
-  box-shadow: var(--shadow-pop, 0 16px 48px rgb(0 0 0 / 18%));
+  box-shadow: var(--shadow-pop);
 }
 .kore-palette-input {
   width: 100%;
   padding: 0.875rem 1rem;
   border: none;
-  border-bottom: 1px solid var(--border, rgb(0 0 0 / 10%));
+  border-bottom: 1px solid var(--border);
   background: transparent;
   font-size: 0.9375rem;
 }
@@ -1617,7 +1610,7 @@ html[data-sidebar-resizing] aside {
   cursor: pointer;
 }
 .kore-palette-item[data-selected='true'] {
-  background: var(--accent-soft, rgb(99 102 241 / 12%));
+  background: var(--accent-soft);
 }
 .kore-palette-empty {
   padding: 1.25rem;
@@ -1988,50 +1981,84 @@ html[data-sidebar-resizing] aside {
   display: none;
 }
 
-/* Whole-block selection on touch (swipe a block right): the block reads as
-   one tinted card, the way Craft lifts it, and the caret stays hidden. */
-/* A selected block is one flat card, Craft's way: an opaque fill behind the
-   block (a pseudo-element, so the text never moves), no ring, no outline.
-   Neighbours bridge the gap between them and square the corners they share,
-   so a run of selected blocks reads as a single card. Opaque, so where two
-   fills overlap nothing darkens. */
+/* Whole-block selection on touch: every selected block is its own card
+   (Mario, 2026-11-26: a heading and the table under it are two blocks and
+   must read as two). The card is a translucent ink veil laid OVER the block,
+   one ramp step like `surface-hover`, so it reads the same on text, tables,
+   code, images and embeds whatever fill they paint themselves; a fill behind
+   the block was covered by a table's header row and clipped by its
+   `overflow: hidden`. It hangs off the block, so it travels with it when the
+   block is swiped or dragged, and the caret stays hidden. */
 .kore-block-selected {
-  --block-selected-fill: color-mix(in oklab, var(--text) 8%, var(--surface-app));
   position: relative;
   isolation: isolate;
 }
 .kore-block-selected::after {
   content: '';
   position: absolute;
-  inset: -4px -10px;
-  z-index: -1;
-  border-radius: 0.625rem;
-  background: var(--block-selected-fill);
+  inset: -6px -10px;
+  z-index: 1;
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--text) 9%, transparent);
   pointer-events: none;
-  animation: kore-block-lift 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: kore-block-select-in var(--duration-base) var(--ease-swift);
 }
-/* The bridge hangs off the upper block: a later sibling paints over an
-   earlier one, so reaching down slides under the next block's text, where
-   reaching up would cover the previous block's last line. */
+/* Two selected neighbours keep a 4px seam between their cards instead of
+   overlapping (blocks sit about 7px apart): each card stays its own. */
 .kore-block-selected + .kore-block-selected::after {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  top: -1.5px;
 }
 .kore-block-selected:has(+ .kore-block-selected)::after {
-  bottom: -14px;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  bottom: -1.5px;
 }
-@keyframes kore-block-lift {
+/* The editor's tables clip to their box, which would square the card off
+   at the table's edge. */
+.ProseMirror table.kore-block-selected {
+  overflow: visible;
+}
+@keyframes kore-block-select-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .kore-block-selected::after {
     animation: none;
   }
+}
+/* The mark a selecting swipe uncovers beside the block (block-swipe-mark.ts):
+   an empty ring that fills with the accent and a check once the swipe
+   commits. Outside the editor, positioned by the gesture. */
+.kore-swipe-mark {
+  position: fixed;
+  z-index: 30;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-on-brand);
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+  pointer-events: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-swift),
+    box-shadow var(--duration-fast) var(--ease-swift);
+}
+.kore-swipe-mark > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-swift);
+}
+.kore-swipe-mark[data-committed] {
+  background: var(--accent-fill);
+  box-shadow: none;
+}
+.kore-swipe-mark[data-committed] > svg {
+  opacity: 1;
 }
 /* Block selection is the only selection on screen: no node outline (the
    inner border that doubled the card), no caret, no text highlight. */
@@ -2415,4 +2442,15 @@ html[data-sidebar-resizing] aside {
   font-size: 0;
   letter-spacing: 0;
   opacity: 0;
+}
+
+/* A note tab kept drawn while another tab shows (warm-note-views.tsx): out
+   of layout, paint and hit testing, with its rendering state (scroll,
+   selection) kept for when it shows again. */
+.kore-warm-note {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  content-visibility: hidden;
+  pointer-events: none;
 }

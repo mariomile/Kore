@@ -43,7 +43,7 @@ export function LightboxDialog({
         overlayClassName="bg-transparent backdrop-blur-0 supports-backdrop-filter:backdrop-blur-0"
         className={cn(
           'fixed inset-0 top-0 left-0 z-50 flex h-dvh w-dvw max-w-none translate-x-0 translate-y-0 items-center justify-center overflow-hidden rounded-none ring-0 outline-none sm:max-w-none',
-          immersive ? 'bg-transparent p-0' : 'bg-black/80 p-6',
+          immersive ? 'bg-transparent p-0' : 'bg-scrim/80 p-6',
         )}
         onPointerDown={(event) => {
           if (event.target === event.currentTarget) {

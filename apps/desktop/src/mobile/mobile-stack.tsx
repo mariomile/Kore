@@ -35,7 +35,7 @@ interface StackLayer {
 
 /**
  * Whether a route renders as a card pushed over a tab root. Note screens, HTML
- * pages and the settings screens (Settings, its Graphs sub-screen) stack;
+ * pages and the settings screens (Settings, its Graphs and Memory sub-screens) stack;
  * everything else (daily, All, search-as-All) is a root.
  */
 function isStacked(route: Route): boolean {
@@ -43,7 +43,8 @@ function isStacked(route: Route): boolean {
     route.kind === 'note' ||
     route.kind === 'html' ||
     route.kind === 'settings' ||
-    route.kind === 'graphs'
+    route.kind === 'graphs' ||
+    route.kind === 'memory'
   )
 }
 
@@ -60,9 +61,12 @@ function layerKey(route: Route): string {
     case 'html':
       return `html:${route.path}`
     case 'settings':
-      return 'settings'
+      // The list and each page are their own cards, so a page slides over the list.
+      return `settings:${route.group ?? ''}`
     case 'graphs':
       return 'graphs'
+    case 'memory':
+      return 'memory'
     case 'allNotes':
     case 'search':
       return 'all'
@@ -147,7 +151,10 @@ function presentLayer(
     }
   }
   if (transition.kind === 'push') {
-    return { className: 'mobile-stack-slide-in', style: { ...base, willChange: 'transform' } }
+    return {
+      className: 'mobile-stack-slide-in',
+      style: { ...base, willChange: 'transform' },
+    }
   }
   // Resting layers carry no transform at all: a transform would turn the
   // layer into the containing block for `position: fixed` descendants (the
@@ -166,7 +173,9 @@ function presentScrim(transition: StackTransition, swipe: BackSwipeState): Layer
   // scrim rises above it while staying under the exiting card (z 20).
   const zIndex = transition.kind === 'pop' ? 15 : 5
   if (swipe.phase === 'dragging') {
-    return { style: { zIndex, opacity: Math.max(0, 1 - swipe.deltaX / swipe.width) } }
+    return {
+      style: { zIndex, opacity: Math.max(0, 1 - swipe.deltaX / swipe.width) },
+    }
   }
   if (swipe.phase === 'settling') {
     return {
@@ -215,7 +224,9 @@ export function MobileStack(props: MobileStackProps): ReactElement {
   const reducedMotion = usePrefersReducedMotion()
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const [transition, setTransition] = useState<StackTransition>({ kind: 'none' })
+  const [transition, setTransition] = useState<StackTransition>({
+    kind: 'none',
+  })
   const [arrival, setArrival] = useState({ route, entryId })
   // Set when a completed back-swipe commits its pop: the screen is already
   // offscreen, so the arrival it causes must not animate a second time.
@@ -315,7 +326,11 @@ export function MobileStack(props: MobileStackProps): ReactElement {
     transition.exiting.key !== currentKey &&
     transition.exiting.key !== belowKey
   ) {
-    layers.push({ key: transition.exiting.key, route: transition.exiting.route, role: 'exiting' })
+    layers.push({
+      key: transition.exiting.key,
+      route: transition.exiting.route,
+      role: 'exiting',
+    })
   }
 
   const showScrim = belowRoute !== null || transition.kind === 'pop'
@@ -350,7 +365,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {scrim ? (
         <div
           aria-hidden
-          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-black/25 ${scrim.className ?? ''}`}
+          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-scrim/25 ${scrim.className ?? ''}`}
           style={scrim.style}
         />
       ) : null}

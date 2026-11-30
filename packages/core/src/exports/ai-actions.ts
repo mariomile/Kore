@@ -15,6 +15,17 @@ export {
   PLAIN_HTTP_KEY_REFUSAL,
 } from '../ai/credential-transport'
 export { redactSecrets } from '../ai/redact-secrets'
+export {
+  chatGptAccessToken,
+  chatGptModels,
+  chatGptSession,
+  connectChatGpt,
+  signInWithChatGpt,
+  signOutOfChatGpt,
+  type ChatGptSession,
+  type ChatGptSignInBrowser,
+} from '../ai/chatgpt-sign-in'
+export { closeAuthSheet, openAuthSheet } from '../oauth/loopback'
 export { APP_REVIEW_STUB_KEY } from '../ai/app-review-demo'
 export {
   DEFAULT_OPENAI_COMPATIBLE_BASE_URL,

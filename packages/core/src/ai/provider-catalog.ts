@@ -133,6 +133,16 @@ export const AI_PROVIDERS: NonEmptyArray<AiProviderInfo> = [
     models: [{ id: DEFAULT_OPENAI_COMPATIBLE_MODEL, label: 'Local model', contextWindow: 128_000 }],
   },
   {
+    // Sign in with ChatGPT: the user's Plus/Pro plan, no key and no binary,
+    // so it works on iPhone too. Which models a plan may use is OpenAI's
+    // call: sign-in stores the first one its model list offers.
+    id: 'chatgpt',
+    label: 'ChatGPT',
+    apiKeyRequired: false,
+    keyPlaceholder: 'No API key — uses Sign in with ChatGPT',
+    models: OPENAI_MODELS,
+  },
+  {
     // The Claude Code CLI ("subscription" AI): no key — the installed
     // `claude` binary carries its own Claude sign-in. Model ids are the
     // CLI's aliases, resolved by the CLI itself; `default` sends no

@@ -48,6 +48,7 @@ export function audioMemoEnrichmentConfig(config: AiProviderConfig): AiProviderC
     case 'openrouter':
       return null
     case 'openai-compatible':
+    case 'chatgpt':
       return config
     case 'claude-cli':
     case 'codex-cli':

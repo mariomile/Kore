@@ -6,6 +6,7 @@ import {
   CLAUDE_CLI_DEFAULT_MODEL,
   CODEX_CLI_DEFAULT_MODEL,
   CURSOR_CLI_DEFAULT_MODEL,
+  connectChatGpt,
   isCliAgentProvider,
   errorMessage,
   isHttpBaseUrl,
@@ -14,6 +15,7 @@ import {
   PLAIN_HTTP_KEY_REFUSAL,
   validateApiKey,
 } from '@kore/core'
+import { chatGptSignInBrowser } from '@/lib/chatgpt-sign-in-browser'
 import { providerFetch } from '@/lib/provider-fetch'
 import type { NewAiProvider } from '@/hooks/use-ai-providers'
 
@@ -94,6 +96,17 @@ export function useAddAiProviderSubmit({
       }
       if (baseUrl !== undefined && apiKey !== '' && isPlainHttpPublicUrl(baseUrl)) {
         setSubmitError(PLAIN_HTTP_KEY_REFUSAL)
+        return
+      }
+      if (draft.provider === 'chatgpt') {
+        // The plan proves itself by signing in (or an existing session).
+        try {
+          const model = await connectChatGpt(chatGptSignInBrowser(), providerFetch, draft.model)
+          await onAdd({ ...draft, apiKey: '', model })
+          onDone()
+        } catch (error: unknown) {
+          setSubmitError(errorMessage(error))
+        }
         return
       }
       if (isCliAgentProvider(draft.provider)) {

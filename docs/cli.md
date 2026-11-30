@@ -257,6 +257,20 @@ CLI surface, before their address leaks.
 { "path": "notes/project-x.md", "url": "kore://note/01hzy3…", "launched": false }
 ```
 
+`--show [--highlight <text>]…` is the agent's form, behind the MCP tool
+`open_note`: instead of a deep link it appends a `show` event to the live
+activity log (`.kore/agent-activity.jsonl`) that the running app tails, so
+the app opens the note as a tab (waiting until the user stops typing) and
+highlights each passage, with the agent's avatar. Every `--highlight` must be
+text from the note (whitespace may differ) or nothing is shown (exit `2`), and
+only a call that runs for an agent through `kore mcp` can show (exit `2`
+otherwise).
+
+```jsonc
+// kore open Plan --show --highlight "- ship it" --json   (from kore mcp)
+{ "path": "notes/plan.md", "highlights": 1 }
+```
+
 ### `kore tasks [--all] [--limit N] [--json]`
 
 Lists the graph's tasks (round `+ [ ]` checkboxes) from the index's tasks
@@ -1054,6 +1068,7 @@ fails (not found, private, no index) comes back as a tool result with
 | `tag_note`, `untag_note`, `complete_task` | `tag`, `untag`, `done` |
 | `remember` | `capture` (to today's daily, or `--to <note>`) |
 | `library_sources`, `library_files`, `library_grep`, `library_read` | `library sources`, `library files`, `library grep`, `library read` (stdio only) |
+| `open_note` | `open --show [--highlight=…]` (stdio only: shows the note in the app) |
 
 In a vault whose `AGENTS.md` frontmatter declares `cyber_brain:` (Plan 35),
 memory belongs to the vault's own kit, so the memory tools change:

@@ -555,6 +555,27 @@ pub(super) fn tools() -> Vec<Tool> {
             build: |_| Ok(Invocation::new("active")),
         },
         Tool {
+            name: "open_note",
+            description: "Show the user a note in the Kore app, as you: it opens in a tab (never over the user's typing) and each `highlight` passage is lit and scrolled into view, with your avatar beside it. Use it after you write or find something the user should see (\"I added the plan here\"). Each passage must be exact text from the note (read_note first); the note's Markdown is fine. Nothing changes in the vault.",
+            effect: Effect::Read,
+            properties: || json!({
+                "note": note_schema(),
+                "highlight": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Passages to highlight, each copied verbatim from the note (a line or a few; whitespace may differ)"
+                }
+            }),
+            required: &["note"],
+            build: |args| {
+                let mut invocation = Invocation::new("open").flag("show", true);
+                for passage in string_list(args, "highlight")? {
+                    invocation = invocation.option("highlight", Some(passage));
+                }
+                Ok(invocation.positionals(&[required_string(args, "note")?]))
+            },
+        },
+        Tool {
             name: "capture",
             description: "Append one bullet (or an open task) to today's daily note, creating it if needed, or to another note with `to`.",
             effect: Effect::Add,

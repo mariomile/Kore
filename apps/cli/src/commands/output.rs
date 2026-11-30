@@ -43,6 +43,14 @@ pub struct OpenJson<'a> {
     pub launched: bool,
 }
 
+/// `open --show`: what the app was asked to show.
+#[derive(Serialize)]
+pub struct ShowJson<'a> {
+    pub path: &'a str,
+    /// How many passages it will highlight.
+    pub highlights: usize,
+}
+
 /// `search`: the ranked hits plus the staleness signal.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

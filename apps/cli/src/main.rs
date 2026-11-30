@@ -67,8 +67,15 @@ enum Command {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
         note: String,
         /// Print the URL without launching the app
-        #[arg(long)]
+        #[arg(long, conflicts_with = "show")]
         print: bool,
+        /// Ask the running app to show the note as the calling agent
+        /// (kore mcp's open_note), instead of a deep link
+        #[arg(long)]
+        show: bool,
+        /// With --show: exact text from the note to highlight (repeatable)
+        #[arg(long, requires = "show")]
+        highlight: Vec<String>,
     },
     /// List the graph's tasks (open ones by default), from the search index
     Tasks {
@@ -530,7 +537,21 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         }
         Command::Show { note } => commands::show::run(&graph, cli.json, note),
         Command::Path { note } => commands::path::run(&graph, cli.json, note),
-        Command::Open { note, print } => commands::open::run(&graph, cli.json, note, *print),
+        Command::Open {
+            note,
+            print,
+            show,
+            highlight,
+        } => {
+            let mode = if *show {
+                commands::open::OpenMode::Show {
+                    highlights: highlight.clone(),
+                }
+            } else {
+                commands::open::OpenMode::DeepLink { print: *print }
+            };
+            commands::open::run(&graph, cli.json, note, mode)
+        }
         Command::Tasks { all, limit } => commands::tasks::run(&graph, cli.json, *all, *limit),
         Command::Capture {
             text,

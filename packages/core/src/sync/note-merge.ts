@@ -28,6 +28,30 @@ export function mergeNoteText(
   theirs: string,
   newer: NewerSide,
 ): string | null {
+  return mergeNote(base, ours, theirs, newer, () => {})
+}
+
+/**
+ * The same three-way merge, for when someone is there to ask: the merged
+ * note when the two sides' edits don't touch, else `null`. Any clash (the
+ * same lines changed two different ways, or the same property set to two
+ * values) is left for the user to settle, as are conflict markers.
+ */
+export function mergeNoteTextCleanly(base: string, ours: string, theirs: string): string | null {
+  let clashed = false
+  const merged = mergeNote(base, ours, theirs, 'ours', () => {
+    clashed = true
+  })
+  return clashed ? null : merged
+}
+
+function mergeNote(
+  base: string,
+  ours: string,
+  theirs: string,
+  newer: NewerSide,
+  onClashSeen: () => void,
+): string | null {
   if (ours === theirs) {
     return ours
   }
@@ -38,14 +62,23 @@ export function mergeNoteText(
   const [ourHeader, ourBody] = splitHeader(ours)
   const [theirHeader, theirBody] = splitHeader(theirs)
   const newerHeader = newer === 'ours' ? ourHeader : theirHeader
-  const keepBoth: OnClash = (mine, other) => [...mine, ...other]
-  const takeNewer: OnClash = (mine, other) => (newer === 'ours' ? mine : other)
+  const keepBoth: OnClash = (mine, other) => {
+    onClashSeen()
+    return [...mine, ...other]
+  }
+  const takeNewer: OnClash = (mine, other) => {
+    onClashSeen()
+    return newer === 'ours' ? mine : other
+  }
   const header = mergeLines(baseHeader, ourHeader, theirHeader, takeNewer)
   const body = mergeLines(baseBody, ourBody, theirBody, keepBoth)
   // A header merge that breaks the YAML (the same property added on both
   // devices) falls back to the newer side's header whole.
-  const safeHeader = headerIsBroken(header) && !headerIsBroken(newerHeader) ? newerHeader : header
-  return safeHeader + body
+  if (headerIsBroken(header) && !headerIsBroken(newerHeader)) {
+    onClashSeen()
+    return newerHeader + body
+  }
+  return header + body
 }
 
 /** A note's frontmatter block (fences included, empty when none) and its body. */

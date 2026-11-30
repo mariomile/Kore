@@ -3,6 +3,8 @@ import {
   errorMessage,
   isAppError,
   isBlankListSkeleton,
+  mergeNoteText,
+  mergeNoteTextCleanly,
   upsertFrontmatter,
 } from '@kore/core'
 import { splitDoc } from './note-session-doc'
@@ -35,7 +37,10 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
   let isProtected = false
   let dirty = false
   let missing = false
+  /** The other side's version of a clash the user hasn't settled yet. */
   let conflict: string | null = null
+  /** The version both sides of the parked clash started from. */
+  let conflictBase = ''
   let error: string | null = null
 
   // Pipeline state (never surfaces).
@@ -74,7 +79,7 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
    * keystroke would write v2 back over v3.
    */
   let readSequence = 0
-  /** The buffer last saved as a conflict copy, so a repeat close copies nothing. */
+  /** The content last saved as a conflict copy, so a repeat close copies nothing. */
   let copiedContent: string | null = null
 
   let lastEmitted: NoteSessionSnapshot | null = null
@@ -130,10 +135,9 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
     // A discarded session never writes: its file is being deleted, so any
     // save — including a teardown `flush()` (the pane unmounts via flush →
     // dispose) or an already-queued step — would recreate it. A parked
-    // conflict likewise pauses all saves: writing the buffer before the user
-    // chooses Keep mine / Load theirs would clobber the external change and
-    // defeat the non-destructive flow.
-    if (discarded || io.write === null || !dirty || isProtected || conflict !== null) {
+    // conflict does not pause saves: the other side's version waits in
+    // memory until the user picks, so typing is never left unsaved.
+    if (discarded || io.write === null || !dirty || isProtected) {
       return
     }
     const write = io.write
@@ -145,26 +149,24 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
         // for a delete. (After dispose the buffer is frozen, so this same step
         // doubles as the final flush.)
         settleEditor()
-        if (discarded || !dirty || isProtected || conflict !== null) {
+        if (discarded || !dirty || isProtected) {
           return
         }
         // Compare before write: an external change the watcher hasn't
         // reported yet (iCloud replacing the file during the debounce, or
         // before the watcher started at launch) must not be overwritten by
         // this buffer, which was edited against an older version. Handle it
-        // exactly like a reported change landing on unsaved edits: park it
-        // and pause saves until the user chooses.
+        // exactly like a reported change landing on unsaved edits.
         const unseen = await readUnseenExternalChange()
         if (unseen !== null) {
-          if (!discarded && conflict === null) {
-            cancelScheduledSave()
-            conflict = unseen
-            emit()
+          if (!discarded) {
+            settleEditor()
+            mergeOrPark(unseen)
           }
           return
         }
         settleEditor()
-        if (discarded || !dirty || isProtected || conflict !== null) {
+        if (discarded || !dirty || isProtected) {
           return
         }
         const content = header + buffer
@@ -233,19 +235,18 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
   }
 
   /**
-   * A closing note can't wait for "Keep mine / Load theirs": under a parked
-   * conflict the final flush is a no-op, so the edits made after the banner
-   * would be dropped. Save them beside the note as a conflict copy instead
-   * and leave the note itself on the version from disk. Never blocks.
+   * A closing note can't wait for the user to settle a parked clash: the note
+   * itself keeps this device's version (saves never paused), so the other
+   * side's version goes beside it as a conflict copy. Never blocks.
    */
   function preserveParkedConflict(): Promise<void> | undefined {
     settleEditor()
     const writeCopy = io.writeConflictCopy
-    if (discarded || !writeCopy || !dirty || isProtected || conflict === null) {
+    if (discarded || !writeCopy || isProtected || conflict === null) {
       return undefined
     }
-    const content = header + buffer
-    if (content === conflict || content === copiedContent) {
+    const content = conflict
+    if (content === header + buffer || content === copiedContent) {
       return undefined
     }
     copiedContent = content
@@ -367,16 +368,69 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
       }
       return
     }
-    if (dirty) {
-      // Never clobber unsaved edits — park the external content and pause the
-      // save pipeline (cancel any pending debounce) until the user chooses; a
-      // save landing now would overwrite "theirs" first.
-      cancelScheduledSave()
-      conflict = content
-      emit()
+    if (dirty || conflict !== null) {
+      mergeOrPark(content)
       return
     }
     adoptCleanContent(content)
+  }
+
+  /**
+   * An external change landed on unsaved edits. When the two touch different
+   * lines both land in the editor, with no question asked. A real clash (the
+   * same lines changed two ways) parks the other side's version for the user
+   * to settle, while this device's version keeps saving over it.
+   */
+  function mergeOrPark(external: string): void {
+    const ours = header + buffer
+    // With a clash already parked, a newer version from elsewhere replaces
+    // the parked one: the user is choosing against the latest of theirs.
+    const merged = conflict === null ? mergeNoteTextCleanly(disk, ours, external) : null
+    if (merged !== null && adoptMerged(merged, external)) {
+      return
+    }
+    if (conflict === null) {
+      conflictBase = disk
+    }
+    conflict = external
+    disk = external // the file now holds theirs: the next save writes over it
+    dirty = ours !== disk
+    emit()
+    if (dirty) {
+      scheduleSave()
+    }
+  }
+
+  /**
+   * Show `merged` in the live editor, with `onDisk` as the file it will be
+   * saved over. False when the merge can't go into a live editor (it would
+   * lose what the editor can't model), so the caller parks it instead.
+   */
+  function adoptMerged(merged: string, onDisk: string): boolean {
+    const doc = splitDoc(merged)
+    if (detectConflictMarkers(merged) || classify(doc.body) === 'lossy') {
+      return false
+    }
+    adoptionRevision += 1
+    disk = onDisk
+    missing = false
+    showDocument(doc)
+    dirty = header + buffer !== disk
+    emit()
+    onContent?.(onDisk, 'external')
+    if (dirty) {
+      scheduleSave()
+    }
+    return true
+  }
+
+  /** Put `doc` in the buffer and the live editor (the dirty flag is the caller's). */
+  function showDocument(doc: { header: string; body: string }): void {
+    header = doc.header
+    if (doc.body !== buffer) {
+      buffer = doc.body // the editor's replacement is silent: no change echo
+      applyToEditor(doc.body)
+    }
   }
 
   /** The initial read; with `createIfMissing`, a missing file is an empty note. */
@@ -398,6 +452,7 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
     missedChange = false
     status = 'loading'
     conflict = null
+    conflictBase = ''
     error = null
     emit()
     void (async () => {
@@ -461,15 +516,13 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
 
   function keepMine(): void {
     settleEditor()
-    // "Mine" now supersedes the parked version: it is the base this buffer
-    // overwrites, so the compare-before-write check must not re-park it.
-    if (conflict !== null) {
-      disk = conflict
-    }
+    // Mine has been saving over the parked version all along: dropping the
+    // parked version is the whole decision. Rewrite in case the file still
+    // holds theirs (the save may be waiting on its debounce).
     conflict = null
-    dirty = true // force the rewrite even if content drifted equal
+    dirty = header + buffer !== disk
     emit()
-    save()
+    void flush()
   }
 
   function loadTheirs(): void {
@@ -479,9 +532,38 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
     }
     const content = conflict
     conflict = null
+    cancelScheduledSave()
+    // Mine may already be on disk: put theirs back. Queued behind any save
+    // in flight, which sees a clean buffer after the adoption below and
+    // skips; the watcher's echo then matches `disk` and is a no-op.
+    if (io.write !== null && !discarded) {
+      const write = io.write
+      saveChain = saveChain
+        .then(() => write(path, content))
+        .catch((cause: unknown) => {
+          console.error('failed to restore their version:', cause)
+          error = errorMessage(cause)
+          emit()
+        })
+    }
     // Same re-gating as the clean-reload path: never load lossy content into a
     // live editor whose next save would drop what it can't model.
     adoptCleanContent(content)
+  }
+
+  function keepBoth(): void {
+    settleEditor()
+    if (conflict === null) {
+      return
+    }
+    const ours = header + buffer
+    // On a clash the merge keeps both versions of the lines, mine first.
+    const merged = mergeNoteText(conflictBase, ours, conflict, 'ours') ?? ours
+    conflict = null
+    showDocument(splitDoc(merged))
+    dirty = header + buffer !== disk
+    emit()
+    void flush()
   }
 
   function updateFrontmatter(patch: FrontmatterPatch): boolean {
@@ -515,25 +597,15 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
     if (!updateFrontmatter(patch)) {
       return false
     }
-    if (conflict === null) {
-      const shouldPersist = dirty
-      await flush()
-      if (shouldPersist && error !== null) {
-        throw new Error(error)
-      }
-      return true
-    }
-    // Saves are paused: the patch above rides the in-memory header (landing
-    // with "keep mine"), so make the other half land too — patch the parked
-    // content and write it through. The park refreshes in place, so "load
-    // theirs" adopts the patched bytes, and recording the write in `disk`
-    // makes the watcher's echo a recognized no-op.
-    const patched = upsertFrontmatter(conflict, frontmatterPatchToYaml(patch))
-    if (patched !== conflict) {
-      await io.write(path, patched)
-      conflict = patched
-      disk = patched
+    // A parked version gets the patch too, so picking theirs keeps it.
+    if (conflict !== null) {
+      conflict = upsertFrontmatter(conflict, frontmatterPatchToYaml(patch))
       emit()
+    }
+    const shouldPersist = dirty
+    await flush()
+    if (shouldPersist && error !== null) {
+      throw new Error(error)
     }
     return true
   }
@@ -649,6 +721,7 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
     flushOnClose,
     keepMine,
     loadTheirs,
+    keepBoth,
     content: () => {
       settleEditor()
       return header + buffer

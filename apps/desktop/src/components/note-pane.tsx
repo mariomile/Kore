@@ -589,7 +589,11 @@ export function NotePaneComponent({
         ) : null}
 
         {document.conflict !== null ? (
-          <NoteConflictBanner onKeepMine={document.keepMine} onLoadTheirs={document.loadTheirs} />
+          <NoteConflictBanner
+            onKeepMine={document.keepMine}
+            onLoadTheirs={document.loadTheirs}
+            onKeepBoth={document.keepBoth}
+          />
         ) : null}
 
         <SyncConflictNotice path={path} className="mb-4" />

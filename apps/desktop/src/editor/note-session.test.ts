@@ -194,32 +194,41 @@ describe('createNoteSession', () => {
     expect(snapshots.length).toBe(afterLoad + 1) // one dirty transition, not two
   })
 
-  it('keepMine rewrites the file even when the conflict content equals the buffer', async () => {
+  it('the same edit landing on both sides is no conflict', async () => {
     const { session, writes, snapshots, setDisk } = harness()
     session.load()
     await settled()
 
     // The user types X while the same X lands on disk externally (e.g. another
-    // device synced the identical edit). The external content parks as a
-    // conflict; "keep mine" must still persist deterministically.
+    // device synced the identical edit): nothing to choose, nothing to write.
     session.editorChanged('# Same on both\n')
     setDisk('# Same on both\n')
     session.externalChanged()
     await settled()
-    expect(snapshots.at(-1)?.conflict).toBe('# Same on both\n')
-    expect(writes).toEqual([]) // parked conflict paused the debounced save
-
-    session.keepMine()
-    await settled()
-    expect(writes).toEqual([{ path: 'notes/a.md', contents: '# Same on both\n' }])
-    expect(snapshots.at(-1)?.conflict).toBeNull()
-    expect(snapshots.at(-1)?.dirty).toBe(false)
+    expect(snapshots.at(-1)).toMatchObject({ conflict: null, dirty: false })
+    expect(writes).toEqual([])
   })
 
-  it('a save never overwrites an external change the watcher has not reported yet', async () => {
+  it('merges an external change on other lines into unsaved edits', async () => {
+    const { session, writes, snapshots, applied, setDisk } = harness({
+      disk: '# Plan\n\nfirst\n\nsecond\n',
+    })
+    session.load()
+    await settled()
+    session.editorChanged('# Plan\n\nfirst, mine\n\nsecond\n')
+    setDisk('# Plan\n\nfirst\n\nsecond, theirs\n')
+    session.externalChanged()
+    await settled()
+
+    const merged = '# Plan\n\nfirst, mine\n\nsecond, theirs\n'
+    expect(applied.at(-1)).toBe(merged)
+    expect(snapshots.at(-1)).toMatchObject({ conflict: null, dirty: false })
+    expect(writes.at(-1)?.contents).toBe(merged)
+  })
+
+  it('a clash keeps saving mine and parks theirs until the user picks', async () => {
     // iCloud can replace the file during the save debounce (or before the
-    // watcher starts at launch): the buffer was edited against the old
-    // version, so writing it would silently drop the other device's change.
+    // watcher starts at launch): the clash is found before the write.
     const { session, writes, snapshots, setDisk } = harness()
     session.load()
     await settled()
@@ -227,8 +236,8 @@ describe('createNoteSession', () => {
     setDisk('# Hello from the phone\n') // no externalChanged(): event not seen yet
     await settled()
 
-    expect(writes).toEqual([])
-    expect(snapshots.at(-1)).toMatchObject({ conflict: '# Hello from the phone\n', dirty: true })
+    expect(snapshots.at(-1)).toMatchObject({ conflict: '# Hello from the phone\n' })
+    expect(writes.at(-1)?.contents).toBe('# Hello mine\n') // typing is never left unsaved
 
     session.keepMine()
     await settled()
@@ -236,7 +245,39 @@ describe('createNoteSession', () => {
     expect(snapshots.at(-1)).toMatchObject({ conflict: null, dirty: false })
   })
 
-  it('closing over an unreported external change keeps the buffer as a conflict copy', async () => {
+  it('load theirs puts their version back on disk', async () => {
+    const { session, writes, snapshots, applied, setDisk } = harness()
+    session.load()
+    await settled()
+    session.editorChanged('# Hello mine\n')
+    setDisk('# Hello theirs\n')
+    session.externalChanged()
+    await settled()
+    expect(writes.at(-1)?.contents).toBe('# Hello mine\n')
+
+    session.loadTheirs()
+    await settled()
+    expect(writes.at(-1)?.contents).toBe('# Hello theirs\n')
+    expect(applied.at(-1)).toBe('# Hello theirs\n')
+    expect(snapshots.at(-1)).toMatchObject({ conflict: null, dirty: false })
+  })
+
+  it('keep both keeps both versions of the clashing lines, mine first', async () => {
+    const { session, writes, snapshots, setDisk } = harness()
+    session.load()
+    await settled()
+    session.editorChanged('# Hello mine\n')
+    setDisk('# Hello theirs\n')
+    session.externalChanged()
+    await settled()
+
+    session.keepBoth()
+    await settled()
+    expect(writes.at(-1)?.contents).toBe('# Hello mine\n# Hello theirs\n')
+    expect(snapshots.at(-1)).toMatchObject({ conflict: null, dirty: false })
+  })
+
+  it('closing over an unreported clash keeps theirs as a conflict copy', async () => {
     const { session, writes, copies, setDisk } = harness()
     session.load()
     await settled()
@@ -244,12 +285,13 @@ describe('createNoteSession', () => {
     setDisk('# Hello from the phone\n')
 
     await session.flushOnClose()
+    await settled()
 
-    expect(writes).toEqual([])
-    expect(copies).toEqual([{ path: 'notes/a.md', contents: '# Hello mine\n' }])
+    expect(writes.at(-1)?.contents).toBe('# Hello mine\n')
+    expect(copies).toEqual([{ path: 'notes/a.md', contents: '# Hello from the phone\n' }])
   })
 
-  it('closing under a parked conflict saves the buffer as a copy and leaves the note alone', async () => {
+  it('closing under a parked conflict saves theirs as a copy, once', async () => {
     const { session, writes, copies, setDisk } = harness()
     session.load()
     await settled()
@@ -263,8 +305,8 @@ describe('createNoteSession', () => {
     session.dispose() // the pane's teardown closes again: no second copy
     await settled()
 
-    expect(writes).toEqual([])
-    expect(copies).toEqual([{ path: 'notes/a.md', contents: '# Hello mine, more typing\n' }])
+    expect(writes.at(-1)?.contents).toBe('# Hello mine, more typing\n')
+    expect(copies).toEqual([{ path: 'notes/a.md', contents: '# Hello theirs\n' }])
   })
 
   it('closing with a parked conflict but a buffer equal to theirs copies nothing', async () => {
@@ -400,10 +442,7 @@ describe('frontmatter ownership (Plan 07b)', () => {
 
   it('a frontmatter patch under a parked conflict lands with "keep mine"', async () => {
     // The rename coordinator's alias can arrive while a conflict is parked:
-    // it rides the in-memory header (saves are paused, not dropped) and
-    // persists when the user keeps their version. "Load theirs" discarding
-    // it is the user explicitly choosing external content over the rename's
-    // consequences — a disk write here would clobber the protected "theirs".
+    // it rides the header and saves with the buffer, as saves never pause.
     const h = harness()
     h.session.load()
     await vi.runAllTimersAsync()
@@ -415,7 +454,6 @@ describe('frontmatter ownership (Plan 07b)', () => {
 
     expect(h.session.updateFrontmatter({ aliases: ['Old Title'] })).toBe(true)
     await vi.runAllTimersAsync()
-    expect(h.writes).toEqual([]) // paused, not written under the conflict
 
     h.session.keepMine()
     await vi.runAllTimersAsync()
@@ -575,7 +613,7 @@ describe('frontmatter ownership (Plan 07b)', () => {
     }
   })
 
-  it('commitFrontmatter under a parked conflict writes through and refreshes the park', async () => {
+  it('commitFrontmatter under a parked conflict writes mine and patches the park', async () => {
     const h = harness()
     h.session.load()
     await vi.runAllTimersAsync()
@@ -586,9 +624,9 @@ describe('frontmatter ownership (Plan 07b)', () => {
     expect(h.snapshots.at(-1)?.conflict).toBe('# Theirs\n')
 
     await expect(h.session.commitFrontmatter({ pinned: true })).resolves.toBe(true)
-    // The contested content was patched and written — the index sees it now…
-    expect(h.writes.at(-1)?.contents).toBe('---\npinned: true\n---\n# Theirs\n')
-    // …the park holds the patched bytes, so "load theirs" adopts the pin…
+    // Mine was written with the pin — the index sees it now…
+    expect(h.writes.at(-1)?.contents).toBe('---\npinned: true\n---\n# Mine\n')
+    // …and the park holds the patched bytes, so "load theirs" keeps the pin.
     expect(h.snapshots.at(-1)?.conflict).toBe('---\npinned: true\n---\n# Theirs\n')
     h.session.loadTheirs()
     expect(h.session.content()).toBe('---\npinned: true\n---\n# Theirs\n')
@@ -1287,8 +1325,9 @@ describe('out-of-order disk reads', () => {
     await settled()
 
     h.session.loadTheirs()
+    await settled()
     expect(h.session.content()).toBe('v3\n')
-    expect(h.writes).toEqual([])
+    expect(h.writes.at(-1)).toBe('v3\n')
   })
 
   it('a reconcile still reading when load() restarts is superseded by the load', async () => {

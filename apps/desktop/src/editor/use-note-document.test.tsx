@@ -817,29 +817,31 @@ describe('useNoteDocument', () => {
     }
   })
 
-  it('pauses saves while a conflict is parked (no clobbering theirs)', async () => {
+  it('keeps saving while a conflict is parked, with theirs held aside', async () => {
     vi.useFakeTimers()
     try {
       const hook = await renderHook(() => useNoteDocument('notes/a.md', 1))
       await hook.act(() => vi.advanceTimersByTimeAsync(0))
 
-      // An edit schedules a save, then an external change parks a conflict
-      // before the debounce fires.
+      // An edit schedules a save, then an external change on the same line
+      // parks a conflict before the debounce fires.
       await hook.act(() => hook.result.current.onEditorChange('# Mine\n'))
       disk = '# Theirs\n'
       await hook.act(() => emitChange?.([{ path: 'notes/a.md', kind: 'upsert' }]))
       await hook.act(() => vi.advanceTimersByTimeAsync(0))
       expect(hook.result.current.conflict).toBe('# Theirs\n')
 
-      // Neither the pending debounce nor an explicit flush may write now.
+      // Typing is never left unsaved while the choice is open.
       await hook.act(() => hook.result.current.onEditorChange('# Mine v2\n'))
       await hook.act(() => vi.advanceTimersByTimeAsync(5000))
-      expect(writes).toEqual([])
+      expect(writes.at(-1)).toBe('# Mine v2\n')
+      expect(hook.result.current.conflict).toBe('# Theirs\n')
 
-      // Resolution unblocks: keepMine rewrites with the buffer.
-      await hook.act(() => hook.result.current.keepMine())
+      // Load theirs puts their version back on disk.
+      await hook.act(() => hook.result.current.loadTheirs())
       await hook.act(() => vi.advanceTimersByTimeAsync(0))
-      expect(writes).toEqual(['# Mine v2\n'])
+      expect(writes.at(-1)).toBe('# Theirs\n')
+      expect(hook.result.current.conflict).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -1248,14 +1250,16 @@ describe('useNoteDocument warm opens', () => {
       releaseReads('# Changed elsewhere\n')
       await vi.waitFor(() => expect(hook.result.current.conflict).toBe('# Changed elsewhere\n'))
       await hook.unmount()
-      // Closing can't wait for a choice: the typing lands in a copy beside
-      // the note, and the note itself is never written.
-      await vi.waitFor(() =>
+      // Closing can't wait for a choice: the typing is saved to the note and
+      // the other version lands in a copy beside it. The final save re-reads
+      // disk first, so keep answering parked reads.
+      await vi.waitFor(() => {
+        releaseReads('# Changed elsewhere\n')
         expect(created).toEqual([
-          { path: 'notes/a (conflict).md', contents: '# Hello typed on\n' },
-        ]),
-      )
-      expect(writes).toEqual([])
+          { path: 'notes/a (conflict).md', contents: '# Changed elsewhere\n' },
+        ])
+      })
+      expect(writes).toEqual(['# Hello typed on\n'])
       expect(getOperations().map((operation) => operation.label)).toContain(
         'Saved your edits as a copy',
       )

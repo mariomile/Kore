@@ -158,15 +158,17 @@ export interface NoteSession {
   flush: () => Promise<void>
   /**
    * The final flush of a closing note (tab close, note switch, quit). Like
-   * {@link NoteSession.flush}, but under a parked conflict — where saves are
-   * paused — the unsaved buffer goes to a conflict copy beside the note, and
-   * the note keeps the version from disk. Resolves once that write settles.
+   * {@link NoteSession.flush}, but under a parked conflict the other side's
+   * version goes to a conflict copy beside the note, which keeps this
+   * device's version. Resolves once that write settles.
    */
   flushOnClose: () => Promise<void>
-  /** Resolve a conflict by keeping the buffer (rewrites the file). */
+  /** Settle a clash by keeping the buffer (it has been saving all along). */
   keepMine: () => void
-  /** Resolve a conflict by loading the external content (discards the buffer). */
+  /** Settle a clash by loading the other side's version (discards the buffer). */
   loadTheirs: () => void
+  /** Settle a clash by keeping both versions of the clashing lines, mine first. */
+  keepBoth: () => void
   /** The full current document (frontmatter + buffer), as a save would write it. */
   content: () => string
   /**
@@ -196,11 +198,8 @@ export interface NoteSession {
   updateFrontmatter: (patch: FrontmatterPatch) => boolean
   /**
    * {@link NoteSession.updateFrontmatter}, but the patch **lands on disk now**
-   * regardless of session state. Normally that's a flush; under a parked
-   * conflict — where saves are paused and a flush is a deliberate no-op — the
-   * contested content is patched and written through too, so the index sees
-   * the change immediately and *both* resolutions keep it ("keep mine" writes
-   * the patched header, "load theirs" adopts the patched park). Same gating
+   * regardless of session state: a flush. Under a parked conflict the parked
+   * version is patched too, so every resolution keeps it. Same gating
    * and false-return as `updateFrontmatter`. For patches that should ride the
    * resolution instead (the rename alias), use `updateFrontmatter`.
    */

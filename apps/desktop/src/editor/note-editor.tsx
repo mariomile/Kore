@@ -13,6 +13,7 @@ import { resourceUrl, errorMessage, type DateFormat, type TimeFormat } from '@ko
 import { docToMarkdown } from '@meowdown/core'
 import { DateChips } from './date-chips'
 import { togglePageAtCaret } from './page-block-commands'
+import { replaceKeepingSelection } from './keep-selection'
 import { usePostEmbedResolvers } from './use-post-embed-resolvers'
 import type {
   AcceptPendingReplacementOptions,
@@ -479,7 +480,15 @@ export function NoteEditor({
     handleRef,
     (): NoteEditorHandle => ({
       getMarkdown: () => innerRef.current?.getMarkdown() ?? '',
-      setMarkdown: (markdown) => innerRef.current?.setMarkdown(markdown),
+      setMarkdown: (markdown) => {
+        const inner = innerRef.current
+        const view = inner?.editor?.view
+        if (view === undefined) {
+          inner?.setMarkdown(markdown)
+          return
+        }
+        replaceKeepingSelection(view, () => inner?.setMarkdown(markdown))
+      },
       // meowdown ≥0.33 collapses an active selection itself, so an insert
       // can never delete selected text — plain delegation is the whole story.
       insertMarkdown: (markdown, options) => innerRef.current?.insertMarkdown(markdown, options),

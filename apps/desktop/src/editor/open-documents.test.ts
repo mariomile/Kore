@@ -18,6 +18,7 @@ function fakeSession(path: string, log: string[]): NoteSession {
     keepMine: () => {},
     isDirty: () => false,
     loadTheirs: () => {},
+    keepBoth: () => {},
     commitFrontmatter: async () => true,
     content: () => '',
     liveContent: () => '',

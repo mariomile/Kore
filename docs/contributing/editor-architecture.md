@@ -55,8 +55,13 @@ in-flight write) is our own echo and is ignored.
 Invariants the loop maintains:
 
 - **External changes never clobber a dirty buffer.** A clean buffer reloads
-  imperatively; a dirty one parks the external content as a `conflict` for the
-  user ("keep mine" rewrites the file, "load theirs" discards the buffer).
+  imperatively. On a dirty one, edits to different lines merge into the editor
+  with no question (`mergeNoteTextCleanly` in core); a real clash parks the
+  external content as a `conflict` while the buffer keeps saving. The user
+  then picks: "keep mine" drops the parked version, "load theirs" writes it
+  back and discards the buffer, "keep both" writes the merge with both
+  versions of the clashing lines. Closing over an unsettled clash saves the
+  parked version as a conflict copy beside the note.
 - **Writes are generation-pinned.** Every write carries the open graph's
   generation, read at write time rather than captured at session creation.
   Rust rejects stale ones, so a flush racing a graph switch fails loudly

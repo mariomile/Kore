@@ -30,6 +30,8 @@ export interface NoteDocument extends NoteSessionSnapshot {
   keepMine: () => void
   /** Resolve a conflict by loading the external content (discards the buffer). */
   loadTheirs: () => void
+  /** Resolve a conflict by keeping both versions of the clashing lines. */
+  keepBoth: () => void
   /**
    * Stable identity of the underlying session: increments when a session is
    * *created*, not when a rename retargets one (Plan 17). Key the editor on
@@ -281,6 +283,10 @@ export function useNoteDocument(
     binding.session()?.loadTheirs()
   }, [binding])
 
+  const keepBoth = useCallback(() => {
+    binding.session()?.keepBoth()
+  }, [binding])
+
   return {
     ...snapshot,
     onEditorChange,
@@ -288,6 +294,7 @@ export function useNoteDocument(
     bindEditor,
     keepMine,
     loadTheirs,
+    keepBoth,
     sessionEpoch: binding.epoch(),
   }
 }

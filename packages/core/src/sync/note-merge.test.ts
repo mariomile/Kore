@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeNoteText } from './note-merge'
+import { mergeNoteText, mergeNoteTextCleanly } from './note-merge'
 
 const lines = (...rows: string[]): string => `${rows.join('\n')}\n`
 
@@ -142,5 +142,34 @@ describe('mergeNoteText', () => {
       expect(mergeNoteText(a, a, b, 'theirs')).toBe(b)
       expect(mergeNoteText(a, b, a, 'theirs')).toBe(b)
     }
+  })
+})
+
+describe('mergeNoteTextCleanly', () => {
+  const base = '---\ntitle: Plan\n---\n# Plan\n\nfirst\n\nsecond\n'
+
+  it('merges edits that touch different lines', () => {
+    const ours = base.replace('first', 'first, edited here')
+    const theirs = base.replace('second', 'second, edited there')
+    expect(mergeNoteTextCleanly(base, ours, theirs)).toBe(
+      '---\ntitle: Plan\n---\n# Plan\n\nfirst, edited here\n\nsecond, edited there\n',
+    )
+  })
+
+  it('leaves the same line changed two ways to the user', () => {
+    const ours = base.replace('first', 'first, mine')
+    const theirs = base.replace('first', 'first, theirs')
+    expect(mergeNoteTextCleanly(base, ours, theirs)).toBeNull()
+  })
+
+  it('leaves a property set to two values to the user', () => {
+    const ours = base.replace('title: Plan', 'title: Mine')
+    const theirs = base.replace('title: Plan', 'title: Theirs')
+    expect(mergeNoteTextCleanly(base, ours, theirs)).toBeNull()
+  })
+
+  it('lands the same edit made on both sides once', () => {
+    const both = base.replace('second', 'second, same')
+    expect(mergeNoteTextCleanly(base, both, both)).toBe(both)
   })
 })

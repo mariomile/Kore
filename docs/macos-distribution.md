@@ -302,9 +302,13 @@ off anyway). The stable feed is pinned into stable builds at build time by
 `release-macos.mjs` (the committed base config points at the beta feed).
 
 Distinct identifiers give each flavor its own webview storage and embeddings cache.
-Settings, recent graphs and keychain secrets are currently **shared** across flavors (the
-`kore` config dir and keychain service are hardcoded, not derived from the
-identifier).
+Kore Dev is also kept apart from everything else the installed app owns
+(`apps/desktop/src-tauri/src/app_dir.rs`): its settings, recent vaults and window layout
+live in `<config dir>/kore-dev/`, its secrets under the `kore-dev` keychain service (no
+fallback to `kore`/`lore`), and it never registers the machine-wide browser-capture
+host. A dev build therefore starts on the welcome screen and never reopens or syncs a
+real vault on its own. Kore and Kore Beta still **share** the `kore` config dir and
+keychain service. iOS flavors need none of this: each bundle id is its own sandbox.
 
 Local builds:
 

@@ -28,6 +28,7 @@ mod db;
 mod devtools;
 mod diagnostics;
 mod error;
+mod flavor;
 mod fs;
 mod git;
 mod graph_gitignore;
@@ -166,6 +167,11 @@ pub fn run() {
 
     // Before any thread exists: libgit2's options are process globals.
     git::configure_network_timeouts();
+
+    // Before any plugin or command reads a directory or the keychain: pick
+    // the flavor's shared names (the dev build keeps its own config and
+    // keychain entries, see `flavor.rs`).
+    flavor::init(&context.config().identifier);
 
     // Move the pre-rename `app.lore.*` data folder into place before any
     // plugin or command reads it (see `app_dir.rs`). Mobile installs never

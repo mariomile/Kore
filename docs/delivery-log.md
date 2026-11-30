@@ -7,7 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.163.0 (2026-11-30): #770 clearer iPhone pairing errors and buttons.
+- 0.163.0 (2026-11-30): #770 clearer iPhone pairing errors and buttons; #768 heavier icons.
 - 0.162.0 (2026-11-30): #763 save no longer freezes; #764 Kore Cloud nearly-full warning and daily limit; #765 two-device merge and Keep both.
 - 0.161.0 (2026-11-29): #759 visual Sync page and Add iPhone QR; #753 contrast fixes and palette/contrast CI gate; #755 CI performance gate; #760 pulls that delete files no longer fail.
 - 0.160.0 (2026-11-29): #754 chat uses your MCP servers and connectors; #750 Kore Cloud device pairing and storage; #748 #751 #752 sync groundwork; #756 Settings in eight pages.

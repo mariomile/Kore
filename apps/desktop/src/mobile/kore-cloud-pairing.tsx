@@ -59,6 +59,9 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
 
   const kind = deviceKind()
   const deviceName = kind === 'ipad' ? 'iPad' : 'iPhone'
+  // A link for the Kore Cloud this device already syncs with changes nothing.
+  const current = cloudSync?.access ?? null
+  const alreadyJoined = invite !== null && current !== null && current.url === invite.url
 
   const connect = async (current: PairingInvite): Promise<void> => {
     setBusy(true)
@@ -92,40 +95,64 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
       <DrawerContent aria-label="Connect to Kore Cloud">
         <DrawerTitle>Connect to Kore Cloud</DrawerTitle>
         <DrawerBody>
-          <p className="text-[15px] text-text">
-            This {deviceName} will sync this vault with your Mac and your agents through your Kore
-            Cloud, the moment anything changes.
-          </p>
-          <p className="text-xs text-text-muted">
-            Where a note differs, Kore Cloud’s version is kept and this copy moves to the trash, so
-            nothing is lost.
-          </p>
-          {error !== null ? <InlineAlert tone="error">{error}</InlineAlert> : null}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              className="h-11 rounded-full px-5"
-              disabled={busy}
-              onClick={() => setInvite(null)}
-            >
-              Not now
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              className="h-11 rounded-full px-5"
-              disabled={busy || invite === null}
-              onClick={() => {
-                if (invite !== null) {
-                  void connect(invite)
-                }
-              }}
-            >
-              {busy ? 'Connecting…' : 'Connect'}
-            </Button>
-          </div>
+          {alreadyJoined ? (
+            <>
+              <p className="text-[15px] text-text">
+                This {deviceName} is already connected to this Kore Cloud and keeps the vault in
+                sync. There is nothing to do.
+              </p>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="lg"
+                  className="h-11 rounded-full px-5"
+                  onClick={() => setInvite(null)}
+                >
+                  Done
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-[15px] text-text">
+                This {deviceName} will sync this vault with your Mac and your agents through your
+                Kore Cloud, the moment anything changes.
+              </p>
+              <p className="text-xs text-text-muted">
+                {current !== null
+                  ? `This replaces the Kore Cloud this ${deviceName} syncs with now. `
+                  : null}
+                Where a note differs, Kore Cloud’s version is kept and this copy moves to the trash,
+                so nothing is lost.
+              </p>
+              {error !== null ? <InlineAlert tone="error">{error}</InlineAlert> : null}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="lg"
+                  className="h-11 rounded-full px-5"
+                  disabled={busy}
+                  onClick={() => setInvite(null)}
+                >
+                  Not now
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  className="h-11 rounded-full px-5"
+                  disabled={busy || invite === null}
+                  onClick={() => {
+                    if (invite !== null) {
+                      void connect(invite)
+                    }
+                  }}
+                >
+                  {busy ? 'Connecting…' : 'Connect'}
+                </Button>
+              </div>
+            </>
+          )}
         </DrawerBody>
       </DrawerContent>
     </Drawer>

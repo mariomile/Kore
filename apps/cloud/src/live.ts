@@ -58,6 +58,24 @@ export class VaultLive extends DurableObject {
   }
 
   override async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
-    socket.close(code, reason)
+    // Finish the closing handshake. A client that dropped (network loss, app
+    // killed) reports 1006, and 1005 and 1015 are just as reserved: sending
+    // one back throws, so answer those with a normal close instead.
+    try {
+      socket.close(sendableCloseCode(code), reason)
+    } catch {
+      // Already closed on our side.
+    }
   }
+}
+
+/**
+ * A close code this end may send back: 1000, or 3000-4999, or one of the
+ * 1001-1014 codes the spec lets an endpoint send. Reserved codes (1005, 1006,
+ * 1015) and anything out of range become a normal close.
+ */
+export function sendableCloseCode(code: number): number {
+  const reserved = code === 1004 || code === 1005 || code === 1006 || code === 1015
+  const valid = code === 1000 || (code > 1000 && code < 1015) || (code >= 3000 && code <= 4999)
+  return valid && !reserved ? code : 1000
 }

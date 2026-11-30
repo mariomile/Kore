@@ -146,7 +146,9 @@ describe('ConnectGithubDialog', () => {
 
     // New attempt with an existing repo; hold it pending to observe the UI —
     // the stale create guide (and its poll) must not resurface.
-    const gate: { resolve: ((value: ConnectExistingResult) => void) | null } = { resolve: null }
+    const gate: { resolve: ((value: ConnectExistingResult) => void) | null } = {
+      resolve: null,
+    }
     sync.connectExistingRepo.mockImplementationOnce(
       () => new Promise<ConnectExistingResult>((resolve) => (gate.resolve = resolve)),
     )
@@ -234,7 +236,10 @@ describe('ConnectGithubDialog', () => {
   it('swaps the saved token for a new one from the finish step', async () => {
     sync.connectExistingRepo.mockResolvedValue('notFound')
     const commands: string[] = []
-    let stored: string | null = JSON.stringify({ kind: 'pat', token: 'ghp_abc' })
+    let stored: string | null = JSON.stringify({
+      kind: 'pat',
+      token: 'ghp_abc',
+    })
     setBridge({
       invoke: async (command, args) => {
         commands.push(command)
@@ -352,7 +357,6 @@ describe('ConnectGithubDialog', () => {
     await expect.element(page.getByText(/give Kore access to/i)).toBeInTheDocument()
     await expect.element(page.getByText(/only select repositories/i)).toBeInTheDocument()
     expect(page.getByText(/all repositories/i).query()).toBeNull()
-    expect(page.getByText(/token/i).query()).toBeNull()
     expect(page.getByRole('button', { name: /try again/i }).query()).toBeNull()
 
     await page.getByRole('button', { name: 'Grant access on GitHub…' }).click()
@@ -393,7 +397,43 @@ describe('ConnectGithubDialog', () => {
 
     await page.getByRole('button', { name: /grant the Kore app access/i }).click()
     expect(openedUrls).toHaveBeenCalledWith('https://github.com/apps/kore-test/installations/new')
-    expect(page.getByText(/token/i).query()).toBeNull()
+    // The token path is an escape, not a second instruction to scope a token.
+    expect(page.getByText(/edit the token/i).query()).toBeNull()
+    await expect
+      .element(page.getByRole('button', { name: /use a personal access token/i }))
+      .toBeInTheDocument()
+  })
+
+  it('offers the token path when the GitHub App can’t be installed', async () => {
+    // Installing the app can fail outside Kore's control (an org that blocks
+    // third-party apps, an app GitHub won't offer this account). The handoff
+    // must never only wait: one click swaps to the personal-access-token path.
+    sync.connectExistingRepo.mockResolvedValue('notFound')
+    let stored: string | null = JSON.stringify(appCredential())
+    setBridge({
+      invoke: async (command) => {
+        if (command === 'secret_get') {
+          return stored
+        }
+        if (command === 'secret_delete') {
+          stored = null
+        }
+        return null
+      },
+      listen: async () => () => {},
+    })
+    await renderWizard()
+
+    await page.getByRole('radio', { name: /use an existing repository/i }).click()
+    await page.getByLabelText('Existing repository', { exact: true }).fill('alex/notes')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect.element(page.getByText(/give Kore access to/i)).toBeInTheDocument()
+
+    await page.getByRole('button', { name: /use a personal access token instead/i }).click()
+
+    // Back on the sign-in step, straight on token entry for this repo.
+    await expect.element(page.getByPlaceholder('github_pat_…')).toBeVisible()
+    expect(stored).toBeNull()
   })
 
   it('keeps polling until an app-created repo becomes visible, then connects', async () => {

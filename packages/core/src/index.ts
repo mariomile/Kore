@@ -20,8 +20,10 @@ export {
   loadKoreCloud,
   loadKoreCloudAccess,
   pairKoreCloud,
+  refreshKoreCloudWorker,
   type KoreCloudAccess,
   type StoredKoreCloud,
+  type WorkerRefresh,
 } from './cloud/app'
 export {
   startVaultCloudSync,

@@ -10,15 +10,18 @@ import {
 } from 'react'
 import {
   loadKoreCloudAccess,
+  refreshKoreCloudWorker,
   startVaultCloudSync,
   type CloudSyncStatus,
   type GraphInfo,
   type KoreCloudAccess,
   type VaultCloudSync,
+  type WorkerRefresh,
 } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
+import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { isNativeShell } from '@/lib/platform'
 import { providerFetch } from '@/lib/provider-fetch'
 import { useGraph } from '@/providers/graph-provider'
@@ -36,6 +39,12 @@ interface CloudSyncContextValue {
   access: KoreCloudAccess | null
   /** Null while Kore Cloud is off for this vault. */
   status: CloudSyncStatus | null
+  /**
+   * On the Mac that set Kore Cloud up: whether its Worker matches the one
+   * this app ships (checked, and updated when it can be, once per start).
+   * Null on a paired device and until the check finishes.
+   */
+  workerRefresh: WorkerRefresh | null
   confirmDeletions: () => Promise<void>
   restart: () => void
 }
@@ -57,6 +66,7 @@ export function CloudSyncProvider({
   const bridgeReady = useBridgeReady()
   const [status, setStatus] = useState<CloudSyncStatus | null>(null)
   const [access, setAccess] = useState<KoreCloudAccess | null>(null)
+  const [workerRefresh, setWorkerRefresh] = useState<WorkerRefresh | null>(null)
   const [epoch, setEpoch] = useState(0)
   const running = useRef<VaultCloudSync | null>(null)
 
@@ -71,9 +81,21 @@ export function CloudSyncProvider({
       if (cancelled || found === null || found.vaultRoot !== graph.root) {
         setStatus(null)
         setAccess(null)
+        setWorkerRefresh(null)
         return
       }
       setAccess(found)
+      if (found.role === 'owner') {
+        // Alongside sync, not before it: an older Worker still syncs, and an
+        // update (about a minute) must not hold the first pull back.
+        void refreshKoreCloudWorker({ fetch: providerFetch, loadBundle: loadKoreCloudWorker })
+          .catch(() => null)
+          .then((refreshed) => {
+            if (!cancelled) {
+              setWorkerRefresh(refreshed)
+            }
+          })
+      }
       const state = await indexedDbCloudSyncState(found)
       const started = await startVaultCloudSync({
         access: found,
@@ -111,12 +133,13 @@ export function CloudSyncProvider({
     () => ({
       access,
       status,
+      workerRefresh,
       confirmDeletions: async () => {
         await running.current?.confirmDeletions()
       },
       restart,
     }),
-    [access, status, restart],
+    [access, status, workerRefresh, restart],
   )
 
   return <CloudSyncContext value={value}>{children}</CloudSyncContext>

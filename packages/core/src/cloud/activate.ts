@@ -21,7 +21,7 @@ export interface KoreCloudConfig {
 }
 
 export interface ActivateOptions {
-  /** The user's Cloudflare API token, used for this run only. */
+  /** The user's Cloudflare API token. */
   token: string
   fetch: Fetch
   /** The bundled Worker module. */
@@ -114,4 +114,34 @@ export async function activateKoreCloud(options: ActivateOptions): Promise<Activ
   step('Uploading notes')
   const report = await uploadNotes(cloud, notes, options.onUpload)
   return { config, created: done.created, report }
+}
+
+export interface UpdateWorkerOptions {
+  token: string
+  fetch: Fetch
+  /** The bundled Worker module. */
+  bundle: string
+  layout: VaultLayout
+  /** The running setup: same account, Worker and owner key. */
+  config: KoreCloudConfig
+  pollMs?: number
+}
+
+/**
+ * Upload a newer Worker over the running one, keeping its account, name,
+ * owner key and data: no notes move. Used when the app ships a Worker newer
+ * than the one in the user's Cloudflare account.
+ */
+export async function updateKoreCloudWorker(options: UpdateWorkerOptions): Promise<void> {
+  const { config } = options
+  await provision(new Cloudflare(options.token, options.fetch), {
+    accountId: config.accountId,
+    workerName: config.workerName,
+    bundle: options.bundle,
+    layout: JSON.stringify(options.layout),
+    ownerKey: config.ownerKey,
+    replaceKey: false,
+    log: () => {},
+  })
+  await waitForWorker(new KoreCloud(config.url, config.ownerKey, options.fetch), options.pollMs)
 }

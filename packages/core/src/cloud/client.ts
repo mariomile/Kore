@@ -103,11 +103,19 @@ export class KoreCloud implements CloudSyncApi {
     claim: { code: string; name: string; kind: DeviceKind },
     fetcher: Fetch = fetch,
   ): Promise<{ device: KoreCloudDevice; key: string }> {
-    const response = await fetcher(`${url.replace(/\/+$/, '')}/devices/claim`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(claim),
-    })
+    let response: Response
+    try {
+      response = await fetcher(`${url.replace(/\/+$/, '')}/devices/claim`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(claim),
+      })
+    } catch (cause) {
+      throw new Error(
+        `Kore Cloud didn’t answer at ${new URL(url).host}. Check this device is online, then try again.`,
+        { cause },
+      )
+    }
     if (response.status === 410) {
       throw new Error('This code expired or was already used. Show a new one on your Mac.')
     }

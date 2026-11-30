@@ -34,7 +34,8 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
     let unlisten: (() => void) | null = null
     let cancelled = false
     void subscribeOpenedUrls((url) => {
-      const next = parsePairingLink(url)
+      // A development build may also join a local `wrangler dev` Worker.
+      const next = parsePairingLink(url, { allowLoopback: import.meta.env.DEV })
       if (next !== null) {
         setError(null)
         setInvite(next)
@@ -105,6 +106,7 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
               type="button"
               variant="ghost"
               size="lg"
+              className="h-11 rounded-full px-5"
               disabled={busy}
               onClick={() => setInvite(null)}
             >
@@ -113,6 +115,7 @@ export function KoreCloudPairing({ graph }: { graph: GraphInfo }): ReactElement 
             <Button
               type="button"
               size="lg"
+              className="h-11 rounded-full px-5"
               disabled={busy || invite === null}
               onClick={() => {
                 if (invite !== null) {

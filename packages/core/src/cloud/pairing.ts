@@ -21,8 +21,22 @@ export function pairingLink(invite: PairingInvite): string {
   return `kore://${PAIRING_VERB}?${query}`
 }
 
+export interface ParsePairingOptions {
+  /**
+   * Also accept a plain-http Worker on this machine (`localhost`,
+   * `127.0.0.1`, `[::1]`): a development Worker under `wrangler dev`. Only
+   * development builds pass it; a shipped app joins https Workers only.
+   */
+  allowLoopback?: boolean
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 /** The invite in a pairing link, or null for anything else. */
-export function parsePairingLink(raw: string): PairingInvite | null {
+export function parsePairingLink(
+  raw: string,
+  { allowLoopback = false }: ParsePairingOptions = {},
+): PairingInvite | null {
   let link: URL
   try {
     link = new URL(raw)
@@ -39,7 +53,10 @@ export function parsePairingLink(raw: string): PairingInvite | null {
   }
   try {
     const worker = new URL(url)
-    return worker.protocol === 'https:' && worker.username === '' && worker.password === ''
+    const secure =
+      worker.protocol === 'https:' ||
+      (allowLoopback && worker.protocol === 'http:' && LOOPBACK_HOSTS.has(worker.hostname))
+    return secure && worker.username === '' && worker.password === ''
       ? { url: worker.origin, code }
       : null
   } catch {

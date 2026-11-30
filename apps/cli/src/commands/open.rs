@@ -77,8 +77,8 @@ fn show(graph: &Graph, json: bool, rel_path: &str, highlights: &[String]) -> Res
         .map(|passage| passage.trim().to_string())
         .filter(|passage| !passage.is_empty())
         .collect();
+    let content = fs::read_to_string(graph.root.join(rel_path)).unwrap_or_default();
     if !passages.is_empty() {
-        let content = fs::read_to_string(graph.root.join(rel_path)).unwrap_or_default();
         let body = collapse_whitespace(&content);
         if let Some(missing) = passages
             .iter()
@@ -89,7 +89,9 @@ fn show(graph: &Graph, json: bool, rel_path: &str, highlights: &[String]) -> Res
             )));
         }
     }
-    if !crate::agent_activity::record_show(&graph.root.join(rel_path), &passages) {
+    // A daily that does not exist yet still has its title (its date).
+    let title = parse_note_meta(rel_path, &content).title;
+    if !crate::agent_activity::record_show(&graph.root.join(rel_path), &title, &passages) {
         return Err(CliError::Usage(
             "--show is for agents calling through kore mcp (open_note); use kore open without it"
                 .to_string(),

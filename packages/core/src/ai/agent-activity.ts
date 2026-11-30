@@ -25,6 +25,8 @@ const activityLineSchema = z.object({
   added: z.string().optional(),
   contextBefore: z.string().optional(),
   contextAfter: z.string().optional(),
+  /** For a read or a show: the note's title, as the user knows it. */
+  title: z.string().optional(),
   /** For a show: exact passages of the note to highlight. */
   passages: z.array(z.string()).optional(),
 })
@@ -110,6 +112,11 @@ function addedLines(added: string): string[] {
     .filter((line) => line !== '')
 }
 
+/** The title field, only when the log carried one. */
+function titleOf(line: ActivityLine): { title?: string } {
+  return line.title === undefined ? {} : { title: line.title }
+}
+
 /** One log line as a presence event, or null when it is not one. */
 function toEvent(raw: string): AgentPresenceEvent | null {
   let json: unknown
@@ -125,10 +132,17 @@ function toEvent(raw: string): AgentPresenceEvent | null {
   const line = parsed.data
   const agent = agentDisplayName(line.agent, line.client)
   if (line.kind === 'read') {
-    return { agent, kind: 'read', path: line.path, atMs: line.at }
+    return { agent, kind: 'read', path: line.path, ...titleOf(line), atMs: line.at }
   }
   if (line.kind === 'show') {
-    return { agent, kind: 'show', path: line.path, passages: line.passages ?? [], atMs: line.at }
+    return {
+      agent,
+      kind: 'show',
+      path: line.path,
+      ...titleOf(line),
+      passages: line.passages ?? [],
+      atMs: line.at,
+    }
   }
   const undo = undoFor(line)
   return {

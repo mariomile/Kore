@@ -28,16 +28,20 @@ pub const AGENT_CLIENT_ENV: &str = "KORE_AGENT_CLIENT";
 /// few minutes, and it notices the restart (the file got shorter).
 const MAX_BYTES: u64 = 256 * 1024;
 
-/// An agent opened the note at `path` (`kore show`, `kore today`).
-pub fn record_read(path: &Path) {
-    record(path, json!({ "kind": "read" }));
+/// An agent opened the note at `path` (`kore show`, `kore today`), titled
+/// `title`, so the app can name it the way the user does.
+pub fn record_read(path: &Path, title: &str) {
+    record(path, json!({ "kind": "read", "title": title }));
 }
 
-/// An agent asks the app to show the note at `path`, with `passages` (exact
+/// An agent asks the app to show the note at `path` (titled `title`), with `passages` (exact
 /// text from the note) highlighted. False when nothing was recorded: the
 /// call does not come from an agent, or the log could not be written.
-pub fn record_show(path: &Path, passages: &[String]) -> bool {
-    record(path, json!({ "kind": "show", "passages": passages }))
+pub fn record_show(path: &Path, title: &str, passages: &[String]) -> bool {
+    record(
+        path,
+        json!({ "kind": "show", "title": title, "passages": passages }),
+    )
 }
 
 /// An agent changed the note at `path` from `before` to `after` (`before`

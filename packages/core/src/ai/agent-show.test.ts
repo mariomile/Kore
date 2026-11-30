@@ -18,9 +18,10 @@ describe('agent show', () => {
       client: 'claude-code',
       path: 'notes/plan.md',
       kind: 'show',
+      title: 'Plan',
       passages: ['- ship it'],
     })
-    expect(parseAgentActivity(text, 0)).toEqual([show(5_000)])
+    expect(parseAgentActivity(text, 0)).toEqual([{ ...show(5_000), title: 'Plan' }])
   })
 
   it('waits for the user to stop typing before it switches', () => {

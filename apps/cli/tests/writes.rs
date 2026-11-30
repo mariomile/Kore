@@ -522,4 +522,5 @@ fn an_agent_asks_the_app_to_show_a_passage_it_quoted_exactly() {
     assert_eq!(event["kind"], "show");
     assert_eq!(event["path"], "notes/dune.md");
     assert_eq!(event["passages"][0], "first line of the plan");
+    assert_eq!(event["title"], "Dune");
 }

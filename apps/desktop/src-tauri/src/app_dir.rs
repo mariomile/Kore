@@ -3,6 +3,7 @@
 //! the user across graphs). Builds before the Kore rename kept them in
 //! `reflect-open/`; the first lookup in a process moves that directory to
 //! `kore/` without overwriting anything, so an update keeps every setting.
+//! The dev flavor uses `kore-dev/` and migrates nothing (see `flavor.rs`).
 //!
 //! Tauri's per-identifier data folder (`<data dir>/<bundle id>`: embedding
 //! model cache, routine marker, isolated Codex home) moved the same way when
@@ -16,22 +17,22 @@ use kore_index_schema::move_dir_without_overwrite;
 
 use crate::error::{AppError, AppResult};
 
-const APP_DIR: &str = "kore";
-const LEGACY_APP_DIR: &str = "reflect-open";
-
-/// `<config_dir>/kore`, after moving the legacy directory once per process.
+/// `<config_dir>/kore` (`kore-dev` for the dev flavor, see `flavor.rs`),
+/// after moving the flavor's legacy directory once per process.
 pub(crate) fn app_config_dir() -> AppResult<PathBuf> {
     static MIGRATE: Once = Once::new();
     let base = dirs::config_dir().ok_or_else(|| AppError::io("no OS config dir"))?;
-    MIGRATE.call_once(|| migrate(&base));
-    Ok(base.join(APP_DIR))
+    let flavor = crate::flavor::current();
+    if let Some(legacy) = flavor.legacy_config_dir {
+        MIGRATE.call_once(|| migrate(&base, legacy, flavor.config_dir));
+    }
+    Ok(base.join(flavor.config_dir))
 }
 
 /// Best effort: a failed move leaves the old directory in place, the app
 /// starts with defaults, and the move is retried on the next launch.
-fn migrate(base: &Path) {
-    if let Err(error) = move_dir_without_overwrite(&base.join(LEGACY_APP_DIR), &base.join(APP_DIR))
-    {
+fn migrate(base: &Path, legacy: &str, current: &str) {
+    if let Err(error) = move_dir_without_overwrite(&base.join(legacy), &base.join(current)) {
         tracing::warn!(%error, "could not move the legacy app config directory");
     }
 }
@@ -77,16 +78,17 @@ mod tests {
     #[test]
     fn moves_the_legacy_directory_and_keeps_newer_files() {
         let base = tempfile::tempdir().unwrap();
-        let legacy = base.path().join(LEGACY_APP_DIR);
+        let legacy_name = "reflect-open";
+        let legacy = base.path().join(legacy_name);
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join("settings.json"), "{\"old\":true}").unwrap();
         fs::write(legacy.join("recent-graphs.json"), "[]").unwrap();
-        fs::create_dir_all(base.path().join(APP_DIR)).unwrap();
-        fs::write(base.path().join(APP_DIR).join("settings.json"), "{}").unwrap();
+        fs::create_dir_all(base.path().join("kore")).unwrap();
+        fs::write(base.path().join("kore").join("settings.json"), "{}").unwrap();
 
-        migrate(base.path());
+        migrate(base.path(), legacy_name, "kore");
 
-        let current = base.path().join(APP_DIR);
+        let current = base.path().join("kore");
         assert_eq!(
             fs::read_to_string(current.join("settings.json")).unwrap(),
             "{}"

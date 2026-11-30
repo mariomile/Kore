@@ -179,8 +179,10 @@ fn capture_host_register_for(state: &State<'_, GraphState>) -> AppResult<()> {
     fs::create_dir_all(root.join(INBOX_DIR))?;
     atomic_write_to(&pointer_path()?, &pointer_json(&root))?;
 
+    // The browser manifests are machine-wide: a dev build registering its own
+    // host binary would take capture away from the installed app.
     #[cfg(target_os = "macos")]
-    {
+    if crate::flavor::current().registers_capture_host {
         let host_path = host_binary_path()?;
         if !host_path.is_file() {
             // Dev builds before the sidecar is staged: registration would point

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { fakeKV } from './kv-fake'
-import { LIVE_PROTOCOL } from './live'
+import { LIVE_PROTOCOL, sendableCloseCode } from './live'
 import worker, { type Env } from './worker'
 
 const KEY = 'live-owner-key'
@@ -72,5 +72,20 @@ describe('live channel', () => {
       ctx,
     )
     expect(response.status).toBe(404)
+  })
+})
+
+describe('closing a live socket', () => {
+  it('answers a dropped client with a code the runtime accepts', () => {
+    expect(sendableCloseCode(1006)).toBe(1000)
+    expect(sendableCloseCode(1005)).toBe(1000)
+    expect(sendableCloseCode(1015)).toBe(1000)
+    expect(sendableCloseCode(0)).toBe(1000)
+  })
+
+  it('echoes a code the client chose', () => {
+    expect(sendableCloseCode(1000)).toBe(1000)
+    expect(sendableCloseCode(1001)).toBe(1001)
+    expect(sendableCloseCode(4000)).toBe(4000)
   })
 })

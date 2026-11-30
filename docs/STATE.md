@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.162.0
+
+- Shipped #763: saving a note no longer freezes Kore, even with long notes open in other tabs. #764: Kore Cloud space meter (500 MB), nearly-full warning, daily limit explained.
+
 ## 2026-11-29 — 0.161.0
 
 - Shipped #759: visual Settings → Sync page (status, sync method, devices, Kore Cloud space) and Add iPhone QR pairing on the Mac. #753: CI fails on off-palette colors and contrast below WCAG AA; fixed low-contrast accent button labels and Space theme inverse text. #755: CI performance gate blocks PRs that make Kore slower (budgets in apps/desktop/e2e/perf-budgets.json). #760: a GitHub pull that deletes files no longer fails with "unexpected response".

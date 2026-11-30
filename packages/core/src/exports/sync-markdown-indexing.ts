@@ -67,6 +67,8 @@ export {
   createSyncEngine,
   isDeletionPause,
   isSyncError,
+  mergeNoteText,
+  mergeNoteTextCleanly,
   type GitStatus,
   type NoteVersion,
   type CommitOutcome,

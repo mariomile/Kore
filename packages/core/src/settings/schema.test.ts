@@ -105,6 +105,7 @@ describe('settingsSchema', () => {
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
+      ownMcpVaults: [],
       memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
@@ -540,6 +541,7 @@ describe('settingsSchema', () => {
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
+      ownMcpVaults: [],
       memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {

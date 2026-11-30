@@ -61,7 +61,9 @@ principles").
 - **Tokens only.** Colors, type, spacing, radius, and motion come from
   `design-system/tokens/` through their Tailwind names (`bg-surface-hover`,
   `text-text-muted`, `bg-accent`, `bg-destructive`…). No hex values, no
-  one-off sizes when a token exists.
+  one-off sizes when a token exists. `pnpm lint:colors` enforces it (raw
+  colors outside the tokens, WCAG AA for every theme and accent); a solid
+  accent block is `bg-accent-fill text-text-on-brand`, a scrim `bg-scrim/NN`.
 - **Primitives before custom UI.** Use `apps/desktop/src/components/ui/`
   and the icons in `apps/desktop/src/components/icons/`. Search fields:
   `ui/search-pill.tsx` on Mac, `mobile/search-input.tsx` on iPhone. Toggles:
@@ -101,6 +103,12 @@ in AGENTS.md. These additional gates are what actually turn CI red:
   WebKit (the production Tauri webview engine) on every PR. Verify a `.test.tsx`
   on both:
   `KORE_TEST_BROWSER=webkit pnpm exec vitest run --project browser <path>`.
+- **Performance gate.** The `performance gate` job (`pnpm --filter @kore/desktop perf`,
+  `apps/desktop/e2e/perf-gate.mjs`) times note open, tab switch, typing, the
+  save and daily scrolling on the `?seed=obsidian` vault at 4x CPU and fails
+  when a median exceeds `apps/desktop/e2e/perf-budgets.json`. Run it locally
+  when touching the editor, daily stream, indexing or startup. Budgets only go
+  down: lower one when a change makes Kore faster, never raise one to get green.
 - The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
   type-aware rules peak just past the default heap on a stock runner, and
   without the flag the job dies with "JavaScript heap out of memory" instead of

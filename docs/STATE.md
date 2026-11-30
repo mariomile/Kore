@@ -1,5 +1,17 @@
 # Kore working state
 
+## 2026-11-30 — 0.162.0
+
+- Shipped #763: saving a note no longer freezes Kore, even with long notes open in other tabs. #764: Kore Cloud space meter (500 MB), nearly-full warning, daily limit explained. #765: edits from two devices merge line by line; same-line conflicts keep saving and offer Keep both.
+
+## 2026-11-29 — 0.161.0
+
+- Shipped #759: visual Settings → Sync page (status, sync method, devices, Kore Cloud space) and Add iPhone QR pairing on the Mac. #753: CI fails on off-palette colors and contrast below WCAG AA; fixed low-contrast accent button labels and Space theme inverse text. #755: CI performance gate blocks PRs that make Kore slower (budgets in apps/desktop/e2e/perf-budgets.json). #760: a GitHub pull that deletes files no longer fails with "unexpected response".
+
+## 2026-11-29 — 0.160.0
+
+- Shipped #754: Kore chat can use the user's Claude Code / Codex MCP servers and connectors, per vault, off by default (Settings → Chat tools). #750: Kore Cloud device pairing with a one-time code and storage per device (Worker 0.4.0). Internal groundwork: #748 sync overview contract, #751 iPhone pairing link (inert until the Mac Add iPhone button), #752 useSyncControls hook. #756: Settings is eight simple pages on Mac and iPhone, Kore Cloud under Sync.
+
 ## 2026-11-28 — 0.159.3
 
 - Shipped #745: Granola meetings already in the vault under their document UUID are not written twice; the connect form explains the key needs the Personal notes scope.

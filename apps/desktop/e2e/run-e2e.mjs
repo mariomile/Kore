@@ -137,7 +137,7 @@ try {
     // The honest end-to-end signal: the debounced save reaches the store.
     await page.waitForFunction(
       () =>
-        String(window.__reflectDev.files.read('notes/reflect-v2.md') ?? '').includes(
+        String(window.__koreDev.files.read('notes/reflect-v2.md') ?? '').includes(
           'Quarterly Goals draft',
         ),
       undefined,
@@ -294,7 +294,7 @@ try {
   await step('the source note now carries the wiki link on disk', async () => {
     await page.waitForFunction(
       () =>
-        String(window.__reflectDev.files.read('notes/reflect-v2.md') ?? '').includes(
+        String(window.__koreDev.files.read('notes/reflect-v2.md') ?? '').includes(
           '[[Quarterly Goals]]',
         ),
       undefined,

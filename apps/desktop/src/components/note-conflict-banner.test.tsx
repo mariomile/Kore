@@ -6,20 +6,26 @@ import { NoteConflictBanner } from './note-conflict-banner'
 async function renderBanner() {
   const onKeepMine = vi.fn()
   const onLoadTheirs = vi.fn()
+  const onKeepBoth = vi.fn()
   const view = await render(
-    <NoteConflictBanner onKeepMine={onKeepMine} onLoadTheirs={onLoadTheirs} />,
+    <NoteConflictBanner
+      onKeepMine={onKeepMine}
+      onLoadTheirs={onLoadTheirs}
+      onKeepBoth={onKeepBoth}
+    />,
   )
-  return { view, onKeepMine, onLoadTheirs }
+  return { view, onKeepMine, onLoadTheirs, onKeepBoth }
 }
 
 describe('NoteConflictBanner', () => {
-  it('explains the conflict and offers both resolutions', async () => {
+  it('explains the clash and offers the three resolutions', async () => {
     const { view } = await renderBanner()
     expect(view.getByRole('alert').element().textContent).toContain(
-      'This note changed on disk while you had unsaved edits.',
+      'The same lines changed on another device. Yours is saved; pick what to keep.',
     )
     await expect.element(view.getByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
     await expect.element(view.getByRole('button', { name: 'Load theirs' })).toBeInTheDocument()
+    await expect.element(view.getByRole('button', { name: 'Keep both' })).toBeInTheDocument()
     await view.unmount()
   })
 
@@ -36,6 +42,15 @@ describe('NoteConflictBanner', () => {
     await userEvent.click(view.getByRole('button', { name: 'Load theirs' }))
     expect(onLoadTheirs).toHaveBeenCalledOnce()
     expect(onKeepMine).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it('fires onKeepBoth when keeping both versions', async () => {
+    const { view, onKeepMine, onLoadTheirs, onKeepBoth } = await renderBanner()
+    await userEvent.click(view.getByRole('button', { name: 'Keep both' }))
+    expect(onKeepBoth).toHaveBeenCalledOnce()
+    expect(onKeepMine).not.toHaveBeenCalled()
+    expect(onLoadTheirs).not.toHaveBeenCalled()
     await view.unmount()
   })
 })

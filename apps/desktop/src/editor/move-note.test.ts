@@ -37,6 +37,7 @@ function fakeSession(path: string) {
     keepMine: () => {},
     isDirty: () => false,
     loadTheirs: () => {},
+    keepBoth: () => {},
     commitFrontmatter: async () => true,
     content: () => '',
     liveContent: () => '',

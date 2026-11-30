@@ -20,6 +20,8 @@ import { DestructiveSection } from './settings/destructive-section'
 import { EditorSection } from './settings/editor-section'
 import { IntegrationsPage } from './settings/integrations-page'
 import { IntegrationsSection } from './settings/integrations-section'
+import { SyncOverviewSection } from './settings/sync-overview-section'
+import { KoreCloudSection } from './settings/kore-cloud-section'
 import { McpSection } from './settings/mcp-section'
 import { PastedResourcesSection } from './settings/pasted-resources-section'
 import { ObsidianImportSection } from './settings/obsidian-import-section'
@@ -52,6 +54,8 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   mcp: McpSection,
   'agent-workspace': AgentsScreen,
   agents: AgentsSection,
+  'sync-overview': SyncOverviewSection,
+  'kore-cloud': KoreCloudSection,
   sync: SyncSection,
   granola: () => <ConnectorSection id="granola" />,
   readwise: () => <ConnectorSection id="readwise" />,
@@ -89,7 +93,7 @@ export function SettingsScreen({
   const { navigate, route } = useRouter()
   const requestedGroup = settingsGroupOf(route)
   const activeGroup = groups.find((group) => group.id === requestedGroup) ?? groups[0]
-  const activeGroupId = activeGroup?.id ?? 'general'
+  const activeGroupId = activeGroup?.id ?? 'sync'
   const closeSettings = useCloseSettings()
 
   useEffect(() => {
@@ -109,9 +113,9 @@ export function SettingsScreen({
 
   return (
     <div aria-label="Settings" className="flex h-full min-h-0 overflow-hidden bg-surface-app">
-      <aside className="w-48 shrink-0 border-r border-border bg-surface-sunken/60 px-3 py-7">
-        <div className="flex items-center justify-between gap-2 px-2">
-          <h1 className="text-base font-semibold text-text">Settings</h1>
+      <aside className="w-56 shrink-0 bg-surface-sunken px-3 py-5">
+        <div className="flex items-center justify-between gap-2 pl-2.5">
+          <h1 className="text-[15px] font-semibold text-text">Settings</h1>
           <Button
             type="button"
             variant="ghost"
@@ -127,17 +131,20 @@ export function SettingsScreen({
           groups={groups}
           activeGroupId={activeGroupId}
           onSelectGroup={(id) => navigate(settingsRoute(id))}
-          className="mt-6"
+          className="mt-5"
         />
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto" aria-live="polite">
+      <main className="min-w-0 flex-1 overflow-y-auto bg-surface" aria-live="polite">
         {activeGroup === undefined ? null : (
           <div className="mx-auto w-full max-w-3xl px-8 py-9 lg:px-12">
-            <header className="mb-8 border-b border-border pb-5">
+            <header className="mb-8">
               <h2 className="text-xl font-semibold tracking-tight text-text">
                 {activeGroup.title}
               </h2>
+              <p className="mt-1.5 max-w-xl text-sm text-pretty text-text-secondary">
+                {activeGroup.description}
+              </p>
             </header>
             <GroupBody key={activeGroup.id} group={activeGroup} />
           </div>

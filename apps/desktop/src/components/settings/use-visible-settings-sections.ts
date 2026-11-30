@@ -8,6 +8,7 @@ import { SETTINGS_GROUPS, type SettingsGroup, type SettingsSectionEntry } from '
 export interface VisibleSettingsGroup {
   id: SettingsGroup['id']
   title: string
+  description: string
   sections: readonly SettingsSectionEntry[]
 }
 
@@ -19,7 +20,7 @@ function sectionIsVisible(
   if (id === 'apple') {
     return hasAppleIntegrations
   }
-  if (id === 'agents') {
+  if (id === 'agents' || id === 'kore-cloud') {
     return isMacosDesktop
   }
   if (id === 'search') {
@@ -39,7 +40,7 @@ function useHasAppleIntegrations(): boolean {
 /**
  * The settings groups this platform actually shows, in page order.
  * Integrations only exists where the OS frameworks do (macOS/iOS — the Rust
- * shell answers `unavailable` elsewhere). Agents is macOS-only. Search
+ * shell answers `unavailable` elsewhere). Agents and Kore Cloud are macOS-only. Search
  * (embeddings) stays hidden until the graph has enough notes. Obsidian
  * compatibility only exists for a vault Obsidian also opens.
  * The navigator must agree with the page, so both filter through here
@@ -53,6 +54,7 @@ export function useVisibleSettingsGroups(): readonly VisibleSettingsGroup[] {
     return {
       id: group.id,
       title: group.title,
+      description: group.description,
       sections: sections.filter((section) =>
         sectionIsVisible(section.id, hasAppleIntegrations, showAdvanced),
       ),

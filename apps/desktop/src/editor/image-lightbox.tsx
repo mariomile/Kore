@@ -47,7 +47,7 @@ export function ImageLightbox({
   return (
     <LightboxDialog open title="Image preview" immersive={mobileSurface} onClose={onClose}>
       {mobileSurface ? (
-        <div aria-hidden className="absolute inset-0 bg-black" style={dismissDrag.backdropStyle} />
+        <div aria-hidden className="absolute inset-0 bg-scrim" style={dismissDrag.backdropStyle} />
       ) : null}
       {mobileSurface ? (
         <div
@@ -59,7 +59,7 @@ export function ImageLightbox({
             variant="ghost"
             size="icon-lg"
             aria-label="Close"
-            className="rounded-full bg-white/15 text-white shadow-sm backdrop-blur-xl hover:bg-white/25 active:bg-white/20"
+            className="rounded-full bg-on-scrim/15 text-on-scrim shadow-sm backdrop-blur-xl hover:bg-on-scrim/25 active:bg-on-scrim/20"
             onClick={onClose}
           >
             <Close />
@@ -75,7 +75,7 @@ export function ImageLightbox({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9 rounded-full bg-white/15 px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/25 active:bg-white/20"
+            className="h-9 rounded-full bg-on-scrim/15 px-3 text-on-scrim shadow-sm backdrop-blur-xl hover:bg-on-scrim/25 active:bg-on-scrim/20"
             onClick={() => onOpenImage(image)}
           >
             <ExternalLink data-icon="inline-start" />

@@ -1,0 +1,98 @@
+{
+  "apps/cloud/src/consent.ts": {
+    "count": 12,
+    "reason": "Kore Cloud worker's OAuth consent page: a self-contained HTML response served by Cloudflare, with no access to the app's token files."
+  },
+  "apps/desktop/index.html": {
+    "count": 2,
+    "reason": "Boot background before the stylesheet loads (light and dark --surface-app as var() fallbacks), so the window never flashes white."
+  },
+  "apps/desktop/src/components/all-notes/collection-table.css": {
+    "count": 2,
+    "reason": "Scroll-edge shadow of the sticky first column, light and dark; a black alpha ramp like the --shadow-* tiers, none of which is a horizontal edge."
+  },
+  "apps/desktop/src/components/asset-viewer-views.tsx": {
+    "count": 3,
+    "reason": "A DOCX renders as a white page inside a sandboxed iframe (srcdoc), in every theme, like a paper document; the iframe cannot read the app's tokens."
+  },
+  "apps/desktop/src/components/canvas/canvas-colors.ts": {
+    "count": 6,
+    "reason": "JSON Canvas preset colors 1-6: the file format names these hues, and Obsidian paints them the same, so a .canvas looks identical in both apps."
+  },
+  "apps/desktop/src/components/graph-map/graph-map-canvas.tsx": {
+    "count": 6,
+    "reason": "Canvas 2D fallbacks for when getComputedStyle returns an empty token; the live values are read from the tokens on every paint."
+  },
+  "apps/desktop/src/components/html-file/html-file-screen.tsx": {
+    "count": 1,
+    "reason": "An HTML file's canvas is white unless the page paints its own, as in any browser; the page's colors are the file's, not Kore's."
+  },
+  "apps/desktop/src/components/html-file/html-page-preview.tsx": {
+    "count": 1,
+    "reason": "Same as html-file-screen: the preview thumbnail of an HTML file uses the browser's white page canvas."
+  },
+  "apps/desktop/src/components/settings/appearance-section.tsx": {
+    "count": 6,
+    "reason": "The rainbow conic swatch that stands for 'pick any color' in the accent picker; it shows the choice, not a UI surface."
+  },
+  "apps/desktop/src/components/tags/select-colors.ts": {
+    "count": 40,
+    "reason": "Categorical palette for select options (TDR 0005): ten hues by design, while the design system has one accent and no category ramp."
+  },
+  "apps/desktop/src/components/terminal/terminal-screen.tsx": {
+    "count": 22,
+    "reason": "xterm.js theme (Tomorrow Night): the terminal wants concrete ANSI colors and draws on its own canvas."
+  },
+  "apps/desktop/src/dev/seed-job-search.ts": {
+    "count": 4,
+    "reason": "Dev-only seed vault: the colors are inside the seeded HTML note's own content, not app UI."
+  },
+  "apps/desktop/src/dev/seed-visual-vault.ts": {
+    "count": 33,
+    "reason": "Dev-only seed vault: colors for the pictures painted on a canvas at boot, which stand in for users' images."
+  },
+  "apps/desktop/src/editor/block-drag-motion.ts": {
+    "count": 2,
+    "reason": "Lift shadow of a dragged block, animated as a drop-shadow() filter; the --shadow-* tiers are box-shadow lists and do not fit a filter."
+  },
+  "apps/desktop/src/lib/accent-color.ts": {
+    "count": 4,
+    "reason": "Derives the token set for a custom accent hex (mixes toward white or black); it is the token generator, not a consumer."
+  },
+  "apps/desktop/src/lib/graph-colors.ts": {
+    "count": 8,
+    "reason": "Graph identity colors the user picks per graph (settings.graphColors); indigo resolves to --accent, the others are fixed hues by design."
+  },
+  "apps/desktop/src/lib/note-export.tsx": {
+    "count": 8,
+    "reason": "Exported standalone HTML: var() fallbacks so the file renders if a stylesheet is missing, and white paper for print."
+  },
+  "apps/desktop/src/mobile/collection/mobile-collection-table.css": {
+    "count": 2,
+    "reason": "Scroll-edge shadow of the sticky first column on iPhone, light and dark; same as collection-table.css."
+  },
+  "apps/desktop/src/mobile/mobile-stack.tsx": {
+    "count": 1,
+    "reason": "Edge shadow of the pushed card in the iPhone navigation stack, cast to the left; no --shadow-* tier is a side shadow."
+  },
+  "apps/desktop/src/mobile/pull-to-search.tsx": {
+    "count": 1,
+    "reason": "Floating shadow of the pull-to-search capsule, matching .mobile-nav-capsule in index.css."
+  },
+  "apps/desktop/src/styles/index.css": {
+    "count": 5,
+    "reason": "Pele (Mermaid) needs concrete label inks for its series fills (#1f1f1f, #ffffff); the fade masks use #000 for alpha only, nothing is painted with it; .mobile-nav-capsule floating shadow."
+  },
+  "apps/desktop/src/styles/line-authors.css": {
+    "count": 1,
+    "reason": "Each agent's hue is data (--kore-line-author-hue); hsl() turns it into that agent's color."
+  },
+  "apps/desktop/src/styles/link-cards.css": {
+    "count": 1,
+    "reason": "LinkedIn's brand blue on its logo in link cards; third-party logos keep their real colors (CLAUDE.md)."
+  },
+  "packages/core/src/settings/schema-appearance.ts": {
+    "count": 17,
+    "reason": "Accent picker swatch hexes and the default custom accent: settings data the picker draws; theme-tokens.test.ts keeps them distinct and matched to their scopes."
+  }
+}

@@ -111,6 +111,33 @@ describe('createClaudeKoreSession', () => {
     )
     expect(reply).toMatchObject({ response: { subtype: 'error', request_id: 'r3' } })
   })
+
+  it('allows the user’s own tools when the vault opted in to them', async () => {
+    const session = createClaudeKoreSession(
+      fakeTools(async () => ({ ok: false, error: '' })),
+      { allowOwnTools: true },
+    )
+    const reply = await answer(
+      session,
+      JSON.stringify({
+        type: 'control_request',
+        request_id: 'r4',
+        request: {
+          subtype: 'can_use_tool',
+          tool_name: 'mcp__claude_ai_Granola__list_meetings',
+          input: { limit: 5 },
+        },
+      }),
+    )
+    expect(reply).toEqual({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: 'r4',
+        response: { behavior: 'allow', updatedInput: { limit: 5 } },
+      },
+    })
+  })
 })
 
 describe('claudeKoreArgs', () => {
@@ -119,7 +146,10 @@ describe('claudeKoreArgs', () => {
       model: 'default',
       instructions: 'prompt',
       mcpServers: [{ name: 'github', transport: { kind: 'http', url: 'https://x' }, env: {} }],
+      ownMcp: false,
     })
+    expect(args).toContain('--strict-mcp-config')
+    expect(args).not.toContain('--permission-prompt-tool')
     expect(args[args.indexOf('--tools') + 1]).toBe('')
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__kore,mcp__github')
     expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toEqual({
@@ -129,5 +159,17 @@ describe('claudeKoreArgs', () => {
       },
     })
     expect(args).not.toContain('--model')
+  })
+
+  it('loads the user’s own MCP setup only when the vault opted in, asking the app per call', () => {
+    const args = claudeKoreArgs({
+      model: 'default',
+      instructions: 'prompt',
+      mcpServers: [],
+      ownMcp: true,
+    })
+    expect(args).not.toContain('--strict-mcp-config')
+    expect(args[args.indexOf('--permission-prompt-tool') + 1]).toBe('stdio')
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__kore')
   })
 })

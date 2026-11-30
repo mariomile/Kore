@@ -90,7 +90,7 @@ function FilterRow({
       <span
         className={cn(
           'flex size-5 items-center justify-center rounded-sm border',
-          checked ? 'border-accent bg-accent text-white' : 'border-border',
+          checked ? 'border-accent bg-accent-fill text-text-on-brand' : 'border-border',
         )}
       >
         {checked ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}

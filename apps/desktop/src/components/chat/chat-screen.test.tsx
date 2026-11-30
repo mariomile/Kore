@@ -86,6 +86,7 @@ vi.mock('@/providers/settings-provider', async () => {
           chatMode: 'ask',
           activeAgentProfile: null,
           mcpServers: [],
+          ownMcpVaults: [],
         },
         updateSettings: (patch: Partial<Settings>) => {
           updatedSettings.push(patch)

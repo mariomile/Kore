@@ -3,8 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   aiProvider,
   aiProviderRequiresApiKey,
-  errorMessage,
-  isDeletionPause,
   listNotes,
   normalizeChatSystemPrompt,
   configuredTranscriptionProviders,
@@ -27,13 +25,16 @@ import { AddAiProviderDrawer } from '@/mobile/add-ai-provider-drawer'
 import { AiPromptDrawer } from '@/mobile/ai-prompt-drawer'
 import { AiProviderActionsDrawer } from '@/mobile/ai-provider-actions-drawer'
 import { ChatSystemPromptDrawer } from '@/mobile/chat-system-prompt-drawer'
-import { ConnectGithubDrawer } from '@/mobile/connect-github-drawer'
 import { MobileConnectorsGroup } from '@/mobile/connectors-group'
+import { MobileGithubSyncGroup } from '@/mobile/settings-github-sync-group'
+import { MOBILE_GITHUB_SYNC_ANCHOR, MobileSyncOverview } from '@/mobile/settings-sync-overview'
+import { useGithubSyncSummary } from '@/mobile/use-github-sync-summary'
 import { PRIVACY_POLICY_URL } from '@/mobile/legal-urls'
 import { MobileCalendarSettings } from '@/mobile/mobile-calendar-settings'
 import { MobileScreenHeader } from '@/mobile/screen-header'
 import { SearchInput } from '@/mobile/search-input'
-import { matchesMobileSettingsSection } from '@/mobile/settings-search'
+import { showsMobileSettingsSection } from '@/mobile/settings-search'
+import { MobileSettingsHome } from '@/mobile/settings-home'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { MobileAppearanceGroup } from '@/mobile/settings-appearance-group'
 import {
@@ -44,11 +45,11 @@ import {
   SettingsSwitchRow,
   SettingsValueRow,
 } from '@/mobile/settings-list'
-import { useMobileSyncStatus } from '@/mobile/use-sync-status'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
-import { useSyncContext } from '@/providers/sync-provider'
+import { settingsRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
+import { SETTINGS_GROUPS, type SettingsGroupId } from '@/components/settings/sections'
 
 function aiProviderValue(provider: AiProviderConfig, defaultProviderId: string | null): string {
   const credential =
@@ -63,9 +64,8 @@ function aiProviderValue(provider: AiProviderConfig, defaultProviderId: string |
  * iOS inset-grouped idiom, replacing the old bottom-sheet hodgepodge. The
  * graph row discloses into the Graphs switcher screen; appearance and editor
  * preferences edit the shared settings document (the same keys desktop
- * exposes); the backup group mirrors the status pill's engine state, connects
- * GitHub for the local graph (the {@link ConnectGithubDrawer} sheet — iCloud
- * graphs sync through the container instead, Plan 21), and can disconnect.
+ * exposes); the GitHub group ({@link MobileGithubSyncGroup}) owns connecting
+ * and disconnecting sync for the local vault.
  */
 /**
  * The transcription models this provider offers as chips. A model typed on
@@ -94,21 +94,18 @@ function transcriptionLanguageOptions(current: string): { value: string; label: 
     : [...curated, { value: current, label: current }]
 }
 
-export function MobileSettings(): ReactElement {
+export interface MobileSettingsProps {
+  /** The page this card shows, or null for the list of pages. */
+  group: SettingsGroupId | null
+}
+
+export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const { back, canBack, navigate } = useRouter()
   const { scopeRef, barRef } = useBarHeightVar('--mobile-header-height')
   const { graph, mobileStorageKind, platform } = useGraph()
   const isIos = platform === 'ios'
   const { settings, updateSettings } = useSettings()
   const version = useAppVersion()
-  const sync = useSyncContext()
-  // Shared with the status pill (one hook, one query cache entry) — and null
-  // until the conflict count is known, so the row never claims `Backed up`
-  // over conflict markers already on disk and then flips.
-  const status = useMobileSyncStatus()
-  const [disconnecting, setDisconnecting] = useState(false)
-  const [confirmingDeletions, setConfirmingDeletions] = useState(false)
-  const [connectOpen, setConnectOpen] = useState(false)
   const [settingsQuery, setSettingsQuery] = useState('')
   const { providers, defaultProvider, addProvider, removeProvider, makeDefault, setDefaultModel } =
     useAiProviders()
@@ -136,45 +133,8 @@ export function MobileSettings(): ReactElement {
     enabled: bridgeReady && graph !== null,
   })
 
-  const backup = sync?.backup ?? null
-  const repo = backup !== null && backup.phase === 'connected' ? backup.repo : null
-  // The connect entry point is local-graph-only (iCloud sync and a Git remote
-  // are mutually exclusive per graph, Plan 21) and waits out the controller's
-  // `loading` phase so the row never flashes on a graph that turns out to be
-  // connected.
-  const canConnect = mobileStorageKind === 'local' && backup?.phase === 'disconnected'
-
-  /** The user's yes to a sync paused before a mass deletion. */
-  async function confirmDeletions(): Promise<void> {
-    if (sync === null) {
-      return
-    }
-    setConfirmingDeletions(true)
-    try {
-      await sync.confirmDeletions()
-    } finally {
-      setConfirmingDeletions(false)
-    }
-  }
-
-  // Stop backing this graph up and forget the GitHub credential (one graph
-  // per device — unlinking is signing out). The local clone stays; the
-  // controller restarts into its disconnected state, and re-connecting
-  // re-onboards.
-  async function disconnect(): Promise<void> {
-    if (sync === null) {
-      return
-    }
-    setDisconnecting(true)
-    try {
-      await sync.disconnectGraph()
-      await sync.signOut()
-    } catch (err) {
-      console.error('GitHub disconnect failed:', errorMessage(err))
-    } finally {
-      setDisconnecting(false)
-    }
-  }
+  const github = useGithubSyncSummary()
+  const { repo, status } = github
 
   const storageLabel =
     mobileStorageKind === 'icloud'
@@ -182,53 +142,69 @@ export function MobileSettings(): ReactElement {
       : mobileStorageKind === 'local'
         ? 'This device'
         : undefined
-  const backupAvailable = repo !== null || status !== null || canConnect
-  const showGraph = matchesMobileSettingsSection(settingsQuery, 'graph', [graph?.name ?? ''])
-  const showAppearance = matchesMobileSettingsSection(settingsQuery, 'appearance')
-  const showCalendar = isIos && matchesMobileSettingsSection(settingsQuery, 'calendar')
-  const showEditor = matchesMobileSettingsSection(settingsQuery, 'editor')
-  const showAi = matchesMobileSettingsSection(
-    settingsQuery,
+  const showGraph = showsMobileSettingsSection('graph', group, settingsQuery, [graph?.name ?? ''])
+  const showAppearance = showsMobileSettingsSection('appearance', group, settingsQuery)
+  const showMemory = showsMobileSettingsSection('memory', group, settingsQuery)
+  const showCalendar = isIos && showsMobileSettingsSection('calendar', group, settingsQuery)
+  const showEditor = showsMobileSettingsSection('editor', group, settingsQuery)
+  const showAi = showsMobileSettingsSection(
     'ai',
+    group,
+    settingsQuery,
     providers.map((provider) => aiProvider(provider.provider).label),
   )
-  const showPrompts = matchesMobileSettingsSection(
-    settingsQuery,
+  const showPrompts = showsMobileSettingsSection(
     'prompts',
+    group,
+    settingsQuery,
     prompts.map((prompt) => prompt.label),
   )
-  const showAudio = matchesMobileSettingsSection(
-    settingsQuery,
+  const showAudio = showsMobileSettingsSection(
     'audio',
+    group,
+    settingsQuery,
     transcriptionProviders.map((provider) => aiProvider(provider).label),
   )
   const showBackup =
-    backupAvailable &&
-    matchesMobileSettingsSection(settingsQuery, 'backup', [
+    github.available &&
+    showsMobileSettingsSection('backup', group, settingsQuery, [
       repo?.owner ?? '',
       repo?.name ?? '',
       status?.label ?? '',
     ])
-  const showConnectors = matchesMobileSettingsSection(settingsQuery, 'connectors')
-  const showAbout = matchesMobileSettingsSection(settingsQuery, 'about', [version ?? ''])
+  const showStatus = showsMobileSettingsSection('status', group, settingsQuery)
+  const showConnectors = showsMobileSettingsSection('connectors', group, settingsQuery)
+  const showAbout = showsMobileSettingsSection('about', group, settingsQuery, [version ?? ''])
   const hasMatches =
     showGraph ||
+    showMemory ||
     showAppearance ||
     showCalendar ||
     showEditor ||
     showAi ||
     showPrompts ||
     showAudio ||
+    showStatus ||
     showBackup ||
     showConnectors ||
     showAbout
+
+  const page = group === null ? null : (SETTINGS_GROUPS.find((entry) => entry.id === group) ?? null)
+  const searching = settingsQuery.trim() !== ''
+  const pageValues: Partial<Record<SettingsGroupId, string | undefined>> = {
+    sync: status?.label ?? (repo !== null ? 'GitHub' : 'Off'),
+    ai: defaultProvider === null ? undefined : aiProvider(defaultProvider.provider).label,
+    about: version === null ? undefined : marketingVersion(version),
+  }
 
   return (
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
       <MobileScreenHeader
         ref={barRef}
-        title="Settings"
-        onBack={() => (canBack ? back() : navigate({ kind: 'today' }))}
+        title={page?.title ?? 'Settings'}
+        onBack={() =>
+          canBack ? back() : navigate(page === null ? { kind: 'today' } : settingsRoute())
+        }
       />
       <main
         className="min-h-0 flex-1 overflow-y-auto"
@@ -238,20 +214,48 @@ export function MobileSettings(): ReactElement {
         }}
       >
         <div className="flex flex-col gap-6 px-4 py-4">
-          <SearchInput
-            aria-label="Search settings"
-            placeholder="Search settings…"
-            value={settingsQuery}
-            onValueChange={setSettingsQuery}
-          />
+          {page === null ? (
+            <SearchInput
+              aria-label="Search settings"
+              placeholder="Search settings…"
+              value={settingsQuery}
+              onValueChange={setSettingsQuery}
+            />
+          ) : (
+            <p className="-mb-2 px-1 text-[15px] text-pretty text-text-secondary">
+              {page.description}
+            </p>
+          )}
+
+          {page === null && !searching ? (
+            <MobileSettingsHome
+              vaultName={graph?.name ?? null}
+              vaultDetail={
+                notes === undefined
+                  ? storageLabel
+                  : [`${notes.length} notes`, storageLabel].filter(Boolean).join(' · ')
+              }
+              onOpenVault={() => navigate(settingsRoute('vault'))}
+              pageValues={pageValues}
+              onOpenPage={(id) => navigate(settingsRoute(id))}
+            />
+          ) : null}
 
           {showGraph ? (
-            <SettingsGroup header="Vault">
+            <SettingsGroup footer="Tap to open another vault or make a new one.">
               <SettingsNavRow
                 label={graph?.name ?? '—'}
                 value={storageLabel}
                 onPress={() => navigate({ kind: 'graphs' })}
               />
+            </SettingsGroup>
+          ) : null}
+
+          {showMemory ? (
+            <SettingsGroup
+              header="Memory"
+              footer="What agents learn about you, kept as notes in your vault."
+            >
               <SettingsNavRow label="Memory" onPress={() => navigate({ kind: 'memory' })} />
             </SettingsGroup>
           ) : null}
@@ -286,7 +290,7 @@ export function MobileSettings(): ReactElement {
 
           {showAi ? (
             <SettingsGroup
-              header="AI"
+              header="Models"
               footer="Keys stay in this device’s keychain and are never synced."
             >
               {providers.map((provider) => (
@@ -371,7 +375,10 @@ export function MobileSettings(): ReactElement {
                   )}
                   onChange={(model) => {
                     updateSettings({
-                      transcriptionModels: { ...settings.transcriptionModels, [provider]: model },
+                      transcriptionModels: {
+                        ...settings.transcriptionModels,
+                        [provider]: model,
+                      },
                     })
                   }}
                 />
@@ -379,39 +386,12 @@ export function MobileSettings(): ReactElement {
             </SettingsGroup>
           ) : null}
 
+          {showStatus ? <MobileSyncOverview /> : null}
+
           {showBackup ? (
-            <SettingsGroup
-              header="Sync"
-              footer={
-                canConnect
-                  ? 'Sync notes with Kore on your other devices.'
-                  : (status?.detail ?? null)
-              }
-            >
-              {repo !== null ? (
-                <SettingsValueRow label="GitHub" value={`${repo.owner}/${repo.name}`} />
-              ) : null}
-              {status !== null ? <SettingsValueRow label="Status" value={status.label} /> : null}
-              {canConnect ? (
-                <SettingsActionRow label="Connect GitHub" onPress={() => setConnectOpen(true)} />
-              ) : null}
-              {backup?.phase === 'connected' && isDeletionPause(backup.status) ? (
-                <SettingsActionRow
-                  label="Delete files anyway"
-                  tone="destructive"
-                  pending={confirmingDeletions}
-                  onPress={() => void confirmDeletions()}
-                />
-              ) : null}
-              {repo !== null ? (
-                <SettingsActionRow
-                  label="Disconnect GitHub"
-                  tone="destructive"
-                  pending={disconnecting}
-                  onPress={() => void disconnect()}
-                />
-              ) : null}
-            </SettingsGroup>
+            <div id={MOBILE_GITHUB_SYNC_ANCHOR} className="scroll-mt-4">
+              <MobileGithubSyncGroup />
+            </div>
           ) : null}
 
           {showConnectors ? <MobileConnectorsGroup /> : null}
@@ -435,12 +415,11 @@ export function MobileSettings(): ReactElement {
             </SettingsGroup>
           ) : null}
 
-          {!hasMatches ? (
+          {searching && !hasMatches ? (
             <p className="py-10 text-center text-sm text-text-muted">No settings found</p>
           ) : null}
         </div>
       </main>
-      <ConnectGithubDrawer open={connectOpen} onOpenChange={setConnectOpen} />
       <AddAiProviderDrawer
         open={addProviderOpen}
         onOpenChange={setAddProviderOpen}

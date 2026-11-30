@@ -93,12 +93,20 @@ describe('SyncDeviceList', () => {
 })
 
 describe('SyncStorageMeter', () => {
-  it('shows the space used against the limit', async () => {
-    await render(<SyncStorageMeter storage={{ usedBytes: 42_000_000, limitBytes: 500_000_000 }} />)
+  const limitBytes = 500 * 1024 * 1024
+
+  it('shows the space used against the 500 MB cap', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }} />)
     await expect.element(page.getByText('42 MB of 500 MB')).toBeVisible()
     await expect
       .element(page.getByRole('meter', { name: 'Space used' }))
-      .toHaveAttribute('aria-valuenow', '42000000')
+      .toHaveAttribute('aria-valuenow', String(42 * 1024 * 1024))
+    await expect.element(page.getByText(/Nothing is lost or charged/)).toBeVisible()
+  })
+
+  it('says when the database is nearly full', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 0.85 * limitBytes, limitBytes }} />)
+    await expect.element(page.getByText(/^Almost full/)).toBeVisible()
   })
 })
 

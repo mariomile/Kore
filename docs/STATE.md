@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.165.0
+
+- Shipped #777: Kore Cloud's Worker updates itself after one last Cloudflare token paste (Settings shows Update Kore Cloud), bringing iPhone pairing to older Kore Clouds.
+
 ## 2026-11-30 — 0.164.1
 
 - Shipped #775 (Worker 0.4.1): dropped live sockets close cleanly; an already-paired iPhone says so on a new pairing link.

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-11-30 — 0.164.1
+
+- Shipped #775 (Worker 0.4.1): dropped live sockets close cleanly; an already-paired iPhone says so on a new pairing link.
+
 ## 2026-11-30 — 0.164.0
 
 - Shipped #757: agents visible live in the vault (avatar + capsule on the note being read or written) and the `open_note` tool in `kore mcp` that opens a note and highlights passages (supersedes #711). #769: Kore Dev builds keep their own settings, vault list and keychain entries.

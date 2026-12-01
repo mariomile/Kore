@@ -1,188 +1,201 @@
 import { useState, type ReactElement } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from '@/components/icons'
-import {
-  agentSkillInstall,
-  agentSkillStatus,
-  agentSkillUninstall,
-  errorMessage,
-  type AgentSkillsStatus,
-} from '@kore/core'
-import { AgentsConnectField } from '@/components/settings/agents-connect-field'
-import { AgentsMcpField } from '@/components/settings/agents-mcp-field'
-import { AgentsMemoryKitField } from '@/components/settings/agents-memory-kit-field'
-import { AgentsRemoteAccessField } from '@/components/settings/agents-remote-access-field'
-import { AgentsRepoAccessField } from '@/components/settings/agents-repo-access-field'
-import { SettingsField } from '@/components/settings/field'
-import { SettingsSection } from '@/components/settings/section'
+import { useQuery } from '@tanstack/react-query'
+import { agentSkillStatus, errorMessage, type KoreCloudAgent } from '@kore/core'
+import { Cloud } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { isMacosDesktop } from '@/lib/platform'
+import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
+import { settingsRoute } from '@/routing/route'
+import { useRouter } from '@/routing/router'
+import {
+  AgentRow,
+  AgentTile,
+  ConnectedPill,
+  isWebAgentConnected,
+  WEB_AGENTS,
+  webAgentOf,
+} from './agent-destinations'
+import { AgentsConnectDialog, type ConnectTarget } from './agents-connect-dialog'
+import { anyLocalAppConnected, useLocalMcpServers } from './agents-local-apps'
+import { SettingsSection } from './section'
+import { useKoreCloudAgents } from './use-kore-cloud-agents'
 
 /**
- * Settings → Agents → Agent access: every way another agent reaches this
- * vault, grouped by where the agent runs — the one question a user can
- * answer without knowing what MCP is. On this Mac: the bundled skills
- * (`~/.agents/skills/`, teaching coding agents the `kore` CLI and Kore's
- * formats), the copyable `kore mcp` setup ({@link AgentsMcpField}) and the
- * memory kit. Kore Cloud, the always-on way in, lives on the Sync page
- * (kore-cloud-section). In the cloud: remote access ({@link AgentsRemoteAccessField}).
- * With their own computer: the GitHub repository they clone
- * ({@link AgentsRepoAccessField}). Each group states when it works, so the
- * Mac-must-be-awake limits are visible up front. macOS desktop only, like the
- * iCloud section — the navigator hides the entry through the same gate (see
- * use-visible-settings-sections).
+ * Settings → Agents → Add Kore to: one card per agent (Claude, ChatGPT,
+ * Grok, and the apps on this Mac), each with its real logo and one Connect.
+ * Agents on the web go through Kore Cloud, so they work with this Mac off;
+ * without it, Connect offers to set Kore Cloud up first. The technical ways
+ * in (MCP config, skills, remote access) wait under Advanced. macOS desktop
+ * only: the owner key lives on this Mac.
  */
 export function AgentsSection(): ReactElement | null {
   const { graph } = useGraph()
-  const queryClient = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const queryKey = ['agent-skill', graph?.root]
-  const bridgeReady = useBridgeReady()
-  const { data: status } = useQuery({
-    queryKey,
-    queryFn: agentSkillStatus,
-    enabled: bridgeReady && isMacosDesktop && graph !== null,
-  })
-
   if (!isMacosDesktop || graph === null) {
     return null
   }
+  return <AgentsConnect graphRoot={graph.root} />
+}
 
-  async function run(action: (generation: number) => Promise<AgentSkillsStatus>): Promise<void> {
-    if (graph === null) {
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      queryClient.setQueryData(queryKey, await action(graph.generation))
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setBusy(false)
-    }
+function AgentsConnect({ graphRoot }: { graphRoot: string }): ReactElement {
+  const { navigate } = useRouter()
+  const [target, setTarget] = useState<ConnectTarget | null>(null)
+  const watching = target?.kind === 'web'
+  const { connection, agents, disconnect } = useKoreCloudAgents(graphRoot, watching)
+  const localConnected = anyLocalAppConnected(useLocalMcpServers())
+  const bridgeReady = useBridgeReady()
+  const { data: skills } = useQuery({
+    queryKey: ['agent-skill', graphRoot],
+    queryFn: agentSkillStatus,
+    enabled: bridgeReady,
+  })
+
+  function setUpCloud(): void {
+    setTarget(null)
+    navigate(settingsRoute('sync'))
   }
 
-  const skills = status?.skills ?? []
-  const installable = skills.filter(
-    (skill) => skill.installState === 'missing' || skill.installState === 'stale',
-  )
-  const managed = skills.filter(
-    (skill) => skill.installState === 'current' || skill.installState === 'stale',
-  )
-  const allInstalled =
-    skills.length > 0 && skills.every((skill) => skill.installState === 'current')
-  const anyStale = skills.some((skill) => skill.installState === 'stale')
   return (
     <SettingsSection id="agents">
-      {status !== undefined ? <AgentsConnectField cliPath={status.cliPath} /> : null}
-      <AgentAccessGroup
-        title="On this Mac"
-        agents="Claude Code, Codex, Cursor, Claude Desktop"
-        availability="While this Mac is on"
-      />
-      <SettingsField
-        legend="Agent skills"
-        description={`Teach Claude Code and other agents to read and write “${graph.name}” with the kore CLI, and the formats Kore uses: markdown, collections, agent memory.`}
-      >
-        {status !== undefined ? (
-          <div className="mt-2 flex flex-col gap-2">
-            <p className="truncate font-mono text-xs text-text-muted" title={status.skillsRoot}>
-              {status.skillsRoot}
-            </p>
-            <ul className="flex flex-col gap-1">
-              {skills.map((skill) => (
-                <li key={skill.skillName} className="flex items-center gap-2 text-xs">
-                  <span className="font-mono">{skill.skillName}</span>
-                  {skill.installState === 'current' ? (
-                    <span className="inline-flex items-center gap-1 text-text-secondary">
-                      <Check aria-hidden className="size-3.5" />
-                      Installed
-                    </span>
-                  ) : skill.installState === 'stale' ? (
-                    <span className="text-text-secondary">Update available</span>
-                  ) : skill.installState === 'conflict' ? (
-                    <span className="text-destructive">
-                      A file Kore doesn’t manage is already there. Move it aside to install.
-                    </span>
-                  ) : (
-                    <span className="text-text-muted">Not installed</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <div className="flex items-center gap-2">
-              {allInstalled ? (
-                <span className="inline-flex items-center gap-1 text-xs text-text-secondary">
-                  <Check aria-hidden className="size-3.5" />
-                  Installed
-                </span>
-              ) : installable.length > 0 ? (
-                <Button size="xs" disabled={busy} onClick={() => void run(agentSkillInstall)}>
-                  {anyStale ? 'Update skills' : 'Install skills'}
-                </Button>
-              ) : null}
-              {managed.length > 0 ? (
+      <div className="flex flex-col gap-4 px-3 py-3">
+        <div className="grid grid-cols-2 gap-2">
+          {WEB_AGENTS.map((agent) => (
+            <AgentTile
+              key={agent.id}
+              name={agent.name}
+              where={agent.where}
+              path={agent.path}
+              action={
+                isWebAgentConnected(agent, agents) === true ? (
+                  <ConnectedPill />
+                ) : (
+                  <Button size="xs" onClick={() => setTarget({ kind: 'web', agent })}>
+                    Connect
+                  </Button>
+                )
+              }
+            />
+          ))}
+          <AgentTile
+            name="Apps on this Mac"
+            where="Claude Code, Codex, Cursor"
+            path={null}
+            local
+            action={
+              <span className="flex items-center gap-2">
+                {localConnected ? <ConnectedPill /> : null}
                 <Button
                   size="xs"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(agentSkillUninstall)}
+                  variant={localConnected ? 'outline' : 'default'}
+                  disabled={skills === undefined}
+                  onClick={() => setTarget({ kind: 'local' })}
                 >
-                  Remove
+                  {localConnected ? 'Manage' : 'Connect'}
                 </Button>
-              ) : null}
-            </div>
-            {error !== null ? <p className="text-xs text-destructive">{error}</p> : null}
-          </div>
+              </span>
+            }
+          />
+        </div>
+        <CloudNote
+          on={connection != null}
+          unknown={connection === undefined}
+          onSetUp={setUpCloud}
+        />
+        {agents !== null && agents.length > 0 ? (
+          <ConnectedAgents agents={agents} onDisconnect={disconnect} />
         ) : null}
-      </SettingsField>
-      {status !== undefined ? (
-        <AgentsMcpField cliPath={status.cliPath} graphName={graph.name} />
-      ) : null}
-      <AgentsMemoryKitField graphRoot={graph.root} generation={graph.generation} />
-      <AgentAccessGroup
-        title="In the cloud"
-        agents="Claude on the web and iPhone, ChatGPT, Grok"
-        availability="While Kore is open"
+      </div>
+      <AgentsConnectDialog
+        target={target}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTarget(null)
+          }
+        }}
+        connection={connection}
+        connected={target?.kind === 'web' ? isWebAgentConnected(target.agent, agents) : null}
+        cliPath={skills?.cliPath ?? null}
+        onSetUpCloud={setUpCloud}
       />
-      <AgentsRemoteAccessField graphName={graph.name} />
-      <AgentAccessGroup
-        title="With their own computer"
-        agents="Claude Code on the web, Codex cloud"
-        availability="Always"
-      />
-      <AgentsRepoAccessField />
     </SettingsSection>
   )
 }
 
-/**
- * A group heading row inside the Agent access card: where the agents run,
- * which agents those are, and when that path works.
- */
-function AgentAccessGroup({
-  title,
-  agents,
-  availability,
+/** How agents on the web get in: through Kore Cloud, or a nudge to set it up. */
+function CloudNote({
+  on,
+  unknown,
+  onSetUp,
 }: {
-  title: string
-  agents: string
-  availability: string
-}): ReactElement {
+  on: boolean
+  unknown: boolean
+  onSetUp: () => void
+}): ReactElement | null {
+  if (unknown) {
+    return null
+  }
   return (
-    <div className="flex items-start justify-between gap-3 bg-surface-sunken px-4 py-2.5 first:rounded-t-lg">
-      <div className="min-w-0">
-        <h3 className="text-xs font-semibold text-text">{title}</h3>
-        <p className="mt-0.5 text-xs text-text-muted">{agents}</p>
-      </div>
-      <Badge variant="secondary" className="mt-0.5">
-        {availability}
-      </Badge>
+    <div className="flex items-center gap-3 px-1">
+      <span
+        className={cn(
+          'flex size-8 shrink-0 items-center justify-center rounded-full',
+          on ? 'bg-accent-soft text-accent-soft-text' : 'bg-surface-active text-text-secondary',
+        )}
+      >
+        <Cloud aria-hidden className="size-4" />
+      </span>
+      <p className="min-w-0 flex-1 text-xs text-text-secondary">
+        {on
+          ? 'Agents on the web go through your Kore Cloud, so they work even when this Mac is off.'
+          : 'Claude, ChatGPT and Grok reach your notes through Kore Cloud, free in your own Cloudflare account.'}
+      </p>
+      {on ? null : (
+        <Button size="xs" variant="outline" onClick={onSetUp}>
+          Set up Kore Cloud
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Every agent Kore Cloud let in, with its logo, what it may do, and a way to cut it off. */
+function ConnectedAgents({
+  agents,
+  onDisconnect,
+}: {
+  agents: readonly KoreCloudAgent[]
+  onDisconnect: (agent: KoreCloudAgent) => Promise<void>
+}): ReactElement {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="px-1 text-[13px] font-medium text-text-muted">Connected agents</span>
+      <ul className="flex flex-col">
+        {agents.map((agent) => (
+          <li key={agent.id} className="px-1">
+            <AgentRow
+              name={agent.name}
+              detail={agent.access === 'read' ? 'Reads your notes' : 'Reads and writes'}
+              path={webAgentOf(agent)?.path ?? null}
+              action={
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-label={`Disconnect ${agent.name}`}
+                  onClick={() => {
+                    setError(null)
+                    onDisconnect(agent).catch((caught: unknown) => setError(errorMessage(caught)))
+                  }}
+                >
+                  Disconnect
+                </Button>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      {error !== null ? <p className="px-1 text-xs text-destructive">{error}</p> : null}
     </div>
   )
 }

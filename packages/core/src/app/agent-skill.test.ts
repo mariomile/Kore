@@ -18,6 +18,9 @@ describe('mcpClientSetup', () => {
     expect(setup.claudeCodeCommand).toBe(
       String.raw`claude mcp add kore -- '/Applications/Mario'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
     )
+    expect(setup.codexCommand).toBe(
+      String.raw`codex mcp add kore -- '/Applications/Mario'\''s Kore.app/Contents/MacOS/kore' mcp --read-only`,
+    )
   })
 })
 

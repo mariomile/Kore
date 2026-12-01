@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react'
 import { isMacosDesktop } from '@/lib/platform'
+import { settingsRoute } from '@/routing/route'
+import { useRouter } from '@/routing/router'
 import { useGraph } from '@/providers/graph-provider'
 import { AgentsKoreCloudField } from './agents-kore-cloud-field'
 import { SettingsSection } from './section'
@@ -12,6 +14,7 @@ import { SettingsSection } from './section'
  */
 export function KoreCloudSection(): ReactElement | null {
   const { graph } = useGraph()
+  const { navigate } = useRouter()
   if (!isMacosDesktop || graph === null) {
     return null
   }
@@ -21,6 +24,7 @@ export function KoreCloudSection(): ReactElement | null {
         graphName={graph.name}
         graphRoot={graph.root}
         generation={graph.generation}
+        onOpenAgents={() => navigate(settingsRoute('agents'))}
       />
     </SettingsSection>
   )

@@ -5,6 +5,7 @@ import { setBridge } from '@kore/core'
 import { AgentsKoreCloudField, CloudSyncLine, uploadSummary } from './agents-kore-cloud-field'
 
 const opened: string[] = []
+const openAgents = vi.fn()
 vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: async (url: string) => {
     opened.push(url)
@@ -119,12 +120,18 @@ beforeEach(() => {
 
 afterEach(() => {
   setBridge(null)
+  openAgents.mockReset()
   cloudSync.workerRefresh = null
 })
 
 async function renderField(): Promise<void> {
   await render(
-    <AgentsKoreCloudField graphName="marioverse" graphRoot="/vaults/marioverse" generation={1} />,
+    <AgentsKoreCloudField
+      graphName="marioverse"
+      graphRoot="/vaults/marioverse"
+      generation={1}
+      onOpenAgents={openAgents}
+    />,
   )
 }
 
@@ -155,7 +162,7 @@ describe('AgentsKoreCloudField', () => {
     expect(stored.token).toBe('cf-token')
   })
 
-  it('lists connected agents and disconnects one', async () => {
+  it('points to the Agents page once on, where agents connect', async () => {
     secrets.set(
       'kore-cloud',
       JSON.stringify({
@@ -166,13 +173,10 @@ describe('AgentsKoreCloudField', () => {
         vaultRoot: '/vaults/marioverse',
       }),
     )
-    agents = [
-      { id: 'g1', name: 'Claude phone', access: 'write', createdAt: '2026-11-16T00:00:00Z' },
-    ]
     await renderField()
-    await expect.element(page.getByText('Claude phone')).toBeVisible()
-    await page.getByRole('button', { name: 'Disconnect Claude phone' }).click()
-    await expect.element(page.getByText('None yet.')).toBeVisible()
+    await page.getByRole('button', { name: 'Add Kore to an agent' }).click()
+    expect(openAgents).toHaveBeenCalledOnce()
+    expect(page.getByRole('button', { name: 'Copy owner key' }).query()).toBeNull()
   })
 
   it('asks for the token once more when the Worker is out of date', async () => {

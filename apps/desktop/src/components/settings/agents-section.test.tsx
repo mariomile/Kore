@@ -5,98 +5,65 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '@kore/core'
 import { AgentsSection } from './agents-section'
 
-// A browser-mode module mock materializes value exports once, so this file
-// keeps the flag statically true; the off-macOS test lives in
+// The flag stays statically true here; the off-macOS test lives in
 // `agents-section-non-macos.test.tsx`.
-vi.mock('@/lib/platform', () => ({
-  isMacosDesktop: true,
-  isNativeShell: () => true,
-}))
-
-const GRAPH = { root: '/graphs/Personal', name: 'Personal', generation: 7 }
+vi.mock('@/lib/platform', () => ({ isMacosDesktop: true, isNativeShell: () => true }))
 vi.mock('@/providers/graph-provider', () => ({
-  useGraph: () => ({ graph: GRAPH }),
+  useGraph: () => ({ graph: { root: '/vaults/marioverse', name: 'marioverse', generation: 1 } }),
+}))
+const navigate = vi.fn()
+vi.mock('@/routing/router', () => ({ useRouter: () => ({ navigate }) }))
+const opened: string[] = []
+vi.mock('@tauri-apps/plugin-opener', () => ({
+  openUrl: async (url: string) => {
+    opened.push(url)
+  },
 }))
 
-vi.mock('@/providers/settings-provider', async () => {
-  const { DEFAULT_SETTINGS } = await import('@kore/core')
-  return {
-    useSettings: () => ({
-      settings: DEFAULT_SETTINGS,
-      updateSettings: () => {},
-    }),
+const WORKER = 'https://kore-cloud.mario.workers.dev'
+let agents: {
+  id: string
+  name: string
+  access: 'read' | 'write'
+  createdAt: string
+  host?: string
+}[]
+
+async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input))
+  if (url.pathname === '/agents') {
+    return Response.json({ agents })
   }
-})
-
-type InstallState = 'missing' | 'current' | 'stale' | 'conflict'
-
-const SKILL_NAMES = [
-  'kore-graph-personal',
-  'kore-markdown',
-  'kore-collections',
-  'kore-agent-memory',
-  'kore-canvas',
-]
-
-let installStates: Record<string, InstallState>
-let installCalls: Array<Record<string, unknown>>
-let uninstallCalls: Array<Record<string, unknown>>
-
-function setAll(state: InstallState): void {
-  installStates = Object.fromEntries(SKILL_NAMES.map((name) => [name, state]))
-}
-
-function statusPayload(): Record<string, unknown> {
-  return {
-    skillsRoot: '/Users/me/.agents/skills',
-    cliPath: '/Applications/Kore.app/Contents/MacOS/kore',
-    skills: SKILL_NAMES.map((name) => ({
-      skillName: name,
-      skillPath: `/Users/me/.agents/skills/${name}/SKILL.md`,
-      installState: installStates[name],
-    })),
+  if (url.pathname.startsWith('/agents/') && init?.method === 'DELETE') {
+    agents = agents.filter((agent) => `/agents/${agent.id}` !== url.pathname)
+    return new Response(null, { status: 204 })
   }
+  return new Response('not found', { status: 404 })
 }
+vi.mock('@/lib/provider-fetch', () => ({ providerFetch: fakeFetch }))
 
-function installFakeBridge(): void {
-  installCalls = []
-  uninstallCalls = []
+function installBridge(cloud: boolean): void {
   setBridge({
     invoke: async (command, args) => {
       switch (command) {
-        case 'skill_status':
-          return statusPayload()
         case 'secret_get':
-          // Kore Cloud is not set up.
-          return null
+          return cloud && (args as { name: string }).name === 'kore-cloud'
+            ? JSON.stringify({
+                url: WORKER,
+                ownerKey: 'owner-key-owner-key-owner-key-1',
+                accountId: 'abc',
+                workerName: 'kore-cloud',
+                vaultRoot: '/vaults/marioverse',
+              })
+            : null
+        case 'skill_status':
+          return {
+            skillsRoot: '/s',
+            cliPath: '/Applications/Kore.app/Contents/MacOS/kore',
+            skills: [],
+          }
         case 'mcp_client_servers':
-          return [
-            {
-              client: 'Claude Desktop',
-              name: 'kore',
-              command: '/Applications/Kore.app/Contents/MacOS/kore',
-              args: ['--graph', '/graphs/Old place', 'mcp'],
-              env: {},
-            },
-          ]
-        case 'skill_install': {
-          installCalls.push(args ?? {})
-          for (const name of SKILL_NAMES) {
-            if (installStates[name] !== 'conflict') {
-              installStates[name] = 'current'
-            }
-          }
-          return statusPayload()
-        }
-        case 'skill_uninstall': {
-          uninstallCalls.push(args ?? {})
-          for (const name of SKILL_NAMES) {
-            if (installStates[name] !== 'conflict') {
-              installStates[name] = 'missing'
-            }
-          }
-          return statusPayload()
-        }
+          return []
         default:
           throw new Error(`unexpected command ${command}`)
       }
@@ -106,95 +73,101 @@ function installFakeBridge(): void {
 }
 
 async function renderSection(): Promise<void> {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
   await render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <AgentsSection />
     </QueryClientProvider>,
   )
 }
 
 beforeEach(() => {
-  setAll('missing')
-  installFakeBridge()
+  agents = []
+  opened.length = 0
 })
 
 afterEach(() => {
   setBridge(null)
+  navigate.mockReset()
 })
 
 describe('AgentsSection', () => {
-  it('installs every bundled skill with the graph generation pinned', async () => {
+  it('shows one card per agent, each with one Connect', async () => {
+    installBridge(true)
     await renderSection()
-    for (const name of SKILL_NAMES) {
-      await expect.element(page.getByText(name)).toBeInTheDocument()
+    for (const name of ['Claude', 'ChatGPT', 'Grok', 'Apps on this Mac']) {
+      await expect
+        .element(page.getByRole('group', { name }).getByRole('button', { name: 'Connect' }))
+        .toBeVisible()
     }
-    await page.getByRole('button', { name: 'Install skills' }).click()
-
-    expect(installCalls).toEqual([{ generation: GRAPH.generation }])
-    await expect.element(page.getByText('/Users/me/.agents/skills')).toBeInTheDocument()
-    expect(page.getByRole('button', { name: 'Install skills' }).query()).toBeNull()
-    expect(page.getByText('Installed').all()).toHaveLength(SKILL_NAMES.length + 1)
+    await expect.element(page.getByText(/work even when this Mac is off/)).toBeVisible()
   })
 
-  it('offers an update when one skill is stale and removal for any managed one', async () => {
-    setAll('current')
-    installStates['kore-collections'] = 'stale'
+  it('walks through adding Kore to ChatGPT and says when it connected', async () => {
+    installBridge(true)
     await renderSection()
+    await page.getByRole('group', { name: 'ChatGPT' }).getByRole('button').click()
 
-    await expect.element(page.getByText('Update available')).toBeInTheDocument()
-    await expect.element(page.getByRole('button', { name: 'Update skills' })).toBeInTheDocument()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to ChatGPT' })
+    await expect.element(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible()
+    await expect.element(dialog.getByText(/Add custom MCP server/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Open ChatGPT' }).click()
+    expect(opened).toEqual(['https://chatgpt.com/plugins'])
+    await expect.element(dialog.getByRole('button', { name: 'Copy key' })).toBeVisible()
+    await expect.element(dialog.getByText('Waiting for ChatGPT to connect…')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Remove' }).click()
-    await expect.element(page.getByRole('button', { name: 'Install skills' })).toBeInTheDocument()
-    expect(uninstallCalls).toEqual([{ generation: GRAPH.generation }])
-  })
-
-  it('flags an unmanaged file per skill and still installs the others', async () => {
-    installStates['kore-markdown'] = 'conflict'
-    await renderSection()
-
-    await expect.element(page.getByText(/Kore doesn’t manage/)).toBeInTheDocument()
-    await page.getByRole('button', { name: 'Install skills' }).click()
-
-    expect(installCalls).toEqual([{ generation: GRAPH.generation }])
-    await expect.element(page.getByText(/Kore doesn’t manage/)).toBeInTheDocument()
-    expect(page.getByText('Installed').all()).toHaveLength(SKILL_NAMES.length - 1)
-    expect(page.getByRole('button', { name: 'Install skills' }).query()).toBeNull()
-  })
-
-  it('groups the ways in by where the agent runs, each saying when it works', async () => {
-    await renderSection()
-    for (const [title, when] of [
-      ['On this Mac', 'While this Mac is on'],
-      ['In the cloud', 'While Kore is open'],
-    ] as const) {
-      await expect.element(page.getByRole('heading', { name: title })).toBeVisible()
-      await expect.element(page.getByText(when, { exact: true })).toBeVisible()
-    }
-    // The GitHub repository works with this Mac off; Kore Cloud lives on the Sync page.
-    expect(page.getByRole('heading', { name: 'Always on' }).query()).toBeNull()
+    // Approved on Kore Cloud's consent page: the dialog notices by itself.
+    agents = [{ id: 'a1', name: 'ChatGPT', access: 'write', createdAt: '2026-12-01T00:00:00Z' }]
     await expect
-      .element(page.getByRole('heading', { name: 'With their own computer' }))
+      .element(dialog.getByText('ChatGPT can use your notes now.'), { timeout: 6000 })
       .toBeVisible()
-    expect(page.getByText('Always', { exact: true }).elements()).toHaveLength(1)
-    // No sync provider here: the repo path explains what it needs first.
-    await expect.element(page.getByText(/Turn on GitHub sync first/)).toBeVisible()
   })
 
-  it('shows an MCP config that follows the vault, read-only on request, and names older pinned ones', async () => {
+  it('lists connected agents with their logo and disconnects one', async () => {
+    agents = [
+      { id: 'c1', name: 'Claude', access: 'write', createdAt: '2026-12-01T00:00:00Z' },
+      { id: 'g1', name: 'Grok', access: 'read', createdAt: '2026-12-01T00:00:00Z' },
+    ]
+    installBridge(true)
     await renderSection()
-    const config = page.getByText(/"mcpServers"/)
-    await expect.element(config).toHaveTextContent('/Applications/Kore.app/Contents/MacOS/kore')
-    expect(config.element().textContent).not.toContain('--graph')
-    expect(config.element().textContent).not.toContain('--read-only')
     await expect
-      .element(page.getByRole('alert'))
-      .toHaveTextContent('Claude Desktop uses an older config tied to one folder')
+      .element(page.getByRole('group', { name: 'Claude' }).getByText('Connected'))
+      .toBeVisible()
+    await expect.element(page.getByText('Reads your notes')).toBeVisible()
+    await page.getByRole('button', { name: 'Disconnect Grok' }).click()
+    await expect
+      .element(page.getByRole('group', { name: 'Grok' }).getByRole('button', { name: 'Connect' }))
+      .toBeVisible()
+  })
 
-    await page.getByRole('switch', { name: 'Read-only' }).click()
-    await expect.element(config).toHaveTextContent('--read-only')
+  it('knows an agent by the site it signed in from, whatever it was named', async () => {
+    agents = [
+      {
+        id: 'w1',
+        name: 'Work assistant',
+        access: 'write',
+        createdAt: '2026-12-01T00:00:00Z',
+        host: 'chatgpt.com',
+      },
+    ]
+    installBridge(true)
+    await renderSection()
+    await expect
+      .element(page.getByRole('group', { name: 'ChatGPT' }).getByText('Connected'))
+      .toBeVisible()
+    await expect
+      .element(page.getByRole('group', { name: 'Claude' }).getByRole('button', { name: 'Connect' }))
+      .toBeVisible()
+  })
+
+  it('offers Kore Cloud first when it is not set up', async () => {
+    installBridge(false)
+    await renderSection()
+    await page.getByRole('group', { name: 'Claude' }).getByRole('button').click()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
+    await expect.element(dialog.getByText(/reaches your notes through Kore Cloud/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Set up Kore Cloud' }).click()
+    expect(navigate).toHaveBeenCalledWith({ kind: 'settings', group: 'sync' })
   })
 })

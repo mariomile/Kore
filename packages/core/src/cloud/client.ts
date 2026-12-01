@@ -7,6 +7,11 @@ export interface KoreCloudAgent {
   access: 'read' | 'write'
   /** ISO time it was approved. */
   createdAt: string
+  /**
+   * Where it signed in from (`claude.ai`, `chatgpt.com`, `grok.com`); null
+   * for grants from before Worker 0.4.2, and missing from older Workers.
+   */
+  host?: string | null
 }
 
 interface RemoteNote {

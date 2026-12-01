@@ -62,8 +62,9 @@ describe('overviewDevices', () => {
 
   it('puts the owner Mac first as this device', () => {
     expect(overviewDevices([phone], { role: 'owner', deviceId: null }, 7)).toEqual([
-      { name: 'This Mac', kind: 'mac', lastSeenAt: 7, isThisDevice: true },
+      { id: null, name: 'This Mac', kind: 'mac', lastSeenAt: 7, isThisDevice: true },
       {
+        id: 'd1',
         name: 'iPhone',
         kind: 'iphone',
         lastSeenAt: Date.parse(phone.lastSeenAt),

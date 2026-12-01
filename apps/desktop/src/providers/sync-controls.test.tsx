@@ -79,4 +79,12 @@ describe('useSyncControls', () => {
     await expect(result.current!.startPairing()).rejects.toThrow('Only the Mac')
     await expect.poll(() => result.current?.devices?.[0]?.isThisDevice).toBe(true)
   })
+
+  it('asks Kore Cloud again when refreshed, so a new iPhone shows up', async () => {
+    const { result } = await renderHook(() => useSyncControls())
+    await expect.poll(() => result.current?.devices?.length).toBe(2)
+    const before = mocks.fetch.mock.calls.length
+    result.current!.refreshDevices()
+    await expect.poll(() => mocks.fetch.mock.calls.length).toBe(before + 1)
+  })
 })

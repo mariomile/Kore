@@ -7,6 +7,7 @@ import {
   koreCloudConnectorUrl,
   koreCloudTokenPageUrl,
   loadKoreCloud,
+  sameVaultRoot,
   type KoreCloudUploadReport,
   type CloudSyncStatus,
   type StoredKoreCloud,
@@ -90,7 +91,7 @@ export function AgentsKoreCloudField({
 
   const cloudSync = useCloudSync()
 
-  const mine = stored !== null && stored.vaultRoot === graphRoot ? stored : null
+  const mine = stored !== null && sameVaultRoot(stored.vaultRoot, graphRoot) ? stored : null
 
   useEffect(() => {
     let current = true
@@ -98,7 +99,9 @@ export function AgentsKoreCloudField({
       .then((loaded) => {
         if (current) {
           setStored(loaded)
-          setPhase({ kind: loaded !== null && loaded.vaultRoot === graphRoot ? 'on' : 'off' })
+          setPhase({
+            kind: loaded !== null && sameVaultRoot(loaded.vaultRoot, graphRoot) ? 'on' : 'off',
+          })
         }
       })
       .catch((caught: unknown) => {
@@ -147,7 +150,9 @@ export function AgentsKoreCloudField({
       setError(errorMessage(caught))
       const saved = await loadKoreCloud().catch(() => null)
       setStored(saved)
-      setPhase({ kind: saved !== null && saved.vaultRoot === graphRoot ? 'on' : 'token' })
+      setPhase({
+        kind: saved !== null && sameVaultRoot(saved.vaultRoot, graphRoot) ? 'on' : 'token',
+      })
     }
   }
 

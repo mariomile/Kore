@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  loadKoreCloudAccess,
+  loadKoreCloudAccessForVault,
   refreshKoreCloudWorker,
   startVaultCloudSync,
   type CloudSyncStatus,
@@ -77,8 +77,8 @@ export function CloudSyncProvider({
     let cancelled = false
     let sync: VaultCloudSync | null = null
     void (async () => {
-      const found = await loadKoreCloudAccess().catch(() => null)
-      if (cancelled || found === null || found.vaultRoot !== graph.root) {
+      const found = await loadKoreCloudAccessForVault(graph.root).catch(() => null)
+      if (cancelled || found === null) {
         setStatus(null)
         setAccess(null)
         setWorkerRefresh(null)

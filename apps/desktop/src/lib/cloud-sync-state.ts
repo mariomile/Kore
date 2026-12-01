@@ -1,4 +1,9 @@
-import type { CloudSyncState, KoreCloudAccess, SyncedNote } from '@kore/core'
+import {
+  vaultRootKey,
+  type CloudSyncState,
+  type KoreCloudAccess,
+  type SyncedNote,
+} from '@kore/core'
 
 /**
  * Two-way Kore Cloud sync's memory (cursor, last agreed text per note) in the
@@ -11,7 +16,8 @@ const NOTES = 'notes'
 const META = 'meta'
 
 function databaseName(access: KoreCloudAccess): string {
-  return `kore.cloud-sync:${access.url}:${access.vaultRoot}`
+  // The stable form of the root, so an iOS update moving the sandbox keeps it.
+  return `kore.cloud-sync:${access.url}:${vaultRootKey(access.vaultRoot)}`
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {

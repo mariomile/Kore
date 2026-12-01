@@ -62,6 +62,26 @@ export interface KoreCloudAccess {
   deviceId: string | null
 }
 
+/**
+ * iOS moves an app's sandbox to a new `Application/<UUID>/` folder on
+ * updates and restores, so a vault in the sandbox's Documents changes its
+ * absolute path while staying the same vault. The UUID (and the `/private`
+ * alias of `/var`) is ignored when telling vaults apart.
+ */
+const IOS_APP_CONTAINER = /^\/var\/mobile\/Containers\/Data\/Application\/[0-9A-Fa-f-]+\//
+
+/** A vault root with the parts iOS changes on update left out. */
+export function vaultRootKey(root: string): string {
+  return root
+    .replace(/^\/private\/var\//, '/var/')
+    .replace(IOS_APP_CONTAINER, '/var/mobile/Containers/Data/Application/*/')
+}
+
+/** Whether two roots are the same vault, across iOS sandbox moves. */
+export function sameVaultRoot(a: string, b: string): boolean {
+  return vaultRootKey(a) === vaultRootKey(b)
+}
+
 /** The Kore Cloud this app turned on, or null. */
 export async function loadKoreCloud(): Promise<StoredKoreCloud | null> {
   return await getJsonSecret(KORE_CLOUD_SECRET, storedSchema)
@@ -89,6 +109,44 @@ export async function loadKoreCloudAccess(): Promise<KoreCloudAccess | null> {
         role: 'device',
         deviceId: device.deviceId,
       }
+}
+
+/**
+ * This app's Kore Cloud access when it serves `vaultRoot`, or null. When iOS
+ * moved the vault (see {@link sameVaultRoot}), the stored root is brought up
+ * to date so sync carries on where it was.
+ */
+export async function loadKoreCloudAccessForVault(
+  vaultRoot: string,
+): Promise<KoreCloudAccess | null> {
+  const access = await loadKoreCloudAccess()
+  if (access === null || !sameVaultRoot(access.vaultRoot, vaultRoot)) {
+    return null
+  }
+  if (access.vaultRoot !== vaultRoot) {
+    await moveStoredVaultRoot(access.role, vaultRoot)
+  }
+  return { ...access, vaultRoot }
+}
+
+async function moveStoredVaultRoot(
+  role: KoreCloudAccess['role'],
+  vaultRoot: string,
+): Promise<void> {
+  if (role === 'owner') {
+    const owner = await loadKoreCloud()
+    if (owner !== null) {
+      await setJsonSecret(KORE_CLOUD_SECRET, { ...owner, vaultRoot } satisfies StoredKoreCloud)
+    }
+    return
+  }
+  const device = await getJsonSecret(KORE_CLOUD_DEVICE_SECRET, deviceSchema)
+  if (device !== null) {
+    await setJsonSecret(KORE_CLOUD_DEVICE_SECRET, {
+      ...device,
+      vaultRoot,
+    } satisfies z.infer<typeof deviceSchema>)
+  }
 }
 
 /**
@@ -163,7 +221,8 @@ export async function activateKoreCloudForVault(
   options: ActivateForVaultOptions,
 ): Promise<Activated> {
   const stored = await loadKoreCloud()
-  const saved = stored !== null && stored.vaultRoot === options.vaultRoot ? stored : null
+  const saved =
+    stored !== null && sameVaultRoot(stored.vaultRoot, options.vaultRoot) ? stored : null
   return await activateKoreCloud({
     token: options.token,
     fetch: options.fetch,

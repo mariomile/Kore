@@ -3,6 +3,7 @@ import {
   koreCloudClient,
   koreCloudConnectorUrl,
   loadKoreCloud,
+  sameVaultRoot,
   type KoreCloudAgent,
 } from '@kore/core'
 import { providerFetch } from '@/lib/provider-fetch'
@@ -36,7 +37,7 @@ export function useKoreCloudAgents(graphRoot: string, watch = false): KoreCloudA
     queryKey: ['kore-cloud', graphRoot],
     queryFn: async () => {
       const stored = await loadKoreCloud()
-      return stored !== null && stored.vaultRoot === graphRoot ? stored : null
+      return stored !== null && sameVaultRoot(stored.vaultRoot, graphRoot) ? stored : null
     },
   })
   const agentsKey = ['kore-cloud-agents', graphRoot]

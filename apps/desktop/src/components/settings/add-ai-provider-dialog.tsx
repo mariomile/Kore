@@ -113,6 +113,7 @@ export function AddAiProviderDialog({ onAdd, onClose }: AddAiProviderDialogProps
   const mode = brand.modes.find((candidate) => candidate.provider === providerId) ?? brand.modes[0]!
   const isOpenAICompatible = provider.id === 'openai-compatible'
   const isCliProvider = isCliAgentProvider(provider.id)
+  const isChatGptPlan = provider.id === 'chatgpt'
   const signInFlow = cliSignInFlow(provider.id)
   const apiKeyRequired = aiProviderRequiresApiKey(provider.id)
 
@@ -261,7 +262,7 @@ export function AddAiProviderDialog({ onAdd, onClose }: AddAiProviderDialogProps
             </>
           ) : null}
 
-          {isCliProvider ? (
+          {isChatGptPlan ? null : isCliProvider ? (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-text-muted">
                 No API key — install the{' '}
@@ -313,7 +314,7 @@ export function AddAiProviderDialog({ onAdd, onClose }: AddAiProviderDialogProps
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={formState.isSubmitting}>
-              {unverified ? 'Save anyway' : 'Add provider'}
+              {isChatGptPlan ? 'Sign in with ChatGPT' : unverified ? 'Save anyway' : 'Add provider'}
             </Button>
           </div>
         </form>

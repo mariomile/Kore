@@ -2,6 +2,9 @@ import type { LanguageModel } from 'ai'
 import type { AiProviderConfig } from '../settings/schema'
 import { anthropicDirectBrowserAccessHeaders } from './anthropic-headers'
 import { APP_REVIEW_STUB_KEY, createDemoModel } from './app-review-demo'
+import { chatGptPlanFetch } from './chatgpt-plan-fetch'
+import { chatGptAccessToken } from './chatgpt-sign-in'
+import { loadAiSdk } from './load-sdk'
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from './openai-compatible'
 import { OPENROUTER_BASE_URL, openRouterAttributionHeaders } from './openrouter'
 
@@ -60,6 +63,28 @@ export async function languageModel(
         includeUsage: true,
         ...(apiKey.trim() === '' ? {} : { apiKey }),
       }).chatModel(config.model)
+    }
+    case 'chatgpt': {
+      // The plan's OAuth token stands in for a key, refreshed here so every
+      // call starts with one that is valid for the whole turn.
+      const accessToken = await chatGptAccessToken(fetchFn)
+      if (accessToken === null) {
+        throw new Error('Signed out of ChatGPT — sign in again in Settings → AI providers.')
+      }
+      const [{ createOpenAI }, { defaultSettingsMiddleware, wrapLanguageModel }] =
+        await Promise.all([import('@ai-sdk/openai'), loadAiSdk()])
+      // `store: false` must reach the SDK too, not only the wire: with the
+      // default it sends earlier steps of a tool loop as `item_reference`s
+      // to stored items, which a plan-billed (never stored) call can't use,
+      // and it skips the encrypted reasoning that carries across steps.
+      return wrapLanguageModel({
+        model: createOpenAI({ apiKey: accessToken, fetch: chatGptPlanFetch(fetchFn) }).responses(
+          config.model,
+        ),
+        middleware: defaultSettingsMiddleware({
+          settings: { providerOptions: { openai: { store: false } } },
+        }),
+      })
     }
     case 'claude-cli':
     case 'codex-cli':

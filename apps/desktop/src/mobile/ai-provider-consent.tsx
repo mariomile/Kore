@@ -26,8 +26,9 @@ export function AiProviderConsent({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-text-muted">
-        When you use AI features, Kore sends data directly to {provider.label} using this key: AI
-        chat sends your messages and the notes the assistant reads
+        When you use AI features, Kore sends data directly to {provider.label} using{' '}
+        {provider.id === 'chatgpt' ? 'your ChatGPT sign-in' : 'this key'}: AI chat sends your
+        messages and the notes the assistant reads
         {sendsAudio ? ', and audio memos send the recording audio for transcription' : ''}. Nothing
         passes through a Kore server, and notes you mark as private are never sent.{' '}
         <button

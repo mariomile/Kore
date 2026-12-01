@@ -2,7 +2,7 @@
 
 ## 2026-12-01 — 0.166.0
 
-- Shipped #787: Settings → Agents as one card per agent (Claude, ChatGPT, Grok, Mac apps) with one Connect through Kore Cloud; details under Advanced; Worker 0.4.2 recognises agents by sign-in site. #686: sign in with ChatGPT (Plus/Pro) on iPhone and Mac; iPhone API keys stay on device, never sent over plain http off the local network.
+- Shipped #787: Settings → Agents as one card per agent (Claude, ChatGPT, Grok, Mac apps) with one Connect through Kore Cloud; details under Advanced; Worker 0.4.2 recognises agents by sign-in site. #686: sign in with ChatGPT (Plus/Pro) on iPhone and Mac; iPhone API keys stay on device, never sent over plain http off the local network. #794: a paired iPhone stays on Kore Cloud after an app update (iOS moves the app folder on update).
 
 ## 2026-12-01 — 0.165.2
 

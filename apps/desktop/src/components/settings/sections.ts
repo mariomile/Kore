@@ -27,10 +27,12 @@ export const SETTINGS_GROUPS = [
     description:
       'Let Claude, ChatGPT and other agents read and write your notes. Notes marked private never leave your devices.',
     sections: [
-      // macOS only — every way another agent reaches this vault.
-      { id: 'agents', title: 'Add Kore to an agent' },
+      // macOS only — one card per agent, each with one Connect.
+      { id: 'agents', title: 'Add Kore to' },
       // Profiles, memory, and automations — the former workspace Agents screen.
       { id: 'agent-workspace', title: 'Profiles and routines' },
+      // macOS only, folded by default — skills, MCP config, remote access, repo.
+      { id: 'agents-advanced', title: 'Advanced' },
     ],
   },
   {

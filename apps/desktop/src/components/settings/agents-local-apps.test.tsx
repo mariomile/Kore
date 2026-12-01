@@ -1,16 +1,9 @@
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { setBridge } from '@kore/core'
-import { setRemoteAccessPhase } from '@/lib/remote-access-store'
-import { AgentsConnectField } from './agents-connect-field'
-
-const updateSettings = vi.fn()
-vi.mock('@/providers/settings-provider', async () => {
-  const { DEFAULT_SETTINGS } = await import('@kore/core')
-  return { useSettings: () => ({ settings: DEFAULT_SETTINGS, updateSettings }) }
-})
+import { AgentsLocalApps } from './agents-local-apps'
 
 const KORE = '/Applications/Kore.app/Contents/MacOS/kore'
 let servers: unknown[]
@@ -47,16 +40,14 @@ function installBridge(): void {
 async function renderField(): Promise<void> {
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <AgentsConnectField cliPath={KORE} />
+      <AgentsLocalApps cliPath={KORE} />
     </QueryClientProvider>,
   )
 }
 
-describe('AgentsConnectField', () => {
+describe('AgentsLocalApps', () => {
   afterEach(() => {
     setBridge(null)
-    setRemoteAccessPhase({ kind: 'off' })
-    updateSettings.mockReset()
   })
 
   it('connects an app on this Mac in one click, replacing its older Kore entry', async () => {
@@ -84,27 +75,10 @@ describe('AgentsConnectField', () => {
     })
   })
 
-  it('connects ChatGPT: turns on Remote access, makes its key, then shows what to paste', async () => {
+  it('gives Codex its one command to paste', async () => {
     servers = []
     installBridge()
     await renderField()
-    await page.getByRole('listitem').filter({ hasText: 'ChatGPT' }).getByRole('button').click()
-
-    expect(updateSettings).toHaveBeenCalledWith({ remoteAccessEnabled: true })
-    expect(secrets['kore-mcp-agents']).toContain('"ChatGPT"')
-    await expect.element(page.getByText('Turning on Remote access…')).toBeVisible()
-
-    setRemoteAccessPhase({
-      kind: 'on',
-      state: {
-        server: { running: true, port: 8765, graphRoot: '/v', readOnly: false, exitMessage: null },
-        localUrl: 'http://127.0.0.1:8765/mcp',
-        publicUrl: 'https://mac.tail.ts.net/mcp',
-        tunnel: { kind: 'on' },
-      },
-    })
-    await expect.element(page.getByRole('button', { name: 'Copy address' })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'Open ChatGPT' })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'Copy key' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Copy command' })).toBeVisible()
   })
 })

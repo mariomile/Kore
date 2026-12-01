@@ -72,8 +72,14 @@ describe('SyncMethodTiles', () => {
 
 describe('SyncDeviceList', () => {
   const devices: SyncDevice[] = [
-    { name: 'MacBook Pro', kind: 'mac', lastSeenAt: now, isThisDevice: true },
-    { name: 'iPhone', kind: 'iphone', lastSeenAt: now - 2 * 3_600_000, isThisDevice: false },
+    { id: null, name: 'MacBook Pro', kind: 'mac', lastSeenAt: now, isThisDevice: true },
+    {
+      id: 'd1',
+      name: 'iPhone',
+      kind: 'iphone',
+      lastSeenAt: now - 2 * 3_600_000,
+      isThisDevice: false,
+    },
   ]
 
   it('offers no Add row without a way to add', async () => {
@@ -116,7 +122,9 @@ describe('AddDeviceDialog', () => {
       payload: 'kore://pair?url=https%3A%2F%2Fexample.workers.dev&code=ABC123',
       expiresAt: now + 10 * 60_000,
     }))
-    await render(<AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} />)
+    await render(
+      <AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} joined={null} />,
+    )
     await expect.element(page.getByRole('img', { name: 'QR code to add an iPhone' })).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible()
     expect(startPairing).toHaveBeenCalledOnce()
@@ -126,9 +134,26 @@ describe('AddDeviceDialog', () => {
     const startPairing = vi.fn(async () => {
       throw new Error('Only the Mac that set up Kore Cloud can add a device.')
     })
-    await render(<AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} />)
+    await render(
+      <AddDeviceDialog open onOpenChange={() => {}} startPairing={startPairing} joined={null} />,
+    )
     await expect
       .element(page.getByText('Only the Mac that set up Kore Cloud can add a device.'))
       .toBeVisible()
+  })
+
+  it('says the iPhone joined once it shows up, and closes with Done', async () => {
+    const onOpenChange = vi.fn()
+    await render(
+      <AddDeviceDialog
+        open
+        onOpenChange={onOpenChange}
+        startPairing={async () => ({ payload: 'kore://pair', expiresAt: now })}
+        joined={{ id: 'd2', name: 'iPhone', kind: 'iphone', lastSeenAt: now, isThisDevice: false }}
+      />,
+    )
+    await expect.element(page.getByText('iPhone is connected')).toBeVisible()
+    await page.getByRole('button', { name: 'Done' }).click()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

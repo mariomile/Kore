@@ -17,6 +17,9 @@ import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { useSyncContext } from '@/providers/sync-provider'
 
+/** How often the device list is asked for again while Settings shows it. */
+const DEVICES_REFRESH_MS = 30_000
+
 /**
  * What Settings → Sync reads and does (Plan 34, slice 4), over the providers
  * that already run sync: Kore Cloud ({@link useCloudSync}), GitHub
@@ -36,6 +39,22 @@ export function useSyncControls(): SyncControls | null {
     storage: SyncStorage | null
   } | null>(null)
   const fleet = fetched !== null && fetched.access === access ? fetched : null
+  // Bumped to ask for the list again: by Settings while an iPhone pairs, and
+  // on a timer and on focus, so a device added elsewhere shows up by itself.
+  const [round, setRound] = useState(0)
+  const refreshDevices = useCallback(() => setRound((value) => value + 1), [])
+
+  useEffect(() => {
+    if (access === null) {
+      return
+    }
+    const timer = window.setInterval(refreshDevices, DEVICES_REFRESH_MS)
+    window.addEventListener('focus', refreshDevices)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshDevices)
+    }
+  }, [access, refreshDevices])
 
   useEffect(() => {
     if (access === null) {
@@ -60,7 +79,7 @@ export function useSyncControls(): SyncControls | null {
     return () => {
       cancelled = true
     }
-  }, [access])
+  }, [access, round])
 
   const backup = git?.backup ?? null
   const primary = choosePrimary({
@@ -102,11 +121,12 @@ export function useSyncControls(): SyncControls | null {
         await (primary === 'kore-cloud' ? cloud?.confirmDeletions() : git?.confirmDeletions())
       },
       startPairing,
+      refreshDevices,
       connectLink: async () => {
         throw new Error('Connect links for agents are not available yet.')
       },
     }
-  }, [graph, primary, cloud, backup, git, fleet, startPairing])
+  }, [graph, primary, cloud, backup, git, fleet, startPairing, refreshDevices])
 }
 
 function koreCloud(access: KoreCloudAccess): KoreCloud {

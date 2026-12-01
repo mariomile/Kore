@@ -25,6 +25,8 @@ export interface SyncOverviewStatus {
 }
 
 export interface SyncDevice {
+  /** Kore Cloud's id for the device; null for the owner's Mac, which has none. */
+  id: string | null
   name: string
   kind: DeviceKind
   lastSeenAt: number
@@ -68,6 +70,8 @@ export interface SyncControls {
   setPrimary(primary: SyncPrimary): Promise<void>
   confirmDeletions(): Promise<void>
   startPairing(): Promise<PairingCode>
+  /** Ask Kore Cloud for the device list again (it also refreshes by itself). */
+  refreshDevices(): void
   connectLink(app: AgentApp): Promise<ConnectLink>
 }
 
@@ -144,12 +148,13 @@ export function overviewDevices(
   now: number,
 ): SyncDevice[] {
   const listed = devices.map((device) => ({
+    id: device.id,
     name: device.name,
     kind: device.kind,
     lastSeenAt: Date.parse(device.lastSeenAt),
     isThisDevice: me.role === 'device' && device.id === me.deviceId,
   }))
   return me.role === 'owner'
-    ? [{ name: 'This Mac', kind: 'mac', lastSeenAt: now, isThisDevice: true }, ...listed]
+    ? [{ id: null, name: 'This Mac', kind: 'mac', lastSeenAt: now, isThisDevice: true }, ...listed]
     : listed
 }

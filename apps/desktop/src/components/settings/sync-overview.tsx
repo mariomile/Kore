@@ -239,13 +239,10 @@ export function SyncDeviceList({
   const [now] = useState(Date.now)
   return (
     <div className="flex flex-col gap-1">
-      {devices.map((device, index) => {
+      {devices.map((device) => {
         const DeviceIcon = device.kind === 'mac' ? Monitor : Phone
         return (
-          <div // Names repeat (two phones called "iPhone") and devices carry no id here.
-            key={`${index}:${device.name}`}
-            className="flex min-h-11 items-center gap-3"
-          >
+          <div key={device.id ?? 'this-mac'} className="flex min-h-11 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-active text-text-secondary">
               <DeviceIcon aria-hidden className="size-4.5" />
             </span>
@@ -336,28 +333,44 @@ export function SyncStorageMeter({ storage }: { storage: SyncStorage }): ReactEl
 /**
  * Add iPhone: a QR code the iPhone's camera opens in Kore, plus the same
  * link to copy (to AirDrop or paste). Asks for a fresh single-use code each
- * time it opens.
+ * time it opens. Once `joined` names the device that came in, says so.
  */
 export function AddDeviceDialog({
   open,
   onOpenChange,
   startPairing,
+  joined,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   startPairing: () => Promise<PairingCode>
+  joined: SyncDevice | null
 }): ReactElement {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Add iPhone</DialogTitle>
+          <DialogTitle>
+            {joined === null ? 'Add iPhone' : `${joined.name} is connected`}
+          </DialogTitle>
           <DialogDescription>
-            Open the Camera on your iPhone and point it at the code. Kore opens and joins this
-            vault.
+            {joined === null
+              ? 'Open the Camera on your iPhone and point it at the code. Kore opens and joins this vault.'
+              : 'It syncs this vault through Kore Cloud from now on, within seconds of every change.'}
           </DialogDescription>
         </DialogHeader>
-        {open ? <PairingCodeView startPairing={startPairing} /> : null}
+        {joined !== null ? (
+          <>
+            <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-success-soft text-success">
+              <CheckCircle aria-hidden className="size-16" />
+            </div>
+            <Button className="self-end" onClick={() => onOpenChange(false)}>
+              Done
+            </Button>
+          </>
+        ) : open ? (
+          <PairingCodeView startPairing={startPairing} />
+        ) : null}
       </DialogContent>
     </Dialog>
   )

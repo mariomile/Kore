@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { buildCustomInstructions, type StoredKoreCloud } from '@kore/core'
+import { buildCustomInstructions } from '@kore/core'
 import { ExternalLink } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,6 +14,7 @@ import { openUrlSync } from '@/lib/open-url'
 import { AgentMark, ConnectedPill, type WebAgentDestination } from './agent-destinations'
 import { AgentsLocalApps } from './agents-local-apps'
 import { CopyButton } from './copy-button'
+import type { KoreCloudConnection } from './use-kore-cloud-agents'
 
 /** What the dialog connects: one agent on the web, or the apps on this Mac. */
 export type ConnectTarget = { kind: 'web'; agent: WebAgentDestination } | { kind: 'local' }
@@ -28,16 +29,15 @@ export type ConnectTarget = { kind: 'web'; agent: WebAgentDestination } | { kind
 export function AgentsConnectDialog({
   target,
   onOpenChange,
-  cloud,
-  connectorUrl,
+  connection,
   connected,
   cliPath,
   onSetUpCloud,
 }: {
   target: ConnectTarget | null
   onOpenChange: (open: boolean) => void
-  cloud: StoredKoreCloud | null | undefined
-  connectorUrl: string | null
+  /** Kore Cloud's link and key; null when this vault has none. */
+  connection: KoreCloudConnection | null | undefined
   /** Whether the target agent shows up on Kore Cloud; null while unknown. */
   connected: boolean | null
   cliPath: string | null
@@ -64,13 +64,13 @@ export function AgentsConnectDialog({
             <AgentsLocalApps cliPath={cliPath} />
           ) : null
         ) : target?.kind === 'web' ? (
-          cloud === null || connectorUrl === null ? (
+          connection == null ? (
             <NeedsKoreCloud agent={target.agent} onSetUp={onSetUpCloud} />
           ) : (
             <WebSteps
               agent={target.agent}
-              connectorUrl={connectorUrl}
-              ownerKey={cloud?.ownerKey ?? ''}
+              connectorUrl={connection.url}
+              ownerKey={connection.ownerKey}
               connected={connected}
             />
           )

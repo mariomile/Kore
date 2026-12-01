@@ -20,7 +20,6 @@ import {
 import { AgentsConnectDialog, type ConnectTarget } from './agents-connect-dialog'
 import { anyLocalAppConnected, useLocalMcpServers } from './agents-local-apps'
 import { SettingsSection } from './section'
-import { settingsSectionDomId } from './sections'
 import { useKoreCloudAgents } from './use-kore-cloud-agents'
 
 /**
@@ -43,7 +42,7 @@ function AgentsConnect({ graphRoot }: { graphRoot: string }): ReactElement {
   const { navigate } = useRouter()
   const [target, setTarget] = useState<ConnectTarget | null>(null)
   const watching = target?.kind === 'web'
-  const { cloud, connectorUrl, agents, disconnect } = useKoreCloudAgents(graphRoot, watching)
+  const { connection, agents, disconnect } = useKoreCloudAgents(graphRoot, watching)
   const localConnected = anyLocalAppConnected(useLocalMcpServers())
   const bridgeReady = useBridgeReady()
   const { data: skills } = useQuery({
@@ -55,11 +54,6 @@ function AgentsConnect({ graphRoot }: { graphRoot: string }): ReactElement {
   function setUpCloud(): void {
     setTarget(null)
     navigate(settingsRoute('sync'))
-    requestAnimationFrame(() =>
-      document
-        .getElementById(settingsSectionDomId('kore-cloud'))
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    )
   }
 
   return (
@@ -103,7 +97,11 @@ function AgentsConnect({ graphRoot }: { graphRoot: string }): ReactElement {
             }
           />
         </div>
-        <CloudNote on={cloud != null} unknown={cloud === undefined} onSetUp={setUpCloud} />
+        <CloudNote
+          on={connection != null}
+          unknown={connection === undefined}
+          onSetUp={setUpCloud}
+        />
         {agents !== null && agents.length > 0 ? (
           <ConnectedAgents agents={agents} onDisconnect={disconnect} />
         ) : null}
@@ -115,8 +113,7 @@ function AgentsConnect({ graphRoot }: { graphRoot: string }): ReactElement {
             setTarget(null)
           }
         }}
-        cloud={cloud}
-        connectorUrl={connectorUrl}
+        connection={connection}
         connected={target?.kind === 'web' ? isWebAgentConnected(target.agent, agents) : null}
         cliPath={skills?.cliPath ?? null}
         onSetUpCloud={setUpCloud}

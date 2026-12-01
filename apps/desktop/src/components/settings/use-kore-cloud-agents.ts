@@ -4,18 +4,21 @@ import {
   koreCloudConnectorUrl,
   loadKoreCloud,
   type KoreCloudAgent,
-  type StoredKoreCloud,
 } from '@kore/core'
 import { providerFetch } from '@/lib/provider-fetch'
 
 /** How often the agents list is asked again while a connect dialog waits for one. */
 const WATCH_INTERVAL_MS = 3000
 
+/** What an agent needs to sign in to Kore Cloud: the connector link and the owner key. */
+export interface KoreCloudConnection {
+  url: string
+  ownerKey: string
+}
+
 export interface KoreCloudAgents {
-  /** Kore Cloud for this vault: undefined while loading, null when it is not set up here. */
-  cloud: StoredKoreCloud | null | undefined
-  /** The link agents add as a custom connector, once Kore Cloud is on. */
-  connectorUrl: string | null
+  /** Undefined while loading, null when this vault has no Kore Cloud. */
+  connection: KoreCloudConnection | null | undefined
   /** The agents that connected, or null while unknown (loading, offline). */
   agents: KoreCloudAgent[] | null
   disconnect: (agent: KoreCloudAgent) => Promise<void>
@@ -56,8 +59,8 @@ export function useKoreCloudAgents(graphRoot: string, watch = false): KoreCloudA
   }
 
   return {
-    cloud,
-    connectorUrl: cloud != null ? koreCloudConnectorUrl(cloud) : null,
+    connection:
+      cloud == null ? cloud : { url: koreCloudConnectorUrl(cloud), ownerKey: cloud.ownerKey },
     agents: agents ?? null,
     disconnect,
   }

@@ -21,7 +21,13 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
 }))
 
 const WORKER = 'https://kore-cloud.mario.workers.dev'
-let agents: { id: string; name: string; access: 'read' | 'write'; createdAt: string }[]
+let agents: {
+  id: string
+  name: string
+  access: 'read' | 'write'
+  createdAt: string
+  host?: string
+}[]
 
 async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input))
@@ -132,6 +138,26 @@ describe('AgentsSection', () => {
     await page.getByRole('button', { name: 'Disconnect Grok' }).click()
     await expect
       .element(page.getByRole('group', { name: 'Grok' }).getByRole('button', { name: 'Connect' }))
+      .toBeVisible()
+  })
+
+  it('knows an agent by the site it signed in from, whatever it was named', async () => {
+    agents = [
+      {
+        id: 'w1',
+        name: 'Work assistant',
+        access: 'write',
+        createdAt: '2026-12-01T00:00:00Z',
+        host: 'chatgpt.com',
+      },
+    ]
+    installBridge(true)
+    await renderSection()
+    await expect
+      .element(page.getByRole('group', { name: 'ChatGPT' }).getByText('Connected'))
+      .toBeVisible()
+    await expect
+      .element(page.getByRole('group', { name: 'Claude' }).getByRole('button', { name: 'Connect' }))
       .toBeVisible()
   })
 

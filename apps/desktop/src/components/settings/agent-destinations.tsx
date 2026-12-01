@@ -16,7 +16,9 @@ export interface WebAgentDestination {
   connectorsUrl: string
   /** Step 2 of the connect dialog: what to press there, in that app's words. */
   howToAdd: string
-  /** Matches the name the agent registered under on Kore Cloud's consent page. */
+  /** The sites it signs in from (the OAuth redirect host Kore Cloud records). */
+  hosts: readonly string[]
+  /** For agents approved before Kore Cloud recorded the host: the name they were given. */
   matches: RegExp
 }
 
@@ -28,6 +30,7 @@ export const WEB_AGENTS: readonly WebAgentDestination[] = [
     path: siClaude.path,
     connectorsUrl: 'https://claude.ai/customize/connectors',
     howToAdd: 'In Claude, open Connectors, choose Add custom connector and paste the link.',
+    hosts: ['claude.ai', 'claude.com'],
     matches: /claude/i,
   },
   {
@@ -38,6 +41,7 @@ export const WEB_AGENTS: readonly WebAgentDestination[] = [
     connectorsUrl: 'https://chatgpt.com/plugins',
     howToAdd:
       'In ChatGPT, open Plugins, press +, choose Add custom MCP server and paste the link as the Server URL.',
+    hosts: ['chatgpt.com', 'openai.com'],
     matches: /chatgpt|openai/i,
   },
   {
@@ -47,13 +51,25 @@ export const WEB_AGENTS: readonly WebAgentDestination[] = [
     path: GROK_PATH,
     connectorsUrl: 'https://grok.com/connectors',
     howToAdd: 'In Grok, open Connectors, choose New Connector, then Custom, and paste the link.',
+    hosts: ['grok.com', 'x.ai'],
     matches: /grok|xai/i,
   },
 ]
 
-/** The web agent a Kore Cloud agent belongs to, by the name it registered under. */
+function servesHost(destination: WebAgentDestination, host: string): boolean {
+  return destination.hosts.some((site) => host === site || host.endsWith(`.${site}`))
+}
+
+/**
+ * The web agent a Kore Cloud agent is: by the site it signed in from, which
+ * holds whatever the user named it on the consent page; by that name only
+ * for agents approved before Kore Cloud recorded the site.
+ */
 export function webAgentOf(agent: KoreCloudAgent): WebAgentDestination | undefined {
-  return WEB_AGENTS.find((destination) => destination.matches.test(agent.name))
+  const host = agent.host ?? null
+  return WEB_AGENTS.find((destination) =>
+    host !== null ? servesHost(destination, host) : destination.matches.test(agent.name),
+  )
 }
 
 /** Whether any agent Kore Cloud lists is this destination; null while unknown. */
@@ -61,7 +77,7 @@ export function isWebAgentConnected(
   destination: WebAgentDestination,
   agents: readonly KoreCloudAgent[] | null,
 ): boolean | null {
-  return agents === null ? null : agents.some((agent) => destination.matches.test(agent.name))
+  return agents === null ? null : agents.some((agent) => webAgentOf(agent) === destination)
 }
 
 /**

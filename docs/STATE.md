@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-01 — 0.166.0
+
+- Shipped #787: Settings → Agents as one card per agent (Claude, ChatGPT, Grok, Mac apps) with one Connect through Kore Cloud; details under Advanced; Worker 0.4.2 recognises agents by sign-in site.
+
 ## 2026-12-01 — 0.165.2
 
 - Shipped #786: a newly paired iPhone appears in Settings → Sync → Devices on its own; Add iPhone says connected as soon as it joins.

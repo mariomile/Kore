@@ -3,6 +3,7 @@ import type { SettingsGroupId } from '@/components/settings/sections'
 const SETTINGS_SEARCH_TERMS = {
   status: 'sync status devices iphone space storage kore cloud github icloud',
   graph: 'vault graph storage device icloud this device switch',
+  agents: 'agents claude chatgpt grok connect connector mcp',
   memory: 'agents memory remember episodes',
   appearance:
     'appearance theme system light ash paper dark graphite ink space midnight accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration',
@@ -37,6 +38,7 @@ export function matchesMobileSettingsSection(
 export const MOBILE_SECTION_PAGE: Record<MobileSettingsSection, SettingsGroupId> = {
   status: 'sync',
   backup: 'sync',
+  agents: 'agents',
   memory: 'agents',
   connectors: 'integrations',
   calendar: 'integrations',

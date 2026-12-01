@@ -129,10 +129,13 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
   const agent = cleanAgentName(form.get('agent') ?? '', 'Agent')
   const access = form.get('access') === 'read' ? 'read' : 'write'
   const approved = await oauth.approveConsent(request, handle, { scope: ['mcp', 'offline_access'] })
+  // Where the agent signs in from (claude.ai, chatgpt.com, grok.com): the app
+  // shows its logo by this, since the name above is the user's to change.
+  const host = new URL(approved.request.redirectUri).hostname
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved.request,
     userId: 'owner',
-    metadata: { agent, access },
+    metadata: { agent, access, host },
     scope: approved.request.scope,
     props: { agent, access },
   })

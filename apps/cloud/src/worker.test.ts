@@ -190,10 +190,11 @@ describe('Kore Cloud Worker', () => {
     expect((await fetchWorker('/agents')).status).toBe(401)
     const owner = { authorization: `Bearer ${KEY}` }
     const listed = (await (await fetchWorker('/agents', { headers: owner })).json()) as {
-      agents: { id: string; name: string; access: string }[]
+      agents: { id: string; name: string; access: string; host: string | null }[]
     }
     const chatgpt = listed.agents.find((agent) => agent.name === 'ChatGPT')
-    expect(chatgpt).toMatchObject({ access: 'write' })
+    // The host it signed in from, so the app knows it whatever it was named.
+    expect(chatgpt).toMatchObject({ access: 'write', host: 'claude.ai' })
     const revoked = await fetchWorker(`/agents/${encodeURIComponent(chatgpt?.id ?? '')}`, {
       method: 'DELETE',
       headers: owner,

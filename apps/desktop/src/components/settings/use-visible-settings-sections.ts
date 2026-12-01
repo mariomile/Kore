@@ -20,7 +20,7 @@ function sectionIsVisible(
   if (id === 'apple') {
     return hasAppleIntegrations
   }
-  if (id === 'agents' || id === 'kore-cloud') {
+  if (id === 'agents' || id === 'agents-advanced' || id === 'kore-cloud') {
     return isMacosDesktop
   }
   if (id === 'search') {

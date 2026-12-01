@@ -4,11 +4,9 @@ import {
   activateKoreCloudForVault,
   errorMessage,
   forgetKoreCloud,
-  koreCloudClient,
   koreCloudConnectorUrl,
   koreCloudTokenPageUrl,
   loadKoreCloud,
-  type KoreCloudAgent,
   type KoreCloudUploadReport,
   type CloudSyncStatus,
   type StoredKoreCloud,
@@ -24,7 +22,6 @@ import { openUrlSync } from '@/lib/open-url'
 import { providerFetch } from '@/lib/provider-fetch'
 import { cn } from '@/lib/utils'
 import { useCloudSync } from '@/providers/cloud-sync-provider'
-import { CopyButton } from './copy-button'
 import { SettingsField } from './field'
 import { BrandTile } from './provider-brands'
 
@@ -65,29 +62,30 @@ export function uploadSummary(report: KoreCloudUploadReport): string {
 }
 
 /**
- * Settings → Agents → Always on → Kore Cloud (Plan 34): turn the vault into
+ * Settings → Sync → Kore Cloud (Plan 34): turn the vault into
  * a service in the user's own Cloudflare account, so Claude, ChatGPT and
  * other agents reach it with this Mac off. One button opens Cloudflare's
  * token page with the permissions filled in. The pasted token goes to the
  * keychain with the Worker's address and the owner key, so a newer Worker
- * shipped with the app installs itself. Once on, the field copies the
- * connector URL and owner key, lists the agents that connected and
- * disconnects them, and sends notes added since.
+ * shipped with the app installs itself. Once on, it shows the sync line and
+ * points to the Agents page, where agents connect (agents-section).
  */
 export function AgentsKoreCloudField({
   graphName,
   graphRoot,
   generation,
+  onOpenAgents,
 }: {
   graphName: string
   graphRoot: string
   generation: number
+  /** Opens Settings → Agents, where agents are connected to Kore Cloud. */
+  onOpenAgents: () => void
 }): ReactElement {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [stored, setStored] = useState<StoredKoreCloud | null>(null)
   const [token, setToken] = useState('')
   const [report, setReport] = useState<KoreCloudUploadReport | null>(null)
-  const [agents, setAgents] = useState<KoreCloudAgent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const cloudSync = useCloudSync()
@@ -113,29 +111,6 @@ export function AgentsKoreCloudField({
       current = false
     }
   }, [graphRoot])
-
-  useEffect(() => {
-    if (phase.kind !== 'on' || mine === null) {
-      return
-    }
-    let current = true
-    koreCloudClient(mine, providerFetch)
-      .agents()
-      .then((loaded) => {
-        if (current) {
-          setAgents(loaded)
-        }
-      })
-      .catch(() => {
-        // Not reachable right now (offline, still starting): the list just stays hidden.
-        if (current) {
-          setAgents(null)
-        }
-      })
-    return () => {
-      current = false
-    }
-  }, [phase.kind, mine])
 
   function openTokenPage(): void {
     openUrlSync(koreCloudTokenPageUrl())
@@ -176,27 +151,12 @@ export function AgentsKoreCloudField({
     }
   }
 
-  async function disconnect(agent: KoreCloudAgent): Promise<void> {
-    if (mine === null) {
-      return
-    }
-    setError(null)
-    try {
-      const cloud = koreCloudClient(mine, providerFetch)
-      await cloud.revokeAgent(agent.id)
-      setAgents(await cloud.agents())
-    } catch (caught) {
-      setError(errorMessage(caught))
-    }
-  }
-
   async function forget(): Promise<void> {
     setError(null)
     try {
       await forgetKoreCloud()
       cloudSync?.restart()
       setStored(null)
-      setAgents(null)
       setReport(null)
       setPhase({ kind: 'off' })
     } catch (caught) {
@@ -328,54 +288,20 @@ export function AgentsKoreCloudField({
             {report !== null ? (
               <p className="text-xs text-text-muted">{uploadSummary(report)}</p>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <CopyButton
-                variant="default"
-                text={koreCloudConnectorUrl(mine)}
-                label="Copy connector URL"
-                onError={setError}
-              />
-              <CopyButton text={mine.ownerKey} label="Copy owner key" onError={setError} />
-            </div>
             {cloudSync?.status ? (
               <CloudSyncLine
                 status={cloudSync.status}
                 onConfirm={() => void cloudSync.confirmDeletions()}
               />
             ) : null}
-            <p className="text-xs text-text-muted">
-              In Claude or ChatGPT, add a custom connector with the URL above. When Kore asks, name
-              the agent, choose what it may do, and paste the owner key.
-            </p>
-            {agents !== null ? (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-text-secondary">Connected agents</span>
-                {agents.length === 0 ? (
-                  <p className="text-xs text-text-muted">None yet.</p>
-                ) : (
-                  <ul className="flex flex-col gap-1">
-                    {agents.map((agent) => (
-                      <li key={agent.id} className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate text-xs text-text-primary">
-                          {agent.name}
-                        </span>
-                        <span className="text-xs text-text-muted">
-                          {agent.access === 'read' ? 'Read-only' : 'Reads and writes'}
-                        </span>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          aria-label={`Disconnect ${agent.name}`}
-                          onClick={() => void disconnect(agent)}
-                        >
-                          Disconnect
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-xs text-text-muted">
+                Claude, ChatGPT and Grok connect to it from the Agents page.
+              </p>
+              <Button size="xs" variant="outline" onClick={onOpenAgents}>
+                Add Kore to an agent
+              </Button>
+            </div>
             {/* Ghost buttons pulled left by their own padding so their text lines up with the copy above. */}
             <div className="-ml-2 flex items-center gap-1">
               <Button size="xs" variant="ghost" onClick={begin}>

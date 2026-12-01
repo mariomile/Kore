@@ -59,6 +59,8 @@ export interface McpClientSetup {
   readonly configJson: string
   /** One-line `claude mcp add` command for Claude Code. */
   readonly claudeCodeCommand: string
+  /** One-line `codex mcp add` command for the Codex CLI. */
+  readonly codexCommand: string
 }
 
 /** Inputs for {@link mcpClientSetup}. */
@@ -86,10 +88,9 @@ export function mcpClientSetup(options: McpClientSetupOptions): McpClientSetup {
     null,
     2,
   )
-  const claudeCodeCommand = ['claude', 'mcp', 'add', 'kore', '--', options.cliPath, ...args]
-    .map(shellQuote)
-    .join(' ')
-  return { configJson, claudeCodeCommand }
+  const addCommand = (cli: string): string =>
+    [cli, 'mcp', 'add', 'kore', '--', options.cliPath, ...args].map(shellQuote).join(' ')
+  return { configJson, claudeCodeCommand: addCommand('claude'), codexCommand: addCommand('codex') }
 }
 
 const mcpClientServerSchema = z.object({

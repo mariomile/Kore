@@ -6,6 +6,7 @@ import { useRouter } from '@/routing/router'
 import { useCloseSettings } from '@/routing/use-close-settings'
 import { AgentsScreen } from './agents/agents-screen'
 import { AboutSection } from './settings/about-section'
+import { AgentsAdvancedSection } from './settings/agents-advanced-section'
 import { AgentsSection } from './settings/agents-section'
 import { AiChatSection } from './settings/ai-chat-section'
 import { AiPromptsSection } from './settings/ai-prompts-section'
@@ -54,6 +55,7 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   mcp: McpSection,
   'agent-workspace': AgentsScreen,
   agents: AgentsSection,
+  'agents-advanced': AgentsAdvancedSection,
   'sync-overview': SyncOverviewSection,
   'kore-cloud': KoreCloudSection,
   sync: SyncSection,

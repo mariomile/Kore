@@ -27,6 +27,7 @@ import { AiProviderActionsDrawer } from '@/mobile/ai-provider-actions-drawer'
 import { ChatSystemPromptDrawer } from '@/mobile/chat-system-prompt-drawer'
 import { MobileConnectorsGroup } from '@/mobile/connectors-group'
 import { MobileGithubSyncGroup } from '@/mobile/settings-github-sync-group'
+import { MobileAgentsGroup } from '@/mobile/settings-agents-group'
 import { MOBILE_GITHUB_SYNC_ANCHOR, MobileSyncOverview } from '@/mobile/settings-sync-overview'
 import { useGithubSyncSummary } from '@/mobile/use-github-sync-summary'
 import { PRIVACY_POLICY_URL } from '@/mobile/legal-urls'
@@ -144,6 +145,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
         : undefined
   const showGraph = showsMobileSettingsSection('graph', group, settingsQuery, [graph?.name ?? ''])
   const showAppearance = showsMobileSettingsSection('appearance', group, settingsQuery)
+  const showAgents = showsMobileSettingsSection('agents', group, settingsQuery)
   const showMemory = showsMobileSettingsSection('memory', group, settingsQuery)
   const showCalendar = isIos && showsMobileSettingsSection('calendar', group, settingsQuery)
   const showEditor = showsMobileSettingsSection('editor', group, settingsQuery)
@@ -177,6 +179,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const showAbout = showsMobileSettingsSection('about', group, settingsQuery, [version ?? ''])
   const hasMatches =
     showGraph ||
+    showAgents ||
     showMemory ||
     showAppearance ||
     showCalendar ||
@@ -250,6 +253,8 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
               />
             </SettingsGroup>
           ) : null}
+
+          {showAgents ? <MobileAgentsGroup /> : null}
 
           {showMemory ? (
             <SettingsGroup

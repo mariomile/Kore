@@ -187,10 +187,13 @@ async function handleAgents(request: Request, env: Env): Promise<Response> {
     return Response.json({
       agents: items.map((grant) => {
         const caller = callerFromProps(grant.metadata)
+        const { host } = (grant.metadata ?? {}) as { host?: unknown }
         return {
           id: grant.id,
           name: caller.agent,
           access: caller.canWrite ? 'write' : 'read',
+          // Grants approved before 0.4.2 carry no host.
+          host: typeof host === 'string' ? host : null,
           createdAt: new Date(grant.createdAt * 1000).toISOString(),
         }
       }),

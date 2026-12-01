@@ -6,27 +6,24 @@ import { settingsSectionDomId, settingsSectionTitle, type SettingsSectionId } fr
 /**
  * Where a section's collapsed choice is remembered between launches.
  * Best-effort, like the theme mirrors — unavailable storage just means every
- * card opens expanded.
+ * card opens in its default state.
  */
 function collapseStorageKey(id: SettingsSectionId): string {
   return `kore.settings.section-collapsed:${id}`
 }
 
-function readCollapsed(id: SettingsSectionId): boolean {
+function readCollapsed(id: SettingsSectionId, fallback: boolean): boolean {
   try {
-    return localStorage.getItem(collapseStorageKey(id)) === '1'
+    const stored = localStorage.getItem(collapseStorageKey(id))
+    return stored === null ? fallback : stored === '1'
   } catch {
-    return false
+    return fallback
   }
 }
 
 function writeCollapsed(id: SettingsSectionId, collapsed: boolean): void {
   try {
-    if (collapsed) {
-      localStorage.setItem(collapseStorageKey(id), '1')
-    } else {
-      localStorage.removeItem(collapseStorageKey(id))
-    }
+    localStorage.setItem(collapseStorageKey(id), collapsed ? '1' : '0')
   } catch {
     // Storage is unavailable; the preference lives for this session only.
   }
@@ -40,6 +37,8 @@ interface SettingsSectionProps {
   id: SettingsSectionId
   /** The card's rows, separated by space and tone alone (no divider lines). */
   children: ReactNode
+  /** Start folded until the user opens it (technical details behind "Advanced"). */
+  defaultCollapsed?: boolean
 }
 
 /**
@@ -49,11 +48,15 @@ interface SettingsSectionProps {
  *
  * The heading doubles as a disclosure: clicking it folds the card away so a
  * long settings page can be tidied down to its headings. The choice sticks
- * per section (localStorage) and starts expanded.
+ * per section (localStorage) and starts expanded unless `defaultCollapsed`.
  */
-export function SettingsSection({ id, children }: SettingsSectionProps): ReactElement {
+export function SettingsSection({
+  id,
+  children,
+  defaultCollapsed = false,
+}: SettingsSectionProps): ReactElement {
   const title = settingsSectionTitle(id)
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(id))
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(id, defaultCollapsed))
 
   const toggle = (): void => {
     const next = !collapsed

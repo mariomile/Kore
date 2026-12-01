@@ -173,4 +173,83 @@ describe('agent tools', () => {
       ).error,
     ).toBe(true)
   })
+
+  it('hands work from one agent to the next: episode with next steps, then brief and facts', async () => {
+    const grok = { agent: 'Grok', canWrite: true }
+    const claude = { agent: 'Claude', canWrite: true }
+    const run = async (name: string, args: Record<string, unknown>, caller = grok) => {
+      const result = await callTool(store, name, args, caller)
+      const text = result.content[0]?.text ?? ''
+      return {
+        error: result.isError === true,
+        text,
+        value: result.isError ? null : JSON.parse(text),
+      }
+    }
+    for (const [path, source] of [
+      ['AGENTS.md', '---\ncyber_brain: "0.4"\n---\n# Brain\n'],
+      [
+        'System/identity/NOW.md',
+        '---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n',
+      ],
+      [
+        'System/memory/loops.md',
+        '# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- status: open\n- state: two options drafted\n',
+      ],
+      [
+        'Projects/Kore.md',
+        '# Kore\n\n- Kore Cloud runs on Cloudflare [source: chat; since: 2026-11-28]\n',
+      ],
+    ] as const) {
+      await store.write({ path, source, baseVersion: 0 })
+    }
+
+    const written = await run('log_episode', {
+      title: 'Pricing walk',
+      summary: 'Talked through Kore pricing on a walk.',
+      facts: ['Cloud could cost 4 euro a month -> Projects/Kore.md'],
+      next: ['Write the pricing decision with both options'],
+    })
+    expect(written.error).toBe(false)
+    const path = (written.value as { path: string }).path
+    expect(path).toMatch(
+      /^System\/memory\/episodes\/\d{4}\/\d{2}\/\d{4}-\d{2}-\d{2}-\d{4}-pricing-walk\.md$/,
+    )
+    const note = (await store.get(path))?.source ?? ''
+    expect(note).toContain('agent: grok\n')
+    expect(note).toContain('- Cloud could cost 4 euro a month -> [[Kore]] (waiting for dream)')
+    expect(note).toContain('## Next\n\n- Write the pricing decision with both options\n')
+    const today = new Date().toISOString().slice(0, 10)
+    const transit = (await store.get(`System/memory/inbox/grok/${today}.md`))?.source ?? ''
+    const name = path.replace(/^.*\//, '').replace(/\.md$/, '')
+    expect(transit).toContain(
+      `- [fact] Cloud could cost 4 euro a month -> Projects/Kore.md [source: [[${name}]]; since: ${today}]`,
+    )
+    const runs = (await store.get(`System/runs/${today.slice(0, 7)}.md`))?.source ?? ''
+    expect(runs).toContain(`- skill: episode\n`)
+    expect(runs).toContain(
+      `- episode: ${path}\n- write: ${path} | (new file) | # Pricing walk\n- write: System/memory/inbox/grok/`,
+    )
+
+    const brief = await run('brief', { topic: 'kore' }, claude)
+    const text = (brief.value as { brief: string }).brief
+    expect(text).toContain(`# Brief ${today} for claude: kore\n`)
+    expect(text).toContain('## Last session\n**Pricing walk**: grok, ')
+    expect(text).toContain('- next: Write the pricing decision with both options')
+    expect(text).toContain(
+      '## Open loops\n- loop-pricing: Decide Kore pricing: two options drafted',
+    )
+    expect(text).toContain(
+      '## Facts on kore\n- Kore Cloud runs on Cloudflare (Projects/Kore, since 2026-11-28)',
+    )
+
+    expect((await run('facts', { query: 'cloudflare', at: '2026-11-01' }, claude)).value).toEqual({
+      facts: [],
+    })
+    expect((await run('brief', { budget: 50 }, claude)).error).toBe(true)
+    expect(
+      (await run('log_episode', { title: 'x', summary: 'token sk-abcdefghijklmnopqrstuvwxyz1' }))
+        .error,
+    ).toBe(true)
+  })
 })

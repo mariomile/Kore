@@ -5,7 +5,7 @@ name: KoreNative
 options:
   bundleIdPrefix: app.kore
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:

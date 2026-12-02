@@ -10,9 +10,6 @@ struct KoreNativeApp: App {
         WindowGroup {
             NavigationStack(path: $path) {
                 NoteListScreen(path: $path)
-                    .navigationDestination(for: NoteSummary.self) { note in
-                        NoteEditorScreen(note: note)
-                    }
             }
             .tint(Color(token: Tokens.accent))
             .environmentObject(store)

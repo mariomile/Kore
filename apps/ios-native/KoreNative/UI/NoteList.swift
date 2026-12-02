@@ -7,6 +7,8 @@ struct NoteListScreen: View {
     @Binding var path: [NoteSummary]
     @State private var query = ""
     @State private var showPerf = false
+    @State private var created = 0
+    @Namespace private var zoom
 
     var body: some View {
         let notes = store.filtered(query)
@@ -21,6 +23,7 @@ struct NoteListScreen: View {
                             NoteRow(note: note)
                         }
                         .buttonStyle(RowPressStyle())
+                        .matchedTransitionSource(id: note.id, in: zoom)
                         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color(token: Tokens.surface))
@@ -45,22 +48,34 @@ struct NoteListScreen: View {
             }
         }
         .navigationTitle("Notes")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
+        .navigationDestination(for: NoteSummary.self) { note in
+            // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
+            NoteEditorScreen(note: note)
+                .navigationTransition(.zoom(sourceID: note.id, in: zoom))
+        }
+        // iOS 26: search lives in the bottom bar, on Liquid Glass, within thumb reach.
+        .searchable(text: $query, prompt: "Search notes")
+        .searchToolbarBehavior(.minimize)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showPerf = true } label: { Image(systemName: "gauge.with.dots.needle.33percent") }
                     .accessibilityLabel("Timings")
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
                 Button {
                     if let note = store.newNote() {
+                        created += 1
                         Perf.shared.begin("note_open")
                         path.append(note)
                     }
                 } label: { Image(systemName: "square.and.pencil") }
+                    .buttonStyle(.glassProminent)
                     .accessibilityLabel("New note")
             }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: created)
         .sheet(isPresented: $showPerf) { PerfSheet(source: store.source, count: store.notes.count) }
     }
 

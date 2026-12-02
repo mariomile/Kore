@@ -66,6 +66,8 @@ struct NoteEditor: UIViewRepresentable {
         tap.delegate = c
         view.addGestureRecognizer(tap)
 
+        view.inputAccessoryView = FormatBar { [weak c] action in c?.apply(action) }
+
         c.textView = view
         c.load()
         return view
@@ -165,6 +167,45 @@ struct NoteEditor: UIViewRepresentable {
                 return true
             }
             return false
+        }
+
+        // MARK: Format bar
+
+        func apply(_ action: FormatBar.Action) {
+            guard let view = textView else { return }
+            switch action {
+            case .task: toggleLinePrefix("- [ ] ", in: view)
+            case .bullet: toggleLinePrefix("- ", in: view)
+            case .heading: toggleLinePrefix("## ", in: view)
+            case .bold: wrapSelection("**", "**", in: view)
+            case .link: wrapSelection("[[", "]]", in: view)
+            case .dismiss: view.resignFirstResponder()
+            }
+        }
+
+        private func toggleLinePrefix(_ prefix: String, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange
+            let line = text.lineRange(for: NSRange(location: caret.location, length: 0))
+            let current = text.substring(with: line)
+            let length = (prefix as NSString).length
+            if current.hasPrefix(prefix) {
+                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: length), with: "")
+                view.selectedRange = NSRange(location: max(line.location, caret.location - length), length: 0)
+            } else {
+                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: 0), with: prefix)
+                view.selectedRange = NSRange(location: caret.location + length, length: caret.length)
+            }
+            textViewDidChange(view)
+        }
+
+        private func wrapSelection(_ open: String, _ close: String, in view: UITextView) {
+            let range = view.selectedRange
+            let selected = (view.textStorage.string as NSString).substring(with: range)
+            view.textStorage.replaceCharacters(in: range, with: open + selected + close)
+            let openLength = (open as NSString).length
+            view.selectedRange = NSRange(location: range.location + openLength, length: range.length)
+            textViewDidChange(view)
         }
 
         // MARK: Checkboxes

@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { differenceInCalendarDays } from 'date-fns'
 import {
+  kitWritesEpisodes,
   memoryFileChanges,
   undoEpisode,
   type CyberBrainConfig,
@@ -9,6 +10,7 @@ import {
 } from '@kore/core'
 import { Bot, ExternalLink, Note, Undo } from '@/components/icons'
 import { BrandMark, PROVIDER_BRANDS } from '@/components/settings/provider-brands'
+import { EmptyState } from '@/components/ui/empty-state'
 import { toast } from '@/components/ui/toast'
 import { formatTimeOfDay, formatWeekdayShortDate } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -21,6 +23,32 @@ import { useSettings } from '@/providers/settings-provider'
  * them; Undo runs the kit's own `undo`, so a vault opened in Obsidian or
  * by Claude Code alone reverts the same way.
  */
+
+/**
+ * The Memory view before any episode, on Mac and iPhone alike. A kit
+ * older than 0.3 never writes one, so the empty state says what to update
+ * instead of waiting for sessions that will not come.
+ */
+export function EpisodesEmpty({
+  config,
+  className,
+}: {
+  config: CyberBrainConfig
+  className: string
+}): ReactElement {
+  return (
+    <EmptyState
+      icon={Bot}
+      title="No episodes yet"
+      description={
+        kitWritesEpisodes(config)
+          ? 'Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed.'
+          : `This vault runs cyber-brain ${config.version}. Agents write one episode per working session from 0.3: update the vault’s kit to start.`
+      }
+      className={className}
+    />
+  )
+}
 
 const KORE_MARK = new URL('../kore-mark.png', import.meta.url).href
 

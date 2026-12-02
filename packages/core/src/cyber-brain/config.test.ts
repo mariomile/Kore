@@ -3,8 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const readNote = vi.hoisted(() => vi.fn<(path: string) => Promise<string>>())
 vi.mock('../graph/commands', () => ({ readNote }))
 
-const { cyberBrainDailyPath, isSafeVaultFolder, loadCyberBrainConfig, parseCyberBrainConfig } =
-  await import('./config')
+const {
+  cyberBrainDailyPath,
+  isSafeVaultFolder,
+  kitWritesEpisodes,
+  loadCyberBrainConfig,
+  parseCyberBrainConfig,
+} = await import('./config')
 
 /** The frontmatter of a real cyber-brain AGENTS.md (marioverse.ai, 2026-11-09). */
 const MARIOVERSE = `---
@@ -103,6 +108,21 @@ describe('parseCyberBrainConfig', () => {
     )
     expect(config?.scriptPath).toBe('brain/kit/scripts/brain.mjs')
     expect(config?.episodesPath).toBe('brain/kit/memory/episodes')
+  })
+})
+
+describe('kitWritesEpisodes', () => {
+  it('starts at 0.3 and compares minor versions as numbers', () => {
+    expect(kitWritesEpisodes({ version: '0.2' })).toBe(false)
+    expect(kitWritesEpisodes({ version: '0.1' })).toBe(false)
+    expect(kitWritesEpisodes({ version: '0.3' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '0.4' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '0.10' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '1.0' })).toBe(true)
+  })
+
+  it('treats an unreadable version as current', () => {
+    expect(kitWritesEpisodes({ version: 'next' })).toBe(true)
   })
 })
 

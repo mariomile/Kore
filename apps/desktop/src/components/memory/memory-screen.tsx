@@ -6,6 +6,7 @@ import {
   type MemoryOverview,
 } from '@kore/core'
 import { EpisodeDetail, EpisodeList, EpisodesEmpty } from '@/components/memory/memory-episodes'
+import { MemoryKitUpdate } from '@/components/memory/memory-kit-update'
 import { useCyberBrainConfig, useMemoryOverview } from '@/components/memory/use-memory'
 import {
   MemoryPromptsDialog,
@@ -101,6 +102,7 @@ function MemoryOverviewView({ config }: { config: CyberBrainConfig }): ReactElem
           Agent instructions
         </Button>
       </PageHeader>
+      <MemoryKitUpdate className="mb-5 ml-9 mr-7 max-w-6xl" />
       {shown === 'episodes' ? (
         <div className="grid max-w-6xl grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-start gap-6 pr-7 pb-10 pl-9">
           {data.episodes.length === 0 || episode === null ? (

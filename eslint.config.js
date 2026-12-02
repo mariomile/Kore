@@ -14,8 +14,16 @@ export default defineESLintConfig(
   },
   {
     // src-tauri/gen holds generated platform projects plus Apple's Share
-    // Extension preprocessing JS — not code this repo authors or lints.
-    ignores: ['./design-system/', '**/.wxt/', '**/.output/', '**/.wrangler/', '**/src-tauri/gen/'],
+    // Extension preprocessing JS — not code this repo authors or lints; so
+    // is the cyber-brain kit vendored byte for byte into kore-kit-script.
+    ignores: [
+      './design-system/',
+      './crates/kit-script/kit/',
+      '**/.wxt/',
+      '**/.output/',
+      '**/.wrangler/',
+      '**/src-tauri/gen/',
+    ],
   },
   {
     // The AI SDK loads on first use (packages/core/src/ai/load-sdk.ts). A value

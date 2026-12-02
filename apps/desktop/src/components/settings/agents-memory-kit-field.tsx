@@ -1,52 +1,21 @@
-import { useState, type ReactElement } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 import { Check } from '@/components/icons'
-import { allowKitScript, errorMessage, kitScriptStatus } from '@kore/core'
+import { useKitScript } from '@/components/memory/use-memory'
 import { SettingsField } from '@/components/settings/field'
 import { Button } from '@/components/ui/button'
-import { useBridgeReady } from '@/hooks/use-bridge-ready'
-
-interface AgentsMemoryKitFieldProps {
-  graphRoot: string
-  generation: number
-}
 
 /**
  * The vault's cyber-brain kit (Plan 35), when it has one: Kore's chat and
  * `kore mcp` write memory by running the vault's own script, and only the
  * script content the user allowed here runs. A synced edit to the script
- * takes the permission back until it is allowed again.
+ * takes the permission back until it is allowed again. When Kore ships a
+ * newer kit, the same field offers the update Memory offers.
  */
-export function AgentsMemoryKitField({
-  graphRoot,
-  generation,
-}: AgentsMemoryKitFieldProps): ReactElement | null {
-  const queryClient = useQueryClient()
-  const bridgeReady = useBridgeReady()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const queryKey = ['kit-script-status', graphRoot]
-  const { data: status } = useQuery({
-    queryKey,
-    queryFn: kitScriptStatus,
-    enabled: bridgeReady,
-  })
-
+export function AgentsMemoryKitField(): ReactElement | null {
+  const kit = useKitScript()
+  const { status } = kit
   if (status == null) {
     return null
-  }
-
-  async function allow(digest: string): Promise<void> {
-    setBusy(true)
-    setError(null)
-    try {
-      queryClient.setQueryData(queryKey, await allowKitScript(digest, generation))
-    } catch (caught) {
-      setError(errorMessage(caught))
-      await queryClient.invalidateQueries({ queryKey })
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
@@ -70,12 +39,23 @@ export function AgentsMemoryKitField({
                 ? 'Kore hasn’t run this script on this Mac yet. Memory writes wait until you allow it.'
                 : 'The script changed since you allowed it (a sync or an edit). Memory writes wait until you allow this version.'}
             </p>
-            <Button size="xs" disabled={busy} onClick={() => void allow(status.digest)}>
+            <Button size="xs" disabled={kit.busy} onClick={() => void kit.allow(status.digest)}>
               Allow this script
             </Button>
           </div>
         )}
-        {error !== null ? <p className="text-destructive">{error}</p> : null}
+        {kit.updateAvailable ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-text-secondary">
+              Kore ships cyber-brain {status.bundled}. Updating changes only the kit’s scripts and
+              skills: your notes and your part of AGENTS.md stay as they are.
+            </p>
+            <Button size="xs" disabled={kit.busy} onClick={() => void kit.update()}>
+              {kit.busy ? 'Updating…' : `Update to ${status.bundled}`}
+            </Button>
+          </div>
+        ) : null}
+        {kit.error !== null ? <p className="text-destructive">{kit.error}</p> : null}
       </div>
     </SettingsField>
   )

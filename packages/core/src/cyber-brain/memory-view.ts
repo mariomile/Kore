@@ -357,6 +357,12 @@ async function readBody(path: string): Promise<string | null> {
   }
 }
 
+/** NOW.md without its `# NOW` title (the view names the section), like the brief. */
+function nowEntry(path: string, body: string | null): MemoryOverview['now'] {
+  const text = (body ?? '').trim().replace(/^# .*\n+/, '').trim()
+  return text === '' ? null : { path, body: text }
+}
+
 /** Everything the Memory view shows. Missing files read as empty, never fail. */
 export async function loadMemoryOverview(config: CyberBrainConfig): Promise<MemoryOverview> {
   const system = config.systemPath
@@ -466,7 +472,7 @@ export async function loadMemoryOverview(config: CyberBrainConfig): Promise<Memo
     .slice(0, MEMORY_EPISODES_LIMIT)
 
   return {
-    now: nowBody === null || nowBody.trim() === '' ? null : { path: nowPath, body: nowBody.trim() },
+    now: nowEntry(nowPath, nowBody),
     userPath: pathSet.has(userPath) ? userPath : null,
     soulPath: pathSet.has(soulPath) ? soulPath : null,
     transit: transitEntries.flat(),

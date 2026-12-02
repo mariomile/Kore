@@ -226,7 +226,7 @@ describe('loadMemoryOverview', () => {
       { path: 'System/runs/2026-11.md' },
     ])
     readNote.mockImplementation(async (path: string) => {
-      if (path.endsWith('NOW.md')) return '---\ndescription: now\n---\nShipping Kore memory.\n'
+      if (path.endsWith('NOW.md')) return '---\ndescription: now\n---\n# NOW\n\nShipping Kore memory.\n'
       if (path.endsWith('loops.md')) return LOOPS
       if (path.endsWith('exclusions.md'))
         return '---\ndescription: exclusions\n---\n# Exclusions\n- Acme Corp [reason: former client; since: 2026-11-21]\n'

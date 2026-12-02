@@ -312,10 +312,12 @@ async function typing(page, record, note, keystrokeMetric, saveMetric) {
   }
 }
 
-/** Daily scroll: three passes of wheel scrolling down the stream. */
-async function dailyScroll(page, record) {
-  await page.evaluate(() => window.__koreDev.openLink('kore://today'))
-  await page.waitForTimeout(3000)
+/**
+ * Three passes of wheel scrolling under a resting pointer, each pass's 95th
+ * percentile frame to `metric`. `stepPx` alternates direction when `turn`
+ * is set, so a single long note is scrolled down and back up.
+ */
+async function scrollPasses(page, record, metric, { stepPx, turn = false }) {
   await page.mouse.move(720, 450)
   for (let pass = 0; pass < 3; pass += 1) {
     await page.evaluate(() => {
@@ -330,17 +332,43 @@ async function dailyScroll(page, record) {
       }
       requestAnimationFrame(tick)
     })
+    const delta = turn && pass % 2 === 1 ? -stepPx : stepPx
     for (let step = 0; step < 30; step += 1) {
-      await page.mouse.wheel(0, 400)
+      await page.mouse.wheel(0, delta)
       await page.waitForTimeout(40)
     }
     const frames = await page.evaluate(() => {
       window.__perf.framing = false
       return window.__perf.frames.slice(1)
     })
-    record('dailyScrollFrame', percentile(frames, 0.95))
+    record(metric, percentile(frames, 0.95))
     await page.waitForTimeout(1500)
   }
+}
+
+/** Daily scroll: three passes of wheel scrolling down the stream. */
+async function dailyScroll(page, record) {
+  await page.evaluate(() => window.__koreDev.openLink('kore://today'))
+  await page.waitForTimeout(3000)
+  await scrollPasses(page, record, 'dailyScrollFrame', { stepPx: 400 })
+}
+
+/**
+ * Long note scroll with the caret in it, the way a note is read after
+ * writing in it: every React update anywhere in the app, the outline's
+ * current section and every hover under the pointer run against the whole
+ * focused document (Mario, 2026-11-30: stutter scrolling long notes).
+ */
+async function noteScroll(page, record, note) {
+  await openNote(page, note)
+  await settle(page)
+  await page
+    .locator('.ProseMirror:visible p')
+    .filter({ hasText: note.snippet })
+    .first()
+    .click({ position: { x: 2, y: 8 } })
+  await settle(page)
+  await scrollPasses(page, record, 'noteScrollFrame', { stepPx: 120, turn: true })
 }
 
 /** One full pass over every scenario on a fresh page: metric → samples. */
@@ -360,6 +388,7 @@ async function measure(browser) {
   await hugeNoteOpens(page, record, hugeNote, plain)
   await typing(page, record, longNote, 'keystroke', 'saveBlock')
   await typing(page, record, hugeNote, 'hugeNoteKeystroke')
+  await noteScroll(page, record, hugeNote)
   await dailyScroll(page, record)
 
   await page.screenshot({ path: `${OUT_DIR}perf-last.png` })

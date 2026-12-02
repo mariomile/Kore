@@ -13,6 +13,22 @@ sibling and closes the root with reason `sibling-open`. Drop the patch and its
 that PR and `note-editor.test.tsx` ("keeps the block menu open while the Turn
 into submenu is hovered") still passes.
 
+## React DOM
+
+`react-dom@19.3.0`: before every commit React records the focused element's
+selection so it can restore it if the commit moved focus. For a
+contenteditable it computes that selection as character offsets by walking
+every DOM node inside it. In Kore the focused contenteditable is a
+ProseMirror editor, so any React update anywhere in the app (a tooltip, the
+outline's current section while scrolling, a sync badge) walked the whole
+open note: on the seed's 280k-character note about 10 ms per commit at 4x CPU,
+dozens of times per second of scrolling with the caret in the note. The patch
+records offsets only for inputs and textareas (`"selectionStart" in root`);
+for a contenteditable the range stays null, so React still restores focus but
+leaves the caret to ProseMirror, which keeps its own selection. Kore renders
+no React-managed contenteditable. Drop the patch once React stops walking
+contenteditables in `commitBeforeMutationEffects`.
+
 ## ProseKit
 
 `@prosekit/core@0.13.3` and `@prosekit/web@0.9.3`: batch the extensions that

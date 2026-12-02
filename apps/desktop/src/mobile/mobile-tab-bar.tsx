@@ -168,7 +168,7 @@ function TabButton({
       className={cn(
         'relative z-20 flex h-12 min-w-12 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-150 active:scale-90 motion-reduce:transition-none',
         active
-          ? 'text-foreground [&_svg]:[stroke-width:2.5]'
+          ? 'text-foreground [--icon-stroke-scale:1.25]'
           : 'text-foreground/55 active:bg-foreground/5',
       )}
     >

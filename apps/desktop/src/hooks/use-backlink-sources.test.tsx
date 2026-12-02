@@ -11,7 +11,7 @@ vi.mock('@kore/core', async (importOriginal) => ({
   hasBridge: () => true,
   getBacklinksWithContext,
 }))
-const settingsState = vi.hoisted(() => ({ backlinksSort: 'recent' as BacklinkSort }))
+const settingsState = vi.hoisted(() => ({ backlinksSort: 'date-desc' as BacklinkSort }))
 vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({ settings: settingsState }),
 }))
@@ -39,7 +39,7 @@ function makeWrapper() {
 
 beforeEach(() => {
   getBacklinksWithContext.mockReset()
-  settingsState.backlinksSort = 'recent'
+  settingsState.backlinksSort = 'date-desc'
 })
 
 describe('useBacklinkSources', () => {
@@ -71,7 +71,7 @@ describe('useBacklinkSources', () => {
     expect(getBacklinksWithContext).toHaveBeenNthCalledWith(1, 'notes/target.md', {
       cursor: null,
       limit: 10,
-      sort: 'recent',
+      sort: 'date-desc',
     })
     expect(result.current.count).toBe(12)
     expect(result.current.hasNextPage).toBe(true)
@@ -85,7 +85,7 @@ describe('useBacklinkSources', () => {
     expect(getBacklinksWithContext).toHaveBeenNthCalledWith(2, 'notes/target.md', {
       cursor: nextCursor,
       limit: 10,
-      sort: 'recent',
+      sort: 'date-desc',
     })
 
     await act(async () => {
@@ -143,13 +143,13 @@ describe('useBacklinkSources', () => {
     )
     await vi.waitFor(() => expect(result.current.groups).toHaveLength(2))
 
-    settingsState.backlinksSort = 'title'
+    settingsState.backlinksSort = 'title-asc'
     await rerender()
     await vi.waitFor(() => expect(getBacklinksWithContext).toHaveBeenCalledTimes(2))
     expect(getBacklinksWithContext).toHaveBeenLastCalledWith('notes/target.md', {
       cursor: null,
       limit: 10,
-      sort: 'title',
+      sort: 'title-asc',
     })
     expect(result.current.groups.map((group) => group.path)).toEqual(['notes/a.md', 'notes/b.md'])
     expect(result.current.count).toBe(2)

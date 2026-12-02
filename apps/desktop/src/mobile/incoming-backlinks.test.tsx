@@ -28,7 +28,7 @@ vi.mock('@/providers/graph-provider', () => ({
 }))
 vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({
-    settings: { browserOpenLinksInApp: true },
+    settings: { browserOpenLinksInApp: true, backlinksSort: 'date-desc' },
     updateSettings: () => {},
   }),
 }))

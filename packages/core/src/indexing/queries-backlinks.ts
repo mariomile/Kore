@@ -62,7 +62,7 @@ export interface BacklinkContextPageOptions {
   readonly limit: number
   /** The previous page's final source, or `null` for the first page. */
   readonly cursor: BacklinkSourceCursor | null
-  /** Source order; defaults to `recent`. The cursor must come from the same sort. */
+  /** Source order; defaults to `date-desc`. The cursor must come from the same sort. */
   readonly sort?: BacklinkSort
 }
 
@@ -119,10 +119,12 @@ const sourceRecency = sql<number>`coalesce(
 
 /** Each sort's key column on the `sources` CTE and its direction. */
 const SORT_KEYS: Record<BacklinkSort, { readonly column: string; readonly descending: boolean }> = {
-  recent: { column: 'recency_ms', descending: true },
-  oldest: { column: 'recency_ms', descending: false },
-  title: { column: 'title_key', descending: false },
-  mentions: { column: 'mention_count', descending: true },
+  'date-desc': { column: 'recency_ms', descending: true },
+  'date-asc': { column: 'recency_ms', descending: false },
+  'title-asc': { column: 'title_key', descending: false },
+  'title-desc': { column: 'title_key', descending: true },
+  'mentions-desc': { column: 'mention_count', descending: true },
+  'mentions-asc': { column: 'mention_count', descending: false },
 }
 
 /**
@@ -162,7 +164,7 @@ export async function getBacklinksWithContext(
     throw new RangeError('backlink page limit must be a positive safe integer')
   }
 
-  const sort = options.sort ?? 'recent'
+  const sort = options.sort ?? 'date-desc'
   const { column, descending } = SORT_KEYS[sort]
   // One row per source note: its sort keys, its mention count and (as a window
   // over the whole group, before any keyset filter) the total link count.

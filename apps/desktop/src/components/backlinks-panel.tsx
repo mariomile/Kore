@@ -1,11 +1,11 @@
 import type { ReactElement } from 'react'
 import { ChevronRight } from '@/components/icons'
 import { BacklinkLoadMore } from '@/components/backlink-load-more'
-import { BacklinkSortSelect } from '@/components/backlink-sort-select'
+import { BacklinksMenu } from '@/components/backlinks-menu'
 import { BacklinkSourceGroup } from '@/components/backlink-source-group'
 import { useBacklinkNavigation } from '@/hooks/use-backlink-navigation'
 import { useBacklinkSources } from '@/hooks/use-backlink-sources'
-import { useBacklinksExpanded } from '@/hooks/use-backlinks-expanded'
+import { useBacklinksExpansion } from '@/hooks/use-backlinks-expanded'
 
 interface BacklinksPanelProps {
   /** Graph-relative path of the note whose inbound links to show. */
@@ -15,8 +15,7 @@ interface BacklinksPanelProps {
 /**
  * Incoming backlinks at the bottom of every note — daily and ordinary — in
  * old Reflect's presentation: an "Incoming backlinks (N)" header with a
- * leading chevron and, once there is more than one source, a sort pill at its
- * trailing edge; indented references grouped by source note, separated by
+ * leading chevron and a "⋯" menu beside it (Expand all, Collapse all, sorts); indented references grouped by source note, separated by
  * space alone. The header toggle collapses the linking lines while the
  * source titles stay visible, and the choice persists for the session
  * across all notes. Ambient and always-available — the associative recall
@@ -39,7 +38,7 @@ export function BacklinksPanel({ path }: BacklinksPanelProps): ReactElement | nu
     isFetchNextPageError,
     loadMore,
   } = useBacklinkSources(path)
-  const [expanded, setExpanded] = useBacklinksExpanded()
+  const { expanded, setExpanded, setAll, epoch } = useBacklinksExpansion()
   const { openSource, onWikilinkClick, resolveImageUrl } = useBacklinkNavigation()
 
   if (isError) {
@@ -81,7 +80,7 @@ export function BacklinksPanel({ path }: BacklinksPanelProps): ReactElement | nu
             </span>
           </button>
         </h3>
-        {groups.length > 1 || hasNextPage ? <BacklinkSortSelect /> : null}
+        <BacklinksMenu onSetAll={setAll} />
       </div>
 
       {/* pl-5 = the header's 12px chevron + 8px gap, so group titles line up
@@ -93,7 +92,7 @@ export function BacklinksPanel({ path }: BacklinksPanelProps): ReactElement | nu
             // Scoped to the open note: the pane is reused across navigation,
             // and a source shared by two notes must not carry its peeked or
             // collapsed state from one note's panel to the other's.
-            key={`${path}:${group.path}`}
+            key={`${path}:${group.path}:${epoch}`}
             source={group}
             first={index === 0}
             expanded={expanded}

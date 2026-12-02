@@ -47,10 +47,12 @@ async function sourceOrder(sort: BacklinkSort): Promise<string[]> {
 describe('getBacklinksWithContext sorts against a real index', () => {
   it.each<[BacklinkSort, string[]]>([
     // The daily counts on its date (2026-01-05), far later than the mtimes.
-    ['recent', ['daily/2026-01-05.md', 'notes/beta.md', 'notes/alpha.md']],
-    ['oldest', ['notes/alpha.md', 'notes/beta.md', 'daily/2026-01-05.md']],
-    ['title', ['daily/2026-01-05.md', 'notes/alpha.md', 'notes/beta.md']],
-    ['mentions', ['notes/beta.md', 'daily/2026-01-05.md', 'notes/alpha.md']],
+    ['date-desc', ['daily/2026-01-05.md', 'notes/beta.md', 'notes/alpha.md']],
+    ['date-asc', ['notes/alpha.md', 'notes/beta.md', 'daily/2026-01-05.md']],
+    ['title-asc', ['daily/2026-01-05.md', 'notes/alpha.md', 'notes/beta.md']],
+    ['title-desc', ['notes/beta.md', 'notes/alpha.md', 'daily/2026-01-05.md']],
+    ['mentions-desc', ['notes/beta.md', 'daily/2026-01-05.md', 'notes/alpha.md']],
+    ['mentions-asc', ['notes/alpha.md', 'daily/2026-01-05.md', 'notes/beta.md']],
   ])('pages every source exactly once by %s', async (sort, expected) => {
     expect(await sourceOrder(sort)).toEqual(expected)
   })
@@ -59,7 +61,7 @@ describe('getBacklinksWithContext sorts against a real index', () => {
     const page = await getBacklinksWithContext('notes/target.md', {
       cursor: null,
       limit: 10,
-      sort: 'mentions',
+      sort: 'mentions-desc',
     })
     expect(
       Object.fromEntries(page.contexts.map((row) => [row.sourcePath, row.sourceMentionCount])),

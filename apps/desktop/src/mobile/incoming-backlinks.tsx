@@ -1,13 +1,11 @@
-import { useState, type ReactElement } from 'react'
-import { ChevronDown, ChevronRight } from '@/components/icons'
+import type { ReactElement } from 'react'
+import { ChevronRight } from '@/components/icons'
 import { BacklinkLoadMore } from '@/components/backlink-load-more'
 import { useBacklinkNavigation } from '@/hooks/use-backlink-navigation'
 import { useBacklinkSources } from '@/hooks/use-backlink-sources'
-import { useBacklinksExpanded } from '@/hooks/use-backlinks-expanded'
-import { BacklinkSortDrawer } from '@/mobile/backlink-sort-drawer'
+import { useBacklinksExpansion } from '@/hooks/use-backlinks-expanded'
+import { BacklinksMenuSheet } from '@/mobile/backlinks-menu-sheet'
 import { IncomingBacklinkGroup } from '@/mobile/incoming-backlink-group'
-import { BACKLINK_SORT_LABELS } from '@/lib/backlink-sort'
-import { useSettings } from '@/providers/settings-provider'
 import { cn } from '@/lib/utils'
 
 interface IncomingBacklinksProps {
@@ -20,8 +18,8 @@ interface IncomingBacklinksProps {
 /**
  * Incoming backlinks below a mobile note — the day slide and the note screen —
  * over the same data layer as desktop's `BacklinksPanel` but with touch
- * chrome: a 44px header toggle, a sort pill opening a sheet (once there is
- * more than one source), and always-visible per-group chevrons instead of
+ * chrome: a 44px header toggle, a "⋯" button opening a sheet (Expand
+ * all, Collapse all, sorts), and always-visible per-group chevrons instead of
  * hover-revealed ones. The header collapses the linking
  * lines while the source titles stay visible, shared live across every
  * mounted surface and persisted for the session (V1 kept it in session
@@ -46,10 +44,8 @@ export function IncomingBacklinks({
     isFetchNextPageError,
     loadMore,
   } = useBacklinkSources(path)
-  const [expanded, setExpanded] = useBacklinksExpanded()
+  const { expanded, setExpanded, setAll, epoch } = useBacklinksExpansion()
   const { openSource, onWikilinkClick, resolveImageUrl } = useBacklinkNavigation()
-  const sort = useSettings().settings.backlinksSort
-  const [sorting, setSorting] = useState(false)
 
   if (isError) {
     return (
@@ -84,21 +80,7 @@ export function IncomingBacklinks({
             </span>
           </button>
         </h3>
-        {groups.length > 1 || hasNextPage ? (
-          // The 44pt hit area wraps a pill sized like the section's text.
-          <button
-            type="button"
-            aria-label={`Sort backlinks: ${BACKLINK_SORT_LABELS[sort]}`}
-            aria-haspopup="dialog"
-            onClick={() => setSorting(true)}
-            className="group flex min-h-11 shrink-0 items-center px-1"
-          >
-            <span className="flex h-7 items-center gap-1 rounded-full bg-surface-hover pr-2 pl-3 text-[13px] font-medium text-text-secondary transition-colors group-active:bg-surface-active">
-              {BACKLINK_SORT_LABELS[sort]}
-              <ChevronDown aria-hidden className="size-3.5 text-text-muted" />
-            </span>
-          </button>
-        ) : null}
+        <BacklinksMenuSheet onSetAll={setAll} />
       </div>
 
       {/* pl-6 = the header's 16px chevron + 8px gap, so group titles line up
@@ -109,7 +91,7 @@ export function IncomingBacklinks({
             // Scoped to the open note: a source shared by two notes must not
             // carry its peeked or collapsed state from one note's section to
             // the other's.
-            key={`${path}:${group.path}`}
+            key={`${path}:${group.path}:${epoch}`}
             source={group}
             first={index === 0}
             expanded={expanded}
@@ -127,7 +109,6 @@ export function IncomingBacklinks({
           buttonClassName="-ml-2 min-h-11"
         />
       </div>
-      <BacklinkSortDrawer open={sorting} onOpenChange={setSorting} />
     </section>
   )
 }

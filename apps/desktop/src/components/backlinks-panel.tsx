@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { ChevronRight } from '@/components/icons'
 import { BacklinkLoadMore } from '@/components/backlink-load-more'
+import { BacklinkSortSelect } from '@/components/backlink-sort-select'
 import { BacklinkSourceGroup } from '@/components/backlink-source-group'
 import { useBacklinkNavigation } from '@/hooks/use-backlink-navigation'
 import { useBacklinkSources } from '@/hooks/use-backlink-sources'
@@ -14,8 +15,9 @@ interface BacklinksPanelProps {
 /**
  * Incoming backlinks at the bottom of every note — daily and ordinary — in
  * old Reflect's presentation: an "Incoming backlinks (N)" header with a
- * leading chevron, indented references grouped by source note, and hairline
- * dividers between groups. The header toggle collapses the linking lines while the
+ * leading chevron and, once there is more than one source, a sort pill at its
+ * trailing edge; indented references grouped by source note, separated by
+ * space alone. The header toggle collapses the linking lines while the
  * source titles stay visible, and the choice persists for the session
  * across all notes. Ambient and always-available — the associative recall
  * the product is built on — and cheap: source-note pages load only as their
@@ -60,24 +62,27 @@ export function BacklinksPanel({ path }: BacklinksPanelProps): ReactElement | nu
 
   return (
     <section aria-label="Incoming backlinks" className="mt-8">
-      <h3 className="text-xs font-medium text-text-muted">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={toggleExpanded}
-          className="flex w-full items-center gap-2 text-left"
-        >
-          <ChevronRight
-            aria-hidden
-            className={`size-3 shrink-0 text-text-muted transition-transform ${
-              expanded ? 'rotate-90' : ''
-            }`}
-          />
-          <span>
-            Incoming backlink{count === 1 ? '' : 's'} ({count})
-          </span>
-        </button>
-      </h3>
+      <div className="flex items-center gap-2">
+        <h3 className="min-w-0 text-xs font-medium text-text-muted">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={toggleExpanded}
+            className="flex w-full items-center gap-2 text-left"
+          >
+            <ChevronRight
+              aria-hidden
+              className={`size-3 shrink-0 text-text-muted transition-transform ${
+                expanded ? 'rotate-90' : ''
+              }`}
+            />
+            <span>
+              Incoming backlink{count === 1 ? '' : 's'} ({count})
+            </span>
+          </button>
+        </h3>
+        {groups.length > 1 || hasNextPage ? <BacklinkSortSelect /> : null}
+      </div>
 
       {/* pl-5 = the header's 12px chevron + 8px gap, so group titles line up
           with the header label and the group hover-chevrons (-left-5) land

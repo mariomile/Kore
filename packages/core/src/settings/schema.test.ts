@@ -83,6 +83,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      backlinksSort: 'recent',
       allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {
@@ -310,6 +311,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ allNotesSort: 'updated-asc' }).allNotesSort).toBe('updated-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-asc' }).allNotesSort).toBe('title-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-desc' }).allNotesSort).toBe('title-desc')
+    expect(settingsSchema.parse({ backlinksSort: 'mentions' }).backlinksSort).toBe('mentions')
     expect(settingsSchema.parse({ calendarEnabled: true }).calendarEnabled).toBe(true)
     expect(settingsSchema.parse({ calendarEnabled: false }).calendarEnabled).toBe(false)
     expect(settingsSchema.parse({ calendarIds: ['cal-1', 'cal-2'] }).calendarIds).toEqual([
@@ -436,6 +438,7 @@ describe('settingsSchema', () => {
     ])
     expect(settingsSchema.parse({ allNotesSort: 'random' }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ allNotesSort: 42 }).allNotesSort).toBe('updated-desc')
+    expect(settingsSchema.parse({ backlinksSort: 'random' }).backlinksSort).toBe('recent')
   })
 
   it('keeps a known File type for the Notes page and drops anything else', () => {
@@ -527,6 +530,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      backlinksSort: 'recent',
       allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {

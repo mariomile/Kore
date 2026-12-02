@@ -4,6 +4,7 @@ import { readNote } from '../graph/commands'
 import { blockContextLinesAt, prepareBlockContext, type BlockContextSource } from './block-context'
 import { db } from './db'
 import { extractSnippetTasks, type SnippetTask } from './snippet-tasks'
+import type { BacklinkSort } from '../settings/schema-collections'
 
 export type Backlink = Pick<
   Selectable<Database['backlinks']>,
@@ -25,6 +26,11 @@ export interface BacklinkContext {
   sourcePath: string
   sourceTitle: string
   /**
+   * Indexed links from this source to the target, before equal block contexts
+   * collapse: the "mentions" the section shows and sorts by.
+   */
+  sourceMentionCount: number
+  /**
    * The Markdown block context around the link (old Reflect's rules — see
    * {@link blockContextAt}): the whole paragraph, the containing list item with
    * its children, or the heading's section. Empty when the file is unreadable.
@@ -41,11 +47,12 @@ export interface BacklinkContext {
 }
 
 /**
- * The last source note in a backlink page. Sources are ordered by the same
- * recency key as the panel, with path as the deterministic tiebreak.
+ * The last source note in a backlink page: its value of the page's sort key
+ * (recency in ms, folded title, or mention count) with path as the
+ * deterministic tiebreak. Only valid for the sort that produced it.
  */
 export interface BacklinkSourceCursor {
-  readonly recencyMs: number
+  readonly key: number | string
   readonly sourcePath: string
 }
 
@@ -55,6 +62,8 @@ export interface BacklinkContextPageOptions {
   readonly limit: number
   /** The previous page's final source, or `null` for the first page. */
   readonly cursor: BacklinkSourceCursor | null
+  /** Source order; defaults to `recent`. The cursor must come from the same sort. */
+  readonly sort?: BacklinkSort
 }
 
 /** One source-bounded page of incoming backlink contexts. */
@@ -67,7 +76,9 @@ export interface BacklinkContextPage {
    * Resolved wiki-link rows with an indexed source note, before block-context
    * deduplication. This is the only exact total available without reading
    * every source note, so it may be greater than the eventual number of
-   * rendered contexts.
+   * rendered contexts. Computed over every source whatever the cursor, but a
+   * page with no source rows (only the first page of an unlinked note, or a
+   * page racing a delete) reports 0.
    */
   readonly indexedLinkCount: number
 }
@@ -106,19 +117,27 @@ const sourceRecency = sql<number>`coalesce(
   "notes"."updated_at"
 )`
 
-function afterSource(cursor: BacklinkSourceCursor) {
-  return sql<boolean>`(
-    ${sourceRecency} < ${cursor.recencyMs}
-    or (${sourceRecency} = ${cursor.recencyMs}
-      and "backlinks"."source_path" > ${cursor.sourcePath})
-  )`
+/** Each sort's key column on the `sources` CTE and its direction. */
+const SORT_KEYS: Record<BacklinkSort, { readonly column: string; readonly descending: boolean }> = {
+  recent: { column: 'recency_ms', descending: true },
+  oldest: { column: 'recency_ms', descending: false },
+  title: { column: 'title_key', descending: false },
+  mentions: { column: 'mention_count', descending: true },
 }
 
-function throughSource(cursor: BacklinkSourceCursor) {
+/**
+ * The keyset bound of `cursor` under `sort`: `after` keeps the sources that
+ * order strictly after it (the next page), `through` the ones up to and
+ * including it (the page's own range).
+ */
+function keysetBound(sort: BacklinkSort, cursor: BacklinkSourceCursor, side: 'after' | 'through') {
+  const { column, descending } = SORT_KEYS[sort]
+  const key = sql.raw(`"sources"."${column}"`)
+  const beyond = sql.raw((side === 'after') === descending ? '<' : '>')
+  const tie = sql.raw(side === 'after' ? '>' : '<=')
   return sql<boolean>`(
-    ${sourceRecency} > ${cursor.recencyMs}
-    or (${sourceRecency} = ${cursor.recencyMs}
-      and "backlinks"."source_path" <= ${cursor.sourcePath})
+    ${key} ${beyond} ${cursor.key}
+    or (${key} = ${cursor.key} and "sources"."source_path" ${tie} ${cursor.sourcePath})
   )`
 }
 
@@ -132,6 +151,8 @@ function throughSource(cursor: BacklinkSourceCursor) {
  * complete source notes rather than raw links: `limit` sources are selected by
  * recency/path keyset, then every matching position in those sources is
  * processed. Consequently `contexts.length` may be greater than `limit`.
+ * `sort` orders the sources (see {@link BacklinkSort}); positions inside one
+ * source always stay in document order.
  */
 export async function getBacklinksWithContext(
   path: string,
@@ -141,39 +162,55 @@ export async function getBacklinksWithContext(
     throw new RangeError('backlink page limit must be a positive safe integer')
   }
 
-  let sourceQuery = db
-    .selectFrom('backlinks')
-    .innerJoin('notes', 'notes.path', 'backlinks.sourcePath')
-    .where('targetPath', '=', path)
-    .select(['backlinks.sourcePath', 'notes.title as sourceTitle', sourceRecency.as('recencyMs')])
-    .$narrowType<{ sourcePath: string }>()
-    .distinct()
+  const sort = options.sort ?? 'recent'
+  const { column, descending } = SORT_KEYS[sort]
+  // One row per source note: its sort keys, its mention count and (as a window
+  // over the whole group, before any keyset filter) the total link count.
+  const withSources = db.with('sources', (query) =>
+    query
+      .selectFrom('backlinks')
+      .innerJoin('notes', 'notes.path', 'backlinks.sourcePath')
+      .where('targetPath', '=', path)
+      .groupBy('backlinks.sourcePath')
+      .select([
+        'backlinks.sourcePath as sourcePath',
+        'notes.title as sourceTitle',
+        'notes.titleKey as titleKey',
+        sourceRecency.as('recencyMs'),
+        sql<number>`count(*)`.as('mentionCount'),
+        sql<number>`sum(count(*)) over ()`.as('indexedLinkCount'),
+      ])
+      .$narrowType<{ sourcePath: string }>(),
+  )
+  const orderedKey = sql.raw(`"sources"."${column}" ${descending ? 'desc' : 'asc'}`)
+
+  let sourceQuery = withSources
+    .selectFrom('sources')
+    .select([
+      'sources.sourcePath',
+      'sources.sourceTitle',
+      'sources.mentionCount',
+      'sources.indexedLinkCount',
+      sql<number | string>`${sql.raw(`"sources"."${column}"`)}`.as('sortKey'),
+    ])
   if (options.cursor !== null) {
-    sourceQuery = sourceQuery.where(afterSource(options.cursor))
+    sourceQuery = sourceQuery.where(keysetBound(sort, options.cursor, 'after'))
   }
 
   const candidateLimit =
     options.limit === Number.MAX_SAFE_INTEGER ? options.limit : options.limit + 1
-  const [candidateSources, countRow] = await Promise.all([
-    sourceQuery
-      .orderBy(sourceRecency, 'desc')
-      .orderBy('backlinks.sourcePath')
-      .limit(candidateLimit)
-      .execute(),
-    db
-      .selectFrom('backlinks')
-      .innerJoin('notes', 'notes.path', 'backlinks.sourcePath')
-      .where('targetPath', '=', path)
-      .select(sql<number>`count(*)`.as('count'))
-      .executeTakeFirst(),
-  ])
+  const candidateSources = await sourceQuery
+    .orderBy(orderedKey)
+    .orderBy('sources.sourcePath')
+    .limit(candidateLimit)
+    .execute()
   const pageSources = candidateSources.slice(0, options.limit)
   const lastSource = pageSources.at(-1)
   const nextCursor =
     candidateSources.length > options.limit && lastSource !== undefined
-      ? { recencyMs: lastSource.recencyMs, sourcePath: lastSource.sourcePath }
+      ? { key: lastSource.sortKey, sourcePath: lastSource.sourcePath }
       : null
-  const indexedLinkCount = countRow?.count ?? 0
+  const indexedLinkCount = candidateSources[0]?.indexedLinkCount ?? 0
 
   if (lastSource === undefined) {
     return { contexts: [], nextCursor: null, indexedLinkCount }
@@ -183,26 +220,19 @@ export async function getBacklinksWithContext(
   // source path. This keeps arbitrarily large safe limits below SQLite's bound
   // parameter ceiling; the selected-path guard below also closes the tiny race
   // where an index write lands between the source and context queries.
-  let contextRowQuery = db
+  let contextRowQuery = withSources
     .selectFrom('backlinks')
-    .innerJoin('notes', 'notes.path', 'backlinks.sourcePath')
-    .where('targetPath', '=', path)
+    .innerJoin('sources', 'sources.sourcePath', 'backlinks.sourcePath')
+    .where('backlinks.targetPath', '=', path)
     .where(
-      throughSource({
-        recencyMs: lastSource.recencyMs,
-        sourcePath: lastSource.sourcePath,
-      }),
+      keysetBound(sort, { key: lastSource.sortKey, sourcePath: lastSource.sourcePath }, 'through'),
     )
     .select(['backlinks.sourcePath', 'backlinks.posFrom'])
     .$narrowType<{ sourcePath: string; posFrom: number }>()
   if (options.cursor !== null) {
-    contextRowQuery = contextRowQuery.where(afterSource(options.cursor))
+    contextRowQuery = contextRowQuery.where(keysetBound(sort, options.cursor, 'after'))
   }
-  const rows = await contextRowQuery
-    .orderBy(sourceRecency, 'desc')
-    .orderBy('backlinks.sourcePath')
-    .orderBy('backlinks.posFrom')
-    .execute()
+  const rows = await contextRowQuery.orderBy('backlinks.posFrom').execute()
 
   const selectedSourcePaths = new Set(pageSources.map((source) => source.sourcePath))
   const positionsBySource = new Map<string, number[]>()
@@ -259,6 +289,7 @@ export async function getBacklinksWithContext(
       results.push({
         sourcePath: pageSource.sourcePath,
         sourceTitle: pageSource.sourceTitle,
+        sourceMentionCount: pageSource.mentionCount,
         snippet,
         posFrom,
         tasks: extractSnippetTasks(snippet, context.lineOrigins, context.lineSourceTexts),

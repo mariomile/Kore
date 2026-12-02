@@ -270,18 +270,8 @@ describe('getBacklinksWithContext', () => {
         throw new Error(`unexpected command: ${command}`)
       }
       const query = String(args['sql'])
-      if (query.includes('count(*)')) {
-        return [{ count: indexedLinkCount }]
-      }
       if (query.includes('note_keys')) {
         return targetKeys.map((key) => ({ key }))
-      }
-      if (query.includes('select distinct')) {
-        return sources.map((source) => ({
-          source_path: source.path,
-          source_title: source.title,
-          recency_ms: source.recencyMs,
-        }))
       }
       if (query.includes('"backlinks"."pos_from"')) {
         return sources.flatMap((source) =>
@@ -290,6 +280,15 @@ describe('getBacklinksWithContext', () => {
             pos_from: posFrom,
           })),
         )
+      }
+      if (query.includes('"sort_key"')) {
+        return sources.map((source) => ({
+          source_path: source.path,
+          source_title: source.title,
+          mention_count: source.positions.length,
+          indexed_link_count: indexedLinkCount,
+          sort_key: source.recencyMs,
+        }))
       }
       throw new Error(`unexpected query: ${query}`)
     })
@@ -340,7 +339,7 @@ describe('getBacklinksWithContext', () => {
       'daily/2026-07-01.md',
       'notes/older.md',
     ])
-    expect(page.nextCursor).toEqual({ recencyMs: 1_000, sourcePath: 'notes/older.md' })
+    expect(page.nextCursor).toEqual({ key: 1_000, sourcePath: 'notes/older.md' })
     expect(page.indexedLinkCount).toBe(3)
     expect(
       mockInvoke.mock.calls
@@ -348,21 +347,17 @@ describe('getBacklinksWithContext', () => {
         .map(([, args]) => args['path']),
     ).toEqual(['daily/2026-07-01.md', 'notes/older.md'])
 
-    const sourceQuery = dbQueries().find(({ sql }) => sql.includes('select distinct'))
+    const sourceQuery = dbQueries().find(({ sql }) => sql.includes('"sort_key"'))
     expect(sourceQuery).toBeDefined()
     expect(sourceQuery?.sql).toContain('strftime')
     expect(sourceQuery?.sql).toContain('"notes"."daily_date"')
     expect(sourceQuery?.sql).toContain('"notes"."updated_at"')
-    expect(sourceQuery?.sql).toContain('desc')
-    expect(sourceQuery?.sql).not.toContain('order by "notes"."title"')
+    expect(sourceQuery?.sql).toContain('"sources"."recency_ms" desc')
     expect(sourceQuery?.params).toEqual(['notes/target.md', 3])
-
-    const countQuery = dbQueries().find(({ sql }) => sql.includes('count(*)'))
-    expect(countQuery?.sql).toContain('inner join "notes"')
+    expect(dbQueries().some(({ sql }) => sql.startsWith('select count(*)'))).toBe(false)
 
     const contextQuery = dbQueries().find(({ sql }) => sql.includes('"backlinks"."pos_from"'))
     expect(contextQuery?.sql).toContain('"backlinks"."source_path"')
-    expect(contextQuery?.sql).toContain('"backlinks"."pos_from"')
   })
 
   it('reflects an edited source on the next refetch', async () => {
@@ -400,14 +395,14 @@ describe('getBacklinksWithContext', () => {
     })
 
     const page = await getBacklinksWithContext('notes/target.md', {
-      cursor: { recencyMs: 1_000, sourcePath: 'notes/previous.md' },
+      cursor: { key: 1_000, sourcePath: 'notes/previous.md' },
       limit: 1,
     })
 
     expect(page.nextCursor).toBeNull()
     expect(page.contexts.map((context) => context.sourcePath)).toEqual(['notes/next.md'])
-    const sourceQuery = dbQueries().find(({ sql }) => sql.includes('select distinct'))
-    expect(sourceQuery?.sql).toContain('"backlinks"."source_path" >')
+    const sourceQuery = dbQueries().find(({ sql }) => sql.includes('"sort_key"'))
+    expect(sourceQuery?.sql).toContain('"sources"."source_path" >')
     expect(sourceQuery?.sql.toLowerCase()).not.toContain(' offset ')
     expect(sourceQuery?.params).toEqual(['notes/target.md', 1_000, 1_000, 'notes/previous.md', 2])
   })

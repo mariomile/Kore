@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from 'vitest-browser-react'
 import type { ReactNode } from 'react'
-import type { BacklinkContext, BacklinkContextPage } from '@kore/core'
+import type { BacklinkContext, BacklinkContextPage, BacklinkSort } from '@kore/core'
 import { useBacklinkSources } from './use-backlink-sources'
 
 const getBacklinksWithContext = vi.hoisted(() => vi.fn())
@@ -10,6 +10,10 @@ vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   hasBridge: () => true,
   getBacklinksWithContext,
+}))
+const settingsState = vi.hoisted(() => ({ backlinksSort: 'recent' as BacklinkSort }))
+vi.mock('@/providers/settings-provider', () => ({
+  useSettings: () => ({ settings: settingsState }),
 }))
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
@@ -19,6 +23,7 @@ function context(sourcePath: string, snippet: string, posFrom: number): Backlink
   return {
     sourcePath,
     sourceTitle: sourcePath,
+    sourceMentionCount: 1,
     snippet,
     posFrom,
     tasks: [],
@@ -34,11 +39,12 @@ function makeWrapper() {
 
 beforeEach(() => {
   getBacklinksWithContext.mockReset()
+  settingsState.backlinksSort = 'recent'
 })
 
 describe('useBacklinkSources', () => {
   it('loads source pages, deduplicates overlapping contexts, and preserves the indexed count', async () => {
-    const nextCursor = { recencyMs: 100, sourcePath: 'notes/a.md' }
+    const nextCursor = { key: 100, sourcePath: 'notes/a.md' }
     let resolveNextPage: ((page: BacklinkContextPage) => void) | undefined
     const nextPage = new Promise<BacklinkContextPage>((resolve) => {
       resolveNextPage = resolve
@@ -65,6 +71,7 @@ describe('useBacklinkSources', () => {
     expect(getBacklinksWithContext).toHaveBeenNthCalledWith(1, 'notes/target.md', {
       cursor: null,
       limit: 10,
+      sort: 'recent',
     })
     expect(result.current.count).toBe(12)
     expect(result.current.hasNextPage).toBe(true)
@@ -78,6 +85,7 @@ describe('useBacklinkSources', () => {
     expect(getBacklinksWithContext).toHaveBeenNthCalledWith(2, 'notes/target.md', {
       cursor: nextCursor,
       limit: 10,
+      sort: 'recent',
     })
 
     await act(async () => {
@@ -97,6 +105,7 @@ describe('useBacklinkSources', () => {
       {
         path: 'notes/a.md',
         title: 'notes/a.md',
+        mentionCount: 1,
         snippets: [
           { key: 'notes/a.md:1', text: 'shared context', tasks: [] },
           { key: 'notes/a.md:2', text: 'first-page context', tasks: [] },
@@ -105,6 +114,7 @@ describe('useBacklinkSources', () => {
       {
         path: 'notes/b.md',
         title: 'notes/b.md',
+        mentionCount: 1,
         snippets: [{ key: 'notes/b.md:3', text: 'second-page context', tasks: [] }],
       },
     ])
@@ -112,8 +122,55 @@ describe('useBacklinkSources', () => {
     expect(result.current.hasNextPage).toBe(false)
   })
 
+  it('keeps the current list on screen while a new sort loads', async () => {
+    let resolveSorted: ((page: BacklinkContextPage) => void) | undefined
+    getBacklinksWithContext
+      .mockResolvedValueOnce({
+        contexts: [context('notes/a.md', 'a', 1), context('notes/b.md', 'b', 2)],
+        nextCursor: null,
+        indexedLinkCount: 2,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise<BacklinkContextPage>((resolve) => {
+            resolveSorted = resolve
+          }),
+      )
+
+    const { result, rerender, act } = await renderHook(
+      () => useBacklinkSources('notes/target.md'),
+      { wrapper: makeWrapper() },
+    )
+    await vi.waitFor(() => expect(result.current.groups).toHaveLength(2))
+
+    settingsState.backlinksSort = 'title'
+    await rerender()
+    await vi.waitFor(() => expect(getBacklinksWithContext).toHaveBeenCalledTimes(2))
+    expect(getBacklinksWithContext).toHaveBeenLastCalledWith('notes/target.md', {
+      cursor: null,
+      limit: 10,
+      sort: 'title',
+    })
+    expect(result.current.groups.map((group) => group.path)).toEqual(['notes/a.md', 'notes/b.md'])
+    expect(result.current.count).toBe(2)
+
+    await act(async () => {
+      resolveSorted?.({
+        contexts: [context('notes/b.md', 'b', 2), context('notes/a.md', 'a', 1)],
+        nextCursor: null,
+        indexedLinkCount: 2,
+      })
+    })
+    await vi.waitFor(() =>
+      expect(result.current.groups.map((group) => group.path)).toEqual([
+        'notes/b.md',
+        'notes/a.md',
+      ]),
+    )
+  })
+
   it('keeps loaded groups usable when loading the next page fails', async () => {
-    const nextCursor = { recencyMs: 100, sourcePath: 'notes/a.md' }
+    const nextCursor = { key: 100, sourcePath: 'notes/a.md' }
     getBacklinksWithContext
       .mockResolvedValueOnce({
         contexts: [context('notes/a.md', 'loaded context', 1)],

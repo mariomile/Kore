@@ -8,7 +8,7 @@ import {
   type MemoryEpisodeEntry,
   type MemoryFileChange,
 } from '@kore/core'
-import { Bot, ExternalLink, Note, Undo } from '@/components/icons'
+import { Bot, ExternalLink, History, Note, Undo } from '@/components/icons'
 import { BrandMark, PROVIDER_BRANDS } from '@/components/settings/provider-brands'
 import { EmptyState } from '@/components/ui/empty-state'
 import { toast } from '@/components/ui/toast'
@@ -280,14 +280,20 @@ export function EpisodeDetail({
     }
   }
 
+  // A session put together from runs has no note: its record is the month's run log.
+  const fromRuns = episode.recorded === 'runs'
+  const source = fromRuns
+    ? `${config.systemPath}/runs/${(episode.started ?? '').slice(0, 7)}.md`
+    : episode.path
+  const runCount = episode.runKeys.length
   const actions = (
     <div className="flex flex-none items-center gap-2">
       {phone ? null : (
-        <PillButton onClick={() => open(episode.path)} icon={<ExternalLink aria-hidden />}>
-          Open note
+        <PillButton onClick={() => open(source)} icon={<ExternalLink aria-hidden />}>
+          {fromRuns ? 'Open run log' : 'Open note'}
         </PillButton>
       )}
-      {canUndo ? (
+      {canUndo && !fromRuns ? (
         <PillButton onClick={() => void undo()} disabled={busy} icon={<Undo aria-hidden />}>
           {busy ? 'Undoing…' : 'Undo'}
         </PillButton>
@@ -328,6 +334,17 @@ export function EpisodeDetail({
           <span>· {episode.durationMin} min</span>
         ) : null}
       </p>
+      {fromRuns ? (
+        <p
+          className={cn(
+            'mt-3 flex w-fit items-center gap-1.5 rounded-full bg-surface-hover px-2.5 text-text-secondary [&_svg]:size-3.5',
+            phone ? 'h-8 text-[13px]' : 'h-7 text-xs',
+          )}
+        >
+          <History aria-hidden />
+          {`Put together from ${runCount === 1 ? '1 run' : `${runCount} runs`}: no episode written`}
+        </p>
+      ) : null}
       {episode.summary === '' ? null : (
         <p
           className={cn(

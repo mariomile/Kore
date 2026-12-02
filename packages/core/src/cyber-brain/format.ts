@@ -50,6 +50,11 @@ export function collapseOneLine(value: string): string {
     .trim()
 }
 
+/** Clip to `max` characters, ending in `…` when cut (the kit's `clip`). */
+export function clipText(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value
+}
+
 /** Return the matched secret label, or null when clean. */
 export function findCyberBrainSecret(text: string): string | null {
   for (const [pattern, label] of CYBER_BRAIN_SECRET_PATTERNS) {
@@ -180,4 +185,53 @@ export function formatCyberBrainRunRecord(input: {
     ...input.writes.map((write) => `- write: ${write}`),
   ]
   return lines.join('\n')
+}
+
+/** One record of `<system>/runs/YYYY-MM.md`, as the kit's `parseRuns` reads it. */
+export interface RunRecord {
+  /** The heading, plus ` #n` for the n-th repeat of the same heading. */
+  readonly key: string
+  /** ISO time from the heading. */
+  readonly at: string
+  /** `agent:` and `skill:`, else the heading's words. */
+  readonly agent: string
+  readonly skill: string
+  /** Every `- key: value` line but `write`. */
+  readonly fields: Readonly<Record<string, string>>
+  /** The `write` lines (`path | before | after`), as written. */
+  readonly writes: readonly string[]
+}
+
+/**
+ * Parse run records like the kit's `parseRuns`. Pass the same `seen` map
+ * across a brain's run files, oldest first, to number repeated headings the
+ * way the kit does across months.
+ */
+export function parseRunRecords(text: string, seen = new Map<string, number>()): RunRecord[] {
+  return text
+    .split(/^## (?=\d{4}-\d{2}-\d{2}T)/m)
+    .slice(1)
+    .map((part) => {
+      const lines = part.split(/\r?\n/)
+      const header = lines[0]!.trim()
+      const repeat = (seen.get(header) ?? 0) + 1
+      seen.set(header, repeat)
+      const fields: Record<string, string> = {}
+      const writes: string[] = []
+      for (const line of lines.slice(1)) {
+        const pair = /^- ([a-z]+):\s*(.*)$/.exec(line)
+        if (pair === null) continue
+        if (pair[1] === 'write') writes.push(pair[2]!)
+        else fields[pair[1]!] = pair[2]!.trim()
+      }
+      const [at = '', headerAgent = '', headerSkill = ''] = header.split(/\s+/)
+      return {
+        key: repeat > 1 ? `${header} #${repeat}` : header,
+        at,
+        agent: fields['agent'] || headerAgent,
+        skill: fields['skill'] || headerSkill,
+        fields,
+        writes,
+      }
+    })
 }

@@ -6,6 +6,7 @@ vi.mock('../graph/commands', () => ({ readNote }))
 const {
   cyberBrainDailyPath,
   isSafeVaultFolder,
+  kitIsOlder,
   kitWritesEpisodes,
   loadCyberBrainConfig,
   parseCyberBrainConfig,
@@ -159,5 +160,17 @@ describe('loadCyberBrainConfig', () => {
   it('is null when the vault has no AGENTS.md', async () => {
     readNote.mockRejectedValue(new Error('missing'))
     expect(await loadCyberBrainConfig()).toBeNull()
+  })
+})
+
+describe('kitIsOlder', () => {
+  it('compares major.minor as numbers and never calls an unreadable version older', () => {
+    expect(kitIsOlder('0.4', '0.5')).toBe(true)
+    expect(kitIsOlder('0.5', '0.5')).toBe(false)
+    expect(kitIsOlder('0.10', '0.5')).toBe(false)
+    expect(kitIsOlder('0.9', '1.0')).toBe(true)
+    expect(kitIsOlder('1.2', '0.9')).toBe(false)
+    expect(kitIsOlder('dev', '0.5')).toBe(false)
+    expect(kitIsOlder('0.4', '0')).toBe(false)
   })
 })

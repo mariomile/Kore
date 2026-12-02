@@ -25,6 +25,8 @@ use kore_note_policy::{parse_frontmatter, split_frontmatter};
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use sha2::{Digest, Sha256};
 
+pub mod bundled;
+
 /// The contract file whose frontmatter switches the kit on.
 pub const CONTRACT_PATH: &str = "AGENTS.md";
 
@@ -299,6 +301,29 @@ fn follow_relative_imports(root: &Path, out: &mut Collected) -> io::Result<()> {
 /// in path order: any edit, added or removed module changes it. Code past
 /// the size limits fails, so it can never be allowed half pinned.
 pub fn digest(root: &Path, kit: &Kit) -> io::Result<String> {
+    let mut hasher = Sha256::new();
+    for (relative, path) in digest_inputs(root, kit)? {
+        hasher.update(relative.as_bytes());
+        hasher.update([0]);
+        if fs::symlink_metadata(&path)?.file_type().is_symlink() {
+            hasher.update(b"symlink:");
+            hasher.update(fs::read_link(&path)?.to_string_lossy().as_bytes());
+            hasher.update([0]);
+        }
+        let bytes = fs::read(&path)?;
+        hasher.update((bytes.len() as u64).to_le_bytes());
+        hasher.update(&bytes);
+        hasher.update([0]);
+    }
+    let mut hex = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+/// The files [`digest`] covers, as `(vault path, path on disk)` in path order.
+fn digest_inputs(root: &Path, kit: &Kit) -> io::Result<Vec<(String, PathBuf)>> {
     let scripts = kit.scripts_dir();
     let mut out = Collected {
         files: Vec::new(),
@@ -333,25 +358,36 @@ pub fn digest(root: &Path, kit: &Kit) -> io::Result<String> {
     }
     follow_relative_imports(root, &mut out)?;
     out.files.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut hasher = Sha256::new();
-    for (relative, path) in out.files {
-        hasher.update(relative.as_bytes());
-        hasher.update([0]);
-        if fs::symlink_metadata(&path)?.file_type().is_symlink() {
-            hasher.update(b"symlink:");
-            hasher.update(fs::read_link(&path)?.to_string_lossy().as_bytes());
-            hasher.update([0]);
+    Ok(out.files)
+}
+
+/// Whether the code the kit can load is exactly the scripts of the kit Kore
+/// ships, byte for byte: nothing else in the scripts folder or above it.
+/// Kore knows that code, so installing it needs no separate allow.
+pub fn runs_bundled_kit(root: &Path, kit: &Kit) -> io::Result<bool> {
+    let inputs = digest_inputs(root, kit)?;
+    let scripts = kit.scripts_dir();
+    let shipped: Vec<(String, &str)> = bundled::BUNDLED_KIT
+        .iter()
+        .filter_map(|(path, text)| {
+            let name = path.strip_prefix("scripts/")?;
+            Some((format!("{scripts}/{name}"), *text))
+        })
+        .collect();
+    if inputs.len() != shipped.len() {
+        return Ok(false);
+    }
+    for (relative, path) in inputs {
+        let Some((_, text)) = shipped.iter().find(|(name, _)| *name == relative) else {
+            return Ok(false);
+        };
+        if fs::symlink_metadata(&path)?.file_type().is_symlink()
+            || fs::read(&path)? != text.as_bytes()
+        {
+            return Ok(false);
         }
-        let bytes = fs::read(&path)?;
-        hasher.update((bytes.len() as u64).to_le_bytes());
-        hasher.update(&bytes);
-        hasher.update([0]);
     }
-    let mut hex = String::with_capacity(64);
-    for byte in hasher.finalize() {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    Ok(hex)
+    Ok(true)
 }
 
 /// The note a kit command writes, from its `--target=` (a vault path, `.md`

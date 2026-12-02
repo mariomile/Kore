@@ -2,6 +2,7 @@ export {
   CYBER_BRAIN_CONTRACT_PATH,
   cyberBrainDailyPath,
   isSafeVaultFolder,
+  kitIsOlder,
   kitWritesEpisodes,
   loadCyberBrainConfig,
   parseCyberBrainConfig,
@@ -19,6 +20,8 @@ export {
 export {
   allowKitScript,
   kitScriptStatus,
+  kitUpdateAvailable,
+  updateKit,
   loadMemoryMcpServer,
   MEMORY_CHAT_AGENT,
   MEMORY_MCP_SERVER_NAME,

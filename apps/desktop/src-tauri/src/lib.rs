@@ -389,6 +389,7 @@ pub fn run() {
             kit_script::kit_script_run,
             kit_script::kit_script_status,
             kit_script::kit_script_trust,
+            kit_script::kit_upgrade,
             runtime::agent_run_lock_acquire,
             runtime::agent_run_lock_release,
             runtime::agent_run_lock_reset,

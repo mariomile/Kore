@@ -142,7 +142,7 @@ export function AgentsAdvancedSection(): ReactElement | null {
       {status !== undefined ? (
         <AgentsMcpField cliPath={status.cliPath} graphName={graph.name} />
       ) : null}
-      <AgentsMemoryKitField graphRoot={graph.root} generation={graph.generation} />
+      <AgentsMemoryKitField />
       <AgentAccessGroup
         title="Without Kore Cloud"
         agents="Claude, ChatGPT and Grok through this Mac"

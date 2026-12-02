@@ -16,7 +16,7 @@ mod imp {
     use block2::Block;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{class, define_class, msg_send, MainThreadMarker, MainThreadOnly};
+    use objc2::{class, define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
     use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
 
     #[link(name = "QuickLook", kind = "framework")]

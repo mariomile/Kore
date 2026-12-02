@@ -69,7 +69,9 @@ pub(super) fn first_page(pdf: &[u8], long_edge: u32) -> Option<image::RgbImage> 
 
     // A bitmap context's memory runs top row first, as `image` expects.
     let rgb = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
         .collect();
     image::RgbImage::from_raw(pixels_wide as u32, pixels_high as u32, rgb)

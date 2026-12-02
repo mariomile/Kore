@@ -185,12 +185,13 @@ pub(super) fn kit_tools() -> Vec<Tool> {
         },
         Tool {
             name: "log_episode",
-            description: "End a working session with one episode, the vault's kit format: a note saying what you did and what you learned, linked to the notes it touched, with each learned fact written to the note it belongs in (as `remember` would). One per session, as the last step, not one per change. Never put transcripts or secrets in it.",
+            description: "End a working session with one episode, the vault's kit format: a note saying what you did and what you learned, linked to the notes it touched, with each learned fact written to the note it belongs in (as `remember` would), and `next`: what is left to do, which the next agent sees first. One per session, as the last step, not one per change. Never put transcripts or secrets in it.",
             effect: Effect::Add,
             properties: || json!({
                 "title": kit_text("What the session was about, a few words"),
                 "summary": kit_text("What you did and agreed, one to three sentences"),
                 "facts": { "type": "array", "items": { "type": "string" }, "description": "What you learned, one fact each as `fact -> Note.md` (the note it belongs in), or `fact -> ?` when you don't know the note" },
+                "next": { "type": "array", "items": { "type": "string" }, "description": "What is left to do, one item each, worded so another agent can pick the work up" },
                 "touched": { "type": "array", "items": { "type": "string" }, "description": "Notes you read or changed (paths)" },
                 "started": kit_text("When the session started, ISO time (default: since your last episode today)")
             }),
@@ -202,6 +203,9 @@ pub(super) fn kit_tools() -> Vec<Tool> {
                     .option("summary", Some(required_string(args, "summary")?));
                 for fact in string_list(args, "facts")? {
                     invocation = invocation.option("fact", Some(fact));
+                }
+                for item in string_list(args, "next")? {
+                    invocation = invocation.option("next", Some(item));
                 }
                 for note in string_list(args, "touched")? {
                     invocation = invocation.option("touched", Some(note));

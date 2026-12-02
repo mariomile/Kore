@@ -73,6 +73,8 @@ export type BrainCommand =
       readonly summary: string
       /** `fact -> Note.md`, each written through `remember` by the kit. */
       readonly facts?: readonly string[]
+      /** What the session left undone, for whoever picks the work up (kit 0.4). */
+      readonly next?: readonly string[]
       /** Notes the session read or changed. */
       readonly touched?: readonly string[]
       /** ISO start; the kit defaults to since the agent's last episode today. */
@@ -199,6 +201,7 @@ export function brainArgv(command: BrainCommand, caller: BrainCaller): string[] 
         ...option('title', command.title),
         ...option('summary', command.summary),
         ...(command.facts ?? []).flatMap((fact) => option('fact', fact)),
+        ...(command.next ?? []).flatMap((item) => option('next', item)),
         ...(command.touched ?? []).flatMap((note) => option('touched', note)),
         ...option('started', command.started),
       ]

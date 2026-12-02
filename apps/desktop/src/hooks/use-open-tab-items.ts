@@ -8,12 +8,14 @@ import {
   getNote,
   htmlDisplayName,
   htmlPageUrl,
+  isHtmlPath,
   isUntitledNotePath,
   libraryFileTitle,
   listChatConversations,
   noteExists,
   openNoteTabTitle,
   type OpenTab,
+  pdfDisplayName,
   tagDisplayName,
 } from '@kore/core'
 import { useDraftTitles } from '@/editor/draft-titles'
@@ -51,7 +53,7 @@ export function useOpenTabItems(): OpenTabItem[] {
   )
   const hasChatTabs = tabs.some((tab) => tab.kind === 'chat')
   const htmlPaths = useMemo(
-    () => tabs.flatMap((tab) => (tab.kind === 'html' ? [tab.path] : [])),
+    () => tabs.flatMap((tab) => (tab.kind === 'file' && isHtmlPath(tab.path) ? [tab.path] : [])),
     [tabs],
   )
   const generation = graph?.generation ?? null
@@ -136,8 +138,13 @@ export function useOpenTabItems(): OpenTabItem[] {
             tab,
             title: `Graph · ${displayNoteTitle(openNoteTabTitle(tab.path, noteRows?.get(tab.path)?.title, drafts.get(tab.path)))}`,
           }
-        case 'html':
-          return { tab, title: htmlTitles.get(tab.path) ?? htmlDisplayName(tab.path) }
+        case 'file':
+          return {
+            tab,
+            title: isHtmlPath(tab.path)
+              ? (htmlTitles.get(tab.path) ?? htmlDisplayName(tab.path))
+              : pdfDisplayName(tab.path),
+          }
         case 'library':
           return { tab, title: libraryFileTitle(tab.path) }
         case 'surface':

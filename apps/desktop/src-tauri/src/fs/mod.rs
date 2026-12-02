@@ -14,6 +14,7 @@ pub mod folders;
 mod io;
 mod legacy_descriptions;
 mod pdf_page;
+pub(crate) use pdf_page::PdfPageSize;
 mod resolve;
 mod thumbnails;
 pub mod vault_copy;
@@ -677,6 +678,26 @@ pub async fn asset_open(
     })
     .await?;
     open_asset_path(&app, &webview, abs).await
+}
+
+/// The pages of a vault PDF, as their upright sizes in points: what its
+/// screen lays out before each page's picture (`kore-pdf-page=N` on the
+/// asset protocol) arrives. Empty when the PDF can't be drawn here (a locked
+/// one, or a system without Core Graphics).
+#[tauri::command]
+pub async fn asset_pdf_pages(
+    path: String,
+    generation: u64,
+    app: tauri::AppHandle,
+) -> AppResult<Vec<PdfPageSize>> {
+    ensure_readable_attachment_path(&path)?;
+    crate::blocking::run_blocking(move || {
+        let state = app.state::<GraphState>();
+        let root = root_for_generation(&state, generation)?;
+        let bytes = fs::read(resolve(&root, &path)?)?;
+        Ok(pdf_page::page_sizes(&bytes).unwrap_or_default())
+    })
+    .await
 }
 
 #[cfg(target_os = "ios")]

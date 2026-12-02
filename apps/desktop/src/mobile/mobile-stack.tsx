@@ -41,7 +41,7 @@ interface StackLayer {
 function isStacked(route: Route): boolean {
   return (
     route.kind === 'note' ||
-    route.kind === 'html' ||
+    route.kind === 'file' ||
     route.kind === 'settings' ||
     route.kind === 'graphs' ||
     route.kind === 'memory'
@@ -58,8 +58,8 @@ function layerKey(route: Route): string {
   switch (route.kind) {
     case 'note':
       return `note:${route.path}`
-    case 'html':
-      return `html:${route.path}`
+    case 'file':
+      return `file:${route.path}`
     case 'settings':
       // The list and each page are their own cards, so a page slides over the list.
       return `settings:${route.group ?? ''}`

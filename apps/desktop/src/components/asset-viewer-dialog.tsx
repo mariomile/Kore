@@ -3,16 +3,15 @@ import { ExternalLink } from '@/components/icons'
 import { CsvAssetView, DocxAssetView, TextAssetView } from '@/components/asset-viewer-views'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { isMobileSurface } from '@/lib/platform-surface'
 
-/** What the in-app viewer can render; anything else keeps the OS-open path. */
-export type ViewableAssetKind = 'pdf' | 'csv' | 'docx' | 'text' | 'image'
+/**
+ * What the in-app viewer can render; anything else keeps the OS-open path. A
+ * PDF is not one: it opens as a page of its own (`PdfFileScreen`).
+ */
+export type ViewableAssetKind = 'csv' | 'docx' | 'text' | 'image'
 
 /** The viewer kind for a graph-relative asset path, or null to open externally. */
 export function viewableAssetKind(assetPath: string): ViewableAssetKind | null {
-  if (/\.pdf$/i.test(assetPath)) {
-    return 'pdf'
-  }
   if (/\.[ct]sv$/i.test(assetPath)) {
     return 'csv'
   }
@@ -29,16 +28,9 @@ export function viewableAssetKind(assetPath: string): ViewableAssetKind | null {
   return null
 }
 
-/**
- * Whether opening `assetPath` shows the in-app viewer. A PDF on the mobile app
- * does not: the viewer frames it, and a WebKit frame on iOS draws only the
- * first page at its natural size with no zoom, so Apple's Quick Look viewer,
- * shown over Kore by `asset_open` (every page, pinch zoom, search, share),
- * is the one that reads it.
- */
+/** Whether opening `assetPath` shows the in-app viewer. */
 export function opensInAssetViewer(assetPath: string): boolean {
-  const kind = viewableAssetKind(assetPath)
-  return kind !== null && !(kind === 'pdf' && isMobileSurface())
+  return viewableAssetKind(assetPath) !== null
 }
 
 interface AssetViewerDialogProps {
@@ -54,11 +46,10 @@ interface AssetViewerDialogProps {
 /**
  * The in-app attachment viewer: a large dialog rendering the asset off the
  * graph's `kore-asset://` protocol instead of bouncing to an external
- * app. PDFs use the webview's native renderer; converted DOCX renders in a
- * fully sandboxed iframe (`sandbox=""`); HTML pages open as a screen of their
- * own (`HtmlFileScreen`); CSV/TSV renders as a table, plain text as a scroller and an image whole. "Open externally"
- * keeps the old path one click away — including for platforms whose webview
- * can't render PDFs inline.
+ * app. Converted DOCX renders in a fully sandboxed iframe (`sandbox=""`),
+ * CSV/TSV as a table, plain text as a scroller and an image whole; HTML pages
+ * and PDFs open as a screen of their own (`FileScreen`). "Open externally"
+ * keeps the old path one click away.
  */
 export function AssetViewerDialog({
   assetPath,
@@ -103,20 +94,12 @@ export function AssetViewerDialog({
           <DocxAssetView url={url} />
         ) : kind === 'text' ? (
           <TextAssetView url={url} />
-        ) : kind === 'image' ? (
+        ) : (
           <img
             src={url}
             alt={fileName}
             draggable={false}
             className="min-h-0 w-full flex-1 rounded-lg object-contain"
-          />
-        ) : (
-          <iframe
-            title={fileName}
-            src={url}
-            // Unsandboxed on purpose: the webview's built-in PDF plugin does
-            // not run inside a sandboxed frame.
-            className="min-h-0 w-full flex-1 rounded-lg border border-border bg-surface"
           />
         )}
       </DialogContent>

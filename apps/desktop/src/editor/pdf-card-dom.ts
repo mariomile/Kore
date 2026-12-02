@@ -1,3 +1,4 @@
+import { pdfDisplayName } from '@kore/core'
 import { pdfFirstPageUrl } from './preview-image-url'
 import { element, strokeGlyph } from './widget-dom'
 
@@ -18,11 +19,6 @@ const DOCUMENT_GLYPH = [
 const OPEN_GLYPH = ['M7 17L17 7', 'M10 7H17V14']
 
 /** The file's name without its folder or `.pdf`: what the card is titled. */
-function pdfTitle(name: string): string {
-  const base = name.split('/').at(-1) ?? name
-  return base.replace(/\.pdf$/i, '') || base
-}
-
 /**
  * A PDF's card: its first page as a sheet over the card's tone, the name
  * under it. The page loads lazily and, when it can't be drawn (a locked PDF,
@@ -32,7 +28,7 @@ export function pdfCard(fileName: string, url: string, open: () => void): HTMLEl
   const card = element('div', 'kore-vault-media')
   card.dataset.kind = 'pdf'
   card.contentEditable = 'false'
-  const title = pdfTitle(fileName)
+  const title = pdfDisplayName(fileName)
   card.setAttribute('role', 'button')
   card.tabIndex = 0
   card.setAttribute('aria-label', `Open ${title}`)

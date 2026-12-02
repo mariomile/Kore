@@ -2,6 +2,7 @@ export * from '../bases'
 export * from '../vault-compat'
 export * from '../canvas'
 export * from '../html/html-file'
+export * from '../pdf/pdf-file'
 export * from '../obsidian-import'
 export {
   setBridge,

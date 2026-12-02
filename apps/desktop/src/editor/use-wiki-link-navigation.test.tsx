@@ -248,18 +248,28 @@ describe('useWikiLinkNavigation', () => {
     const view = await renderHost(3, async (path) => {
       opened.push(path)
     })
-    lastHandler?.({ target: 'assets/Framework riferimento.pdf|Framework', openInSplit: false })
-    await vi.waitFor(() => expect(opened).toEqual(['assets/Framework riferimento.pdf']))
+    lastHandler?.({ target: 'assets/Framework riferimento.docx|Framework', openInSplit: false })
+    await vi.waitFor(() => expect(opened).toEqual(['assets/Framework riferimento.docx']))
     expect(resolveOrCreateNoteWithTitle).not.toHaveBeenCalled()
     expect(resolveWikiTarget).not.toHaveBeenCalled()
     expect(openAsset).not.toHaveBeenCalled()
     await view.unmount()
   })
 
+  it('opens a linked PDF as a page of its own', async () => {
+    const view = await renderHost(5)
+    lastHandler?.({ target: 'Papers/Attention.pdf', openInSplit: false })
+    await vi.waitFor(() => expect(currentRoute(view)).toContain('Papers/Attention.pdf'))
+    expect(currentRoute(view)).toContain('"file"')
+    expect(resolveOrCreateNoteWithTitle).not.toHaveBeenCalled()
+    expect(openAsset).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
   it('hands a linked vault file to the system without an in-app opener', async () => {
     const view = await renderHost(4)
-    lastHandler?.({ target: 'assets/scan.pdf', openInSplit: false })
-    await vi.waitFor(() => expect(openAsset).toHaveBeenCalledWith('assets/scan.pdf', 4))
+    lastHandler?.({ target: 'assets/scan.docx', openInSplit: false })
+    await vi.waitFor(() => expect(openAsset).toHaveBeenCalledWith('assets/scan.docx', 4))
     expect(resolveOrCreateNoteWithTitle).not.toHaveBeenCalled()
     await view.unmount()
   })

@@ -424,6 +424,7 @@ pub fn run() {
             fs::vault_settings_read,
             fs::vault_settings_write,
             fs::asset_open,
+            fs::asset_pdf_pages,
             fs::asset_reveal,
             fs::export_write,
             fs::vault_copy::vault_copy_tree,

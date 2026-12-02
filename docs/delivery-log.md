@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.166.2 (2026-12-02): #798 iPhone Memory explains when the kit is too old for episodes.
 - 0.166.1 (2026-12-02): #782 smooth scrolling on long notes.
 - 0.166.0 (2026-12-01): #787 Agents page with one Connect per agent; #686 ChatGPT sign-in and iPhone keys kept local; #794 iPhone stays on Kore Cloud after updates; #793 Kore Cloud agent brief so work continues across agents.
 - 0.165.2 (2026-12-01): #786 Devices list refreshes after pairing.

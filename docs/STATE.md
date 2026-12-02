@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-02 — 0.166.2
+
+- Shipped #798: iPhone Memory says when the vault kit is too old for episodes; Mac and iPhone share one empty state, kit version check moved to core.
+
 ## 2026-12-02 — 0.166.1
 
 - Shipped #782: long notes scroll smoothly (react-dom selection walk patched, outline rail binary search, markdown marks fade by colour not opacity); perf gate gains the noteScrollFrame scenario.

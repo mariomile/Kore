@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import type { AgentPresence } from '@kore/core'
+import { noteFileStem, type AgentPresence } from '@kore/core'
 import { useUndoAgentWrites } from '@/hooks/use-undo-agent-write'
 import { useAgentPresence } from '@/lib/agent-presence'
 import { isMobileSurface } from '@/lib/platform-surface'
@@ -10,7 +10,7 @@ import { AgentAvatar } from './agent-avatar'
 
 /** How a note reads in a sentence: today's daily is "today", else its title or file name. */
 function noteLabel(path: string, titles: Readonly<Record<string, string>>): string {
-  const file = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+  const file = noteFileStem(path)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(file)) {
     return titles[path] ?? file
   }

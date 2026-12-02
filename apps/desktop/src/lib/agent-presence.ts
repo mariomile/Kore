@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import {
+  agentPresenceChangesWithTime,
+  agentPresenceClockKey,
   createAgentPresenceStore,
   createAgentShowStore,
   type AgentPresence,
@@ -12,8 +14,8 @@ import {
  * `createAgentPresenceStore`), shared by the presence pill, the note
  * shading and the sidebar. Module scope because every pane and both
  * surfaces read the same agents, and one clock serves them all: it ticks
- * only while an agent is present, so reads fade and quiet agents turn idle
- * without a new event, and costs nothing otherwise.
+ * only while time can still change the picture (reads fade, quiet agents
+ * turn idle), and stops once every agent is gone or only waits for Undo.
  */
 export const agentPresenceStore = createAgentPresenceStore()
 
@@ -21,25 +23,27 @@ const TICK_MS = 1_000
 const EMPTY: readonly AgentPresence[] = []
 
 let picture: readonly AgentPresence[] = EMPTY
-let pictureKey = '[]'
+let clockKey = ''
 let timer: ReturnType<typeof setInterval> | null = null
 const listeners = new Set<() => void>()
 
-function refresh(): void {
+/**
+ * Re-read the picture. An event always redraws; a clock tick redraws only
+ * when it changed what time changes, so a quiet second never re-renders
+ * every row and editor.
+ */
+function refresh(fromClock: boolean): void {
   const next = agentPresenceStore.snapshot(Date.now())
-  // The clock re-reads every second, but a tick that changed nothing (no
-  // read faded, nobody went idle) must not re-render every row and editor.
-  const key = JSON.stringify(next, (name, value: unknown) =>
-    name === 'lastAtMs' ? undefined : value,
-  )
-  const changed = key !== pictureKey
-  pictureKey = key
+  const key = agentPresenceClockKey(next)
+  const changed = !fromClock || key !== clockKey
+  clockKey = key
   if (changed) {
     picture = next.length === 0 ? EMPTY : next
   }
-  if (picture.length > 0 && timer === null) {
-    timer = setInterval(refresh, TICK_MS)
-  } else if (picture.length === 0 && timer !== null) {
+  const ticking = agentPresenceChangesWithTime(next)
+  if (ticking && timer === null) {
+    timer = setInterval(() => refresh(true), TICK_MS)
+  } else if (!ticking && timer !== null) {
     clearInterval(timer)
     timer = null
   }
@@ -50,7 +54,7 @@ function refresh(): void {
   }
 }
 
-agentPresenceStore.subscribe(refresh)
+agentPresenceStore.subscribe(() => refresh(false))
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)

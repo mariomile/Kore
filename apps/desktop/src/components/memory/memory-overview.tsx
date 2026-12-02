@@ -1,5 +1,5 @@
 import { createContext, use, type ReactElement, type ReactNode } from 'react'
-import type { MemoryOverview } from '@kore/core'
+import { noteFileStem, type MemoryOverview } from '@kore/core'
 import { Note } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -315,7 +315,7 @@ function RunsSection({ data, open }: SectionProps): ReactElement {
                     <Row key={`${write.path}-${write.after}`} onClick={() => open(write.path)}>
                       <Note aria-hidden className="mt-0.5 size-4 flex-none text-text-muted" />
                       <span className="min-w-0 truncate text-[15px] text-text-secondary">
-                        {noteName(write.path)}
+                        {noteFileStem(write.path)}
                       </span>
                     </Row>
                   ))}
@@ -341,9 +341,4 @@ function RunsSection({ data, open }: SectionProps): ReactElement {
       )}
     </Section>
   )
-}
-
-/** `CRM/People/Alice.md` → `Alice`: on the phone a write reads as the note it touched. */
-function noteName(path: string): string {
-  return path.replace(/^.*\//, '').replace(/\.md$/, '')
 }

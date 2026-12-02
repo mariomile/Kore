@@ -1,3 +1,4 @@
+import { randomBase64Url } from '@kore/utils'
 import type { VaultLayout } from '../graph/vault-layout'
 import { KoreCloud } from './client'
 import { Cloudflare, type Fetch } from './cloudflare'
@@ -52,12 +53,7 @@ export interface Activated {
 
 /** A new owner key: 32 random bytes, base64url. */
 export function newOwnerKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCodePoint(byte)
-  }
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+  return randomBase64Url(32)
 }
 
 /** The address an agent adds as a custom connector. */

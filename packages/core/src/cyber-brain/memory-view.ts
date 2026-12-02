@@ -221,7 +221,10 @@ export function parseMemoryEpisode(path: string, source: string): MemoryEpisode 
   if (data['private'] === true || data['type'] !== 'episode') return null
   const lines = split.body.split(/\r?\n/)
   const learnedAt = lines.findIndex((line) => /^##\s+Learned\s*$/.test(line))
-  const summaryLines = (learnedAt < 0 ? lines : lines.slice(0, learnedAt)).filter(
+  // The summary is the text under the title, up to the first section
+  // (`## Learned`, `## Next`), whichever the episode has.
+  const sectionAt = lines.findIndex((line) => /^##\s/.test(line))
+  const summaryLines = (sectionAt < 0 ? lines : lines.slice(0, sectionAt)).filter(
     (line) => !/^#\s/.test(line),
   )
   const learned: MemoryEpisodeFact[] = []

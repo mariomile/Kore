@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-02 — 0.166.1
+
+- Shipped #782: long notes scroll smoothly (react-dom selection walk patched, outline rail binary search, markdown marks fade by colour not opacity); perf gate gains the noteScrollFrame scenario.
+
 ## 2026-12-01 — 0.166.0
 
 - Shipped #787: Settings → Agents as one card per agent (Claude, ChatGPT, Grok, Mac apps) with one Connect through Kore Cloud; details under Advanced; Worker 0.4.2 recognises agents by sign-in site. #686: sign in with ChatGPT (Plus/Pro) on iPhone and Mac; iPhone API keys stay on device, never sent over plain http off the local network. #794: a paired iPhone stays on Kore Cloud after an app update (iOS moves the app folder on update). #793 (landed in the same build): Kore Cloud agent brief, facts and log_episode tools so work continues across agents; Worker 0.5.0.

@@ -32,7 +32,7 @@ function Host({
   openAttachment,
 }: {
   generation: number | null
-  openAttachment?: (path: string) => Promise<void>
+  openAttachment?: ((path: string) => Promise<void>) | undefined
 }): ReactNode {
   lastHandler = useWikiLinkNavigation(generation, undefined, openAttachment)
   navigate = useRouter().navigate

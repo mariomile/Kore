@@ -90,19 +90,22 @@ export function useWikiLinkNavigation(
           revealNoteHeading(path, fragment)
         }
       }
-      // `[[Projects.base#Table]]`, `[[Map.canvas]]`, `[[report.html]]` open
-      // their own screen; they must never create a note named after the file.
+      // A vault file never becomes a note named after it: `[[Projects.base#Table]]`,
+      // `[[Map.canvas]]` and `[[report.html]]` open their own screen, any
+      // other attachment (`[[report.pdf]]`) opens as a file.
+      const hash = target.indexOf('#')
+      const attachment = resolveAttachmentSource(
+        (hash === -1 ? target : target.slice(0, hash)).trim(),
+      )
       if (fileScreenRoute(target) !== null) {
-        const hash = target.indexOf('#')
-        const path = resolveAttachmentSource((hash === -1 ? target : target.slice(0, hash)).trim())
         const view = hash === -1 ? '' : target.slice(hash + 1).trim()
-        const route = path === null ? null : fileScreenRoute(path, view === '' ? null : view)
+        const route =
+          attachment === null ? null : fileScreenRoute(attachment, view === '' ? null : view)
         if (route !== null) {
           navigate(route)
         }
         return
       }
-      const attachment = resolveAttachmentSource((target.split('#')[0] ?? target).trim())
       if (attachment !== null) {
         if (generation !== null) {
           const open = openAttachment ?? ((path) => openAssetCommand(path, generation))

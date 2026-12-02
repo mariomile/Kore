@@ -48,7 +48,7 @@ function mount(blocks: ReturnType<typeof plainParagraph>[], openFile?: (href: st
   view = new EditorView(host, {
     state: EditorState.create({
       doc: schema.nodes.doc!.create(null, blocks),
-      plugins: [createVaultMediaPlugin({ resolveUrl, openFile })],
+      plugins: [createVaultMediaPlugin({ resolveUrl, openFile: openFile ?? (() => {}) })],
     }),
   })
   return { view, host }

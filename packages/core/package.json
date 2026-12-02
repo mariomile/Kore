@@ -20,7 +20,8 @@
     "./cloud/upload": "./src/cloud/upload.ts",
     "./sync/mass-deletion": "./src/sync/mass-deletion.ts",
     "./cyber-brain/brief": "./src/cyber-brain/brief.ts",
-    "./cyber-brain/format": "./src/cyber-brain/format.ts"
+    "./cyber-brain/format": "./src/cyber-brain/format.ts",
+    "./cyber-brain/sessions": "./src/cyber-brain/sessions.ts"
   },
   "scripts": {
     "test": "vitest run --config ../../vitest.config.ts --project core-browser --project core-node",

@@ -367,10 +367,14 @@ fn digest_inputs(root: &Path, kit: &Kit) -> io::Result<Vec<(String, PathBuf)>> {
 pub fn runs_bundled_kit(root: &Path, kit: &Kit) -> io::Result<bool> {
     let inputs = digest_inputs(root, kit)?;
     let scripts = kit.scripts_dir();
+    // The kit installs its `scripts/` plus the brain template's own
+    // `System/scripts/` files (a `.gitkeep`), both into the scripts folder.
     let shipped: Vec<(String, &str)> = bundled::BUNDLED_KIT
         .iter()
         .filter_map(|(path, text)| {
-            let name = path.strip_prefix("scripts/")?;
+            let name = path
+                .strip_prefix("scripts/")
+                .or_else(|| path.strip_prefix("templates/brain/System/scripts/"))?;
             Some((format!("{scripts}/{name}"), *text))
         })
         .collect();
@@ -672,6 +676,30 @@ mod tests {
     use super::*;
 
     const MARIO: &str = "---\ncyber_brain: \"0.1\"\nwriters: inbox\npaths:\n  system: System\n  inbox: _inbox\n---\n# Vault\n";
+
+    #[test]
+    fn knows_a_vault_that_loads_exactly_the_shipped_kit() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(CONTRACT_PATH), MARIO).unwrap();
+        let scripts = root.join("System/scripts");
+        fs::create_dir_all(&scripts).unwrap();
+        for (path, text) in bundled::BUNDLED_KIT {
+            let name = path
+                .strip_prefix("scripts/")
+                .or_else(|| path.strip_prefix("templates/brain/System/scripts/"));
+            if let Some(name) = name {
+                fs::write(scripts.join(name), text).unwrap();
+            }
+        }
+        let kit = parse_contract(MARIO).unwrap();
+        assert!(runs_bundled_kit(root, &kit).unwrap());
+        fs::write(scripts.join("extra.mjs"), "console.log(1)\n").unwrap();
+        assert!(!runs_bundled_kit(root, &kit).unwrap(), "an extra module");
+        fs::remove_file(scripts.join("extra.mjs")).unwrap();
+        fs::write(scripts.join("core.mjs"), "// edited\n").unwrap();
+        assert!(!runs_bundled_kit(root, &kit).unwrap(), "an edited module");
+    }
 
     #[test]
     fn detects_the_kit_from_the_contract_frontmatter() {

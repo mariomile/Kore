@@ -2,6 +2,7 @@ export {
   CYBER_BRAIN_CONTRACT_PATH,
   cyberBrainDailyPath,
   isSafeVaultFolder,
+  kitWritesEpisodes,
   loadCyberBrainConfig,
   parseCyberBrainConfig,
   type CyberBrainConfig,

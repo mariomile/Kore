@@ -5,7 +5,7 @@ import {
   type MemoryHealth,
   type MemoryOverview,
 } from '@kore/core'
-import { EpisodeDetail, EpisodeList } from '@/components/memory/memory-episodes'
+import { EpisodeDetail, EpisodeList, EpisodesEmpty } from '@/components/memory/memory-episodes'
 import { useCyberBrainConfig, useMemoryOverview } from '@/components/memory/use-memory'
 import {
   MemoryPromptsDialog,
@@ -104,16 +104,7 @@ function MemoryOverviewView({ config }: { config: CyberBrainConfig }): ReactElem
       {shown === 'episodes' ? (
         <div className="grid max-w-6xl grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-start gap-6 pr-7 pb-10 pl-9">
           {data.episodes.length === 0 || episode === null ? (
-            <EmptyState
-              icon={Bot}
-              title="No episodes yet"
-              description={
-                Number.parseFloat(config.version) < 0.3
-                  ? 'Agents write one episode per working session from cyber-brain 0.3. Update the vault’s kit to start.'
-                  : 'Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed.'
-              }
-              className="col-span-2 my-16"
-            />
+            <EpisodesEmpty config={config} className="col-span-2 my-16" />
           ) : (
             <>
               <EpisodeList

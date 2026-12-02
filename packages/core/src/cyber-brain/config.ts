@@ -92,6 +92,18 @@ export interface CyberBrainConfig {
 }
 
 /**
+ * Whether the vault's kit writes episodes. Compares `major.minor` as
+ * numbers, so `0.10` is newer than `0.3`; an unreadable version counts as
+ * current, since the kit's own check is the place to report it.
+ */
+export function kitWritesEpisodes(config: Pick<CyberBrainConfig, 'version'>): boolean {
+  const match = /^(\d+)\.(\d+)/.exec(config.version)
+  if (match === null) return true
+  // Episodes (`brain.mjs episode`) arrived in 0.3.
+  return Number(match[1]) > 0 || Number(match[2]) >= 3
+}
+
+/**
  * The cyber-brain configuration in an `AGENTS.md` source, or null when the
  * file does not declare one (no `cyber_brain:` key), is private, or its
  * frontmatter is not readable. Tolerant like every frontmatter read: a bad

@@ -71,19 +71,33 @@ function sameEntries(a: readonly OutlineEntry[], b: readonly OutlineEntry[]): bo
   )
 }
 
-/** The last heading that has reached the reading line, else the first. */
+/**
+ * The last heading that has reached the reading line, else the first.
+ * Headings sit in document order, so their tops only grow down the list: a
+ * binary search reads about log2(n) rects instead of one per heading above
+ * the line. This runs once a frame while the note scrolls, and on a long
+ * note scrolled to its end the linear walk measured every heading per frame.
+ */
 function currentIndexOf(headings: readonly HTMLElement[], view: HTMLElement): number {
+  if (headings.length === 0) {
+    return 0
+  }
   // Measured in the view, not the window: a split pane's top third is not
   // the window's.
   const bounds =
     view === document.body ? { top: 0, height: window.innerHeight } : view.getBoundingClientRect()
   const line = bounds.top + bounds.height * CURRENT_SECTION_LINE
+  let low = 0
+  let high = headings.length - 1
   let current = 0
-  for (const [index, heading] of headings.entries()) {
-    if (heading.getBoundingClientRect().top > line) {
-      break
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if ((headings[middle]?.getBoundingClientRect().top ?? Infinity) > line) {
+      high = middle - 1
+    } else {
+      current = middle
+      low = middle + 1
     }
-    current = index
   }
   return current
 }
@@ -123,9 +137,9 @@ export interface DocumentOutlineOptions {
  * text they are typing right now.
  *
  * A MutationObserver keeps it current; entries are compared before publishing
- * so keystrokes inside a paragraph don't re-render the panel. The current
- * section is re-read at most once a frame while scrolling, from rects of a
- * clean layout, and publishes only when it changes.
+ * so keystrokes inside a paragraph don't re-render the panel. While the note
+ * scrolls only the current section is re-measured, at most once a frame,
+ * and it publishes only when it changes.
  */
 export function useDocumentOutline({
   scope,
@@ -136,12 +150,19 @@ export function useDocumentOutline({
 
   useEffect(() => {
     const root = scope?.current ?? document.body
+    // The headings as last read. A scroll moves them without changing them,
+    // so it only re-measures where they are; a mutation re-reads them.
+    let headings: HTMLElement[] = []
+    let stale = true
     const sync = (): void => {
-      const headings = readHeadings(root)
-      const next = toEntries(headings)
-      // Functional update + bail on an identical reference: typing inside a
-      // paragraph re-runs the read but never re-renders the panel.
-      setEntries((previous) => (sameEntries(previous, next) ? previous : next))
+      if (stale) {
+        stale = false
+        headings = readHeadings(root)
+        const next = toEntries(headings)
+        // Functional update + bail on an identical reference: typing inside a
+        // paragraph re-runs the read but never re-renders the panel.
+        setEntries((previous) => (sameEntries(previous, next) ? previous : next))
+      }
       if (trackCurrent) {
         setCurrent(currentIndexOf(headings, root))
       }
@@ -163,7 +184,10 @@ export function useDocumentOutline({
     // The surface mounts after this hook on a note switch, so observe the
     // scope and let the selector do the narrowing rather than waiting for
     // an element that may not exist yet.
-    const observer = new MutationObserver(schedule)
+    const observer = new MutationObserver(() => {
+      stale = true
+      schedule()
+    })
     observer.observe(root, { subtree: true, childList: true, characterData: true })
     // `scroll` doesn't bubble, but it does capture: one listener on the
     // scope hears whichever container inside it scrolls the note.

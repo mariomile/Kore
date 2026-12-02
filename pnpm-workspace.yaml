@@ -47,3 +47,4 @@ patchedDependencies:
   '@meowdown/react@0.73.1': patches/@meowdown__react@0.73.1.patch
   '@prosekit/core@0.13.3': patches/@prosekit__core@0.13.3.patch
   '@prosekit/web@0.9.3': patches/@prosekit__web@0.9.3.patch
+  react-dom@19.3.0: patches/react-dom@19.3.0.patch

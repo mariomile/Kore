@@ -1,0 +1,52 @@
+diff --git a/cjs/react-dom-client.development.js b/cjs/react-dom-client.development.js
+index 4dd36a656f3fa9df683b45455831bcf1dedf33f7..a3c0d08cffadd9e119d74b8de0655cb96eb91a21 100644
+--- a/cjs/react-dom-client.development.js
++++ b/cjs/react-dom-client.development.js
+@@ -14826,7 +14826,7 @@
+       root = root.containerInfo;
+       eventsEnabled = _enabled;
+       root = getActiveElementDeep(root);
+-      if (hasSelectionCapabilities(root)) {
++      if (hasSelectionCapabilities(root) && "selectionStart" in root) {
+         if ("selectionStart" in root)
+           var JSCompiler_temp = {
+             start: root.selectionStart,
+diff --git a/cjs/react-dom-client.production.js b/cjs/react-dom-client.production.js
+index a2b010df6add576b3a364997c90fc0db841fed1c..0e63d07a48e9fc0c202cca508ab0a96b2f1737d1 100644
+--- a/cjs/react-dom-client.production.js
++++ b/cjs/react-dom-client.production.js
+@@ -9757,7 +9757,7 @@ function commitBeforeMutationEffects(root, firstChild, committedLanes) {
+   root = root.containerInfo;
+   eventsEnabled = _enabled;
+   root = getActiveElementDeep(root);
+-  if (hasSelectionCapabilities(root)) {
++  if (hasSelectionCapabilities(root) && "selectionStart" in root) {
+     if ("selectionStart" in root)
+       var JSCompiler_temp = {
+         start: root.selectionStart,
+diff --git a/cjs/react-dom-profiling.development.js b/cjs/react-dom-profiling.development.js
+index 2bb86d82c9a19adfcd73a1252bfc5b3feff71ffc..a18e6ec2e756da8594d7b4d791f29a3002f46f80 100644
+--- a/cjs/react-dom-profiling.development.js
++++ b/cjs/react-dom-profiling.development.js
+@@ -14834,7 +14834,7 @@
+       root = root.containerInfo;
+       eventsEnabled = _enabled;
+       root = getActiveElementDeep(root);
+-      if (hasSelectionCapabilities(root)) {
++      if (hasSelectionCapabilities(root) && "selectionStart" in root) {
+         if ("selectionStart" in root)
+           var JSCompiler_temp = {
+             start: root.selectionStart,
+diff --git a/cjs/react-dom-profiling.profiling.js b/cjs/react-dom-profiling.profiling.js
+index 7825ca798c0d09f2e08f9982cf30e6dcde21dccd..d5ae9dd412205fb5202c709cbfbcd5d9af24422d 100644
+--- a/cjs/react-dom-profiling.profiling.js
++++ b/cjs/react-dom-profiling.profiling.js
+@@ -10488,7 +10488,7 @@ function commitBeforeMutationEffects(root, firstChild, committedLanes) {
+   root = root.containerInfo;
+   eventsEnabled = _enabled;
+   root = getActiveElementDeep(root);
+-  if (hasSelectionCapabilities(root)) {
++  if (hasSelectionCapabilities(root) && "selectionStart" in root) {
+     if ("selectionStart" in root)
+       var JSCompiler_temp = {
+         start: root.selectionStart,

@@ -31,6 +31,11 @@
       "budgetMs": 150,
       "targetMs": 50
     },
+    "noteScrollFrame": {
+      "label": "Long note scroll, caret inside, 95th percentile frame",
+      "budgetMs": 60,
+      "targetMs": 16
+    },
     "dailyScrollFrame": {
       "label": "Daily scroll, 95th percentile frame",
       "budgetMs": 220,

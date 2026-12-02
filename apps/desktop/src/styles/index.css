@@ -403,6 +403,37 @@ html:root {
   translate: 0 0;
 }
 
+/* Markdown syntax fades with colour, not opacity. WebKit gives every element
+   with opacity below 1 its own render layer, inline spans included, and walks
+   every layer of the scrolled view on each scroll step. Meowdown fades each
+   `**`, `[`, `](url)` with opacity, so a long note carried hundreds to
+   thousands of layers and scrolled in bursts of dropped frames (measured on
+   Mario's Mac, 2026-11-30). Same look through one strength: 70% when shown,
+   0% when hidden (still at font-size 0), 100% when revealed at the caret,
+   the opacities Meowdown used. */
+.ProseMirror :is(.md-mark, .md-link-uri, .md-link-title, .md-atom-view-content) {
+  --kore-mark-strength: 70%;
+  opacity: 1;
+}
+.ProseMirror .md-mark {
+  color: color-mix(in srgb, var(--meowdown-mark) var(--kore-mark-strength), transparent);
+}
+.ProseMirror :is(.md-link-uri, .md-link-title) {
+  color: color-mix(in srgb, var(--meowdown-accent) var(--kore-mark-strength), transparent);
+}
+.ProseMirror:is([data-mark-mode='hide'], [data-mark-mode='focus'])
+  :is(.md-mark, .md-link-uri, .md-link-title) {
+  --kore-mark-strength: 0%;
+}
+.ProseMirror:is([data-mark-mode='hide'], [data-mark-mode='focus'])
+  :is(.md-mark, .md-link-uri, .md-link-title):has(.show) {
+  --kore-mark-strength: 100%;
+}
+/* The source text behind link and embed atoms is never shown. */
+.ProseMirror .md-atom-view-content {
+  color: transparent;
+}
+
 /* Notion-style `/` menu. meowdown owns a flat listbox in the top layer
    (`prosekit-autocomplete-item` with a reflected `value` of
    `label + keywords`). Mutating that DOM — even data attributes — closes

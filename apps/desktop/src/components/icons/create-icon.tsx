@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, Ref, SVGProps } from 'react'
+import type { CSSProperties, ReactElement, ReactNode, Ref, SVGProps } from 'react'
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
   /**
@@ -10,9 +10,10 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
   /**
    * Stroke weight on the 24px grid. Defaults to {@link ICON_STROKE_WIDTH};
    * raise it for glyphs that have to hold up against bold text or a filled
-   * surface.
+   * surface. On iPhone the same ratio scales the fixed drawn weight instead
+   * (see {@link createIcon}).
    */
-  strokeWidth?: number | string
+  strokeWidth?: number
   ref?: Ref<SVGSVGElement>
 }
 
@@ -23,6 +24,15 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
  * same presence as the text (Mario, 2026-11-30: "darei più peso alle icone").
  */
 export const ICON_STROKE_WIDTH = 2
+
+/**
+ * The custom property that carries a call site's `strokeWidth` as a ratio of
+ * {@link ICON_STROKE_WIDTH}. The iPhone stylesheet draws every glyph at one
+ * fixed weight in points (`--icon-stroke`, `styles/index.css`) whatever its
+ * size, so a grid value means nothing there; the ratio keeps an emphasised
+ * glyph exactly as much heavier as it is on the Mac.
+ */
+const STROKE_SCALE_PROPERTY = '--icon-stroke-scale'
 
 /** Every icon exported from `@/components/icons` has this signature. */
 export type Icon = (props: IconProps) => ReactElement
@@ -39,7 +49,16 @@ export type Icon = (props: IconProps) => ReactElement
  */
 export function createIcon(name: string, body: ReactNode): Icon {
   const baseClassName = cssClass(name)
-  function IconComponent({ size = 24, className, ...props }: IconProps): ReactElement {
+  function IconComponent({
+    size = 24,
+    className,
+    strokeWidth = ICON_STROKE_WIDTH,
+    style,
+    ...props
+  }: IconProps): ReactElement {
+    // Only an explicit weight sets the ratio: a default glyph leaves it unset
+    // so a parent's ratio (the active iPhone tab) still reaches it.
+    const strokeScale = strokeWidth / ICON_STROKE_WIDTH
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -48,7 +67,12 @@ export function createIcon(name: string, body: ReactNode): Icon {
         height={size}
         fill="none"
         stroke="currentColor"
-        strokeWidth={ICON_STROKE_WIDTH}
+        strokeWidth={strokeWidth}
+        style={
+          strokeScale === 1
+            ? style
+            : ({ [STROKE_SCALE_PROPERTY]: String(strokeScale), ...style } as CSSProperties)
+        }
         className={className === undefined ? baseClassName : `${baseClassName} ${className}`}
         {...props}
       >

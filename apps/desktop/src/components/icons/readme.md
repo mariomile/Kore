@@ -7,6 +7,11 @@ renders icons at, the hairline comes out under a pixel and reads fainter than
 the label beside it; 2 gives the glyph the same presence as the text (Mario,
 2026-11-30).
 
+On iPhone the glyphs render larger (24pt in the tab bar), where a stroke that
+scales with the glyph came out too heavy (Mario, 2026-12-02). There every icon
+draws a non-scaling `--icon-stroke` (1.5pt, `styles/index.css`) at any size,
+the way SF Symbols hold one weight.
+
 ## Using an icon
 
 ```tsx
@@ -18,7 +23,8 @@ import { Search } from '@/components/icons'
 Every icon takes the SVG props plus `size` (default `24`, overridden by any
 `size-*` class) and `strokeWidth` (default `ICON_STROKE_WIDTH`). `fill`, `stroke`, and
 `strokeWidth` all live on the `<svg>` root, so setting one on the element
-re-weights the whole glyph.
+re-weights the whole glyph. On iPhone a `strokeWidth` acts as a ratio of the
+default (`2.5` draws 1.25× the fixed weight), carried as `--icon-stroke-scale`.
 
 ## Adding an icon
 

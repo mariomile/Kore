@@ -388,9 +388,10 @@ mod tests {
         assert!(init.status.success(), "{init:?}");
         let agents = root.join("AGENTS.md");
         let bundled = kore_kit_script::bundled::bundled_version();
-        let old = fs::read_to_string(&agents)
-            .unwrap()
-            .replace(&format!("cyber_brain: \"{bundled}\""), "cyber_brain: \"0.1\"");
+        let old = fs::read_to_string(&agents).unwrap().replace(
+            &format!("cyber_brain: \"{bundled}\""),
+            "cyber_brain: \"0.1\"",
+        );
         fs::write(&agents, format!("{old}\nMy own line\n")).unwrap();
         fs::write(root.join("System/scripts/brain.mjs"), "// an old kit\n").unwrap();
         assert_eq!(status_of(&root).unwrap().unwrap().trust, "new");

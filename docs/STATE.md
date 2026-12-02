@@ -2,7 +2,7 @@
 
 ## 2026-12-02 — 0.167.0
 
-- Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac).
+- Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac). #810: Memory drops the duplicated Next list from episode summaries; agent presence clock idles while agents only await Undo.
 
 ## 2026-12-02 — 0.166.2
 

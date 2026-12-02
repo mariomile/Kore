@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { Bot } from '@/components/icons'
-import { EpisodeDetail, EpisodeList } from '@/components/memory/memory-episodes'
+import { EpisodeDetail, EpisodeList, EpisodesEmpty } from '@/components/memory/memory-episodes'
 import { useCyberBrainConfig, useMemoryOverview } from '@/components/memory/use-memory'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
@@ -68,12 +68,7 @@ export function MobileMemory(): ReactElement {
             </p>
           </div>
         ) : overview.episodes.length === 0 ? (
-          <EmptyState
-            icon={Bot}
-            title="No episodes yet"
-            description="Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed."
-            className="mt-16 px-6"
-          />
+          <EpisodesEmpty config={config} className="mt-16 px-6" />
         ) : (
           <div className="px-2 pt-2 pb-8">
             <p className="px-3 pb-4 text-[15px] text-text-muted">

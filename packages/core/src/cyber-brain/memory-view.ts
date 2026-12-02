@@ -359,7 +359,10 @@ async function readBody(path: string): Promise<string | null> {
 
 /** NOW.md without its `# NOW` title (the view names the section), like the brief. */
 function nowEntry(path: string, body: string | null): MemoryOverview['now'] {
-  const text = (body ?? '').trim().replace(/^# .*\n+/, '').trim()
+  const text = (body ?? '')
+    .trim()
+    .replace(/^# .*\n+/, '')
+    .trim()
   return text === '' ? null : { path, body: text }
 }
 

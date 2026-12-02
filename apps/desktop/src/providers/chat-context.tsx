@@ -132,6 +132,12 @@ export interface ChatContextValue {
   openConversation: (id: string) => Promise<void>
   /** Delete a conversation; deleting the active one starts a fresh chat. */
   deleteConversation: (id: string) => Promise<void>
+  /**
+   * Rename a persisted conversation. Queued behind the conversation's
+   * pending saves, so a rename right after the first send lands on the row
+   * that save creates.
+   */
+  renameConversation: (id: string, title: string) => Promise<void>
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null)

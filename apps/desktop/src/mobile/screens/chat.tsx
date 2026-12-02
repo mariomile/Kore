@@ -1,68 +1,81 @@
-import { useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Chat, History, Pencil } from '@/components/icons'
+import { useRef, useState, type ComponentProps, type ReactElement } from 'react'
+import { Chat, Close, Menu } from '@/components/icons'
+import { ChatConversationMenu } from '@/components/chat/chat-conversation-menu'
+import { ChatTitle } from '@/components/chat/chat-title'
 import { ChatTurnList } from '@/components/chat/chat-turn-list'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { MobileChatComposer } from '@/mobile/chat-composer'
-import { ChatHistoryDrawer } from '@/mobile/chat-history-drawer'
 import { MobileChatSuggestions } from '@/mobile/chat-suggestions'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useChatSession } from '@/providers/chat-provider'
-import { conversationTitle } from '@/providers/chat-title'
 import { useRouter } from '@/routing/router'
 
 /**
- * The Chat tab (Plan 23): desktop's dedicated chat view as a root tab —
- * the transcript reuses desktop's turn components wholesale (tool chips,
- * settled-markdown citations that navigate), over a mobile composer and
- * bottom-sheet history/model pickers. The conversation and draft live in
- * {@link useChatSession} above the screen, so switching tabs and coming back
- * loses nothing. An empty conversation offers starter questions
+ * The Chat sheet (Plan 23): desktop's dedicated chat view, presented over
+ * whatever screen it was opened from (MobileStack grows it out of the tab
+ * bar's Chat button and shrinks it back on close). The transcript reuses
+ * desktop's turn components wholesale (tool chips, settled-markdown
+ * citations that navigate), over a mobile composer. The conversation and
+ * draft live in {@link useChatSession} above the screen, so closing the
+ * sheet and opening it again loses nothing. An empty conversation offers starter questions
  * ({@link MobileChatSuggestions}). With no AI provider configured the tab is one
  * call-to-action into Settings, where keys are added per device.
  */
 export function MobileChat(): ReactElement {
-  const { providers, turns, newChat } = useChatSession()
-  const { navigate } = useRouter()
+  const { providers, turns } = useChatSession()
+  const { navigate, back, canBack } = useRouter()
   const { scopeRef, barRef } = useBarHeightVar('--mobile-header-height')
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null)
   const hasProvider = providers.length > 0
-  const title = conversationTitle(turns[0]?.userText ?? '')
+  const close = (): void => {
+    if (canBack) {
+      back()
+    } else {
+      navigate({ kind: 'today' })
+    }
+  }
 
   return (
-    <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
+    <div ref={scopeRef} className="relative flex h-full w-full flex-col">
       {/* Craft-style floating header: three capsules over the content, no
-          bar and no rule under it. History leads (the "menu" of past
-          conversations), the conversation's name sits in the middle, a new
-          chat trails. The side slots keep their width when empty, so the
-          title pill never shifts off center. */}
+          bar and no rule under it. The menu leads (recent conversations and
+          everything that acts on this one), the conversation's name sits in
+          the middle, close trails. The side slots keep their width when
+          empty, so the title pill never shifts off center. */}
       <header
         ref={barRef}
-        className="mobile-pill-header pointer-events-none absolute inset-x-0 top-0 z-30"
-        style={{
-          paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)',
-          paddingLeft: 'max(env(safe-area-inset-left), 0.75rem)',
-          paddingRight: 'max(env(safe-area-inset-right), 0.75rem)',
-        }}
+        className="mobile-pill-header pointer-events-none absolute inset-x-0 top-0 z-30 px-3 pt-3"
       >
         <div className="grid h-12 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3">
           {hasProvider ? (
-            <HeaderPillButton label="Chat history" onClick={() => setHistoryOpen(true)}>
-              <History aria-hidden className="size-5" />
-            </HeaderPillButton>
+            <ChatConversationMenu
+              touch
+              onRename={() => setRenaming(true)}
+              trigger={
+                <HeaderPillButton aria-label="Chat menu">
+                  <Menu aria-hidden className="size-5" />
+                </HeaderPillButton>
+              }
+            />
           ) : (
             <span aria-hidden />
           )}
-          <h1 className="mobile-nav-capsule max-w-full min-w-0 justify-self-center truncate px-4 text-base leading-11 font-semibold text-text">
-            {hasProvider ? title : 'Chat'}
+          <h1 className="mobile-nav-capsule flex h-11 max-w-full min-w-0 items-center justify-self-center px-4 text-base font-semibold text-text">
+            {hasProvider ? (
+              <ChatTitle
+                renaming={renaming}
+                onRenamed={() => setRenaming(false)}
+                className="text-center"
+              />
+            ) : (
+              'Chat'
+            )}
           </h1>
-          {hasProvider && turns.length > 0 ? (
-            <HeaderPillButton label="New chat" onClick={newChat}>
-              <Pencil aria-hidden className="size-5" />
-            </HeaderPillButton>
-          ) : (
-            <span aria-hidden />
-          )}
+          <HeaderPillButton aria-label="Close chat" onClick={close}>
+            <Close aria-hidden className="size-5" />
+          </HeaderPillButton>
         </div>
       </header>
       {hasProvider ? (
@@ -89,31 +102,23 @@ export function MobileChat(): ReactElement {
           </div>
         </div>
       )}
-      <ChatHistoryDrawer open={historyOpen} onOpenChange={setHistoryOpen} />
     </div>
   )
 }
 
-/** A 44pt round capsule in the header, the tab bar's glass recipe. */
-function HeaderPillButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string
-  onClick: () => void
-  children: ReactNode
-}): ReactElement {
+/**
+ * A 44pt round capsule in the header, the tab bar's glass recipe. Spreads
+ * its props so it can be a menu trigger's `render` element.
+ */
+function HeaderPillButton({ className, ...props }: ComponentProps<'button'>): ReactElement {
   return (
     <button
       type="button"
-      aria-label={label}
-      onClick={() => {
-        onClick()
-      }}
-      className="mobile-nav-capsule flex size-11 items-center justify-center text-text transition-transform duration-150 ease-swift active:scale-90 motion-reduce:transition-none"
-    >
-      {children}
-    </button>
+      {...props}
+      className={cn(
+        'mobile-nav-capsule flex size-11 items-center justify-center text-text transition-transform duration-150 ease-swift active:scale-90 motion-reduce:transition-none',
+        className,
+      )}
+    />
   )
 }

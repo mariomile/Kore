@@ -370,6 +370,15 @@ export async function deleteChatConversation(id: string, generation: number): Pr
   await call('chat_conversation_delete', { id, generation }, voidSchema)
 }
 
+/** Rename a conversation (for `generation`). */
+export async function renameChatConversation(
+  id: string,
+  title: string,
+  generation: number,
+): Promise<void> {
+  await call('chat_conversation_rename', { id, title, generation }, voidSchema)
+}
+
 /** The most recently active conversations, newest first. */
 export async function listChatConversations(limit = 50): Promise<ChatConversation[]> {
   return await db

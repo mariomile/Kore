@@ -355,6 +355,7 @@ export {
 } from '../ai/chat/transcript'
 export {
   deleteChatConversation,
+  renameChatConversation,
   listChatConversations,
   loadChatMessages,
   saveChatMessage,

@@ -24,6 +24,8 @@ type StackTransition =
   | { kind: 'none' }
   | { kind: 'push' }
   | { kind: 'pop'; exiting: { key: string; route: Route } }
+  | { kind: 'present' }
+  | { kind: 'dismiss'; exiting: { key: string; route: Route } }
 
 type LayerRole = 'below' | 'current' | 'exiting'
 
@@ -49,6 +51,15 @@ function isStacked(route: Route): boolean {
 }
 
 /**
+ * Whether a route presents as a sheet over the screen it opened from: Chat
+ * grows out of its tab-bar button and shrinks back into it, with the screen
+ * underneath still visible, dimmed.
+ */
+function isSheet(route: Route): boolean {
+  return route.kind === 'chat'
+}
+
+/**
  * The mounted identity of a route's screen. Mirrors the keys MobileScreen's
  * switch has always used: one persistent daily surface (a day change scrolls
  * the carousel instead of remounting it), one All surface, one screen per
@@ -67,6 +78,8 @@ function layerKey(route: Route): string {
       return 'graphs'
     case 'memory':
       return 'memory'
+    case 'chat':
+      return 'chat'
     case 'allNotes':
     case 'search':
       return 'all'
@@ -84,6 +97,12 @@ function transitionFor(
   from: { route: Route; entryId: number },
   to: { route: Route; entryId: number },
 ): StackTransition {
+  if (isSheet(to.route) && !isSheet(from.route)) {
+    return { kind: 'present' }
+  }
+  if (isSheet(from.route) && !isSheet(to.route)) {
+    return { kind: 'dismiss', exiting: { key: layerKey(from.route), route: from.route } }
+  }
   const fromStacked = isStacked(from.route)
   const toStacked = isStacked(to.route)
   const pop: StackTransition = {
@@ -118,6 +137,17 @@ function presentLayer(
   const shadow = isStacked(layerRoute) ? CARD_SHADOW : undefined
   if (role === 'below') {
     return { style: { zIndex: 0 } }
+  }
+  if (isSheet(layerRoute)) {
+    if (role === 'exiting') {
+      return {
+        className: 'mobile-stack-sheet-out',
+        style: { opacity: 0, zIndex: 20, willChange: 'transform, opacity' },
+      }
+    }
+    return transition.kind === 'present'
+      ? { className: 'mobile-stack-sheet-in', style: { zIndex: 10, willChange: 'transform' } }
+      : { style: { zIndex: 10 } }
   }
   if (role === 'exiting') {
     return {
@@ -171,7 +201,8 @@ function presentLayer(
 function presentScrim(transition: StackTransition, swipe: BackSwipeState): LayerPresentation {
   // During a pop the revealed screen IS the current layer (z 10), so the
   // scrim rises above it while staying under the exiting card (z 20).
-  const zIndex = transition.kind === 'pop' ? 15 : 5
+  const leaving = transition.kind === 'pop' || transition.kind === 'dismiss'
+  const zIndex = leaving ? 15 : 5
   if (swipe.phase === 'dragging') {
     return {
       style: { zIndex, opacity: Math.max(0, 1 - swipe.deltaX / swipe.width) },
@@ -186,10 +217,10 @@ function presentScrim(transition: StackTransition, swipe: BackSwipeState): Layer
       },
     }
   }
-  if (transition.kind === 'push') {
+  if (transition.kind === 'push' || transition.kind === 'present') {
     return { className: 'mobile-stack-dim-in', style: { zIndex, opacity: 1 } }
   }
-  if (transition.kind === 'pop') {
+  if (leaving) {
     return { className: 'mobile-stack-dim-out', style: { zIndex, opacity: 0 } }
   }
   return { style: { zIndex, opacity: 1 } }
@@ -313,7 +344,8 @@ export function MobileStack(props: MobileStackProps): ReactElement {
   const currentKey = layerKey(route)
   // What the back gesture reveals. A cold note entry has no history below
   // it, so it sits over today — where its back button lands too.
-  const belowRoute: Route | null = isStacked(route) ? (backRoute ?? { kind: 'today' }) : null
+  const belowRoute: Route | null =
+    isStacked(route) || isSheet(route) ? (backRoute ?? { kind: 'today' }) : null
   const belowKey = belowRoute === null ? null : layerKey(belowRoute)
 
   const layers: StackLayer[] = []
@@ -322,7 +354,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
   }
   layers.push({ key: currentKey, route, role: 'current' })
   if (
-    transition.kind === 'pop' &&
+    (transition.kind === 'pop' || transition.kind === 'dismiss') &&
     transition.exiting.key !== currentKey &&
     transition.exiting.key !== belowKey
   ) {
@@ -333,8 +365,13 @@ export function MobileStack(props: MobileStackProps): ReactElement {
     })
   }
 
-  const showScrim = belowRoute !== null || transition.kind === 'pop'
+  const showScrim =
+    belowRoute !== null || transition.kind === 'pop' || transition.kind === 'dismiss'
   const scrim = showScrim ? presentScrim(transition, swipe.state) : null
+  // A sheet dims what it covers harder than a pushed card does: the sheet
+  // is a separate surface floating over the screen, not the next page.
+  const sheetScrim =
+    isSheet(route) || (transition.kind === 'dismiss' && isSheet(transition.exiting.route))
 
   return (
     <div
@@ -345,10 +382,13 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {layers.map((layer) => {
         const { className, style } = presentLayer(layer.role, layer.route, transition, swipe.state)
         const hidden = layer.role !== 'current'
+        const frame = isSheet(layer.route)
+          ? 'mobile-stack-sheet bg-background'
+          : 'absolute inset-0 bg-background'
         return (
           <div
             key={layer.key}
-            className={`mobile-stack-layer absolute inset-0 bg-background ${className ?? ''}`}
+            className={`mobile-stack-layer ${frame} ${className ?? ''}`}
             style={style}
             aria-hidden={hidden || undefined}
             inert={hidden}
@@ -365,7 +405,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {scrim ? (
         <div
           aria-hidden
-          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-scrim/25 ${scrim.className ?? ''}`}
+          className={`mobile-stack-scrim pointer-events-none absolute inset-0 ${sheetScrim ? 'bg-scrim/50' : 'bg-scrim/25'} ${scrim.className ?? ''}`}
           style={scrim.style}
         />
       ) : null}

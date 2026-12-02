@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_IDLE_AFTER_MS, createAgentPresenceStore } from './agent-presence'
+import {
+  AGENT_IDLE_AFTER_MS,
+  AGENT_READ_GLOW_MS,
+  agentPresenceChangesWithTime,
+  agentPresenceClockKey,
+  createAgentPresenceStore,
+} from './agent-presence'
 
 describe('agent presence', () => {
   it('follows an agent from reading to writing to idle with its writes kept for undo', () => {
@@ -51,5 +57,35 @@ describe('agent presence', () => {
     expect(store.snapshot(200)[0]?.reading).toEqual(['a.md'])
     store.apply({ agent: 'Claude Code', kind: 'read', path: 'b.md', atMs: 300 })
     expect(store.snapshot(400)[0]).toMatchObject({ status: 'reading', current: 'b.md' })
+  })
+})
+
+describe('agent presence clock', () => {
+  it('ticks while time can change the picture and stops once agents only wait for Undo', () => {
+    const store = createAgentPresenceStore()
+    store.apply({ agent: 'Codex', kind: 'read', path: 'a.md', atMs: 0 })
+    expect(agentPresenceChangesWithTime(store.snapshot(100))).toBe(true)
+
+    store.apply({
+      agent: 'Codex',
+      kind: 'write',
+      path: 'a.md',
+      lines: ['x'],
+      undo: { oldText: 'x\n', newText: '' },
+      atMs: 200,
+    })
+    expect(agentPresenceChangesWithTime(store.snapshot(300))).toBe(true)
+    const waiting = store.snapshot(AGENT_IDLE_AFTER_MS + 1_000)
+    expect(waiting[0]).toMatchObject({ status: 'idle' })
+    expect(agentPresenceChangesWithTime(waiting)).toBe(false)
+    expect(agentPresenceChangesWithTime([])).toBe(false)
+  })
+
+  it('keys only what time changes', () => {
+    const store = createAgentPresenceStore()
+    store.apply({ agent: 'Codex', kind: 'read', path: 'a.md', atMs: 0 })
+    const glowing = agentPresenceClockKey(store.snapshot(100))
+    expect(agentPresenceClockKey(store.snapshot(200))).toBe(glowing)
+    expect(agentPresenceClockKey(store.snapshot(AGENT_READ_GLOW_MS + 1))).not.toBe(glowing)
   })
 })

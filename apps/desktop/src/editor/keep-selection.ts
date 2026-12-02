@@ -3,29 +3,32 @@ import { TextSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
 
 /**
- * Where position `pos` of `before` lands in `after`, when the two documents
+ * Where positions of `before` land in `after`, when the two documents
  * differ only in one span (the case for an external change merged into the
  * open note). Text before the span keeps its place, text after it shifts by
- * the span's growth, and a position inside the span moves to its end.
+ * the span's growth, and a position inside the span moves to its end. The
+ * span is found once, however many positions are mapped.
  */
-export function mapAcrossChange(before: Node, after: Node, pos: number): number {
+export function changeMapper(before: Node, after: Node): (pos: number) => number {
   const start = before.content.findDiffStart(after.content)
   const end = before.content.findDiffEnd(after.content)
   if (start === null || end === null) {
-    return pos
+    return (pos) => pos
   }
   // Repeated text around the change can make the two scans cross; push the
   // end back so the changed span starts at `start` on both sides.
-  const overlap = start - Math.min(end.a, end.b)
-  const endBefore = overlap > 0 ? end.a + overlap : end.a
-  const endAfter = overlap > 0 ? end.b + overlap : end.b
-  if (pos <= start) {
-    return pos
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  const endBefore = end.a + overlap
+  const endAfter = end.b + overlap
+  return (pos) => {
+    if (pos <= start) {
+      return pos
+    }
+    if (pos >= endBefore) {
+      return pos - endBefore + endAfter
+    }
+    return endAfter
   }
-  if (pos >= endBefore) {
-    return pos - endBefore + endAfter
-  }
-  return endAfter
 }
 
 /**
@@ -42,7 +45,8 @@ export function replaceKeepingSelection(view: EditorView, replace: () => void): 
     return
   }
   const size = after.content.size
-  const place = (pos: number) => Math.min(mapAcrossChange(before, after, pos), size)
+  const map = changeMapper(before, after)
+  const place = (pos: number) => Math.min(map(pos), size)
   const kept = TextSelection.between(
     after.resolve(place(selection.anchor)),
     after.resolve(place(selection.head)),

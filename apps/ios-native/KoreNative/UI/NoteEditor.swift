@@ -17,6 +17,8 @@ struct NoteEditorScreen: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surface))
         .navigationBarTitleDisplayMode(.inline)
+        // iOS 27: the bar shrinks away while reading down a long note, back on scroll up.
+        .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(note.folder.isEmpty ? " " : note.folder)

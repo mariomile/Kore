@@ -1,0 +1,1 @@
+Kore Native [21855]: 64-bit    Footprint: 41 MB (16384 bytes per page)

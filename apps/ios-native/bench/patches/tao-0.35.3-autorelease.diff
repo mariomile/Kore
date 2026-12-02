@@ -1,0 +1,11 @@
+--- ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tao-0.35.3/src/platform_impl/ios/view.rs	2006-07-24 03:21:28
++++ tao-0.35.3/src/platform_impl/ios/view.rs	2026-12-03 00:24:16
+@@ -643,7 +643,7 @@
+ 
+       // Dynamically set the delegate class name
+       config.setDelegateClass(Some(super::scene::TaoSceneDelegate::class()));
+-      Retained::as_ptr(&config) as _
++      Retained::autorelease_return(config) as _
+     }
+   }
+ 

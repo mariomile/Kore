@@ -57,7 +57,8 @@ struct NoteListScreen: View {
         .searchable(text: $query, prompt: "Search notes")
         .searchToolbarBehavior(.minimize)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            // iOS 27: pinned, so it stays put when the bar minimizes.
+            ToolbarItem(placement: .topBarPinnedTrailing) {
                 Button { showPerf = true } label: { Image(systemName: "gauge.with.dots.needle.33percent") }
                     .accessibilityLabel("Timings")
             }

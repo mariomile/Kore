@@ -1,0 +1,134 @@
+# Kore on iPhone: Tauri app vs native SwiftUI prototype
+
+Measured 2026-12-03 on the iOS Simulator only (iPhone 17 Pro, iOS 27.2,
+Xcode 27.2, Apple Silicon Mac). Simulator numbers are not device numbers:
+read them as a ratio between the two apps, not as absolute iPhone timings.
+
+## Builds
+
+| | Tauri (current app) | Native prototype |
+|---|---|---|
+| Source | `master` at dd09fa12 | this branch (`apps/ios-native`) |
+| Build | `tauri ios build --target aarch64-sim` (release Rust, fat LTO, production frontend) | `xcodebuild -configuration Release`, iOS 27.2 SDK, deployment target 27.0 |
+| Local changes for the bench | tao patched (see "Tauri release crash"), timing probe added to the frontend (`patches/bench-probe.ts`); share/widget extensions stripped from the installed copy (their bundle ids collide with the Kore Dev build already installed) | none beyond the iOS 27 toolbar APIs below |
+| App bundle (simulator, unthinned) | 26 MB (24 MB main binary, 1.1 MB extensions) | 2.3 MB |
+
+## Bench vault
+
+APFS clone of the real vault (the original was never written):
+`/tmp/kore-bench-vault` (with the Mac's `.kore/index.sqlite`, 425 MB + 175 MB WAL)
+and `/tmp/kore-bench-vault-noindex` (same, without `.kore/`).
+4,793 visible `.md` files (41,671 counting hidden folders such as
+`.claude/worktrees`). The index holds 4,749 notes; both note lists show the
+same 3,798 (kind `note`, no daily notes), in the same order.
+
+The native app reads the vault in place via `-KoreVaultPath`. The Tauri app
+cannot be pointed at a path on iOS, so the vault was cloned into its sandbox
+`Documents/`, with `settings.json` set to `mobileStorage: "local"`.
+
+Screenshots use a separate synthetic vault (12 notes), so no personal content
+ends up in this public repo. For the same reason no screen recordings of the
+bench vault are committed; they stay on the Mac in `/tmp/kbench/video/`.
+
+## Results
+
+| Metric | Tauri | Native | Method | n | Notes |
+|---|---|---|---|---|---|
+| Cold launch → first content, in-app timer | 856 ms median (580–883), "first note editor" | 748 ms median (744–1,717), `launch_to_list` | each app's own timer | 5 | Different zero: Tauri's timer starts when the webview starts loading, after the native shell is up; native's at process start |
+| Cold launch, wall clock from `simctl launch` | **3,819 ms** (3,532–3,942) to the first-editor log line | **896 ms** (891–1,865) to the list line | host clock vs app log timestamps | 5 | Tauri opens on Today (daily editor), native on the note list |
+| Cold launch, video (launch animation start → screen settled) | **3,958 ms** (3,743–4,873) | **1,525 ms** (803–2,380) | 60 fps screen recording, frame diff | 3 | Tauri shows its logo splash ~3 s. Native shows the empty "Notes" header first; rows land later than its in-app timer says |
+| Cold launch without index | first editor 4,054 ms wall; full index rebuild done ≈17 s after launch; later launches 3,817 ms median | 992 ms `launch_to_list` (974–1,133), walking 4,791 files | as above | 1 + 4 / 5 | Tauri's UI is not blocked by the rebuild; the new index is 127 MB |
+| Index work on launch | reconcile 130 ms (4,749 files) | `list_load` ≈95 ms warm (read-only SQLite query) | app logs | 5 | |
+| Note open, small notes (4–41 KB, 5 notes) | 92–171 ms | 69–152 ms | in-app: tap → first frame showing the note | 1 each | Tauri: `click` → new ProseMirror document in the DOM → next frame. Native: tap → first frame of the note page |
+| Note open, large notes (109–303 KB, 5 notes) | 504–1,682 ms | 143–407 ms (1,184 ms once: first open after launch) | same | 1 each | Tauri opened the 3 largest from search results, native via `korenative://open` from the list |
+| Note open, all 10 notes, median | 338 ms | 167 ms | same | 10 | per-note table below |
+| Note open, same 109 KB note, video | 530 ms | 437 ms | tap onset → screen settled, 60 fps | 1 | includes the push/zoom transition (~350 ms of the native number) |
+| Keystroke, 23 KB note | median **16 ms**, p95 60, max 143 | median **7–9 ms**, p95 485–1,090, max 857–1,189 | 200 chars typed through the simulator keyboard; input event → first turn after the next frame | 198 / 2×200 | See "Typing": the native editor falls behind a fast burst |
+| Typing throughput (same 200 chars) | 5.6 s (≈36 keys/s accepted) | 2.2 s (≈90 keys/s) | first to last keystroke timestamp | 1 / 1 | |
+| Save | not measured | 36 ms, 7 ms | native `save` timer (disk write) | 2 | Tauri saves asynchronously over IPC; no probe |
+| Memory, idle after launch | **219 MB** (app 40 + WebContent 156 + GPU 15 + Networking 9) | **28 MB** | `footprint` (phys_footprint), every process of the app | 1 / 5 | |
+| Memory after opening the 10 notes and typing | **497 MB** (app 56 + WebContent 363 + GPU 66 + Networking 11) | **38–41 MB** | `footprint` | 1 | |
+| Fast scroll of the note list (5 flings, ~4 s) | 59 fps, 3 gaps > 25 ms, 0 > 50 ms, longest 48 ms | 81 fps, 6 gaps > 25 ms, 0 > 50 ms, longest 45 ms | screen-recording frame intervals | 1 | WKWebView renders at 60 Hz; native follows ProMotion. Instruments "Animation Hitches" refuses to run on the simulator ("not supported on this platform") |
+
+### Note open per note (ms)
+
+| Note (size) | Tauri | Native |
+|---|---|---|
+| A, log (109 KB) | 510 | 1,184 (first open after launch); 143 in a second run |
+| B (41 KB) | 171 | 152; 70 in a second run |
+| C (22 KB) | 121 | 98 |
+| D (5 KB) | 119 | 107 |
+| E, project note (181 KB) | 967 | 182 |
+| F (4 KB) | 92 | 69 (second run) |
+| G (23 KB) | 146 | 90 |
+| H, largest (303 KB) | 1,471 (first open of the session) | 356 |
+| I, book highlights (289 KB) | 504 | 196 |
+| J, daily note (282 KB) / K (259 KB) | 1,682 (J) | 407 (K: the native list leaves out daily notes, so K stood in) |
+
+## Typing
+
+Keys were sent with the simulator's text injection, which types as fast as
+the app accepts input, not at human speed. Both timers measure from the input
+event the editor receives to the first turn after the next frame, so neither
+counts the time a key waits in the queue before the editor sees it.
+
+- Tauri: steady 16 ms median, p95 60 ms, but it only accepted ~36 keys/s.
+- Native: 6–7 ms median when keeping up (p95 12 ms over the steady tail).
+  In a burst it handles many keys in one main-thread turn and the backlog
+  shows in the timer (first run: 81 of 200 keys over 50 ms, up to 1.2 s,
+  right after the editor took focus). That points at per-key restyling
+  (`MarkdownStyler`) of the whole 23 KB document. At human typing speed it
+  would not queue, but it is the first thing to fix in the prototype.
+
+## iOS 27 APIs (checked in the iPhoneSimulator27.2 SDK first)
+
+- `toolbarMinimizationBehavior(_:for:)` exists (the name is not
+  `toolbarMinimizeBehavior`). Added
+  `.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)` to the
+  note page. Verified in the simulator: the back button and folder title slide
+  away while reading down a long note.
+- `ToolbarItemPlacement.topBarPinnedTrailing` exists (iOS 27); the timings
+  button on the list uses it.
+- `UINavigationItem.barMinimizationBehavior` does not exist; the iOS 27
+  property is `navigationBarMinimization` (`UIBarMinimization`). Skipped: the
+  SwiftUI modifier above covers it.
+
+No compile fixes were needed: the prototype built clean in Release for
+iOS 27.2 at each of the three commits.
+
+## Tauri release crash (iOS 27 SDK)
+
+The release Tauri build of `master` crashes at launch on the iOS 27.2
+simulator: `EXC_BAD_ACCESS` in `objc_retain` under
+`-[UIApplication _connectUISceneFromFBSScene:transitionContext:]`
+(`raw/tauri_release_crash_summary.txt`). Debug builds launch.
+
+Cause: tao 0.35.3 `configuration_for_connecting_scene_session`
+(`platform_impl/ios/view.rs`) returns `Retained::as_ptr(&config)` and then
+drops `config`, so UIKit receives a freed `UISceneConfiguration`; fat LTO in
+release removes the autorelease that keeps it alive in debug. The method is
+only registered when the Info.plist has `UIApplicationSupportsMultipleScenes`,
+which `adopt-scene-lifecycle.sh` adds on the iOS 27 SDK only, so TestFlight
+(iOS 26 SDK) is not affected today. Returning
+`Retained::autorelease_return(config)` fixes it
+(`patches/tao-0.35.3-autorelease.diff`); the bench build used that patch
+through a local `[patch.crates-io]` that is not committed anywhere.
+
+## Caveats
+
+- Simulator on a Mac: CPU, GPU and disk are the Mac's. Launch runs were taken
+  with the Mac idle (load ≈2.5); exploratory runs taken during builds were
+  discarded.
+- The two apps start on different screens (Tauri: Today; native: note list).
+- Single runs for note open and memory; launch is n=5 (video n=3).
+
+## Raw data
+
+`raw/`: launch logs (`*_launch_*.log`), note-open logs, typing logs,
+`footprint` output, video frame analysis (`video_frames.log`,
+`video_scroll.log`) and the scripts that produced them (`native_launch.sh`,
+`tauri_launch.sh`, `recbg.sh`, `frames.py`, `scroll.py`).
+
+`screenshots/`: both apps, light and dark: note list, list with search
+active, open note, open note with the keyboard up (native: the Liquid Glass
+format bar; Tauri: its keyboard toolbar).

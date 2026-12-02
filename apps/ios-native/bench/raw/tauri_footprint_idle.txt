@@ -1,0 +1,5 @@
+com.apple.WebKit.WebContent [14450]: 64-bit    Footprint: 155 MB (16384 bytes per page)
+Kore [14429]: 64-bit    Footprint: 40 MB (16384 bytes per page)
+com.apple.WebKit.GPU [14449]: 64-bit    Footprint: 15 MB (16384 bytes per page)
+com.apple.WebKit.Networking [14451]: 64-bit    Footprint: 9058 KB (16384 bytes per page)
+Summary Footprint: 219 MB

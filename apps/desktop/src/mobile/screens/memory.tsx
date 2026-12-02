@@ -63,9 +63,11 @@ export function MobileMemory(): ReactElement {
               canUndo={false}
               phone
             />
-            <p className="mt-8 text-[13px] text-text-muted">
-              To undo this episode, open Memory in Kore on your Mac.
-            </p>
+            {episode.recorded === 'episode' ? (
+              <p className="mt-8 text-[13px] text-text-muted">
+                To undo this episode, open Memory in Kore on your Mac.
+              </p>
+            ) : null}
           </div>
         ) : overview.episodes.length === 0 ? (
           <EpisodesEmpty config={config} className="mt-16 px-6" />

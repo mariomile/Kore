@@ -3,7 +3,7 @@ import SwiftUI
 /// All notes, newest first, grouped by when they changed: the native
 /// counterpart of the Tauri app's Notes tab.
 struct NoteListScreen: View {
-    @EnvironmentObject private var store: VaultStore
+    @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
     @State private var query = ""
     @State private var showPerf = false

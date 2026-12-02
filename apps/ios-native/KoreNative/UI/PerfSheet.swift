@@ -4,7 +4,7 @@ import SwiftUI
 struct PerfSheet: View {
     let source: Vault.ListSource
     let count: Int
-    @ObservedObject private var perf = Perf.shared
+    private var perf = Perf.shared
 
     var body: some View {
         NavigationStack {

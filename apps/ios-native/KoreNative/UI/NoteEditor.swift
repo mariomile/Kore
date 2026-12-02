@@ -6,7 +6,7 @@ import UIKit
 /// again when the page goes away.
 struct NoteEditorScreen: View {
     let note: NoteSummary
-    @EnvironmentObject private var store: VaultStore
+    @Environment(VaultStore.self) private var store
     @State private var conflictCopy: String?
 
     var body: some View {

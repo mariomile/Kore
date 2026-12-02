@@ -6,7 +6,7 @@
  * agent the exact brief `brain.mjs brief` gives on the Mac.
  */
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
-import { collapseOneLine } from './format'
+import { clipText as clip, collapseOneLine } from './format'
 
 /** Tokens a text costs, estimated at four characters per token (SPEC 4.9). */
 export function estimateBriefTokens(text: string): number {
@@ -146,10 +146,6 @@ function parseEpisode(path: string, source: string): BriefEpisode {
 
 function body(source: string | undefined): string {
   return source === undefined ? '' : splitFrontmatter(source).body.trim()
-}
-
-function clip(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value
 }
 
 function loopFields(part: string): { id: string; fields: Record<string, string> } {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { agentSkillStatus } from '../app/agent-skill'
 import { call } from '../ipc/invoke'
+import { kitIsOlder } from './config'
 import type { ResolvedMcpServer } from '../ai/mcp'
 
 /**
@@ -21,6 +22,8 @@ const kitScriptStatusSchema = z
     trust: z.enum(['trusted', 'new', 'changed']),
     /** The digest of the scripts on disk now. */
     digest: z.string(),
+    /** The kit version Kore ships, which {@link updateKit} installs. */
+    bundled: z.string(),
   })
   .nullable()
 
@@ -38,6 +41,20 @@ export async function kitScriptStatus(): Promise<KitScriptStatus> {
  */
 export async function allowKitScript(digest: string, generation: number): Promise<KitScriptStatus> {
   return await call('kit_script_trust', { digest, generation }, kitScriptStatusSchema)
+}
+
+/** Whether Kore ships a newer kit than the vault runs, so Memory offers the update. */
+export function kitUpdateAvailable(status: KitScriptStatus): boolean {
+  return status !== null && kitIsOlder(status.version, status.bundled)
+}
+
+/**
+ * Bring the vault's kit to the one Kore ships, with the kit's own `upgrade`:
+ * scripts, skills, SPEC and the managed block of `AGENTS.md` are replaced,
+ * everything the user wrote stays. Kore's own scripts stay allowed.
+ */
+export async function updateKit(generation: number): Promise<KitScriptStatus> {
+  return await call('kit_upgrade', { generation }, kitScriptStatusSchema)
 }
 
 /** The MCP server name Kore's own memory tools ride under in a chat run. */

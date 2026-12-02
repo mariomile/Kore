@@ -91,16 +91,27 @@ export interface CyberBrainConfig {
   readonly scriptPath: string
 }
 
+/** A kit version as `[major, minor]`, or null when it is not `N.N…`. */
+function kitVersionParts(version: string): readonly [number, number] | null {
+  const match = /^(\d+)\.(\d+)/.exec(version)
+  return match === null ? null : [Number(match[1]), Number(match[2])]
+}
+
 /**
- * Whether the vault's kit writes episodes. Compares `major.minor` as
- * numbers, so `0.10` is newer than `0.3`; an unreadable version counts as
- * current, since the kit's own check is the place to report it.
+ * Whether kit `version` is older than `than`, comparing `major.minor` as
+ * numbers so `0.10` is newer than `0.3`. An unreadable version is never
+ * older: the kit's own check is the place to report it.
  */
+export function kitIsOlder(version: string, than: string): boolean {
+  const have = kitVersionParts(version)
+  const want = kitVersionParts(than)
+  if (have === null || want === null) return false
+  return have[0] < want[0] || (have[0] === want[0] && have[1] < want[1])
+}
+
+/** Whether the vault's kit writes episodes (`brain.mjs episode`, since 0.3). */
 export function kitWritesEpisodes(config: Pick<CyberBrainConfig, 'version'>): boolean {
-  const match = /^(\d+)\.(\d+)/.exec(config.version)
-  if (match === null) return true
-  // Episodes (`brain.mjs episode`) arrived in 0.3.
-  return Number(match[1]) > 0 || Number(match[2]) >= 3
+  return !kitIsOlder(config.version, '0.3')
 }
 
 /**

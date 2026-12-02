@@ -41,14 +41,14 @@ function resolveUrl(href: string): string | null {
 
 let view: EditorView | null = null
 
-function mount(blocks: ReturnType<typeof plainParagraph>[]) {
+function mount(blocks: ReturnType<typeof plainParagraph>[], openFile?: (href: string) => void) {
   const host = document.createElement('div')
   host.className = 'kore-editor'
   document.body.append(host)
   view = new EditorView(host, {
     state: EditorState.create({
       doc: schema.nodes.doc!.create(null, blocks),
-      plugins: [createVaultMediaPlugin({ resolveUrl })],
+      plugins: [createVaultMediaPlugin({ resolveUrl, openFile })],
     }),
   })
   return { view, host }
@@ -61,10 +61,13 @@ afterEach(() => {
 })
 
 describe('paragraphMedia', () => {
-  it('takes only a paragraph that is one embedded video or audio file', () => {
+  it('takes only a paragraph that is one embedded video, audio or PDF file', () => {
     expect(paragraphMedia(fileParagraph('demo.mp4'))?.kind).toBe('video')
     expect(paragraphMedia(fileParagraph('memo.m4a'))?.kind).toBe('audio')
-    expect(paragraphMedia(fileParagraph('report.pdf'))).toBe(null)
+    expect(paragraphMedia(fileParagraph('report.pdf'))?.kind).toBe('pdf')
+    expect(paragraphMedia(fileParagraph('Report.PDF#page=3'))?.kind).toBe('pdf')
+    expect(paragraphMedia(fileParagraph('https://example.com/a.pdf'))).toBe(null)
+    expect(paragraphMedia(fileParagraph('notes.docx'))).toBe(null)
     expect(paragraphMedia(fileParagraph('movie.mkv'))).toBe(null)
     expect(paragraphMedia(plainParagraph('demo.mp4'))).toBe(null)
   })
@@ -126,5 +129,38 @@ describe('vault media', () => {
     audio.dispatchEvent(new Event('play'))
     claimPlayback(() => {})
     expect(paused).toBe(1)
+  })
+
+  it('draws a PDF as its first page, asked of the thumbnail cache', () => {
+    const { host } = mount([fileParagraph('Q3 report.pdf')])
+    const card = host.querySelector<HTMLElement>('.kore-vault-media')
+    expect(card?.dataset.kind).toBe('pdf')
+    const page = card?.querySelector<HTMLImageElement>('img.kore-vault-pdf-page')
+    expect(page?.getAttribute('src')).toBe(
+      'kore-asset://localhost/1/assets/Q3 report.pdf?kore-preview=raster&kore-thumb',
+    )
+    expect(page?.loading).toBe('lazy')
+    expect(card?.querySelector('.kore-vault-pdf-name')?.textContent).toBe('Q3 report')
+  })
+
+  it('folds a PDF card to its name when the page cannot be drawn', () => {
+    const { host } = mount([fileParagraph('locked.pdf')])
+    host.querySelector('img.kore-vault-pdf-page')!.dispatchEvent(new Event('error'))
+    const card = host.querySelector<HTMLElement>('.kore-vault-media')
+    expect(card?.dataset.page).toBe('none')
+    expect(card?.querySelector('.kore-vault-pdf-stage')).toBe(null)
+    expect(card?.querySelector('.kore-vault-pdf-name')?.textContent).toBe('locked')
+  })
+
+  it('opens the PDF on a click or Enter', () => {
+    const opened: string[] = []
+    const { host } = mount([fileParagraph('report.pdf')], (href) => {
+      opened.push(href)
+    })
+    const card = host.querySelector<HTMLElement>('.kore-vault-media')!
+    expect(card.getAttribute('role')).toBe('button')
+    card.click()
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(opened).toEqual(['report.pdf', 'report.pdf'])
   })
 })

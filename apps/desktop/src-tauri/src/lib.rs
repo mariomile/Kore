@@ -18,6 +18,7 @@ mod agent_activity;
 mod agent_cli;
 mod app_dir;
 mod auth_sheet;
+mod quick_look;
 mod background_task;
 mod blocking;
 mod calendar;

@@ -32,8 +32,9 @@ export function viewableAssetKind(assetPath: string): ViewableAssetKind | null {
 /**
  * Whether opening `assetPath` shows the in-app viewer. A PDF on the mobile app
  * does not: the viewer frames it, and a WebKit frame on iOS draws only the
- * first page at its natural size with no zoom, so the system's own preview
- * (every page, pinch zoom, share) is the one that reads it.
+ * first page at its natural size with no zoom, so Apple's Quick Look viewer,
+ * shown over Kore by `asset_open` (every page, pinch zoom, search, share),
+ * is the one that reads it.
  */
 export function opensInAssetViewer(assetPath: string): boolean {
   const kind = viewableAssetKind(assetPath)

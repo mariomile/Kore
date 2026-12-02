@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import {
   errorMessage,
   noteLinkFragment,
+  openAsset as openAssetCommand,
   normalizeWikiTarget,
   resolveAttachmentSource,
   resolveExistingWikiTarget,
@@ -54,12 +55,16 @@ function reportUnavailableNoteTitle(title: string): void {
  *   or `null` when no graph is writable.
  * @param sourcePath the note the links are written in, when the surface is
  *   that note's own editor.
+ * @param openAttachment how a link to a vault file (`[[report.pdf]]`) opens;
+ *   without one the file goes to the system's app. Either way such a link
+ *   never resolves, or creates, a note named after the file.
  * @returns a stable-per-`generation` click handler for the editor's wiki-link
  *   extension.
  */
 export function useWikiLinkNavigation(
   generation: number | null,
   sourcePath?: string,
+  openAttachment?: (path: string) => Promise<void>,
 ): (options: { target: string; openInSplit: boolean }) => void {
   const navigateNoteLink = useNoteLinkNavigation()
   const beginLinkIntent = useLinkIntentGuard()
@@ -94,6 +99,16 @@ export function useWikiLinkNavigation(
         const route = path === null ? null : fileScreenRoute(path, view === '' ? null : view)
         if (route !== null) {
           navigate(route)
+        }
+        return
+      }
+      const attachment = resolveAttachmentSource((target.split('#')[0] ?? target).trim())
+      if (attachment !== null) {
+        if (generation !== null) {
+          const open = openAttachment ?? ((path) => openAssetCommand(path, generation))
+          void open(attachment).catch((cause: unknown) => {
+            startOperation('Opening attachment').fail(errorMessage(cause))
+          })
         }
         return
       }
@@ -163,6 +178,6 @@ export function useWikiLinkNavigation(
         }
       })()
     },
-    [beginLinkIntent, generation, navigate, navigateNoteLink, sourcePath],
+    [beginLinkIntent, generation, navigate, navigateNoteLink, openAttachment, sourcePath],
   )
 }

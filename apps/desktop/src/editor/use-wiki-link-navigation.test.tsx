@@ -12,6 +12,7 @@ import { useWikiLinkNavigation } from './use-wiki-link-navigation'
 const resolveWikiTarget = vi.hoisted(() => vi.fn())
 const resolveExistingWikiTarget = vi.hoisted(() => vi.fn())
 const resolveOrCreateNoteWithTitle = vi.hoisted(() => vi.fn())
+const openAsset = vi.hoisted(() => vi.fn(async () => {}))
 const operationFail = vi.hoisted(() => vi.fn())
 const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail })))
 vi.mock('@kore/core', async (importOriginal) => ({
@@ -19,14 +20,21 @@ vi.mock('@kore/core', async (importOriginal) => ({
   resolveWikiTarget,
   resolveExistingWikiTarget,
   resolveOrCreateNoteWithTitle,
+  openAsset,
 }))
 vi.mock('@/lib/operations', () => ({ startOperation }))
 
 let lastHandler: ((options: { target: string; openInSplit: boolean }) => void) | null = null
 let navigate: ReturnType<typeof useRouter>['navigate'] | null = null
 
-function Host({ generation }: { generation: number | null }): ReactNode {
-  lastHandler = useWikiLinkNavigation(generation)
+function Host({
+  generation,
+  openAttachment,
+}: {
+  generation: number | null
+  openAttachment?: (path: string) => Promise<void>
+}): ReactNode {
+  lastHandler = useWikiLinkNavigation(generation, undefined, openAttachment)
   navigate = useRouter().navigate
   return null
 }
@@ -40,10 +48,13 @@ function RouteProbe(): ReactNode {
   )
 }
 
-function renderHost(generation: number | null = 1) {
+function renderHost(
+  generation: number | null = 1,
+  openAttachment?: (path: string) => Promise<void>,
+) {
   return render(
     <RouterProvider>
-      <Host generation={generation} />
+      <Host generation={generation} openAttachment={openAttachment} />
       <RouteProbe />
     </RouterProvider>,
   )
@@ -57,6 +68,7 @@ beforeEach(() => {
   resolveWikiTarget.mockReset()
   resolveExistingWikiTarget.mockReset()
   resolveOrCreateNoteWithTitle.mockReset()
+  openAsset.mockClear()
   operationFail.mockReset()
   startOperation.mockClear()
   lastHandler = null
@@ -228,6 +240,27 @@ describe('useWikiLinkNavigation', () => {
     await vi.waitFor(() => expect(currentRoute(view)).toContain('notes/created.md'))
     expect(resolveOrCreateNoteWithTitle).toHaveBeenCalledWith('Brand New', 7)
     expect(view.getByTestId('route').element().getAttribute('data-focus')).toBe('false')
+    await view.unmount()
+  })
+
+  it('opens a linked vault file, never a note named after it', async () => {
+    const opened: string[] = []
+    const view = await renderHost(3, async (path) => {
+      opened.push(path)
+    })
+    lastHandler?.({ target: 'assets/Framework riferimento.pdf|Framework', openInSplit: false })
+    await vi.waitFor(() => expect(opened).toEqual(['assets/Framework riferimento.pdf']))
+    expect(resolveOrCreateNoteWithTitle).not.toHaveBeenCalled()
+    expect(resolveWikiTarget).not.toHaveBeenCalled()
+    expect(openAsset).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it('hands a linked vault file to the system without an in-app opener', async () => {
+    const view = await renderHost(4)
+    lastHandler?.({ target: 'assets/scan.pdf', openInSplit: false })
+    await vi.waitFor(() => expect(openAsset).toHaveBeenCalledWith('assets/scan.pdf', 4))
+    expect(resolveOrCreateNoteWithTitle).not.toHaveBeenCalled()
     await view.unmount()
   })
 

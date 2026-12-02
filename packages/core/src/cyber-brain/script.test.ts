@@ -157,6 +157,7 @@ describe('brainArgv', () => {
           title: 'Pricing call',
           summary: 'Read the notes.',
           facts: ['Alice runs pricing -> People/Alice.md', '--now sneaky -> ?'],
+          next: ['Send Alice the deck'],
           touched: ['People/Alice.md'],
         },
         caller,
@@ -169,6 +170,7 @@ describe('brainArgv', () => {
       '--summary=Read the notes.',
       '--fact=Alice runs pricing -> People/Alice.md',
       '--fact=--now sneaky -> ?',
+      '--next=Send Alice the deck',
       '--touched=People/Alice.md',
     ])
     expect(

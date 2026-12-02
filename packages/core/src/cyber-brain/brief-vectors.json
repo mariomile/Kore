@@ -1,0 +1,222 @@
+{
+  "description": "Shared test vectors for buildBrief (SPEC 4.9). Every runtime that builds a brief must give exactly these outputs.",
+  "cases": [
+    {
+      "name": "full brief on a topic",
+      "input": {
+        "today": "2026-12-01",
+        "agent": "claude-code",
+        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
+        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
+        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
+        "episodes": [
+          {
+            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
+            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
+            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
+          }
+        ],
+        "facts": [
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Kore Cloud runs on Mario's Cloudflare",
+            "since": "2026-11-28"
+          },
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Pricing: Cloud could cost 4 euro a month",
+            "since": "2026-12-01"
+          }
+        ],
+        "topic": "kore"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: kore\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Facts on kore\n- Pricing: Cloud could cost 4 euro a month (Projects/Kore, since 2026-12-01)\n- Kore Cloud runs on Mario's Cloudflare (Projects/Kore, since 2026-11-28)\n\n## Earlier sessions\n- 2026-11-30 claude-code: iPhone pairing fix\n\n## User\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
+        "tokens": 253,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Facts on kore",
+            "shown": 2,
+            "dropped": 0
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "no topic: no facts section, loops by resurface",
+      "input": {
+        "today": "2026-12-01",
+        "agent": "claude-code",
+        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
+        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
+        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
+        "episodes": [
+          {
+            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
+            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
+            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
+          }
+        ],
+        "facts": [
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Kore Cloud runs on Mario's Cloudflare",
+            "since": "2026-11-28"
+          },
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Pricing: Cloud could cost 4 euro a month",
+            "since": "2026-12-01"
+          }
+        ]
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Earlier sessions\n- 2026-11-30 claude-code: iPhone pairing fix\n\n## User\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
+        "tokens": 209,
+        "budget": 2000,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "User",
+            "shown": 1,
+            "dropped": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "tight budget drops whole items and says how many",
+      "input": {
+        "today": "2026-12-01",
+        "agent": "claude-code",
+        "now": "---\ndescription: Priorities.\n---\n# NOW\n\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n",
+        "user": "---\ndescription: Who the user is.\n---\n# USER\n\nMario, product builder in Rome. Writes Italian, wants short answers.\n",
+        "loops": "---\ndescription: Open loops.\n---\n# Loops\n\n## loop-pricing\n- title: Decide Kore pricing\n- opened: 2026-11-20\n- resurface: 2026-12-10\n- status: open\n- state: two options drafted\n\n## loop-granola\n- title: Granola key for Kore\n- opened: 2026-11-28\n- status: waiting-user\n- owner: user\n- state: needs the new key\n\n## loop-old\n- title: Old thing\n- opened: 2026-10-01\n- status: closed\n- state: done\n\n## loop-sync-ios\n- title: Kore Cloud on iPhone\n- opened: 2026-11-29\n- resurface: 2026-12-04\n- status: open\n- owner: claude-code\n- state: TestFlight build pending\n",
+        "episodes": [
+          {
+            "path": "System/memory/episodes/2026/12/2026-12-01-0810-pricing-call-notes.md",
+            "text": "---\ndescription: Pricing call notes. What grok did.\ntype: episode\nagent: grok\ndate: 2026-12-01\nstarted: 2026-12-01T08:25:00Z\nended: 2026-12-01T08:25:00Z\nduration_min: 10\nby: user\n---\n# Pricing call notes\n\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n\n## Learned\n\n- x -> [[Kore]]\n\n## Next\n\n- Write the pricing decision with both options\n- Ask Mario which option he leans to\n"
+          },
+          {
+            "path": "System/memory/episodes/2026/11/2026-11-30-1500-iphone-pairing.md",
+            "text": "---\ndescription: iPhone pairing fix. What claude-code did.\ntype: episode\nagent: claude-code\ndate: 2026-11-30\nstarted: 2026-11-30T15:40:00Z\nended: 2026-11-30T15:40:00Z\nduration_min: 10\nby: user\n---\n# iPhone pairing fix\n\nFixed the Devices list after pairing.\n\n## Learned\n\n- x -> [[Kore]]\n"
+          }
+        ],
+        "facts": [
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Kore Cloud runs on Mario's Cloudflare",
+            "since": "2026-11-28"
+          },
+          {
+            "file": "Projects/Kore.md",
+            "fact": "Pricing: Cloud could cost 4 euro a month",
+            "since": "2026-12-01"
+          }
+        ],
+        "topic": "kore",
+        "budget": 200
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01 for claude-code: kore\n\n## Last session\n**Pricing call notes**: grok, 2026-12-01 08:25Z ([[2026-12-01-0810-pricing-call-notes]])\nMario talked through Kore pricing on a walk. Two options: free local plus paid Cloud, or one paid tier.\n- next: Write the pricing decision with both options\n- next: Ask Mario which option he leans to\n\n## Now\n- Kore speed first\n- Kore Cloud on iPhone by 4 Dec\n\n## Open loops\n- loop-sync-ios: Kore Cloud on iPhone: TestFlight build pending (owner claude-code, resurface 2026-12-04)\n- loop-pricing: Decide Kore pricing: two options drafted (resurface 2026-12-10)\n- loop-granola: Granola key for Kore: needs the new key (waiting for the user, owner user)\n\n## Facts on kore\n- (2 not shown: facts \"kore\")\n",
+        "tokens": 187,
+        "budget": 200,
+        "sections": [
+          {
+            "name": "Last session",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Now",
+            "shown": 1,
+            "dropped": 0
+          },
+          {
+            "name": "Open loops",
+            "shown": 3,
+            "dropped": 0
+          },
+          {
+            "name": "Facts on kore",
+            "shown": 0,
+            "dropped": 2
+          },
+          {
+            "name": "Earlier sessions",
+            "shown": 0,
+            "dropped": 1
+          },
+          {
+            "name": "User",
+            "shown": 0,
+            "dropped": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty brain",
+      "input": {
+        "today": "2026-12-01"
+      },
+      "expected": {
+        "text": "# Brief 2026-12-01\n",
+        "tokens": 5,
+        "budget": 2000,
+        "sections": []
+      }
+    }
+  ]
+}

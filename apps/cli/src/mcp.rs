@@ -1114,6 +1114,7 @@ mod tests {
                 "title": "Pricing call",
                 "summary": "Read the call notes.",
                 "facts": ["Alice runs pricing -> People/Alice.md"],
+                "next": ["Send Alice the deck"],
                 "touched": ["People/Alice.md"]
             }),
         );
@@ -1161,6 +1162,7 @@ mod tests {
                 "--title=Pricing call",
                 "--summary=Read the call notes.",
                 "--fact=Alice runs pricing -> People/Alice.md",
+                "--next=Send Alice the deck",
                 "--touched=People/Alice.md"
             ]
         );

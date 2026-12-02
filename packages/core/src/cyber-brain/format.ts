@@ -162,6 +162,8 @@ export function formatCyberBrainRunRecord(input: {
   readonly by?: string
   readonly outcome?: 'ok' | 'failed' | 'refused'
   readonly summary: string
+  /** One-line fields before the writes, such as `episode: <path>` (SPEC 4.5). */
+  readonly extra?: Readonly<Record<string, string>>
   readonly writes: readonly string[]
 }): string {
   const summary = collapseOneLine(input.summary).slice(0, 180)
@@ -172,6 +174,9 @@ export function formatCyberBrainRunRecord(input: {
     `- by: ${input.by ?? 'user'}`,
     `- outcome: ${input.outcome ?? 'ok'}`,
     `- summary: ${summary}`,
+    ...Object.entries(input.extra ?? {}).map(
+      ([key, value]) => `- ${key}: ${collapseOneLine(value)}`,
+    ),
     ...input.writes.map((write) => `- write: ${write}`),
   ]
   return lines.join('\n')

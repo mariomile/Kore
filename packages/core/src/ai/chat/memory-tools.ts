@@ -79,6 +79,10 @@ export const logEpisodeInput = z.object({
     .describe(
       'What you learned, one fact each as `fact -> Note.md` (the note it belongs in), or `fact -> ?` when you do not know the note',
     ),
+  next: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .describe('What is left to do, one item each, worded so another agent can pick the work up'),
   touched: z
     .array(z.string().trim().min(1))
     .optional()
@@ -187,7 +191,7 @@ export function buildMemoryTools(deps: MemoryToolDeps): MemoryTools {
     }),
     log_episode: tool({
       description:
-        "End a working session with one episode, the vault's kit format: a note of what you did and what you learned, linked to the notes it touched, each learned fact written to the note it belongs in. Call it once, as your last step, after a session that read or changed the vault, never once per change. No transcripts, no secrets.",
+        "End a working session with one episode, the vault's kit format: a note of what you did and what you learned, linked to the notes it touched, each learned fact written to the note it belongs in, and `next`: what is left to do, which the next agent sees first. Call it once, as your last step, after a session that read or changed the vault, never once per change. No transcripts, no secrets.",
       inputSchema: logEpisodeInput,
       execute: async (input): Promise<MemoryWriteOutput> =>
         await write({ ...given(input), kind: 'episode' }),

@@ -19,6 +19,7 @@
     "./cloud/worker-version": "./src/cloud/worker-version.ts",
     "./cloud/upload": "./src/cloud/upload.ts",
     "./sync/mass-deletion": "./src/sync/mass-deletion.ts",
+    "./cyber-brain/brief": "./src/cyber-brain/brief.ts",
     "./cyber-brain/format": "./src/cyber-brain/format.ts"
   },
   "scripts": {

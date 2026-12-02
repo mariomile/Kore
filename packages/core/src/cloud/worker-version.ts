@@ -4,7 +4,7 @@
  * Worker in the user's Cloudflare account is older than the one it carries.
  * Bump with any Worker API change. Dependency-free: the Worker imports it.
  */
-export const WORKER_VERSION = '0.4.2'
+export const WORKER_VERSION = '0.5.0'
 
 /** True when version `a` (`x.y.z`) is older than `b`. Unparseable counts as older. */
 export function isOlderVersion(a: string, b: string): boolean {

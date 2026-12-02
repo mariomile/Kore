@@ -286,6 +286,37 @@ export class NoteStore {
     return results.map(toStored)
   }
 
+  /**
+   * Live notes inside `folder` (any depth), last path first: the newest for
+   * folders named by date, like cyber-brain's episodes. A range on the path
+   * index: `'0'` is the character right after `/`.
+   */
+  async inFolder(folder: string, limit: number): Promise<StoredNote[]> {
+    const { results } = await this.#db
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM notes
+         WHERE path >= ?1 AND path < ?2 AND deleted = 0 ORDER BY path DESC LIMIT ?3`,
+      )
+      .bind(`${folder}/`, `${folder}0`, limit)
+      .all<NoteRow>()
+    return results.map(toStored)
+  }
+
+  /** Live notes holding cyber-brain fact lines (`[source: …]`) and every word, best first. */
+  async withFactLines(query: string, limit: number): Promise<StoredNote[]> {
+    const words = ftsQuery(query)
+    const { results } = await this.#db
+      .prepare(
+        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author
+         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+         WHERE notes_fts MATCH ?1 AND n.deleted = 0
+         ORDER BY bm25(notes_fts, 10.0, 5.0, 1.0) LIMIT ?2`,
+      )
+      .bind(`"source" ${words}`.trim(), limit)
+      .all<NoteRow>()
+    return results.map(toStored)
+  }
+
   /** Live note counts per top-level folder (`''` is the vault root). */
   async folders(): Promise<{ folder: string; notes: number }[]> {
     const { results } = await this.#db

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import os
 
 /// Timings for the comparison with the Tauri app. Every measurement goes to
@@ -6,7 +7,8 @@ import os
 /// `[kore-native] <name> <ms>` (read by the harness from
 /// `xcrun simctl launch --console`), and the in-memory log the perf sheet shows.
 /// Main-thread only.
-final class Perf: ObservableObject {
+@Observable
+final class Perf {
     static let shared = Perf()
 
     struct Sample: Identifiable {
@@ -15,10 +17,10 @@ final class Perf: ObservableObject {
         let ms: Double
     }
 
-    @Published private(set) var samples: [Sample] = []
+    private(set) var samples: [Sample] = []
 
-    private let log = OSLog(subsystem: "app.kore.native.proto", category: .pointsOfInterest)
-    private var open: [String: (start: UInt64, id: OSSignpostID)] = [:]
+    @ObservationIgnored private let log = OSLog(subsystem: "app.kore.native.proto", category: .pointsOfInterest)
+    @ObservationIgnored private var open: [String: (start: UInt64, id: OSSignpostID)] = [:]
 
     func begin(_ name: String) {
         let id = OSSignpostID(log: log)

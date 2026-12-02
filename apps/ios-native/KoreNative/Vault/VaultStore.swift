@@ -1,14 +1,16 @@
 import Foundation
+import Observation
 
 /// The app's single source of state: the vault and its note list. Disk work
 /// runs off the main thread; the main thread only swaps in finished arrays.
 @MainActor
-final class VaultStore: ObservableObject {
-    @Published private(set) var notes: [NoteSummary] = []
-    @Published private(set) var loaded = false
-    @Published private(set) var source: Vault.ListSource = .walk
+@Observable
+final class VaultStore {
+    private(set) var notes: [NoteSummary] = []
+    private(set) var loaded = false
+    private(set) var source: Vault.ListSource = .walk
 
-    let vault = Vault.resolve()
+    @ObservationIgnored let vault = Vault.resolve()
 
     func load() async {
         Perf.shared.begin("list_load")

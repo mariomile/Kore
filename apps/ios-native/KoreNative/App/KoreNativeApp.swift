@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @StateObject private var store = VaultStore()
+    @State private var store = VaultStore()
     @State private var path: [NoteSummary] = []
     @State private var reportedLaunch = false
 
@@ -12,7 +12,7 @@ struct KoreNativeApp: App {
                 NoteListScreen(path: $path)
             }
             .tint(Color(token: Tokens.accent))
-            .environmentObject(store)
+            .environment(store)
             .task {
                 await store.load()
                 guard !reportedLaunch else { return }

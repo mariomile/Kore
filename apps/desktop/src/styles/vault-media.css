@@ -59,9 +59,6 @@
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
-.kore-editor .kore-vault-media[data-kind='pdf']:hover {
-  background-color: var(--surface-active);
-}
 .kore-editor .kore-vault-media[data-kind='pdf']:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
@@ -91,9 +88,6 @@
 .kore-vault-media[data-page='ready'] .kore-vault-pdf-page {
   opacity: 1;
   transform: none;
-}
-.kore-editor .kore-vault-media[data-kind='pdf'][data-page='ready']:hover .kore-vault-pdf-page {
-  transform: translateY(-0.2rem);
 }
 .kore-vault-pdf-footer {
   display: flex;
@@ -143,8 +137,21 @@
   color: var(--text-muted);
   transition: color var(--duration-fast) var(--ease-standard);
 }
-.kore-editor .kore-vault-media[data-kind='pdf']:hover .kore-vault-pdf-open {
-  color: var(--text);
+/* Pointer hover only: on touch a hover state sticks after the tap (the card
+   stayed a step darker once Quick Look closed). Pressed is the touch cue. */
+@media (hover: hover) {
+  .kore-editor .kore-vault-media[data-kind='pdf']:hover {
+    background-color: var(--surface-active);
+  }
+  .kore-editor .kore-vault-media[data-kind='pdf'][data-page='ready']:hover .kore-vault-pdf-page {
+    transform: translateY(-0.2rem);
+  }
+  .kore-editor .kore-vault-media[data-kind='pdf']:hover .kore-vault-pdf-open {
+    color: var(--text);
+  }
+}
+.kore-editor .kore-vault-media[data-kind='pdf']:active {
+  background-color: var(--surface-active);
 }
 @media (prefers-reduced-motion: reduce) {
   .kore-vault-pdf-page {

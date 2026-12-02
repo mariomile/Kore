@@ -57,6 +57,27 @@ export const AGENT_READ_GLOW_MS = 6_000
 /** An agent that says nothing for this long is shown as idle. */
 export const AGENT_IDLE_AFTER_MS = 12_000
 
+/**
+ * Whether time alone can still change `picture`: an active agent goes idle
+ * and its reads fade, and an idle agent with nothing to undo leaves. An idle
+ * agent that only waits for Undo stays as it is until its next event, so
+ * the clock that re-reads the picture can stop.
+ */
+export function agentPresenceChangesWithTime(picture: readonly AgentPresence[]): boolean {
+  return picture.some((agent) => agent.status !== 'idle' || agent.writes.length === 0)
+}
+
+/**
+ * The parts of `picture` that time alone changes (who is there, status,
+ * current note, fading reads), as a key: a clock tick that leaves it equal
+ * changed nothing worth drawing. Events change the rest and always redraw.
+ */
+export function agentPresenceClockKey(picture: readonly AgentPresence[]): string {
+  return picture
+    .map((agent) => [agent.agent, agent.status, agent.current ?? '', ...agent.reading].join('\n'))
+    .join('\n\n')
+}
+
 interface AgentState {
   current: string | null
   done: boolean

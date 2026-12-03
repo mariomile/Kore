@@ -111,6 +111,7 @@ vi.mock('@/providers/sidebar-provider', () => ({
     toggleSidebar: vi.fn(),
     contextCollapsed: workspaceState.contextCollapsed,
     toggleContextSidebar: vi.fn(),
+    toggleFocusMode: vi.fn(),
     contextPanels: { opened: workspaceState.openedPanels, active: 'details' },
     openContextPanel: vi.fn(),
     closeContextPanel: vi.fn(),

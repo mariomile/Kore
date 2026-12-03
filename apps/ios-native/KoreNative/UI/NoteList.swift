@@ -124,7 +124,7 @@ struct NoteRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(note.title)
+            Text(note.displayTitle)
                 .font(.inter(16, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1)

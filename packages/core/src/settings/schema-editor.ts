@@ -264,11 +264,12 @@ export const hiddenSidebarItemsSchema = z
  * The Details panel's sections (the right rail's note and daily context), by
  * the id their stored arrangement is written in. One closed set across note
  * and daily routes: each route renders the subset it has, in this order
- * unless the user moved them. Events only exist on a day; tasks, outline and
+ * unless the user moved them. Events and On this day only exist on a day; tasks, outline and
  * the local graph only on a note.
  */
 const detailsSectionEnum = z.enum([
   'events',
+  'onThisDay',
   'tasks',
   'outline',
   'localGraph',

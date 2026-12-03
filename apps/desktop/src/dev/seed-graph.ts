@@ -18,6 +18,11 @@ function isoDay(offsetDays: number): string {
   return `${year}-${month}-${day}`
 }
 
+/** Today's month and day `years` years back, as local `YYYY-MM-DD`. */
+function isoYearsAgo(years: number): string {
+  return `${Number(isoDay(0).slice(0, 4)) - years}${isoDay(0).slice(4)}`
+}
+
 /** Frontmatter block for a seeded note. Ids are fixed Crockford-base32 ULIDs. */
 function frontmatter(entries: Record<string, string>): string {
   const lines = Object.entries(entries).map(([key, value]) => `${key}: ${value}`)
@@ -72,6 +77,31 @@ export function seedGraphFiles(): Record<string, string> {
     [`daily/${isoDay(7)}.md`]: [
       `- Weekly planning: reviewed [[Reading List]]`,
       `+ [x] Cut the 0.2 beta release`,
+      ``,
+    ].join('\n'),
+    // Today's date in earlier years and notes dated by `created`, so the
+    // daily's "On this day" has a past to show.
+    [`daily/${isoYearsAgo(1)}.md`]: [
+      `- First week on the [[Kore V2]] prototype: markdown on disk felt instantly right`,
+      `- Long walk with [[Sarah Chen]], decided to keep the graph local-first`,
+      ``,
+    ].join('\n'),
+    [`daily/${isoYearsAgo(3)}.md`]: [
+      `- Started journaling every morning. Goal: one honest paragraph a day.`,
+      ``,
+    ].join('\n'),
+    'notes/design-review.md': [
+      frontmatter({ created: `${today}T09:30:00` }),
+      `# Design review: daily stream`,
+      ``,
+      `Walked through the carousel with the team.`,
+      ``,
+    ].join('\n'),
+    'notes/offsite-kickoff.md': [
+      frontmatter({ created: isoYearsAgo(1) }),
+      `# Offsite kickoff`,
+      ``,
+      `Agenda and owners for the first offsite.`,
       ``,
     ].join('\n'),
     'notes/reflect-v2.md': [

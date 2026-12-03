@@ -37,6 +37,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -486,6 +487,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -906,6 +908,7 @@ describe('settingsSchema', () => {
       'actions',
       'localGraph',
       'events',
+      'onThisDay',
       'tasks',
       'outline',
       'publishedUrl',
@@ -919,12 +922,14 @@ describe('settingsSchema', () => {
   })
 
   it('moves a Details section past the ones its route does not show', () => {
-    // A note's rail has no Events: moving Tasks down swaps it with Outline,
-    // and moving it up from the top of what the note shows does nothing.
+    // A note's rail has no Events or On this day: moving Tasks down swaps it
+    // with Outline, and moving it up from the top of what the note shows does
+    // nothing.
     const order = settingsSchema.parse({}).detailsSections
-    const note = order.filter((id) => id !== 'events')
-    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 3)).toEqual([
+    const note = order.filter((id) => id !== 'events' && id !== 'onThisDay')
+    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 4)).toEqual([
       'events',
+      'onThisDay',
       'outline',
       'tasks',
     ])

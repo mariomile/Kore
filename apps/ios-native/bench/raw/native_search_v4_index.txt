@@ -1,0 +1,13 @@
+[kore-native] search 1674.80
+[kore-native] search 531.54
+[kore-native] search 788.10
+[kore-native] search 54.92
+[kore-native] search 37.78
+[kore-native] search 41.95
+[kore-native] search 37.48
+[kore-native] search 35.28
+[kore-native] search 1.70
+[kore-native] search 41.24
+[kore-native] summary launch_to_list n=1 median=715.18 p95=715.18
+[kore-native] summary list_load n=1 median=182.25 p95=182.25
+[kore-native] summary search n=10 median=41.95 p95=1674.80

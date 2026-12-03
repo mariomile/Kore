@@ -163,3 +163,31 @@ through a local `[patch.crates-io]` that is not committed anywhere.
 `screenshots/`: both apps, light and dark: note list, list with search
 active, open note, open note with the keyboard up (native: the Liquid Glass
 format bar; Tauri: its keyboard toolbar).
+
+## v4: link taps and full-text search (native)
+
+Release build on the iOS 27.2 simulator, run on `/tmp/kore-bench-vault`
+(a copy of the real vault: 3,798 notes, Mac-built `.kore/index.sqlite`).
+Screenshots come from the synthetic vault, with an index Kore built for it.
+
+- Links: a tap on `[[link]]` opens the target in the same tab, and a link to a
+  daily note (`[[2026-12-01]]`) resolves. Fixed: with the caret elsewhere on
+  the link's line, a tap still navigated away mid-edit; now any tap on the
+  line being edited only places the caret. Screenshot:
+  `v4-native-link-opened-light.png`.
+- Search (FTS5 over the index's `search_fts`, best match first, snippet as
+  the preview): ranks title hits first and shows the matching words; clearing
+  the query returns the dated list. Screenshots: `v4-native-search-{light,dark}.png`.
+- Without `.kore/` the same field filters the list by title and preview
+  (4,791 walked notes, ~22 ms), still under a "Best matches" header although
+  the results are not ranked.
+
+| Search, 10 queries typed one after another | median | p95 / max | n |
+|---|---|---|---|
+| Index (FTS5, 425 MB index) | **42 ms** | 1,675 ms | 10 |
+| No index (list filter) | 22 ms | 23 ms | 2 |
+
+The slow tail is the first three queries (1,675, 532 and 788 ms): a cold,
+425 MB index being paged in, with every keystroke starting a query that the
+next one cancels in Swift but not inside SQLite. After that, 2 to 55 ms.
+Raw: `raw/native_search_v4_*.txt`.

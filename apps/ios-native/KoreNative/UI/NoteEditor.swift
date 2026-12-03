@@ -319,7 +319,12 @@ struct NoteEditor: UIViewRepresentable {
                       let start = view.position(from: view.beginningOfDocument, offset: range.location),
                       let end = view.position(from: start, offset: range.length),
                       let textRange = view.textRange(from: start, to: end) else { continue }
-                if view.isFirstResponder, let caret = styler.caret, NSLocationInRange(caret, range) || caret == NSMaxRange(range) { return nil }
+                // Editing this line (caret anywhere on it): the tap places the caret.
+                if view.isFirstResponder, let caret = styler.caret {
+                    let text = storage.string as NSString
+                    let line = text.paragraphRange(for: NSRange(location: range.location, length: 0))
+                    if NSLocationInRange(caret, line) || caret == NSMaxRange(line) && caret == text.length { return nil }
+                }
                 let hit = view.selectionRects(for: textRange).contains { $0.rect.insetBy(dx: -4, dy: -6).contains(point) }
                 return hit ? target : nil
             }

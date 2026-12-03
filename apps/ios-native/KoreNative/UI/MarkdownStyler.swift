@@ -182,10 +182,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gutter: 30), range: line)
                 s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             }
+            styleInline(s, lineText, line, active: active)
             if done {
+                // After the inline pass, so a link in a done task reads done too.
                 s.addAttributes([.foregroundColor: Tokens.textMuted, .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: Tokens.textMuted], range: rest)
             }
-            styleInline(s, lineText, line, active: active)
             return
         }
 
@@ -423,8 +424,10 @@ final class MarkerFragment: NSTextLayoutFragment {
 
     private static let box: CGFloat = 20
 
+    /// The gutter sits left of the text, outside the glyph bounds TextKit
+    /// would otherwise clip the drawing to.
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: 60, height: layoutFragmentFrame.height))
+        super.renderingSurfaceBounds.union(CGRect(x: -60, y: 0, width: 120, height: layoutFragmentFrame.height))
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {

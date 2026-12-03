@@ -94,6 +94,22 @@ is the native number to compare against device testing.
 | Run | next-frame timer (median / p95 / max) | `keystroke_work` (median / p95 / max) |
 |---|---|---|
 | Native, after the block-scan change | 8.5 / 588 / 677 ms | 4.9 / 7.7 / 15.5 ms |
+| Native v2 editor (hidden Markdown, caret-line reveal, gutter markers) | 8.9 / 299 / 470 ms | 6.1 / 10.0 / 59 ms |
+
+The v2 editor costs about 1 ms more per key (it restyles the caret's old and
+new line as the caret moves); one 59 ms key was the first one, when the
+caret line switched to revealed Markdown.
+
+### v2 editor screenshots
+
+`screenshots/v2-native-note-{light,dark}.png` (keyboard down) and
+`screenshots/v2-native-caret-task-{light,dark}.png` (caret on a task line,
+its `- [ ]` revealed). Compare with `tauri-note-light.png`. Checked by hand
+in the simulator: checkboxes and dots centred on the first line, list
+indents (one level; nested lists not checked), heading spacing, links, done tasks (struck and muted, links
+included), blank lines, frontmatter hidden on a real vault note, the caret's
+line showing its Markdown, and a tap in a task's gutter toggling it without
+the keyboard and saving `- [x]` to the file.
 
 ## iOS 27 APIs (checked in the iPhoneSimulator27.2 SDK first)
 

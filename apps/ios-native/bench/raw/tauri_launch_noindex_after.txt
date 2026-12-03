@@ -1,0 +1,8 @@
+run 1 launch_cmd_to_first_editor_ms=3962 pid=13944 | app script ran 136 ms, vault ready 651 ms, first note editor 865 ms (since the window started loading) window="main"
+   2026-12-02T23:37:22.877008Z  INFO kore_open_lib::db: index_reconcile_scan files=4749 candidates=0 orphans=0 walk_ms=132 elapsed_ms=135
+run 2 launch_cmd_to_first_editor_ms=3814 pid=14040 | app script ran 134 ms, vault ready 640 ms, first note editor 851 ms (since the window started loading) window="main"
+   2026-12-02T23:37:34.680806Z  INFO kore_open_lib::db: index_reconcile_scan files=4749 candidates=0 orphans=0 walk_ms=129 elapsed_ms=132
+run 3 launch_cmd_to_first_editor_ms=3542 pid=14133 | app script ran 131 ms, vault ready 372 ms, first note editor 583 ms (since the window started loading) window="main"
+   2026-12-02T23:37:46.376125Z  INFO kore_open_lib::db: index_reconcile_scan files=4749 candidates=0 orphans=0 walk_ms=133 elapsed_ms=136
+run 4 launch_cmd_to_first_editor_ms=3819 pid=14429 | app script ran 134 ms, vault ready 648 ms, first note editor 857 ms (since the window started loading) window="main"
+   2026-12-02T23:37:58.107085Z  INFO kore_open_lib::db: index_reconcile_scan files=4749 candidates=0 orphans=0 walk_ms=128 elapsed_ms=131

@@ -1,0 +1,1 @@
+run 1 launch_cmd_to_first_editor_ms=4054 pid=12829 | app script ran 135 ms, vault ready 688 ms, first note editor 904 ms (since the window started loading) window="main"

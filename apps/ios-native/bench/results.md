@@ -139,9 +139,9 @@ through a local `[patch.crates-io]` that is not committed anywhere.
 
 ## Raw data
 
-`raw/`: launch logs (`*_launch_*.log`), note-open logs, typing logs,
-`footprint` output, video frame analysis (`video_frames.log`,
-`video_scroll.log`) and the scripts that produced them (`native_launch.sh`,
+`raw/`: launch logs (`*_launch_*.txt`), note-open logs, typing logs,
+`footprint` output, video frame analysis (`video_frames.txt`,
+`video_scroll.txt`) and the scripts that produced them (`native_launch.sh`,
 `tauri_launch.sh`, `recbg.sh`, `frames.py`, `scroll.py`).
 
 `screenshots/`: both apps, light and dark: note list, list with search

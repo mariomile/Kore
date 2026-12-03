@@ -362,7 +362,6 @@ export {
   filterLooseFilesByKind,
   type FileKindFilter,
 } from './file-kind-filter'
-export { recallSearchHits, type RecallHit } from './recall-search'
 export {
   rewriteLinksForTitleChange,
   rewritePathLinksForMove,

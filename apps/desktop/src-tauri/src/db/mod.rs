@@ -635,6 +635,41 @@ fn delete_chat_conversation_for(index: &IndexState, id: &str, generation: u64) -
     chat_write::delete_conversation(conn, id)
 }
 
+/// Rename a conversation; like a delete, a stale generation is an error the
+/// user sees, never a silent no-op.
+fn rename_chat_conversation_for(
+    index: &IndexState,
+    id: &str,
+    title: &str,
+    generation: u64,
+) -> AppResult<()> {
+    let state = lock_state(index)?;
+    if state.generation != generation {
+        return Err(AppError::io(
+            "The index was reopened. Try renaming the conversation again.",
+        ));
+    }
+    let conn = state.conn.as_ref().ok_or_else(AppError::no_graph)?;
+    chat_write::rename_conversation(conn, id, title)
+}
+
+/// Rename a conversation; reject stale sessions.
+#[tauri::command]
+pub async fn chat_conversation_rename<R: tauri::Runtime>(
+    id: String,
+    title: String,
+    generation: u64,
+    app: tauri::AppHandle<R>,
+    background_tasks: State<'_, BackgroundTaskState>,
+) -> AppResult<()> {
+    let _background_task = background_task::scoped(&background_tasks, "Kore chat rename");
+    crate::blocking::run_blocking(move || {
+        let index = app.state::<IndexState>();
+        rename_chat_conversation_for(&index, &id, &title, generation)
+    })
+    .await
+}
+
 /// Delete a conversation and (via cascade) its messages; reject stale sessions.
 #[tauri::command]
 pub async fn chat_conversation_delete<R: tauri::Runtime>(

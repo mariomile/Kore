@@ -74,7 +74,7 @@ Start with today's note in the Daily tab. Everything else is optional.
 ## Try one useful loop
 
 1. **Capture.** Write a decision in today's note. Type \`[[\` and a title to connect it to a project or person.
-2. **Ask.** In Settings → AI, add a provider API key. Open the Chat tab and ask about that decision.
+2. **Ask.** In Settings → AI, add a provider API key. Open Chat and ask about that decision.
 3. **Verify.** Open **Used N notes** above the reply to see the notes included with your question. Tap a source to check the answer.
 
 ## When you want more

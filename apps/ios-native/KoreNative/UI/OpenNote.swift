@@ -7,7 +7,7 @@ struct OpenNoteAction {
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
     /// Opens a tapped `[[link]]`; a warning tap when no note matches.
-    func callAsFunction(link: String, in store: VaultStore) {
+    @MainActor func callAsFunction(link: String, in store: VaultStore) {
         guard let note = store.resolve(link) else {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             return

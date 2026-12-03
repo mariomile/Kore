@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["**/*.md", "**/*.gen.*", "**/schema.json", "crates/kit-script/kit/**"],
+  "ignorePatterns": [
+    "**/*.md",
+    "**/*.gen.*",
+    "**/schema.json",
+    "crates/kit-script/kit/**",
+    "crates/vendor/**"
+  ],
   "singleQuote": true,
   "semi": false
 }

@@ -364,3 +364,63 @@ OS cache. Wait at least 3 s on the list, then the same 10 words.
   after the queries: 212 ms (v1 small notes: 69 to 152 ms, the first open
   after launch 1,184 ms once). Memory after 10 queries: 49 MB.
   Raw: `raw/native_search_v7_*.txt`.
+
+## v8: design pass on Apple materials (native)
+
+6c3b99f plus the fixes below, Release on the iOS 27.2 simulator, synthetic
+vault only. Every screen walked in light and dark, and with Reduce Motion
+on.
+
+Screenshots (`screenshots/`, each `-light` and `-dark`):
+`v8-native-today`, `v8-native-tasks`, `v8-native-tasks-undo` (glass Undo
+toast), `v8-native-notes` (accent compose button), `v8-native-notes-preview`
+(long-press preview and menu), `v8-native-search-recent`,
+`v8-native-search-results`, `v8-native-search-empty`, `v8-native-note`,
+`v8-native-note-menu` (••• Copy Link, Share). Recording:
+`v8-native-today-tasks.mp4` (10 s: switching days on Today, then a tick on
+Tasks, the Undo toast, Undo).
+
+It compiled as pulled. Fixed after walking it:
+
+- Long-pressing a note row crashed the app: the preview is hosted outside
+  the view's environment and could not find the vault. The store is now
+  passed in to the preview and the menu.
+- Today, selected day: the glass drop was drawn above the label (a
+  `GlassEffectContainer` puts its glass on top), so the day number was
+  invisible. Replaced by the brief's fallback: a solid `accentFill` circle
+  that slides between days (`matchedGeometryEffect`), white number on it.
+- Today, switching days: the title morphed letter by letter
+  (`numericText`) and the two days' pages crossfaded, so both dates and
+  both texts overlapped mid-way. Now the title and page swap at once while
+  the circle slides. With Reduce Motion the circle moves with a short ease
+  instead of a spring.
+- Search tab: with the default placement the field was hidden under the
+  title until a pull, so the tab opened with no field at all. It is now
+  always shown (glass field under the title). Putting `.searchable` on the
+  TabView instead, Apple's pattern for a search tab, added a search field
+  to every tab, so it stays on the Search screen.
+- Search results: the snippet repeated the note's title (its H1) right
+  under the title; the title is now dropped from the start of the snippet.
+  No "Best matches" header above the "No results" state.
+- Tasks: a daily note's group was headed by its file name
+  (`2026-12-03`); it now reads "Today", "Yesterday" or the weekday and date.
+- Long-press preview: headings keep their weight and full ink instead of
+  reading like body text.
+- Undo toast: with Reduce Motion it fades instead of sliding and scaling.
+
+Checked and fine: Undo toast after a tick (the file is back to `[ ]`),
+glass ••• menu on the note page, compose button on accent glass, empty
+states, dark mode contrast on every screen above.
+
+Still weak:
+
+- The search tab sits inside the tab bar as a fourth tab, not as the
+  separate glass circle at the bar's end that iOS 26 shows. `Tab(role:
+  .search)` alone did not separate it on the iOS 27.2 simulator, and the
+  documented way (`.searchable` on the TabView) leaked a field into every
+  tab.
+- The selected day is solid, not Liquid Glass (readability won).
+- The long-press preview of a daily note is titled by its file name.
+- Child tasks are still listed flat under their parent.
+- The conflict toast was not triggered (it needs two writers on one file).
+- The Notes toolbar still shows the perf (timer) button, a bench tool.

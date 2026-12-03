@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { BacklinkSortArrow } from '@/components/backlink-sort-arrow'
 import { useBacklinkSortMenu } from '@/hooks/use-backlink-sort-menu'
 
 interface BacklinksMenuProps {
@@ -21,7 +22,7 @@ interface BacklinksMenuProps {
  * sheet (`BacklinksMenuSheet`).
  */
 export function BacklinksMenu({ onSetAll }: BacklinksMenuProps): ReactElement {
-  const { rows, DirectionIcon, directionLabel, pick } = useBacklinkSortMenu()
+  const { rows, ascending, pick } = useBacklinkSortMenu()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -52,10 +53,7 @@ export function BacklinksMenu({ onSetAll }: BacklinksMenuProps): ReactElement {
             >
               <span className="flex-1">{label}</span>
               {active ? (
-                <DirectionIcon
-                  aria-label={directionLabel}
-                  className="size-3.5 text-text-secondary"
-                />
+                <BacklinkSortArrow ascending={ascending} className="size-3.5 text-text-secondary" />
               ) : null}
             </DropdownMenuItem>
           ))}

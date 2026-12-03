@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { MoreHorizontal } from '@/components/icons'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
+import { BacklinkSortArrow } from '@/components/backlink-sort-arrow'
 import { useBacklinkSortMenu } from '@/hooks/use-backlink-sort-menu'
 import { haptic } from '@/lib/haptics'
 import { SettingsGroup, SettingsSelectRow } from '@/mobile/settings-list'
@@ -18,7 +19,7 @@ interface BacklinksMenuSheetProps {
  * stays open for that.
  */
 export function BacklinksMenuSheet({ onSetAll }: BacklinksMenuSheetProps): ReactElement {
-  const { rows, DirectionIcon, directionLabel, pick } = useBacklinkSortMenu()
+  const { rows, ascending, pick } = useBacklinkSortMenu()
   const [open, setOpen] = useState(false)
   const setAll = (expanded: boolean): void => {
     haptic('selection')
@@ -62,8 +63,8 @@ export function BacklinksMenuSheet({ onSetAll }: BacklinksMenuSheetProps): React
                   label={label}
                   selected={active}
                   indicator={
-                    <DirectionIcon
-                      aria-label={directionLabel}
+                    <BacklinkSortArrow
+                      ascending={ascending}
                       className="size-4 shrink-0 text-primary"
                     />
                   }

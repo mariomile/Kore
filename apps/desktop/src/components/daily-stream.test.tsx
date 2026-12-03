@@ -230,6 +230,32 @@ describe('DailyStream', () => {
     await view.unmount()
   })
 
+  it('keeps only the focused pane live when scrolling rests on another day', async () => {
+    const view = await render(
+      <StreamProviders>
+        <DailyStream target={{ kind: 'today' }} />
+      </StreamProviders>,
+    )
+    const stream = page.getByTestId('daily-stream').element()
+    const focusedPane = await vi.waitFor(() => {
+      const row = stream.querySelector('.kore-note-loading')?.closest('section')
+      expect(row).toBeInstanceOf(HTMLElement)
+      return row
+    })
+    await act(() => {
+      stream.scrollTop -= 8000
+    })
+    await vi.waitFor(() =>
+      expect(focusedPane?.getBoundingClientRect().top).toBeGreaterThan(
+        stream.getBoundingClientRect().bottom,
+      ),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(stream.querySelectorAll('.kore-note-loading')).toHaveLength(1)
+    expect(stream.querySelector('.kore-note-loading')?.closest('section')).toBe(focusedPane)
+    await view.unmount()
+  })
+
   it('reserves the editor’s space on loading placeholders, with the hint delayed', async () => {
     const view = await render(
       <StreamProviders>

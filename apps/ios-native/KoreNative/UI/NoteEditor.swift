@@ -131,7 +131,25 @@ struct NoteEditor: UIViewRepresentable {
             // Deleting a fence or the frontmatter fence reshapes blocks below it.
             if replaced.contains("```") || replaced.contains("---") { styler.needsFullRestyle = true }
             if text == "\n", continueList(in: textView, at: range) { return false }
+            // Backspace at the start of a list item removes its (hidden) marker.
+            if text.isEmpty, range.length == 1, let marker = listMarker(around: range.location + 1, in: textView),
+               NSMaxRange(marker) == range.location + 1 {
+                textView.textStorage.replaceCharacters(in: marker, with: "")
+                textView.selectedRange = NSRange(location: marker.location, length: 0)
+                textViewDidChange(textView)
+                return false
+            }
             return true
+        }
+
+        /// The hidden `- [ ] ` / `- ` marker of the list line holding `offset`.
+        private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+            let text = view.textStorage.string as NSString
+            guard text.length > 0 else { return nil }
+            let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+            let lineText = text.substring(with: line)
+            guard let m = lineText.range(of: #"^\s*[-*+] (\[[ xX]\] )?"#, options: .regularExpression) else { return nil }
+            return NSRange(location: line.location, length: (String(lineText[m]) as NSString).length)
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -225,6 +243,13 @@ struct NoteEditor: UIViewRepresentable {
         /// the old line goes clean and the new one opens up.
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard textView.isFirstResponder else { return }
+            // The caret never rests inside a hidden list marker.
+            let selection = textView.selectedRange
+            if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
+               selection.location < NSMaxRange(marker), selection.location >= marker.location {
+                textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
+                return
+            }
             moveCaret(to: textView.selectedRange.location, in: textView)
         }
 

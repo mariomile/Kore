@@ -12,12 +12,16 @@ struct TasksScreen: View {
     @State private var hidden: Set<String> = []
     @State private var done = 0
     @State private var stale = 0
+    /// Group order while the screen is on: a tick saves the note, which
+    /// makes it the newest and would float its group to the top under the
+    /// finger, so the undo tap lands on another row. Re-sorted on appear.
+    @State private var order: [String: Int] = [:]
 
     var body: some View {
         let listed = store.tasks ?? []
         let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values).filter { !hidden.contains($0.id) }
         List {
-            ForEach(Self.groups(tasks), id: \.path) { group in
+            ForEach(Self.stable(Self.groups(tasks), order: order), id: \.path) { group in
                 Section {
                     ForEach(group.tasks) { task in
                         TaskRow(task: task, ticked: ticked[task.id] != nil) {
@@ -73,7 +77,13 @@ struct TasksScreen: View {
         .sensoryFeedback(.warning, trigger: stale)
         // A save anywhere (an edit, a tick) can add or remove tasks.
         .task(id: store.revision) { await store.loadTasks() }
-        .onAppear { Perf.shared.end("tasks_open") }
+        .onAppear {
+            Perf.shared.end("tasks_open")
+            order = Self.rank(store.tasks)
+        }
+        .onChange(of: store.tasks) { _, tasks in
+            if order.isEmpty { order = Self.rank(tasks) }
+        }
     }
 
     private func tick(_ task: TaskItem) {
@@ -98,6 +108,20 @@ struct TasksScreen: View {
     }
 
     struct Group { let path: String; let title: String; let tasks: [TaskItem] }
+
+    static func rank(_ tasks: [TaskItem]?) -> [String: Int] {
+        guard let tasks else { return [:] }
+        return Dictionary(groups(tasks).enumerated().map { ($1.path, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Groups already on screen keep their place; a note that gained its
+    /// first open task since goes on top, as the newest.
+    static func stable(_ groups: [Group], order: [String: Int]) -> [Group] {
+        guard !order.isEmpty else { return groups }
+        return groups.enumerated()
+            .sorted { (order[$0.element.path] ?? -1, $0.offset) < (order[$1.element.path] ?? -1, $1.offset) }
+            .map(\.element)
+    }
 
     /// Tasks arrive newest note first; one group per note in that order,
     /// tasks in file order inside it.

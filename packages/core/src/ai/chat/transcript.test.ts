@@ -464,7 +464,7 @@ describe('appendEvent agent steps', () => {
 })
 
 describe('conversationContextNotes', () => {
-  const turn = (notes: { path: string; source: 'mention' | 'recall' }[]) => ({
+  const turn = (notes: { path: string }[]) => ({
     id: Math.random().toString(),
     userText: 'q',
     attachments: [],
@@ -479,23 +479,13 @@ describe('conversationContextNotes', () => {
     status: 'done' as const,
   })
 
-  it('lists each note once, in first-use order, a mention outranking recall', () => {
+  it('lists each note once, in first-use order', () => {
     const notes = conversationContextNotes([
-      turn([
-        { path: 'a.md', source: 'recall' },
-        { path: 'b.md', source: 'recall' },
-      ]),
-      turn([
-        { path: 'a.md', source: 'mention' },
-        { path: 'c.md', source: 'recall' },
-      ]),
-      turn([{ path: 'a.md', source: 'recall' }]),
+      turn([{ path: 'a.md' }, { path: 'b.md' }]),
+      turn([{ path: 'a.md' }, { path: 'c.md' }]),
+      turn([{ path: 'a.md' }]),
     ])
-    expect(notes.map((n) => [n.path, n.source])).toEqual([
-      ['a.md', 'mention'],
-      ['b.md', 'recall'],
-      ['c.md', 'recall'],
-    ])
+    expect(notes.map((n) => n.path)).toEqual(['a.md', 'b.md', 'c.md'])
   })
 
   it('is empty for a conversation without context', () => {

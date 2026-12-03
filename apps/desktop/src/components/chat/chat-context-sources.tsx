@@ -28,9 +28,12 @@ function folderCrumb(path: string): string {
  * tooltip, so what was sent stays inspectable after a restart without
  * printing raw passages into the transcript.
  */
-export function ChatContextSources({ notes }: ChatContextSourcesProps): ReactElement {
+export function ChatContextSources({ notes }: ChatContextSourcesProps): ReactElement | null {
   const [open, setOpen] = useState(false)
   const listId = useId()
+  if (notes.length === 0) {
+    return null
+  }
   const count = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`
 
   return (
@@ -49,7 +52,7 @@ export function ChatContextSources({ notes }: ChatContextSourcesProps): ReactEle
           {notes.slice(0, STACK_MAX).map((note, index) => (
             // The first note lies on top, the others peek out behind it.
             <span
-              key={`${note.source}:${note.path}`}
+              key={note.path}
               className="relative flex"
               style={{
                 zIndex: STACK_MAX - index,
@@ -77,7 +80,7 @@ export function ChatContextSources({ notes }: ChatContextSourcesProps): ReactEle
           className="flex w-full max-w-lg min-w-0 flex-col rounded-xl bg-surface-hover/50 p-1"
         >
           {notes.map((note) => (
-            <li key={`${note.source}:${note.path}`} className="min-w-0">
+            <li key={note.path} className="min-w-0">
               <ContextNoteRow note={note} />
             </li>
           ))}
@@ -89,15 +92,12 @@ export function ChatContextSources({ notes }: ChatContextSourcesProps): ReactEle
 
 /**
  * One context note as a row: the page in miniature, the title, and a second line saying
- * where it lives (and that you mentioned it, when you did). Opens the note.
+ * where it lives. Opens the note.
  */
 export function ContextNoteRow({ note }: { note: ContextNote }): ReactElement {
   const navigateNoteLink = useNoteLinkNavigation()
   const title = displayNoteTitle(note.title)
   const crumb = folderCrumb(note.path)
-  const detail = [note.source === 'mention' ? 'Mentioned' : '', crumb]
-    .filter((part) => part !== '')
-    .join(' · ')
 
   const open = (event: MouseEvent<HTMLButtonElement>): void => {
     navigateNoteLink({ target: routeForPath(note.path), openInSplit: isModEvent(event) })
@@ -114,8 +114,8 @@ export function ContextNoteRow({ note }: { note: ContextNote }): ReactElement {
       <NoteThumbnail path={note.path} size="row" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm leading-5 text-text">{title}</span>
-        {detail !== '' ? (
-          <span className="truncate text-xs leading-4 text-text-muted">{detail}</span>
+        {crumb !== '' ? (
+          <span className="truncate text-xs leading-4 text-text-muted">{crumb}</span>
         ) : null}
       </span>
     </button>

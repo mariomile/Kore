@@ -36,7 +36,7 @@ const turn: ChatTurn = {
   parts: [
     {
       kind: 'context',
-      notes: [{ path: 'notes/a.md', title: 'Cats', excerpt: 'A cat', source: 'recall' }],
+      notes: [{ path: 'notes/a.md', title: 'Cats', excerpt: 'A cat' }],
     },
     {
       kind: 'tool',
@@ -279,6 +279,23 @@ describe('loadChatMessages', () => {
         },
         error: null,
       },
+    ])
+  })
+
+  it('drops the notes automatic recall attached to older turns, keeping mentions', async () => {
+    const legacyParts = [
+      {
+        kind: 'context',
+        notes: [
+          { path: 'notes/a.md', title: 'A', excerpt: 'a', source: 'mention' },
+          { path: 'notes/b.md', title: 'B', excerpt: 'b', source: 'recall' },
+        ],
+      },
+    ]
+    invoke.mockResolvedValue([messageRow({ parts: JSON.stringify(legacyParts) })])
+    const [restored] = await loadChatMessages('conv-1')
+    expect(restored?.parts).toEqual([
+      { kind: 'context', notes: [{ path: 'notes/a.md', title: 'A', excerpt: 'a' }] },
     ])
   })
 

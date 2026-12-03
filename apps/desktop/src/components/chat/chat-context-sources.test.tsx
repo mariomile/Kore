@@ -10,8 +10,8 @@ vi.mock('@/hooks/use-note-link-navigation', () => ({ useNoteLinkNavigation: () =
 const { ChatContextSources } = await import('./chat-context-sources')
 
 const NOTES = [
-  { path: 'notes/alpha.md', title: 'Alpha', excerpt: 'A recalled fact', source: 'recall' as const },
-  { path: 'beta.md', title: 'Beta', excerpt: 'An explicit reference', source: 'mention' as const },
+  { path: 'notes/alpha.md', title: 'Alpha', excerpt: 'A mentioned fact' },
+  { path: 'beta.md', title: 'Beta', excerpt: 'An explicit reference' },
 ]
 
 it('starts as one collapsed pill and lists the notes on demand', async () => {
@@ -27,10 +27,9 @@ it('starts as one collapsed pill and lists the notes on demand', async () => {
   const alpha = view.getByRole('button', { name: /Open note Alpha/i })
   await expect.element(alpha).toBeVisible()
   // The excerpt stays inspectable as the row's tooltip, never as body text.
-  await expect.element(alpha).toHaveAttribute('title', 'A recalled fact')
-  await expect.element(view.getByText('A recalled fact')).not.toBeInTheDocument()
+  await expect.element(alpha).toHaveAttribute('title', 'A mentioned fact')
+  await expect.element(view.getByText('A mentioned fact')).not.toBeInTheDocument()
   await expect.element(view.getByText('notes', { exact: true })).toBeVisible()
-  await expect.element(view.getByText('Mentioned', { exact: true })).toBeVisible()
 
   await alpha.click()
   expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ openInSplit: false }))

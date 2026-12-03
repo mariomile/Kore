@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { ArrowDown, ArrowUp, MoreHorizontal } from '@/components/icons'
+import { MoreHorizontal } from '@/components/icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,8 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { BACKLINK_SORT_FIELDS, backlinkSortParts, pickBacklinkSort } from '@/lib/backlink-sort'
-import { useSettings } from '@/providers/settings-provider'
+import { useBacklinkSortMenu } from '@/hooks/use-backlink-sort-menu'
 
 interface BacklinksMenuProps {
   /** Expand (`true`) or collapse every group of the section. */
@@ -22,9 +21,7 @@ interface BacklinksMenuProps {
  * sheet (`BacklinksMenuSheet`).
  */
 export function BacklinksMenu({ onSetAll }: BacklinksMenuProps): ReactElement {
-  const { settings, updateSettings } = useSettings()
-  const active = backlinkSortParts(settings.backlinksSort)
-  const Arrow = active.ascending ? ArrowUp : ArrowDown
+  const { rows, DirectionIcon, directionLabel, pick } = useBacklinkSortMenu()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -45,20 +42,18 @@ export function BacklinksMenu({ onSetAll }: BacklinksMenuProps): ReactElement {
           <DropdownMenuItem onClick={() => onSetAll(false)}>Collapse all</DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuGroup className="mt-2">
-          {BACKLINK_SORT_FIELDS.map(({ field, label }) => (
+          {rows.map(({ field, label, active }) => (
             <DropdownMenuItem
               key={field}
               closeOnClick={false}
-              aria-checked={field === active.field}
+              aria-checked={active}
               role="menuitemradio"
-              onClick={() =>
-                updateSettings({ backlinksSort: pickBacklinkSort(settings.backlinksSort, field) })
-              }
+              onClick={() => pick(field)}
             >
               <span className="flex-1">{label}</span>
-              {field === active.field ? (
-                <Arrow
-                  aria-label={active.ascending ? 'Ascending' : 'Descending'}
+              {active ? (
+                <DirectionIcon
+                  aria-label={directionLabel}
                   className="size-3.5 text-text-secondary"
                 />
               ) : null}

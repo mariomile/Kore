@@ -1,10 +1,9 @@
 import { useState, type ReactElement } from 'react'
-import { ArrowDown, ArrowUp, MoreHorizontal } from '@/components/icons'
+import { MoreHorizontal } from '@/components/icons'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
-import { BACKLINK_SORT_FIELDS, backlinkSortParts, pickBacklinkSort } from '@/lib/backlink-sort'
+import { useBacklinkSortMenu } from '@/hooks/use-backlink-sort-menu'
 import { haptic } from '@/lib/haptics'
 import { SettingsGroup, SettingsSelectRow } from '@/mobile/settings-list'
-import { useSettings } from '@/providers/settings-provider'
 
 interface BacklinksMenuSheetProps {
   /** Expand (`true`) or collapse every group of the section. */
@@ -19,10 +18,8 @@ interface BacklinksMenuSheetProps {
  * stays open for that.
  */
 export function BacklinksMenuSheet({ onSetAll }: BacklinksMenuSheetProps): ReactElement {
-  const { settings, updateSettings } = useSettings()
+  const { rows, DirectionIcon, directionLabel, pick } = useBacklinkSortMenu()
   const [open, setOpen] = useState(false)
-  const active = backlinkSortParts(settings.backlinksSort)
-  const Arrow = active.ascending ? ArrowUp : ArrowDown
   const setAll = (expanded: boolean): void => {
     haptic('selection')
     onSetAll(expanded)
@@ -59,22 +56,20 @@ export function BacklinksMenuSheet({ onSetAll }: BacklinksMenuSheetProps): React
               />
             </SettingsGroup>
             <SettingsGroup>
-              {BACKLINK_SORT_FIELDS.map(({ field, label }) => (
+              {rows.map(({ field, label, active }) => (
                 <SettingsSelectRow
                   key={field}
                   label={label}
-                  selected={field === active.field}
+                  selected={active}
                   indicator={
-                    <Arrow
-                      aria-label={active.ascending ? 'Ascending' : 'Descending'}
+                    <DirectionIcon
+                      aria-label={directionLabel}
                       className="size-4 shrink-0 text-primary"
                     />
                   }
                   onPress={() => {
                     haptic('selection')
-                    updateSettings({
-                      backlinksSort: pickBacklinkSort(settings.backlinksSort, field),
-                    })
+                    pick(field)
                   }}
                 />
               ))}

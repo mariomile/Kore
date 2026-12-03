@@ -5,6 +5,7 @@ import { blockContextLinesAt, prepareBlockContext, type BlockContextSource } fro
 import { db } from './db'
 import { extractSnippetTasks, type SnippetTask } from './snippet-tasks'
 import type { BacklinkSort } from '../settings/schema-collections'
+import { backlinkSortParts, type BacklinkSortField } from './backlink-sort'
 
 export type Backlink = Pick<
   Selectable<Database['backlinks']>,
@@ -117,14 +118,17 @@ const sourceRecency = sql<number>`coalesce(
   "notes"."updated_at"
 )`
 
-/** Each sort's key column on the `sources` CTE and its direction. */
-const SORT_KEYS: Record<BacklinkSort, { readonly column: string; readonly descending: boolean }> = {
-  'date-desc': { column: 'recency_ms', descending: true },
-  'date-asc': { column: 'recency_ms', descending: false },
-  'title-asc': { column: 'title_key', descending: false },
-  'title-desc': { column: 'title_key', descending: true },
-  'mentions-desc': { column: 'mention_count', descending: true },
-  'mentions-asc': { column: 'mention_count', descending: false },
+/** Each sort field's key column on the `sources` CTE. */
+const SORT_COLUMNS: Record<BacklinkSortField, string> = {
+  date: 'recency_ms',
+  title: 'title_key',
+  mentions: 'mention_count',
+}
+
+/** The `sources` column and direction `sort` orders by. */
+function sortKey(sort: BacklinkSort): { column: string; descending: boolean } {
+  const { field, direction } = backlinkSortParts(sort)
+  return { column: SORT_COLUMNS[field], descending: direction === 'desc' }
 }
 
 /**
@@ -133,7 +137,7 @@ const SORT_KEYS: Record<BacklinkSort, { readonly column: string; readonly descen
  * including it (the page's own range).
  */
 function keysetBound(sort: BacklinkSort, cursor: BacklinkSourceCursor, side: 'after' | 'through') {
-  const { column, descending } = SORT_KEYS[sort]
+  const { column, descending } = sortKey(sort)
   const key = sql.raw(`"sources"."${column}"`)
   const beyond = sql.raw((side === 'after') === descending ? '<' : '>')
   const tie = sql.raw(side === 'after' ? '>' : '<=')
@@ -165,7 +169,7 @@ export async function getBacklinksWithContext(
   }
 
   const sort = options.sort ?? 'date-desc'
-  const { column, descending } = SORT_KEYS[sort]
+  const { column, descending } = sortKey(sort)
   // One row per source note: its sort keys, its mention count and (as a window
   // over the whole group, before any keyset filter) the total link count.
   const withSources = db.with('sources', (query) =>

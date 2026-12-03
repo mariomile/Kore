@@ -28,7 +28,6 @@ final class VaultStore {
         loaded = true
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
-        if result.source == .index { warmSearch() }
     }
 
     /// Full-text results for the current query; nil while there is no query.
@@ -38,32 +37,33 @@ final class VaultStore {
     private(set) var searchIsRanked = true
     @ObservationIgnored private var searchTask: Task<Void, Never>?
 
-    /// Searches the index off the main thread. Keystrokes are coalesced
-    /// (120 ms) so a word typed fast runs one query, not one per letter:
-    /// a cancelled Swift task cannot stop a query already inside SQLite.
+    /// Nil without `.kore/index.sqlite`.
+    @ObservationIgnored private lazy var index = SearchIndex(root: vault.root)
+
+    /// Searches the index off the main thread. A new keystroke stops the
+    /// query in flight inside SQLite, so queries never queue up behind each
+    /// other. Under three letters there is nothing worth ranking yet: the
+    /// in-memory filter answers instantly instead.
     func search(_ query: String) {
         searchTask?.cancel()
+        index?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchResults = nil; return }
-        let vault = self.vault
+        guard let index = self.index, q.count >= 3 else {
+            searchIsRanked = false
+            searchResults = filtered(q)
+            return
+        }
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             Perf.shared.begin("search")
-            let found = await Task.detached(priority: .userInitiated) { vault.search(q) }.value
+            let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
             guard !Task.isCancelled else { return }
             searchIsRanked = found != nil
             searchResults = found ?? filtered(q)
             Perf.shared.end("search")
         }
-    }
-
-    /// The first query on a large index pays for cold pages (1.7 s measured on
-    /// a 425 MB index). One throwaway query after launch moves that cost off
-    /// the user's first search.
-    private func warmSearch() {
-        let vault = self.vault
-        Task.detached(priority: .utility) { _ = vault.search("a", limit: 1) }
     }
 
     func filtered(_ query: String) -> [NoteSummary] {

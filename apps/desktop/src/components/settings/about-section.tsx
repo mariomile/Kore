@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { useAppVersion } from '@/hooks/use-app-version'
 import { useUpdate } from '@/providers/update-provider'
+import { AutoInstallUpdatesField } from './auto-install-updates-field'
 import { MemoryField } from './memory-field'
 import { SettingsSection } from './section'
 import { UpdateField } from './update-field'
@@ -18,7 +19,12 @@ export function AboutSection(): ReactElement {
           {version !== null ? `v${version}` : '—'}
         </span>
       </div>
-      {supported ? <UpdateField /> : null}
+      {supported ? (
+        <>
+          <UpdateField />
+          <AutoInstallUpdatesField />
+        </>
+      ) : null}
       <MemoryField />
     </SettingsSection>
   )

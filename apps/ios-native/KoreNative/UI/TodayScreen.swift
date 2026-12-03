@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// Today: the day's daily note, in the same file the Mac app and Obsidian
+/// use. The file is born with the first keystroke, never on open, so browsing
+/// days leaves no empty notes behind (Kore's rule).
+struct TodayScreen: View {
+    @Environment(VaultStore.self) private var store
+    @State private var day = Calendar.current.startOfDay(for: .now)
+
+    var body: some View {
+        let path = store.daily.path(for: day)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Tokens.space3) {
+                Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.inter(Tokens.subjectSize, .bold))
+                    .kerning(-0.02 * Tokens.subjectSize)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.numericText())
+                WeekStrip(selected: $day) { store.exists(store.daily.path(for: $0)) }
+                    .id(store.revision)
+            }
+            .padding(.horizontal, Tokens.space5)
+            .padding(.bottom, Tokens.space2)
+
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", onSaved: { text, _ in
+                store.didSave(path: path, text: text)
+            })
+            .id(path)
+        }
+        .background(Color(token: Tokens.surface))
+        .toolbar {
+            if !Calendar.current.isDateInToday(day) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Today") {
+                        withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
+                    }
+                    .font(.inter(15, .semibold))
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: day)
+        .onAppear { Perf.shared.end("today_open") }
+    }
+}
+
+/// Seven days around the selected one; swipe for the previous or next week.
+/// Selected is the accent fill, today the accent ink, a dot marks a day with a note.
+struct WeekStrip: View {
+    @Binding var selected: Date
+    let hasNote: (Date) -> Bool
+
+    var body: some View {
+        let calendar = Calendar.current
+        let start = calendar.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
+        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        HStack(spacing: 0) {
+            ForEach(days, id: \.self) { day in
+                let isSelected = calendar.isDate(day, inSameDayAs: selected)
+                let isToday = calendar.isDateInToday(day)
+                Button {
+                    withAnimation(.snappy) { selected = day }
+                } label: {
+                    VStack(spacing: Tokens.space1) {
+                        Text(day.formatted(.dateTime.weekday(.narrow)))
+                            .font(.inter(12, .medium))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                        Text(day.formatted(.dateTime.day()))
+                            .font(.inter(16, isSelected || isToday ? .semibold : .regular))
+                            .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Color(token: isSelected ? Tokens.accentFill : .clear)))
+                        Circle()
+                            .fill(Color(token: hasNote(day) ? Tokens.textMuted : .clear))
+                            .frame(width: 4, height: 4)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let weeks = value.translation.width < 0 ? 1 : -1
+                if let next = calendar.date(byAdding: .weekOfYear, value: weeks, to: selected) {
+                    withAnimation(.snappy) { selected = next }
+                }
+            }
+        )
+    }
+}

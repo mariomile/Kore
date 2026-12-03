@@ -192,7 +192,7 @@ fn surface_hidden_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// capture bar load the same page); later calls do nothing. A no-op on
 /// mobile, whose single window is shown at setup.
 #[tauri::command]
-pub fn reveal_main_window<R: tauri::Runtime>(window: tauri::WebviewWindow<R>) {
+pub fn reveal_main_window<R: tauri::Runtime>(window: tauri::Window<R>) {
     #[cfg(desktop)]
     if window.label() == MAIN_WINDOW_LABEL {
         let app = window.app_handle();

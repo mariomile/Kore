@@ -196,11 +196,43 @@ describe('BrowserPane', () => {
     // failed attempt must not leave one behind, or every retry of the same
     // test (and the next test) starts with the page already covered.
     const mounted: HTMLElement[] = []
+    // The occlusion check runs on an animation frame. Frames are driven by
+    // hand so the tests don't depend on when the engine paints (WebKit
+    // throttles frames on a loaded runner).
+    let frames = new Map<number, FrameRequestCallback>()
+    let nextFrame = 0
+    beforeEach(() => {
+      frames = new Map()
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback): number => {
+        nextFrame += 1
+        frames.set(nextFrame, callback)
+        return nextFrame
+      })
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+    })
     afterEach(() => {
+      vi.unstubAllGlobals()
       for (const overlay of mounted.splice(0)) {
         overlay.remove()
       }
     })
+    // Lets pending MutationObserver callbacks schedule their frame, then runs
+    // every frame scheduled so far.
+    const runFrame = async (): Promise<void> => {
+      await Promise.resolve()
+      const pending = [...frames.values()]
+      frames.clear()
+      for (const callback of pending) {
+        callback(performance.now())
+      }
+    }
+    // Runs frames until `assertion` holds: an overlay's move can settle over
+    // a (reduced-motion, near-zero) transition before the check sees it.
+    const untilFrame = (assertion: () => void): Promise<void> =>
+      vi.waitFor(async () => {
+        await runFrame()
+        assertion()
+      })
 
     // A fixed-position overlay standing in for a portaled menu or dialog.
     const mountOverlay = (role: string, style: Partial<CSSStyleDeclaration>): HTMLElement => {
@@ -230,10 +262,10 @@ describe('BrowserPane', () => {
         width: '180px',
         height: '90px',
       })
-      await vi.waitFor(() => expect(browserEmbedHide).toHaveBeenCalledOnce())
+      await untilFrame(() => expect(browserEmbedHide).toHaveBeenCalledOnce())
 
       menu.remove()
-      await vi.waitFor(() => expect(browserEmbedShow).toHaveBeenCalledTimes(2))
+      await untilFrame(() => expect(browserEmbedShow).toHaveBeenCalledTimes(2))
       expect(browserEmbedHide).toHaveBeenCalledOnce()
       await view.unmount()
     })
@@ -250,10 +282,10 @@ describe('BrowserPane', () => {
         width: '180px',
         height: '90px',
       })
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await runFrame()
       expect(browserEmbedHide).not.toHaveBeenCalled()
       Object.assign(menu.style, { top: '20px', left: '100px' })
-      await vi.waitFor(() => expect(browserEmbedHide).toHaveBeenCalledOnce())
+      await untilFrame(() => expect(browserEmbedHide).toHaveBeenCalledOnce())
 
       menu.remove()
       await view.unmount()
@@ -276,8 +308,8 @@ describe('BrowserPane', () => {
         height: '60px',
       })
       toast.dataset['slot'] = 'toast'
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await runFrame()
+      await runFrame()
       expect(browserEmbedHide).not.toHaveBeenCalled()
 
       away.remove()

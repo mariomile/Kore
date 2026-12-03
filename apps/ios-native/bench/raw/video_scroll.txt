@@ -1,0 +1,2 @@
+scroll-native {"active_ms": 4023, "frames": 325, "avg_fps": 80.8, "gaps_over_25ms": 6, "gaps_over_50ms": 0, "longest_gap_ms": 45, "hitch_time_ratio_ms_per_s": 56.3}
+scroll-tauri {"active_ms": 4092, "frames": 243, "avg_fps": 59.4, "gaps_over_25ms": 3, "gaps_over_50ms": 0, "longest_gap_ms": 48, "hitch_time_ratio_ms_per_s": 51.2}

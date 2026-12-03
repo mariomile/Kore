@@ -1,0 +1,9 @@
+launch-native-1 {"frames": 79, "onset_s": 1.453333, "settle_s": 3.833333, "onset_to_settle_ms": 2380}
+launch-native-2 {"frames": 77, "onset_s": 1.616667, "settle_s": 3.141667, "onset_to_settle_ms": 1525}
+launch-native-3 {"frames": 83, "onset_s": 1.6, "settle_s": 2.403333, "onset_to_settle_ms": 803}
+launch-tauri-1 {"frames": 203, "onset_s": 1.61, "settle_s": 6.483333, "onset_to_settle_ms": 4873}
+launch-tauri-2 {"frames": 154, "onset_s": 1.615, "settle_s": 5.358333, "onset_to_settle_ms": 3743}
+launch-tauri-3 {"frames": 155, "onset_s": 1.606667, "settle_s": 5.565, "onset_to_settle_ms": 3958}
+open-native {"frames": 108, "onset_s": 2.365, "settle_s": 2.778333, "onset_to_settle_ms": 413}
+open-native-attivita {"frames": 101, "onset_s": 2.198333, "settle_s": 2.635, "onset_to_settle_ms": 437}
+open-tauri {"frames": 44, "onset_s": 2.146667, "settle_s": 2.676667, "onset_to_settle_ms": 530}

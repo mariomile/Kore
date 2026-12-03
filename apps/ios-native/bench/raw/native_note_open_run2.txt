@@ -1,0 +1,7 @@
+[kore-native] list_load 221.30
+[kore-native] list_count 3798 source=index
+[kore-native] launch_to_list 1277.67
+[kore-native] footprint_mb 28.1
+[kore-native] note_open 143.26
+[kore-native] note_open 69.07
+[kore-native] note_open 70.33

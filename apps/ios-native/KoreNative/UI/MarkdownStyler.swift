@@ -174,14 +174,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let depth = Self.depth(of: m.range(at: 1).length)
             let done = (lineText as NSString).substring(with: m.range(at: 3)).lowercased() == "x"
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
-            if active {
-                s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 1), .foregroundColor: done ? Tokens.success : Tokens.accent], range: at(NSRange(location: m.range(at: 2).location, length: m.range.length - m.range(at: 2).location)))
-                s.addAttribute(.paragraphStyle, value: hanging(prefix: String(lineText.prefix(m.range.length))), range: line)
-            } else {
-                s.addAttributes(Self.hidden, range: at(m.range))
-                s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gutter: 30), range: line)
-                s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
-            }
+            // The marker stays drawn on the caret's line too: the text never jumps.
+            s.addAttributes(Self.hidden, range: at(m.range))
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gutter: 30), range: line)
+            s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             if done {
                 // After the inline pass, so a link in a done task reads done too.
@@ -191,14 +187,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         if let m = Self.bullet.firstMatch(in: lineText, range: local) {
-            if active {
-                s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(m.range(at: 2)))
-                s.addAttribute(.paragraphStyle, value: hanging(prefix: String(lineText.prefix(m.range.length))), range: line)
-            } else {
-                s.addAttributes(Self.hidden, range: at(m.range))
-                s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(of: m.range(at: 1).length), gutter: 22), range: line)
-                s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
-            }
+            // The marker stays drawn on the caret's line too: the text never jumps.
+            s.addAttributes(Self.hidden, range: at(m.range))
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(of: m.range(at: 1).length), gutter: 22), range: line)
+            s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             return
         }

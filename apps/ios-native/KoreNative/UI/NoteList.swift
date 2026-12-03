@@ -5,13 +5,28 @@ import SwiftUI
 struct NoteListScreen: View {
     @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
-    @State private var showPerf = false
+    @State private var showTags = false
     @State private var created = 0
     @Namespace private var zoom
 
     var body: some View {
+        let pinned = store.notes.filter(\.pinned)
         List {
-            ForEach(Self.sections(store.notes), id: \.title) { section in
+            // Pinned notes stay on top, whatever changed last.
+            if !pinned.isEmpty {
+                Section {
+                    ForEach(pinned) { note in
+                        NoteRowButton(note: note, zoom: zoom) { path.append($0) }
+                    }
+                } header: {
+                    Label { SectionTitle(text: "Pinned") } icon: {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+            }
+            ForEach(Self.sections(store.notes.filter { !$0.pinned }), id: \.title) { section in
                 Section {
                     ForEach(section.notes) { note in
                         NoteRowButton(note: note, zoom: zoom) { path.append($0) }
@@ -36,8 +51,8 @@ struct NoteListScreen: View {
         .toolbar {
             // iOS 27: pinned, so it stays put when the bar minimizes.
             ToolbarItem(placement: .topBarPinnedTrailing) {
-                Button { showPerf = true } label: { Image(systemName: "gauge.with.dots.needle.33percent") }
-                    .accessibilityLabel("Timings")
+                Button { showTags = true } label: { Image(systemName: "number") }
+                    .accessibilityLabel("Tags")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -54,7 +69,12 @@ struct NoteListScreen: View {
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: created)
-        .sheet(isPresented: $showPerf) { PerfSheet(source: store.source, count: store.notes.count) }
+        .sheet(isPresented: $showTags) {
+            TagsSheet { note in
+                Perf.shared.begin("note_open")
+                path.append(note)
+            }
+        }
     }
 
     // MARK: Sections

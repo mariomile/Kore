@@ -9,7 +9,10 @@ struct KoreNativeApp: App {
     @State private var searchPath: [NoteSummary] = []
     @State private var searchQuery = ""
     @State private var reportedLaunch = false
+    /// Timings sheet, for the bench harness: `korenative://perf`.
+    @State private var showPerf = false
     @State private var tab = AppTab.today
+    @State private var inbox = IntentInbox.shared
 
     enum AppTab: Hashable { case today, tasks, notes, search }
 
@@ -36,6 +39,7 @@ struct KoreNativeApp: App {
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .sheet(isPresented: $showPerf) { PerfSheet(source: store.source, count: store.notes.count) }
             .tint(Color(token: Tokens.accent))
             .environment(store)
             .task {
@@ -49,7 +53,25 @@ struct KoreNativeApp: App {
                 }
             }
             .onOpenURL(perform: open)
+            // A "New Note" Shortcut opened the app: land on a fresh note.
+            .onChange(of: inbox.newNote) { _, pending in
+                guard pending, store.loaded else { return }
+                openNewNote()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
+                if let path = note.object as? String { store.noteChangedOnDisk(path) }
+            }
+            .onChange(of: store.loaded) { _, loaded in
+                if loaded, inbox.newNote { openNewNote() }
+            }
         }
+    }
+
+    private func openNewNote() {
+        inbox.newNote = false
+        guard let note = store.newNote() else { return }
+        tab = .notes
+        path = [note]
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
@@ -71,6 +93,8 @@ struct KoreNativeApp: App {
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks
+        case "perf":
+            showPerf = true
         case "report":
             for row in Perf.shared.summary() {
                 print(String(format: "[kore-native] summary %@ n=%d median=%.2f p95=%.2f", row.name, row.count, row.median, row.p95))

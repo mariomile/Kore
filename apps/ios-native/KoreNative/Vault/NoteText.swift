@@ -4,7 +4,7 @@ import Foundation
 /// crates/note-policy (frontmatter split, `title:` field, first H1) and the TS
 /// list preview. A real port would call those crates through UniFFI instead.
 enum NoteText {
-    struct Summary { let title: String; let preview: String }
+    struct Summary { let title: String; let preview: String; var pinned = false }
 
     static func summarize(_ text: String, fileName: String) -> Summary {
         let (frontmatter, body) = splitFrontmatter(text)
@@ -25,7 +25,7 @@ enum NoteText {
             }
             if title != nil, !preview.isEmpty { break }
         }
-        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)))
+        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false)
     }
 
     /// `---\n...\n---\n` at the very top, as frontmatter.ts splits it.
@@ -37,6 +37,28 @@ enum NoteText {
         var bodyStart = close.upperBound
         if let newline = text[bodyStart...].firstIndex(of: "\n") { bodyStart = text.index(after: newline) } else { bodyStart = text.endIndex }
         return (yaml, text[bodyStart...])
+    }
+
+    /// `pinned: true` (or a number: a pinned order) pins, as model.ts reads it.
+    private static func isPinned(_ yaml: String) -> Bool {
+        for line in yaml.split(separator: "\n") where line.hasPrefix("pinned:") {
+            let value = line.dropFirst(7).trimmingCharacters(in: .whitespaces).lowercased()
+            return ["true", "yes", "on", "1"].contains(value) || (Double(value).map { $0.isFinite && $0 != 0 } ?? false)
+        }
+        return false
+    }
+
+    /// Sets `key: value` in the frontmatter (nil removes it), keeping every
+    /// other line exactly as written. A note without frontmatter gets one;
+    /// a frontmatter left empty goes away.
+    static func settingFrontmatter(_ text: String, key: String, value: String?) -> String {
+        let (yaml, body) = splitFrontmatter(text)
+        var lines = yaml.map { $0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) } ?? []
+        lines.removeAll { $0.hasPrefix(key + ":") }
+        if let value { lines.append("\(key): \(value)") }
+        lines.removeAll { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard !lines.isEmpty else { return String(body) }
+        return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
     }
 
     private static func frontmatterTitle(_ yaml: String) -> String? {

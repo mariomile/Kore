@@ -109,11 +109,58 @@ final class VaultStore {
             ?? NoteSummary(path: task.notePath, title: task.noteTitle, preview: "", modified: task.noteModified, folder: (task.notePath as NSString).deletingLastPathComponent)
     }
 
+    // MARK: Graph
+
+    func backlinks(to note: NoteSummary) async -> [Backlink] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title) }.value
+    }
+
+    /// Nil without an index (tags then are not offered).
+    func tags() async -> [TagCount]? {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.tags() }.value
+    }
+
+    func notes(tagged tag: String) async -> [NoteSummary] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.notes(tagged: tag) }.value
+    }
+
+    func setPinned(_ pinned: Bool, note: NoteSummary) async {
+        let vault = self.vault
+        guard let text = await Task.detached(priority: .userInitiated, operation: { try? vault.setPinned(pinned, path: note.path) }).value else { return }
+        didSave(path: note.path, text: text)
+    }
+
+    /// Notes for `[[query`: titles that start with it first, then titles and
+    /// file names that contain it, most recently changed first within each.
+    func suggestions(for query: String, limit: Int = 8) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return Array(notes.prefix(limit)) }
+        var starts: [NoteSummary] = [], contains: [NoteSummary] = []
+        for note in notes {
+            if note.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil {
+                starts.append(note)
+                if starts.count == limit { break }
+            } else if contains.count < limit, note.title.localizedStandardContains(q) || note.path.localizedStandardContains(q) {
+                contains.append(note)
+            }
+        }
+        return Array((starts + contains).prefix(limit))
+    }
+
     func newNote() -> NoteSummary? {
         guard let path = try? vault.createNote() else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: "")
         notes.insert(note, at: 0)
         return note
+    }
+
+    /// A note written outside the editors (a Shortcut): treat it as a save.
+    func noteChangedOnDisk(_ path: String) {
+        guard let text = try? vault.read(path) else { return }
+        didSave(path: path, text: text)
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
@@ -127,6 +174,7 @@ final class VaultStore {
             ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         note.title = summary.title
         note.preview = summary.preview
+        note.pinned = summary.pinned
         note.modified = Date()
         notes.insert(note, at: 0)
     }

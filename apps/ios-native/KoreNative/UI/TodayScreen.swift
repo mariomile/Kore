@@ -27,7 +27,7 @@ struct TodayScreen: View {
             .padding(.horizontal, Tokens.space5)
             .padding(.bottom, Tokens.space2)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", onOpenLink: { openNote(link: $0, in: store) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             .id(path)

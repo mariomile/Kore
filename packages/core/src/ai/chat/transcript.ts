@@ -51,11 +51,8 @@ export type AssistantPart =
   | { kind: 'notice'; tone: 'error' | 'info'; text: string }
   /** Notes an edit-mode agent run touched (vs its pre-run snapshot). */
   | { kind: 'changes'; paths: string[] }
-  /** The note context actually included with this turn, kept for inspection. */
-  | {
-      kind: 'context'
-      notes: { path: string; title: string; excerpt: string; source: 'mention' | 'recall' }[]
-    }
+  /** The `[[mentioned]]` notes whose content rode along with this turn. */
+  | { kind: 'context'; notes: { path: string; title: string; excerpt: string }[] }
   /** A user message steered into the live turn mid-run. */
   | { kind: 'steer'; text: string }
   /** A tool call a CLI engine ran in its own loop; `outcome` null while running. */
@@ -89,8 +86,7 @@ export function conversationContextNotes(turns: readonly ChatTurn[]): ContextNot
         continue
       }
       for (const note of part.notes) {
-        const seen = byPath.get(note.path)
-        if (seen === undefined || (seen.source === 'recall' && note.source === 'mention')) {
+        if (!byPath.has(note.path)) {
           byPath.set(note.path, note)
         }
       }

@@ -3,6 +3,7 @@ import { Chat } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { attachableFilesFrom } from '@/lib/chat-attachments'
 import { useChatSession } from '@/providers/chat-provider'
+import { settingsRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { ChatHeader } from './chat-header'
 import { ChatInput } from './chat-input'
@@ -38,7 +39,7 @@ export function ChatScreen({ autoFocus = true }: ChatScreenProps = {}): ReactEle
             Add an AI provider to start chatting. Kore calls the provider directly with your own key
             — it stays in the system keychain, and private notes are never sent.
           </p>
-          <Button className="mt-5" onClick={() => navigate({ kind: 'settings' })}>
+          <Button className="mt-5" onClick={() => navigate(settingsRoute('ai'))}>
             Add an AI provider
           </Button>
         </div>

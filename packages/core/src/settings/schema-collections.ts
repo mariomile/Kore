@@ -75,6 +75,26 @@ export const allNotesSortSchema = z.enum(ALL_NOTES_SORTS).catch('updated-desc')
 export type AllNotesSort = z.infer<typeof allNotesSortSchema>
 
 /**
+ * The incoming-backlinks section's source order, shared by every note: a
+ * field and its direction. `date` is the source's recency (a daily counts on
+ * its date, V1 parity; other notes on their last change — the index has no
+ * creation time), `title` the folded title, `mentions` how often the source
+ * links the open note. Ties break by path so pages stay deterministic.
+ */
+export const BACKLINK_SORTS = [
+  'date-desc',
+  'date-asc',
+  'title-asc',
+  'title-desc',
+  'mentions-desc',
+  'mentions-asc',
+] as const
+
+export const backlinkSortSchema = z.enum(BACKLINK_SORTS).catch('date-desc')
+
+export type BacklinkSort = z.infer<typeof backlinkSortSchema>
+
+/**
  * The Notes page's File type choice, kept like its sort and layout: `null`
  * (no filter, the notes) or one of {@link FILE_KINDS}. Folder pages keep
  * their own, for the visit.

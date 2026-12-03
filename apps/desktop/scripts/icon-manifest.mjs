@@ -28,6 +28,7 @@ export const SOLAR_ICONS = {
   ExternalLink: 'square-share-line-linear',
   Keyboard: 'keyboard-linear',
   MoreHorizontal: 'menu-dots-linear',
+  Menu: 'hamburger-menu-linear',
   PanelLeft: 'sidebar-minimalistic-linear',
 
   // Notes, files, and the graph

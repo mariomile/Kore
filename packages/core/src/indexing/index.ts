@@ -225,6 +225,12 @@ export {
   type AllNotesSortField,
   type SortableNoteRow,
 } from './note-list-sort'
+export {
+  backlinkSortParts,
+  pickBacklinkSort,
+  type BacklinkSortDirection,
+  type BacklinkSortField,
+} from './backlink-sort'
 export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
@@ -362,7 +368,6 @@ export {
   filterLooseFilesByKind,
   type FileKindFilter,
 } from './file-kind-filter'
-export { recallSearchHits, type RecallHit } from './recall-search'
 export {
   rewriteLinksForTitleChange,
   rewritePathLinksForMove,

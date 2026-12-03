@@ -2,12 +2,13 @@ import { useState, type ReactElement } from 'react'
 import { ChevronRight } from '@/components/icons'
 import type { WikilinkClickHandler } from '@meowdown/core'
 import { BacklinkSnippet } from '@/components/backlink-snippet'
+import { mentionCountLabel } from '@/lib/backlink-sort'
 import type { BacklinkSource } from '@/lib/group-backlinks'
 import type { ModClickEvent } from '@/lib/windows/open-in-new-window'
 
 interface BacklinkSourceGroupProps {
   source: BacklinkSource
-  /** The first group renders without the leading hairline divider. */
+  /** The first group renders without the space that separates groups. */
   first: boolean
   /**
    * Panel-level toggle. Each change resets the group's own state, which the
@@ -32,8 +33,9 @@ interface BacklinkSourceGroupProps {
  * left — revealed on hover — that toggles just this group. The group chevron
  * deliberately overrides the panel-level toggle (old Reflect's behavior):
  * collapsing the panel collapses every group, after which one source can be
- * peeked at without re-expanding the rest. Groups are separated by hairline
- * rules rather than boxed rows.
+ * peeked at without re-expanding the rest. A source that mentions the note
+ * more than once says how often, muted beside its title. Groups are separated
+ * by space alone (no rules, no boxes), like the iPhone section.
  */
 export function BacklinkSourceGroup({
   source,
@@ -44,6 +46,7 @@ export function BacklinkSourceGroup({
   resolveImageUrl,
 }: BacklinkSourceGroupProps): ReactElement {
   const [expanded, setExpanded] = useState(expandedOverride)
+  const mentions = mentionCountLabel(source.mentionCount)
 
   // Reset to the panel-level toggle whenever it changes; the group chevron can
   // then locally override again until the next panel toggle. Adjusting state
@@ -57,13 +60,9 @@ export function BacklinkSourceGroup({
 
   return (
     <div className="group relative">
-      {first ? null : (
-        <div className="py-4">
-          <div className="border-t border-border" />
-        </div>
-      )}
+      {first ? null : <div aria-hidden className="h-5" />}
 
-      <div className="relative flex items-center">
+      <div className="relative flex items-center gap-2">
         <button
           type="button"
           onClick={(event) => onOpen(source.path, event)}
@@ -71,6 +70,9 @@ export function BacklinkSourceGroup({
         >
           {source.title}
         </button>
+        {mentions === null ? null : (
+          <span className="shrink-0 text-xs text-text-muted tabular-nums">{mentions}</span>
+        )}
 
         {source.snippets.length > 0 ? (
           <button

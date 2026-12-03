@@ -148,14 +148,6 @@ export {
   type ResolvedNoteMention,
 } from '../ai/chat/mentions'
 export {
-  recallContextBlock,
-  recallForMessage,
-  recallTermsFromMessage,
-  RECALL_MAX_HITS,
-  type RecallDeps,
-} from '../ai/chat/recall'
-export { type RecallHit } from '../indexing'
-export {
   loadChatGraphContext,
   MAX_CONTEXT_TAGS,
   type GraphContextDeps,
@@ -355,6 +347,7 @@ export {
 } from '../ai/chat/transcript'
 export {
   deleteChatConversation,
+  renameChatConversation,
   listChatConversations,
   loadChatMessages,
   saveChatMessage,
@@ -540,6 +533,8 @@ export { fetchLinkText, saveLinkText, type LinkText } from '../actions/link-text
 export {
   AGENT_IDLE_AFTER_MS,
   AGENT_READ_GLOW_MS,
+  agentPresenceChangesWithTime,
+  agentPresenceClockKey,
   createAgentPresenceStore,
   type AgentPresence,
   type AgentPresenceEvent,

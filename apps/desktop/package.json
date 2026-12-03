@@ -1,6 +1,6 @@
 {
   "name": "@kore/desktop",
-  "version": "0.166.2",
+  "version": "0.169.0",
   "private": true,
   "type": "module",
   "scripts": {

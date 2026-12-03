@@ -16,13 +16,15 @@ export interface BacklinkSource {
   path: string
   /** Title of the source note. */
   title: string
+  /** Indexed links from this source to the open note (before snippets collapse). */
+  mentionCount: number
   /** The line around each link, keyed `path:posFrom` for stable rendering. */
   snippets: BacklinkSnippetData[]
 }
 
 /**
  * Group flat backlink rows by their source note, preserving the query's
- * most-recent-source-first order (V1 parity). Empty snippets (a source that
+ * order (the chosen sort's). Empty snippets (a source that
  * vanished between the index query and the file read) are dropped, but the
  * source group itself still renders so the reference stays discoverable.
  */
@@ -31,7 +33,12 @@ export function groupBacklinksBySource(backlinks: readonly BacklinkContext[]): B
   for (const backlink of backlinks) {
     let group = groups.get(backlink.sourcePath)
     if (group === undefined) {
-      group = { path: backlink.sourcePath, title: backlink.sourceTitle, snippets: [] }
+      group = {
+        path: backlink.sourcePath,
+        title: backlink.sourceTitle,
+        mentionCount: backlink.sourceMentionCount,
+        snippets: [],
+      }
       groups.set(backlink.sourcePath, group)
     }
     if (backlink.snippet !== '') {

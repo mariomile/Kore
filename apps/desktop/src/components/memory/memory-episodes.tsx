@@ -3,6 +3,7 @@ import { differenceInCalendarDays } from 'date-fns'
 import {
   kitWritesEpisodes,
   memoryFileChanges,
+  noteFileStem,
   undoEpisode,
   type CyberBrainConfig,
   type MemoryEpisodeEntry,
@@ -220,10 +221,6 @@ export function EpisodeList({
   )
 }
 
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
-}
-
 interface EpisodeDetailProps {
   episode: MemoryEpisodeEntry
   config: CyberBrainConfig
@@ -250,7 +247,7 @@ export function EpisodeDetail({
   const changes = memoryFileChanges(episode.writes)
   const date = episodeDate(episode)
   const pathFor = (name: string): string | null =>
-    changes.find((change) => baseName(change.path) === name)?.path ?? null
+    changes.find((change) => noteFileStem(change.path) === name)?.path ?? null
 
   async function undo(): Promise<void> {
     if (graph === null) return

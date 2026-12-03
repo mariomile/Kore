@@ -1,5 +1,21 @@
 # Kore working state
 
+## 2026-12-03 — 0.169.0
+
+- Shipped #809: incoming backlinks ••• menu (expand/collapse all, sort by title, date or mentions; N mentions count), Mac and iPhone. #817: daily stream keeps only the focused day as a live editor while scrolling; arrow-key day moves no longer jump.
+
+## 2026-12-03 — 0.168.0
+
+- Shipped #812: iPhone chat opens as a sheet growing from the Chat button; one conversation menu (recent, rename, copy, save as note, delete) on Mac and iPhone; replies stop listing unrelated search hits as notes used.
+
+## 2026-12-03 — 0.167.1
+
+- Shipped #814: overlay occlusion re-checks on transitionend/animationend, so a menu moved by top/left under reduced motion (0.01ms transitions) hides the browser page; overlay tests drive frames by hand (fixes the recurring WebKit failure). #813: vendored tao 0.35.3 keeps the iOS scene configuration alive under the iOS 27 SDK.
+
+## 2026-12-02 — 0.167.0
+
+- Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac). #810: Memory drops the duplicated Next list from episode summaries; agent presence clock idles while agents only await Undo.
+
 ## 2026-12-02 — 0.166.2
 
 - Shipped #798: iPhone Memory says when the vault kit is too old for episodes; Mac and iPhone share one empty state, kit version check moved to core.

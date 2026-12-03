@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react'
 import { ChevronRight } from '@/components/icons'
 import type { WikilinkClickHandler } from '@meowdown/core'
 import { BacklinkSnippet } from '@/components/backlink-snippet'
+import { mentionCountLabel } from '@/lib/backlink-sort'
 import type { BacklinkSource } from '@/lib/group-backlinks'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +32,8 @@ interface IncomingBacklinkGroupProps {
  * touch targets. The group chevron deliberately overrides the section-level
  * toggle (old Reflect's behavior): collapsing the section collapses every
  * group, after which one source can be peeked at without re-expanding the
- * rest. Groups are separated by hairline rules rather than boxed rows.
+ * rest. A source that mentions the note more than once says how often, muted
+ * beside its title. Groups are separated by space alone, never rules or boxes.
  */
 export function IncomingBacklinkGroup({
   source,
@@ -42,6 +44,7 @@ export function IncomingBacklinkGroup({
   resolveImageUrl,
 }: IncomingBacklinkGroupProps): ReactElement {
   const [expanded, setExpanded] = useState(expandedOverride)
+  const mentions = mentionCountLabel(source.mentionCount)
 
   // Reset to the section-level toggle whenever it changes; the group chevron
   // can then locally override again until the next section toggle. Adjusting
@@ -61,9 +64,12 @@ export function IncomingBacklinkGroup({
         <button
           type="button"
           onClick={() => onOpen(source.path)}
-          className="flex min-h-11 min-w-0 flex-1 items-center text-left text-sm text-accent"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm"
         >
-          <span className="truncate">{source.title}</span>
+          <span className="truncate text-accent">{source.title}</span>
+          {mentions === null ? null : (
+            <span className="shrink-0 text-text-muted tabular-nums">{mentions}</span>
+          )}
         </button>
 
         {source.snippets.length > 0 ? (

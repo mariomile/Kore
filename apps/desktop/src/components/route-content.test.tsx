@@ -112,6 +112,7 @@ vi.mock('@/providers/settings-provider', () => ({
       editorMarkdownSyntax: 'hide',
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
+      backlinksSort: 'date-desc',
       allNotesFileKind: null,
       uiDensity: 'default',
       browserSearchEngine: 'duckduckgo',

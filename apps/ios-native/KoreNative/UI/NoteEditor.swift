@@ -137,6 +137,9 @@ struct NoteEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             if let start = keystrokeStart {
                 keystrokeStart = nil
+                // Main-thread work for this key alone (edit + styling), which a
+                // burst of keys cannot inflate the way the next-turn timer can.
+                Perf.shared.record("keystroke_work", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
                 DispatchQueue.main.async {
                     let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                     Perf.shared.record("keystroke", ms: ms)

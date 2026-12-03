@@ -326,7 +326,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         mutating func shift(at location: Int, by delta: Int) {
             guard delta != 0 else { return }
             func moved(_ r: NSRange) -> NSRange {
-                if r.location > location { return NSRange(location: r.location + delta, length: r.length) }
+                if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
                 if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
                 return r
             }

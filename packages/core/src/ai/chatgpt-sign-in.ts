@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { base64Url, randomBase64Url } from '@kore/utils'
 import { KoreError } from '../errors'
 import {
   deleteSecret,
@@ -100,18 +101,6 @@ const modelsResponseSchema = z
 export interface ChatGptSignInBrowser {
   open: (url: string) => Promise<void>
   close: () => Promise<void>
-}
-
-function base64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCodePoint(byte)
-  }
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '')
-}
-
-function randomToken(): string {
-  return base64Url(crypto.getRandomValues(new Uint8Array(32)))
 }
 
 async function pkceChallenge(verifier: string): Promise<string> {
@@ -221,8 +210,8 @@ export async function signInWithChatGpt(
   const issuedClientId = await getSecret(CLIENT_ID_SECRET)
   const port = await startLoopbackListener(PREFERRED_PORT, CALLBACK_PATH)
   const redirectUri = `http://127.0.0.1:${port}${CALLBACK_PATH}`
-  const state = randomToken()
-  const verifier = randomToken()
+  const state = randomBase64Url()
+  const verifier = randomBase64Url()
   const params = new URLSearchParams({
     client_id: issuedClientId ?? REGISTRATION_CLIENT_ID,
     ext_agent_host_id: await hostId(),
@@ -231,7 +220,7 @@ export async function signInWithChatGpt(
     scope: SCOPES,
     resource: RESOURCE,
     state,
-    nonce: randomToken(),
+    nonce: randomBase64Url(),
     code_challenge_method: 'S256',
     code_challenge: await pkceChallenge(verifier),
   })

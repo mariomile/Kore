@@ -540,6 +540,8 @@ export { fetchLinkText, saveLinkText, type LinkText } from '../actions/link-text
 export {
   AGENT_IDLE_AFTER_MS,
   AGENT_READ_GLOW_MS,
+  agentPresenceChangesWithTime,
+  agentPresenceClockKey,
   createAgentPresenceStore,
   type AgentPresence,
   type AgentPresenceEvent,

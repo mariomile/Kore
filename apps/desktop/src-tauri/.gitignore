@@ -10,4 +10,3 @@
 /binaries
 
 # Release-only native runtime resources (downloaded by scripts/release-macos.mjs)
-/resources/onnxruntime

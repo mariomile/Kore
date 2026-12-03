@@ -123,7 +123,10 @@ function PageStack({
   const current = useCurrentPage(list, pages.length)
   return (
     <>
-      <ol ref={list} className="flex flex-col items-center gap-4 px-4 pt-3 pb-24">
+      <ol
+        ref={list}
+        className="flex flex-col items-center gap-4 px-4 pt-3 pb-[calc(var(--mobile-tab-bar-height,0px)+4rem)]"
+      >
         {pages.map((page, index) => (
           <li key={index} data-page={index + 1} className="w-full">
             <button
@@ -146,7 +149,7 @@ function PageStack({
         ))}
       </ol>
       {pages.length > 1 ? (
-        <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom)+1rem)] flex justify-center">
+        <div className="pointer-events-none sticky bottom-[calc(var(--mobile-tab-bar-height,env(safe-area-inset-bottom))+0.75rem)] flex justify-center">
           <span className="rounded-full bg-surface px-3 py-1 text-[13px] font-medium text-text-secondary tabular-nums shadow-md">
             {current} / {pages.length}
           </span>

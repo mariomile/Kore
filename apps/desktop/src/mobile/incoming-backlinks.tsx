@@ -3,7 +3,8 @@ import { ChevronRight } from '@/components/icons'
 import { BacklinkLoadMore } from '@/components/backlink-load-more'
 import { useBacklinkNavigation } from '@/hooks/use-backlink-navigation'
 import { useBacklinkSources } from '@/hooks/use-backlink-sources'
-import { useBacklinksExpanded } from '@/hooks/use-backlinks-expanded'
+import { useBacklinksExpansion } from '@/hooks/use-backlinks-expanded'
+import { BacklinksMenuSheet } from '@/mobile/backlinks-menu-sheet'
 import { IncomingBacklinkGroup } from '@/mobile/incoming-backlink-group'
 import { cn } from '@/lib/utils'
 
@@ -17,8 +18,9 @@ interface IncomingBacklinksProps {
 /**
  * Incoming backlinks below a mobile note — the day slide and the note screen —
  * over the same data layer as desktop's `BacklinksPanel` but with touch
- * chrome: a full-width 44px header toggle and always-visible per-group
- * chevrons instead of hover-revealed ones. The header collapses the linking
+ * chrome: a 44px header toggle, a "⋯" button opening a sheet (Expand
+ * all, Collapse all, sorts), and always-visible per-group chevrons instead of
+ * hover-revealed ones. The header collapses the linking
  * lines while the source titles stay visible, shared live across every
  * mounted surface and persisted for the session (V1 kept it in session
  * storage too). Tapping a source that is a daily note swipes the day carousel
@@ -42,7 +44,7 @@ export function IncomingBacklinks({
     isFetchNextPageError,
     loadMore,
   } = useBacklinkSources(path)
-  const [expanded, setExpanded] = useBacklinksExpanded()
+  const { expanded, setExpanded, setAll, epoch } = useBacklinksExpansion()
   const { openSource, onWikilinkClick, resolveImageUrl } = useBacklinkNavigation()
 
   if (isError) {
@@ -61,22 +63,25 @@ export function IncomingBacklinks({
 
   return (
     <section aria-label="Incoming backlinks" className={cn('mt-6', className)}>
-      <h3 className="text-sm font-medium text-text-muted">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-          className="flex min-h-11 w-full items-center gap-2 text-left"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-90')}
-          />
-          <span>
-            Incoming backlink{count === 1 ? '' : 's'} ({count})
-          </span>
-        </button>
-      </h3>
+      <div className="flex items-center gap-2">
+        <h3 className="min-w-0 text-sm font-medium text-text-muted">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+            className="flex min-h-11 w-full items-center gap-2 text-left"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-90')}
+            />
+            <span>
+              Incoming backlink{count === 1 ? '' : 's'} ({count})
+            </span>
+          </button>
+        </h3>
+        <BacklinksMenuSheet onSetAll={setAll} />
+      </div>
 
       {/* pl-6 = the header's 16px chevron + 8px gap, so group titles line up
           with the header label. */}
@@ -86,7 +91,7 @@ export function IncomingBacklinks({
             // Scoped to the open note: a source shared by two notes must not
             // carry its peeked or collapsed state from one note's section to
             // the other's.
-            key={`${path}:${group.path}`}
+            key={`${path}:${group.path}:${epoch}`}
             source={group}
             first={index === 0}
             expanded={expanded}

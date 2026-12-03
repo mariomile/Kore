@@ -329,6 +329,8 @@ interface SettingsSelectRowProps {
   /** A switch to this row is in flight — show a spinner in the check slot. */
   pending?: boolean
   disabled?: boolean
+  /** Shown instead of the checkmark on the selected row (a sort's direction arrow). */
+  indicator?: ReactNode
 }
 
 /** A checkmark-selection row (the iOS single-choice list idiom). */
@@ -338,6 +340,7 @@ export function SettingsSelectRow({
   onPress,
   pending,
   disabled,
+  indicator,
 }: SettingsSelectRowProps): ReactElement {
   return (
     <button
@@ -351,7 +354,7 @@ export function SettingsSelectRow({
       {pending === true ? (
         <Spinner />
       ) : selected ? (
-        <Check aria-hidden className="size-4 shrink-0 text-primary" />
+        (indicator ?? <Check aria-hidden className="size-4 shrink-0 text-primary" />)
       ) : null}
     </button>
   )

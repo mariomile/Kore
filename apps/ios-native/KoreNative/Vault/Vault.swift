@@ -9,6 +9,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var preview: String
     var modified: Date
     var folder: String
+    /// `pinned: true` in the frontmatter: shown on top of the Notes list.
+    var pinned = false
 
     var id: String { path }
 }
@@ -56,14 +58,19 @@ struct Vault: Sendable {
             return nil
         }
         defer { sqlite3_close(db) }
-        let withKind = "SELECT path, title, preview, mtime FROM notes WHERE kind = 'note' ORDER BY mtime DESC"
-        let plain = "SELECT path, title, preview, mtime FROM notes ORDER BY mtime DESC"
+        // Newest schema first; older indexes lack `kind` (0014) or `is_pinned` (0004).
+        let queries = [
+            "SELECT path, title, preview, mtime, is_pinned FROM notes WHERE kind = 'note' ORDER BY mtime DESC",
+            "SELECT path, title, preview, mtime, is_pinned FROM notes ORDER BY mtime DESC",
+            "SELECT path, title, preview, mtime, 0 FROM notes ORDER BY mtime DESC",
+        ]
         var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, withKind, -1, &stmt, nil) != SQLITE_OK {
+        for sql in queries {
+            if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK { break }
             sqlite3_finalize(stmt)
             stmt = nil
-            guard sqlite3_prepare_v2(db, plain, -1, &stmt, nil) == SQLITE_OK else { return nil }
         }
+        guard stmt != nil else { return nil }
         defer { sqlite3_finalize(stmt) }
         var notes: [NoteSummary] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -79,7 +86,8 @@ struct Vault: Sendable {
                 title: title,
                 preview: preview,
                 modified: Date(timeIntervalSince1970: seconds),
-                folder: Self.folder(of: path)
+                folder: Self.folder(of: path),
+                pinned: sqlite3_column_int(stmt, 4) != 0
             ))
         }
         return notes
@@ -109,7 +117,7 @@ struct Vault: Sendable {
                 let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
                 let head = Self.readHead(url)
                 let parsed = NoteText.summarize(head, fileName: url.deletingPathExtension().lastPathComponent)
-                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path))
+                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned)
             }
         }
         return notes.compactMap { $0 }.sorted { $0.modified > $1.modified }
@@ -156,6 +164,17 @@ struct Vault: Sendable {
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: target, atomically: true, encoding: .utf8)
         return .saved
+    }
+
+    /// Adds `line` at the end of a note, creating the note (and its folder,
+    /// for a daily) when it does not exist yet. One atomic write.
+    func append(_ line: String, to path: String) throws {
+        let target = url(for: path)
+        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
+        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+        text += line + "\n"
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: target, atomically: true, encoding: .utf8)
     }
 
     /// A new note in the vault root, named like Kore names untitled notes.

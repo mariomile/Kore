@@ -91,6 +91,9 @@ struct NoteRowButton: View {
                 Perf.shared.begin("note_open")
                 open(note)
             }
+            Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") {
+                Task { await store.setPinned(!note.pinned, note: note) }
+            }
             NoteActions(note: note)
                 .environment(store)
         } preview: {

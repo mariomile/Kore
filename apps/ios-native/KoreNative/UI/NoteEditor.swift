@@ -9,9 +9,11 @@ struct NoteEditorScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @State private var conflictCopy: String?
+    @State private var backlinks: [Backlink]?
+    @State private var showBacklinks = false
 
     var body: some View {
-        NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -28,6 +30,20 @@ struct NoteEditorScreen: View {
                     .lineLimit(1)
                     .truncationMode(.head)
             }
+            // How many notes point here, one tap from the list of them.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showBacklinks = true } label: {
+                    HStack(spacing: Tokens.space1) {
+                        Image(systemName: "arrow.uturn.backward")
+                        if let count = backlinks?.count, count > 0 {
+                            Text("\(count)")
+                                .font(.inter(14, .semibold))
+                                .contentTransition(.numericText())
+                        }
+                    }
+                }
+                .accessibilityLabel(backlinks.map { "Linked from \($0.count) notes" } ?? "Linked from")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     NoteActions(note: note)
@@ -36,6 +52,16 @@ struct NoteEditorScreen: View {
                 }
                 .accessibilityLabel("Note actions")
             }
+        }
+        .sheet(isPresented: $showBacklinks) {
+            BacklinksSheet(note: note, links: backlinks ?? []) { target in
+                Perf.shared.begin("note_open")
+                openNote(target)
+            }
+        }
+        .task {
+            let found = await store.backlinks(to: note)
+            withAnimation(.snappy) { backlinks = found }
         }
         .overlay(alignment: .bottom) {
             if let conflictCopy {
@@ -51,9 +77,11 @@ struct NoteEditor: UIViewRepresentable {
     var placeholder: String? = nil
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
+    /// Notes to offer while typing `[[query`.
+    var suggest: (String) -> [NoteSummary] = { _ in [] }
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView(usingTextLayoutManager: true)
@@ -76,7 +104,9 @@ struct NoteEditor: UIViewRepresentable {
         tap.delegate = c
         view.addGestureRecognizer(tap)
 
-        view.inputAccessoryView = FormatBar { [weak c] action in c?.apply(action) }
+        let bar = FormatBar { [weak c] action in c?.apply(action) } onPick: { [weak c] note in c?.complete(with: note) }
+        view.inputAccessoryView = bar
+        c.bar = bar
 
         if let placeholder {
             let label = UILabel()
@@ -94,6 +124,7 @@ struct NoteEditor: UIViewRepresentable {
 
         c.textView = view
         c.load()
+        c.observeDiskChanges()
         return view
     }
 
@@ -108,6 +139,8 @@ struct NoteEditor: UIViewRepresentable {
         let vault: Vault
         let onSaved: (String, Vault.SaveOutcome) -> Void
         let onOpenLink: (String) -> Void
+        let suggest: (String) -> [NoteSummary]
+        weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
         weak var textView: UITextView?
@@ -119,10 +152,11 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.path = path
             self.vault = vault
             self.onOpenLink = onOpenLink
+            self.suggest = suggest
             self.onSaved = onSaved
         }
 
@@ -144,6 +178,20 @@ struct NoteEditor: UIViewRepresentable {
             DispatchQueue.main.async {
                 view.layoutIfNeeded()
                 Perf.shared.end("note_open")
+            }
+        }
+
+        /// Another writer in this app (a Shortcut, Siri) changed the note:
+        /// reload it when nothing typed here is waiting to be saved, keeping
+        /// the caret where it was. With unsaved typing, compare-before-write
+        /// still protects both versions.
+        func observeDiskChanges() {
+            NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
+                guard let self, let changed = note.object as? String, changed == self.path,
+                      let view = self.textView, view.textStorage.string == self.base else { return }
+                let caret = view.selectedRange
+                self.load()
+                view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
             }
         }
 
@@ -188,7 +236,48 @@ struct NoteEditor: UIViewRepresentable {
                     Perf.shared.record("keystroke", ms: ms)
                 }
             }
+            updateSuggestions(in: textView)
             scheduleSave()
+        }
+
+        // MARK: Link suggestions
+
+        /// The `[[query` being typed before the caret, if any: its range
+        /// (after the brackets, up to the caret) and its text.
+        private func linkQuery(in view: UITextView) -> (range: NSRange, text: String)? {
+            let caret = view.selectedRange
+            guard caret.length == 0 else { return nil }
+            let text = view.textStorage.string as NSString
+            let line = text.lineRange(for: NSRange(location: min(caret.location, max(0, text.length - 1)), length: 0))
+            guard caret.location >= line.location else { return nil }
+            let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location))
+            guard let open = before.range(of: "[[", options: .backwards) else { return nil }
+            let query = String(before[open.upperBound...])
+            guard !query.contains("]"), !query.contains("|"), !query.contains("#"), query.count <= 60 else { return nil }
+            let length = (query as NSString).length
+            return (NSRange(location: caret.location - length, length: length), query)
+        }
+
+        private func updateSuggestions(in view: UITextView) {
+            guard let bar else { return }
+            guard let query = linkQuery(in: view) else { bar.show(suggestions: []); return }
+            bar.show(suggestions: suggest(query.text).filter { $0.path != path })
+        }
+
+        /// Puts the picked note's link in place of the query: `[[Name]]`,
+        /// by file name, the way Kore and Obsidian resolve it.
+        func complete(with note: NoteSummary) {
+            guard let view = textView, let query = linkQuery(in: view) else { return }
+            let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let text = view.textStorage.string as NSString
+            let after = NSMaxRange(query.range)
+            let closed = after + 2 <= text.length && text.substring(with: NSRange(location: after, length: 2)) == "]]"
+            let insert = closed ? name : name + "]]"
+            view.textStorage.replaceCharacters(in: query.range, with: insert)
+            view.selectedRange = NSRange(location: query.range.location + (name as NSString).length + 2, length: 0)
+            UISelectionFeedbackGenerator().selectionChanged()
+            bar?.show(suggestions: [])
+            textViewDidChange(view)
         }
 
         /// Return in a list item starts the next item; return on an empty item ends the list.
@@ -276,6 +365,7 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             moveCaret(to: textView.selectedRange.location, in: textView)
+            updateSuggestions(in: textView)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {

@@ -493,6 +493,7 @@ pub fn run() {
             db::db_query_batch,
             db::chat_message_save,
             db::chat_conversation_delete,
+            db::chat_conversation_rename,
             db::embed_apply,
             db::embed_remove,
             embed::embed_status,

@@ -13,8 +13,6 @@ import {
   readChatAttachmentDataUrl,
   resolveMcpServers,
   mentionContextBlock,
-  recallContextBlock,
-  recallForMessage,
   resolveNoteMentions,
   saveChatMessage,
   chatProviderCanSteer,
@@ -337,45 +335,28 @@ export async function deliverChatTurn(
     // contribute their refusal only, and a failed resolution degrades
     // to a structured miss — the send always goes out. The block rides
     // the model-bound message alone: the bubble and the persisted turn
-    // keep the text as typed.
+    // keep the text as typed. Nothing else is attached automatically: the
+    // model searches and reads the vault through its own tools, so what it
+    // shows as read is what it chose to read.
     const mentions = await resolveNoteMentions(trimmed)
     const mentionBlock = mentionContextBlock(mentions)
-    // Beside the explicit mentions, the vault's own memory: one ranked FTS
-    // pass over the index surfaces the top passages touching this message,
-    // with provenance. Mentioned notes are excluded (their full content
-    // already rides the turn) and any failure degrades to no recall.
-    const recalled = await recallForMessage(
-      trimmed,
-      mentions.map((mention) => mention.path),
-    )
-    const recallBlock = recallContextBlock(recalled)
-    const contextBlock = [mentionBlock, recallBlock].filter((block) => block !== '').join('\n\n')
-    if (contextBlock !== '') {
-      const notes = [
-        ...mentions.flatMap((mention) =>
-          mention.path !== null && mention.content !== null
-            ? [
-                {
-                  path: mention.path,
-                  title: mention.title ?? mention.path,
-                  excerpt: mention.content.slice(0, 280),
-                  source: 'mention' as const,
-                },
-              ]
-            : [],
-        ),
-        ...recalled.map((hit) => ({
-          path: hit.path,
-          title: hit.title,
-          excerpt: (hit.snippet ?? hit.preview).slice(0, 280),
-          source: 'recall' as const,
-        })),
-      ]
+    if (mentionBlock !== '') {
+      const notes = mentions.flatMap((mention) =>
+        mention.path !== null && mention.content !== null
+          ? [
+              {
+                path: mention.path,
+                title: mention.title ?? mention.path,
+                excerpt: mention.content.slice(0, 280),
+              },
+            ]
+          : [],
+      )
       if (notes.length > 0) {
         updateTurn((turn) => ({ ...turn, parts: [...turn.parts, { kind: 'context', notes }] }))
       }
       messages[messages.length - 1] = userMessage(
-        `${trimmed}\n\n${contextBlock}`,
+        `${trimmed}\n\n${mentionBlock}`,
         attachedWithFiles,
       )
     }

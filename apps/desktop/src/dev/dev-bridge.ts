@@ -71,6 +71,7 @@ const chatSaveArgsSchema = z.object({
   }),
 })
 const chatDeleteArgsSchema = z.object({ id: z.string() })
+const chatRenameArgsSchema = z.object({ id: z.string(), title: z.string() })
 const browserArgsSchema = z.object({ url: z.url() })
 const leaseArgsSchema = z.object({ leaseId: z.number() })
 const inflightMarkArgsSchema = z.object({
@@ -535,6 +536,11 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       }
       case 'chat_conversation_delete': {
         index.deleteChatConversation(chatDeleteArgsSchema.parse(args).id)
+        return null
+      }
+      case 'chat_conversation_rename': {
+        const { id, title } = chatRenameArgsSchema.parse(args)
+        index.renameChatConversation(id, title)
         return null
       }
       case 'quick_capture_show':

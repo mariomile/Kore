@@ -6,7 +6,9 @@ use kore_index_schema::LATEST_SCHEMA_VERSION;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::chat_write::{delete_conversation, save_message, ChatConversation, ChatMessageRow};
+use super::chat_write::{
+    delete_conversation, rename_conversation, save_message, ChatConversation, ChatMessageRow,
+};
 use super::embed_write::{apply_chunks, remove_chunks, EmbeddedChunk};
 use super::migrations::{migrate, migrate_to, open_in_memory, open_index_at, validate_migrations};
 use super::query::{open_read_connection, run_query};
@@ -2107,6 +2109,19 @@ fn chat_conversation_delete_cascades_to_messages() {
     let messages = run_query(&conn, "SELECT id FROM chat_messages", &[]).unwrap();
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0]["id"], Value::from("m2"));
+}
+
+#[test]
+fn chat_conversation_rename_survives_later_saves() {
+    // A message save upserts the conversation row on every turn; it must
+    // keep a renamed title rather than writing the first-message title back.
+    let conn = migrated();
+    save_message(&conn, &conversation("c1"), &chat_message("m1", "c1")).unwrap();
+    rename_conversation(&conn, "c1", "Renamed").unwrap();
+    save_message(&conn, &conversation("c1"), &chat_message("m2", "c1")).unwrap();
+
+    let rows = run_query(&conn, "SELECT title FROM chat_conversations", &[]).unwrap();
+    assert_eq!(rows[0]["title"], Value::from("Renamed"));
 }
 
 #[test]

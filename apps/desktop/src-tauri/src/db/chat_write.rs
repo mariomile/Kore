@@ -91,6 +91,14 @@ pub(super) fn save_message(
     Ok(())
 }
 
+/// Rename a conversation. The title is otherwise set once, on insert, from the
+/// first message; a rename is the only later write to it.
+pub(super) fn rename_conversation(conn: &Connection, id: &str, title: &str) -> AppResult<()> {
+    conn.prepare_cached("UPDATE chat_conversations SET title = ?2 WHERE id = ?1")?
+        .execute(params![id, title])?;
+    Ok(())
+}
+
 /// Delete a conversation; its messages cascade.
 pub(super) fn delete_conversation(conn: &Connection, id: &str) -> AppResult<()> {
     conn.prepare_cached("DELETE FROM chat_conversations WHERE id = ?1")?

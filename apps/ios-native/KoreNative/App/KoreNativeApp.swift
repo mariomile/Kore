@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -53,6 +54,10 @@ struct KoreNativeApp: App {
                 }
             }
             .onOpenURL(perform: open)
+            // A Kore note tapped in the iPhone's Spotlight search.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                if let target = SpotlightIndex.path(from: activity) { openNote(at: target) }
+            }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
                 guard pending, store.loaded else { return }
@@ -65,6 +70,15 @@ struct KoreNativeApp: App {
                 if loaded, inbox.newNote { openNewNote() }
             }
         }
+    }
+
+    /// Opens a note by its vault path on the Notes tab, as a tap would.
+    private func openNote(at target: String) {
+        guard let note = store.notes.first(where: { $0.path == target }) else { return }
+        tab = .notes
+        path = []
+        Perf.shared.begin("note_open")
+        path.append(note)
     }
 
     private func openNewNote() {
@@ -81,12 +95,8 @@ struct KoreNativeApp: App {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host {
         case "open":
-            guard let target = items.first(where: { $0.name == "path" })?.value,
-                  let note = store.notes.first(where: { $0.path == target }) else { return }
-            tab = .notes
-            path = []
-            Perf.shared.begin("note_open")
-            path.append(note)
+            guard let target = items.first(where: { $0.name == "path" })?.value else { return }
+            openNote(at: target)
         case "today":
             Perf.shared.begin("today_open")
             tab = .today

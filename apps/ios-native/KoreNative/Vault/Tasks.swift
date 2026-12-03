@@ -1,0 +1,184 @@
+import Foundation
+import SQLite3
+
+/// One open checkbox somewhere in the vault: a row of the Tasks tab.
+/// Located the way Kore locates it (packages/core markdown/edit.ts): the
+/// marker's UTF-16 offset in the file plus the marker line from `[` to the
+/// end of the line (`raw`), so an edit above the task cannot toggle the
+/// wrong line.
+struct TaskItem: Identifiable, Hashable, Sendable {
+    let notePath: String
+    let offset: Int
+    let raw: String
+    let text: String
+    let noteTitle: String
+    let noteModified: Date
+
+    var id: String { "\(notePath)#\(offset)" }
+}
+
+enum TaskText {
+    /// `- [ ] text`, `* [x] text`, `1. [ ] text`: the bullet, then the marker.
+    private static let line = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(\[[ xX]\])(?=[ \t]|$)"#)
+
+    /// Every task in `source`, outside frontmatter and fenced code, with the
+    /// same offset and `raw` Kore's indexer stores.
+    static func extract(_ source: String, path: String, title: String, modified: Date, openOnly: Bool) -> [TaskItem] {
+        let ns = source as NSString
+        var tasks: [TaskItem] = []
+        var fence: String?
+        var start = 0
+        var first = true
+        var inFrontmatter = false
+        while start <= ns.length {
+            let lineRange = ns.lineRange(for: NSRange(location: start, length: 0))
+            var content = ns.substring(with: lineRange)
+            while content.hasSuffix("\n") || content.hasSuffix("\r") { content.removeLast() }
+            defer {
+                first = false
+                start = lineRange.location + max(lineRange.length, 1)
+            }
+            let trimmed = content.trimmingCharacters(in: .whitespaces)
+            if first, trimmed == "---" { inFrontmatter = true; continue }
+            if inFrontmatter { if trimmed == "---" { inFrontmatter = false }; continue }
+            if let open = fence {
+                if trimmed.hasPrefix(open) { fence = nil }
+                continue
+            }
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fence = String(trimmed.prefix(3)); continue }
+            let range = NSRange(location: 0, length: (content as NSString).length)
+            guard let match = line.firstMatch(in: content, range: range) else { continue }
+            let marker = match.range(at: 1)
+            let checked = (content as NSString).substring(with: marker) != "[ ]"
+            if openOnly, checked { continue }
+            let raw = (content as NSString).substring(from: marker.location)
+            tasks.append(TaskItem(
+                notePath: path,
+                offset: lineRange.location + marker.location,
+                raw: raw,
+                text: plain(String(raw.dropFirst(3))),
+                noteTitle: title,
+                noteModified: modified
+            ))
+        }
+        return tasks
+    }
+
+    /// The index's task text, without a leading marker if it kept one.
+    static func words(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard t.hasPrefix("["), t.count >= 3, ["[ ]", "[x]", "[X]"].contains(String(t.prefix(3))) else { return t }
+        return String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The task's words without Markdown: `[[a|b]]` reads b, `[t](u)` reads t.
+    static func plain(_ markdown: String) -> String {
+        var s = markdown
+        let rules: [(String, String)] = [
+            (#"\[\[([^\]|]+)\|([^\]]+)\]\]"#, "$2"),
+            (#"\[\[([^\]]+)\]\]"#, "$1"),
+            (#"\[([^\]]+)\]\([^)]*\)"#, "$1"),
+            (#"(\*\*|__|~~|`)"#, ""),
+        ]
+        for (pattern, template) in rules {
+            s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+extension Vault {
+    enum TaskError: Error { case stale }
+
+    /// Open tasks, newest note first. From the index's `tasks` table
+    /// (migration 0011) when there is one; notes saved since the index was
+    /// built (`fresh`) are read from disk instead, as is every note without
+    /// an index.
+    func openTasks(fresh: Set<String>) -> [TaskItem] {
+        var tasks: [TaskItem]
+        var reread = fresh
+        if let indexed = openTasksFromIndex() {
+            tasks = indexed.filter { !fresh.contains($0.notePath) }
+        } else {
+            tasks = []
+            reread = Set(allMarkdownPaths())
+        }
+        for path in reread {
+            guard let source = try? read(path) else { continue }
+            let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
+            tasks += TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
+        }
+        return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
+    }
+
+    private func openTasksFromIndex() -> [TaskItem]? {
+        let dbURL = root.appendingPathComponent(".kore/index.sqlite")
+        var db: OpaquePointer?
+        guard FileManager.default.fileExists(atPath: dbURL.path),
+              sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            return nil
+        }
+        defer { sqlite3_close(db) }
+        let sql = """
+            SELECT t.note_path, t.marker_offset, t.raw, t.text, n.title, n.mtime
+            FROM tasks t JOIN notes n ON n.path = t.note_path
+            WHERE t.checked = 0
+            """
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        var tasks: [TaskItem] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let raw = Double(sqlite3_column_int64(stmt, 5))
+            tasks.append(TaskItem(
+                notePath: String(cString: sqlite3_column_text(stmt, 0)),
+                offset: Int(sqlite3_column_int64(stmt, 1)),
+                raw: String(cString: sqlite3_column_text(stmt, 2)),
+                text: TaskText.words(String(cString: sqlite3_column_text(stmt, 3))),
+                noteTitle: String(cString: sqlite3_column_text(stmt, 4)),
+                noteModified: Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
+            ))
+        }
+        return tasks
+    }
+
+    private func allMarkdownPaths() -> [String] {
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        let rootPath = root.standardizedFileURL.path
+        var paths: [String] = []
+        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            paths.append(String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)))
+        }
+        return paths
+    }
+
+    /// Flips `[ ]` and `[x]` by splicing the three marker characters, nothing
+    /// else, as Kore's toggleTaskMarker does. The recorded offset is trusted
+    /// only while that line is still a task with the same `raw`; otherwise the
+    /// unique task with those words is used, and anything else refuses (stale)
+    /// rather than ticking the wrong line. Returns the new file text.
+    func toggleTask(_ task: TaskItem) throws -> String {
+        let source = try read(task.notePath)
+        let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
+        // The words after the marker: the same task whether it is ticked or
+        // not, so a tick can be undone from the row it was made on.
+        let words = task.raw.dropFirst(3)
+        let offset: Int
+        if found.contains(where: { $0.offset == task.offset && $0.raw.dropFirst(3) == words }) {
+            offset = task.offset
+        } else {
+            let matches = found.filter { $0.raw.dropFirst(3) == words }
+            guard matches.count == 1 else { throw TaskError.stale }
+            offset = matches[0].offset
+        }
+        let ns = source as NSString
+        let marker = NSRange(location: offset, length: 3)
+        let next = ns.substring(with: marker) == "[ ]" ? "[x]" : "[ ]"
+        let text = ns.replacingCharacters(in: marker, with: next)
+        try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
+        return text
+    }
+}

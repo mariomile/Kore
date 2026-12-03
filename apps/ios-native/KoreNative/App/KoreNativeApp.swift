@@ -4,6 +4,7 @@ import SwiftUI
 struct KoreNativeApp: App {
     @State private var store = VaultStore()
     @State private var path: [NoteSummary] = []
+    @State private var todayPath: [NoteSummary] = []
     @State private var reportedLaunch = false
     @State private var tab = AppTab.today
 
@@ -14,10 +15,12 @@ struct KoreNativeApp: App {
             // iOS 26+ tab bar on Liquid Glass; it shrinks away while scrolling a note.
             TabView(selection: $tab) {
                 Tab("Today", systemImage: "sun.max", value: AppTab.today) {
-                    NavigationStack { TodayScreen() }
+                    NavigationStack(path: $todayPath) { TodayScreen() }
+                        .environment(\.openNote, OpenNoteAction { todayPath.append($0) })
                 }
                 Tab("Notes", systemImage: "doc.text", value: AppTab.notes) {
                     NavigationStack(path: $path) { NoteListScreen(path: $path) }
+                        .environment(\.openNote, OpenNoteAction { path.append($0) })
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)

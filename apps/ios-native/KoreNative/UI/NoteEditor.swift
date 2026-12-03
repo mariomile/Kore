@@ -7,10 +7,11 @@ import UIKit
 struct NoteEditorScreen: View {
     let note: NoteSummary
     @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
     @State private var conflictCopy: String?
 
     var body: some View {
-        NoteEditor(path: note.path, vault: store.vault, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { conflictCopy = name }
         })
@@ -46,9 +47,11 @@ struct NoteEditor: UIViewRepresentable {
     let path: String
     let vault: Vault
     var placeholder: String? = nil
+    /// Called with a `[[link]]` target when one is tapped.
+    var onOpenLink: (String) -> Void = { _ in }
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView(usingTextLayoutManager: true)
@@ -102,6 +105,7 @@ struct NoteEditor: UIViewRepresentable {
         let path: String
         let vault: Vault
         let onSaved: (String, Vault.SaveOutcome) -> Void
+        let onOpenLink: (String) -> Void
         let styler = MarkdownStyler()
         let layout = EditorLayout()
         weak var textView: UITextView?
@@ -113,9 +117,10 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.path = path
             self.vault = vault
+            self.onOpenLink = onOpenLink
             self.onSaved = onSaved
         }
 
@@ -298,7 +303,27 @@ struct NoteEditor: UIViewRepresentable {
         /// own tap, so ticking a box never opens the keyboard or the Markdown.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
-            return checkbox(at: g.location(in: view), in: view) != nil
+            let point = g.location(in: view)
+            return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil
+        }
+
+        /// The `[[link]]` target under `point`. On the line being edited a tap
+        /// places the caret instead, so the link stays editable.
+        private func link(at point: CGPoint, in view: UITextView) -> String? {
+            guard let position = view.closestPosition(to: point) else { return nil }
+            let offset = view.offset(from: view.beginningOfDocument, to: position)
+            let storage = view.textStorage
+            for candidate in [offset, offset - 1] where candidate >= 0 && candidate < storage.length {
+                var range = NSRange()
+                guard let target = storage.attribute(.koreLink, at: candidate, effectiveRange: &range) as? String,
+                      let start = view.position(from: view.beginningOfDocument, offset: range.location),
+                      let end = view.position(from: start, offset: range.length),
+                      let textRange = view.textRange(from: start, to: end) else { continue }
+                if view.isFirstResponder, let caret = styler.caret, NSLocationInRange(caret, range) || caret == NSMaxRange(range) { return nil }
+                let hit = view.selectionRects(for: textRange).contains { $0.rect.insetBy(dx: -4, dy: -6).contains(point) }
+                return hit ? target : nil
+            }
+            return nil
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
@@ -321,7 +346,14 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         @objc func tapped(_ g: UITapGestureRecognizer) {
-            guard let view = textView, let box = checkbox(at: g.location(in: view), in: view) else { return }
+            guard let view = textView else { return }
+            let point = g.location(in: view)
+            if let target = link(at: point, in: view) {
+                flush()
+                onOpenLink(target)
+                return
+            }
+            guard let box = checkbox(at: point, in: view) else { return }
             let checked = (view.textStorage.string as NSString).substring(with: box) != " "
             view.textStorage.replaceCharacters(in: box, with: checked ? " " : "x")
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

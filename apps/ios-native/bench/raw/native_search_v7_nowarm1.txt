@@ -1,0 +1,6 @@
+[kore-native] list_load 165.02
+[kore-native] list_count 3798 source=index
+[kore-native] search_warm 0.00
+[kore-native] launch_to_list 647.91
+[kore-native] footprint_mb 25.7
+[kore-native] search 120.94

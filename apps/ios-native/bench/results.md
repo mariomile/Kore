@@ -318,3 +318,49 @@ Copy of the synthetic vault with its index, file dates preserved (`cp -p`).
 - tasks_load: 19 ms on the synthetic vault; 223 to 323 ms on the real vault
   copy (3 launches: 4,791 files walked, 43 of them read from disk).
   Raw: `raw/native_tasks_v6_*.txt`.
+
+## v7: first search word, cause found (native)
+
+f8709b8 added a warm-up after launch (a background read of the FTS5
+inverted index, `search_fts_data`) and mmap on both connections. Same
+bench as v6, but colder: each launch runs on a fresh APFS clone of
+`/tmp/kore-bench-vault` (new files, so nothing of the index is in the
+Mac's page cache; reading the 425 MB index cold takes 0.98 s against
+0.43 s cached). v6 only relaunched the app, so its index was warm in the
+OS cache. Wait at least 3 s on the list, then the same 10 words.
+
+| First word ("product"), cold launch | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| f8709b8 as pulled (warm-up on) | 1,569 ms | 1,634 ms | |
+| Fixed query, warm-up on | **116 ms** | **122 ms** | **121 ms** |
+| Fixed query, warm-up off (kept) | **121 ms** | **125 ms** | |
+| Fixed query, typed about 5 s after launch | 116 ms | | |
+
+| Search, 10 words | median | p95 / max | n |
+|---|---|---|---|
+| f8709b8 as pulled | 42 ms | 1,569 ms | 10 |
+| Fixed query (warm-up on) | 69 ms | 116 ms | 10 |
+
+- The warm-up did not help: 1.6 s first word with it, and it costs 1.3 to
+  1.7 s of background reading (`search_warm`). The index's inverted lists
+  were never the cost.
+- The cost was the snippet. With `ORDER BY bm25(...)` SQLite builds the
+  snippet for every match before sorting (2,767 notes for "product*"),
+  reading each note's text from disk, and only then keeps 100. Fixed: the
+  query lets FTS5 sort by rank itself (`rank MATCH 'bm25(0.0, 8.0, 1.0)'
+  ORDER BY rank`), so snippets are built only for the rows returned. Same
+  100 notes in the same order (checked on product, agent, kore and a
+  two-word query). On the Mac CLI, cold: 1.47 s before, 0.09 s after.
+- With that fix the warm-up makes no difference (116 to 122 ms with it,
+  121 to 125 ms without), so it is removed: no 1.4 s of reading at every
+  launch. mmap stays on the search connection.
+- Reading `search_fts_content` at launch (step 3 of the brief) was not
+  tried: it was for a first word still above 300 ms.
+- Later words are 37 to 81 ms (v6: 16 to 64 ms). FTS5's own rank sort
+  costs a little more on warm queries; still well under a frame budget
+  for typing, and the worst case is now 125 ms instead of 1.6 s.
+- Launch is not slowed: `launch_to_list` 563 to 713 ms on these cold
+  clones (v1: 748 ms median), `list_load` 164 to 168 ms. First note open
+  after the queries: 212 ms (v1 small notes: 69 to 152 ms, the first open
+  after launch 1,184 ms once). Memory after 10 queries: 49 MB.
+  Raw: `raw/native_search_v7_*.txt`.

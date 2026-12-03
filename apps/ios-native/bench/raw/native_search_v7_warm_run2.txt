@@ -1,0 +1,7 @@
+[kore-native] list_load 221.74
+[kore-native] list_count 3798 source=index
+[kore-native] launch_to_list 655.63
+[kore-native] footprint_mb 26.3
+[kore-native] search_warm 1735.32
+[kore-native] search 1634.01
+app.kore.native.proto: 9292

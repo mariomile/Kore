@@ -22,25 +22,8 @@ final class SearchIndex: @unchecked Sendable {
         }
         db = handle
         // Reads go through the OS page cache instead of being copied into
-        // SQLite's own, so pages warmed by `warm(root:)` are used as they are.
+        // SQLite's own.
         sqlite3_exec(db, "PRAGMA mmap_size = 1073741824", nil, nil, nil)
-    }
-
-    /// The first query after launch used to cost 1.5-1.8 s: FTS5 reads its
-    /// inverted index (`search_fts_data`) from disk page by page. One
-    /// sequential pass over it at launch, on its own connection so it never
-    /// holds up a query, leaves those pages in the OS cache. The note text
-    /// (`search_fts_content`) is not read: snippets need only the top rows.
-    static func warm(root: URL) {
-        let url = root.appendingPathComponent(".kore/index.sqlite")
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
-            sqlite3_close(db)
-            return
-        }
-        defer { sqlite3_close(db) }
-        sqlite3_exec(db, "PRAGMA mmap_size = 1073741824", nil, nil, nil)
-        sqlite3_exec(db, "SELECT sum(length(block)) FROM search_fts_data; SELECT count(*) FROM search_fts_idx; SELECT count(*) FROM notes", nil, nil, nil)
     }
 
     deinit { sqlite3_close(db) }
@@ -63,10 +46,16 @@ final class SearchIndex: @unchecked Sendable {
 
     func search(_ query: String, limit: Int = 100) -> [NoteSummary]? {
         guard let match = Self.matchExpression(query) else { return [] }
+        // `ORDER BY rank` lets FTS5 sort the matches itself and build a
+        // snippet only for the rows it returns. With the snippet in a query
+        // ordered by a bm25() expression, SQLite built one for every match
+        // before sorting (2,767 for "product*"), reading each note's text
+        // from disk: that, not the inverted index, was the 1.5 s first query.
         let sql = """
             SELECT f.path, n.title, snippet(search_fts, 2, '', '', '…', 16), n.mtime
             FROM search_fts f JOIN notes n ON n.path = f.path
-            WHERE search_fts MATCH ?1 ORDER BY bm25(search_fts, 0, 8, 1) LIMIT ?2
+            WHERE search_fts MATCH ?1 AND rank MATCH 'bm25(0.0, 8.0, 1.0)'
+            ORDER BY rank LIMIT ?2
             """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-03 — 0.169.0
+
+- Shipped #809: incoming backlinks ••• menu (expand/collapse all, sort by title, date or mentions; N mentions count), Mac and iPhone. #817: daily stream keeps only the focused day as a live editor while scrolling; arrow-key day moves no longer jump.
+
 ## 2026-12-03 — 0.168.0
 
 - Shipped #812: iPhone chat opens as a sheet growing from the Chat button; one conversation menu (recent, rename, copy, save as note, delete) on Mac and iPhone; replies stop listing unrelated search hits as notes used.

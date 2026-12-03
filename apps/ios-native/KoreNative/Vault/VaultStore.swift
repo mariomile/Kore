@@ -74,6 +74,41 @@ final class VaultStore {
         }
     }
 
+    // MARK: Tasks
+
+    /// Open tasks across the vault; nil until the first load.
+    private(set) var tasks: [TaskItem]?
+    /// Notes written by this app since launch: the index does not know their
+    /// tasks yet, so they are read from disk.
+    @ObservationIgnored private var written: Set<String> = []
+
+    func loadTasks() async {
+        Perf.shared.begin("tasks_load")
+        let vault = self.vault, fresh = written
+        tasks = await Task.detached(priority: .userInitiated) { vault.openTasks(fresh: fresh) }.value
+        Perf.shared.end("tasks_load")
+    }
+
+    /// Ticks the task in its file. False when the line moved or vanished
+    /// under us (the list then reloads from disk).
+    func toggle(_ task: TaskItem) async -> Bool {
+        let vault = self.vault
+        let result = await Task.detached(priority: .userInitiated) { () -> String? in try? vault.toggleTask(task) }.value
+        guard let text = result else {
+            written.insert(task.notePath)
+            await loadTasks()
+            return false
+        }
+        didSave(path: task.notePath, text: text)
+        return true
+    }
+
+    /// The row for a task's note, also for daily notes the list leaves out.
+    func note(for task: TaskItem) -> NoteSummary {
+        notes.first(where: { $0.path == task.notePath })
+            ?? NoteSummary(path: task.notePath, title: task.noteTitle, preview: "", modified: task.noteModified, folder: (task.notePath as NSString).deletingLastPathComponent)
+    }
+
     func newNote() -> NoteSummary? {
         guard let path = try? vault.createNote() else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: "")
@@ -85,6 +120,7 @@ final class VaultStore {
     /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
         revision += 1
+        written.insert(path)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName)
         var note = notes.firstIndex(where: { $0.path == path }).map { notes.remove(at: $0) }

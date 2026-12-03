@@ -18,7 +18,9 @@ struct TodayScreen: View {
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .contentTransition(.numericText())
+                    // Snaps: numericText or a crossfade between two different
+                    // dates left both titles overlapping mid-way.
+                    .contentTransition(.identity)
                 WeekStrip(selected: $day) { store.exists(store.daily.path(for: $0)) }
                     .id(store.revision)
             }
@@ -29,6 +31,9 @@ struct TodayScreen: View {
                 store.didSave(path: path, text: text)
             })
             .id(path)
+            // The page swaps at once while the day selection slides: a
+            // crossfade between two days' text read as a smudge.
+            .transition(.identity)
         }
         .background(Color(token: Tokens.surface))
         .toolbar {
@@ -54,24 +59,24 @@ struct TodayScreen: View {
 }
 
 /// Seven days around the selected one; swipe for the previous or next week.
-/// Selected is accent glass that flows between days, today the accent ink,
+/// Selected is a solid accent circle that slides between days, today the accent ink,
 /// a dot marks a day with a note.
 struct WeekStrip: View {
     @Binding var selected: Date
     let hasNote: (Date) -> Bool
-    @Namespace private var glass
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let calendar = Calendar.current
         let start = calendar.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-        GlassEffectContainer {
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
                 let isToday = calendar.isDateInToday(day)
                 Button {
-                    withAnimation(.snappy) { selected = day }
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { selected = day }
                 } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
@@ -83,12 +88,13 @@ struct WeekStrip: View {
                             .contentTransition(.numericText())
                             .frame(width: 36, height: 36)
                             .background {
-                                // One accent glass drop that flows from day to day
-                                // (Liquid Glass morph between the old and new spot).
+                                // One accent circle that slides from day to day. Not
+                                // glass: inside a GlassEffectContainer the glass is
+                                // drawn above the label and hid the day number.
                                 if isSelected {
-                                    Color.clear
-                                        .glassEffect(.regular.tint(Color(token: Tokens.accentFill)).interactive(), in: .circle)
-                                        .glassEffectID("selection", in: glass)
+                                    Circle()
+                                        .fill(Color(token: Tokens.accentFill))
+                                        .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
                         Circle()
@@ -103,13 +109,12 @@ struct WeekStrip: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        }
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 let weeks = value.translation.width < 0 ? 1 : -1
                 if let next = calendar.date(byAdding: .weekOfYear, value: weeks, to: selected) {
-                    withAnimation(.snappy) { selected = next }
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { selected = next }
                 }
             }
         )

@@ -6,7 +6,7 @@ import SwiftUI
 struct SearchScreen: View {
     @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
-    @State private var query = ""
+    @Binding var query: String
     @Namespace private var zoom
 
     var body: some View {
@@ -19,7 +19,10 @@ struct SearchScreen: View {
                     NoteRowButton(note: note, zoom: zoom) { path.append($0) }
                 }
             } header: {
-                SectionTitle(text: !searching ? "Recent" : store.searchIsRanked ? "Best matches" : "Matching notes")
+                // No header over the "No results" state.
+                if !notes.isEmpty {
+                    SectionTitle(text: !searching ? "Recent" : store.searchIsRanked ? "Best matches" : "Matching notes")
+                }
             }
         }
         .koreList()
@@ -34,7 +37,9 @@ struct SearchScreen: View {
             NoteEditorScreen(note: note)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
-        .searchable(text: $query, prompt: "Search notes")
+        // Always shown: with the default placement the field stayed hidden
+        // under the large title until a pull, so the tab opened on no field.
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes")
         .onChange(of: query) { _, q in store.search(q) }
     }
 }

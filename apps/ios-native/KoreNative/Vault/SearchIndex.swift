@@ -44,6 +44,13 @@ final class SearchIndex: @unchecked Sendable {
         return (quoted.dropLast() + [tail]).joined(separator: " ")
     }
 
+    /// The body starts with the note's H1, already shown as the row title:
+    /// drop it from the snippet so the preview starts with new words.
+    static func preview(_ snippet: String, title: String) -> String {
+        guard !title.isEmpty, snippet.hasPrefix(title) else { return snippet }
+        return String(snippet.dropFirst(title.count)).trimmingCharacters(in: .whitespaces)
+    }
+
     func search(_ query: String, limit: Int = 100) -> [NoteSummary]? {
         guard let match = Self.matchExpression(query) else { return [] }
         // `ORDER BY rank` lets FTS5 sort the matches itself and build a
@@ -69,10 +76,11 @@ final class SearchIndex: @unchecked Sendable {
             guard step == SQLITE_ROW else { return nil } // interrupted or failed
             let path = String(cString: sqlite3_column_text(stmt, 0))
             let raw = Double(sqlite3_column_int64(stmt, 3))
+            let title = String(cString: sqlite3_column_text(stmt, 1))
             notes.append(NoteSummary(
                 path: path,
-                title: String(cString: sqlite3_column_text(stmt, 1)),
-                preview: sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "",
+                title: title,
+                preview: Self.preview(sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "", title: title),
                 modified: Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw),
                 folder: (path as NSString).deletingLastPathComponent
             ))

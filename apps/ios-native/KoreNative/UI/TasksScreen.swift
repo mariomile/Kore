@@ -42,7 +42,7 @@ struct TasksScreen: View {
                         openNote(store.note(for: group.tasks[0]))
                     } label: {
                         HStack(spacing: Tokens.space1) {
-                            Text(group.title)
+                            Text(Self.heading(group.title))
                                 .lineLimit(1)
                             Image(systemName: "chevron.right")
                                 .imageScale(.small)
@@ -115,6 +115,19 @@ struct TasksScreen: View {
             guard await store.toggle(task) else { stale += 1; return }
             withAnimation(.snappy) { _ = hidden.remove(task.id) }
         }
+    }
+
+    /// A daily note's title is its file name (`2026-12-03`): show the day
+    /// the way Today does instead ("Today", "Yesterday", "Tuesday, 1 December").
+    static func heading(_ title: String) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard title.count == 10, let day = parser.date(from: title) else { return title }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Today" }
+        if calendar.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 
     struct Group { let path: String; let title: String; let tasks: [TaskItem] }

@@ -7,6 +7,7 @@ struct KoreNativeApp: App {
     @State private var todayPath: [NoteSummary] = []
     @State private var tasksPath: [NoteSummary] = []
     @State private var searchPath: [NoteSummary] = []
+    @State private var searchQuery = ""
     @State private var reportedLaunch = false
     @State private var tab = AppTab.today
 
@@ -30,7 +31,7 @@ struct KoreNativeApp: App {
                 }
                 // iOS 26+: the search role sets it apart as a glass button at the bar's end.
                 Tab(value: AppTab.search, role: .search) {
-                    NavigationStack(path: $searchPath) { SearchScreen(path: $searchPath) }
+                    NavigationStack(path: $searchPath) { SearchScreen(path: $searchPath, query: $searchQuery) }
                         .environment(\.openNote, OpenNoteAction { searchPath.append($0) })
                 }
             }

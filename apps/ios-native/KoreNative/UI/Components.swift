@@ -9,6 +9,7 @@ struct GlassToast: View {
     let text: String
     var symbol: String? = nil
     var action: (label: String, run: () -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
@@ -36,7 +37,7 @@ struct GlassToast: View {
         .glassEffect(.regular.interactive(), in: .capsule)
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space3)
-        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92, anchor: .bottom)))
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92, anchor: .bottom)))
     }
 }
 
@@ -91,8 +92,12 @@ struct NoteRowButton: View {
                 open(note)
             }
             NoteActions(note: note)
+                .environment(store)
         } preview: {
+            // The preview is hosted outside this view's environment: without
+            // passing the store in, a long press crashed the app.
             NotePreview(note: note)
+                .environment(store)
         }
         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
         .listRowSeparator(.hidden)
@@ -129,9 +134,7 @@ struct NotePreview: View {
                 .kerning(-0.02 * 22)
                 .foregroundStyle(Color(token: Tokens.text))
             Text(Self.readable(body, title: note.title))
-                .font(.inter(15))
                 .lineSpacing(4)
-                .foregroundStyle(Color(token: Tokens.textSecondary))
         }
         .padding(Tokens.space5)
         .frame(width: 340, height: 420, alignment: .topLeading)
@@ -139,18 +142,29 @@ struct NotePreview: View {
     }
 
     /// Markdown marks off, the title line dropped (it is already above).
-    private static func readable(_ markdown: String, title: String) -> String {
-        markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> String in
+    /// Headings keep their weight and full ink so the page has a shape.
+    private static func readable(_ markdown: String, title: String) -> AttributedString {
+        let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> (text: String, heading: Bool) in
                 var s = String(line)
-                for prefix in ["# ", "## ", "### ", "- [ ] ", "- [x] ", "- ", "> "] where s.hasPrefix(prefix) {
+                for prefix in ["### ", "## ", "# "] where s.hasPrefix(prefix) {
+                    return (TaskText.plain(String(s.dropFirst(prefix.count))), true)
+                }
+                for prefix in ["- [ ] ", "- [x] ", "- ", "> "] where s.hasPrefix(prefix) {
                     s = (prefix.hasPrefix("- [") ? (prefix == "- [x] " ? "✓ " : "○ ") : prefix == "- " ? "• " : "") + s.dropFirst(prefix.count)
                     break
                 }
-                return TaskText.plain(s)
+                return (TaskText.plain(s), false)
             }
-            .drop(while: { $0.trimmingCharacters(in: .whitespaces).isEmpty || $0 == title })
-            .joined(separator: "\n")
+            .drop(while: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty || $0.text == title })
+        var out = AttributedString()
+        for (i, line) in lines.enumerated() {
+            var part = AttributedString((i == 0 ? "" : "\n") + line.text)
+            part.font = .inter(15, line.heading ? .semibold : .regular)
+            part.foregroundColor = Color(token: line.heading ? Tokens.text : Tokens.textSecondary)
+            out += part
+        }
+        return out
     }
 }
 

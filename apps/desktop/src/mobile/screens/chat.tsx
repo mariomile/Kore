@@ -9,6 +9,7 @@ import { MobileChatComposer } from '@/mobile/chat-composer'
 import { MobileChatSuggestions } from '@/mobile/chat-suggestions'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useChatSession } from '@/providers/chat-provider'
+import { settingsRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 
 /**
@@ -96,7 +97,7 @@ export function MobileChat(): ReactElement {
               Add an AI provider to start chatting. Kore calls the provider directly with your own
               key — it stays in the device keychain, and private notes are never sent.
             </p>
-            <Button className="mt-5" onClick={() => navigate({ kind: 'settings' })}>
+            <Button className="mt-5" onClick={() => navigate(settingsRoute('ai'))}>
               Add an AI provider
             </Button>
           </div>

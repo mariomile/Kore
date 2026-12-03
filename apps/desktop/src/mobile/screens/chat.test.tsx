@@ -149,12 +149,12 @@ function Harness({ showScreen }: { showScreen: boolean }): ReactElement {
 }
 
 describe('MobileChat', () => {
-  it('with no provider, the call-to-action navigates to Settings', async () => {
+  it('with no provider, the call-to-action opens Settings → AI', async () => {
     await render(<Harness showScreen />)
 
     await page.getByRole('button', { name: 'Add an AI provider' }).click()
 
-    expect(probedRoute).toEqual({ kind: 'settings' })
+    expect(probedRoute).toEqual({ kind: 'settings', group: 'ai' })
   })
 
   it('sends the draft from the composer and renders the streamed turn', async () => {

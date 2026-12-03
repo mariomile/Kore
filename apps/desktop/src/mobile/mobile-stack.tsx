@@ -371,7 +371,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
   // A sheet dims what it covers harder than a pushed card does: it is a
   // separate surface floating over the screen, not the next page.
   const topRoute = transition.kind === 'pop' ? transition.exiting.route : route
-  const scrimTone = isSheet(topRoute) ? 'bg-scrim/50' : 'bg-scrim/25'
+  const scrimTone = isSheet(topRoute) ? 'bg-scrim/50 dark:bg-scrim/75' : 'bg-scrim/25'
 
   return (
     <div

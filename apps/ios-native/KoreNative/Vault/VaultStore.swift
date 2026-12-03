@@ -28,6 +28,15 @@ final class VaultStore {
         loaded = true
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
+        if result.source == .index {
+            let root = vault.root
+            Task.detached(priority: .utility) {
+                let started = DispatchTime.now().uptimeNanoseconds
+                SearchIndex.warm(root: root)
+                let ms = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+                await MainActor.run { Perf.shared.record("search_warm", ms: ms) }
+            }
+        }
     }
 
     /// Full-text results for the current query; nil while there is no query.

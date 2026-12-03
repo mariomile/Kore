@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-03 — 0.168.0
+
+- Shipped #812: iPhone chat opens as a sheet growing from the Chat button; one conversation menu (recent, rename, copy, save as note, delete) on Mac and iPhone; replies stop listing unrelated search hits as notes used.
+
 ## 2026-12-03 — 0.167.1
 
 - Shipped #814: overlay occlusion re-checks on transitionend/animationend, so a menu moved by top/left under reduced motion (0.01ms transitions) hides the browser page; overlay tests drive frames by hand (fixes the recurring WebKit failure). #813: vendored tao 0.35.3 keeps the iOS scene configuration alive under the iOS 27 SDK.

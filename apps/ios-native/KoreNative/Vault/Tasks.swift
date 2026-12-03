@@ -98,10 +98,14 @@ extension Vault {
         var tasks: [TaskItem]
         var reread = fresh
         if let indexed = openTasksFromIndex() {
-            tasks = indexed.filter { !fresh.contains($0.notePath) }
+            // Files changed since the index was last written (sync, another
+            // app, a note born after the build) are read from disk too.
+            let built = (try? root.appendingPathComponent(".kore/index.sqlite").resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            reread.formUnion(markdownPaths(changedAfter: built))
+            tasks = indexed.filter { !reread.contains($0.notePath) }
         } else {
             tasks = []
-            reread = Set(allMarkdownPaths())
+            reread = Set(markdownPaths(changedAfter: .distantPast))
         }
         for path in reread {
             guard let source = try? read(path) else { continue }
@@ -145,11 +149,13 @@ extension Vault {
         return tasks
     }
 
-    private func allMarkdownPaths() -> [String] {
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+    private func markdownPaths(changedAfter date: Date) -> [String] {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
         var paths: [String] = []
         for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            guard date == .distantPast || ((try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast) > date else { continue }
             paths.append(String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)))
         }
         return paths

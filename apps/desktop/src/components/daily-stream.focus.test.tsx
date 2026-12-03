@@ -4,7 +4,7 @@ import { page } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
 import { setBridge } from '@kore/core'
-import { todayIso } from '@/lib/dates'
+import { formatDayLabel, todayIso } from '@/lib/dates'
 import { createDayWindow, neighborDate } from '@/lib/day-window'
 import { RouterProvider, useRouter, type NavigateOptions } from '@/routing/router'
 import type { Route } from '@/routing/route'
@@ -34,21 +34,29 @@ import { act } from '@/test-utils/act'
  */
 const focusLog = vi.hoisted(() => ({ calls: [] as string[] }))
 
+/** The stream's cross-day arrow handler, as the probe panes were handed it. */
+const exitBoundary = vi.hoisted(() => ({
+  handler: null as ((date: string, direction: 'up' | 'down') => boolean) | null,
+}))
+
 vi.mock('@/components/note-pane', () => ({
   NotePane: ({
     dailyDate,
     autoFocus = false,
     autoFocusSelection = 'start',
     registerHandle,
+    onExitBoundary,
   }: {
     dailyDate?: string
     autoFocus?: boolean
     autoFocusSelection?: 'start' | 'end'
+    onExitBoundary?: (date: string, direction: 'up' | 'down') => boolean
     registerHandle?: (
       date: string,
       handle: import('@/editor/note-editor').NoteEditorHandle | null,
     ) => void
   }) => {
+    exitBoundary.handler = onExitBoundary ?? null
     // Register a recording handle like the real pane's mounted editor would,
     // so the stream's imperative focus paths (heading click, cross-day arrow
     // navigation) are observable.
@@ -173,14 +181,49 @@ describe('DailyStream arrival focus', () => {
     expect(yesterday).not.toBeNull()
     const { view, anchored, paneFor } = await renderStream()
     await anchored(today)
-    await expect.element(paneFor(yesterday!)).toBeInTheDocument()
+    const heading = page.getByRole('heading', { name: formatDayLabel(yesterday!, 'mdy') })
+    await expect.element(heading).toBeInTheDocument()
+    expect(paneFor(yesterday!).query()).toBeNull()
     focusLog.calls.length = 0
 
-    const heading = paneFor(yesterday!).element().closest('section')?.querySelector('h2')
-    expect(heading).not.toBeNull()
-    fireEvent.click(heading!)
+    fireEvent.click(heading.element())
 
-    expect(focusLog.calls).toEqual([`focus:${yesterday}`, `setSelection:${yesterday}:start`])
+    await anchored(yesterday!)
+    await vi.waitFor(() =>
+      expect(focusLog.calls).toEqual([`focus:${yesterday}`, `setSelection:${yesterday}:start`]),
+    )
+    await view.unmount()
+  })
+
+  it('ArrowUp into a static day on screen focuses it without scrolling', async () => {
+    const today = todayIso()
+    const yesterday = neighborDate(createDayWindow(today), today, -1)
+    expect(yesterday).not.toBeNull()
+    const { view, anchored, paneFor } = await renderStream()
+    await anchored(today)
+    const heading = page.getByRole('heading', { name: formatDayLabel(yesterday!, 'mdy') })
+    await expect.element(heading).toBeInTheDocument()
+    expect(paneFor(yesterday!).query()).toBeNull()
+    const stream = page.getByTestId('daily-stream').element()
+    const todayRow = paneFor(today).element().closest('section')!
+    const todayTop = todayRow.getBoundingClientRect().top
+    focusLog.calls.length = 0
+
+    let handled: boolean | undefined
+    await act(() => {
+      handled = exitBoundary.handler?.(today, 'up')
+    })
+    expect(handled).toBe(true)
+
+    await anchored(yesterday!)
+    await vi.waitFor(() =>
+      expect(focusLog.calls).toEqual([`focus:${yesterday}`, `setSelection:${yesterday}:end`]),
+    )
+    // Aligning yesterday's end to the viewport bottom would push today down
+    // by most of a viewport; mounting in place leaves it where it was.
+    expect(Math.abs(todayRow.getBoundingClientRect().top - todayTop)).toBeLessThan(
+      stream.clientHeight / 4,
+    )
     await view.unmount()
   })
 

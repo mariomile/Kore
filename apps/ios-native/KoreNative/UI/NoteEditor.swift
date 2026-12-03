@@ -63,6 +63,8 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.layout.host = view
+        view.textLayoutManager?.delegate = c.layout
 
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = c
@@ -86,6 +88,7 @@ struct NoteEditor: UIViewRepresentable {
         let vault: Vault
         let onSaved: (String, Vault.SaveOutcome) -> Void
         let styler = MarkdownStyler()
+        let layout = EditorLayout()
         weak var textView: UITextView?
 
         /// The text as last read from or written to disk: the compare-before-write base.
@@ -107,7 +110,7 @@ struct NoteEditor: UIViewRepresentable {
             let storage = view.textStorage
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
-            styler.style(storage, in: NSRange(location: 0, length: (text as NSString).length))
+            styler.restyleAll(storage)
             storage.endEditing()
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
@@ -124,6 +127,9 @@ struct NoteEditor: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             keystrokeStart = DispatchTime.now().uptimeNanoseconds
+            let replaced = (textView.textStorage.string as NSString).substring(with: range)
+            // Deleting a fence or the frontmatter fence reshapes blocks below it.
+            if replaced.contains("```") || replaced.contains("---") { styler.needsFullRestyle = true }
             if text == "\n", continueList(in: textView, at: range) { return false }
             return true
         }
@@ -210,25 +216,69 @@ struct NoteEditor: UIViewRepresentable {
             textViewDidChange(view)
         }
 
+        // MARK: Caret line
+
+        /// The caret's line shows its Markdown; when the caret changes line,
+        /// the old line goes clean and the new one opens up.
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard textView.isFirstResponder else { return }
+            moveCaret(to: textView.selectedRange.location, in: textView)
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            moveCaret(to: textView.selectedRange.location, in: textView)
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            guard let old = styler.caret else { return }
+            styler.caret = nil
+            styler.restyleLines(textView.textStorage, at: [old])
+        }
+
+        private func moveCaret(to offset: Int, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let old = styler.caret
+            styler.caret = offset
+            guard text.length > 0 else { return }
+            let clamp = { (o: Int) in min(max(0, o), max(0, text.length - 1)) }
+            let newLine = text.paragraphRange(for: NSRange(location: clamp(offset), length: 0))
+            if let old, NSLocationInRange(clamp(old), newLine) { return }
+            styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
+        }
+
         // MARK: Checkboxes
 
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        /// A tap in a task's gutter toggles it and wins over the text view's
+        /// own tap, so ticking a box never opens the keyboard or the Markdown.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let view = textView else { return false }
+            return checkbox(at: g.location(in: view), in: view) != nil
+        }
 
-        @objc func tapped(_ g: UITapGestureRecognizer) {
-            guard let view = textView else { return }
-            let point = g.location(in: view)
-            guard let position = view.closestPosition(to: point) else { return }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UITapGestureRecognizer && other.view === textView
+        }
+
+        /// The `[ ]` box of the task line under `point`, if the point is in its gutter.
+        private func checkbox(at point: CGPoint, in view: UITextView) -> NSRange? {
+            guard let position = view.closestPosition(to: point) else { return nil }
             let offset = view.offset(from: view.beginningOfDocument, to: position)
             let text = view.textStorage.string as NSString
-            let line = text.lineRange(for: NSRange(location: min(offset, max(0, text.length - 1)), length: 0))
+            guard text.length > 0 else { return nil }
+            let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
             let lineText = text.substring(with: line)
-            guard let m = lineText.range(of: #"^\s*[-*] \[[ xX]\]"#, options: .regularExpression) else { return }
+            guard let m = lineText.range(of: #"^\s*[-*] \[[ xX]\] "#, options: .regularExpression) else { return nil }
             let markerEnd = line.location + (String(lineText[m]) as NSString).length
-            guard offset >= line.location, offset <= markerEnd + 1 else { return }
-            let box = NSRange(location: markerEnd - 2, length: 1)
-            let checked = text.substring(with: box) != " "
+            guard let textStart = view.position(from: view.beginningOfDocument, offset: markerEnd) else { return nil }
+            guard point.x < view.caretRect(for: textStart).minX + 2 else { return nil }
+            return NSRange(location: markerEnd - 3, length: 1)
+        }
+
+        @objc func tapped(_ g: UITapGestureRecognizer) {
+            guard let view = textView, let box = checkbox(at: g.location(in: view), in: view) else { return }
+            let checked = (view.textStorage.string as NSString).substring(with: box) != " "
             view.textStorage.replaceCharacters(in: box, with: checked ? " " : "x")
-            UISelectionFeedbackGenerator().selectionChanged()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             scheduleSave()
         }
 

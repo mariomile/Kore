@@ -14,7 +14,7 @@ struct NoteListScreen: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let notes = searching ? (store.searchResults ?? []) : store.notes
         List {
-            ForEach(searching ? [DaySection(title: "Best matches", notes: notes)] : Self.sections(notes), id: \.title) { section in
+            ForEach(searching ? [DaySection(title: store.searchIsRanked ? "Best matches" : "Matching notes", notes: notes)] : Self.sections(notes), id: \.title) { section in
                 Section {
                     ForEach(section.notes) { note in
                         Button {

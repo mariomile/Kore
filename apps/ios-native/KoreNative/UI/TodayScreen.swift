@@ -5,6 +5,7 @@ import SwiftUI
 /// days leaves no empty notes behind (Kore's rule).
 struct TodayScreen: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
     @State private var day = Calendar.current.startOfDay(for: .now)
 
     var body: some View {
@@ -24,7 +25,7 @@ struct TodayScreen: View {
             .padding(.horizontal, Tokens.space5)
             .padding(.bottom, Tokens.space2)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", onOpenLink: { openNote(link: $0, in: store) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             .id(path)
@@ -46,6 +47,7 @@ struct TodayScreen: View {
             // No empty glass pill while the button is hidden.
             .sharedBackgroundVisibility(onToday ? .hidden : .automatic)
         }
+        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0) }
         .sensoryFeedback(.selection, trigger: day)
         .onAppear { Perf.shared.end("today_open") }
     }

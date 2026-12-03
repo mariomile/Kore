@@ -292,7 +292,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         for m in Self.wiki.matches(in: lineText, range: local) {
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium)], range: at(m.range))
+            let target = (lineText as NSString).substring(with: m.range(at: 1))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
             if m.range(at: 2).location != NSNotFound {
@@ -380,6 +381,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 extension NSAttributedString.Key {
     /// On a list paragraph whose Markdown marker is hidden: what to draw in its gutter.
     static let koreMarker = NSAttributedString.Key("app.kore.marker")
+    /// On a `[[wiki link]]`: its target as written (before `|` and any `#heading`).
+    static let koreLink = NSAttributedString.Key("app.kore.link")
 }
 
 final class ListMarker: NSObject {

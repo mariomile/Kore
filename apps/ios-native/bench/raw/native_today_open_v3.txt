@@ -1,0 +1,2 @@
+[kore-native] today_open 35.46
+[kore-native] today_open 22.37

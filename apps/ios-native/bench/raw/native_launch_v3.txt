@@ -1,0 +1,25 @@
+--- run 1 t0=1796258033.138
+[kore-native] list_load 101.04  (wall_since_launch_cmd_ms=721)
+[kore-native] list_count 3798 source=index  (wall_since_launch_cmd_ms=721)
+[kore-native] launch_to_list 578.71  (wall_since_launch_cmd_ms=727)
+[kore-native] footprint_mb 23.4  (wall_since_launch_cmd_ms=727)
+--- run 2 t0=1796258038.581
+[kore-native] list_load 93.00  (wall_since_launch_cmd_ms=717)
+[kore-native] list_count 3798 source=index  (wall_since_launch_cmd_ms=717)
+[kore-native] launch_to_list 571.81  (wall_since_launch_cmd_ms=722)
+[kore-native] footprint_mb 23.6  (wall_since_launch_cmd_ms=722)
+--- run 3 t0=1796258044.016
+[kore-native] list_load 96.44  (wall_since_launch_cmd_ms=730)
+[kore-native] list_count 3798 source=index  (wall_since_launch_cmd_ms=730)
+[kore-native] launch_to_list 589.13  (wall_since_launch_cmd_ms=734)
+[kore-native] footprint_mb 23.6  (wall_since_launch_cmd_ms=736)
+--- run 4 t0=1796258049.444
+[kore-native] list_load 94.87  (wall_since_launch_cmd_ms=710)
+[kore-native] list_count 3798 source=index  (wall_since_launch_cmd_ms=710)
+[kore-native] launch_to_list 567.17  (wall_since_launch_cmd_ms=716)
+[kore-native] footprint_mb 23.6  (wall_since_launch_cmd_ms=716)
+--- run 5 t0=1796258054.890
+[kore-native] list_load 98.15  (wall_since_launch_cmd_ms=713)
+[kore-native] list_count 3798 source=index  (wall_since_launch_cmd_ms=713)
+[kore-native] launch_to_list 570.18  (wall_since_launch_cmd_ms=718)
+[kore-native] footprint_mb 23.7  (wall_since_launch_cmd_ms=718)

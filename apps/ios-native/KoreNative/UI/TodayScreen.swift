@@ -31,14 +31,20 @@ struct TodayScreen: View {
         }
         .background(Color(token: Tokens.surface))
         .toolbar {
-            if !Calendar.current.isDateInToday(day) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Today") {
-                        withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
-                    }
-                    .font(.inter(15, .semibold))
+            let onToday = Calendar.current.isDateInToday(day)
+            // Always present, hidden on today: adding the bar only when away
+            // from today pushed the whole page down by its height.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Today") {
+                    withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
                 }
+                .font(.inter(15, .semibold))
+                .opacity(onToday ? 0 : 1)
+                .disabled(onToday)
+                .accessibilityHidden(onToday)
             }
+            // No empty glass pill while the button is hidden.
+            .sharedBackgroundVisibility(onToday ? .hidden : .automatic)
         }
         .sensoryFeedback(.selection, trigger: day)
         .onAppear { Perf.shared.end("today_open") }

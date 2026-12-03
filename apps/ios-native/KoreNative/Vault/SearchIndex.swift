@@ -21,6 +21,26 @@ final class SearchIndex: @unchecked Sendable {
             return nil
         }
         db = handle
+        // Reads go through the OS page cache instead of being copied into
+        // SQLite's own, so pages warmed by `warm(root:)` are used as they are.
+        sqlite3_exec(db, "PRAGMA mmap_size = 1073741824", nil, nil, nil)
+    }
+
+    /// The first query after launch used to cost 1.5-1.8 s: FTS5 reads its
+    /// inverted index (`search_fts_data`) from disk page by page. One
+    /// sequential pass over it at launch, on its own connection so it never
+    /// holds up a query, leaves those pages in the OS cache. The note text
+    /// (`search_fts_content`) is not read: snippets need only the top rows.
+    static func warm(root: URL) {
+        let url = root.appendingPathComponent(".kore/index.sqlite")
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            return
+        }
+        defer { sqlite3_close(db) }
+        sqlite3_exec(db, "PRAGMA mmap_size = 1073741824", nil, nil, nil)
+        sqlite3_exec(db, "SELECT sum(length(block)) FROM search_fts_data; SELECT count(*) FROM search_fts_idx; SELECT count(*) FROM notes", nil, nil, nil)
     }
 
     deinit { sqlite3_close(db) }

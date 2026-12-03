@@ -85,6 +85,47 @@ struct Vault: Sendable {
         return notes
     }
 
+    /// Full-text search over the index's `search_fts` (FTS5, title and body),
+    /// best match first, the matching words as the row preview. Nil without
+    /// an index: the caller falls back to filtering the list.
+    func search(_ query: String, limit: Int = 100) -> [NoteSummary]? {
+        let terms = query.split(whereSeparator: { $0.isWhitespace })
+            .map { "\"" + $0.replacingOccurrences(of: "\"", with: "") + "\"*" }
+        guard !terms.isEmpty else { return [] }
+        let dbURL = root.appendingPathComponent(".kore/index.sqlite")
+        var db: OpaquePointer?
+        guard FileManager.default.fileExists(atPath: dbURL.path),
+              sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            return nil
+        }
+        defer { sqlite3_close(db) }
+        let sql = """
+            SELECT f.path, n.title, snippet(search_fts, 2, '', '', '…', 16), n.mtime
+            FROM search_fts f JOIN notes n ON n.path = f.path
+            WHERE search_fts MATCH ?1 ORDER BY bm25(search_fts, 0, 8, 1) LIMIT ?2
+            """
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        let match = terms.joined(separator: " ")
+        sqlite3_bind_text(stmt, 1, match, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        sqlite3_bind_int(stmt, 2, Int32(limit))
+        var notes: [NoteSummary] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let path = String(cString: sqlite3_column_text(stmt, 0))
+            let raw = Double(sqlite3_column_int64(stmt, 3))
+            notes.append(NoteSummary(
+                path: path,
+                title: String(cString: sqlite3_column_text(stmt, 1)),
+                preview: sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "",
+                modified: Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw),
+                folder: Self.folder(of: path)
+            ))
+        }
+        return notes
+    }
+
     /// Without an index: walk the folder, title from the file name, then refine
     /// titles and previews from the first 4 KB of each file, in parallel.
     private func listByWalking() -> [NoteSummary] {

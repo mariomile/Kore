@@ -30,6 +30,25 @@ final class VaultStore {
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
     }
 
+    /// Full-text results for the current query; nil while there is no query.
+    private(set) var searchResults: [NoteSummary]?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+
+    /// Searches the index off the main thread; a newer query cancels an older one.
+    func search(_ query: String) {
+        searchTask?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { searchResults = nil; return }
+        let vault = self.vault
+        searchTask = Task {
+            Perf.shared.begin("search")
+            let found = await Task.detached(priority: .userInitiated) { vault.search(q) }.value
+            guard !Task.isCancelled else { return }
+            searchResults = found ?? filtered(q)
+            Perf.shared.end("search")
+        }
+    }
+
     func filtered(_ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return notes }

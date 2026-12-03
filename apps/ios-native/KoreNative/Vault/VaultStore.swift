@@ -11,6 +11,13 @@ final class VaultStore {
     private(set) var source: Vault.ListSource = .walk
 
     @ObservationIgnored let vault = Vault.resolve()
+    @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
+    /// Bumped on every save, so day dots and rows that read the disk refresh.
+    private(set) var revision = 0
+
+    func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: vault.url(for: path).path)
+    }
 
     func load() async {
         Perf.shared.begin("list_load")
@@ -39,11 +46,13 @@ final class VaultStore {
     }
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
+    /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
-        guard let index = notes.firstIndex(where: { $0.path == path }) else { return }
-        var note = notes.remove(at: index)
-        let fileName = (path as NSString).lastPathComponent.replacingOccurrences(of: ".md", with: "")
+        revision += 1
+        let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName)
+        var note = notes.firstIndex(where: { $0.path == path }).map { notes.remove(at: $0) }
+            ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         note.title = summary.title
         note.preview = summary.preview
         note.modified = Date()

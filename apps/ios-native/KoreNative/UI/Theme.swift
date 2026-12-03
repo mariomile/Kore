@@ -17,6 +17,10 @@ enum Tokens {
     static let textMuted = dynamic(light: rgb(0x8A8E96), dark: rgb(0x66686F))
 
     static let accent = dynamic(light: rgb(0x4F46E5), dark: rgb(0x7B7EF4))
+    /// `--accent-fill`: a solid accent block with a label on it.
+    static let accentFill = dynamic(light: rgb(0x4F46E5), dark: rgb(0x5E5CE6))
+    /// `--text-on-brand`.
+    static let textOnAccent = UIColor.white
     static let accentSoft = dynamic(light: rgb(0xE0E7FF), dark: UIColor(red: 123 / 255, green: 126 / 255, blue: 244 / 255, alpha: 0.16))
     static let accentSoftText = dynamic(light: rgb(0x4338CA), dark: rgb(0xA5A8F8))
     static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))

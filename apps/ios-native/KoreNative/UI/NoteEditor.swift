@@ -45,6 +45,7 @@ struct NoteEditorScreen: View {
 struct NoteEditor: UIViewRepresentable {
     let path: String
     let vault: Vault
+    var placeholder: String? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onSaved: onSaved) }
@@ -72,6 +73,20 @@ struct NoteEditor: UIViewRepresentable {
 
         view.inputAccessoryView = FormatBar { [weak c] action in c?.apply(action) }
 
+        if let placeholder {
+            let label = UILabel()
+            label.text = placeholder
+            label.font = Tokens.inter(Tokens.bodySize)
+            label.textColor = Tokens.textMuted
+            label.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.topAnchor.constraint(equalTo: view.topAnchor, constant: view.textContainerInset.top),
+                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: view.textContainerInset.left + view.textContainer.lineFragmentPadding),
+            ])
+            c.placeholder = label
+        }
+
         c.textView = view
         c.load()
         return view
@@ -90,6 +105,7 @@ struct NoteEditor: UIViewRepresentable {
         let styler = MarkdownStyler()
         let layout = EditorLayout()
         weak var textView: UITextView?
+        weak var placeholder: UILabel?
 
         /// The text as last read from or written to disk: the compare-before-write base.
         private var base = ""
@@ -112,6 +128,7 @@ struct NoteEditor: UIViewRepresentable {
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
             storage.endEditing()
+            placeholder?.isHidden = !text.isEmpty
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -153,6 +170,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            placeholder?.isHidden = !textView.textStorage.string.isEmpty
             if let start = keystrokeStart {
                 keystrokeStart = nil
                 // Main-thread work for this key alone (edit + styling), which a

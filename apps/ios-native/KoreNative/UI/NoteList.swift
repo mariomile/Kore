@@ -53,18 +53,14 @@ struct NoteListScreen: View {
             NoteEditorScreen(note: note)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
-        // iOS 26: search lives in the bottom bar, on Liquid Glass, within thumb reach.
         .searchable(text: $query, prompt: "Search notes")
-        .searchToolbarBehavior(.minimize)
         .toolbar {
             // iOS 27: pinned, so it stays put when the bar minimizes.
             ToolbarItem(placement: .topBarPinnedTrailing) {
                 Button { showPerf = true } label: { Image(systemName: "gauge.with.dots.needle.33percent") }
                     .accessibilityLabel("Timings")
             }
-            DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     if let note = store.newNote() {
                         created += 1
@@ -72,7 +68,6 @@ struct NoteListScreen: View {
                         path.append(note)
                     }
                 } label: { Image(systemName: "square.and.pencil") }
-                    .buttonStyle(.glassProminent)
                     .accessibilityLabel("New note")
             }
         }

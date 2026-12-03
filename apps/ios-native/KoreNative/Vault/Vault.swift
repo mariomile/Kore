@@ -152,6 +152,8 @@ struct Vault: Sendable {
             try text.write(to: copy, atomically: true, encoding: .utf8)
             return .conflictCopy(copy.lastPathComponent)
         }
+        // A daily note's folder may not exist yet: the first keystroke creates both.
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: target, atomically: true, encoding: .utf8)
         return .saved
     }

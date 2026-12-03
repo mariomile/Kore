@@ -5,12 +5,22 @@ struct KoreNativeApp: App {
     @State private var store = VaultStore()
     @State private var path: [NoteSummary] = []
     @State private var reportedLaunch = false
+    @State private var tab = AppTab.today
+
+    enum AppTab: Hashable { case today, notes }
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack(path: $path) {
-                NoteListScreen(path: $path)
+            // iOS 26+ tab bar on Liquid Glass; it shrinks away while scrolling a note.
+            TabView(selection: $tab) {
+                Tab("Today", systemImage: "sun.max", value: AppTab.today) {
+                    NavigationStack { TodayScreen() }
+                }
+                Tab("Notes", systemImage: "doc.text", value: AppTab.notes) {
+                    NavigationStack(path: $path) { NoteListScreen(path: $path) }
+                }
             }
+            .tabBarMinimizeBehavior(.onScrollDown)
             .tint(Color(token: Tokens.accent))
             .environment(store)
             .task {
@@ -28,16 +38,21 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://report` prints the timing summary.
+    /// the way a tap does; `korenative://today` shows Today; `korenative://report`
+    /// prints the timing summary.
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host {
         case "open":
             guard let target = items.first(where: { $0.name == "path" })?.value,
                   let note = store.notes.first(where: { $0.path == target }) else { return }
+            tab = .notes
             path = []
             Perf.shared.begin("note_open")
             path.append(note)
+        case "today":
+            Perf.shared.begin("today_open")
+            tab = .today
         case "report":
             for row in Perf.shared.summary() {
                 print(String(format: "[kore-native] summary %@ n=%d median=%.2f p95=%.2f", row.name, row.count, row.median, row.p95))

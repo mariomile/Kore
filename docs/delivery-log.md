@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.169.0 (2026-12-03): #809 backlinks menu with sort and expand/collapse; #817 smoother daily scrolling.
 - 0.168.0 (2026-12-03): #812 chat as a sheet from its button with one conversation menu.
 - 0.167.1 (2026-12-03): #814 browser page hides under menus with reduced motion; #813 iOS 27 SDK launch crash fix.
 - 0.167.0 (2026-12-02): #801 Memory shows every agent session; #804 one-tap memory kit update on the Mac; #799 lighter iPhone icons; #805 iPhone Memory Overview; #810 quieter agent clock, no duplicate Next list.

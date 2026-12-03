@@ -11,9 +11,10 @@ struct NoteListScreen: View {
     @Namespace private var zoom
 
     var body: some View {
-        let notes = store.filtered(query)
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let notes = searching ? (store.searchResults ?? []) : store.notes
         List {
-            ForEach(Self.sections(notes), id: \.title) { section in
+            ForEach(searching ? [DaySection(title: "Best matches", notes: notes)] : Self.sections(notes), id: \.title) { section in
                 Section {
                     ForEach(section.notes) { note in
                         Button {
@@ -41,7 +42,7 @@ struct NoteListScreen: View {
         .scrollContentBackground(.hidden)
         .background(Color(token: Tokens.surfaceApp))
         .overlay {
-            if store.loaded, notes.isEmpty {
+            if store.loaded, notes.isEmpty, !searching || store.searchResults != nil {
                 Text(query.isEmpty ? "No notes yet" : "No notes match “\(query)”")
                     .font(.inter(15))
                     .foregroundStyle(Color(token: Tokens.textMuted))
@@ -54,6 +55,7 @@ struct NoteListScreen: View {
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         .searchable(text: $query, prompt: "Search notes")
+        .onChange(of: query) { _, q in store.search(q) }
         .toolbar {
             // iOS 27: pinned, so it stays put when the bar minimizes.
             ToolbarItem(placement: .topBarPinnedTrailing) {

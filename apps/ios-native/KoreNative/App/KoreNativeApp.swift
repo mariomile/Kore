@@ -6,10 +6,11 @@ struct KoreNativeApp: App {
     @State private var path: [NoteSummary] = []
     @State private var todayPath: [NoteSummary] = []
     @State private var tasksPath: [NoteSummary] = []
+    @State private var searchPath: [NoteSummary] = []
     @State private var reportedLaunch = false
     @State private var tab = AppTab.today
 
-    enum AppTab: Hashable { case today, tasks, notes }
+    enum AppTab: Hashable { case today, tasks, notes, search }
 
     var body: some Scene {
         WindowGroup {
@@ -26,6 +27,11 @@ struct KoreNativeApp: App {
                 Tab("Notes", systemImage: "doc.text", value: AppTab.notes) {
                     NavigationStack(path: $path) { NoteListScreen(path: $path) }
                         .environment(\.openNote, OpenNoteAction { path.append($0) })
+                }
+                // iOS 26+: the search role sets it apart as a glass button at the bar's end.
+                Tab(value: AppTab.search, role: .search) {
+                    NavigationStack(path: $searchPath) { SearchScreen(path: $searchPath) }
+                        .environment(\.openNote, OpenNoteAction { searchPath.append($0) })
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)

@@ -76,9 +76,24 @@ counts the time a key waits in the queue before the editor sees it.
 - Native: 6–7 ms median when keeping up (p95 12 ms over the steady tail).
   In a burst it handles many keys in one main-thread turn and the backlog
   shows in the timer (first run: 81 of 200 keys over 50 ms, up to 1.2 s,
-  right after the editor took focus). That points at per-key restyling
-  (`MarkdownStyler`) of the whole 23 KB document. At human typing speed it
-  would not queue, but it is the first thing to fix in the prototype.
+  right after the editor took focus).
+
+Follow-up (same day): a second timer, `keystroke_work`, measures only the
+main-thread work for each key (the edit plus restyling its paragraph), which
+a burst cannot inflate. Over 200 keys in the same 23 KB note: **median
+4.9 ms, p95 7.7 ms, max 15 ms**. The styler already restyled only the edited
+paragraph; it also rescanned the whole note for code fences and frontmatter
+on every key, which now happens only on whole-note passes (the known blocks
+move with each edit instead). The injected text arrives at 100–160 keys/s,
+faster than ~5 ms of work plus a frame per key, so the queue in the
+next-frame timer is an artifact of the injection rate: at human speed
+(5–10 keys/s) nothing queues. The Tauri app throttled the same injection to
+~36 keys/s, so the two burst numbers are not comparable; `keystroke_work`
+is the native number to compare against device testing.
+
+| Run | next-frame timer (median / p95 / max) | `keystroke_work` (median / p95 / max) |
+|---|---|---|
+| Native, after the block-scan change | 8.5 / 588 / 677 ms | 4.9 / 7.7 / 15.5 ms |
 
 ## iOS 27 APIs (checked in the iPhoneSimulator27.2 SDK first)
 

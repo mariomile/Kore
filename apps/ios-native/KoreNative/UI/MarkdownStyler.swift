@@ -37,16 +37,23 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if touched.contains("```") || touched.contains("---") || delta < -1 {
             style(textStorage, in: NSRange(location: 0, length: text.length))
         } else {
+            // The edit cannot open or close a block: move the known blocks
+            // instead of rescanning the whole note on every keystroke.
+            blocks.shift(at: editedRange.location, by: delta)
             style(textStorage, in: lines)
         }
     }
 
-    /// Styles `range` (whole paragraphs) of `storage`.
+    /// Code fences and frontmatter, found by the last whole-note pass.
+    private var blocks = Blocks(frontmatter: nil, fences: [])
+
+    /// Styles `range` (whole paragraphs) of `storage`. Styling the whole note
+    /// also rescans its multi-line blocks.
     func style(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
+        if range.location == 0, range.length == text.length { blocks = blockRanges(text) }
         storage.setAttributes(baseAttributes, range: range)
-        let blocks = blockRanges(text)
         var location = range.location
         let end = NSMaxRange(range)
         while location < end {
@@ -209,7 +216,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Multi-line blocks
 
-    private struct Blocks { var frontmatter: NSRange?; var fences: [NSRange] }
+    private struct Blocks {
+        var frontmatter: NSRange?
+        var fences: [NSRange]
+
+        /// Follows an edit of `delta` characters at `location`: blocks after it
+        /// move, a block containing it grows or shrinks.
+        mutating func shift(at location: Int, by delta: Int) {
+            func moved(_ r: NSRange) -> NSRange {
+                if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
+                if location <= NSMaxRange(r) { return NSRange(location: r.location, length: max(0, r.length + delta)) }
+                return r
+            }
+            frontmatter = frontmatter.map(moved)
+            fences = fences.map(moved)
+        }
+    }
 
     private func blockRanges(_ text: NSString) -> Blocks {
         var blocks = Blocks(frontmatter: nil, fences: [])

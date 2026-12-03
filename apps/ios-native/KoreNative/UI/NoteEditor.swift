@@ -13,7 +13,7 @@ struct NoteEditorScreen: View {
     var body: some View {
         NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
-            if case let .conflictCopy(name) = outcome { conflictCopy = name }
+            if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surface))
@@ -28,16 +28,18 @@ struct NoteEditorScreen: View {
                     .lineLimit(1)
                     .truncationMode(.head)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    NoteActions(note: note)
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Note actions")
+            }
         }
         .overlay(alignment: .bottom) {
             if let conflictCopy {
-                Text("Changed elsewhere. Your edit is in \(conflictCopy)")
-                    .font(.inter(13, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .padding(.horizontal, Tokens.space4)
-                    .padding(.vertical, Tokens.space2 + 2)
-                    .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                    .padding(.bottom, Tokens.space6)
+                GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", symbol: "doc.on.doc")
             }
         }
     }

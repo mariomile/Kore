@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Every open to-do in the vault, grouped by the note it lives in, newest
 /// note first. Ticking writes `[x]` into that note's file; the row stays a
-/// beat, struck through, then leaves (so a mistaken tap can be undone).
+/// beat, struck through, then leaves, and a glass Undo offers it back.
 struct TasksScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
@@ -16,6 +16,8 @@ struct TasksScreen: View {
     /// makes it the newest and would float its group to the top under the
     /// finger, so the undo tap lands on another row. Re-sorted on appear.
     @State private var order: [String: Int] = [:]
+    /// The last task that left the list, offered back on a glass Undo.
+    @State private var undoable: TaskItem?
 
     var body: some View {
         let listed = store.tasks ?? []
@@ -55,20 +57,16 @@ struct TasksScreen: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(Tokens.space4)
-        .scrollContentBackground(.hidden)
-        .background(Color(token: Tokens.surfaceApp))
+        .koreList()
         .overlay {
             if store.tasks != nil, tasks.isEmpty {
-                VStack(spacing: Tokens.space2) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.system(size: 40, weight: .light))
-                        .foregroundStyle(Color(token: Tokens.accent))
-                    Text("Nothing left to do")
-                        .font(.inter(15, .medium))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                }
+                EmptyState(title: "Nothing left to do", symbol: "checkmark.circle", message: "Open to-dos from every note gather here.")
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let undoable {
+                GlassToast(text: "Done: \(undoable.text)", symbol: "checkmark.circle.fill", action: ("Undo", { undo(undoable) }))
+                    .id(undoable.id)
             }
         }
         .navigationTitle("Tasks")
@@ -103,7 +101,19 @@ struct TasksScreen: View {
             withAnimation(.snappy) {
                 hidden.insert(task.id)
                 ticked[task.id] = nil
+                undoable = task
             }
+            try? await Task.sleep(for: .seconds(4))
+            if undoable?.id == task.id { withAnimation(.snappy) { undoable = nil } }
+        }
+    }
+
+    /// Puts a task that already left back: unticks it in its file.
+    private func undo(_ task: TaskItem) {
+        withAnimation(.snappy) { undoable = nil }
+        Task {
+            guard await store.toggle(task) else { stale += 1; return }
+            withAnimation(.snappy) { _ = hidden.remove(task.id) }
         }
     }
 
@@ -153,6 +163,7 @@ struct TaskRow: View {
                     .font(.system(size: 20, weight: .regular))
                     .foregroundStyle(Color(token: ticked ? Tokens.accent : Tokens.textMuted))
                     .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: ticked)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

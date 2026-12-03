@@ -54,15 +54,18 @@ struct TodayScreen: View {
 }
 
 /// Seven days around the selected one; swipe for the previous or next week.
-/// Selected is the accent fill, today the accent ink, a dot marks a day with a note.
+/// Selected is accent glass that flows between days, today the accent ink,
+/// a dot marks a day with a note.
 struct WeekStrip: View {
     @Binding var selected: Date
     let hasNote: (Date) -> Bool
+    @Namespace private var glass
 
     var body: some View {
         let calendar = Calendar.current
         let start = calendar.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        GlassEffectContainer {
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
@@ -77,8 +80,17 @@ struct WeekStrip: View {
                         Text(day.formatted(.dateTime.day()))
                             .font(.inter(16, isSelected || isToday ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
+                            .contentTransition(.numericText())
                             .frame(width: 36, height: 36)
-                            .background(Circle().fill(Color(token: isSelected ? Tokens.accentFill : .clear)))
+                            .background {
+                                // One accent glass drop that flows from day to day
+                                // (Liquid Glass morph between the old and new spot).
+                                if isSelected {
+                                    Color.clear
+                                        .glassEffect(.regular.tint(Color(token: Tokens.accentFill)).interactive(), in: .circle)
+                                        .glassEffectID("selection", in: glass)
+                                }
+                            }
                         Circle()
                             .fill(Color(token: hasNote(day) ? Tokens.textMuted : .clear))
                             .frame(width: 4, height: 4)
@@ -90,6 +102,7 @@ struct WeekStrip: View {
                 .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+        }
         }
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in

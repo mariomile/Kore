@@ -4,7 +4,7 @@ import { page } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect } from 'react'
 import { setBridge } from '@kore/core'
-import { todayIso } from '@/lib/dates'
+import { formatDayLabel, todayIso } from '@/lib/dates'
 import { createDayWindow, neighborDate } from '@/lib/day-window'
 import { RouterProvider, useRouter, type NavigateOptions } from '@/routing/router'
 import type { Route } from '@/routing/route'
@@ -173,14 +173,17 @@ describe('DailyStream arrival focus', () => {
     expect(yesterday).not.toBeNull()
     const { view, anchored, paneFor } = await renderStream()
     await anchored(today)
-    await expect.element(paneFor(yesterday!)).toBeInTheDocument()
+    const heading = page.getByRole('heading', { name: formatDayLabel(yesterday!, 'mdy') })
+    await expect.element(heading).toBeInTheDocument()
+    expect(paneFor(yesterday!).query()).toBeNull()
     focusLog.calls.length = 0
 
-    const heading = paneFor(yesterday!).element().closest('section')?.querySelector('h2')
-    expect(heading).not.toBeNull()
-    fireEvent.click(heading!)
+    fireEvent.click(heading.element())
 
-    expect(focusLog.calls).toEqual([`focus:${yesterday}`, `setSelection:${yesterday}:start`])
+    await anchored(yesterday!)
+    await vi.waitFor(() =>
+      expect(focusLog.calls).toEqual([`focus:${yesterday}`, `setSelection:${yesterday}:start`]),
+    )
     await view.unmount()
   })
 

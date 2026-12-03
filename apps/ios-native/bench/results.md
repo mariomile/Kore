@@ -229,3 +229,46 @@ Worse, not better. What the numbers say:
 
 Without `.kore/`: the field filters the 4,791 walked notes (12 ms) and the
 header now reads "Matching notes". Raw: `raw/native_search_v5_*.txt`.
+
+## v5: Tasks tab (native)
+
+Release build on the iOS 27.2 simulator, run on copies of the synthetic
+vault (with its Kore-built index, and without `.kore/`). Screenshots:
+`v5-native-tasks-{light,dark}.png`.
+
+| | tasks_load | tasks_open |
+|---|---|---|
+| Index (tasks table), 4 notes, 7 open | 19 to 32 ms | 19 to 51 ms |
+| No index (walk, 14 files), 6 notes, 9 open | 20 ms | 18 ms |
+
+Checked by hand:
+
+- Open to-dos grouped by note, newest note first (index `mtime` order),
+  file order inside a note. Checked ones are left out.
+- Tapping the circle: checkmark and strike-through, gone after about 1 s.
+  The file then has `[x]` on exactly that line and nothing else changed
+  (`diff` against the original copy, for every tick).
+- Tapping again inside that second undoes it: the file is byte-identical to
+  before.
+- Tapping the text or the section header opens the note.
+- Ticking the last one shows "Nothing left to do".
+- Without `.kore/` the walk finds every open task, including the daily note
+  and a nested child task, and a tick writes `[x]` the same way.
+
+Fixed: a tick saves the note, which makes it the newest, and the reload
+right after moved its whole group to the top of the list under the finger.
+The undo tap then landed on another row and opened a note instead of
+undoing. The screen now keeps group order while it is showing and re-sorts
+when it appears again.
+
+Not fixed, worth knowing:
+
+- With an index, notes added after the index was built are invisible to
+  the tab (here `Nested.md` and today's daily note, 4 open tasks missing).
+  The tab trusts the index for every note this app has not written itself;
+  on iPhone, files that arrive by sync without the Mac reindexing them will
+  be missed the same way.
+- A daily note's group header is its file name (`2026-12-03`), and a child
+  task is listed flat under its parent.
+
+Raw: `raw/native_tasks_v5_*.txt`.

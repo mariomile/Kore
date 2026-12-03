@@ -1,0 +1,20 @@
+[kore-native] list_load 126.33
+[kore-native] list_count 10 source=index
+[kore-native] launch_to_list 572.34
+[kore-native] footprint_mb 26.4
+[kore-native] tasks_open 19.45
+[kore-native] tasks_load 18.71
+[kore-native] tasks_load 5.45
+[kore-native] tasks_load 0.70
+[kore-native] tasks_load 1.46
+[kore-native] tasks_load 4.54
+[kore-native] tasks_load 1.60
+[kore-native] note_open 83.03
+[kore-native] tasks_load 46.41
+[kore-native] note_open 57.24
+[kore-native] tasks_load 34.57
+[kore-native] tasks_load 13.55
+[kore-native] tasks_load 0.95
+[kore-native] tasks_load 1.43
+[kore-native] tasks_load 0.85
+app.kore.native.proto: 81727

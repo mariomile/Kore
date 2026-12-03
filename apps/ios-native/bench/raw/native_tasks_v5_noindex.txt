@@ -1,0 +1,8 @@
+[kore-native] list_load 108.54
+[kore-native] list_count 14 source=walk
+[kore-native] launch_to_list 570.16
+[kore-native] footprint_mb 26.6
+[kore-native] tasks_open 17.73
+[kore-native] tasks_load 19.54
+[kore-native] tasks_load 4.75
+app.kore.native.proto: 85838

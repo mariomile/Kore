@@ -43,3 +43,9 @@ lto = "fat"
 # The release binaries carry no debug info, only the symbol table (~12 MB of
 # the desktop binary); panics still report their message and source location.
 strip = "symbols"
+
+# Vendored dependency fixes. Each entry carries its reason in
+# crates/vendor/README.md; drop it once the upstream release that contains the
+# fix is reachable from our Tauri version.
+[patch.crates-io]
+tao = { path = "crates/vendor/tao" }

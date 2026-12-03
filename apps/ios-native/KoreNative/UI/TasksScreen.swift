@@ -1,0 +1,153 @@
+import SwiftUI
+
+/// Every open to-do in the vault, grouped by the note it lives in, newest
+/// note first. Ticking writes `[x]` into that note's file; the row stays a
+/// beat, struck through, then leaves (so a mistaken tap can be undone).
+struct TasksScreen: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
+    /// Ticked and still on screen: kept here because the reload that follows
+    /// the save no longer lists them.
+    @State private var ticked: [String: TaskItem] = [:]
+    @State private var hidden: Set<String> = []
+    @State private var done = 0
+    @State private var stale = 0
+
+    var body: some View {
+        let listed = store.tasks ?? []
+        let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values).filter { !hidden.contains($0.id) }
+        List {
+            ForEach(Self.groups(tasks), id: \.path) { group in
+                Section {
+                    ForEach(group.tasks) { task in
+                        TaskRow(task: task, ticked: ticked[task.id] != nil) {
+                            tick(task)
+                        } open: {
+                            Perf.shared.begin("note_open")
+                            openNote(store.note(for: task))
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color(token: Tokens.surface))
+                    }
+                } header: {
+                    Button {
+                        Perf.shared.begin("note_open")
+                        openNote(store.note(for: group.tasks[0]))
+                    } label: {
+                        HStack(spacing: Tokens.space1) {
+                            Text(group.title)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .imageScale(.small)
+                        }
+                        .font(.inter(13, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .textCase(nil)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(Tokens.space4)
+        .scrollContentBackground(.hidden)
+        .background(Color(token: Tokens.surfaceApp))
+        .overlay {
+            if store.tasks != nil, tasks.isEmpty {
+                VStack(spacing: Tokens.space2) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(Color(token: Tokens.accent))
+                    Text("Nothing left to do")
+                        .font(.inter(15, .medium))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                }
+            }
+        }
+        .navigationTitle("Tasks")
+        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0) }
+        .sensoryFeedback(.success, trigger: done)
+        .sensoryFeedback(.warning, trigger: stale)
+        // A save anywhere (an edit, a tick) can add or remove tasks.
+        .task(id: store.revision) { await store.loadTasks() }
+        .onAppear { Perf.shared.end("tasks_open") }
+    }
+
+    private func tick(_ task: TaskItem) {
+        let undo = ticked[task.id] != nil
+        withAnimation(.snappy) { ticked[task.id] = undo ? nil : task }
+        if !undo { done += 1 }
+        Task {
+            guard await store.toggle(task) else {
+                ticked[task.id] = nil
+                stale += 1
+                return
+            }
+            guard !undo else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            // Still ticked after the pause: let it go.
+            guard ticked[task.id] != nil else { return }
+            withAnimation(.snappy) {
+                hidden.insert(task.id)
+                ticked[task.id] = nil
+            }
+        }
+    }
+
+    struct Group { let path: String; let title: String; let tasks: [TaskItem] }
+
+    /// Tasks arrive newest note first; one group per note in that order,
+    /// tasks in file order inside it.
+    static func groups(_ tasks: [TaskItem]) -> [Group] {
+        var order: [String] = []
+        var byPath: [String: [TaskItem]] = [:]
+        for task in tasks {
+            if byPath[task.notePath] == nil { order.append(task.notePath) }
+            byPath[task.notePath, default: []].append(task)
+        }
+        return order.map { path in
+            let items = (byPath[path] ?? []).sorted { $0.offset < $1.offset }
+            return Group(path: path, title: items.first?.noteTitle ?? path, tasks: items)
+        }
+    }
+}
+
+struct TaskRow: View {
+    let task: TaskItem
+    let ticked: Bool
+    let toggle: () -> Void
+    let open: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+            // The editor's own checkbox, so a task looks the same everywhere.
+            Button(action: toggle) {
+                Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(Color(token: ticked ? Tokens.accent : Tokens.textMuted))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ticked ? "Mark as not done" : "Mark as done")
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+
+            Button(action: open) {
+                Text(task.text.isEmpty ? "Untitled task" : task.text)
+                    .font(.inter(16))
+                    .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
+                    .strikethrough(ticked, color: Color(token: Tokens.textMuted))
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.vertical, Tokens.space2)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RowPressStyle())
+        }
+        .padding(.trailing, Tokens.space3)
+    }
+}

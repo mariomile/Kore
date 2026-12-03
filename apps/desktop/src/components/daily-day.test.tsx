@@ -83,7 +83,7 @@ function Day({
   registerHandle,
 }: {
   live: boolean
-  onActivate?: (date: string, point: { x: number; y: number }) => void
+  onActivate?: (date: string, position: 'start' | { x: number; y: number }) => void
   registerHandle?: (date: string, handle: unknown) => void
 }): ReactElement {
   return (

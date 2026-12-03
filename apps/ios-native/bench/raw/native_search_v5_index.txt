@@ -1,0 +1,18 @@
+[kore-native] list_load 332.41
+[kore-native] list_count 3798 source=index
+[kore-native] launch_to_list 760.07
+[kore-native] footprint_mb 26.5
+[kore-native] search 1562.40
+[kore-native] search 1518.82
+[kore-native] search 1283.98
+[kore-native] search 400.27
+[kore-native] search 825.97
+[kore-native] search 286.04
+[kore-native] search 339.52
+[kore-native] search 126.79
+[kore-native] search 394.42
+[kore-native] search 591.32
+[kore-native] summary launch_to_list n=1 median=760.07 p95=760.07
+[kore-native] summary list_load n=1 median=332.41 p95=332.41
+[kore-native] summary search n=10 median=591.32 p95=1562.40
+[kore-native] footprint_mb 51.7

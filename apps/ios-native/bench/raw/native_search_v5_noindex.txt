@@ -1,0 +1,9 @@
+[kore-native] list_load 474.30
+[kore-native] list_count 4791 source=walk
+[kore-native] launch_to_list 1714.88
+[kore-native] footprint_mb 34.0
+[kore-native] search 11.78
+[kore-native] summary launch_to_list n=1 median=1714.88 p95=1714.88
+[kore-native] summary list_load n=1 median=474.30 p95=474.30
+[kore-native] summary search n=1 median=11.78 p95=11.78
+[kore-native] footprint_mb 53.0

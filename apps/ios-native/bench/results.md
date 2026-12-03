@@ -191,3 +191,41 @@ The slow tail is the first three queries (1,675, 532 and 788 ms): a cold,
 425 MB index being paged in, with every keystroke starting a query that the
 next one cancels in Swift but not inside SQLite. After that, 2 to 55 ms.
 Raw: `raw/native_search_v4_*.txt`.
+
+### v4 rerun after e5ee16e (120 ms keystroke coalescing, index warmed after launch)
+
+Same Release build setup, same `/tmp/kore-bench-vault` copy and 425 MB index,
+cold launch, then about 3 s or more on the list before the first query (as a
+user would). Ten words typed one after another, each replacing the last:
+product, agent, design, meeting, voice, pricing, roadmap, kore, memory,
+search. Numbers from `korenative://report`.
+
+| Search, 10 queries typed one after another | median | p95 / max | n |
+|---|---|---|---|
+| Index (FTS5, 425 MB index), e5ee16e | **591 ms** (true median of 10: 496 ms) | 1,562 ms | 10 |
+| Index, v4 (for reference) | 42 ms | 1,675 ms | 10 |
+| No index (list filter), e5ee16e | 12 ms | 12 ms | 1 |
+
+Per query: 1,562, 1,519, 1,284, 400, 826, 286, 340, 127, 394, 591 ms.
+`korenative://report` takes the upper middle value as the median.
+
+Worse, not better. What the numbers say:
+
+- The warm-up did not remove the cold first query: 1.4 to 1.6 s on the first
+  word in three separate launches, each started well after the warm-up ran.
+  It warms with `"a"* LIMIT 1`, which does not touch the pages a real word
+  needs.
+- The cost is not opening the index: a word with no matches (`zqxw`) took
+  29 ms in the app. On the Mac, the same full query for a whole word takes
+  10 to 20 ms (`sqlite3` CLI, warm), while one-letter prefixes are the
+  expensive ones: `"d"*` 2.0 s, `"p"*` and `"a"*` 0.17 s.
+- So the likely cause is that keystrokes still start prefix queries: the
+  simulator's text input (and a person) types slower than one key per
+  120 ms, so `p`, `pr`, `pro`… each start a query that runs to the end
+  inside SQLite, and the final word waits behind them. Not verified inside
+  the app (it logs only the query that wins). Measuring the gap between
+  keystrokes, or interrupting SQLite on cancel (`sqlite3_interrupt`), is the
+  next step.
+
+Without `.kore/`: the field filters the 4,791 walked notes (12 ms) and the
+header now reads "Matching notes". Raw: `raw/native_search_v5_*.txt`.

@@ -5,47 +5,26 @@ import SwiftUI
 struct NoteListScreen: View {
     @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
-    @State private var query = ""
     @State private var showPerf = false
     @State private var created = 0
     @Namespace private var zoom
 
     var body: some View {
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        let notes = searching ? (store.searchResults ?? []) : store.notes
         List {
-            ForEach(searching ? [DaySection(title: store.searchIsRanked ? "Best matches" : "Matching notes", notes: notes)] : Self.sections(notes), id: \.title) { section in
+            ForEach(Self.sections(store.notes), id: \.title) { section in
                 Section {
                     ForEach(section.notes) { note in
-                        Button {
-                            Perf.shared.begin("note_open")
-                            path.append(note)
-                        } label: {
-                            NoteRow(note: note)
-                        }
-                        .buttonStyle(RowPressStyle())
-                        .matchedTransitionSource(id: note.id, in: zoom)
-                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        NoteRowButton(note: note, zoom: zoom) { path.append($0) }
                     }
                 } header: {
-                    Text(section.title)
-                        .font(.inter(13, .semibold))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .textCase(nil)
+                    SectionTitle(text: section.title)
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(Tokens.space4)
-        .scrollContentBackground(.hidden)
-        .background(Color(token: Tokens.surfaceApp))
+        .koreList()
         .overlay {
-            if store.loaded, notes.isEmpty, !searching || store.searchResults != nil {
-                Text(query.isEmpty ? "No notes yet" : "No notes match “\(query)”")
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+            if store.loaded, store.notes.isEmpty {
+                EmptyState(title: "No notes yet", symbol: "doc.text", message: "Tap the pencil to write your first one.")
             }
         }
         .navigationTitle("Notes")
@@ -54,8 +33,6 @@ struct NoteListScreen: View {
             NoteEditorScreen(note: note)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
-        .searchable(text: $query, prompt: "Search notes")
-        .onChange(of: query) { _, q in store.search(q) }
         .toolbar {
             // iOS 27: pinned, so it stays put when the bar minimizes.
             ToolbarItem(placement: .topBarPinnedTrailing) {
@@ -70,6 +47,9 @@ struct NoteListScreen: View {
                         path.append(note)
                     }
                 } label: { Image(systemName: "square.and.pencil") }
+                    // The screen's one primary action: the accent on glass.
+                    .buttonStyle(.glassProminent)
+                    .tint(Color(token: Tokens.accentFill))
                     .accessibilityLabel("New note")
             }
         }
@@ -102,6 +82,20 @@ struct NoteListScreen: View {
             groups[title, default: []].append(note)
         }
         return order.map { DaySection(title: $0, notes: groups[$0] ?? []) }
+    }
+}
+
+/// A list section's title: Kore's small semibold muted label, not the
+/// system's uppercase caption.
+struct SectionTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.inter(13, .semibold))
+            .foregroundStyle(Color(token: Tokens.textMuted))
+            .textCase(nil)
+            .contentTransition(.opacity)
     }
 }
 

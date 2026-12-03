@@ -1,0 +1,40 @@
+import SwiftUI
+
+/// Search, as iOS 26+ places it: its own tab, a glass button at the end of
+/// the tab bar that opens straight into the field. Before typing it offers
+/// the notes you touched last; while typing, the index's best matches.
+struct SearchScreen: View {
+    @Environment(VaultStore.self) private var store
+    @Binding var path: [NoteSummary]
+    @State private var query = ""
+    @Namespace private var zoom
+
+    var body: some View {
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let searching = !typed.isEmpty
+        let notes = searching ? (store.searchResults ?? []) : Array(store.notes.prefix(8))
+        List {
+            Section {
+                ForEach(notes) { note in
+                    NoteRowButton(note: note, zoom: zoom) { path.append($0) }
+                }
+            } header: {
+                SectionTitle(text: !searching ? "Recent" : store.searchIsRanked ? "Best matches" : "Matching notes")
+            }
+        }
+        .koreList()
+        .animation(.snappy, value: notes.map(\.id))
+        .overlay {
+            if searching, store.searchResults != nil, notes.isEmpty {
+                EmptyState(title: "No results", symbol: "magnifyingglass", message: "Nothing in your vault matches “\(typed)”.")
+            }
+        }
+        .navigationTitle("Search")
+        .navigationDestination(for: NoteSummary.self) { note in
+            NoteEditorScreen(note: note)
+                .navigationTransition(.zoom(sourceID: note.id, in: zoom))
+        }
+        .searchable(text: $query, prompt: "Search notes")
+        .onChange(of: query) { _, q in store.search(q) }
+    }
+}

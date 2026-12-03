@@ -30,7 +30,9 @@ enum TaskText {
         var start = 0
         var first = true
         var inFrontmatter = false
-        while start <= ns.length {
+        // `<`, not `<=`: at the very end of a file with no final newline,
+        // lineRange hands back the last line again and the loop never ends.
+        while start < ns.length {
             let lineRange = ns.lineRange(for: NSRange(location: start, length: 0))
             var content = ns.substring(with: lineRange)
             while content.hasSuffix("\n") || content.hasSuffix("\r") { content.removeLast() }
@@ -97,15 +99,20 @@ extension Vault {
     func openTasks(fresh: Set<String>) -> [TaskItem] {
         var tasks: [TaskItem]
         var reread = fresh
-        if let indexed = openTasksFromIndex() {
-            // Files changed since the index was last written (sync, another
-            // app, a note born after the build) are read from disk too.
-            let built = (try? root.appendingPathComponent(".kore/index.sqlite").resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            reread.formUnion(markdownPaths(changedAfter: built))
+        if let (indexed, known) = openTasksFromIndex() {
+            // Notes the index has not caught up with (sync, another app, a
+            // note born after the build) are read from disk too: unknown to
+            // the index, or changed on disk since their indexed version. The
+            // index file's own date says nothing here: any later write to it
+            // bumps it without indexing those notes.
+            reread.formUnion(markdownPaths().filter { path, modified in
+                guard let seen = known[path] else { return true }
+                return modified.timeIntervalSince(seen) > 1
+            }.map(\.path))
             tasks = indexed.filter { !reread.contains($0.notePath) }
         } else {
             tasks = []
-            reread = Set(markdownPaths(changedAfter: .distantPast))
+            reread = Set(markdownPaths().map(\.path))
         }
         for path in reread {
             guard let source = try? read(path) else { continue }
@@ -117,7 +124,8 @@ extension Vault {
         return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
     }
 
-    private func openTasksFromIndex() -> [TaskItem]? {
+    /// Open tasks from the index, and every indexed note's `mtime`.
+    private func openTasksFromIndex() -> ([TaskItem], [String: Date])? {
         let dbURL = root.appendingPathComponent(".kore/index.sqlite")
         var db: OpaquePointer?
         guard FileManager.default.fileExists(atPath: dbURL.path),
@@ -143,20 +151,33 @@ extension Vault {
                 raw: String(cString: sqlite3_column_text(stmt, 2)),
                 text: TaskText.words(String(cString: sqlite3_column_text(stmt, 3))),
                 noteTitle: String(cString: sqlite3_column_text(stmt, 4)),
-                noteModified: Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
+                noteModified: Self.indexDate(raw)
             ))
         }
-        return tasks
+        var known: [String: Date] = [:]
+        var notesStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT path, mtime FROM notes", -1, &notesStmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(notesStmt) }
+        while sqlite3_step(notesStmt) == SQLITE_ROW {
+            known[String(cString: sqlite3_column_text(notesStmt, 0))] = Self.indexDate(Double(sqlite3_column_int64(notesStmt, 1)))
+        }
+        return (tasks, known)
     }
 
-    private func markdownPaths(changedAfter date: Date) -> [String] {
+    /// The index stores `mtime` in milliseconds (older builds: seconds).
+    private static func indexDate(_ raw: Double) -> Date {
+        Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
+    }
+
+    /// Every Markdown file in the vault with its modification date.
+    private func markdownPaths() -> [(path: String, modified: Date)] {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
-        var paths: [String] = []
+        var paths: [(path: String, modified: Date)] = []
         for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
-            guard date == .distantPast || ((try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast) > date else { continue }
-            paths.append(String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)))
+            let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
+            paths.append((String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)), modified))
         }
         return paths
     }

@@ -272,3 +272,49 @@ Not fixed, worth knowing:
   task is listed flat under its parent.
 
 Raw: `raw/native_tasks_v5_*.txt`.
+
+## v6: interruptible search, Tasks read notes newer than the index (native)
+
+3b1a29d: one persistent search connection, `sqlite3_interrupt` on every new
+keystroke, prefix matching only on the last word and only from 3 letters,
+the in-memory filter under 3 letters. Same bench as the v4 rerun (Release,
+iOS 27.2 simulator, `/tmp/kore-bench-vault` with the 425 MB index, cold
+launch, at least 3 s before the first query, same 10 words).
+
+| Search, 10 queries typed one after another | median | p95 / max | n |
+|---|---|---|---|
+| Index, 3b1a29d | **40 ms** | 1,546 ms | 10 |
+| Index, e5ee16e (v4 rerun) | 591 ms | 1,562 ms | 10 |
+| Index, v4 | 42 ms | 1,675 ms | 10 |
+
+Per query: 1,546 (product), 390, 64, 39, 28, 40, 41, 16, 28, 25 ms.
+
+- The first word is still slow: 1.5 s, and 1.8 s on a second cold launch.
+  This time it was the only query of that word (no partial query ran
+  before it), so the cost is the index's first pages being read from disk,
+  not queries piling up. The second word pays a smaller share (390 ms); from
+  the third on it is 16 to 64 ms.
+- The simulator types a word in one burst, faster than the 80 ms pause,
+  so none of the 10 queries were interrupted. To check the interrupt I typed
+  "meeting" in pieces with a pause between them: the query for "meeti" was
+  stopped after 93 ms and returned nothing, and "meeting" ran right after it
+  (808 ms, cold). Measured with a temporary log line, removed before commit.
+  Raw: `raw/native_search_v6_*.txt`.
+
+### Tasks
+
+Copy of the synthetic vault with its index, file dates preserved (`cp -p`).
+
+- As pulled, `Nested.md` and today's daily note were still missing. The
+  check compared each file's date with the index file's own date, and the
+  index file was written after those notes were created, without them.
+  Fixed: a note is read from disk when the index has no row for it, or when
+  the file is newer than that note's indexed `mtime`. Both now appear (7
+  open tasks become 11), and ticking one still writes `[x]` on its line
+  only.
+- Fixed a hang: the task scanner looped forever on a file with no final
+  newline, so with the real vault copy the tab never finished loading.
+  The one file that triggered it had been changed after the index.
+- tasks_load: 19 ms on the synthetic vault; 223 to 323 ms on the real vault
+  copy (3 launches: 4,791 files walked, 43 of them read from disk).
+  Raw: `raw/native_tasks_v6_*.txt`.

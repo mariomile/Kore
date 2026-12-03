@@ -1,0 +1,6 @@
+[kore-native] tasks_open 37.65
+[kore-native] tasks_load 322.62
+[kore-native] tasks_open 24.36
+[kore-native] tasks_load 223.13
+[kore-native] tasks_open 26.40
+[kore-native] tasks_load 224.37

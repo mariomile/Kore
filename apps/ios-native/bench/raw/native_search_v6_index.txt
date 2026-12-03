@@ -1,0 +1,30 @@
+[kore-native] list_load 394.72
+[kore-native] list_count 3798 source=index
+[kore-native] launch_to_list 1417.33
+[kore-native] footprint_mb 25.8
+[kore-native] tasks_load 343.37
+[kore-native] search 1546.50
+[kore-native] search 389.97
+[kore-native] search 64.27
+[kore-native] search 38.94
+[kore-native] search 27.90
+[kore-native] search 40.47
+[kore-native] search 40.57
+[kore-native] search 15.87
+[kore-native] search 28.00
+[kore-native] search 25.15
+[kore-native] summary launch_to_list n=1 median=1417.33 p95=1417.33
+[kore-native] summary list_load n=1 median=394.72 p95=394.72
+[kore-native] summary search n=10 median=40.47 p95=1546.50
+[kore-native] summary tasks_load n=1 median=343.37 p95=343.37
+[kore-native] footprint_mb 68.3
+[kore-native] search_run q=product ms=1545.89 cancelled=0 nil=0
+[kore-native] search_run q=Agent ms=389.88 cancelled=0 nil=0
+[kore-native] search_run q=Design ms=64.13 cancelled=0 nil=0
+[kore-native] search_run q=Meeting ms=38.86 cancelled=0 nil=0
+[kore-native] search_run q=Voice ms=27.79 cancelled=0 nil=0
+[kore-native] search_run q=Pricing ms=40.37 cancelled=0 nil=0
+[kore-native] search_run q=Roadmap ms=40.46 cancelled=0 nil=0
+[kore-native] search_run q=Kore ms=15.78 cancelled=0 nil=0
+[kore-native] search_run q=Memory ms=27.91 cancelled=0 nil=0
+[kore-native] search_run q=Search ms=25.05 cancelled=0 nil=0

@@ -1,0 +1,6 @@
+[kore-native] list_load 140.55
+[kore-native] list_count 10 source=index
+[kore-native] launch_to_list 689.89
+[kore-native] footprint_mb 25.4
+[kore-native] tasks_open 26.17
+[kore-native] tasks_load 18.66

@@ -145,8 +145,15 @@ pub(crate) const FIRST_SCREEN_FALLBACK_DELAY: std::time::Duration =
 /// and [`REVEAL_FALLBACK_DELAY`] after `RunEvent::Ready`, for a page that
 /// never loads. Whichever arrives first wins; the rest are no-ops.
 #[cfg(desktop)]
-#[derive(Default)]
 pub(crate) struct MainWindowReveal(Arc<Once>);
+
+// `Once` has no `Default` on the pinned toolchain.
+#[cfg(desktop)]
+impl Default for MainWindowReveal {
+    fn default() -> Self {
+        Self(Arc::new(Once::new()))
+    }
+}
 
 #[cfg(desktop)]
 impl MainWindowReveal {

@@ -141,7 +141,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*]) \[( |x|X)\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
-    private static let quote = try! NSRegularExpression(pattern: #"^> ?"#)
+    // Indented too: Obsidian clippings nest quotes inside list items.
+    private static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
 
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {
         let lineText = text.substring(with: line)
@@ -307,7 +308,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in Self.tag.matches(in: lineText, range: local) {
             s.addAttribute(.foregroundColor, value: Tokens.accentSoftText, range: at(m.range))
         }
+        // Image embeds are not drawn yet: show their syntax small and quiet
+        // instead of a half-hidden link with a stray "!".
+        for m in Self.image.matches(in: lineText, range: local) {
+            s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
+        }
     }
+
+    private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\([^)\n]+\)|!\[\[[^\]\n]+\]\]"#)
 
     // MARK: Multi-line blocks
 

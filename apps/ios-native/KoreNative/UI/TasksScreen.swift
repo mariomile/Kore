@@ -197,5 +197,7 @@ struct TaskRow: View {
             .buttonStyle(RowPressStyle())
         }
         .padding(.trailing, Tokens.space3)
+        // A child task sits under its parent, one step in per level.
+        .padding(.leading, CGFloat(min(task.depth, 3)) * Tokens.space6)
     }
 }

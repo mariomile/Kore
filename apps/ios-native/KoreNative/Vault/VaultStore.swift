@@ -26,6 +26,8 @@ final class VaultStore {
         notes = result.notes
         source = result.source
         loaded = true
+        let listed = result.notes
+        Task.detached(priority: .background) { SpotlightIndex.replaceAll(with: listed) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
     }
@@ -183,5 +185,6 @@ final class VaultStore {
         note.pinned = summary.pinned
         note.modified = Date()
         notes.insert(note, at: 0)
+        SpotlightIndex.update(note)
     }
 }

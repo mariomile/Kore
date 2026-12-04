@@ -132,7 +132,7 @@ struct NotePreview: View {
     var body: some View {
         let body = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter(String($0.prefix(1200))).1) } ?? note.preview
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text(note.title)
+            Text(note.displayTitle)
                 .font(.inter(22, .bold))
                 .kerning(-0.02 * 22)
                 .foregroundStyle(Color(token: Tokens.text))

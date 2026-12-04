@@ -33,7 +33,7 @@ export function importMappingFromLayout(layout: VaultLayout): ImportMapping {
 /** Why a daily format can't be used, or `null` when it can. */
 export function dailyFormatProblem(format: string): string | null {
   return parseDailyFormat(format) === null
-    ? 'Use YYYY, MM (or M) and DD (or D) once each; text in [brackets] is kept as written.'
+    ? 'Include YYYY, a month (MM, M, MMMM or MMM) and a day (DD, D or Do); text in [brackets] is kept as written.'
     : null
 }
 

@@ -348,6 +348,9 @@ const obsidianConfigSchema = z.object({
   templates: z.string().nullable(),
   /** Templater's `plugins/templater-obsidian/data.json`; optional for hosts that predate it. */
   templater: z.string().nullable().default(null),
+  /** Periodic Notes' `data.json` and `community-plugins.json`; optional for hosts that predate them. */
+  periodicNotes: z.string().nullable().default(null),
+  communityPlugins: z.string().nullable().default(null),
 })
 
 /** The raw `.obsidian/daily-notes.json`, `app.json`, `templates.json` and Templater settings of a vault (`null` when absent). */

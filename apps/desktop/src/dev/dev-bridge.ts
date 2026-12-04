@@ -182,6 +182,8 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
           app: files.read('.obsidian/app.json'),
           templates: files.read('.obsidian/templates.json'),
           templater: files.read('.obsidian/plugins/templater-obsidian/data.json'),
+          periodicNotes: files.read('.obsidian/plugins/periodic-notes/data.json'),
+          communityPlugins: files.read('.obsidian/community-plugins.json'),
         }
       case 'list_attachments':
         return [...assets].map(([path, contents]) => ({

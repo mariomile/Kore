@@ -125,8 +125,96 @@ describe('parseDailyFormat', () => {
   it('rejects tokens Kore cannot round-trip', () => {
     expect(parseDailyFormat('YYYY/MM/DD [Journal]')).not.toBeNull()
     expect(parseDailyFormat('YY-MM-DD')).toBeNull()
-    expect(parseDailyFormat('YYYY-MMMM-DD')).toBeNull()
+    expect(parseDailyFormat('gggg-[W]ww')).toBeNull()
+    expect(parseDailyFormat('YYYY-MM-DD dd')).toBeNull()
     expect(parseDailyFormat('YYYY-MM')).toBeNull()
+  })
+
+  it('accepts names, ordinals and repeated fields', () => {
+    expect(parseDailyFormat('YYYY-MMMM-DD')).not.toBeNull()
+    expect(parseDailyFormat('YYYY/MM/YYYY-MM-DD')).not.toBeNull()
+    expect(parseDailyFormat('dddd, MMMM Do YYYY')).not.toBeNull()
+  })
+})
+
+describe('daily formats Obsidian vaults use', () => {
+  const cases: readonly (readonly [format: string, date: string, file: string])[] = [
+    ['YYYY/MM/YYYY-MM-DD', '2026-12-04', '2026/12/2026-12-04.md'],
+    ['YYYY/MM-MMMM/YYYY-MM-DD-dddd', '2026-12-04', '2026/12-December/2026-12-04-Friday.md'],
+    ['YYYY-MM-DD ddd', '2026-03-01', '2026-03-01 Sun.md'],
+    ['MMM D, YYYY', '2026-09-07', 'Sep 7, 2026.md'],
+    ['MMMM Do, YYYY', '2026-01-22', 'January 22nd, 2026.md'],
+    ['MMMM Do, YYYY', '2026-01-11', 'January 11th, 2026.md'],
+    ['YYYY_MM_DD', '2026-12-04', '2026_12_04.md'],
+  ]
+
+  it.each(cases)('%s names %s as %s and reads it back', (format, date, file) => {
+    setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, dailyFolder: 'Journal', dailyFormat: format })
+    expect(dailyPath(date)).toBe(`Journal/${file}`)
+    expect(dateFromDailyPath(`Journal/${file}`)).toBe(date)
+  })
+
+  it('refuses a path whose repeated fields or weekday disagree', () => {
+    setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, dailyFolder: '', dailyFormat: 'YYYY/MM/YYYY-MM-DD' })
+    expect(isDaily('2026/11/2026-12-04.md')).toBe(false)
+    setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, dailyFolder: '', dailyFormat: 'YYYY-MM-DD dddd' })
+    expect(isDaily('2026-12-04 Monday.md')).toBe(false)
+    expect(isDaily('2026-12-04 Friday.md')).toBe(true)
+  })
+})
+
+describe('Periodic Notes', () => {
+  const PERIODIC_0X = JSON.stringify({
+    daily: { enabled: true, folder: 'Journal/Daily', format: 'YYYY/MM/YYYY-MM-DD' },
+  })
+  const CORE_DAILY = JSON.stringify({ folder: 'Old', format: 'DD-MM-YYYY' })
+
+  it('drives the dailies when the plugin is enabled and its daily notes are on', () => {
+    const layout = vaultLayoutFromObsidian({
+      dailyNotes: CORE_DAILY,
+      app: null,
+      periodicNotes: PERIODIC_0X,
+      communityPlugins: JSON.stringify(['calendar', 'periodic-notes']),
+    })
+    expect(layout.dailyFolder).toBe('Journal/Daily')
+    expect(layout.dailyFormat).toBe('YYYY/MM/YYYY-MM-DD')
+  })
+
+  it('reads the active calendar set of the 1.x settings', () => {
+    const layout = vaultLayoutFromObsidian({
+      dailyNotes: null,
+      app: null,
+      periodicNotes: JSON.stringify({
+        activeCalendarSet: 'Work',
+        calendarSets: [
+          { id: 'Default', day: { enabled: true, folder: 'Home', format: 'YYYY-MM-DD' } },
+          {
+            id: 'Work',
+            day: { enabled: true, folder: 'Work', format: 'YYYY-MM-DD', templatePath: 'T/Day' },
+          },
+        ],
+      }),
+      communityPlugins: JSON.stringify(['periodic-notes']),
+    })
+    expect(layout.dailyFolder).toBe('Work')
+    expect(layout.dailyTemplate).toBe('T/Day.md')
+  })
+
+  it('leaves the core plugin in charge when Periodic Notes is off', () => {
+    const disabled = vaultLayoutFromObsidian({
+      dailyNotes: CORE_DAILY,
+      app: null,
+      periodicNotes: PERIODIC_0X,
+      communityPlugins: JSON.stringify(['calendar']),
+    })
+    expect(disabled.dailyFolder).toBe('Old')
+    const dailyOff = vaultLayoutFromObsidian({
+      dailyNotes: CORE_DAILY,
+      app: null,
+      periodicNotes: JSON.stringify({ daily: { enabled: false, folder: 'Journal' } }),
+      communityPlugins: JSON.stringify(['periodic-notes']),
+    })
+    expect(dailyOff.dailyFolder).toBe('Old')
   })
 })
 

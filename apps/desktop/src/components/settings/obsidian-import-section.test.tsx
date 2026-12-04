@@ -158,7 +158,7 @@ describe('ObsidianImportSection', () => {
     }
     await render(<ObsidianImportSection />)
 
-    await expect.element(page.getByRole('alert')).toHaveTextContent(/YYYY, MM/)
+    await expect.element(page.getByRole('alert')).toHaveTextContent(/Include YYYY, a month/)
   })
 
   it('converts into a folder the user picks', async () => {

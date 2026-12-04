@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { parseDailyFormat, type DailyFormatPart } from './daily-format'
+
+export { parseDailyFormat } from './daily-format'
 
 /**
  * Where an open vault keeps the files Kore has conventions for. Kore's own
@@ -14,7 +17,10 @@ import { z } from 'zod'
 export interface VaultLayout {
   /** Graph-relative daily-note folder (`''` is the vault root). */
   readonly dailyFolder: string
-  /** Daily-note filename pattern in moment tokens (`YYYY`, `MM`, `M`, `DD`, `D`). */
+  /**
+   * Daily-note filename pattern in moment tokens (`YYYY`, `MM`, `MMMM`, `DD`,
+   * `Do`, `dddd`…; see {@link parseDailyFormat}). May hold `/`.
+   */
   readonly dailyFormat: string
   /**
    * Graph-relative template today's daily starts from. Kore's own
@@ -106,46 +112,6 @@ export function vaultLayoutIndexKey(layout: VaultLayout = activeLayout): string 
   return parts.join(';')
 }
 
-/** One piece of a parsed daily format: a date field or literal text. */
-type DailyFormatPart =
-  | { readonly kind: 'year' }
-  | { readonly kind: 'month'; readonly padded: boolean }
-  | { readonly kind: 'day'; readonly padded: boolean }
-  | { readonly kind: 'literal'; readonly text: string }
-
-const FORMAT_TOKEN_RE = /\[([^\]]*)\]|YYYY|MM|M|DD|D|[A-Za-z]+|[^A-Za-z[]+/g
-
-/**
- * Parse a moment-style daily format into parts, or `null` when it uses a
- * token Kore can't round-trip (weekday names, two-digit years, week numbers)
- * or omits a date field — such a format can't name exactly one file per day.
- */
-export function parseDailyFormat(format: string): readonly DailyFormatPart[] | null {
-  const parts: DailyFormatPart[] = []
-  for (const match of format.matchAll(FORMAT_TOKEN_RE)) {
-    const token = match[0]
-    if (match[1] !== undefined) {
-      parts.push({ kind: 'literal', text: match[1] })
-    } else if (token === 'YYYY') {
-      parts.push({ kind: 'year' })
-    } else if (token === 'MM' || token === 'M') {
-      parts.push({ kind: 'month', padded: token === 'MM' })
-    } else if (token === 'DD' || token === 'D') {
-      parts.push({ kind: 'day', padded: token === 'DD' })
-    } else if (/^[a-z]/i.test(token)) {
-      return null
-    } else {
-      parts.push({ kind: 'literal', text: token })
-    }
-  }
-  const count = (kind: DailyFormatPart['kind']): number =>
-    parts.filter((part) => part.kind === kind).length
-  if (count('year') !== 1 || count('month') !== 1 || count('day') !== 1) {
-    return null
-  }
-  return parts
-}
-
 /** Normalize a vault-relative folder: trims slashes; `null` when it is unsafe. */
 function normalizeFolder(folder: string): string | null {
   const trimmed = folder.trim().replaceAll(/^\/+|\/+$/g, '')
@@ -163,13 +129,11 @@ function normalizeFolder(folder: string): string | null {
 
 /**
  * The format's literals can spell path segments too (`[../]YYYY`): the
- * formatted path must stay as safe as the folder. Digits never add a
- * segment, so one sample date checks every date.
+ * formatted path must stay as safe as the folder. Date fields spell only
+ * digits and letters, never a segment, so one placeholder checks every date.
  */
 function isSafeDailyPath(folder: string, parts: readonly DailyFormatPart[]): boolean {
-  const name = parts
-    .map((part) => (part.kind === 'literal' ? part.text : part.kind === 'year' ? '2024' : '1'))
-    .join('')
+  const name = parts.map((part) => (part.kind === 'literal' ? part.text : 'x1')).join('')
   const sample = folder === '' ? name : `${folder}/${name}`
   return normalizeFolder(sample) === sample
 }
@@ -200,6 +164,34 @@ const templaterSchema = z.object({
   templates_folder: z.string().optional(),
 })
 
+/**
+ * The Periodic Notes community plugin's daily settings, in either shape it
+ * has shipped: 0.x keeps one `daily` block, 1.x keeps calendar sets with a
+ * `day` block (and `templatePath`). Obsidian omits keys left at defaults.
+ */
+const periodicDailySchema = z.object({
+  enabled: z.boolean().optional(),
+  folder: z.string().optional(),
+  format: z.string().optional(),
+  template: z.string().optional(),
+  templatePath: z.string().optional(),
+})
+const periodicNotesSchema = z.object({
+  daily: periodicDailySchema.optional(),
+  activeCalendarSet: z.string().optional(),
+  calendarSets: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        day: periodicDailySchema.optional(),
+      }),
+    )
+    .optional(),
+})
+
+/** `.obsidian/community-plugins.json`: the ids of the enabled community plugins. */
+const communityPluginsSchema = z.array(z.string())
+
 /** The raw `.obsidian` files {@link vaultLayoutFromObsidian} reads; `null` when absent. */
 export interface ObsidianConfigFiles {
   readonly dailyNotes: string | null
@@ -208,6 +200,36 @@ export interface ObsidianConfigFiles {
   readonly templates?: string | null
   /** Templater's `data.json`. Optional: a host that predates reading it omits it. */
   readonly templater?: string | null
+  /** Periodic Notes' `data.json`. Optional, like `templater`. */
+  readonly periodicNotes?: string | null
+  /** `community-plugins.json`, which says whether Periodic Notes is on. Optional, like `templater`. */
+  readonly communityPlugins?: string | null
+}
+
+/**
+ * The daily settings that drive "today" in the vault: Periodic Notes' daily
+ * block when that plugin is enabled and its daily notes are on (it takes the
+ * command over from the core plugin), otherwise `daily-notes.json`. Both use
+ * the same keys; `null` when neither is present.
+ */
+function obsidianDailySettings(
+  files: ObsidianConfigFiles,
+): z.infer<typeof obsidianDailyNotesSchema> | null {
+  const enabled = parseJson(files.communityPlugins ?? null, communityPluginsSchema)
+  const periodic = enabled?.includes('periodic-notes')
+    ? parseJson(files.periodicNotes ?? null, periodicNotesSchema)
+    : null
+  const sets = periodic?.calendarSets ?? []
+  const day =
+    (sets.find((set) => set.id === periodic?.activeCalendarSet) ?? sets[0])?.day ?? periodic?.daily
+  if (day?.enabled === true) {
+    return {
+      folder: day.folder,
+      format: day.format,
+      template: day.templatePath ?? day.template,
+    }
+  }
+  return parseJson(files.dailyNotes, obsidianDailyNotesSchema)
 }
 
 function parseJson<T>(source: string | null, schema: z.ZodType<T>): T | null {
@@ -229,6 +251,8 @@ function parseJson<T>(source: string | null, schema: z.ZodType<T>): T | null {
  *
  * - `daily-notes.json` → daily folder, filename format and template, with
  *   Obsidian's own defaults (vault root, `YYYY-MM-DD`) for the keys it omits;
+ *   the Periodic Notes plugin's daily settings instead when it is enabled
+ *   and runs the vault's daily notes;
  * - `app.json` `attachmentFolderPath` → the attachment folder, when it names
  *   a fixed folder (`./`-relative "next to the note" settings and the vault
  *   root keep `assets/`);
@@ -250,9 +274,10 @@ export function vaultLayoutFromObsidian(files: ObsidianConfigFiles): VaultLayout
       files.dailyNotes !== null ||
       files.app !== null ||
       (files.templates ?? null) !== null ||
-      (files.templater ?? null) !== null,
+      (files.templater ?? null) !== null ||
+      (files.periodicNotes ?? null) !== null,
   }
-  const daily = parseJson(files.dailyNotes, obsidianDailyNotesSchema)
+  const daily = obsidianDailySettings(files)
   if (daily !== null) {
     const folder = normalizeFolder(daily.folder ?? '')
     const format = (daily.format ?? '').trim() || 'YYYY-MM-DD'

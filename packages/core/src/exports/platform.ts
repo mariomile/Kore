@@ -225,6 +225,7 @@ export {
   hideQuickCapture,
   windowBootstrap,
   closeNoteWindows,
+  revealMainWindow,
   createGraph,
   exportWrite,
   hapticFeedback,

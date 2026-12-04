@@ -73,6 +73,15 @@ export async function closeNoteWindows(): Promise<void> {
   await call('close_note_windows', {}, voidSchema)
 }
 
+/**
+ * Show the main window, which the desktop shell keeps hidden at launch until
+ * its first screen is on the page. Calls from other windows and later calls
+ * do nothing; a no-op on mobile.
+ */
+export async function revealMainWindow(): Promise<void> {
+  await call('reveal_main_window', {}, voidSchema)
+}
+
 /** Create a new graph at `path` and open it. */
 export async function createGraph(path: string): Promise<GraphInfo> {
   return await call('graph_create', { path }, graphInfoSchema)

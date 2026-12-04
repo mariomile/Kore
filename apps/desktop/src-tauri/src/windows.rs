@@ -125,38 +125,113 @@ fn apply_theme_background<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     }
 }
 
-/// How long a window waits for its webview's first `PageLoadEvent::Finished`
-/// before revealing itself anyway.
+/// How long a window waits for its first reveal before revealing itself anyway.
 #[cfg(desktop)]
-const REVEAL_FALLBACK_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const REVEAL_FALLBACK_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Reveal a window even if its webview's first `PageLoadEvent::Finished` never
-/// arrives.
-///
-/// Windows build hidden and reveal from that event, which trades the startup
-/// flash for a dependency on the load completing. Without this fallback a
-/// webview that never finishes loading strands its window hidden forever: the
-/// main window makes the launch look like it silently did nothing (macOS can
-/// recover through a Dock click, but Windows and Linux have no equivalent for
-/// a window with no taskbar entry), and a note window is worse still — the
-/// registry keeps its entry, so every later open of that target focuses a
-/// window nobody can see.
-///
-/// `gate` is the same `Once` the page-load hook holds, so whichever path
-/// arrives first wins and the other becomes a no-op. Tauri window handles
-/// proxy to the event loop, making the reveal safe from this thread; once the
-/// app has shut down the calls simply fail and are logged.
+/// How long the main window waits, after its page loads, for the frontend to
+/// report its first screen before revealing itself anyway.
 #[cfg(desktop)]
-pub(crate) fn arm_reveal_fallback<F>(gate: &Arc<Once>, label: &str, reveal: F)
-where
+pub(crate) const FIRST_SCREEN_FALLBACK_DELAY: std::time::Duration =
+    std::time::Duration::from_secs(1);
+
+/// The one-time reveal of the main window at launch.
+///
+/// The window stays hidden until the frontend reports its first real screen
+/// (the open vault or the chooser) through [`reveal_main_window`], so a fast
+/// launch goes straight to the app instead of flashing the boot splash. Two
+/// fallbacks reveal it anyway: [`FIRST_SCREEN_FALLBACK_DELAY`] after the page
+/// loads, for a slow vault open (the splash then shows and fades as before),
+/// and [`REVEAL_FALLBACK_DELAY`] after `RunEvent::Ready`, for a page that
+/// never loads. Whichever arrives first wins; the rest are no-ops.
+#[cfg(desktop)]
+pub(crate) struct MainWindowReveal(Arc<Once>);
+
+// `Once` has no `Default` on the pinned toolchain.
+#[cfg(desktop)]
+impl Default for MainWindowReveal {
+    fn default() -> Self {
+        Self(Arc::new(Once::new()))
+    }
+}
+
+#[cfg(desktop)]
+impl MainWindowReveal {
+    pub(crate) fn reveal<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>) {
+        self.0.call_once(|| surface_hidden_main_window(app));
+    }
+
+    pub(crate) fn arm_fallback<R: tauri::Runtime>(
+        &self,
+        app: &tauri::AppHandle<R>,
+        delay: std::time::Duration,
+    ) {
+        let app = app.clone();
+        arm_reveal_fallback(&self.0, MAIN_WINDOW_LABEL, delay, move || {
+            surface_hidden_main_window(&app);
+        });
+    }
+}
+
+/// Surface the main window unless it is already on screen: a Dock click or a
+/// second launch may have shown it before the launch reveal, and the reveal
+/// must not steal focus back from whatever the user did since.
+#[cfg(desktop)]
+fn surface_hidden_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        return;
+    }
+    surface_window(&window);
+}
+
+/// Command: the main window's first screen is on the page, so show the
+/// window. Only the main window's own call counts (note windows and the
+/// capture bar load the same page); later calls do nothing. A no-op on
+/// mobile, whose single window is shown at setup.
+#[tauri::command]
+pub fn reveal_main_window<R: tauri::Runtime>(window: tauri::Window<R>) {
+    #[cfg(desktop)]
+    if window.label() == MAIN_WINDOW_LABEL {
+        let app = window.app_handle();
+        app.state::<MainWindowReveal>().reveal(app);
+    }
+    #[cfg(mobile)]
+    let _ = window;
+}
+
+/// Reveal a window even if its regular reveal never arrives.
+///
+/// Windows build hidden and reveal once their content is ready, which trades
+/// the startup flash for a dependency on that moment arriving. Without this
+/// fallback a webview that never gets there strands its window hidden
+/// forever: the main window makes the launch look like it silently did
+/// nothing (macOS can recover through a Dock click, but Windows and Linux
+/// have no equivalent for a window with no taskbar entry), and a note window
+/// is worse still — the registry keeps its entry, so every later open of that
+/// target focuses a window nobody can see.
+///
+/// `gate` is the window's reveal `Once`, so whichever path arrives first wins
+/// and the others become no-ops. Tauri window handles proxy to the event
+/// loop, making the reveal safe from this thread; once the app has shut down
+/// the calls simply fail and are logged.
+#[cfg(desktop)]
+pub(crate) fn arm_reveal_fallback<F>(
+    gate: &Arc<Once>,
+    label: &str,
+    delay: std::time::Duration,
+    reveal: F,
+) where
     F: FnOnce() + Send + 'static,
 {
     let gate = Arc::clone(gate);
     let label = label.to_owned();
     std::thread::spawn(move || {
-        std::thread::sleep(REVEAL_FALLBACK_DELAY);
+        std::thread::sleep(delay);
         gate.call_once(|| {
-            tracing::warn!(label = %label, "page load never finished; revealing window anyway");
+            tracing::warn!(label = %label, "window not revealed in time; revealing it anyway");
             reveal();
         });
     });
@@ -470,7 +545,7 @@ pub async fn open_note_window(
     #[cfg(desktop)]
     {
         let note_label = note_window.label().to_owned();
-        arm_reveal_fallback(&revealed, &note_label, move || {
+        arm_reveal_fallback(&revealed, &note_label, REVEAL_FALLBACK_DELAY, move || {
             reveal_note_window(&note_window)
         });
     }
@@ -826,7 +901,7 @@ fn create_quick_capture_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> 
         .map_err(|err| AppError::io(format!("failed to open quick capture: {err}")))?;
 
     let label = window.label().to_owned();
-    arm_reveal_fallback(&revealed, &label, move || {
+    arm_reveal_fallback(&revealed, &label, REVEAL_FALLBACK_DELAY, move || {
         let _ = window.show();
         let _ = window.set_focus();
     });

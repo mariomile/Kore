@@ -281,6 +281,11 @@ mod tests {
             "unsupported-platform stub: returns immediately, touches nothing",
         ),
         (
+            "reveal_main_window",
+            "windows.rs",
+            "a one-time window show behind a Once; no filesystem or SQLite work",
+        ),
+        (
             "window_bootstrap",
             "windows.rs",
             "registry state under a mutex plus an atomic generation read; never the index writer lock",

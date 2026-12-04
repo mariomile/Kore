@@ -40,7 +40,7 @@ struct NoteListScreen: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(notes) { note in
-                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note) }
+                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note, highlight: query) }
                         }
                     }
                     .padding(.horizontal, Tokens.space2)
@@ -172,7 +172,7 @@ struct SearchPill: View {
             KoreIcon(name: "Search", size: 18)
                 .foregroundStyle(Color(token: Tokens.textMuted))
             TextField(placeholder, text: $text)
-                .font(.inter(17))
+                .font(.inter(16))
                 .foregroundStyle(Color(token: Tokens.text))
                 .focused(focused ?? $ownFocus)
                 .submitLabel(.search)
@@ -247,7 +247,7 @@ struct FilterChip: View {
             HStack(spacing: Tokens.space1 + 2) {
                 KoreIcon(name: icon, size: 18)
                 Text(title)
-                    .font(.inter(16, .medium))
+                    .font(.inter(15, .medium))
                     .lineLimit(1)
                 if menu {
                     KoreIcon(name: "ChevronDown", size: 14)
@@ -272,12 +272,15 @@ struct FilterChip: View {
 /// under it (mobile/note-row-list.tsx).
 struct NoteRow: View {
     let note: NoteSummary
+    /// The search query: its words are marked in the title and the preview,
+    /// as Kore's search results mark them.
+    var highlight = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                Text(note.displayTitle)
-                    .font(.inter(17, .medium))
+                Text(marked(note.displayTitle))
+                    .font(.inter(16, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 if note.pinned {
@@ -286,13 +289,13 @@ struct NoteRow: View {
                 }
                 Spacer(minLength: Tokens.space2)
                 Text(note.modified.koreShort)
-                    .font(.inter(15))
+                    .font(.inter(13))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .monospacedDigit()
             }
             if !note.preview.isEmpty {
-                Text(note.preview)
-                    .font(.inter(15))
+                Text(marked(note.preview))
+                    .font(.inter(14))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1)
             }
@@ -301,6 +304,20 @@ struct NoteRow: View {
         .padding(.horizontal, Tokens.space3)
         .padding(.vertical, Tokens.space3)
         .contentShape(Rectangle())
+    }
+
+    private func marked(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        for word in highlight.split(separator: " ") where word.count > 1 {
+            var from = out.startIndex
+            while from < out.endIndex,
+                  let range = out[from...].range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive]) {
+                out[range].backgroundColor = Color(token: Tokens.accentSoft)
+                out[range].foregroundColor = Color(token: Tokens.text)
+                from = range.upperBound
+            }
+        }
+        return out
     }
 }
 
@@ -313,7 +330,7 @@ struct NoteCard: View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space1) {
                 Text(note.displayTitle)
-                    .font(.inter(16, .semibold))
+                    .font(.inter(15, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -324,7 +341,7 @@ struct NoteCard: View {
                 }
             }
             Text(note.preview)
-                .font(.inter(15))
+                .font(.inter(14))
                 .lineSpacing(4)
                 .foregroundStyle(Color(token: Tokens.text))
                 .multilineTextAlignment(.leading)
@@ -332,7 +349,7 @@ struct NoteCard: View {
                 // The last lines fade out instead of cutting off on a word.
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             Text(note.modified.koreShort)
-                .font(.inter(13))
+                .font(.inter(12))
                 .foregroundStyle(Color(token: Tokens.textMuted))
         }
         .padding(Tokens.space4)

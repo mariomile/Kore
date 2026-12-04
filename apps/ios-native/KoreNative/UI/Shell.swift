@@ -137,8 +137,9 @@ struct CaptureSheet: View {
                 }
             }
         }
-        .padding(Tokens.space4)
-        .presentationDetents([.height(writingTask ? 120 : 150)])
+        .padding(.horizontal, Tokens.space4)
+        .frame(maxHeight: .infinity)
+        .presentationDetents([.height(writingTask ? 112 : 128)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -200,6 +201,7 @@ struct SettingsSheet: View {
                 } header: { SectionTitle(text: "Prototype") }
             }
             .font(.inter(15))
+            .listRowSeparator(.hidden)
             .koreList()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -213,8 +215,10 @@ struct SettingsSheet: View {
     }
 }
 
-/// True while the software keyboard is up: Kore hides its tab bar then, so
-/// the format bar sits alone above the keys.
+/// True while text is being edited: Kore hides its tab bar then, so the
+/// format bar sits alone above the keys. Watching editing rather than the
+/// keyboard's frame also covers a hardware keyboard, where only the format
+/// bar rises and no keyboard notification is posted.
 @Observable
 final class KeyboardWatch {
     var visible = false
@@ -222,11 +226,13 @@ final class KeyboardWatch {
 
     init() {
         let center = NotificationCenter.default
-        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.visible = true
-        })
-        tokens.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.visible = false
-        })
+        let begin = [UITextView.textDidBeginEditingNotification, UITextField.textDidBeginEditingNotification]
+        let end = [UITextView.textDidEndEditingNotification, UITextField.textDidEndEditingNotification]
+        for name in begin {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = true })
+        }
+        for name in end {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = false })
+        }
     }
 }

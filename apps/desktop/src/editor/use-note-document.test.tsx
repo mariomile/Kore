@@ -939,14 +939,15 @@ describe('useNoteDocument', () => {
   it('surfaces a failed save as error and clears it on the next success', async () => {
     vi.useFakeTimers()
     try {
-      let failNext = true
+      // Two failures: the session retries a failed write once on its own.
+      let failuresLeft = 2
       mockInvoke.mockImplementation(async (command, args) => {
         if (command === 'note_read') {
           return disk
         }
         if (command === 'note_write') {
-          if (failNext) {
-            failNext = false
+          if (failuresLeft > 0) {
+            failuresLeft -= 1
             throw new Error('disk full')
           }
           disk = (args as { contents: string }).contents

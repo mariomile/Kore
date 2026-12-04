@@ -103,6 +103,7 @@ describe('ChatNotePatchCard', () => {
   it('retries saving a retained append after typing without applying it twice, even after remount', async () => {
     let disk = '# Atlas\n'
     let failWrite = true
+    let typed = false
     let ready = false
     const session = createNoteSession({
       path: 'notes/atlas.md',
@@ -110,7 +111,12 @@ describe('ChatNotePatchCard', () => {
         read: async () => disk,
         write: async (_path, contents) => {
           if (failWrite) {
-            session.editorChanged(`${contents}USER TYPING\n`)
+            // The user types during the first attempt; the automatic retry
+            // fails too and must keep that typing.
+            if (!typed) {
+              typed = true
+              session.editorChanged(`${contents}USER TYPING\n`)
+            }
             throw new Error('disk full')
           }
           disk = contents

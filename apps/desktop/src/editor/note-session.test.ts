@@ -236,7 +236,9 @@ describe('createNoteSession', () => {
     setDisk('# Hello from the phone\n') // no externalChanged(): event not seen yet
     await settled()
 
-    expect(snapshots.at(-1)).toMatchObject({ conflict: '# Hello from the phone\n' })
+    expect(snapshots.at(-1)).toMatchObject({
+      conflict: '# Hello from the phone\n',
+    })
     expect(writes.at(-1)?.contents).toBe('# Hello mine\n') // typing is never left unsaved
 
     session.keepMine()
@@ -327,7 +329,9 @@ describe('createNoteSession', () => {
   it('re-gates protection when external content stops being representable', async () => {
     const lossyWhenTasks = (markdown: string): RoundTripFidelity =>
       markdown.includes('+ [ ]') ? 'lossy' : 'exact'
-    const { session, snapshots, setDisk } = harness({ classify: lossyWhenTasks })
+    const { session, snapshots, setDisk } = harness({
+      classify: lossyWhenTasks,
+    })
     session.load()
     await settled()
     expect(snapshots.at(-1)?.protected).toBe(false)
@@ -531,7 +535,10 @@ describe('frontmatter ownership (Plan 07b)', () => {
     try {
       await expect(h.session.commitFrontmatter({ private: true })).rejects.toThrow('disk full')
       expect(h.writes).toEqual([])
-      expect(h.snapshots.at(-1)).toMatchObject({ dirty: true, error: 'disk full' })
+      expect(h.snapshots.at(-1)).toMatchObject({
+        dirty: true,
+        error: 'disk full',
+      })
 
       h.failWrites(null)
       await expect(h.session.commitFrontmatter({ private: true })).resolves.toBe(true)
@@ -568,12 +575,19 @@ describe('frontmatter ownership (Plan 07b)', () => {
       await untilWriteStarts(undefined)
       expect(finishWrite).toBeDefined()
       h.session.editorChanged('# Hello\nTransformed\nNew typing\n')
+      const failedWrite = finishWrite
+      finishWrite?.()
+      // The failed write is retried once before the commit gives up.
+      await untilWriteStarts(failedWrite)
       finishWrite?.()
       await rejected
 
       expect(h.session.content()).toBe('# Hello\nTransformed\nNew typing\n')
       expect(h.applied).toEqual(['# Hello\nTransformed\n'])
-      expect(h.snapshots.at(-1)).toMatchObject({ dirty: true, error: 'disk full' })
+      expect(h.snapshots.at(-1)).toMatchObject({
+        dirty: true,
+        error: 'disk full',
+      })
       h.failWrites(null)
       const firstWrite = finishWrite
       const retry = h.session.flush()
@@ -767,7 +781,11 @@ describe('missing-note seed (new ordinary notes)', () => {
   })
 
   it('an existing file ignores the seed entirely', async () => {
-    const h = harness({ disk: '# Hello\n', createIfMissing: true, missingSeed: SEED })
+    const h = harness({
+      disk: '# Hello\n',
+      createIfMissing: true,
+      missingSeed: SEED,
+    })
     h.session.load()
     await settled()
 
@@ -849,7 +867,10 @@ describe('missing-note seed (new ordinary notes)', () => {
     const after = h.snapshots.at(-1)
     expect(after?.conflict).toBeNull()
     expect(after?.dirty).toBe(false) // the debounced save already landed…
-    expect(h.writes.at(-1)).toEqual({ path: 'notes/a.md', contents: '# Unsaved\n' }) // …recreating the file
+    expect(h.writes.at(-1)).toEqual({
+      path: 'notes/a.md',
+      contents: '# Unsaved\n',
+    }) // …recreating the file
   })
 
   it('a failed save surfaces the error and a later save clears it', async () => {
@@ -878,6 +899,56 @@ describe('missing-note seed (new ordinary notes)', () => {
       expect(recovered?.error).toBeNull()
       expect(recovered?.dirty).toBe(false)
       expect(h.writes).toEqual([{ path: 'notes/a.md', contents: '# Edited more\n' }])
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
+  it('retries a failed save once, so a transient failure saves without a new edit', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let failuresLeft = 1
+      const h = harness({
+        beforeWrite: async () => {
+          if (failuresLeft > 0) {
+            failuresLeft -= 1
+            throw new Error('file busy')
+          }
+        },
+      })
+      h.session.load()
+      await settled()
+
+      h.session.editorChanged('# Edited\n')
+      await settled()
+
+      expect(h.writes).toEqual([{ path: 'notes/a.md', contents: '# Edited\n' }])
+      const after = h.snapshots.at(-1)
+      expect(after?.error).toBeNull() // the retry landed, nothing to surface
+      expect(after?.dirty).toBe(false)
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
+  it('surfaces the error only when the retry fails too', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let attempts = 0
+      const h = harness({
+        beforeWrite: async () => {
+          attempts += 1
+          throw new Error('disk full')
+        },
+      })
+      h.session.load()
+      await settled()
+
+      h.session.editorChanged('# Edited\n')
+      await h.session.flush() // the flush awaits the retry too
+      expect(attempts).toBe(2)
+      expect(h.snapshots.at(-1)?.error).toBe('disk full')
+      expect(h.snapshots.at(-1)?.dirty).toBe(true)
     } finally {
       consoleError.mockRestore()
     }

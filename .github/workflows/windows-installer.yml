@@ -1,0 +1,82 @@
+# Kore for Windows: an unsigned NSIS installer (x64), uploaded as a workflow
+# artifact. Nothing is published to a GitHub release yet: the Windows build
+# has no code-signing certificate, so SmartScreen warns on first launch, and
+# the in-app updater only reads the macOS latest.json.
+#
+# Triggers:
+# - pushing (or fast-forwarding) the `release/windows` pointer branch, the
+#   same gesture as release/dmg: `git push --force origin origin/master:release/windows`;
+# - a manual run from the Actions tab;
+# - a pull request that edits this workflow, so a change to it proves itself.
+
+name: Windows installer
+
+on:
+  push:
+    branches: ['release/windows']
+  pull_request:
+    paths: ['.github/workflows/windows-installer.yml']
+  workflow_dispatch: {}
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build installer (Windows x64, unsigned)
+    runs-on: windows-latest
+    # Fat LTO makes the release link slow; a hung build should fail instead of
+    # holding a runner (same ceiling as release-dmg.yml).
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          # Pinned: cargo 1.100's build-dir layout breaks tauri-build 2.6.3
+          # (sidecar copy hits IsADirectory). Unpin with the tauri 2.12 upgrade.
+          toolchain: 1.99.1
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          cache-on-failure: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Build the workspace packages first so the config's beforeBuildCommand
+      # (`pnpm sidecar && pnpm build` in apps/desktop) finds them ready.
+      - name: Build workspace
+        run: pnpm build
+
+      # No updater keypair and no Windows signing certificate yet: build the
+      # plain installer only.
+      - name: Build the installer
+        working-directory: apps/desktop
+        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        shell: bash
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: kore-windows-x64-setup
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.169.1 (2026-12-04): #832 Outline follows the visible note.
 - 0.169.0 (2026-12-03): #809 backlinks menu with sort and expand/collapse; #817 smoother daily scrolling.
 - 0.168.0 (2026-12-03): #812 chat as a sheet from its button with one conversation menu.
 - 0.167.1 (2026-12-03): #814 browser page hides under menus with reduced motion; #813 iOS 27 SDK launch crash fix.

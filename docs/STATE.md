@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-04 — 0.169.1
+
+- Shipped #832: the Details Outline follows the note on screen, not a hidden tab.
+
 ## 2026-12-03 — 0.169.0
 
 - Shipped #809: incoming backlinks ••• menu (expand/collapse all, sort by title, date or mentions; N mentions count), Mac and iPhone. #817: daily stream keeps only the focused day as a live editor while scrolling; arrow-key day moves no longer jump.

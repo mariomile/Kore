@@ -1,0 +1,232 @@
+import SwiftUI
+
+/// The app's tabs, the same three the Kore iPhone app has.
+enum AppTab: Hashable, CaseIterable {
+    case daily, all, tasks
+
+    var title: String {
+        switch self {
+        case .daily: "Daily"
+        case .all: "All notes"
+        case .tasks: "Tasks"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .daily: "NoteEdit"
+        case .all: "Notes"
+        case .tasks: "CheckCircle"
+        }
+    }
+}
+
+/// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
+/// capsule with Daily, All notes and Tasks, the selected one on a tone step
+/// that slides; apart from it a second capsule with Chat and the solid New
+/// button.
+struct KoreTabBar: View {
+    @Binding var tab: AppTab
+    let reselect: (AppTab) -> Void
+    let chat: () -> Void
+    let new: () -> Void
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GlassEffectContainer(spacing: Tokens.space4) {
+            HStack(spacing: Tokens.space3) {
+                HStack(spacing: 0) {
+                    ForEach(AppTab.allCases, id: \.self) { item in
+                        Button {
+                            if tab == item { reselect(item) }
+                            withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
+                        } label: {
+                            KoreIcon(name: item.icon, size: 26)
+                                .foregroundStyle(Color(token: tab == item ? Tokens.text : Tokens.textSecondary))
+                                .frame(width: 64, height: 48)
+                                .background {
+                                    if tab == item {
+                                        Capsule()
+                                            .fill(Color(token: Tokens.surfaceActive))
+                                            .matchedGeometryEffect(id: "tab", in: selection)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                        .accessibilityAddTraits(tab == item ? .isSelected : [])
+                    }
+                }
+                .padding(Tokens.space1)
+                .glassEffect(.regular.interactive(), in: .capsule)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: Tokens.space1) {
+                    Button(action: chat) {
+                        KoreIcon(name: "Chat", size: 26)
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .frame(width: 48, height: 48)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Chat")
+                    Button(action: new) {
+                        KoreIcon(name: "Plus", size: 26)
+                            .foregroundStyle(Color(token: Tokens.surface))
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color(token: Tokens.text)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("New")
+                }
+                .padding(Tokens.space1)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.bottom, Tokens.space1)
+        .sensoryFeedback(.selection, trigger: tab)
+    }
+}
+
+/// A round button that gives a little under the finger.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+/// What New offers, as Kore's capture drawer does: today's daily, a task
+/// into it, or a new note.
+struct CaptureSheet: View {
+    let daily: () -> Void
+    let note: () -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var task = ""
+    @State private var writingTask = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space4) {
+            if writingTask {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: "Circle", size: 22)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                    TextField("Add a task to today", text: $task)
+                        .font(.inter(17))
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit(addTask)
+                }
+                .padding(.horizontal, Tokens.space4)
+                .frame(minHeight: 52)
+                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+                .onAppear { focused = true }
+            } else {
+                HStack(spacing: Tokens.space3) {
+                    tile("Daily", icon: "NoteEdit") { dismiss(); daily() }
+                    tile("Task", icon: "CheckCircle") { withAnimation(.snappy) { writingTask = true } }
+                    tile("Note", icon: "NotePlus") { dismiss(); note() }
+                }
+            }
+        }
+        .padding(Tokens.space4)
+        .presentationDetents([.height(writingTask ? 120 : 150)])
+        .presentationBackground(Color(token: Tokens.surfaceApp))
+        .presentationCornerRadius(28)
+    }
+
+    private func tile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: Tokens.space2) {
+                KoreIcon(name: icon, size: 26)
+                    .foregroundStyle(Color(token: Tokens.text))
+                Text(title)
+                    .font(.inter(14, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+            }
+            .frame(maxWidth: .infinity, minHeight: 88)
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+
+    /// Appends `- [ ] text` to today's daily note, the file the Daily tab shows.
+    private func addTask() {
+        let text = task.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { dismiss(); return }
+        let path = store.daily.path(for: .now)
+        if (try? store.vault.append("- [ ] " + text, to: path)) != nil {
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        dismiss()
+    }
+}
+
+/// Chat: in Kore it runs on the TypeScript core's AI engine, which this
+/// prototype does not carry yet. Said plainly instead of a fake composer.
+struct ChatSheet: View {
+    var body: some View {
+        EmptyState(title: "Chat is coming", icon: "Chat", message: "Ask your notes anything. The native app gets Kore's chat in a later step.")
+            .presentationDetents([.medium])
+            .presentationBackground(Color(token: Tokens.surfaceApp))
+    }
+}
+
+/// Settings: the vault this app reads and the prototype's timings.
+struct SettingsSheet: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Vault", value: store.vault.root.lastPathComponent)
+                    LabeledContent("Notes", value: "\(store.notes.count)")
+                    LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk")
+                } header: { SectionTitle(text: "Vault") }
+                Section {
+                    NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
+                } header: { SectionTitle(text: "Prototype") }
+            }
+            .font(.inter(15))
+            .koreList()
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+    }
+}
+
+/// True while the software keyboard is up: Kore hides its tab bar then, so
+/// the format bar sits alone above the keys.
+@Observable
+final class KeyboardWatch {
+    var visible = false
+    private var tokens: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.visible = true
+        })
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.visible = false
+        })
+    }
+}

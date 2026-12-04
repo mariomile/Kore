@@ -1,47 +1,62 @@
 import SwiftUI
 
-/// All notes, newest first, grouped by when they changed: the native
-/// counterpart of the Tauri app's Notes tab.
+/// All notes, laid out like Kore's iPhone All notes (mobile/screens/all-notes.tsx):
+/// a search pill with the sort button and the list/cards toggle, filter chips
+/// under it, then the notes as rows or as a two-column grid of cards. Search
+/// happens right here, as in Kore, not on a tab of its own.
 struct NoteListScreen: View {
     @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
-    @State private var showTags = false
-    @State private var created = 0
+    @AppStorage("kore.allNotes.layout") private var layout = Layout.list
+    @AppStorage("kore.allNotes.sort") private var sort = Sort.modified
+    @State private var query = ""
+    @State private var folder: String?
+    @State private var pinnedOnly = false
+    @State private var tag: String?
+    @State private var tagged: Set<String>?
+    @State private var picking: Picking?
+    @FocusState private var searchFocused: Bool
     @Namespace private var zoom
 
+    enum Layout: String { case list, grid }
+    enum Sort: String { case modified, title }
+    enum Picking: String, Identifiable { case folders, tags; var id: String { rawValue } }
+
     var body: some View {
-        let pinned = store.notes.filter(\.pinned)
-        List {
-            // Pinned notes stay on top, whatever changed last.
-            if !pinned.isEmpty {
-                Section {
-                    ForEach(pinned) { note in
-                        NoteRowButton(note: note, zoom: zoom) { path.append($0) }
+        let notes = shown
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                chips
+                    .padding(.top, Tokens.space3)
+                    .padding(.bottom, Tokens.space4)
+                if layout == .grid {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
+                        ForEach(notes) { note in
+                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteCard(note: note) }
+                        }
                     }
-                } header: {
-                    Label { SectionTitle(text: "Pinned") } icon: {
-                        KoreIcon(name: "Pin", size: 14)
-                            .foregroundStyle(Color(token: Tokens.textMuted))
+                    .padding(.horizontal, Tokens.space4)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(notes) { note in
+                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note) }
+                        }
                     }
+                    .padding(.horizontal, Tokens.space2)
                 }
             }
-            ForEach(Self.sections(store.notes.filter { !$0.pinned }), id: \.title) { section in
-                Section {
-                    ForEach(section.notes) { note in
-                        NoteRowButton(note: note, zoom: zoom) { path.append($0) }
-                    }
-                } header: {
-                    SectionTitle(text: section.title)
-                }
-            }
+            .padding(.bottom, Tokens.space4)
+            .animation(.snappy, value: layout)
         }
-        .koreList()
+        .scrollDismissesKeyboard(.immediately)
+        .background(Color(token: Tokens.surfaceApp))
         .overlay {
-            if store.loaded, store.notes.isEmpty {
-                EmptyState(title: "No notes yet", icon: "Notes", message: "Tap the pencil to write your first one.")
+            if let empty = emptyState(notes) {
+                empty.padding(.top, 120)
             }
         }
-        .navigationTitle("Notes")
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { note in
             // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
             NoteEditorScreen(note: note)
@@ -50,60 +65,366 @@ struct NoteListScreen: View {
                 .id(note.path)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
-        .toolbar {
-            // iOS 27: pinned, so it stays put when the bar minimizes.
-            ToolbarItem(placement: .topBarPinnedTrailing) {
-                Button { showTags = true } label: { KoreIcon(name: "Hash") }
-                    .accessibilityLabel("Tags")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if let note = store.newNote() {
-                        created += 1
-                        Perf.shared.begin("note_open")
-                        path.append(note)
-                    }
-                } label: { KoreIcon(name: "NotePlus") }
-                    // The screen's one primary action: the accent on glass.
-                    .buttonStyle(.glassProminent)
-                    .tint(Color(token: Tokens.accentFill))
-                    .accessibilityLabel("New note")
-            }
+        .onChange(of: query) { _, q in store.search(q) }
+        .task(id: tag) {
+            guard let tag else { tagged = nil; return }
+            tagged = Set(await store.notes(tagged: tag).map(\.path))
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: created)
-        .sheet(isPresented: $showTags) {
-            TagsSheet { note in
-                Perf.shared.begin("note_open")
-                path.append(note)
+        .sheet(item: $picking) { kind in
+            switch kind {
+            case .folders:
+                FilterPicker(title: "Folders", icon: "Folder", items: folderCounts, selected: folder) { folder = $0 }
+            case .tags:
+                TagPicker(selected: tag) { tag = $0 }
             }
         }
     }
 
-    // MARK: Sections
+    // MARK: Header
 
-    struct DaySection { let title: String; let notes: [NoteSummary] }
+    private var header: some View {
+        HStack(spacing: Tokens.space2) {
+            SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
 
-    static func sections(_ notes: [NoteSummary]) -> [DaySection] {
-        let calendar = Calendar.current
-        let now = Date()
-        let monthFormat = Date.FormatStyle().month(.wide).year()
-        var order: [String] = []
-        var groups: [String: [NoteSummary]] = [:]
-        for note in notes {
-            let title: String
-            if calendar.isDateInToday(note.modified) {
-                title = "Today"
-            } else if calendar.isDateInYesterday(note.modified) {
-                title = "Yesterday"
-            } else if let days = calendar.dateComponents([.day], from: note.modified, to: now).day, days < 7 {
-                title = "Previous 7 days"
-            } else {
-                title = note.modified.formatted(monthFormat)
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    Label("Last edited", image: "SortVertical").tag(Sort.modified)
+                    Label("Title", image: "List").tag(Sort.title)
+                }
+            } label: {
+                KoreIcon(name: "SortVertical", size: 20)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
             }
-            if groups[title] == nil { order.append(title) }
-            groups[title, default: []].append(note)
+            .accessibilityLabel("Sort")
+
+            LayoutToggle(layout: $layout)
         }
-        return order.map { DaySection(title: $0, notes: groups[$0] ?? []) }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space2)
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Tokens.space2) {
+                FilterChip(title: folder.map { ($0 as NSString).lastPathComponent } ?? "Folders", icon: "Folder", active: folder != nil, menu: true) {
+                    picking = .folders
+                }
+                FilterChip(title: "Pinned", icon: "Pin", active: pinnedOnly, menu: false) {
+                    withAnimation(.snappy) { pinnedOnly.toggle() }
+                }
+                FilterChip(title: tag.map { "#" + $0 } ?? "Tags", icon: "Hash", active: tag != nil, menu: true) {
+                    picking = .tags
+                }
+            }
+            .padding(.horizontal, Tokens.space4)
+        }
+        .sensoryFeedback(.selection, trigger: pinnedOnly)
+    }
+
+    // MARK: Data
+
+    private var shown: [NoteSummary] {
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        var notes = searching ? (store.searchResults ?? []) : store.notes
+        if let folder { notes = notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } }
+        if pinnedOnly { notes = notes.filter(\.pinned) }
+        if let tagged { notes = notes.filter { tagged.contains($0.path) } }
+        // Search keeps the index's ranking; the list follows the sort.
+        if !searching, sort == .title {
+            notes.sort { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        }
+        return notes
+    }
+
+    private var folderCounts: [FilterPicker.Item] {
+        var counts: [String: Int] = [:]
+        for note in store.notes where !note.folder.isEmpty { counts[note.folder, default: 0] += 1 }
+        return counts.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { FilterPicker.Item(value: $0, count: counts[$0] ?? 0) }
+    }
+
+    private func emptyState(_ notes: [NoteSummary]) -> EmptyState? {
+        guard store.loaded, notes.isEmpty else { return nil }
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        if !typed.isEmpty {
+            guard store.searchResults != nil else { return nil }
+            return EmptyState(title: "No results", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
+        }
+        if folder != nil || pinnedOnly || tag != nil {
+            return EmptyState(title: "No notes here", icon: "Notes", message: "No note matches these filters.")
+        }
+        return EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
+    }
+}
+
+/// Kore's search field (mobile/search-input.tsx): a white pill with the
+/// search glyph and a clear button once there is text.
+struct SearchPill: View {
+    let placeholder: String
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding? = nil
+    @FocusState private var ownFocus: Bool
+
+    var body: some View {
+        HStack(spacing: Tokens.space2) {
+            KoreIcon(name: "Search", size: 18)
+                .foregroundStyle(Color(token: Tokens.textMuted))
+            TextField(placeholder, text: $text)
+                .font(.inter(17))
+                .foregroundStyle(Color(token: Tokens.text))
+                .focused(focused ?? $ownFocus)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    KoreIcon(name: "Close", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(width: 32, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, Tokens.space4)
+        .padding(.trailing, Tokens.space2)
+        .frame(height: 48)
+        .background(Capsule().fill(Color(token: Tokens.surface)))
+        .contentShape(Capsule())
+        .onTapGesture { if let focused { focused.wrappedValue = true } else { ownFocus = true } }
+    }
+}
+
+/// Kore's list/cards switch (mobile/layout-toggle.tsx): two round buttons on
+/// a tone track, the chosen one on the page surface.
+struct LayoutToggle: View {
+    @Binding var layout: NoteListScreen.Layout
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 0) {
+            option(.list, icon: "List", label: "List")
+            option(.grid, icon: "LayoutGrid", label: "Cards")
+        }
+        .padding(2)
+        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+        .sensoryFeedback(.selection, trigger: layout)
+    }
+
+    private func option(_ value: NoteListScreen.Layout, icon: String, label: String) -> some View {
+        Button {
+            withAnimation(.snappy) { layout = value }
+        } label: {
+            KoreIcon(name: icon, size: 20)
+                .foregroundStyle(Color(token: layout == value ? Tokens.text : Tokens.textSecondary))
+                .frame(width: 44, height: 44)
+                .background {
+                    if layout == value {
+                        Circle()
+                            .fill(Color(token: Tokens.surface))
+                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(layout == value ? .isSelected : [])
+    }
+}
+
+/// A filter pill under the search field. Active is the accent's soft tone.
+struct FilterChip: View {
+    let title: String
+    let icon: String
+    let active: Bool
+    let menu: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space1 + 2) {
+                KoreIcon(name: icon, size: 18)
+                Text(title)
+                    .font(.inter(16, .medium))
+                    .lineLimit(1)
+                if menu {
+                    KoreIcon(name: "ChevronDown", size: 14)
+                        .opacity(0.7)
+                }
+            }
+            .foregroundStyle(Color(token: active ? Tokens.accentSoftText : Tokens.textSecondary))
+            .padding(.horizontal, Tokens.space4)
+            .frame(height: 44)
+            .background {
+                Capsule().fill(Color(token: active ? Tokens.accentSoft : Tokens.surfaceApp))
+                Capsule().strokeBorder(Color(token: active ? .clear : Tokens.rule), lineWidth: 1)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// A Kore list row: the title with the day on the right, one line of the note
+/// under it (mobile/note-row-list.tsx).
+struct NoteRow: View {
+    let note: NoteSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+                Text(note.displayTitle)
+                    .font(.inter(17, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                if note.pinned {
+                    KoreIcon(name: "Pin", size: 14)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                Spacer(minLength: Tokens.space2)
+                Text(note.modified.koreShort)
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .monospacedDigit()
+            }
+            if !note.preview.isEmpty {
+                Text(note.preview)
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.horizontal, Tokens.space3)
+        .padding(.vertical, Tokens.space3)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A Kore card (mobile/note-card-grid.tsx): the title, the note's opening
+/// lines, the day at the foot, on a rounded page.
+struct NoteCard: View {
+    let note: NoteSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space1) {
+                Text(note.displayTitle)
+                    .font(.inter(16, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if note.pinned {
+                    Spacer(minLength: 0)
+                    KoreIcon(name: "Pin", size: 14)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                }
+            }
+            Text(note.preview)
+                .font(.inter(15))
+                .lineSpacing(4)
+                .foregroundStyle(Color(token: Tokens.text))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // The last lines fade out instead of cutting off on a word.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            Text(note.modified.koreShort)
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .padding(Tokens.space4)
+        .frame(maxWidth: .infinity, minHeight: 216, maxHeight: 216, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
+        .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous))
+    }
+}
+
+/// Picks one value to filter by (a folder), with how many notes each holds.
+struct FilterPicker: View {
+    struct Item: Identifiable, Hashable { let value: String; let count: Int; var id: String { value } }
+
+    let title: String
+    let icon: String
+    let items: [Item]
+    let selected: String?
+    let pick: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter = ""
+
+    var body: some View {
+        NavigationStack {
+            let shown = items.filter { filter.isEmpty || $0.value.localizedStandardContains(filter) }
+            List {
+                if selected != nil {
+                    row(label: "All notes", icon: "Notes", count: nil, chosen: false) { choose(nil) }
+                }
+                ForEach(shown) { item in
+                    row(label: item.value, icon: icon, count: item.count, chosen: item.value == selected) { choose(item.value) }
+                }
+            }
+            .koreList()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func choose(_ value: String?) {
+        pick(value)
+        dismiss()
+    }
+
+    private func row(label: String, icon: String, count: Int?, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space2) {
+                KoreIcon(name: icon, size: 20)
+                    .foregroundStyle(Color(token: chosen ? Tokens.accent : Tokens.textSecondary))
+                Text(label)
+                    .font(.inter(16, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                Spacer(minLength: Tokens.space2)
+                if let count {
+                    Text("\(count)")
+                        .font(.inter(14, .medium))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .monospacedDigit()
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color(token: chosen ? Tokens.accentSoft : Tokens.surface))
+    }
+}
+
+/// The Tags chip's picker: every tag, most used first.
+struct TagPicker: View {
+    let selected: String?
+    let pick: (String?) -> Void
+    @Environment(VaultStore.self) private var store
+    @State private var tags: [TagCount]?
+
+    var body: some View {
+        FilterPicker(title: "Tags", icon: "Hash", items: (tags ?? []).map { .init(value: $0.tag, count: $0.count) }, selected: selected, pick: pick)
+            .overlay {
+                if tags == nil { ProgressView() }
+                else if tags?.isEmpty == true { EmptyState(title: "No tags yet", icon: "Hash", message: "Add #tags to your notes to filter by them.") }
+            }
+            .task { tags = await store.tags() ?? [] }
     }
 }
 
@@ -121,41 +442,6 @@ struct SectionTitle: View {
     }
 }
 
-struct NoteRow: View {
-    let note: NoteSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(note.displayTitle)
-                .font(.inter(16, .semibold))
-                .foregroundStyle(Color(token: Tokens.text))
-                .lineLimit(1)
-            if !note.preview.isEmpty {
-                Text(note.preview)
-                    .font(.inter(14))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .lineLimit(2)
-            }
-            HStack(spacing: Tokens.space1 + 2) {
-                Text(note.modified.formatted(.relative(presentation: .named)))
-                if !note.folder.isEmpty {
-                    KoreIcon(name: "Folder", size: 14)
-                    Text(note.folder)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-            }
-            .font(.inter(12, .medium))
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.top, 1)
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.horizontal, Tokens.space3)
-        .padding(.vertical, Tokens.space3)
-        .contentShape(Rectangle())
-    }
-}
-
 /// Pressed is a step in the surface ramp (house rule: state as tone), in a
 /// rounded row shape, not the system's grey slab.
 struct RowPressStyle: ButtonStyle {
@@ -165,6 +451,27 @@ struct RowPressStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
                     .fill(Color(token: configuration.isPressed ? Tokens.surfaceActive : .clear))
             )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+extension Date {
+    /// How Kore's lists show a day: the time today ("10:49am"), "Yesterday",
+    /// the weekday this week ("Sat"), then the date ("12 Nov", with the year
+    /// when it is not this one).
+    var koreShort: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(self) {
+            return formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute()).lowercased().replacingOccurrences(of: " ", with: "")
+        }
+        if calendar.isDateInYesterday(self) { return "Yesterday" }
+        if let days = calendar.dateComponents([.day], from: self, to: .now).day, days < 7 {
+            return formatted(.dateTime.weekday(.abbreviated))
+        }
+        if calendar.isDate(self, equalTo: .now, toGranularity: .year) {
+            return formatted(.dateTime.day().month(.abbreviated))
+        }
+        return formatted(.dateTime.day().month(.abbreviated).year())
     }
 }

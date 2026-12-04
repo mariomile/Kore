@@ -18,10 +18,13 @@ struct TasksScreen: View {
     @State private var order: [String: Int] = [:]
     /// The last task that left the list, offered back on a glass Undo.
     @State private var undoable: TaskItem?
+    @State private var query = ""
 
     var body: some View {
         let listed = store.tasks ?? []
-        let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values).filter { !hidden.contains($0.id) }
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values)
+            .filter { !hidden.contains($0.id) && (typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed)) }
         List {
             ForEach(Self.stable(Self.groups(tasks), order: order), id: \.path) { group in
                 Section {
@@ -57,9 +60,22 @@ struct TasksScreen: View {
             }
         }
         .koreList()
+        .scrollDismissesKeyboard(.immediately)
+        // Kore's Tasks opens on its search pill, no big title.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            SearchPill(placeholder: "Search tasks…", text: $query)
+                .padding(.horizontal, Tokens.space4)
+                .padding(.top, Tokens.space2)
+                .padding(.bottom, Tokens.space2)
+                .background(Color(token: Tokens.surfaceApp))
+        }
         .overlay {
             if store.tasks != nil, tasks.isEmpty {
-                EmptyState(title: "Nothing left to do", icon: "CheckCircle", message: "Open to-dos from every note gather here.")
+                if typed.isEmpty {
+                    EmptyState(title: "Nothing left to do", icon: "CheckCircle", message: "Open to-dos from every note gather here.")
+                } else {
+                    EmptyState(title: "No tasks match", icon: "SearchOff", message: "No open task mentions “\(typed)”.")
+                }
             }
         }
         .overlay(alignment: .bottom) {
@@ -69,6 +85,7 @@ struct TasksScreen: View {
             }
         }
         .navigationTitle("Tasks")
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .sensoryFeedback(.success, trigger: done)
         .sensoryFeedback(.warning, trigger: stale)

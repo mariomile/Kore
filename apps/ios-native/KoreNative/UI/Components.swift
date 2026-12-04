@@ -122,12 +122,13 @@ struct EmptyState: View {
     }
 }
 
-/// A note row that opens the note, grows into it (zoom transition) and,
-/// on a long press, shows the note itself with quick actions.
-struct NoteRowButton: View {
+/// A note (row or card) that opens the note, grows into it (zoom
+/// transition) and, on a long press, shows the note itself with quick actions.
+struct NoteRowButton<Content: View>: View {
     let note: NoteSummary
     let zoom: Namespace.ID
     let open: (NoteSummary) -> Void
+    @ViewBuilder var content: () -> Content
     @Environment(VaultStore.self) private var store
 
     var body: some View {
@@ -135,7 +136,7 @@ struct NoteRowButton: View {
             Perf.shared.begin("note_open")
             open(note)
         } label: {
-            NoteRow(note: note)
+            content()
         }
         .buttonStyle(RowPressStyle())
         .matchedTransitionSource(id: note.id, in: zoom)
@@ -155,9 +156,6 @@ struct NoteRowButton: View {
             NotePreview(note: note)
                 .environment(store)
         }
-        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
     }
 }
 

@@ -14,8 +14,17 @@ export interface OutlineEntry {
  * The editor surface whose headings the outline describes. The note pane
  * puts `kore-note-surface` on the ProseMirror root itself; a wrapper that
  * carries it (the daily day) holds the root inside.
+ *
+ * Only the surface on screen counts. A pane keeps its other note tabs
+ * mounted, hidden under an `inert` wrapper (`WarmNoteViews`), and they come
+ * before a newly opened tab: the first surface in the pane would describe a
+ * tab the reader can't see. `:scope` limits the rule to inert elements
+ * inside the scope, because a note's own rail is scoped to that note: while
+ * its tab is hidden the inert wrapper sits above the scope, and the rail must
+ * keep its headings for when the tab is shown again.
  */
-const SURFACE = ':is(.ProseMirror.kore-note-surface, .kore-note-surface .ProseMirror)'
+const SURFACE =
+  ':is(.ProseMirror.kore-note-surface, .kore-note-surface .ProseMirror):not(:scope [inert] *)'
 
 /**
  * Only *direct* children of the editor root. A `## Meetings` nested in a
@@ -188,7 +197,14 @@ export function useDocumentOutline({
       stale = true
       schedule()
     })
-    observer.observe(root, { subtree: true, childList: true, characterData: true })
+    // `inert` flips alone when the pane switches between warm tabs: no node
+    // is added or removed, yet the surface on screen is another one.
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['inert'],
+    })
     // `scroll` doesn't bubble, but it does capture: one listener on the
     // scope hears whichever container inside it scrolls the note.
     const onScroll = (): void => schedule()

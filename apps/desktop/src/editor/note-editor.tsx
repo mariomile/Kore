@@ -14,6 +14,7 @@ import { docToMarkdown } from '@meowdown/core'
 import { DateChips } from './date-chips'
 import { togglePageAtCaret } from './page-block-commands'
 import { replaceKeepingSelection } from './keep-selection'
+import { placeArrivalCaret, type ArrivalCaret } from './arrival-caret'
 import { usePostEmbedResolvers } from './use-post-embed-resolvers'
 import type {
   AcceptPendingReplacementOptions,
@@ -194,6 +195,12 @@ export interface NoteEditorHandle {
   getSelection?(): SelectionJSON
   /** Restore an exact selection, or move the caret to a document edge. */
   setSelection(selection: SelectionJSON | 'start' | 'end'): void
+  /**
+   * Put the caret where a note page opening focused wants it: a selection
+   * saved on a history entry (clamped to the current document), or the end of
+   * the title line. See `arrival-caret.ts`.
+   */
+  placeArrivalCaret?(caret: ArrivalCaret): void
   /**
    * Move the caret to the text under a viewport point, as a click there
    * would. False when the point is not over this editor. For a press that
@@ -495,6 +502,12 @@ export function NoteEditor({
       focus: () => innerRef.current?.focus(),
       getSelection: () => innerRef.current?.getSelection() ?? { type: 'text', anchor: 0, head: 0 },
       setSelection: (selection) => innerRef.current?.setSelection(selection),
+      placeArrivalCaret: (caret) => {
+        const view = innerRef.current?.editor?.view
+        if (view !== undefined) {
+          placeArrivalCaret(view, caret)
+        }
+      },
       setSelectionAtPoint: (x, y) => {
         const found = innerRef.current?.editor?.view.posAtCoords({ left: x, top: y }) ?? null
         if (found === null) {

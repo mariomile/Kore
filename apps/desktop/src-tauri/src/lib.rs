@@ -45,6 +45,7 @@ mod liquid_glass;
 mod logs;
 mod mcp_clients;
 mod menu;
+mod network;
 mod oauth_loopback;
 mod opened_urls;
 mod process_memory;
@@ -64,20 +65,17 @@ mod wake;
 mod windows;
 mod workspace_layout;
 
-// The watcher, embedding runtime, and in-app PTY are desktop capabilities
-// (Plan 19): mobile swaps in stand-ins with the identical command surface,
-// so the `invoke_handler` list below needs no platform branches.
+// The watcher and the in-app PTY are desktop capabilities (Plan 19): mobile
+// swaps in stand-ins with the identical command surface, so the
+// `invoke_handler` list below needs no platform branches. The embedding
+// runtime runs everywhere (`kore-embed` brings its own stand-in where
+// llama.cpp does not run).
 #[cfg(desktop)]
 mod browser;
 #[cfg(mobile)]
 #[path = "browser_mobile.rs"]
 mod browser;
-#[cfg(desktop)]
 mod embed;
-#[cfg(mobile)]
-#[path = "embed_mobile.rs"]
-mod embed;
-#[cfg(desktop)]
 mod embed_batch;
 #[cfg(all(test, desktop, target_os = "macos"))]
 mod embed_bench;
@@ -172,7 +170,6 @@ pub fn run() {
     // Before any thread exists: libgit2's options are process globals, and
     // the embedding runtime's environment is read by ggml's Metal backend.
     git::configure_network_timeouts();
-    #[cfg(desktop)]
     kore_embed::prepare_process();
 
     // Before any plugin or command reads a directory or the keychain: pick
@@ -502,6 +499,9 @@ pub fn run() {
             embed::embed_status,
             embed::embed_ensure,
             embed::embed_texts,
+            embed::embed_release,
+            embed::embed_model_downloaded,
+            network::network_is_expensive,
             watcher::watch_start,
             watcher::watch_stop,
             menu::menu_install_paste_and_match_style,

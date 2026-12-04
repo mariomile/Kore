@@ -116,6 +116,8 @@ export { chunkNote, type NoteChunk } from '../embeddings/chunk'
 export {
   embedStatus,
   embedEnsure,
+  embedRelease,
+  embedModelDownloaded,
   embedTexts,
   embedApply,
   embedRemove,
@@ -126,6 +128,9 @@ export {
   type EmbedChunkPayload,
 } from '../embeddings/commands'
 export { embedNote, backfillEmbeddings } from '../embeddings/pipeline'
+export { needsModelDownloadConsent } from '../embeddings/download-consent'
+export { hybridFilteredSearch } from '../embeddings/hybrid-search'
+export { networkIsExpensive } from '../app/network'
 export {
   isInExcludedFolder,
   normalizeExcludedFolders,

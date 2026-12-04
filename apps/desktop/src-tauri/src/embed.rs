@@ -277,17 +277,43 @@ pub async fn embed_ensure(app: AppHandle, state: State<'_, EmbedState>) -> AppRe
     load_model(&app, &state).await
 }
 
+/// Where the model file lives: `models/` in the app's data dir.
+fn models_dir(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|err| AppError::io(format!("no app data dir: {err}")))?
+        .join("models"))
+}
+
+/// Whether the whole model file is on disk, so a load reads it instead of
+/// downloading ~330MB.
+#[tauri::command]
+pub fn embed_model_downloaded(app: AppHandle) -> AppResult<bool> {
+    Ok(kore_embed::model_downloaded(&models_dir(&app)?))
+}
+
+/// The model is downloaded again on demand, so an iPhone must not carry its
+/// ~330MB in iCloud backups.
+#[cfg(target_os = "ios")]
+fn keep_out_of_backups(models_dir: &std::path::Path) {
+    match std::fs::create_dir_all(models_dir) {
+        Ok(()) => crate::fs::mark_dir_local_only(models_dir),
+        Err(err) => tracing::warn!(%err, "could not create the models directory"),
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn keep_out_of_backups(_models_dir: &std::path::Path) {}
+
 /// The load itself, shared by the explicit `embed_ensure` and the transparent
 /// reload in `embed_texts`. Idempotent, and safe to race: a concurrent call
 /// while loading returns the in-flight status.
 async fn load_model(app: &AppHandle, state: &State<'_, EmbedState>) -> AppResult<EmbedStatus> {
     // Resolve the models dir BEFORE flipping to Loading: it's the only step
     // here that may fail without a guaranteed state transition afterwards.
-    let models_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|err| AppError::io(format!("no app data dir: {err}")))?
-        .join("models");
+    let models_dir = models_dir(app)?;
+    keep_out_of_backups(&models_dir);
 
     {
         let mut runtime = lock_state(state)?;
@@ -370,7 +396,7 @@ fn arm_idle_unload(app: &AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(IDLE_CHECK_EVERY);
         let state = app.state::<EmbedState>();
-        match unload_if_idle(&state, || {
+        match unload_if_idle(&state, IDLE_UNLOAD_AFTER, || {
             emit_status(
                 &app,
                 &EmbedStatus::Unloaded {
@@ -399,9 +425,12 @@ enum IdleCheck {
     Gone,
 }
 
-/// Release the model if nothing has embedded with it for
-/// [`IDLE_UNLOAD_AFTER`].
-fn unload_if_idle(state: &EmbedState, on_release: impl FnOnce()) -> IdleCheck {
+/// Release the model if nothing has embedded with it for `idle_after`.
+fn unload_if_idle(
+    state: &EmbedState,
+    idle_after: Duration,
+    on_release: impl FnOnce(),
+) -> IdleCheck {
     let Ok(mut runtime) = state.runtime.lock() else {
         state.idle_watchdog.store(false, Ordering::SeqCst);
         return IdleCheck::Gone;
@@ -424,7 +453,7 @@ fn unload_if_idle(state: &EmbedState, on_release: impl FnOnce()) -> IdleCheck {
         .and_then(|stamp| *stamp)
         .map(|stamp| stamp.elapsed());
     match idle_for {
-        Some(elapsed) if elapsed >= IDLE_UNLOAD_AFTER => {
+        Some(elapsed) if elapsed >= idle_after => {
             *runtime = Runtime::Unloaded;
             // Publish and disarm before another request can start reloading.
             // Otherwise the old watchdog can overwrite the new one's flag
@@ -434,6 +463,26 @@ fn unload_if_idle(state: &EmbedState, on_release: impl FnOnce()) -> IdleCheck {
             IdleCheck::Released
         }
         _ => IdleCheck::Waiting,
+    }
+}
+
+/// Release a loaded model now, as the idle watchdog would: the runtime
+/// reports `unloaded` and the next embed reloads it from the local file. An
+/// embed in flight keeps the model until it returns, so the release is then
+/// skipped. The iPhone calls this when the app leaves the screen: iOS lets no
+/// background app use the GPU, and one holding less memory is killed later.
+#[tauri::command]
+pub fn embed_release(app: AppHandle, state: State<'_, EmbedState>) {
+    let released = unload_if_idle(&state, Duration::ZERO, || {
+        emit_status(
+            &app,
+            &EmbedStatus::Unloaded {
+                model: MODEL_ID.to_string(),
+            },
+        );
+    });
+    if released == IdleCheck::Released {
+        tracing::info!("released the embedding model");
     }
 }
 
@@ -522,19 +571,19 @@ mod tests {
             state.idle_watchdog.store(true, Ordering::SeqCst);
             state.touch();
             assert_eq!(
-                unload_if_idle(&state, || panic!("recent model")),
+                unload_if_idle(&state, IDLE_UNLOAD_AFTER, || panic!("recent model")),
                 IdleCheck::Waiting
             );
             embed_batch::embed(&mut model.lock().unwrap(), EmbedPurpose::Document, &texts).unwrap();
             *state.last_used.lock().unwrap() = Some(Instant::now() - IDLE_UNLOAD_AFTER);
             assert_eq!(
-                unload_if_idle(&state, || panic!("active request")),
+                unload_if_idle(&state, IDLE_UNLOAD_AFTER, || panic!("active request")),
                 IdleCheck::Waiting
             );
             drop(model);
             let mut published = false;
             assert_eq!(
-                unload_if_idle(&state, || {
+                unload_if_idle(&state, IDLE_UNLOAD_AFTER, || {
                     assert!(!state.idle_watchdog.load(Ordering::SeqCst));
                     published = true;
                 }),

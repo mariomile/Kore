@@ -543,3 +543,55 @@ Still weak:
 
 Screenshots: `v10-native-{today-keyboard,notes,menu,note,tasks,empty}-{light,dark}.png`,
 `v10-native-backlinks-light.png`, `v10-native-tags-dark.png`.
+
+## v11: Kore's iPhone layout (669211f)
+
+Release build on the iPhone 17 Pro simulator (iOS 27.2), synthetic vault,
+light and dark, compared with the Tauri iPhone screenshots.
+
+669211f compiled as written: no compile fixes, no warnings.
+
+Checked and working:
+
+- Floating tab bar: Daily, All notes, Tasks in a glass capsule with the
+  sliding tone; Chat and the solid New circle in a second capsule.
+- Daily: gear opens Settings, the month title opens the calendar, W49 pill,
+  "Today" pill when on another day, week strip with dots, accent day title,
+  a swipe on the title changes day.
+- All notes: search pill (typing searches, clear button), sort menu,
+  list/cards toggle with the sliding thumb (the choice is kept), Folders,
+  Pinned and Tags chips with their pickers and the active tone, rows with
+  the day on the right and one line of preview, two-column cards of equal
+  height with the fade, long-press menu, zoom into a note.
+- Tasks: search pill and grouped rows.
+- New: Daily, Task (appends to today's daily and shows at once, with the
+  dot in the week strip), Note. Chat sheet says plainly it is coming.
+- Note page: folder breadcrumb, backlink count, more menu.
+
+Fixed:
+
+- The tab bar stayed up while typing with a hardware keyboard (the
+  simulator default), sitting on top of the format bar: no keyboard
+  notification is posted when only the format bar rises. It now hides
+  while any text is being edited, so the format bar sits alone, as in
+  Kore. This also ends the overlap noted since v9.
+- Rows, cards and chips were a size or two larger than Kore's (17/15 pt
+  rows against Kore's 14/13): rows now 16/14, cards 15/14, chips 15, the
+  search field 16. Closer to Kore's density, still easy to read.
+- Search results mark the matched words in the title and preview with the
+  accent's soft tone, as Kore's do.
+- New sheet: the tiles sat at the top of a sheet with an empty band under
+  them; shorter and centred now.
+- Settings had divider lines between rows; removed (house rule).
+
+Still differs from Kore:
+
+- Chat is a placeholder: Kore's chat runs on the TypeScript core.
+- No File type chip (the native app lists only Markdown notes).
+- The note's breadcrumb sits in the toolbar's centre, not above the title.
+- No "Incoming backlinks" section at the foot of a note (the count in the
+  toolbar opens them).
+- A deep link opens the note under an open sheet instead of closing it.
+
+Screenshots: `v11-native-{daily,all-list,all-cards,picker,tasks,new,note}-{light,dark}.png`;
+side by side with Tauri: `v11-compare-list-light.png`, `v11-compare-note-light.png`.

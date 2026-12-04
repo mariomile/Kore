@@ -35,6 +35,9 @@ struct SearchScreen: View {
         .navigationTitle("Search")
         .navigationDestination(for: NoteSummary.self) { note in
             NoteEditorScreen(note: note)
+                // A new note replacing the open one (New Note shortcut) must get a
+                // fresh editor, not the old one's text under a new path.
+                .id(note.path)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         // Always shown: with the default placement the field stayed hidden

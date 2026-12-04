@@ -52,7 +52,7 @@ struct TodayScreen: View {
             // No empty glass pill while the button is hidden.
             .sharedBackgroundVisibility(onToday ? .hidden : .automatic)
         }
-        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0) }
+        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .sensoryFeedback(.selection, trigger: day)
         .onAppear { Perf.shared.end("today_open") }
     }

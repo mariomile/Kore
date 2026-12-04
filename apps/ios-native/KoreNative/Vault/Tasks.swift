@@ -170,7 +170,7 @@ extension Vault {
     }
 
     /// Every Markdown file in the vault with its modification date.
-    private func markdownPaths() -> [(path: String, modified: Date)] {
+    func markdownPaths() -> [(path: String, modified: Date)] {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path

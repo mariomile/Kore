@@ -70,7 +70,7 @@ struct TasksScreen: View {
             }
         }
         .navigationTitle("Tasks")
-        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0) }
+        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .sensoryFeedback(.success, trigger: done)
         .sensoryFeedback(.warning, trigger: stale)
         // A save anywhere (an edit, a tick) can add or remove tasks.

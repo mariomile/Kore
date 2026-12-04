@@ -1,0 +1,8 @@
+[kore-native] note_open 208.18
+[kore-native] backlinks_load 801.72
+[kore-native] note_open 161.42
+[kore-native] backlinks_load 428.07
+[kore-native] note_open 156.05
+[kore-native] backlinks_load 432.18
+[kore-native] tags_load 325.47
+[kore-native] tags_load 77.40

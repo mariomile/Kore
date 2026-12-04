@@ -424,3 +424,84 @@ Still weak:
 - Child tasks are still listed flat under their parent.
 - The conflict toast was not triggered (it needs two writers on one file).
 - The Notes toolbar still shows the perf (timer) button, a bench tool.
+
+## v9: backlinks, link suggestions, pins, tags, Shortcuts (native)
+
+2cda4fb plus the fixes below, Release on the iOS 27.2 simulator. Tested on
+copies of the synthetic vault, made richer for this round
+(`raw/v9_enrich_synthetic_vault.py`: links between notes, `#tags`, two
+pinned notes; the same rows written into the copy's index the way Kore's
+indexer stores them, since the CLI here cannot rebuild an index). Timings
+on the real vault copy (`/tmp/kore-bench-vault`). It compiled as pulled.
+
+What each feature does, and the screenshots (`screenshots/`, `-light` and
+`-dark` unless noted):
+
+- **Pinned notes** (`v9-native-notes-pinned`). Notes with `pinned: true`
+  sit in a Pinned group on top of Notes. Long-press a row: Pin or Unpin
+  (`v9-native-pin-menu`). Pin writes `pinned: true` into the file's
+  frontmatter (so the Mac app agrees); Unpin removes it, and the whole
+  frontmatter block when nothing else is in it. Checked in the file both
+  ways.
+- **Tags** (`v9-native-tags`, `v9-native-tag-notes`). The `#` button on
+  Notes opens every tag with its note count, most used first, with a
+  filter field. A tag opens its notes; a note opens it. From the index;
+  without an index the notes are read for `#tags` and frontmatter `tags:`
+  (added this round, it returned nothing before).
+- **Backlinks** (`v9-native-backlinks`). The note page shows how many
+  notes link to it; tap for a half-height "Linked from" sheet with the line
+  each one says it in. Tap one to open it.
+- **`[[` suggestions** (`v9-native-link-suggestions`, recording
+  `v9-native-link-suggestions.mp4`). Typing `[[` turns the glass keyboard
+  bar into note chips that narrow as you type (`[[sha` shows Shape Up).
+  Tap one: `[[Shape Up]]` is written, brackets closed.
+- **Add to Today shortcut** (`v9-native-shortcut-spotlight`, `-prompt-light`,
+  `-done-light`). In Spotlight (and Shortcuts, Siri, the Action button) as
+  "Add to Today". Asks for the text and appends `- text` (or `- [ ] text`)
+  to today's daily note without opening Kore. Ran it from Spotlight: the
+  line was in the file; with Today open in the background, the editor
+  showed the new line when the app came back, no conflict copy.
+- **New Note shortcut** (`v9-native-shortcut-newnote-light`). Opens Kore
+  on a fresh note with the caret in it.
+
+Fixed:
+
+- New Note while a note was open showed the old note's text under the new
+  note's path, so typing would have saved the old text into the new file.
+  The note page is now rebuilt per path, everywhere it is opened.
+- Backlinks missed notes the index has not caught up with (here today's
+  daily note): the index results are now joined with a read of the notes
+  that are newer than their indexed version or unknown to it (same rule as
+  Tasks).
+- Tags without an index showed nothing: now read from the notes.
+- A note with frontmatter (any pinned note) opened with a blank gap above
+  its title: the collapsed frontmatter lines still took line height.
+- Long-press preview: fits the note instead of a fixed tall card with an
+  empty half.
+- Tags list rows were tall (74 pt); now about 52 pt, still 44 pt targets.
+- A daily note in "Linked from" was titled by its file name; it now reads
+  "Yesterday" or the weekday and date, like Tasks.
+- Added `backlinks_load` and `tags_load` timings.
+
+| On the real vault copy | ms |
+|---|---|
+| backlinks_load, the most linked note (≈1,000 link rows), 3 launches | 802, 428, 432 |
+| tags_load (138 tags), first open, then again | 325, 77 |
+| note_open of that note | 208, 161, 156 |
+
+Raw: `raw/native_graph_v9_bench_vault.txt`.
+
+Still weak:
+
+- With a hardware keyboard (the simulator default, an iPad keyboard) the
+  glass keyboard bar sits on top of the tab bar instead of replacing it.
+  With the on-screen keyboard it is right.
+- Backlinks on a heavily linked note take 0.4 to 0.8 s: every linking note
+  is read from disk for its context line, and the vault is walked to find
+  notes newer than the index. Fine for a sheet; not instant.
+- Suggestions show two chips at a time in the bar (the rest scroll); there
+  is no "create note" chip when nothing matches.
+- New Note leaves an empty "Untitled" file if you back out without
+  typing (as the compose button already did).
+- Add to Today appends right after whatever ends the note (here a quote),
+  without a blank line or a heading of its own.

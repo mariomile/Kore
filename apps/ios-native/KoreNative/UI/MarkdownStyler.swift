@@ -48,6 +48,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = 0.01
         p.maximumLineHeight = 0.01
+        p.lineHeightMultiple = 0.01
+        p.paragraphSpacing = 0
+        p.paragraphSpacingBefore = 0
         return p
     }()
 

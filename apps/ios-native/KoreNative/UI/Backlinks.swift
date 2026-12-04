@@ -19,7 +19,7 @@ struct BacklinksSheet: View {
                             open(link.note)
                         } label: {
                             VStack(alignment: .leading, spacing: Tokens.space1) {
-                                Text(link.note.title)
+                                Text(TasksScreen.heading(link.note.title))
                                     .font(.inter(16, .semibold))
                                     .foregroundStyle(Color(token: Tokens.text))
                                     .lineLimit(1)

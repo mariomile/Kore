@@ -16,8 +16,8 @@ struct TagCount: Identifiable, Hashable, Sendable {
 }
 
 /// The vault as a graph: who links here, which tags exist. Read from the
-/// index Kore keeps (`links`, `note_claims`, `tags`); backlinks fall back to
-/// a scan of the files when there is no index.
+/// index Kore keeps (`links`, `note_claims`, `tags`); backlinks and tags fall
+/// back to a scan of the files when there is no index.
 extension Vault {
     private func openIndex() -> OpaquePointer? {
         let url = root.appendingPathComponent(".kore/index.sqlite")
@@ -46,7 +46,17 @@ extension Vault {
     /// Every other note with a `[[link]]` that resolves to `path`, newest first.
     func backlinks(to path: String, title: String) -> [Backlink] {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let hits = backlinkSources(to: path, stem: stem, title: title) ?? scanBacklinkSources(stem: stem, title: title, excluding: path)
+        var hits: [Source]
+        if let indexed = backlinkSources(to: path, stem: stem, title: title) {
+            // Notes the index has not caught up with (born or edited after
+            // it was built, synced from elsewhere) are read from disk.
+            let fresh = staleForIndex()
+            hits = indexed.filter { !fresh.contains($0.note.path) }
+                + scanBacklinkSources(stem: stem, title: title, excluding: path, only: fresh)
+            hits.sort { $0.note.modified > $1.note.modified }
+        } else {
+            hits = scanBacklinkSources(stem: stem, title: title, excluding: path)
+        }
         return hits.map { hit in
             Backlink(note: hit.note, context: linkContext(in: hit.note.path, near: hit.offset, stem: stem, title: title))
         }
@@ -96,7 +106,24 @@ extension Vault {
     }
 
     /// Without an index: read every note and look for the link by hand.
-    private func scanBacklinkSources(stem: String, title: String, excluding path: String) -> [Source] {
+    /// Markdown files the index does not know or that changed on disk since
+    /// their indexed version.
+    private func staleForIndex() -> Set<String> {
+        guard let db = openIndex() else { return [] }
+        defer { sqlite3_close(db) }
+        var known: [String: Date] = [:]
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT path, mtime FROM notes", -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        while sqlite3_step(stmt) == SQLITE_ROW { known[Self.text(stmt, 0)] = Self.date(stmt, 1) }
+        return Set(markdownPaths().filter { file in
+            guard let seen = known[file.path] else { return true }
+            return file.modified.timeIntervalSince(seen) > 1
+        }.map(\.path))
+    }
+
+    private func scanBacklinkSources(stem: String, title: String, excluding path: String, only: Set<String>? = nil) -> [Source] {
+        if let only, only.isEmpty { return [] }
         let names = Set([stem, title].map { NSRegularExpression.escapedPattern(for: $0) })
         guard let pattern = try? NSRegularExpression(pattern: #"\[\[(?:"# + names.joined(separator: "|") + #")(?:[#|][^\]]*)?\]\]"#, options: [.caseInsensitive]),
               let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
@@ -104,7 +131,8 @@ extension Vault {
         var sources: [Source] = []
         for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
             let relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
-            guard relative != path, let text = try? String(contentsOf: url, encoding: .utf8),
+            guard relative != path, only.map({ $0.contains(relative) }) ?? true,
+                  let text = try? String(contentsOf: url, encoding: .utf8),
                   let match = pattern.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) else { continue }
             let summary = NoteText.summarize(String(text.prefix(4096)), fileName: url.deletingPathExtension().lastPathComponent)
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
@@ -143,9 +171,14 @@ extension Vault {
 
     // MARK: Tags
 
-    /// Every tag with its note count, most used first. Nil without an index.
+    /// Every tag with its note count, most used first: from the index, or
+    /// read from the notes themselves when there is none.
     func tags() -> [TagCount]? {
-        guard let db = openIndex() else { return nil }
+        guard let db = openIndex() else {
+            return scanTags()
+                .map { TagCount(tag: $0.key, count: $0.value.count) }
+                .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+        }
         defer { sqlite3_close(db) }
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, "SELECT tag, count(DISTINCT note_path) FROM tags GROUP BY tag ORDER BY 2 DESC, 1", -1, &stmt, nil) == SQLITE_OK else { return nil }
@@ -159,7 +192,16 @@ extension Vault {
 
     /// The notes carrying `tag`, newest first.
     func notes(tagged tag: String) -> [NoteSummary] {
-        guard let db = openIndex() else { return [] }
+        guard let db = openIndex() else {
+            let paths = scanTags()[tag] ?? []
+            return paths.compactMap { path -> NoteSummary? in
+                guard let text = try? read(path) else { return nil }
+                let summary = NoteText.summarize(String(text.prefix(4096)), fileName: ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                return NoteSummary(path: path, title: summary.title, preview: summary.preview, modified: modified, folder: (path as NSString).deletingLastPathComponent, pinned: summary.pinned)
+            }
+            .sorted { $0.modified > $1.modified }
+        }
         defer { sqlite3_close(db) }
         let sql = """
             SELECT DISTINCT n.path, n.title, n.preview, n.mtime
@@ -176,6 +218,57 @@ extension Vault {
             notes.append(NoteSummary(path: path, title: Self.text(stmt, 1), preview: Self.text(stmt, 2), modified: Self.date(stmt, 3), folder: (path as NSString).deletingLastPathComponent))
         }
         return notes
+    }
+
+    /// Without an index: `#tag`s in each note's body (outside code) and its
+    /// frontmatter `tags:`, as Kore's tag grammar reads them (a letter, then
+    /// letters, digits, `/`, `_`, `-`). Tag -> note paths.
+    private func scanTags() -> [String: Set<String>] {
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [:] }
+        let rootPath = root.standardizedFileURL.path
+        let inline = try! NSRegularExpression(pattern: #"(?:^|[\s(\[])#(\p{L}[\p{L}\p{N}_/-]*)"#)
+        var map: [String: Set<String>] = [:]
+        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let (yaml, body) = NoteText.splitFrontmatter(text)
+            var found = Set<String>()
+            if let yaml { found.formUnion(Self.frontmatterTags(yaml)) }
+            var fenced = false
+            for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fenced.toggle(); continue }
+                if fenced { continue }
+                // Inline code spans are not tags.
+                let plain = String(line).replacingOccurrences(of: #"`[^`]*`"#, with: "", options: .regularExpression)
+                let ns = plain as NSString
+                for match in inline.matches(in: plain, range: NSRange(location: 0, length: ns.length)) {
+                    found.insert(ns.substring(with: match.range(at: 1)))
+                }
+            }
+            for tag in found { map[tag, default: []].insert(path) }
+        }
+        return map
+    }
+
+    /// `tags: [a, b]`, `tags: a b`, or a `- a` list under `tags:`.
+    private static func frontmatterTags(_ yaml: String) -> [String] {
+        var tags: [String] = []
+        var inList = false
+        for raw in yaml.split(separator: "\n") {
+            let line = String(raw)
+            if line.hasPrefix("tags:") {
+                let value = line.dropFirst(5).trimmingCharacters(in: CharacterSet(charactersIn: " []"))
+                if value.isEmpty { inList = true; continue }
+                tags += value.split(whereSeparator: { $0 == "," || $0 == " " }).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'#")) }
+                inList = false
+            } else if inList, line.trimmingCharacters(in: .whitespaces).hasPrefix("- ") {
+                tags.append(line.trimmingCharacters(in: .whitespaces).dropFirst(2).trimmingCharacters(in: CharacterSet(charactersIn: " \"'#")))
+            } else {
+                inList = false
+            }
+        }
+        return tags.filter { !$0.isEmpty }
     }
 
     // MARK: Pin

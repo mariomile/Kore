@@ -4,43 +4,49 @@ import SwiftUI
 @main
 struct KoreNativeApp: App {
     @State private var store = VaultStore()
-    @State private var path: [NoteSummary] = []
-    @State private var todayPath: [NoteSummary] = []
+    @State private var allPath: [NoteSummary] = []
+    @State private var dailyPath: [NoteSummary] = []
     @State private var tasksPath: [NoteSummary] = []
-    @State private var searchPath: [NoteSummary] = []
-    @State private var searchQuery = ""
     @State private var reportedLaunch = false
     /// Timings sheet, for the bench harness: `korenative://perf`.
     @State private var showPerf = false
-    @State private var tab = AppTab.today
+    @State private var showCapture = false
+    @State private var showChat = false
+    @State private var tab = AppTab.daily
+    /// Bumped by New, Daily: brings the Daily tab back to today.
+    @State private var toToday = 0
     @State private var inbox = IntentInbox.shared
-
-    enum AppTab: Hashable { case today, tasks, notes, search }
+    @State private var keyboard = KeyboardWatch()
 
     var body: some Scene {
         WindowGroup {
-            // iOS 26+ tab bar on Liquid Glass; it shrinks away while scrolling a note.
-            TabView(selection: $tab) {
-                Tab("Today", image: "NoteEdit", value: AppTab.today) {
-                    NavigationStack(path: $todayPath) { TodayScreen() }
-                        .environment(\.openNote, OpenNoteAction { todayPath.append($0) })
-                }
-                Tab("Tasks", image: "CheckCircle", value: AppTab.tasks) {
-                    NavigationStack(path: $tasksPath) { TasksScreen() }
-                        .environment(\.openNote, OpenNoteAction { tasksPath.append($0) })
-                }
-                Tab("Notes", image: "Notes", value: AppTab.notes) {
-                    NavigationStack(path: $path) { NoteListScreen(path: $path) }
-                        .environment(\.openNote, OpenNoteAction { path.append($0) })
-                }
-                // iOS 26+: the search role sets it apart as a glass button at the bar's end.
-                Tab(value: AppTab.search, role: .search) {
-                    NavigationStack(path: $searchPath) { SearchScreen(path: $searchPath, query: $searchQuery) }
-                        .environment(\.openNote, OpenNoteAction { searchPath.append($0) })
+            // Kore's layout: three stacks kept alive under one floating bar,
+            // so each tab keeps its place, as in the Kore iPhone app.
+            ZStack {
+                stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday) }
+                stack(.all, path: $allPath) { NoteListScreen(path: $allPath) }
+                stack(.tasks, path: $tasksPath) { TasksScreen() }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !keyboard.visible {
+                    KoreTabBar(tab: $tab, reselect: popToRoot, chat: { showChat = true }, new: { showCapture = true })
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .tabBarMinimizeBehavior(.onScrollDown)
-            .sheet(isPresented: $showPerf) { PerfSheet(source: store.source, count: store.notes.count) }
+            .animation(.snappy, value: keyboard.visible)
+            .background(Color(token: Tokens.surfaceApp))
+            .sheet(isPresented: $showPerf) {
+                NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showCapture) {
+                CaptureSheet(daily: {
+                    tab = .daily
+                    dailyPath = []
+                    toToday += 1
+                }, note: openNewNote)
+            }
+            .sheet(isPresented: $showChat) { ChatSheet() }
             .tint(Color(token: Tokens.accent))
             .environment(store)
             .task {
@@ -72,20 +78,38 @@ struct KoreNativeApp: App {
         }
     }
 
-    /// Opens a note by its vault path on the Notes tab, as a tap would.
+    /// One tab's navigation stack: on screen only while its tab is, alive always.
+    private func stack(_ item: AppTab, path: Binding<[NoteSummary]>, @ViewBuilder root: () -> some View) -> some View {
+        NavigationStack(path: path) { root() }
+            .environment(\.openNote, OpenNoteAction { path.wrappedValue.append($0) })
+            .opacity(tab == item ? 1 : 0)
+            .allowsHitTesting(tab == item)
+            .accessibilityHidden(tab != item)
+    }
+
+    /// Tapping the tab you are on goes back to its first screen.
+    private func popToRoot(_ item: AppTab) {
+        switch item {
+        case .daily: dailyPath = []
+        case .all: allPath = []
+        case .tasks: tasksPath = []
+        }
+    }
+
+    /// Opens a note by its vault path on the All notes tab, as a tap would.
     private func openNote(at target: String) {
         guard let note = store.notes.first(where: { $0.path == target }) else { return }
-        tab = .notes
-        path = []
+        tab = .all
+        allPath = []
         Perf.shared.begin("note_open")
-        path.append(note)
+        allPath.append(note)
     }
 
     private func openNewNote() {
         inbox.newNote = false
         guard let note = store.newNote() else { return }
-        tab = .notes
-        path = [note]
+        tab = .all
+        allPath = [note]
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
@@ -99,7 +123,7 @@ struct KoreNativeApp: App {
             openNote(at: target)
         case "today":
             Perf.shared.begin("today_open")
-            tab = .today
+            tab = .daily
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks

@@ -24,7 +24,7 @@ const USED = [
   'CheckCircle', 'ChevronDown', 'ChevronRight', 'Circle', 'Close', 'Copy',
   'ExternalLink', 'Folder', 'Hash', 'Link', 'List', 'Checklist', 'MoreHorizontal',
   'Note', 'NoteEdit', 'NotePlus', 'Notes', 'Pin', 'PinOff', 'Search', 'SearchOff',
-  'Share', 'WikiLink', 'Bold', 'Heading',
+  'Share', 'WikiLink', 'Bold', 'Heading', 'Settings', 'SortVertical', 'LayoutGrid', 'Chat', 'Plus',
 ]
 
 /**

@@ -18,17 +18,23 @@ struct NoteEditorScreen: View {
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
         .ignoresSafeArea(.container, edges: .bottom)
-        .background(Color(token: Tokens.surface))
+        .background(Color(token: Tokens.surfaceApp))
         .navigationBarTitleDisplayMode(.inline)
         // iOS 27: the bar shrinks away while reading down a long note, back on scroll up.
         .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text(note.folder.isEmpty ? " " : note.folder)
-                    .font(.inter(13, .medium))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .lineLimit(1)
-                    .truncationMode(.head)
+                // Kore's breadcrumb: where the note lives, on one line.
+                HStack(spacing: Tokens.space1) {
+                    if !note.folder.isEmpty {
+                        KoreIcon(name: "Folder", size: 16)
+                        Text(note.folder)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                }
+                .font(.inter(14, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
             }
             // How many notes point here, one tap from the list of them.
             ToolbarItem(placement: .topBarTrailing) {
@@ -75,6 +81,8 @@ struct NoteEditor: UIViewRepresentable {
     let path: String
     let vault: Vault
     var placeholder: String? = nil
+    /// The page colour: Kore's app surface, as the Tauri note page.
+    var background: UIColor = Tokens.surfaceApp
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -87,7 +95,7 @@ struct NoteEditor: UIViewRepresentable {
         let view = UITextView(usingTextLayoutManager: true)
         let c = context.coordinator
         view.delegate = c
-        view.backgroundColor = Tokens.surface
+        view.backgroundColor = background
         view.tintColor = Tokens.accent
         view.textContainerInset = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
         view.keyboardDismissMode = .interactive

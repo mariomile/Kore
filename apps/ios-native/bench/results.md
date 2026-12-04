@@ -595,3 +595,78 @@ Still differs from Kore:
 
 Screenshots: `v11-native-{daily,all-list,all-cards,picker,tasks,new,note}-{light,dark}.png`;
 side by side with Tauri: `v11-compare-list-light.png`, `v11-compare-note-light.png`.
+
+## v12: Siri, Spotlight, widgets and controls (iOS 27)
+
+Release build, iPhone 17 Pro simulator (iOS 27.2), synthetic vault. Every
+iOS 27 API below was read from the 27.2 SDK's `.swiftinterface`, not from
+memory; the App Intents macros told us each schema's required fields.
+
+Works, verified by hand:
+
+- **Spotlight**: notes are `NoteEntity` (an `IndexedEntity`) in Spotlight's
+  semantic index. "Roadmap" on the Home Screen search shows a Kore Native
+  section with Roadmap Q1 and its preview, once; a tap opens it in Kore.
+- **Shortcuts**: Kore Native shows Add to Today, New Note, Open Note,
+  Complete Task, Find Notes. Complete Task offers today's open tasks first
+  (daily notes named by their day) and ticked the chosen one in the file;
+  Find Notes "design" answered with three notes; Add to Today wrote the line.
+- **Today widget**: today's open tasks in Kore's type and tokens, light and
+  dark, with a + that opens the task field. A tap on a task ticks it in the
+  file; the widget redraws, and the app shows it on return, also when it
+  was suspended (the change queue is drained when the app comes to the
+  front, since a sleeping app gets no Darwin ping).
+- **Control Center**: Add to Today and New Note controls. Add to Today opens
+  Kore on the task field.
+- The vault moved to the App Group `group.app.kore.native.proto`, shared by
+  the app and the widget extension (a Documents vault from earlier builds is
+  moved in, without seeding over it). `-KoreVaultPath` still wins and is
+  passed on to the widget.
+
+iOS 27 APIs used:
+
+- `@AppEntity(schema: .notes.note)`, `.notes.folder`, `.notes.account`
+  (the Notes domain is new in 27; a note needs name, content, attachments,
+  folder, isPinned, creation and modification dates).
+- `@AppIntent(schema: .notes.createNote)` and `.notes.appendText` (Create
+  Note, Append to Note), `.system.open` (Open Note, also what a Spotlight tap
+  runs) and `.system.searchInApp` (Search in Kore, opens All notes on the
+  query).
+- `IndexedEntity` + `CSSearchableIndex.indexAppEntities` for the semantic
+  index (replaces the old plain Spotlight items).
+- `.appEntityIdentifier(EntityIdentifier(for:identifier:))` on the open note
+  and the list rows, so "this note" means what is on screen.
+- WidgetKit `Button(intent:)`, `ControlWidgetButton`.
+
+In the WWDC26 guide but not in the SDK as named:
+
+- "View Annotations": no API by that name. The on-screen entity API is
+  `appEntityIdentifier`, available since iOS 18.4; used.
+- WidgetKit "customised through App Intents and dynamic styling": nothing
+  new in 27's WidgetKit for that (App Intent configuration dates from iOS
+  17); the Today widget stays a static configuration. 27 adds only
+  `systemExtraLargePortrait` and `isDynamicIslandLimitedInWidth`.
+
+Not verifiable on the simulator:
+
+- Siri by voice; the same intents run from Shortcuts.
+- Lock Screen widgets: the simulator does not offer Lock Screen
+  customisation. The rectangular and circular families are built.
+
+An independent review of the diff found four real bugs, fixed: Complete
+Task could reopen a task already done elsewhere (it now only ticks); a
+widget tick was lost while the app slept; a capture made before the first
+launch could hide the old Documents vault; notes written by Siri or the
+widget did not reach Spotlight until the next launch.
+
+Still weak:
+
+- Controls use SF Symbols: Control Center draws only symbols, and Kore's
+  icons are SVG image sets, not symbol sets.
+- The vault in the App Group is no longer visible in the Files app.
+- Small widget titles cut at one line.
+
+Screenshots: `v12-native-spotlight`, `-shortcuts`, `-complete-pick`,
+`-complete-done`, `-find-notes`, `-widget-light`, `-widget-ticked`,
+`-widget-dark`, `-app-after-widget`, `-controls-gallery`, `-control-center`,
+`-control-opens-capture`.

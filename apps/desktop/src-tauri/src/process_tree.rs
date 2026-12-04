@@ -242,6 +242,7 @@ pub fn process_table() -> Vec<ProcessRow> {
 /// Parse `ps -o pid=,ppid=,pgid=,rss=,comm=` output. `comm` is last because
 /// an executable path may contain spaces; everything after the fourth column
 /// is the command.
+#[cfg(any(unix, test))]
 fn parse_process_table(output: &str) -> Vec<ProcessRow> {
     output
         .lines()

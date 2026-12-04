@@ -35,6 +35,9 @@ struct TagsSheet: View {
                             }
                             .frame(minHeight: 44)
                         }
+                        // Denser than the default inset row: a vault has
+                        // a hundred tags or more.
+                        .listRowInsets(EdgeInsets(top: Tokens.space1, leading: Tokens.space4, bottom: Tokens.space1, trailing: Tokens.space4))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color(token: Tokens.surface))
                     }

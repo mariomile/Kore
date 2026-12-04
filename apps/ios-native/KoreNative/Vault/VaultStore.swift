@@ -112,14 +112,20 @@ final class VaultStore {
     // MARK: Graph
 
     func backlinks(to note: NoteSummary) async -> [Backlink] {
+        Perf.shared.begin("backlinks_load")
         let vault = self.vault
-        return await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title) }.value
+        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title) }.value
+        Perf.shared.end("backlinks_load")
+        return found
     }
 
-    /// Nil without an index (tags then are not offered).
+    /// From the index, or read from the notes when there is none.
     func tags() async -> [TagCount]? {
+        Perf.shared.begin("tags_load")
         let vault = self.vault
-        return await Task.detached(priority: .userInitiated) { vault.tags() }.value
+        let found = await Task.detached(priority: .userInitiated) { vault.tags() }.value
+        Perf.shared.end("tags_load")
+        return found
     }
 
     func notes(tagged tag: String) async -> [NoteSummary] {

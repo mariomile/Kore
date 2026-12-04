@@ -46,6 +46,9 @@ struct NoteListScreen: View {
         .navigationDestination(for: NoteSummary.self) { note in
             // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
             NoteEditorScreen(note: note)
+                // A new note replacing the open one (New Note shortcut) must get a
+                // fresh editor, not the old one's text under a new path.
+                .id(note.path)
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         .toolbar {

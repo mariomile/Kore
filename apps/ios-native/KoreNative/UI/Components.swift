@@ -138,9 +138,11 @@ struct NotePreview: View {
                 .foregroundStyle(Color(token: Tokens.text))
             Text(Self.readable(body, title: note.title))
                 .lineSpacing(4)
+                .lineLimit(16)
         }
         .padding(Tokens.space5)
-        .frame(width: 340, height: 420, alignment: .topLeading)
+        // Hugs a short note instead of a fixed card with an empty half.
+        .frame(width: 340, alignment: .topLeading)
         .background(Color(token: Tokens.surface))
     }
 

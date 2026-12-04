@@ -41,14 +41,16 @@ pub enum AgentCliBinary {
 }
 
 impl AgentCliBinary {
-    fn file_name(self) -> &'static str {
+    /// The file names to probe, in order. On Windows a native install is an
+    /// `.exe`, while npm and pnpm install a `.cmd` shim instead.
+    fn file_names(self) -> &'static [&'static str] {
         match (self, cfg!(windows)) {
-            (Self::Claude, false) => "claude",
-            (Self::Claude, true) => "claude.exe",
-            (Self::Codex, false) => "codex",
-            (Self::Codex, true) => "codex.exe",
-            (Self::CursorAgent, false) => "cursor-agent",
-            (Self::CursorAgent, true) => "cursor-agent.exe",
+            (Self::Claude, false) => &["claude"],
+            (Self::Claude, true) => &["claude.exe", "claude.cmd"],
+            (Self::Codex, false) => &["codex"],
+            (Self::Codex, true) => &["codex.exe", "codex.cmd"],
+            (Self::CursorAgent, false) => &["cursor-agent"],
+            (Self::CursorAgent, true) => &["cursor-agent.exe", "cursor-agent.cmd"],
         }
     }
 
@@ -216,11 +218,12 @@ enum CliEvent {
 /// Locate the binary. GUI apps on macOS launch with a minimal PATH, so the
 /// common install locations are probed explicitly after `$PATH`.
 pub(crate) fn resolve_binary(binary: AgentCliBinary) -> Option<PathBuf> {
-    resolve_binary_in(
-        binary.file_name(),
-        std::env::var_os("PATH").as_deref(),
-        dirs_home().as_deref(),
-    )
+    let path_env = std::env::var_os("PATH");
+    let home = dirs_home();
+    binary
+        .file_names()
+        .iter()
+        .find_map(|name| resolve_binary_in(name, path_env.as_deref(), home.as_deref()))
 }
 
 /// Locate `node` the way the agent CLIs are located (GUI-safe probing).
@@ -382,6 +385,7 @@ pub async fn agent_cli_check(binary: AgentCliBinary) -> AppResult<String> {
             .ok_or_else(|| AppError::not_found(format!("{} was not found", binary.label())))?;
         let mut command = Command::new(&path);
         apply_gui_path(&mut command, &path);
+        process_tree::hide_console_window(&mut command);
         let output = command
             .arg("--version")
             .stdin(Stdio::null())

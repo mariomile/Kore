@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 // Shared pieces, so every screen speaks the same language: Kore's tokens and
@@ -140,6 +141,7 @@ struct NoteRowButton<Content: View>: View {
         }
         .buttonStyle(RowPressStyle())
         .matchedTransitionSource(id: note.id, in: zoom)
+        .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
         .contextMenu {
             Button {
                 Perf.shared.begin("note_open")

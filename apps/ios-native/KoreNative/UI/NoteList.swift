@@ -66,6 +66,12 @@ struct NoteListScreen: View {
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         .onChange(of: query) { _, q in store.search(q) }
+        // "Search in Kore" from Siri or a Shortcut.
+        .task(id: IntentInbox.shared.search) {
+            guard let words = IntentInbox.shared.search else { return }
+            IntentInbox.shared.search = nil
+            query = words
+        }
         .task(id: tag) {
             guard let tag else { tagged = nil; return }
             tagged = Set(await store.notes(tagged: tag).map(\.path))

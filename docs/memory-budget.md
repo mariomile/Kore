@@ -62,7 +62,9 @@ The native runtime runs EmbeddingGemma 300M (Q8_0, truncated to 256
 dimensions) on llama.cpp, through the `kore-embed` crate (`crates/embed`).
 The loaded model owns its weights (~330 MB file) and one context; dropping it
 frees both. Apple Silicon runs it on Metal; other builds run on two CPU
-threads.
+threads. llama.cpp grows the context's output buffer by ~1 MiB per input
+token and never shrinks it, so an input over 256 tokens rebuilds the context
+after its embed (~9 ms, weights kept) instead of holding up to ~2 GB.
 
 The production bounds are:
 
@@ -168,7 +170,13 @@ Deleting a conversation sweeps its attachment directory.
 **Measured 2026-08-30** (MiniLM on ONNX Runtime, before the move to
 EmbeddingGemma on llama.cpp; debug build, 32 synthetic texts × 5 cycles):
 peak native footprint 515 MB, model load 190 MB, no growth after idle model
-drop across a 30s settle. Re-measure with the bench above for EmbeddingGemma.
+drop across a 30s settle.
+
+**Measured 2026-12-04** (EmbeddingGemma on llama.cpp, release build, M4 Pro):
+phys_footprint ~95 MB after load, ~175 MB after embeds of any length with the
+context rebuild (2.3 GB after a 2048-token input without it), back to ~170 MB
+after dropping the model, flat across drop and reload cycles. A 200-word
+chunk embeds in ~16 ms on Metal.
 
 ## Budgets
 

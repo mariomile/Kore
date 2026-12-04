@@ -97,6 +97,7 @@ Settings → About, or just wait.
 xcode-select --install                # Xcode Command Line Tools
 curl https://sh.rustup.rs -sSf | sh   # Rust toolchain
 npm install -g pnpm                   # pnpm (Node 22+ required)
+brew install cmake                    # builds llama.cpp (on-device search model)
 ```
 
 ```bash

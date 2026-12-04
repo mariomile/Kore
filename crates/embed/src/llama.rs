@@ -71,6 +71,39 @@ fn backend() -> Result<&'static LlamaBackend, String> {
         .map_err(Clone::clone)
 }
 
+/// Inputs longer than this rebuild the context after their embed. llama.cpp
+/// sizes the context's output buffer for logits over the whole vocabulary
+/// (262k floats, ~1 MiB per token) even for embeddings, and never shrinks it,
+/// so one long chunk would keep up to ~2 GB resident until the model unloads.
+/// A fresh context costs ~9 ms; the weights stay loaded.
+const REBUILD_AFTER_TOKENS: usize = 256;
+
+/// One embedding context over `weights`.
+fn new_context(
+    backend: &LlamaBackend,
+    weights: &LlamaModel,
+) -> Result<LlamaContext<'static>, String> {
+    // SAFETY: `weights` is the boxed model of the `Model` that will own the
+    // context: its heap address is stable and it outlives the context, which
+    // `Model` drops first.
+    let borrowed: &'static LlamaModel = unsafe { &*std::ptr::from_ref(weights) };
+    let max_tokens = MODEL.max_tokens;
+    borrowed
+        .new_context(
+            backend,
+            LlamaContextParams::default()
+                .with_embeddings(true)
+                .with_pooling_type(LlamaPoolingType::Mean)
+                .with_n_ctx(NonZeroU32::new(max_tokens))
+                .with_n_batch(max_tokens)
+                .with_n_ubatch(max_tokens)
+                // An encode of more than one token runs on the batch
+                // threads, and every input has at least BOS and EOS.
+                .with_n_threads_batch(THREADS),
+        )
+        .map_err(|err| err.to_string())
+}
+
 impl Model {
     /// Loads the model file at `path`.
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -81,24 +114,7 @@ impl Model {
             LlamaModel::load_from_file(backend, path, &LlamaModelParams::default())
                 .map_err(|err| err.to_string())?,
         );
-        // SAFETY: the box's heap address is stable and the box lives in the
-        // same `Model` as the context, which is dropped before it.
-        let borrowed: &'static LlamaModel = unsafe { &*std::ptr::from_ref(weights.as_ref()) };
-        let max_tokens = MODEL.max_tokens;
-        let context = borrowed
-            .new_context(
-                backend,
-                LlamaContextParams::default()
-                    .with_embeddings(true)
-                    .with_pooling_type(LlamaPoolingType::Mean)
-                    .with_n_ctx(NonZeroU32::new(max_tokens))
-                    .with_n_batch(max_tokens)
-                    .with_n_ubatch(max_tokens)
-                    // An encode of more than one token runs on the batch
-                    // threads, and every input has at least BOS and EOS.
-                    .with_n_threads_batch(THREADS),
-            )
-            .map_err(|err| err.to_string())?;
+        let context = new_context(backend, &weights)?;
         Ok(Self {
             context: ManuallyDrop::new(context),
             weights,
@@ -139,7 +155,25 @@ impl Model {
             .context
             .embeddings_seq_ith(0)
             .map_err(|err| err.to_string())?;
-        truncate_and_normalize(full, MODEL.dims)
+        let vector = truncate_and_normalize(full, MODEL.dims)?;
+        if tokens.len() > REBUILD_AFTER_TOKENS {
+            self.rebuild_context();
+        }
+        Ok(vector)
+    }
+
+    /// Swaps in a fresh context, releasing the output buffer a long input
+    /// grew. On failure the old context stays: it still embeds, only larger.
+    fn rebuild_context(&mut self) {
+        match backend().and_then(|backend| new_context(backend, &self.weights)) {
+            Ok(fresh) => {
+                // SAFETY: the old context is dropped exactly once, here, and
+                // replaced at once, so `Drop` only ever sees the live one.
+                unsafe { ManuallyDrop::drop(&mut self.context) };
+                self.context = ManuallyDrop::new(fresh);
+            }
+            Err(err) => tracing::warn!(%err, "could not rebuild the embedding context"),
+        }
     }
 }
 

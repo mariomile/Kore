@@ -49,7 +49,11 @@ describe('createUpdateController', () => {
     controller = createUpdateController({ autoCheck: true })
     controller.start()
     await vi.waitFor(() => {
-      expect(controller?.getState()).toEqual({ phase: 'available', version: '0.3.0' })
+      expect(controller?.getState()).toEqual({
+        phase: 'available',
+        version: '0.3.0',
+        dismissed: false,
+      })
     })
   })
 
@@ -112,7 +116,7 @@ describe('createUpdateController', () => {
     await controller.install()
     expect(states).toContain('downloading:50')
     expect(states).toContain('downloading:100')
-    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0' })
+    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0', dismissed: false })
   })
 
   it('a rejected payload (bad signature) surfaces as a plain error', async () => {
@@ -144,11 +148,11 @@ describe('createUpdateController', () => {
     )
     const second = controller.checkNow()
     await controller.install()
-    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0' })
+    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0', dismissed: false })
 
     resolveSecond(null)
     await second
-    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0' })
+    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0', dismissed: false })
   })
 
   it('a silent re-check answering "no update" keeps an already-found update available', async () => {
@@ -156,7 +160,11 @@ describe('createUpdateController', () => {
     controller = createUpdateController({ autoCheck: true, autoCheckIntervalMs: 1000 })
     controller.start()
     await vi.waitFor(() => {
-      expect(controller?.getState()).toEqual({ phase: 'available', version: '0.3.0' })
+      expect(controller?.getState()).toEqual({
+        phase: 'available',
+        version: '0.3.0',
+        dismissed: false,
+      })
     })
 
     // Watch every transition: the "Install update" row must not even blink —
@@ -169,12 +177,16 @@ describe('createUpdateController', () => {
     // e.g. the release is mid-edit and the manifest transiently lists nothing.
     checkMock.mockResolvedValue(null)
     await vi.advanceTimersByTimeAsync(1500)
-    expect(controller.getState()).toEqual({ phase: 'available', version: '0.3.0' })
+    expect(controller.getState()).toEqual({
+      phase: 'available',
+      version: '0.3.0',
+      dismissed: false,
+    })
     expect(phases).not.toContain('checking')
 
     // The found update is still installable.
     await controller.install()
-    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0' })
+    expect(controller.getState()).toEqual({ phase: 'ready', version: '0.3.0', dismissed: false })
   })
 
   it('a failed re-check keeps an already-found update available', async () => {
@@ -183,12 +195,20 @@ describe('createUpdateController', () => {
     controller = createUpdateController({ autoCheck: true, autoCheckIntervalMs: 1000 })
     controller.start()
     await vi.waitFor(() => {
-      expect(controller?.getState()).toEqual({ phase: 'available', version: '0.3.0' })
+      expect(controller?.getState()).toEqual({
+        phase: 'available',
+        version: '0.3.0',
+        dismissed: false,
+      })
     })
 
     checkMock.mockRejectedValue(new Error('offline'))
     await vi.advanceTimersByTimeAsync(1500)
-    expect(controller.getState()).toEqual({ phase: 'available', version: '0.3.0' })
+    expect(controller.getState()).toEqual({
+      phase: 'available',
+      version: '0.3.0',
+      dismissed: false,
+    })
     warn.mockRestore()
   })
 
@@ -198,11 +218,140 @@ describe('createUpdateController', () => {
     expect(controller.getState()).toEqual({ phase: 'idle' })
   })
 
-  it('restart relaunches into the installed update', async () => {
+  it('restart flushes every window before relaunching', async () => {
+    const order: string[] = []
+    relaunchMock.mockImplementation(async () => {
+      order.push('relaunch')
+    })
+    controller = createUpdateController({
+      autoCheck: false,
+      flushWindows: async () => {
+        order.push('flush')
+      },
+    })
+    await controller.restart()
+    expect(order).toEqual(['flush', 'relaunch'])
+  })
+
+  it('a failed flush still relaunches — the user is never stuck on the old version', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     relaunchMock.mockResolvedValue()
-    controller = createUpdateController({ autoCheck: false })
+    controller = createUpdateController({
+      autoCheck: false,
+      flushWindows: () => Promise.reject(new Error('ipc down')),
+    })
     await controller.restart()
     expect(relaunchMock).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  describe('background installs', () => {
+    const background = { shouldInstallInBackground: () => Promise.resolve(true) }
+
+    it('an auto-check installs a found update quietly and lands on ready', async () => {
+      const update = fakeUpdate({ version: '0.3.0' })
+      checkMock.mockResolvedValue(update)
+      controller = createUpdateController({ autoCheck: true, ...background })
+      const seen: unknown[] = []
+      controller.subscribe(() => {
+        seen.push(controller?.getState())
+      })
+      controller.start()
+      await vi.waitFor(() => {
+        expect(controller?.getState()).toEqual({
+          phase: 'ready',
+          version: '0.3.0',
+          dismissed: false,
+        })
+      })
+      expect(update.downloadAndInstall).toHaveBeenCalledTimes(1)
+      // Never an "available" prompt or a visible download on the way.
+      expect(seen).not.toContainEqual(expect.objectContaining({ phase: 'available' }))
+      expect(seen).toContainEqual(expect.objectContaining({ phase: 'downloading', silent: true }))
+    })
+
+    it('a failed quiet install goes back to where it was, silently', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      checkMock.mockResolvedValue(fakeUpdate({ install: () => Promise.reject(new Error('disk')) }))
+      controller = createUpdateController({ autoCheck: true, ...background })
+      controller.start()
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+      expect(controller.getState()).toEqual({ phase: 'idle' })
+      warn.mockRestore()
+    })
+
+    it("the user's own check shows the install it starts, failures included", async () => {
+      checkMock.mockResolvedValue(fakeUpdate({ install: () => Promise.reject(new Error('disk')) }))
+      controller = createUpdateController({ autoCheck: false, ...background })
+      await controller.checkNow()
+      expect(controller.getState()).toEqual({ phase: 'error', message: 'disk', during: 'install' })
+    })
+
+    it('stays a prompt when background installs are off', async () => {
+      checkMock.mockResolvedValue(fakeUpdate({ version: '0.3.0' }))
+      controller = createUpdateController({
+        autoCheck: false,
+        shouldInstallInBackground: () => Promise.resolve(false),
+      })
+      await controller.checkNow()
+      expect(controller.getState()).toEqual({
+        phase: 'available',
+        version: '0.3.0',
+        dismissed: false,
+      })
+    })
+
+    it('installInBackground installs a waiting update without a visible download', async () => {
+      checkMock.mockResolvedValue(fakeUpdate({ version: '0.3.0' }))
+      controller = createUpdateController({ autoCheck: false })
+      await controller.checkNow()
+      const seen: unknown[] = []
+      controller.subscribe(() => {
+        seen.push(controller?.getState())
+      })
+      await controller.installInBackground()
+      expect(seen[0]).toMatchObject({ phase: 'downloading', silent: true })
+      expect(controller.getState()).toMatchObject({ phase: 'ready', version: '0.3.0' })
+    })
+  })
+
+  describe('dismiss', () => {
+    it('puts the found version off for the run; a manual check prompts again', async () => {
+      checkMock.mockResolvedValue(fakeUpdate({ version: '0.3.0' }))
+      controller = createUpdateController({ autoCheck: true, autoCheckIntervalMs: 1000 })
+      controller.start()
+      await vi.waitFor(() => expect(controller?.getState().phase).toBe('available'))
+      controller.dismiss()
+      expect(controller.getState()).toMatchObject({ phase: 'available', dismissed: true })
+
+      // The next silent check finds the same version: still put off.
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(controller.getState()).toMatchObject({ phase: 'available', dismissed: true })
+
+      await controller.checkNow()
+      expect(controller.getState()).toMatchObject({ phase: 'available', dismissed: false })
+    })
+
+    it('a dismissed installed update comes back when the user checks', async () => {
+      checkMock.mockResolvedValue(fakeUpdate({ version: '0.3.0' }))
+      controller = createUpdateController({
+        autoCheck: false,
+        shouldInstallInBackground: () => Promise.resolve(true),
+      })
+      await controller.checkNow()
+      controller.dismiss()
+      expect(controller.getState()).toMatchObject({ phase: 'ready', dismissed: true })
+      await controller.checkNow()
+      expect(controller.getState()).toMatchObject({ phase: 'ready', dismissed: false })
+    })
+
+    it('does nothing outside a prompt', () => {
+      controller = createUpdateController({ autoCheck: false })
+      const listener = vi.fn()
+      controller.subscribe(listener)
+      controller.dismiss()
+      expect(listener).not.toHaveBeenCalled()
+    })
   })
 
   it('dispose stops the interval', async () => {

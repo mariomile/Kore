@@ -546,6 +546,7 @@ pub fn run() {
             git::git_changed_since,
             git::git_note_version,
             quit::quit_confirm,
+            quit::flush_windows,
             windows::open_note_window,
             windows::open_browser_window,
             browser::browser_embed_show,
@@ -686,7 +687,7 @@ pub fn run() {
                 if code.is_none() && !windows.is_empty() {
                     api.prevent_exit();
                     quit.arm(windows);
-                    let _ = app.emit("app:quit-requested", ());
+                    let _ = app.emit(quit::QUIT_REQUESTED_EVENT, ());
                 }
             }
             // Last stop before the process goes away: every helper Kore
@@ -710,8 +711,8 @@ pub fn run() {
                 // quit flush ran) can no longer confirm — settle its label or
                 // the surviving windows' quit would hang forever.
                 let quit = app.state::<quit::QuitState>();
-                if quit.settle(label) {
-                    app.exit(0);
+                if let Some(conclusion) = quit.settle(label) {
+                    quit::conclude(app, conclusion);
                 }
                 // A destroyed webview can never release the run-lock leases
                 // it holds or waits on — sweep them, or the lock would stay

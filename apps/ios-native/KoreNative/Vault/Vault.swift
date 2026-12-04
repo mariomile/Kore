@@ -61,13 +61,15 @@ struct Vault: Sendable {
         let fm = FileManager.default
         let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Vault", isDirectory: true)
         guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return Vault(root: documents) }
-        let root = container.appendingPathComponent("Vault", isDirectory: true)
-        // Earlier builds kept the vault in the app's Documents: move it over once.
-        if isApp, !fm.fileExists(atPath: root.path), fm.fileExists(atPath: documents.path) {
-            try? fm.moveItem(at: documents, to: root)
+        let vault = Vault(root: container.appendingPathComponent("Vault", isDirectory: true))
+        guard isApp else { return vault }
+        // Earlier builds kept the vault in the app's Documents: move it over,
+        // also when a capture already made the group folder before this
+        // launch. Seed only a vault that really is new.
+        if fm.fileExists(atPath: documents.path) {
+            guard vault.moveIn(from: documents) else { return Vault(root: documents) }
         }
-        let vault = Vault(root: root)
-        if isApp { vault.seedIfEmpty() }
+        vault.seedIfEmpty()
         return vault
     }
 
@@ -265,6 +267,29 @@ struct Vault: Sendable {
         }
         try data.write(to: dir.appendingPathComponent(file), options: .atomic)
         return file
+    }
+
+    /// Moves every item of `old` into this vault (keeping what is already
+    /// here), then removes `old`. False when something could not move.
+    private func moveIn(from old: URL) -> Bool {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            for item in try fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil) {
+                let target = root.appendingPathComponent(item.lastPathComponent)
+                if fm.fileExists(atPath: target.path) {
+                    // Both have it: keep the newer capture, the older note moves aside.
+                    try fm.moveItem(at: item, to: root.appendingPathComponent("Documents " + item.lastPathComponent))
+                } else {
+                    try fm.moveItem(at: item, to: target)
+                }
+            }
+            try fm.removeItem(at: old)
+            return true
+        } catch {
+            print("[kore-native] vault_move_error \(error.localizedDescription)")
+            return false
+        }
     }
 
     // MARK: First launch

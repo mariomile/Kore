@@ -57,3 +57,8 @@ struct DailyLayout: Sendable {
         return parts
     }
 }
+
+extension Vault {
+    /// Today's daily note, where captures and today's tasks live.
+    func todayPath() -> String { DailyLayout.load(root: root).path(for: Date()) }
+}

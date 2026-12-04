@@ -147,7 +147,7 @@ extension Vault {
     /// Today's open tasks, then the newest from the rest of the vault: what
     /// the Today widget and "mark done" offer first.
     func todayFirstTasks(limit: Int) -> [TaskItem] {
-        let today = DailyLayout.load(root: root).path(for: Date())
+        let today = todayPath()
         let first = tasks(in: today)
         let rest = openTasks(fresh: [today]).filter { $0.notePath != today }
         return Array((first + rest).prefix(limit))
@@ -233,7 +233,10 @@ extension Vault {
     /// only while that line is still a task with the same `raw`; otherwise the
     /// unique task with those words is used, and anything else refuses (stale)
     /// rather than ticking the wrong line. Returns the new file text.
-    func toggleTask(_ task: TaskItem) throws -> String {
+    /// `onlyComplete`: tick it, never untick. A Complete Task from a widget
+    /// drawn before the task was done elsewhere must not reopen it; the
+    /// file comes back unchanged instead.
+    func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         // The words after the marker: the same task whether it is ticked or
@@ -249,7 +252,9 @@ extension Vault {
         }
         let ns = source as NSString
         let marker = NSRange(location: offset, length: 3)
-        let next = ns.substring(with: marker) == "[ ]" ? "[x]" : "[ ]"
+        let open = ns.substring(with: marker) == "[ ]"
+        if onlyComplete, !open { return source }
+        let next = open ? "[x]" : "[ ]"
         let text = ns.replacingCharacters(in: marker, with: next)
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
         return text

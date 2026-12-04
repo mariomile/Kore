@@ -50,8 +50,7 @@ struct TodayProvider: TimelineProvider {
 
     private func entry() -> TodayEntry {
         let vault = Vault.resolve()
-        let today = DailyLayout.load(root: vault.root).path(for: .now)
-        return TodayEntry(date: .now, tasks: vault.tasks(in: today))
+        return TodayEntry(date: .now, tasks: vault.tasks(in: vault.todayPath()))
     }
 }
 
@@ -66,6 +65,9 @@ struct TodayView: View {
         default: home
         }
     }
+
+    /// How many tasks fit: three in a small widget, four in a medium one.
+    private var limit: Int { family == .systemSmall ? 3 : 4 }
 
     // Home Screen: the day, the tasks, a + to capture.
     private var home: some View {
@@ -90,7 +92,7 @@ struct TodayView: View {
             }
             if entry.tasks.isEmpty {
                 Spacer(minLength: 0)
-                HStack(spacing: Tokens.space1 + 2) {
+                HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "CheckCircle", size: 16)
                         .foregroundStyle(Color(token: Tokens.accent))
                     Text("Nothing left today")
@@ -99,14 +101,14 @@ struct TodayView: View {
                 }
                 Spacer(minLength: 0)
             } else {
-                VStack(alignment: .leading, spacing: Tokens.space1 + 2) {
-                    ForEach(entry.tasks.prefix(family == .systemSmall ? 3 : 4)) { task in
+                VStack(alignment: .leading, spacing: Tokens.space2) {
+                    ForEach(entry.tasks.prefix(limit)) { task in
                         TaskButton(task: task)
                     }
                 }
                 Spacer(minLength: 0)
-                if entry.tasks.count > (family == .systemSmall ? 3 : 4) {
-                    Text("+\(entry.tasks.count - (family == .systemSmall ? 3 : 4)) more")
+                if entry.tasks.count > limit {
+                    Text("+\(entry.tasks.count - limit) more")
                         .font(.inter(12, .medium))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                 }
@@ -116,7 +118,7 @@ struct TodayView: View {
 
     // Lock Screen, next to the clock: the first two tasks.
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
             Text("Today")
                 .font(.system(size: 13, weight: .semibold))
                 .widgetAccentable()
@@ -159,10 +161,9 @@ struct TaskButton: View {
 
     var body: some View {
         Button(intent: CompleteTaskIntent(task: TaskEntity(task))) {
-            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+            HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Circle", size: 16)
                     .foregroundStyle(Color(token: Tokens.textMuted))
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 Text(task.text)
                     .font(.inter(13))
                     .foregroundStyle(Color(token: Tokens.text))
@@ -179,7 +180,7 @@ struct TaskButton: View {
 /// task for today. Controls draw only SF Symbols, so these use the system's.
 struct AddToTodayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "KoreAddToToday") {
+        StaticControlConfiguration(kind: TodayWidgetKind.addToToday) {
             ControlWidgetButton(action: OpenCaptureIntent()) {
                 Label("Add to Today", systemImage: "checklist")
             }
@@ -191,7 +192,7 @@ struct AddToTodayControl: ControlWidget {
 
 struct NewNoteControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "KoreNewNote") {
+        StaticControlConfiguration(kind: TodayWidgetKind.newNote) {
             ControlWidgetButton(action: NewNoteIntent()) {
                 Label("New Note", systemImage: "square.and.pencil")
             }

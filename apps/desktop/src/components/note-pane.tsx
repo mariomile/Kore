@@ -12,7 +12,9 @@ import type { ExitBoundaryHandler, SearchStatus } from '@meowdown/core'
 import type { CodeBlockRenderer } from '@meowdown/react'
 import {
   detectConflictMarkers,
+  displayNoteTitle,
   formatCollectionEmbedBody,
+  openNoteTabTitle,
   parseCollectionEmbedBody,
   parseEmbedFenceBody,
   parseFrontmatter,
@@ -61,6 +63,7 @@ import { LinkPreviewCards } from '@/editor/link-preview-cards'
 import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
+import { NoteInlineTitle } from '@/editor/note-inline-title'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
 import { MoveBranch } from '@/editor/move-branch-picker'
@@ -260,6 +263,8 @@ export function NotePaneComponent({
   // A note with a `#` title draws its icon on that line, left of the text;
   // only a title-less note keeps it above the body.
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
+  // The tab strip's rule, so the tab and the drawn title never disagree.
+  const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
   const noteLinkTarget =
     noteRow === null
       ? null
@@ -687,6 +692,9 @@ export function NotePaneComponent({
         <VaultMedia resolveUrl={resolveImageUrl} />
         <IframeCards />
         <LinkLayoutMenu />
+        {/* A note named only by its file or its frontmatter `title:` still
+            opens under its name. Periodic notes are titled by their date. */}
+        {!periodicNote ? <NoteInlineTitle title={inlineTitle} /> : null}
         <NoteTitleIcon
           header={document.header}
           resolveImageUrl={resolveImageUrl}

@@ -813,6 +813,7 @@ fn start_sync(
 }
 
 fn main() -> ExitCode {
+    kore_embed::prepare_process();
     match run(&Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {

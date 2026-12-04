@@ -1433,8 +1433,8 @@ fn chunk(hash: &str, vector: Option<Vec<f32>>) -> EmbeddedChunk {
     }
 }
 
-fn vec384(fill: f32) -> Vec<f32> {
-    vec![fill; 384]
+fn vector(fill: f32) -> Vec<f32> {
+    vec![fill; kore_index_schema::EMBEDDING_DIMS]
 }
 
 /// Chunks only exist for indexed notes (apply_chunks guards on the row).
@@ -1466,8 +1466,8 @@ fn apply_chunks_inserts_new_and_drops_stale_with_their_vectors() {
         &conn,
         "notes/a.md",
         &[
-            chunk("h1", Some(vec384(0.1))),
-            chunk("h2", Some(vec384(0.2))),
+            chunk("h1", Some(vector(0.1))),
+            chunk("h2", Some(vector(0.2))),
         ],
     )
     .unwrap();
@@ -1477,7 +1477,7 @@ fn apply_chunks_inserts_new_and_drops_stale_with_their_vectors() {
     apply_chunks(
         &conn,
         "notes/a.md",
-        &[chunk("h2", None), chunk("h3", Some(vec384(0.3)))],
+        &[chunk("h2", None), chunk("h3", Some(vector(0.3)))],
     )
     .unwrap();
     assert_eq!(
@@ -1494,7 +1494,7 @@ fn apply_chunks_inserts_new_and_drops_stale_with_their_vectors() {
 fn unchanged_chunks_keep_vectors_but_refresh_positions() {
     let conn = migrated();
     index_note(&conn, "notes/a.md");
-    apply_chunks(&conn, "notes/a.md", &[chunk("h1", Some(vec384(0.5)))]).unwrap();
+    apply_chunks(&conn, "notes/a.md", &[chunk("h1", Some(vector(0.5)))]).unwrap();
     let mut moved = chunk("h1", None);
     moved.pos_from = 100;
     moved.pos_to = 140;
@@ -1523,8 +1523,8 @@ fn remove_chunks_drops_rows_and_vectors_for_one_note_only() {
     let conn = migrated();
     index_note(&conn, "notes/a.md");
     index_note(&conn, "notes/b.md");
-    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec384(0.1)))]).unwrap();
-    apply_chunks(&conn, "notes/b.md", &[chunk("b1", Some(vec384(0.2)))]).unwrap();
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vector(0.1)))]).unwrap();
+    apply_chunks(&conn, "notes/b.md", &[chunk("b1", Some(vector(0.2)))]).unwrap();
     remove_chunks(&conn, "notes/a.md").unwrap();
     assert_eq!(
         chunk_rows(&conn),
@@ -1539,7 +1539,7 @@ fn clear_index_keeps_embeddings_for_the_backfill_to_reuse() {
     // top of it pinned several cores for tens of minutes on a real vault.
     let conn = migrated();
     index_note(&conn, "notes/a.md");
-    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec384(0.1)))]).unwrap();
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vector(0.1)))]).unwrap();
     clear_index(&conn).unwrap();
     assert_eq!(
         chunk_rows(&conn),
@@ -1553,14 +1553,14 @@ fn knn_query_returns_nearest_chunk_first() {
     let conn = migrated();
     index_note(&conn, "notes/near.md");
     index_note(&conn, "notes/far.md");
-    let mut near = vec384(0.0);
+    let mut near = vector(0.0);
     near[0] = 1.0;
-    let mut far = vec384(0.0);
+    let mut far = vector(0.0);
     far[1] = 1.0;
     apply_chunks(&conn, "notes/near.md", &[chunk("n", Some(near))]).unwrap();
     apply_chunks(&conn, "notes/far.md", &[chunk("f", Some(far))]).unwrap();
 
-    let mut probe = vec![0.0f32; 384];
+    let mut probe = vec![0.0f32; kore_index_schema::EMBEDDING_DIMS];
     probe[0] = 0.9;
     let probe_json = format!(
         "[{}]",
@@ -1588,7 +1588,7 @@ fn knn_query_returns_nearest_chunk_first() {
 fn reindexing_a_note_keeps_its_chunks_but_true_deletion_drops_them() {
     let mut conn = migrated();
     apply_note(&conn, &note("notes/a.md", "Alpha", vec![])).unwrap();
-    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec384(0.1)))]).unwrap();
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vector(0.1)))]).unwrap();
 
     // Upsert path: apply_note re-creates the note row — chunks must survive
     // (the hash-skip depends on it).
@@ -1612,11 +1612,11 @@ fn embedding_vectors_use_cosine_distance() {
     // the metric (retrieve.ts thresholds raw distances as cosine).
     let conn = migrated();
     index_note(&conn, "notes/a.md");
-    let mut stored = vec384(0.0);
+    let mut stored = vector(0.0);
     stored[0] = 1.0;
     apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(stored))]).unwrap();
 
-    let mut probe = vec![0.0f32; 384];
+    let mut probe = vec![0.0f32; kore_index_schema::EMBEDDING_DIMS];
     probe[0] = 0.5;
     let probe_json = format!(
         "[{}]",
@@ -1641,48 +1641,29 @@ fn embedding_vectors_use_cosine_distance() {
 }
 
 #[test]
-fn cosine_migration_preserves_stored_vectors() {
-    // Stage a vector on the pre-cosine schema (0002), then run 0003: the
-    // vector must survive the table rebuild byte-for-byte (no re-embedding),
-    // matching itself at cosine distance 0.
+fn embedding_gemma_migration_drops_minilm_vectors() {
+    // Stage a MiniLM-era (384-dim) vector on schema 0028, then run 0029: the
+    // old chunks and vectors are gone (the sync re-embeds every note), and the
+    // recreated table takes the new width with the cosine metric.
     let mut conn = open_in_memory().expect("open");
-    migrate_to(&mut conn, 2).expect("migrate to 0002");
-    // Stage a note with raw SQL — apply_note writes is_pinned/pinned_order
-    // which don't exist until 0004, so we insert the v2-era columns directly.
-    conn.execute_batch(
-        "INSERT INTO notes(path, title, title_key, file_hash, mtime, updated_at) \
-         VALUES('notes/a.md', 'A', 'a', 'h', 0, 0);",
-    )
-    .expect("stage v2 note");
-    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec384(0.25)))]).unwrap();
+    migrate_to(&mut conn, 28).expect("migrate to 0028");
+    index_note(&conn, "notes/a.md");
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec![0.25; 384]))]).unwrap();
     assert_eq!(vector_count(&conn), 1);
 
     migrate(&mut conn).expect("migrate to latest");
-    assert_eq!(vector_count(&conn), 1);
+    assert_eq!(vector_count(&conn), 0);
+    let chunks = run_query(&conn, "SELECT count(*) AS n FROM embedding_chunks", &[]).unwrap();
+    assert_eq!(chunks[0].get("n").unwrap().as_i64(), Some(0));
 
-    let vec_json = run_query(
-        &conn,
-        "SELECT vec_to_json(v.embedding) AS vec FROM embedding_vectors v",
-        &[],
-    )
-    .unwrap()[0]
-        .get("vec")
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .to_string();
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vector(0.25)))]).unwrap();
+    let probe = serde_json::to_string(&vector(0.25)).unwrap();
     let rows = run_query(
         &conn,
-        "SELECT c.note_path, v.distance FROM embedding_vectors v
-         JOIN embedding_chunks c ON c.id = v.rowid
-         WHERE v.embedding MATCH ?1 AND k = 1 ORDER BY v.distance",
-        &[Value::String(vec_json)],
+        "SELECT v.distance FROM embedding_vectors v WHERE v.embedding MATCH ?1 AND k = 1",
+        &[Value::String(probe)],
     )
     .unwrap();
-    assert_eq!(
-        rows[0].get("note_path").unwrap().as_str().unwrap(),
-        "notes/a.md"
-    );
     let distance = rows[0].get("distance").unwrap().as_f64().unwrap();
     assert!(
         distance.abs() < 1e-6,
@@ -1696,7 +1677,7 @@ fn stored_vectors_round_trip_through_vec_to_json() {
     // pin the function name + shape against the real extension.
     let conn = migrated();
     index_note(&conn, "notes/a.md");
-    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vec384(0.25)))]).unwrap();
+    apply_chunks(&conn, "notes/a.md", &[chunk("a1", Some(vector(0.25)))]).unwrap();
     let rows = run_query(
         &conn,
         "SELECT vec_to_json(v.embedding) AS vec
@@ -1727,7 +1708,7 @@ fn apply_chunks_for_an_unindexed_path_is_a_cleaning_no_op() {
     // The embed pipeline can race index_remove: a late embed_apply for a
     // deleted note must not reinsert vectors for a dead path.
     let conn = migrated();
-    let result = apply_chunks(&conn, "notes/gone.md", &[chunk("g1", Some(vec384(0.1)))]);
+    let result = apply_chunks(&conn, "notes/gone.md", &[chunk("g1", Some(vector(0.1)))]);
     assert!(result.is_ok());
     assert_eq!(chunk_rows(&conn), vec![]);
     assert_eq!(vector_count(&conn), 0);
@@ -1833,7 +1814,7 @@ fn move_note_migrates_every_row_and_preserves_derived_state() {
         &note("notes/src.md", "Src", vec![wiki("Kept Title")]),
     )
     .unwrap();
-    apply_chunks(&conn, "notes/old.md", &[chunk("m1", Some(vec384(0.5)))]).unwrap();
+    apply_chunks(&conn, "notes/old.md", &[chunk("m1", Some(vector(0.5)))]).unwrap();
     let vectors_before = vector_count(&conn);
 
     move_in_txn(&mut conn, "notes/old.md", "notes/kept-title.md").unwrap();
@@ -1949,7 +1930,7 @@ fn watcher_echo_after_a_move_is_benign_and_vectors_survive() {
     let mut moved = note("notes/old.md", "Kept Title", vec![]);
     moved.is_pinned = true;
     apply_note(&conn, &moved).unwrap();
-    apply_chunks(&conn, "notes/old.md", &[chunk("e1", Some(vec384(0.25)))]).unwrap();
+    apply_chunks(&conn, "notes/old.md", &[chunk("e1", Some(vector(0.25)))]).unwrap();
     move_in_txn(&mut conn, "notes/old.md", "notes/kept-title.md").unwrap();
 
     // Echo: remove(old) — no rows — then upsert(new) — identical projection.

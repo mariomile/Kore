@@ -1,6 +1,5 @@
 //! Mobile stand-in for the embedding runtime (Plan 19): semantic search is
-//! desktop-only in the first mobile wave — fastembed/ONNX Runtime is not
-//! built for iOS/Android, and mobile search is lexical (FTS5). The commands
+//! desktop-only in the first mobile wave — mobile search is lexical (FTS5). The commands
 //! stay registered so the IPC surface is identical on every platform, but
 //! every call fails loudly: the mobile frontend never mounts the
 //! embeddings-sync surface, so reaching one of these is a bug.

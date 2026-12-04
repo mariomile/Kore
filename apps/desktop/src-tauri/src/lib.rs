@@ -169,8 +169,11 @@ pub fn run() {
     let process_start = std::time::Instant::now();
     let context = tauri::generate_context!();
 
-    // Before any thread exists: libgit2's options are process globals.
+    // Before any thread exists: libgit2's options are process globals, and
+    // the embedding runtime's environment is read by ggml's Metal backend.
     git::configure_network_timeouts();
+    #[cfg(desktop)]
+    kore_embed::prepare_process();
 
     // Before any plugin or command reads a directory or the keychain: pick
     // the flavor's shared names (the dev build keeps its own config and

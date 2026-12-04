@@ -136,10 +136,10 @@ Hybrid by default, the same search the in-app AI chat's `search_notes` runs
 ranking below fused by reciprocal rank (K = 60) with semantic neighbors, so a
 plain-language question ("what did I decide about pricing") finds notes that
 discuss it without its exact words. The semantic leg embeds the query with
-the app's own model (all-MiniLM-L6-v2, read from the app's model cache, or
+the app's own model (EmbeddingGemma, read from the app's `models` folder, or
 `$KORE_MODEL_DIR`; the CLI never downloads it), runs a KNN over the chunk
 vectors the app stored in `embedding_chunks`, drops neighbors past cosine
-distance 0.7 and keeps each note's best chunk. Search filters constrain both
+distance 0.6 and keeps each note's best chunk. Search filters constrain both
 legs. Before it trusts the model, the CLI re-embeds one stored chunk and
 compares it with the app's vector; below 0.99 cosine, semantic search stays
 off. When the app has no vectors (semantic search off in Settings → AI), the
@@ -147,8 +147,10 @@ model is not on this machine, or that check fails, hybrid serves lexical
 results only, says why on stderr, and reports it in `semanticUnavailable`.
 `--mode lexical` runs the lexical leg alone; `--mode semantic` the semantic
 leg alone, and fails (exit `1`) when it is unavailable. `mode` in the JSON
-names the legs that ran. The model runs on `tract`, a pure-Rust ONNX runtime,
-so the binary needs no native library.
+names the legs that ran. The model is EmbeddingGemma on llama.cpp, through the
+same `kore-embed` crate the app embeds with; it is compiled into the binary, so
+there is no native library to ship (building from source needs CMake and a C++
+compiler).
 
 The lexical leg searches note titles and bodies, ranked like the app: exact, prefix, and
 per-term title matches lead, followed by title-boosted bm25 matches. Title

@@ -149,7 +149,10 @@ export async function embedNote(options: EmbedNoteOptions): Promise<number> {
       return 0
     }
     const batch = toEmbed.slice(offset, offset + EMBEDDING_BATCH_SIZE)
-    const embedded = await embedTexts(batch.map((chunk) => chunk.text))
+    const embedded = await embedTexts(
+      batch.map((chunk) => chunk.text),
+      'document',
+    )
     if (embedded.length !== batch.length) {
       throw new Error('the embedding runtime returned an incomplete batch')
     }

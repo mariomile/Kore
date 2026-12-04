@@ -27,7 +27,12 @@ pub const INDEX_FILE: &str = "index.sqlite";
 /// `user_version` after every migration has run. Read-only consumers compare
 /// this against `PRAGMA user_version` to detect an index written by a newer
 /// (or older) app than they were built for.
-pub const LATEST_SCHEMA_VERSION: usize = 28;
+pub const LATEST_SCHEMA_VERSION: usize = 29;
+
+/// The width of the `embedding_vectors` column (migration 0029): the
+/// embedding model's vector length, asserted against `kore_embed::DIMS` by
+/// every native embedder.
+pub const EMBEDDING_DIMS: usize = 256;
 
 /// The `index_meta` key holding the TS-owned projection version (the rows'
 /// derivation version, distinct from the schema version above).
@@ -77,6 +82,7 @@ mod schema {
             M::up(include_str!("../migrations/0026_tag_membership.sql")),
             M::up(include_str!("../migrations/0027_task_tags.sql")),
             M::up(include_str!("../migrations/0028_link_relations.sql")),
+            M::up(include_str!("../migrations/0029_embedding_gemma.sql")),
         ])
     });
 

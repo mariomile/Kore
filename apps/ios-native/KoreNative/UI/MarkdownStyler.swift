@@ -452,10 +452,10 @@ final class MarkerFragment: NSTextLayoutFragment {
         case .todo, .done:
             let done = marker.kind == .done
             let color = (done ? Tokens.accent : Tokens.textMuted).resolvedColor(with: traits)
-            let config = UIImage.SymbolConfiguration(pointSize: 19, weight: done ? .semibold : .regular)
-            let image = UIImage(systemName: done ? "checkmark.circle.fill" : "circle", withConfiguration: config)?
-                .withTintColor(color, renderingMode: .alwaysOriginal)
             let size = Self.box
+            // Kore's task glyphs, as in the Tasks tab and on the Mac.
+            let image = UIImage.kore(done ? "CheckCircle" : "Circle", size: size)?
+                .withTintColor(color, renderingMode: .alwaysOriginal)
             image?.draw(in: CGRect(x: textX - size - 8, y: centerY - size / 2, width: size, height: size))
         case .bullet:
             let d: CGFloat = 6

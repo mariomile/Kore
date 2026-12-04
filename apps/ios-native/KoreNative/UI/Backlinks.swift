@@ -50,14 +50,14 @@ struct BacklinksSheet: View {
             .koreList()
             .overlay {
                 if links.isEmpty {
-                    EmptyState(title: "No links yet", symbol: "link", message: "Write [[\(note.title)]] in another note and it shows up here.")
+                    EmptyState(title: "No links yet", icon: "Link", message: "Write [[\(note.title)]] in another note and it shows up here.")
                 }
             }
             .navigationTitle("Linked from")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", systemImage: "xmark") { dismiss() }
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
                         .accessibilityLabel("Close")
                 }
             }

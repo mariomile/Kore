@@ -44,8 +44,7 @@ struct TasksScreen: View {
                         HStack(spacing: Tokens.space1) {
                             Text(Self.heading(group.title))
                                 .lineLimit(1)
-                            Image(systemName: "chevron.right")
-                                .imageScale(.small)
+                            KoreIcon(name: "ChevronRight", size: 14)
                         }
                         .font(.inter(13, .semibold))
                         .foregroundStyle(Color(token: Tokens.textMuted))
@@ -60,12 +59,12 @@ struct TasksScreen: View {
         .koreList()
         .overlay {
             if store.tasks != nil, tasks.isEmpty {
-                EmptyState(title: "Nothing left to do", symbol: "checkmark.circle", message: "Open to-dos from every note gather here.")
+                EmptyState(title: "Nothing left to do", icon: "CheckCircle", message: "Open to-dos from every note gather here.")
             }
         }
         .overlay(alignment: .bottom) {
             if let undoable {
-                GlassToast(text: "Done: \(undoable.text)", symbol: "checkmark.circle.fill", action: ("Undo", { undo(undoable) }))
+                GlassToast(text: "Done: \(undoable.text)", icon: "CheckCircle", action: ("Undo", { undo(undoable) }))
                     .id(undoable.id)
             }
         }
@@ -172,11 +171,12 @@ struct TaskRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
             // The editor's own checkbox, so a task looks the same everywhere.
             Button(action: toggle) {
-                Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .regular))
+                // Kore's task glyphs, as on the Mac: a ring, and the ring
+                // with a check in the accent once done.
+                KoreIcon(name: ticked ? "CheckCircle" : "Circle", size: 22)
                     .foregroundStyle(Color(token: ticked ? Tokens.accent : Tokens.textMuted))
-                    .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, value: ticked)
+                    .contentTransition(.opacity)
+                    .pop(on: ticked)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

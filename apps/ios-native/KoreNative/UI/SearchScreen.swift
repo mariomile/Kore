@@ -29,7 +29,7 @@ struct SearchScreen: View {
         .animation(.snappy, value: notes.map(\.id))
         .overlay {
             if searching, store.searchResults != nil, notes.isEmpty {
-                EmptyState(title: "No results", symbol: "magnifyingglass", message: "Nothing in your vault matches “\(typed)”.")
+                EmptyState(title: "No results", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
             }
         }
         .navigationTitle("Search")

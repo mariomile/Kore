@@ -20,8 +20,7 @@ struct NoteListScreen: View {
                     }
                 } header: {
                     Label { SectionTitle(text: "Pinned") } icon: {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                        KoreIcon(name: "Pin", size: 14)
                             .foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
@@ -39,7 +38,7 @@ struct NoteListScreen: View {
         .koreList()
         .overlay {
             if store.loaded, store.notes.isEmpty {
-                EmptyState(title: "No notes yet", symbol: "doc.text", message: "Tap the pencil to write your first one.")
+                EmptyState(title: "No notes yet", icon: "Notes", message: "Tap the pencil to write your first one.")
             }
         }
         .navigationTitle("Notes")
@@ -54,7 +53,7 @@ struct NoteListScreen: View {
         .toolbar {
             // iOS 27: pinned, so it stays put when the bar minimizes.
             ToolbarItem(placement: .topBarPinnedTrailing) {
-                Button { showTags = true } label: { Image(systemName: "number") }
+                Button { showTags = true } label: { KoreIcon(name: "Hash") }
                     .accessibilityLabel("Tags")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -64,7 +63,7 @@ struct NoteListScreen: View {
                         Perf.shared.begin("note_open")
                         path.append(note)
                     }
-                } label: { Image(systemName: "square.and.pencil") }
+                } label: { KoreIcon(name: "NotePlus") }
                     // The screen's one primary action: the accent on glass.
                     .buttonStyle(.glassProminent)
                     .tint(Color(token: Tokens.accentFill))
@@ -140,8 +139,7 @@ struct NoteRow: View {
             HStack(spacing: Tokens.space1 + 2) {
                 Text(note.modified.formatted(.relative(presentation: .named)))
                 if !note.folder.isEmpty {
-                    Image(systemName: "folder")
-                        .imageScale(.small)
+                    KoreIcon(name: "Folder", size: 14)
                     Text(note.folder)
                         .lineLimit(1)
                         .truncationMode(.head)

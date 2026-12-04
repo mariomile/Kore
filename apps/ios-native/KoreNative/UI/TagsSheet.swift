@@ -18,8 +18,7 @@ struct TagsSheet: View {
                     ForEach(shown) { tag in
                         NavigationLink(value: tag) {
                             HStack(spacing: Tokens.space2) {
-                                Image(systemName: "number")
-                                    .font(.system(size: 14, weight: .semibold))
+                                KoreIcon(name: "Hash", size: 16)
                                     .foregroundStyle(Color(token: Tokens.accent))
                                     .frame(width: 28, height: 28)
                                     .background(Circle().fill(Color(token: Tokens.accentSoft)))
@@ -46,7 +45,7 @@ struct TagsSheet: View {
             .koreList()
             .overlay {
                 if let tags, tags.isEmpty {
-                    EmptyState(title: "No tags yet", symbol: "number", message: "Add #tags to your notes to group them here.")
+                    EmptyState(title: "No tags yet", icon: "Hash", message: "Add #tags to your notes to group them here.")
                 } else if tags == nil {
                     ProgressView()
                 }
@@ -62,7 +61,7 @@ struct TagsSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", systemImage: "xmark") { dismiss() }
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
                         .accessibilityLabel("Close")
                 }
             }

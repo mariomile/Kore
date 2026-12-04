@@ -8,14 +8,15 @@ final class FormatBar: UIView {
     enum Action: CaseIterable {
         case task, bullet, heading, bold, link, dismiss
 
-        var symbol: String {
+        /// The Kore icon, as the Tauri iPhone toolbar draws it.
+        var icon: String {
             switch self {
-            case .task: "checklist"
-            case .bullet: "list.bullet"
-            case .heading: "textformat.size"
-            case .bold: "bold"
-            case .link: "link"
-            case .dismiss: "keyboard.chevron.compact.down"
+            case .task: "Checklist"
+            case .bullet: "List"
+            case .heading: "Heading"
+            case .bold: "Bold"
+            case .link: "WikiLink"
+            case .dismiss: "ChevronDown"
             }
         }
 
@@ -59,7 +60,7 @@ final class FormatBar: UIView {
 
         for action in Action.allCases {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage(systemName: action.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+            config.image = UIImage.kore(action.icon, size: 22)
             config.baseForegroundColor = action == .dismiss ? Tokens.textSecondary : Tokens.text
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -111,7 +112,7 @@ final class FormatBar: UIView {
         for note in notes {
             var config = UIButton.Configuration.plain()
             config.attributedTitle = AttributedString(note.title, attributes: AttributeContainer([.font: Tokens.inter(15, .medium), .foregroundColor: Tokens.text]))
-            config.image = UIImage(systemName: "doc.text", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+            config.image = UIImage.kore("Note", size: 16)
             config.imagePadding = Tokens.space1 + 2
             config.baseForegroundColor = Tokens.textMuted
             config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Tokens.space3, bottom: 0, trailing: Tokens.space3)

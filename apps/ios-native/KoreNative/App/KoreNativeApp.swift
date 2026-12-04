@@ -17,6 +17,14 @@ struct KoreNativeApp: App {
     @State private var inbox = IntentInbox.shared
     @State private var keyboard = KeyboardWatch()
 
+    init() {
+        // An intent wrote a note, maybe in the widget's process: tell the
+        // open editor and the lists, as for a write made here.
+        VaultChangeSignal.observe { path in
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             // Kore's layout: three stacks kept alive under one floating bar,
@@ -65,6 +73,11 @@ struct KoreNativeApp: App {
                 inbox.openPath = nil
                 openNote(at: target)
             }
+            // The Add to Today control, or the widget's +: the sheet reads
+            // and clears the flag when it opens.
+            .onChange(of: inbox.captureTask) { _, pending in
+                if pending { showCapture = true }
+            }
             .onChange(of: inbox.search) { _, words in
                 guard words != nil else { return }
                 tab = .all
@@ -78,9 +91,11 @@ struct KoreNativeApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
                 if let path = note.object as? String { store.noteChangedOnDisk(path) }
             }
+
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 if inbox.newNote { openNewNote() }
+                if inbox.captureTask { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
         }
@@ -135,6 +150,8 @@ struct KoreNativeApp: App {
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks
+        case "capture":
+            inbox.captureTask = true
         case "perf":
             showPerf = true
         case "report":

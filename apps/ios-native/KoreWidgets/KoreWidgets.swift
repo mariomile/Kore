@@ -1,0 +1,202 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+@main
+struct KoreWidgets: WidgetBundle {
+    var body: some Widget {
+        TodayWidget()
+        AddToTodayControl()
+        NewNoteControl()
+    }
+}
+
+// MARK: Today
+
+/// Today's open tasks, from today's daily note, ticked right on the Home
+/// Screen or the Lock Screen.
+struct TodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TodayWidgetKind.name, provider: TodayProvider()) { entry in
+            TodayView(entry: entry)
+                .containerBackground(Color(token: Tokens.surface), for: .widget)
+        }
+        .configurationDisplayName("Today")
+        .description("Today's tasks from your Kore vault. Tap one to mark it done.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
+struct TodayEntry: TimelineEntry {
+    let date: Date
+    let tasks: [TaskItem]
+}
+
+struct TodayProvider: TimelineProvider {
+    func placeholder(in context: Context) -> TodayEntry {
+        TodayEntry(date: .now, tasks: [])
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
+        completion(entry())
+    }
+
+    /// Redrawn after every tick or save (the app and the intents ask for
+    /// it), and at midnight, when "today" is another file.
+    func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
+        let midnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86_400))
+        completion(Timeline(entries: [entry()], policy: .after(midnight)))
+    }
+
+    private func entry() -> TodayEntry {
+        let vault = Vault.resolve()
+        let today = DailyLayout.load(root: vault.root).path(for: .now)
+        return TodayEntry(date: .now, tasks: vault.tasks(in: today))
+    }
+}
+
+struct TodayView: View {
+    let entry: TodayEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .accessoryCircular: circular
+        case .accessoryRectangular: rectangular
+        default: home
+        }
+    }
+
+    // Home Screen: the day, the tasks, a + to capture.
+    private var home: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(entry.date, format: .dateTime.weekday(.wide))
+                        .font(.inter(12, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(entry.date, format: .dateTime.day().month(.abbreviated))
+                        .font(.inter(17, .bold))
+                        .foregroundStyle(Color(token: Tokens.accent))
+                }
+                Spacer(minLength: 0)
+                Link(destination: URL(string: "korenative://capture")!) {
+                    KoreIcon(name: "Plus", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textOnAccent))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Color(token: Tokens.accentFill)))
+                }
+                .accessibilityLabel("Add to Today")
+            }
+            if entry.tasks.isEmpty {
+                Spacer(minLength: 0)
+                HStack(spacing: Tokens.space1 + 2) {
+                    KoreIcon(name: "CheckCircle", size: 16)
+                        .foregroundStyle(Color(token: Tokens.accent))
+                    Text("Nothing left today")
+                        .font(.inter(13, .medium))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                }
+                Spacer(minLength: 0)
+            } else {
+                VStack(alignment: .leading, spacing: Tokens.space1 + 2) {
+                    ForEach(entry.tasks.prefix(family == .systemSmall ? 3 : 4)) { task in
+                        TaskButton(task: task)
+                    }
+                }
+                Spacer(minLength: 0)
+                if entry.tasks.count > (family == .systemSmall ? 3 : 4) {
+                    Text("+\(entry.tasks.count - (family == .systemSmall ? 3 : 4)) more")
+                        .font(.inter(12, .medium))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                }
+            }
+        }
+    }
+
+    // Lock Screen, next to the clock: the first two tasks.
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Today")
+                .font(.system(size: 13, weight: .semibold))
+                .widgetAccentable()
+            if entry.tasks.isEmpty {
+                Text("Nothing left")
+                    .font(.system(size: 13))
+            } else {
+                ForEach(entry.tasks.prefix(2)) { task in
+                    Button(intent: CompleteTaskIntent(task: TaskEntity(task))) {
+                        Label { Text(task.text).lineLimit(1) } icon: { KoreIcon(name: "Circle", size: 12) }
+                            .font(.system(size: 13))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Lock Screen, round: how many are left.
+    private var circular: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Text("\(entry.tasks.count)")
+                    .font(.system(size: 20, weight: .bold))
+                    .widgetAccentable()
+                Text("left")
+                    .font(.system(size: 10, weight: .medium))
+            }
+        }
+        .accessibilityLabel("\(entry.tasks.count) tasks left today")
+    }
+}
+
+/// One task: the circle and its words. A tap ticks it in the file through
+/// Complete Task, the same intent Siri and Shortcuts run.
+struct TaskButton: View {
+    let task: TaskItem
+
+    var body: some View {
+        Button(intent: CompleteTaskIntent(task: TaskEntity(task))) {
+            HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+                KoreIcon(name: "Circle", size: 16)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                Text(task.text)
+                    .font(.inter(13))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: Controls
+
+/// Control Center, the Lock Screen or the Action button: straight to a new
+/// task for today. Controls draw only SF Symbols, so these use the system's.
+struct AddToTodayControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "KoreAddToToday") {
+            ControlWidgetButton(action: OpenCaptureIntent()) {
+                Label("Add to Today", systemImage: "checklist")
+            }
+        }
+        .displayName("Add to Today")
+        .description("Opens Kore ready to add a task to today.")
+    }
+}
+
+struct NewNoteControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "KoreNewNote") {
+            ControlWidgetButton(action: NewNoteIntent()) {
+                Label("New Note", systemImage: "square.and.pencil")
+            }
+        }
+        .displayName("New Note")
+        .description("Opens Kore on a new note.")
+    }
+}

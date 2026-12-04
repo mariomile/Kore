@@ -139,6 +139,13 @@ struct CaptureSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .frame(maxHeight: .infinity)
+        // The Add to Today control or the widget's + asked for the task field.
+        .onAppear {
+            if IntentInbox.shared.captureTask {
+                IntentInbox.shared.captureTask = false
+                writingTask = true
+            }
+        }
         .presentationDetents([.height(writingTask ? 112 : 128)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
@@ -166,7 +173,7 @@ struct CaptureSheet: View {
         guard !text.isEmpty else { dismiss(); return }
         let path = store.daily.path(for: .now)
         if (try? store.vault.append("- [ ] " + text, to: path)) != nil {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            noteChanged(path)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         dismiss()

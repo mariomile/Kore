@@ -31,7 +31,7 @@ struct AddToTodayIntent: AppIntent {
         let vault = Vault.resolve()
         let path = DailyLayout.load(root: vault.root).path(for: Date())
         try vault.append((asTask ? "- [ ] " : "- ") + words, to: path)
-        await noteChanged(path)
+        noteChanged(path)
         return .result(dialog: asTask ? "Added a to-do to today." : "Added to today.")
     }
 }
@@ -49,6 +49,19 @@ struct NewNoteIntent: AppIntent {
     }
 }
 
+/// Opens Kore on the capture sheet's task field: the Add to Today control.
+struct OpenCaptureIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add a Task to Today"
+    static let description = IntentDescription("Opens Kore ready to add a task to today's note.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        IntentInbox.shared.captureTask = true
+        return .result()
+    }
+}
+
 /// What an intent asked the app to do when it opened it. The app reads it
 /// on launch and whenever it comes to the front.
 @MainActor
@@ -56,44 +69,10 @@ struct NewNoteIntent: AppIntent {
 final class IntentInbox {
     static let shared = IntentInbox()
     var newNote = false
+    /// Open the capture sheet on its task field.
+    var captureTask = false
     /// A note to open (Open Note, a Spotlight result).
     var openPath: String?
     /// Words to search for on the All notes tab.
     var search: String?
-}
-
-struct KoreShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(
-            intent: AddToTodayIntent(),
-            phrases: ["Add to Today in \(.applicationName)", "Capture in \(.applicationName)", "Note in \(.applicationName)"],
-            shortTitle: "Add to Today",
-            // Shortcuts and Spotlight take only SF Symbol names here.
-            systemImageName: "sun.max"
-        )
-        AppShortcut(
-            intent: NewNoteIntent(),
-            phrases: ["New note in \(.applicationName)", "Write in \(.applicationName)"],
-            shortTitle: "New Note",
-            systemImageName: "square.and.pencil"
-        )
-        AppShortcut(
-            intent: OpenNoteIntent(),
-            phrases: ["Open \(\.$target) in \(.applicationName)", "Open a note in \(.applicationName)"],
-            shortTitle: "Open Note",
-            systemImageName: "doc.text"
-        )
-        AppShortcut(
-            intent: CompleteTaskIntent(),
-            phrases: ["Complete a task in \(.applicationName)", "Mark \(\.$task) done in \(.applicationName)"],
-            shortTitle: "Complete Task",
-            systemImageName: "checkmark.circle"
-        )
-        AppShortcut(
-            intent: FindNotesIntent(),
-            phrases: ["Find notes in \(.applicationName)", "Search \(.applicationName)"],
-            shortTitle: "Find Notes",
-            systemImageName: "magnifyingglass"
-        )
-    }
 }

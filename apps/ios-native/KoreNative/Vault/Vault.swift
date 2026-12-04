@@ -41,16 +41,33 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
 struct Vault: Sendable {
     let root: URL
 
-    /// `-KoreVaultPath /some/folder` (a launch argument, so the harness can point
-    /// both apps at the same copy of a vault), else `Documents/Vault`.
+    /// The App Group the app and its widgets share: the vault lives in its
+    /// container so the Today widget reads the same files.
+    static let appGroup = "group.app.kore.native.proto"
+    static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    /// `-KoreVaultPath /some/folder` (a launch argument, so the harness can
+    /// point both apps at the same copy of a vault), else `Vault` in the App
+    /// Group container. The app passes the override on to its widgets.
     static func resolve() -> Vault {
-        if let path = UserDefaults.standard.string(forKey: "KoreVaultPath"), !path.isEmpty {
-            return Vault(root: URL(fileURLWithPath: path, isDirectory: true))
+        let isApp = Bundle.main.bundleURL.pathExtension == "app"
+        if isApp {
+            let override = UserDefaults.standard.string(forKey: "KoreVaultPath").flatMap { $0.isEmpty ? nil : $0 }
+            shared?.set(override, forKey: "KoreVaultPath")
+            if let override { return Vault(root: URL(fileURLWithPath: override, isDirectory: true)) }
+        } else if let override = shared?.string(forKey: "KoreVaultPath") {
+            return Vault(root: URL(fileURLWithPath: override, isDirectory: true))
         }
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let root = documents.appendingPathComponent("Vault", isDirectory: true)
+        let fm = FileManager.default
+        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Vault", isDirectory: true)
+        guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return Vault(root: documents) }
+        let root = container.appendingPathComponent("Vault", isDirectory: true)
+        // Earlier builds kept the vault in the app's Documents: move it over once.
+        if isApp, !fm.fileExists(atPath: root.path), fm.fileExists(atPath: documents.path) {
+            try? fm.moveItem(at: documents, to: root)
+        }
         let vault = Vault(root: root)
-        vault.seedIfEmpty()
+        if isApp { vault.seedIfEmpty() }
         return vault
     }
 

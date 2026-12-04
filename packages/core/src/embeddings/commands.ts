@@ -48,12 +48,18 @@ export function embedEnsure(): Promise<EmbedStatus> {
  */
 export const EMBEDDING_BATCH_SIZE = 4
 
-/** Embed a bounded batch → 384-dim vectors; reloads an idle model. */
-export function embedTexts(texts: string[]): Promise<number[][]> {
+/**
+ * Which side of a search a text is on: the model embeds a query and a note
+ * chunk with different prompts, so the two must never be mixed up.
+ */
+export type EmbedPurpose = 'query' | 'document'
+
+/** Embed a bounded batch → unit vectors; reloads an idle model. */
+export function embedTexts(texts: string[], purpose: EmbedPurpose): Promise<number[][]> {
   if (texts.length > EMBEDDING_BATCH_SIZE) {
     throw new Error(`An embedding request cannot exceed ${EMBEDDING_BATCH_SIZE} texts`)
   }
-  return call('embed_texts', { texts }, vectorsSchema)
+  return call('embed_texts', { texts, purpose }, vectorsSchema)
 }
 
 /** One chunk in the `embed_apply` payload; `vector` only for new/changed. */

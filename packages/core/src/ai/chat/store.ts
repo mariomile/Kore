@@ -204,14 +204,7 @@ const partSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('changes'), paths: z.array(z.string()) }),
   z.object({
     kind: z.literal('context'),
-    notes: z.array(
-      z.object({
-        path: z.string(),
-        title: z.string(),
-        excerpt: z.string(),
-        source: z.enum(['mention', 'recall']),
-      }),
-    ),
+    notes: z.array(z.object({ path: z.string(), title: z.string(), excerpt: z.string() })),
   }),
   z.object({ kind: z.literal('steer'), text: z.string() }),
   z.object({
@@ -294,8 +287,23 @@ function upgradeLegacyStepPart(part: unknown): unknown {
   }
 }
 
+/**
+ * Drop the notes automatic recall attached to turns saved before it was
+ * removed: they were search hits, not context the user chose, and showing
+ * them as "notes used" read as random. `[[mentions]]` stay.
+ */
+function upgradeLegacyContextPart(part: unknown): unknown {
+  if (!isRecord(part) || part['kind'] !== 'context' || !Array.isArray(part['notes'])) {
+    return part
+  }
+  return {
+    ...part,
+    notes: part['notes'].filter((note: unknown) => !isRecord(note) || note['source'] !== 'recall'),
+  }
+}
+
 function upgradeLegacyPart(part: unknown): unknown {
-  return upgradeLegacyStepPart(upgradeLegacyReadPart(part))
+  return upgradeLegacyContextPart(upgradeLegacyStepPart(upgradeLegacyReadPart(part)))
 }
 
 const partsSchema: z.ZodType<AssistantPart[]> = z.array(z.preprocess(upgradeLegacyPart, partSchema))
@@ -368,6 +376,15 @@ export async function saveChatMessage(input: {
 /** Delete a conversation and its messages (for `generation`). */
 export async function deleteChatConversation(id: string, generation: number): Promise<void> {
   await call('chat_conversation_delete', { id, generation }, voidSchema)
+}
+
+/** Rename a conversation (for `generation`). */
+export async function renameChatConversation(
+  id: string,
+  title: string,
+  generation: number,
+): Promise<void> {
+  await call('chat_conversation_rename', { id, title, generation }, voidSchema)
 }
 
 /** The most recently active conversations, newest first. */

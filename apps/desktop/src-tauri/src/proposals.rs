@@ -58,7 +58,8 @@ pub async fn proposals_run(
     let args = proposals_args(&root, action, id.as_deref())?;
     let cli = crate::skill::cli_path()?;
     crate::blocking::run_blocking(move || {
-        let output = Command::new(cli)
+        let mut command = Command::new(cli);
+        let output = crate::process_tree::hide_console_window(&mut command)
             .args(args)
             // The app is the owner: never run as some agent's tool call.
             .env_remove("KORE_AGENT")

@@ -1,0 +1,174 @@
+{
+  "description": "Shared test vectors for implicitSessions (SPEC 4.6.1). Every reader that shows implicit sessions must give exactly these outputs.",
+  "cases": [
+    {
+      "name": "routines and an agent with an episode",
+      "input": {
+        "runs": [
+          "---\ndescription: Run records, November 2026.\n---\n# Runs 2026-11\n\n## 2026-11-30T21:40:00Z emily chiusura\n- agent: emily\n- skill: chiusura\n- by: routine\n- outcome: ok\n- summary: chiusura sera 30 nov: riga registro\n- write: System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Emily | finished\n",
+          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People\n- write: CRM/People/Alice Morrone.md | (none) | description: Consulente freelance e-commerce.\n- write: CRM/People/Aman Khan.md | (none) | description: Autore.\n\n## 2026-12-02T07:12:00Z knowledge-curator harvest\n- agent: knowledge-curator\n- skill: harvest giornaliero\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dic: no di Zalando del 1 dic, mail ZNR del 1 dic\n- write: Active/Projects/Job Search 2026/Application Zalando.md | status: applied | status: rejected\n\n## 2026-12-02T07:40:00Z knowledge-curator log\n- agent: knowledge-curator\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: riga registro del harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished\n\n## 2026-12-02T09:30:00Z knowledge-curator remember\n- agent: knowledge-curator\n- skill: remember\n- outcome: ok\n- summary: stored fact: Casa Roma controllo alle 9:30 -> Active/Projects/Casa Roma.md\n- write: Active/Projects/Casa Roma.md | (none) | - 2026-12-02: controllo alle 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
+        ],
+        "episodes": [
+          {
+            "path": "System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md",
+            "text": "---\ndescription: Memory upgrade. What claude-code did in this session and what it learned.\ntype: episode\nagent: claude-code\ndate: 2026-12-02\nstarted: 2026-12-02T10:42:00Z\nended: 2026-12-02T11:07:07Z\nduration_min: 25\nby: user\nruns:\n  - \"2026-12-02T10:20:00Z claude-code remember\"\n---\n# Memory upgrade\n\nUpgraded the kit.\n"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "agent": "knowledge-curator",
+          "started": "2026-12-02T09:30:00Z",
+          "ended": "2026-12-02T09:30:00Z",
+          "title": "Casa Roma controllo alle 9:30",
+          "summary": "stored fact: Casa Roma controllo alle 9:30 -> Active/Projects/Casa Roma.md",
+          "runs": ["2026-12-02T09:30:00Z knowledge-curator remember"],
+          "writes": ["Active/Projects/Casa Roma.md | (none) | - 2026-12-02: controllo alle 9:30"]
+        },
+        {
+          "agent": "knowledge-curator",
+          "started": "2026-12-02T07:12:00Z",
+          "ended": "2026-12-02T07:40:00Z",
+          "title": "harvest 2 dic · riga registro del harvest",
+          "summary": "harvest 2 dic: no di Zalando del 1 dic, mail ZNR del 1 dic\nriga registro del harvest",
+          "runs": [
+            "2026-12-02T07:12:00Z knowledge-curator harvest",
+            "2026-12-02T07:40:00Z knowledge-curator log"
+          ],
+          "writes": [
+            "Active/Projects/Job Search 2026/Application Zalando.md | status: applied | status: rejected",
+            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished"
+          ]
+        },
+        {
+          "agent": "dream",
+          "started": "2026-12-02T04:11:04Z",
+          "ended": "2026-12-02T04:11:04Z",
+          "title": "check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "summary": "dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "runs": ["2026-12-02T04:11:04Z dream dream"],
+          "writes": [
+            "CRM/People/Alice Morrone.md | (none) | description: Consulente freelance e-commerce.",
+            "CRM/People/Aman Khan.md | (none) | description: Autore."
+          ]
+        },
+        {
+          "agent": "emily",
+          "started": "2026-11-30T21:40:00Z",
+          "ended": "2026-11-30T21:40:00Z",
+          "title": "chiusura sera 30 nov",
+          "summary": "chiusura sera 30 nov: riga registro",
+          "runs": ["2026-11-30T21:40:00Z emily chiusura"],
+          "writes": ["System/bot-activity/log.md | (none) | - 2026-11-30 22:40 | Emily | finished"]
+        }
+      ]
+    },
+    {
+      "name": "no runs",
+      "input": {
+        "runs": []
+      },
+      "expected": []
+    },
+    {
+      "name": "repeated headers, missing summaries, more than three heads",
+      "input": {
+        "runs": [
+          "## 2026-12-03T08:00:00Z grok remember\n- agent: grok\n- summary: a very long summary that has no colon anywhere near the start so it gets clipped at sixty characters\n- write: Inbox.md | (none) | - one\n\n## 2026-12-03T08:00:00Z grok remember\n- agent: grok\n- summary: second write in the same second\n- write: Inbox.md | (none) | - two\n\n## 2026-12-03T08:10:00Z grok remember\n- agent: grok\n- write: Inbox.md | (none) | - three\n\n## 2026-12-03T08:20:00Z grok forget\n- agent: grok\n- skill: forget\n- summary: forgot: the old address\n- outcome: refused\n"
+        ]
+      },
+      "expected": [
+        {
+          "agent": "grok",
+          "started": "2026-12-03T08:00:00Z",
+          "ended": "2026-12-03T08:20:00Z",
+          "title": "a very long summary that has no colon anywhere near the sta… · second write in…",
+          "summary": "a very long summary that has no colon anywhere near the start so it gets clipped at sixty characters\nsecond write in the same second\nforgot: the old address",
+          "runs": [
+            "2026-12-03T08:00:00Z grok remember",
+            "2026-12-03T08:00:00Z grok remember #2",
+            "2026-12-03T08:10:00Z grok remember",
+            "2026-12-03T08:20:00Z grok forget"
+          ],
+          "writes": [
+            "Inbox.md | (none) | - one",
+            "Inbox.md | (none) | - two",
+            "Inbox.md | (none) | - three"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a shorter gap splits a session",
+      "input": {
+        "runs": [
+          "---\ndescription: Run records, December 2026.\n---\n# Runs 2026-12\n\n## 2026-12-02T04:11:04Z dream dream\n- agent: dream\n- skill: dream\n- by: schedule\n- outcome: ok\n- summary: dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People\n- write: CRM/People/Alice Morrone.md | (none) | description: Consulente freelance e-commerce.\n- write: CRM/People/Aman Khan.md | (none) | description: Autore.\n\n## 2026-12-02T07:12:00Z knowledge-curator harvest\n- agent: knowledge-curator\n- skill: harvest giornaliero\n- by: schedule\n- outcome: ok\n- summary: harvest 2 dic: no di Zalando del 1 dic, mail ZNR del 1 dic\n- write: Active/Projects/Job Search 2026/Application Zalando.md | status: applied | status: rejected\n\n## 2026-12-02T07:40:00Z knowledge-curator log\n- agent: knowledge-curator\n- skill: log\n- by: schedule\n- outcome: ok\n- summary: riga registro del harvest\n- write: System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished\n\n## 2026-12-02T09:30:00Z knowledge-curator remember\n- agent: knowledge-curator\n- skill: remember\n- outcome: ok\n- summary: stored fact: Casa Roma controllo alle 9:30 -> Active/Projects/Casa Roma.md\n- write: Active/Projects/Casa Roma.md | (none) | - 2026-12-02: controllo alle 9:30\n\n## 2026-12-02T10:20:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: Kore Cloud 0.5 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - Kore Cloud 0.5\n\n## 2026-12-02T10:50:00Z claude-code remember\n- agent: claude-code\n- skill: remember\n- outcome: ok\n- summary: stored fact: episodes need kit 0.3 -> Projects/Kore.md\n- write: Projects/Kore.md | (none) | - episodes need kit 0.3\n\n## 2026-12-02T11:07:07Z claude-code episode\n- agent: claude-code\n- skill: episode\n- outcome: ok\n- summary: episode: Memory upgrade\n- episode: System/memory/episodes/2026/12/2026-12-02-1042-memory-upgrade.md\n"
+        ],
+        "gapMin": 20
+      },
+      "expected": [
+        {
+          "agent": "claude-code",
+          "started": "2026-12-02T10:50:00Z",
+          "ended": "2026-12-02T10:50:00Z",
+          "title": "episodes need kit 0.3",
+          "summary": "stored fact: episodes need kit 0.3 -> Projects/Kore.md",
+          "runs": ["2026-12-02T10:50:00Z claude-code remember"],
+          "writes": ["Projects/Kore.md | (none) | - episodes need kit 0.3"]
+        },
+        {
+          "agent": "claude-code",
+          "started": "2026-12-02T10:20:00Z",
+          "ended": "2026-12-02T10:20:00Z",
+          "title": "Kore Cloud 0.5",
+          "summary": "stored fact: Kore Cloud 0.5 -> Projects/Kore.md",
+          "runs": ["2026-12-02T10:20:00Z claude-code remember"],
+          "writes": ["Projects/Kore.md | (none) | - Kore Cloud 0.5"]
+        },
+        {
+          "agent": "knowledge-curator",
+          "started": "2026-12-02T09:30:00Z",
+          "ended": "2026-12-02T09:30:00Z",
+          "title": "Casa Roma controllo alle 9:30",
+          "summary": "stored fact: Casa Roma controllo alle 9:30 -> Active/Projects/Casa Roma.md",
+          "runs": ["2026-12-02T09:30:00Z knowledge-curator remember"],
+          "writes": ["Active/Projects/Casa Roma.md | (none) | - 2026-12-02: controllo alle 9:30"]
+        },
+        {
+          "agent": "knowledge-curator",
+          "started": "2026-12-02T07:40:00Z",
+          "ended": "2026-12-02T07:40:00Z",
+          "title": "riga registro del harvest",
+          "summary": "riga registro del harvest",
+          "runs": ["2026-12-02T07:40:00Z knowledge-curator log"],
+          "writes": [
+            "System/bot-activity/log.md | (none) | - 2026-12-02 08:40 | Knowledge curator | finished"
+          ]
+        },
+        {
+          "agent": "knowledge-curator",
+          "started": "2026-12-02T07:12:00Z",
+          "ended": "2026-12-02T07:12:00Z",
+          "title": "harvest 2 dic",
+          "summary": "harvest 2 dic: no di Zalando del 1 dic, mail ZNR del 1 dic",
+          "runs": ["2026-12-02T07:12:00Z knowledge-curator harvest"],
+          "writes": [
+            "Active/Projects/Job Search 2026/Application Zalando.md | status: applied | status: rejected"
+          ]
+        },
+        {
+          "agent": "dream",
+          "started": "2026-12-02T04:11:04Z",
+          "ended": "2026-12-02T04:11:04Z",
+          "title": "check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "summary": "dream: check 1 errore, 0 transit, descrizioni a 9 note CRM/People",
+          "runs": ["2026-12-02T04:11:04Z dream dream"],
+          "writes": [
+            "CRM/People/Alice Morrone.md | (none) | description: Consulente freelance e-commerce.",
+            "CRM/People/Aman Khan.md | (none) | description: Autore."
+          ]
+        }
+      ]
+    }
+  ]
+}

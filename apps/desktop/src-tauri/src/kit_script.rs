@@ -54,6 +54,8 @@ pub struct KitScriptStatus {
     script: String,
     trust: &'static str,
     digest: String,
+    /// The version of the kit Kore ships, which [`kit_upgrade`] installs.
+    bundled: &'static str,
 }
 
 fn status_of(root: &Path) -> AppResult<Option<KitScriptStatus>> {
@@ -67,6 +69,7 @@ fn status_of(root: &Path) -> AppResult<Option<KitScriptStatus>> {
         script: kit.script,
         trust: state.label(),
         digest: state.digest().to_string(),
+        bundled: kore_kit_script::bundled::bundled_version(),
     }))
 }
 
@@ -112,6 +115,72 @@ fn allow(root: &Path, digest: &str) -> AppResult<Option<KitScriptStatus>> {
     status_of(root)
 }
 
+/// `upgrade` rewrites the kit's own files and the index; past this it is stuck.
+const UPGRADE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Bring the vault's kit to the one Kore ships, with the kit's own
+/// `upgrade` run from a temporary copy: it rewrites the script, the skills,
+/// the SPEC and the managed block of `AGENTS.md`, and keeps everything the
+/// user wrote. Whether to offer it is `@kore/core`'s call.
+#[tauri::command]
+pub async fn kit_upgrade<R: tauri::Runtime>(
+    generation: u64,
+    app: tauri::AppHandle<R>,
+) -> AppResult<Option<KitScriptStatus>> {
+    crate::blocking::run_blocking(move || {
+        let root =
+            crate::fs::root_for_generation(&app.state::<crate::fs::GraphState>(), generation)?;
+        let node = crate::agent_cli::resolve_node().ok_or_else(|| {
+            AppError::io("Node.js was not found: install Node 18 or newer to update memory")
+        })?;
+        upgrade(&node, &root)
+    })
+    .await
+}
+
+fn upgrade(node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
+    let kit = kore_kit_script::detect(root)
+        .ok_or_else(|| AppError::not_found("this vault has no cyber-brain kit"))?;
+    let was_trusted =
+        kore_kit_script::trust_state(root, &kit).is_ok_and(|state| state.is_trusted());
+    let shipped = tempfile::tempdir()?;
+    kore_kit_script::bundled::write_bundled_kit(shipped.path())?;
+    let mut command = Command::new(node);
+    command
+        .arg(shipped.path().join("scripts").join("brain.mjs"))
+        .arg("upgrade")
+        .arg("--root")
+        .arg(root)
+        .current_dir(root);
+    crate::agent_cli::apply_gui_launch(&mut command, node);
+    process_tree::own_process_group(&mut command);
+    let outcome = run_bounded(command, UPGRADE_TIMEOUT, &AtomicBool::new(false))
+        .map_err(|err| AppError::io(format!("could not start Node: {err}")))??;
+    if outcome.code != Some(0) {
+        let detail = if outcome.stderr.trim().is_empty() {
+            outcome.stdout
+        } else {
+            outcome.stderr
+        };
+        return Err(AppError::io(format!(
+            "the memory update failed: {}",
+            detail.trim()
+        )));
+    }
+    // Kore wrote this code, so it stays allowed: when the old kit was, or
+    // when nothing but the shipped scripts can load.
+    let kit = kore_kit_script::detect(root)
+        .ok_or_else(|| AppError::not_found("the update removed the kit from AGENTS.md"))?;
+    let read =
+        |err: std::io::Error| AppError::io(format!("could not read {}: {err}", kit.scripts_dir()));
+    if was_trusted || kore_kit_script::runs_bundled_kit(root, &kit).map_err(read)? {
+        let digest = kore_kit_script::digest(root, &kit).map_err(read)?;
+        kore_kit_script::trust(root, &digest)
+            .map_err(|err| AppError::io(format!("could not record the allowed script: {err}")))?;
+    }
+    status_of(root)
+}
+
 /// The kit's own rules before anything runs: the vault declares a kit, the
 /// script is its entry point, the argv is one of its write commands, and
 /// it writes into no private note, and the user allowed the scripts as
@@ -145,7 +214,7 @@ fn run_kit_script(
     check_args(args)?;
     let mut command = Command::new(node);
     command.arg(&script_path).args(args).current_dir(root);
-    crate::agent_cli::apply_gui_path(&mut command, node);
+    crate::agent_cli::apply_gui_launch(&mut command, node);
     process_tree::own_process_group(&mut command);
     let timeout =
         Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS));
@@ -301,6 +370,36 @@ mod tests {
             gate(root, script, &args).is_err(),
             "an edit takes the permission back"
         );
+    }
+
+    #[test]
+    fn upgrade_installs_the_shipped_kit_keeps_user_text_and_stays_allowed() {
+        let Some(node) = node() else { return };
+        let shipped = tempfile::tempdir().unwrap();
+        kore_kit_script::bundled::write_bundled_kit(shipped.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("vault");
+        let init = Command::new(&node)
+            .arg(shipped.path().join("scripts/brain.mjs"))
+            .args(["init", "--git", "false", "--target"])
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(init.status.success(), "{init:?}");
+        let agents = root.join("AGENTS.md");
+        let bundled = kore_kit_script::bundled::bundled_version();
+        let old = fs::read_to_string(&agents).unwrap().replace(
+            &format!("cyber_brain: \"{bundled}\""),
+            "cyber_brain: \"0.1\"",
+        );
+        fs::write(&agents, format!("{old}\nMy own line\n")).unwrap();
+        fs::write(root.join("System/scripts/brain.mjs"), "// an old kit\n").unwrap();
+        assert_eq!(status_of(&root).unwrap().unwrap().trust, "new");
+
+        let status = upgrade(&node, &root).unwrap().unwrap();
+        assert_eq!(status.version, bundled);
+        assert_eq!(status.trust, "trusted", "Kore's own scripts stay allowed");
+        assert!(fs::read_to_string(&agents).unwrap().contains("My own line"));
     }
 
     #[test]

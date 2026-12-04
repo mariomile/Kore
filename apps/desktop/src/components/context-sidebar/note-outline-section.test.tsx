@@ -10,13 +10,15 @@ import { NoteOutlineSection } from './note-outline-section'
  * nested in a blockquote or a list are quoted prose, not sections, and only
  * direct children of the root count.
  */
-let surface: HTMLDivElement | null = null
+const surfaces: HTMLDivElement[] = []
 
-function mountSurface(html: string): HTMLElement {
-  surface = document.createElement('div')
+function mountSurface(html: string, { inert = false } = {}): HTMLElement {
+  const surface = document.createElement('div')
   surface.className = 'kore-note-surface'
+  surface.inert = inert
   surface.innerHTML = `<div class="ProseMirror">${html}</div>`
   document.body.append(surface)
+  surfaces.push(surface)
   return surface
 }
 
@@ -25,8 +27,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  surface?.remove()
-  surface = null
+  for (const surface of surfaces.splice(0)) {
+    surface.remove()
+  }
 })
 
 describe('NoteOutlineSection', () => {
@@ -93,5 +96,30 @@ describe('NoteOutlineSection', () => {
     mountSurface('<h2></h2>')
     await render(<NoteOutlineSection />)
     await expect.element(page.getByRole('button', { name: 'Untitled heading' })).toBeInTheDocument()
+  })
+
+  it('describes the note on screen, not a hidden tab mounted before it', async () => {
+    // A pane keeps its other tabs mounted, hidden and inert. Opening a new
+    // note puts its surface after theirs: the outline listed the old tab's
+    // headings in the new note's Details.
+    mountSurface('<h2>Other tab</h2>', { inert: true })
+    mountSurface('<h2>On screen</h2>')
+    await render(<NoteOutlineSection />)
+
+    await expect.element(page.getByRole('button', { name: 'On screen' })).toBeInTheDocument()
+    expect(page.getByRole('button', { name: 'Other tab' }).elements()).toHaveLength(0)
+  })
+
+  it('follows a switch between mounted tabs', async () => {
+    const first = mountSurface('<h2>First</h2>')
+    const second = mountSurface('<h2>Second</h2>', { inert: true })
+    await render(<NoteOutlineSection />)
+    await expect.element(page.getByRole('button', { name: 'First' })).toBeInTheDocument()
+
+    // Only `inert` flips: no node is added or removed.
+    first.inert = true
+    second.inert = false
+    await expect.element(page.getByRole('button', { name: 'Second' })).toBeInTheDocument()
+    expect(page.getByRole('button', { name: 'First' }).elements()).toHaveLength(0)
   })
 })

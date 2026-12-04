@@ -1966,6 +1966,23 @@ html[data-sidebar-resizing] aside {
 :root[data-mobile-platform='ios'] .kore-note-surface {
   line-height: 1.5;
 }
+
+/* iPhone icons draw at one weight in points whatever their size, the way SF
+   Symbols do. On the 24px grid the stroke scales with the glyph, so the 24pt
+   tab bar came out 50% heavier than the 16px Mac chrome (Mario, 2026-12-02:
+   "su mobile le icone sono troppo pesanti"); a non-scaling stroke keeps a
+   24pt tab and a 16pt row chevron at the same pen. A call site's
+   `strokeWidth` arrives as `--icon-stroke-scale` (create-icon.tsx). */
+:root[data-mobile-platform] {
+  --icon-stroke: 1.5px;
+}
+:root[data-mobile-platform] svg.icon {
+  stroke-width: calc(var(--icon-stroke) * var(--icon-stroke-scale, 1));
+}
+:root[data-mobile-platform] svg.icon * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: inherit;
+}
 /* "Add a type" stays off the page while reading on a phone and appears once
    the note is being edited, so a plain note opens as just a title and text. */
 @media (hover: none) {

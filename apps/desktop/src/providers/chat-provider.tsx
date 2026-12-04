@@ -11,6 +11,7 @@ import {
   chatProviderCanSteer,
   deleteChatAttachmentFiles,
   deleteChatConversation,
+  renameChatConversation,
   errorMessage,
   hasBridge,
   loadChatMessages,
@@ -496,6 +497,32 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     [newChat],
   )
 
+  const renameConversation = useCallback(async (id: string, title: string): Promise<void> => {
+    const generation = generationRef.current
+    if (!hasBridge() || generation === null || deletedConversationsRef.current.has(id)) {
+      return
+    }
+    const queue = pendingSavesRef.current
+    const rename = (queue.get(id) ?? Promise.resolve()).then(() =>
+      renameChatConversation(id, title, generation),
+    )
+    queue.set(
+      id,
+      rename.catch(() => {}),
+    )
+    try {
+      await rename
+    } catch (cause) {
+      toast.add({
+        type: 'error',
+        title: "Couldn't rename the conversation",
+        description: errorMessage(cause),
+      })
+      return
+    }
+    invalidateChatQueries()
+  }, [])
+
   const selectModel = useCallback(
     (next: ChatModelSelection | null) => {
       updateSettings({ chatModelSelection: next })
@@ -559,6 +586,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       activeConversationId: conversationId,
       openConversation,
       deleteConversation,
+      renameConversation,
     }),
     [
       turns,
@@ -585,6 +613,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       conversationId,
       openConversation,
       deleteConversation,
+      renameConversation,
     ],
   )
   return <ChatContext value={value}>{children}</ChatContext>

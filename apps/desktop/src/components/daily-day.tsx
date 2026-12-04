@@ -31,7 +31,7 @@ interface DailyDayProps extends NotePaneProps {
   /** Whether this day runs its editor now. */
   live: boolean
   /** A press on the static drawing: the day wants its editor, caret there. */
-  onActivate: (date: string, point: { x: number; y: number }) => void
+  onActivate: (date: string, position: 'start' | { x: number; y: number }) => void
 }
 
 /** `null` is a day with no file yet: it draws as an empty note. */
@@ -55,8 +55,7 @@ const HANDOVER_LIMIT_MS = 400
  * One day of the daily stream. A whole editor per day is what a scroll pays
  * for: every day that enters the viewport mounted one, in the middle of the
  * gesture. So a day that is not `live` draws its markdown as static text in
- * the editor's own classes, and the stream turns the days on screen live once
- * the scroll rests (or at once on a press).
+ * the editor's own classes until the user enters the day.
  *
  * Only days the static view draws exactly like the editor take this path
  * ({@link staticDayBody}); the rest mount their editor as before.
@@ -194,6 +193,16 @@ export const DailyDay = memo(function DailyDay({
       {showStatic ? (
         <div
           ref={staticRef}
+          tabIndex={live ? undefined : 0}
+          onFocus={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              event.currentTarget.matches(':focus-visible') &&
+              dailyDate !== undefined
+            ) {
+              onActivate(dailyDate, 'start')
+            }
+          }}
           onPointerDown={(event) => {
             if (event.button === 0 && dailyDate !== undefined) {
               onActivate(dailyDate, { x: event.clientX, y: event.clientY })

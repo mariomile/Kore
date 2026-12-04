@@ -12,6 +12,7 @@ const {
   parseMemoryEpisode,
   parseMemoryLoops,
   parseMemoryRuns,
+  sessionEntry,
 } = await import('./memory-view')
 
 const config = {
@@ -225,7 +226,8 @@ describe('loadMemoryOverview', () => {
       { path: 'System/runs/2026-11.md' },
     ])
     readNote.mockImplementation(async (path: string) => {
-      if (path.endsWith('NOW.md')) return '---\ndescription: now\n---\nShipping Kore memory.\n'
+      if (path.endsWith('NOW.md'))
+        return '---\ndescription: now\n---\n# NOW\n\nShipping Kore memory.\n'
       if (path.endsWith('loops.md')) return LOOPS
       if (path.endsWith('exclusions.md'))
         return '---\ndescription: exclusions\n---\n# Exclusions\n- Acme Corp [reason: former client; since: 2026-11-21]\n'
@@ -280,7 +282,13 @@ describe('loadMemoryOverview', () => {
       description: 'Come arriva la memoria',
     })
     expect(overview.runs.map((run) => run.agent)).toEqual(['claude-code', 'kore-chat'])
-    expect(overview.episodes).toEqual([])
+    // No episode was written, so each agent's runs make one session (SPEC 4.6.1).
+    expect(
+      overview.episodes.map((episode) => [episode.recorded, episode.agent, episode.title]),
+    ).toEqual([
+      ['runs', 'claude-code', 'Opened loop-bob'],
+      ['runs', 'kore-chat', 'Alice segue il pricing'],
+    ])
   })
 
   it('lists episodes newest first, with what they changed', async () => {
@@ -315,5 +323,37 @@ describe('loadMemoryOverview', () => {
       runs: [],
       episodes: [],
     })
+  })
+})
+
+describe('sessionEntry', () => {
+  it('shows a session from runs with the notes it changed and none of the kit logs', () => {
+    const entry = sessionEntry(
+      {
+        agent: 'emily',
+        started: '2026-12-02T07:12:00Z',
+        ended: '2026-12-02T07:40:00Z',
+        title: 'harvest 2 dic · riga registro',
+        summary: 'harvest 2 dic: two mails\nriga registro',
+        runs: ['2026-12-02T07:12:00Z emily harvest', '2026-12-02T07:40:00Z emily log'],
+        writes: [
+          'Active/Projects/Zalando.md | status: applied | status: rejected',
+          'System/bot-activity/log.md | (none) | - 08:40 Emily finished',
+          'System/archive/2026-12.md | (none) | - old line',
+        ],
+      },
+      'System',
+    )
+    expect(entry).toMatchObject({
+      path: 'runs:emily:2026-12-02T07:12:00Z',
+      recorded: 'runs',
+      durationMin: 28,
+      touched: ['Zalando'],
+      learned: [],
+    })
+    expect(entry.writes.map((write) => write.path)).toEqual([
+      'Active/Projects/Zalando.md',
+      'System/bot-activity/log.md',
+    ])
   })
 })

@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactElement } from 'react'
 import { Hash } from '@/components/icons'
-import type { ChatTurn, NoteToolResult } from '@kore/core'
+import { noteFileStem, type ChatTurn, type NoteToolResult } from '@kore/core'
 import { useApplyNoteType } from '@/hooks/use-apply-note-type'
 import { cn } from '@/lib/utils'
 import { useRouter } from '@/routing/router'
@@ -11,11 +11,6 @@ interface ChatNoteTypeCardProps {
   /** The owning turn's status — a decision is taken only once it settled. */
   turnStatus: ChatTurn['status']
   onOpen: (path: string, event: MouseEvent<HTMLButtonElement>) => void
-}
-
-/** The note's name in the header: its filename, which is its title. */
-function noteName(path: string): string {
-  return (path.split('/').pop() ?? path).replace(/\.md$/, '')
 }
 
 /**
@@ -49,7 +44,7 @@ export function ChatNoteTypeCard({
       toolCallId={result.toolCallId}
       decision={result.decision}
       turnStatus={turnStatus}
-      label={`${verb} ${noteName(result.path)}`}
+      label={`${verb} ${noteFileStem(result.path)}`}
       header={
         <>
           <Hash aria-hidden className="size-3.5 shrink-0" />
@@ -60,7 +55,7 @@ export function ChatNoteTypeCard({
               onClick={(event) => onOpen(result.path, event)}
               className="text-text-secondary underline-offset-2 hover:text-text hover:underline"
             >
-              {noteName(result.path)}
+              {noteFileStem(result.path)}
             </button>
           </span>
         </>

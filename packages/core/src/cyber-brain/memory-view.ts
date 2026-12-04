@@ -5,10 +5,12 @@ import type { CyberBrainConfig } from './config'
 import {
   parseMemoryExclusions,
   parseMemoryTransitFile,
+  parseRunRecords,
   type MemoryExclusion,
   type MemoryTransitEntry,
 } from './format'
 import { runBrainCommand, type BrainResult } from './script'
+import { implicitSessions, type ImplicitSession } from './sessions'
 
 /**
  * The Memory view's data (Plan 35, slice 3): what a cyber-brain vault
@@ -96,6 +98,12 @@ export interface MemoryEpisode {
 export interface MemoryEpisodeEntry extends MemoryEpisode {
   /** Every line its runs wrote, oldest first, outside the kit's own logs. */
   readonly writes: readonly MemoryRunWrite[]
+  /**
+   * `episode`: the agent wrote this note. `runs`: no agent did, so the
+   * session is put together from its run records (SPEC 4.6.1); it has no
+   * note to open or undo, and `path` is only its key.
+   */
+  readonly recorded: 'episode' | 'runs'
 }
 
 export interface MemoryOverview {
@@ -117,7 +125,10 @@ export interface MemoryOverview {
   readonly decisions: readonly MemoryDecision[]
   /** Newest first, from the latest run files. */
   readonly runs: readonly MemoryRun[]
-  /** Newest first: the latest working sessions, with what each changed. */
+  /**
+   * Newest first: the latest working sessions, with what each changed: the
+   * episodes agents wrote and the sessions put together from runs.
+   */
   readonly episodes: readonly MemoryEpisodeEntry[]
 }
 
@@ -164,37 +175,18 @@ function parseWrite(text: string): MemoryRunWrite {
 
 /** Parse run records like the kit's `parseRuns`, newest last as in the file. */
 export function parseMemoryRuns(text: string): MemoryRun[] {
-  const seen = new Map<string, number>()
-  return text
-    .split(/^## (?=\d{4}-\d{2}-\d{2}T)/m)
-    .slice(1)
-    .map((part) => {
-      const lines = part.split(/\r?\n/)
-      const header = lines[0]!.trim()
-      const repeat = (seen.get(header) ?? 0) + 1
-      seen.set(header, repeat)
-      const [at = '', headerAgent = '', headerSkill = ''] = header.split(/\s+/)
-      const fields: Record<string, string> = {}
-      const writes: MemoryRunWrite[] = []
-      for (const line of lines.slice(1)) {
-        const match = /^- ([a-z]+):\s*(.*)$/.exec(line)
-        if (match === null) continue
-        if (match[1] === 'write') writes.push(parseWrite(match[2]!))
-        else fields[match[1]!] = match[2]!.trim()
-      }
-      return {
-        key: repeat > 1 ? `${header} #${repeat}` : header,
-        at,
-        agent: fields['agent'] ?? headerAgent,
-        skill: fields['skill'] ?? headerSkill,
-        outcome: fields['outcome'] ?? 'ok',
-        summary: fields['summary'] ?? '',
-        commit: fields['commit'] ?? null,
-        episode: fields['episode'] ?? null,
-        undoes: fields['undoes'] ?? null,
-        writes,
-      }
-    })
+  return parseRunRecords(text).map((run) => ({
+    key: run.key,
+    at: run.at,
+    agent: run.agent,
+    skill: run.skill,
+    outcome: run.fields['outcome'] ?? 'ok',
+    summary: run.fields['summary'] ?? '',
+    commit: run.fields['commit'] ?? null,
+    episode: run.fields['episode'] ?? null,
+    undoes: run.fields['undoes'] ?? null,
+    writes: run.writes.map(parseWrite),
+  }))
 }
 
 /** `[[Note]]` or `[Note](path)` to the note's name; anything else as is. */
@@ -229,7 +221,10 @@ export function parseMemoryEpisode(path: string, source: string): MemoryEpisode 
   if (data['private'] === true || data['type'] !== 'episode') return null
   const lines = split.body.split(/\r?\n/)
   const learnedAt = lines.findIndex((line) => /^##\s+Learned\s*$/.test(line))
-  const summaryLines = (learnedAt < 0 ? lines : lines.slice(0, learnedAt)).filter(
+  // The summary is the text under the title, up to the first section
+  // (`## Learned`, `## Next`), whichever the episode has.
+  const sectionAt = lines.findIndex((line) => /^##\s/.test(line))
+  const summaryLines = (sectionAt < 0 ? lines : lines.slice(0, sectionAt)).filter(
     (line) => !/^#\s/.test(line),
   )
   const learned: MemoryEpisodeFact[] = []
@@ -272,15 +267,44 @@ export function episodeEntry(
   const own = runs.filter(
     (run) => keys.has(run.key) || (run.skill === 'episode' && run.episode === episode.path),
   )
-  const hidden = [`${systemPath}/runs/`, `${systemPath}/archive/`]
   const writes = [...own]
     .sort((a, b) => a.at.localeCompare(b.at))
     .flatMap((run) => run.writes)
     .filter((write) => write.path !== episode.path)
-    .filter((write) => !hidden.some((prefix) => write.path.startsWith(prefix)))
   // An undone episode needs no flag: the kit archives its note, so it
   // leaves the list on the next read.
-  return { ...episode, writes }
+  return { ...episode, writes: visibleWrites(writes, systemPath), recorded: 'episode' }
+}
+
+/** Writes outside the kit's own logs (`runs/`, `archive/`). */
+function visibleWrites(writes: readonly MemoryRunWrite[], systemPath: string): MemoryRunWrite[] {
+  const hidden = [`${systemPath}/runs/`, `${systemPath}/archive/`]
+  return writes.filter((write) => !hidden.some((prefix) => write.path.startsWith(prefix)))
+}
+
+/** A session no agent wrote an episode for, as the Memory view shows it. */
+export function sessionEntry(session: ImplicitSession, systemPath: string): MemoryEpisodeEntry {
+  const writes = visibleWrites(session.writes.map(parseWrite), systemPath)
+  const minutes = Math.round((Date.parse(session.ended) - Date.parse(session.started)) / 60000)
+  const touched = writes
+    .map((write) => write.path)
+    .filter((path) => !path.startsWith(`${systemPath}/`) && path.endsWith('.md'))
+    .map((path) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length))
+  return {
+    path: `runs:${session.agent}:${session.started}`,
+    // The kit keeps the agents' own casing; a list row starts with a capital.
+    title: session.title.charAt(0).toUpperCase() + session.title.slice(1),
+    summary: session.summary,
+    agent: session.agent,
+    started: session.started,
+    ended: session.ended,
+    durationMin: Number.isFinite(minutes) && minutes > 0 ? minutes : null,
+    touched: [...new Set(touched)],
+    learned: [],
+    runKeys: session.runs,
+    writes,
+    recorded: 'runs',
+  }
 }
 
 /** One changed line of a file, as a diff shows it. */
@@ -334,6 +358,15 @@ async function readBody(path: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** NOW.md without its `# NOW` title (the view names the section), like the brief. */
+function nowEntry(path: string, body: string | null): MemoryOverview['now'] {
+  const text = (body ?? '')
+    .trim()
+    .replace(/^# .*\n+/, '')
+    .trim()
+  return text === '' ? null : { path, body: text }
 }
 
 /** Everything the Memory view shows. Missing files read as empty, never fail. */
@@ -416,7 +449,7 @@ export async function loadMemoryOverview(config: CyberBrainConfig): Promise<Memo
       Promise.all(
         episodePaths.map(async (path) => {
           try {
-            return parseMemoryEpisode(path, await readNote(path))
+            return { path, text: await readNote(path) }
           } catch {
             return null
           }
@@ -431,12 +464,21 @@ export async function loadMemoryOverview(config: CyberBrainConfig): Promise<Memo
   const allRuns = runTexts
     .flatMap((text) => (text === null ? [] : parseMemoryRuns(text)))
     .sort((a, b) => b.at.localeCompare(a.at))
-  const episodes = episodeNotes
-    .filter((episode): episode is MemoryEpisode => episode !== null)
+  const episodeSources = episodeNotes.filter((note) => note !== null)
+  const written = episodeSources
+    .map((note) => parseMemoryEpisode(note.path, note.text))
+    .filter((episode) => episode !== null)
     .map((episode) => episodeEntry(episode, allRuns, system))
+  const implicit = implicitSessions({
+    runs: runTexts.filter((text) => text !== null).reverse(),
+    episodes: episodeSources,
+  }).map((session) => sessionEntry(session, system))
+  const episodes = [...written, ...implicit]
+    .sort((a, b) => (b.started ?? b.ended ?? '').localeCompare(a.started ?? a.ended ?? ''))
+    .slice(0, MEMORY_EPISODES_LIMIT)
 
   return {
-    now: nowBody === null || nowBody.trim() === '' ? null : { path: nowPath, body: nowBody.trim() },
+    now: nowEntry(nowPath, nowBody),
     userPath: pathSet.has(userPath) ? userPath : null,
     soulPath: pathSet.has(soulPath) ? soulPath : null,
     transit: transitEntries.flat(),

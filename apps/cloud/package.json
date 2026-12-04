@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "test": "vitest run",
-    "build:worker": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --minify --outdir dist/worker",
+    "build:worker": "wrangler deploy --dry-run --minify --outdir dist/worker",
     "build:setup": "pnpm build:worker && vite build --config setup/vite.config.ts",
     "build": "pnpm build:worker"
   },

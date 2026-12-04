@@ -91,6 +91,29 @@ export interface CyberBrainConfig {
   readonly scriptPath: string
 }
 
+/** A kit version as `[major, minor]`, or null when it is not `N.N…`. */
+function kitVersionParts(version: string): readonly [number, number] | null {
+  const match = /^(\d+)\.(\d+)/.exec(version)
+  return match === null ? null : [Number(match[1]), Number(match[2])]
+}
+
+/**
+ * Whether kit `version` is older than `than`, comparing `major.minor` as
+ * numbers so `0.10` is newer than `0.3`. An unreadable version is never
+ * older: the kit's own check is the place to report it.
+ */
+export function kitIsOlder(version: string, than: string): boolean {
+  const have = kitVersionParts(version)
+  const want = kitVersionParts(than)
+  if (have === null || want === null) return false
+  return have[0] < want[0] || (have[0] === want[0] && have[1] < want[1])
+}
+
+/** Whether the vault's kit writes episodes (`brain.mjs episode`, since 0.3). */
+export function kitWritesEpisodes(config: Pick<CyberBrainConfig, 'version'>): boolean {
+  return !kitIsOlder(config.version, '0.3')
+}
+
 /**
  * The cyber-brain configuration in an `AGENTS.md` source, or null when the
  * file does not declare one (no `cyber_brain:` key), is private, or its

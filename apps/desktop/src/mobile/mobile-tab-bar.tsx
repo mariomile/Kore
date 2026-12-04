@@ -6,7 +6,7 @@ import { useSlidingIndicator } from '@/mobile/use-sliding-indicator'
 import { useTabBarScrolledAway } from '@/mobile/chrome-visibility'
 import type { Route } from '@/routing/route'
 
-export type MobileTab = 'daily' | 'all' | 'tasks' | 'chat'
+export type MobileTab = 'daily' | 'all' | 'tasks'
 
 /** The tab whose root screen a route shows, or `null` for stacked screens. */
 export function tabRootFor(route: Route): MobileTab | null {
@@ -19,8 +19,6 @@ export function tabRootFor(route: Route): MobileTab | null {
       return 'all'
     case 'tasks':
       return 'tasks'
-    case 'chat':
-      return 'chat'
     default:
       return null
   }
@@ -29,20 +27,33 @@ export function tabRootFor(route: Route): MobileTab | null {
 interface MobileTabBarProps {
   tab: MobileTab
   onSelect: (tab: MobileTab) => void
+  onChat: () => void
   onCapture: () => void
+  /** Fade the bar out (the chat sheet covers it) without unmounting it. */
+  hidden?: boolean
 }
 
 /**
  * Floating navigation capsules: Daily, All and Tasks on the left, Chat and
- * new-note capture on the right. The shell hides them while typing.
+ * new-note capture on the right. The shell hides them while typing. Chat is
+ * not a tab: it opens as a sheet over the current screen, grown out of its
+ * button, so the button also publishes its centre as
+ * `--mobile-chat-origin-x` / `-y` for the sheet's transform origin.
  *
  * The bar publishes its measured height as `--mobile-tab-bar-height` on the
  * document root, so viewport-anchored elements (the sync status pill) can
  * sit above it without hardcoding its size. The variable clears on unmount
  * (the keyboard-up state), leaving consumers their own fallback.
  */
-export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): ReactElement {
+export function MobileTabBar({
+  tab,
+  onSelect,
+  onChat,
+  onCapture,
+  hidden = false,
+}: MobileTabBarProps): ReactElement {
   const navRef = useRef<HTMLElement | null>(null)
+  const chatRef = useRef<HTMLButtonElement | null>(null)
   const indicatorRef = useRef<HTMLSpanElement | null>(null)
 
   const scrolledAway = useTabBarScrolledAway()
@@ -57,6 +68,7 @@ export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): R
     }
     const publish = (): void => {
       root.style.setProperty('--mobile-tab-bar-height', `${nav.offsetHeight}px`)
+      publishChatOrigin(chatRef.current)
     }
     publish()
     // Content-sized: the height moves with rotation (safe-area padding).
@@ -66,6 +78,8 @@ export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): R
       observer.disconnect()
       root.style.removeProperty('--mobile-tab-bar-height')
     }
+    // The origin stays published after unmount (keyboard up): the sheet
+    // still closes into where the button rests.
   }, [])
 
   return (
@@ -73,9 +87,12 @@ export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): R
       ref={navRef}
       aria-label="Sections"
       data-scrolled-away={scrolledAway ? '' : undefined}
+      aria-hidden={hidden || undefined}
+      inert={hidden}
       className={cn(
-        'mobile-nav-bar pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center pt-3 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+        'mobile-nav-bar pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center pt-3 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
         scrolledAway && 'translate-y-[calc(100%+0.5rem)]',
+        hidden && 'opacity-0 duration-150',
       )}
       style={{
         paddingBottom: 'max(env(safe-area-inset-bottom), 0.75rem)',
@@ -114,13 +131,19 @@ export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): R
           />
         </div>
         <div className="mobile-nav-capsule flex shrink-0 p-1">
-          <TabButton
-            tab="chat"
-            label="Chat"
-            icon={<Chat aria-hidden className="size-6" />}
-            active={tab === 'chat'}
-            onClick={() => onSelect('chat')}
-          />
+          <button
+            ref={chatRef}
+            type="button"
+            aria-label="Chat"
+            onClick={(event) => {
+              haptic('action')
+              publishChatOrigin(event.currentTarget)
+              onChat()
+            }}
+            className="relative z-20 flex size-12 items-center justify-center rounded-full text-foreground/55 transition-[color,transform] duration-150 active:scale-90 motion-reduce:transition-none"
+          >
+            <Chat aria-hidden className="size-6" />
+          </button>
           <button
             type="button"
             aria-label="New"
@@ -138,6 +161,17 @@ export function MobileTabBar({ tab, onSelect, onCapture }: MobileTabBarProps): R
       </div>
     </nav>
   )
+}
+
+/** Publish a button's centre as the chat sheet's grow/shrink origin. */
+function publishChatOrigin(button: HTMLElement | null): void {
+  if (button === null) {
+    return
+  }
+  const rect = button.getBoundingClientRect()
+  const root = document.documentElement
+  root.style.setProperty('--mobile-chat-origin-x', `${rect.left + rect.width / 2}px`)
+  root.style.setProperty('--mobile-chat-origin-y', `${rect.top + rect.height / 2}px`)
 }
 
 function TabButton({
@@ -168,7 +202,7 @@ function TabButton({
       className={cn(
         'relative z-20 flex h-12 min-w-12 flex-1 items-center justify-center rounded-full transition-[color,transform] duration-150 active:scale-90 motion-reduce:transition-none',
         active
-          ? 'text-foreground [&_svg]:[stroke-width:2.5]'
+          ? 'text-foreground [--icon-stroke-scale:1.25]'
           : 'text-foreground/55 active:bg-foreground/5',
       )}
     >

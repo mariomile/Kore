@@ -71,6 +71,7 @@ const chatSaveArgsSchema = z.object({
   }),
 })
 const chatDeleteArgsSchema = z.object({ id: z.string() })
+const chatRenameArgsSchema = z.object({ id: z.string(), title: z.string() })
 const browserArgsSchema = z.object({ url: z.url() })
 const leaseArgsSchema = z.object({ leaseId: z.number() })
 const inflightMarkArgsSchema = z.object({
@@ -539,6 +540,11 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         index.deleteChatConversation(chatDeleteArgsSchema.parse(args).id)
         return null
       }
+      case 'chat_conversation_rename': {
+        const { id, title } = chatRenameArgsSchema.parse(args)
+        index.renameChatConversation(id, title)
+        return null
+      }
       case 'quick_capture_show':
       case 'quick_capture_hide':
         return null
@@ -561,8 +567,18 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         return []
 
       case 'kit_script_status':
-        // No vault kit script runs in the browser harness (Plan 35).
-        return null
+        // No Node in the browser harness (Plan 35): the kit's status is read
+        // from AGENTS.md alone, always allowed, so Memory draws every state.
+        return devKitStatus(files)
+      case 'kit_upgrade': {
+        const source = files.read('AGENTS.md')
+        if (source === null) throw new KoreError('notFound', 'this vault has no cyber-brain kit')
+        files.write(
+          'AGENTS.md',
+          source.replace(/cyber_brain:\s*"?[^"\n]*"?/, `cyber_brain: "${DEV_BUNDLED_KIT}"`),
+        )
+        return devKitStatus(files)
+      }
 
       default:
         console.error(`[dev-bridge] unimplemented command "${command}"`, args)
@@ -701,6 +717,21 @@ const MTIME_TRUST_AGE_MS = 5_000
  * `src-tauri/src/db/scan.rs` runs natively, over the in-memory store. The
  * dev store never lists placeholders, so that arm has no mirror here.
  */
+/** The kit the harness pretends to ship, so Memory can offer an update. */
+const DEV_BUNDLED_KIT = '0.5'
+
+function devKitStatus(files: DevFileStore) {
+  const version = /^cyber_brain:\s*"?([^"\n]*)"?/m.exec(files.read('AGENTS.md') ?? '')?.[1]
+  if (version === undefined) return null
+  return {
+    version,
+    script: 'System/scripts/brain.mjs',
+    trust: 'trusted',
+    digest: 'dev'.padEnd(64, '0'),
+    bundled: DEV_BUNDLED_KIT,
+  }
+}
+
 function reconcileScan(files: DevFileStore, index: DevIndexDb) {
   const stored = new Map(
     index

@@ -1,14 +1,17 @@
 import { useState, type ReactElement } from 'react'
 import { differenceInCalendarDays } from 'date-fns'
 import {
+  kitWritesEpisodes,
   memoryFileChanges,
+  noteFileStem,
   undoEpisode,
   type CyberBrainConfig,
   type MemoryEpisodeEntry,
   type MemoryFileChange,
 } from '@kore/core'
-import { Bot, ExternalLink, Note, Undo } from '@/components/icons'
+import { Bot, ExternalLink, History, Note, Undo } from '@/components/icons'
 import { BrandMark, PROVIDER_BRANDS } from '@/components/settings/provider-brands'
+import { EmptyState } from '@/components/ui/empty-state'
 import { toast } from '@/components/ui/toast'
 import { formatTimeOfDay, formatWeekdayShortDate } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -21,6 +24,32 @@ import { useSettings } from '@/providers/settings-provider'
  * them; Undo runs the kit's own `undo`, so a vault opened in Obsidian or
  * by Claude Code alone reverts the same way.
  */
+
+/**
+ * The Memory view before any episode, on Mac and iPhone alike. A kit
+ * older than 0.3 never writes one, so the empty state says what to update
+ * instead of waiting for sessions that will not come.
+ */
+export function EpisodesEmpty({
+  config,
+  className,
+}: {
+  config: CyberBrainConfig
+  className: string
+}): ReactElement {
+  return (
+    <EmptyState
+      icon={Bot}
+      title="No episodes yet"
+      description={
+        kitWritesEpisodes(config)
+          ? 'Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed.'
+          : `This vault runs cyber-brain ${config.version}. Agents write one episode per working session from 0.3: update the vault’s kit to start.`
+      }
+      className={className}
+    />
+  )
+}
 
 const KORE_MARK = new URL('../kore-mark.png', import.meta.url).href
 
@@ -192,10 +221,6 @@ export function EpisodeList({
   )
 }
 
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
-}
-
 interface EpisodeDetailProps {
   episode: MemoryEpisodeEntry
   config: CyberBrainConfig
@@ -222,7 +247,7 @@ export function EpisodeDetail({
   const changes = memoryFileChanges(episode.writes)
   const date = episodeDate(episode)
   const pathFor = (name: string): string | null =>
-    changes.find((change) => baseName(change.path) === name)?.path ?? null
+    changes.find((change) => noteFileStem(change.path) === name)?.path ?? null
 
   async function undo(): Promise<void> {
     if (graph === null) return
@@ -252,14 +277,20 @@ export function EpisodeDetail({
     }
   }
 
+  // A session put together from runs has no note: its record is the month's run log.
+  const fromRuns = episode.recorded === 'runs'
+  const source = fromRuns
+    ? `${config.systemPath}/runs/${(episode.started ?? '').slice(0, 7)}.md`
+    : episode.path
+  const runCount = episode.runKeys.length
   const actions = (
     <div className="flex flex-none items-center gap-2">
       {phone ? null : (
-        <PillButton onClick={() => open(episode.path)} icon={<ExternalLink aria-hidden />}>
-          Open note
+        <PillButton onClick={() => open(source)} icon={<ExternalLink aria-hidden />}>
+          {fromRuns ? 'Open run log' : 'Open note'}
         </PillButton>
       )}
-      {canUndo ? (
+      {canUndo && !fromRuns ? (
         <PillButton onClick={() => void undo()} disabled={busy} icon={<Undo aria-hidden />}>
           {busy ? 'Undoing…' : 'Undo'}
         </PillButton>
@@ -300,6 +331,17 @@ export function EpisodeDetail({
           <span>· {episode.durationMin} min</span>
         ) : null}
       </p>
+      {fromRuns ? (
+        <p
+          className={cn(
+            'mt-3 flex w-fit items-center gap-1.5 rounded-full bg-surface-hover px-2.5 text-text-secondary [&_svg]:size-3.5',
+            phone ? 'h-8 text-[13px]' : 'h-7 text-xs',
+          )}
+        >
+          <History aria-hidden />
+          {`Put together from ${runCount === 1 ? '1 run' : `${runCount} runs`}: no episode written`}
+        </p>
+      ) : null}
       {episode.summary === '' ? null : (
         <p
           className={cn(

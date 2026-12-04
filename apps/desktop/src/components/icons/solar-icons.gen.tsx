@@ -564,6 +564,16 @@ export const LockOpen: Icon = createIcon(
   </>,
 )
 
+/** Solar `hamburger-menu-linear`. */
+export const Menu: Icon = createIcon(
+  'Menu',
+  <g strokeLinecap="round">
+    <path d="M20 7L4 7" />
+    <path d="M20 12L4 12" />
+    <path d="M20 17L4 17" />
+  </g>,
+)
+
 /** Solar `microphone-linear`. */
 export const Microphone: Icon = createIcon(
   'Microphone',

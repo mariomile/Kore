@@ -3,8 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const readNote = vi.hoisted(() => vi.fn<(path: string) => Promise<string>>())
 vi.mock('../graph/commands', () => ({ readNote }))
 
-const { cyberBrainDailyPath, isSafeVaultFolder, loadCyberBrainConfig, parseCyberBrainConfig } =
-  await import('./config')
+const {
+  cyberBrainDailyPath,
+  isSafeVaultFolder,
+  kitIsOlder,
+  kitWritesEpisodes,
+  loadCyberBrainConfig,
+  parseCyberBrainConfig,
+} = await import('./config')
 
 /** The frontmatter of a real cyber-brain AGENTS.md (marioverse.ai, 2026-11-09). */
 const MARIOVERSE = `---
@@ -106,6 +112,21 @@ describe('parseCyberBrainConfig', () => {
   })
 })
 
+describe('kitWritesEpisodes', () => {
+  it('starts at 0.3 and compares minor versions as numbers', () => {
+    expect(kitWritesEpisodes({ version: '0.2' })).toBe(false)
+    expect(kitWritesEpisodes({ version: '0.1' })).toBe(false)
+    expect(kitWritesEpisodes({ version: '0.3' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '0.4' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '0.10' })).toBe(true)
+    expect(kitWritesEpisodes({ version: '1.0' })).toBe(true)
+  })
+
+  it('treats an unreadable version as current', () => {
+    expect(kitWritesEpisodes({ version: 'next' })).toBe(true)
+  })
+})
+
 describe('isSafeVaultFolder', () => {
   it('accepts plain relative folders only', () => {
     expect(isSafeVaultFolder('System')).toBe(true)
@@ -139,5 +160,17 @@ describe('loadCyberBrainConfig', () => {
   it('is null when the vault has no AGENTS.md', async () => {
     readNote.mockRejectedValue(new Error('missing'))
     expect(await loadCyberBrainConfig()).toBeNull()
+  })
+})
+
+describe('kitIsOlder', () => {
+  it('compares major.minor as numbers and never calls an unreadable version older', () => {
+    expect(kitIsOlder('0.4', '0.5')).toBe(true)
+    expect(kitIsOlder('0.5', '0.5')).toBe(false)
+    expect(kitIsOlder('0.10', '0.5')).toBe(false)
+    expect(kitIsOlder('0.9', '1.0')).toBe(true)
+    expect(kitIsOlder('1.2', '0.9')).toBe(false)
+    expect(kitIsOlder('dev', '0.5')).toBe(false)
+    expect(kitIsOlder('0.4', '0')).toBe(false)
   })
 })

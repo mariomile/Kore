@@ -4,18 +4,20 @@ import {
   getBacklinksWithContext,
   type BacklinkContext,
   type BacklinkContextPage,
+  type BacklinkSort,
   type BacklinkSourceCursor,
 } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { groupBacklinksBySource, type BacklinkSource } from '@/lib/group-backlinks'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { useGraph } from '@/providers/graph-provider'
+import { useSettings } from '@/providers/settings-provider'
 
 const BACKLINK_SOURCES_PER_PAGE = 10
 
 /** What a backlinks surface needs to render: grouped rows plus the states. */
 export interface BacklinkSources {
-  /** Inbound references grouped by source note, in the query's title order. */
+  /** Inbound references grouped by source note, in the chosen sort's order. */
   groups: BacklinkSource[]
   /** Indexed inbound links before equal block contexts collapse for display. */
   count: number
@@ -57,6 +59,11 @@ function groupLoadedBacklinks(pages: readonly BacklinkContextPage[]): BacklinkSo
   return groupBacklinksBySource(contexts)
 }
 
+/** The backlinks query key: one cache entry per graph, note and sort. */
+function backlinksQueryKey(root: string | undefined, path: string, sort: BacklinkSort) {
+  return [INDEX_QUERY_SCOPE, root, 'backlinks', path, sort] as const
+}
+
 /**
  * The incoming-backlinks data layer, shared by the desktop panel and the
  * mobile section: one paginated indexed query per visible note, kept fresh by
@@ -64,13 +71,16 @@ function groupLoadedBacklinks(pages: readonly BacklinkContextPage[]): BacklinkSo
  * source-note pages. The graph root is part of the key: index rows belong to
  * one graph, and a graph switch must never serve the previous graph's cached
  * rows (the cache outlives the workspace remount; invalidation alone lags the
- * reconcile).
+ * reconcile). The sort is the persisted `backlinksSort` setting; switching it
+ * keeps the current list on screen until the reordered first page lands, so
+ * the section never blinks out (a different note never borrows those rows).
  *
  * @param path graph-relative path of the note whose inbound links to load.
  */
 export function useBacklinkSources(path: string): BacklinkSources {
   const { graph } = useGraph()
   const bridgeReady = useBridgeReady()
+  const sort = useSettings().settings.backlinksSort
   const {
     data,
     fetchNextPage,
@@ -80,12 +90,17 @@ export function useBacklinkSources(path: string): BacklinkSources {
     isFetchingNextPage,
     isFetchNextPageError,
   } = useInfiniteQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'backlinks', path],
+    queryKey: backlinksQueryKey(graph?.root, path, sort),
     queryFn: ({ pageParam }) =>
       getBacklinksWithContext(path, {
         cursor: pageParam,
         limit: BACKLINK_SOURCES_PER_PAGE,
+        sort,
       }),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === graph?.root && previousQuery?.queryKey[3] === path
+        ? previous
+        : undefined,
     initialPageParam: null as BacklinkSourceCursor | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: bridgeReady && graph !== null,

@@ -434,6 +434,8 @@ export {
   type AllNotesView,
   type AllNotesSort,
   ALL_NOTES_SORTS,
+  type BacklinkSort,
+  BACKLINK_SORTS,
   collectionViewForAllNotesView,
   collectionPageViewForAllNotesView,
   COLLECTION_PAGE_VIEWS,

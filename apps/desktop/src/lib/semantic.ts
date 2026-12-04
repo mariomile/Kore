@@ -7,7 +7,7 @@ import {
 } from '@kore/core'
 
 /**
- * Semantic-search loading (Plan 09). The model is ~90MB and downloads from
+ * Semantic-search loading (Plan 09). The model is ~330MB and downloads from
  * the network, so it is **opt-in**: the `semanticSearchEnabled` setting flips
  * the persisted opt-in and `EmbeddingsSync` kicks the first download; later
  * launches auto-load from the local cache because the flag is set.

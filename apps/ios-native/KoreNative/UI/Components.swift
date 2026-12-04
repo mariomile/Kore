@@ -1,23 +1,77 @@
 import SwiftUI
 
-// Shared pieces, so every screen speaks the same language: Kore's tokens on
-// Apple's own materials and motion (Liquid Glass, symbol effects, springs).
+// Shared pieces, so every screen speaks the same language: Kore's tokens and
+// icons on Apple's own materials and motion (Liquid Glass, springs).
+
+/// One of Kore's own icons: the Solar linear glyphs the Tauri app draws
+/// (`Resources/Icons.xcassets`, written by `scripts/generate-icons.mjs`),
+/// tinted by the foreground style. SF Symbols stay only where the system
+/// draws its own control (the search tab, Shortcuts).
+struct KoreIcon: View {
+    let name: String
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image(Self.asset(name, size: size))
+            .resizable()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    /// The variant whose grid stroke draws near 1.5 pt at `size`.
+    static func asset(_ name: String, size: CGFloat) -> String {
+        size < 20 ? "\(name)-s" : size > 30 ? "\(name)-l" : name
+    }
+}
+
+extension UIImage {
+    /// A Kore icon for UIKit and the editor's drawing, `size` points square,
+    /// as a template image so the tint colours it.
+    /// Drawn once per name and size: the editor asks for a checkbox on
+    /// every line it draws.
+    static func kore(_ name: String, size: CGFloat) -> UIImage? {
+        let key = "\(name)@\(size)" as NSString
+        if let cached = koreCache.object(forKey: key) { return cached }
+        guard let vector = UIImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        let box = CGSize(width: size, height: size)
+        let image = UIGraphicsImageRenderer(size: box, format: .preferred())
+            .image { _ in vector.draw(in: CGRect(origin: .zero, size: box)) }
+            .withRenderingMode(.alwaysTemplate)
+        koreCache.setObject(image, forKey: key)
+        return image
+    }
+}
+
+private let koreCache = NSCache<NSString, UIImage>()
+
+extension View {
+    /// A quick spring pop when `trigger` changes: the bounce SF Symbols get
+    /// from `symbolEffect`, for Kore's own icons.
+    func pop<T: Equatable>(on trigger: T) -> some View {
+        keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, scale in
+            view.scaleEffect(scale)
+        } keyframes: { _ in
+            SpringKeyframe(1.18, duration: 0.12, spring: .snappy)
+            SpringKeyframe(1.0, duration: 0.28, spring: .bouncy)
+        }
+    }
+}
 
 /// A transient message on Liquid Glass at the bottom of the screen, with an
 /// optional action (Undo). The way Apple's own apps confirm an action.
 struct GlassToast: View {
     let text: String
-    var symbol: String? = nil
+    /// A Kore icon name (`KoreIcon`).
+    var icon: String? = nil
     var action: (label: String, run: () -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
-            if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
+            if let icon {
+                KoreIcon(name: icon, size: 18)
                     .foregroundStyle(Color(token: Tokens.accent))
-                    .symbolEffect(.bounce, value: text)
+                    .pop(on: text)
             }
             Text(text)
                 .font(.inter(14, .medium))
@@ -44,7 +98,8 @@ struct GlassToast: View {
 /// An empty screen: Apple's ContentUnavailableView in Kore's type and inks.
 struct EmptyState: View {
     let title: String
-    let symbol: String
+    /// A Kore icon name (`KoreIcon`).
+    let icon: String
     var message: String? = nil
 
     var body: some View {
@@ -54,10 +109,8 @@ struct EmptyState: View {
                     .font(.inter(17, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
             } icon: {
-                Image(systemName: symbol)
-                    .font(.system(size: 40, weight: .light))
+                KoreIcon(name: icon, size: 40)
                     .foregroundStyle(Color(token: Tokens.accent))
-                    .symbolEffect(.bounce, options: .nonRepeating)
             }
         } description: {
             if let message {
@@ -87,13 +140,13 @@ struct NoteRowButton: View {
         .buttonStyle(RowPressStyle())
         .matchedTransitionSource(id: note.id, in: zoom)
         .contextMenu {
-            Button("Open", systemImage: "arrow.up.right") {
+            Button {
                 Perf.shared.begin("note_open")
                 open(note)
-            }
-            Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") {
+            } label: { Label("Open", image: "ExternalLink") }
+            Button {
                 Task { await store.setPinned(!note.pinned, note: note) }
-            }
+            } label: { Label(note.pinned ? "Unpin" : "Pin", image: note.pinned ? "PinOff" : "Pin") }
             NoteActions(note: note)
                 .environment(store)
         } preview: {
@@ -115,11 +168,11 @@ struct NoteActions: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        Button("Copy Link", systemImage: "link") {
+        Button {
             UIPasteboard.general.string = "[[\(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)]]"
-        }
+        } label: { Label("Copy Link", image: "Link") }
         ShareLink(item: store.vault.url(for: note.path)) {
-            Label("Share", systemImage: "square.and.arrow.up")
+            Label("Share", image: "Share")
         }
     }
 }

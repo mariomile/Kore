@@ -34,7 +34,7 @@ struct NoteEditorScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showBacklinks = true } label: {
                     HStack(spacing: Tokens.space1) {
-                        Image(systemName: "arrow.uturn.backward")
+                        KoreIcon(name: "WikiLink")
                         if let count = backlinks?.count, count > 0 {
                             Text("\(count)")
                                 .font(.inter(14, .semibold))
@@ -48,7 +48,7 @@ struct NoteEditorScreen: View {
                 Menu {
                     NoteActions(note: note)
                 } label: {
-                    Image(systemName: "ellipsis")
+                    KoreIcon(name: "MoreHorizontal")
                 }
                 .accessibilityLabel("Note actions")
             }
@@ -65,7 +65,7 @@ struct NoteEditorScreen: View {
         }
         .overlay(alignment: .bottom) {
             if let conflictCopy {
-                GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", symbol: "doc.on.doc")
+                GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", icon: "Copy")
             }
         }
     }

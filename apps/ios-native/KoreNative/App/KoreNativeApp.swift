@@ -21,15 +21,15 @@ struct KoreNativeApp: App {
         WindowGroup {
             // iOS 26+ tab bar on Liquid Glass; it shrinks away while scrolling a note.
             TabView(selection: $tab) {
-                Tab("Today", systemImage: "sun.max", value: AppTab.today) {
+                Tab("Today", image: "NoteEdit", value: AppTab.today) {
                     NavigationStack(path: $todayPath) { TodayScreen() }
                         .environment(\.openNote, OpenNoteAction { todayPath.append($0) })
                 }
-                Tab("Tasks", systemImage: "checklist", value: AppTab.tasks) {
+                Tab("Tasks", image: "CheckCircle", value: AppTab.tasks) {
                     NavigationStack(path: $tasksPath) { TasksScreen() }
                         .environment(\.openNote, OpenNoteAction { tasksPath.append($0) })
                 }
-                Tab("Notes", systemImage: "doc.text", value: AppTab.notes) {
+                Tab("Notes", image: "Notes", value: AppTab.notes) {
                     NavigationStack(path: $path) { NoteListScreen(path: $path) }
                         .environment(\.openNote, OpenNoteAction { path.append($0) })
                 }

@@ -66,6 +66,7 @@ struct KoreShortcuts: AppShortcutsProvider {
             intent: AddToTodayIntent(),
             phrases: ["Add to Today in \(.applicationName)", "Capture in \(.applicationName)", "Note in \(.applicationName)"],
             shortTitle: "Add to Today",
+            // Shortcuts and Spotlight take only SF Symbol names here.
             systemImageName: "sun.max"
         )
         AppShortcut(

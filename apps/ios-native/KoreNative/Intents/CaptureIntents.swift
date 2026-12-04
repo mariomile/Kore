@@ -31,9 +31,7 @@ struct AddToTodayIntent: AppIntent {
         let vault = Vault.resolve()
         let path = DailyLayout.load(root: vault.root).path(for: Date())
         try vault.append((asTask ? "- [ ] " : "- ") + words, to: path)
-        await MainActor.run {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        }
+        await noteChanged(path)
         return .result(dialog: asTask ? "Added a to-do to today." : "Added to today.")
     }
 }
@@ -58,6 +56,10 @@ struct NewNoteIntent: AppIntent {
 final class IntentInbox {
     static let shared = IntentInbox()
     var newNote = false
+    /// A note to open (Open Note, a Spotlight result).
+    var openPath: String?
+    /// Words to search for on the All notes tab.
+    var search: String?
 }
 
 struct KoreShortcuts: AppShortcutsProvider {
@@ -74,6 +76,24 @@ struct KoreShortcuts: AppShortcutsProvider {
             phrases: ["New note in \(.applicationName)", "Write in \(.applicationName)"],
             shortTitle: "New Note",
             systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: OpenNoteIntent(),
+            phrases: ["Open \(\.$target) in \(.applicationName)", "Open a note in \(.applicationName)"],
+            shortTitle: "Open Note",
+            systemImageName: "doc.text"
+        )
+        AppShortcut(
+            intent: CompleteTaskIntent(),
+            phrases: ["Complete a task in \(.applicationName)", "Mark \(\.$task) done in \(.applicationName)"],
+            shortTitle: "Complete Task",
+            systemImageName: "checkmark.circle"
+        )
+        AppShortcut(
+            intent: FindNotesIntent(),
+            phrases: ["Find notes in \(.applicationName)", "Search \(.applicationName)"],
+            shortTitle: "Find Notes",
+            systemImageName: "magnifyingglass"
         )
     }
 }

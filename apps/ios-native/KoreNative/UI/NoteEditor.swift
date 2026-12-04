@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import UIKit
 
@@ -19,6 +20,8 @@ struct NoteEditorScreen: View {
         })
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
+        // On-screen awareness: "summarize this", "share this" mean this note.
+        .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
         .navigationBarTitleDisplayMode(.inline)
         // iOS 27: the bar shrinks away while reading down a long note, back on scroll up.
         .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)

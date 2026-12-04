@@ -1,4 +1,3 @@
-import CoreSpotlight
 import SwiftUI
 
 @main
@@ -60,9 +59,16 @@ struct KoreNativeApp: App {
                 }
             }
             .onOpenURL(perform: open)
-            // A Kore note tapped in the iPhone's Spotlight search.
-            .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                if let target = SpotlightIndex.path(from: activity) { openNote(at: target) }
+            // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
+            .onChange(of: inbox.openPath) { _, target in
+                guard let target, store.loaded else { return }
+                inbox.openPath = nil
+                openNote(at: target)
+            }
+            .onChange(of: inbox.search) { _, words in
+                guard words != nil else { return }
+                tab = .all
+                allPath = []
             }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
@@ -73,7 +79,9 @@ struct KoreNativeApp: App {
                 if let path = note.object as? String { store.noteChangedOnDisk(path) }
             }
             .onChange(of: store.loaded) { _, loaded in
-                if loaded, inbox.newNote { openNewNote() }
+                guard loaded else { return }
+                if inbox.newNote { openNewNote() }
+                if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
         }
     }
@@ -98,7 +106,7 @@ struct KoreNativeApp: App {
 
     /// Opens a note by its vault path on the All notes tab, as a tap would.
     private func openNote(at target: String) {
-        guard let note = store.notes.first(where: { $0.path == target }) else { return }
+        guard let note = store.notes.first(where: { $0.path == target }) ?? store.vault.summary(of: target) else { return }
         tab = .all
         allPath = []
         Perf.shared.begin("note_open")

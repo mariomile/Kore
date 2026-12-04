@@ -14,6 +14,11 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
 
     var id: String { path }
 
+    /// The plain filter used without an index, and under three letters.
+    func matches(_ query: String) -> Bool {
+        title.localizedStandardContains(query) || preview.localizedStandardContains(query) || folder.localizedStandardContains(query)
+    }
+
     /// The title to show: a daily note named by its date (`2026-12-03`)
     /// reads as the day, "Thursday 3 December", like Today shows it.
     var displayTitle: String {
@@ -150,6 +155,23 @@ struct Vault: Sendable {
         return String(path[..<slash])
     }
 
+    /// One note's row, read from its file: for intents and widgets, which
+    /// run without the app's list in memory.
+    func summary(of path: String) -> NoteSummary? {
+        let target = url(for: path)
+        guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+        let parsed = NoteText.summarize(Self.readHead(target), fileName: target.deletingPathExtension().lastPathComponent)
+        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned)
+    }
+
+    /// Ranked full-text matches from the index, else a filter of the list.
+    func search(_ query: String, limit: Int = 20) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        if q.count >= 3, let found = SearchIndex(root: root)?.search(q, limit: limit) { return found }
+        return Array(listNotes().notes.filter { $0.matches(q) }.prefix(limit))
+    }
+
     // MARK: Read and write
 
     func url(for path: String) -> URL { root.appendingPathComponent(path) }
@@ -191,16 +213,41 @@ struct Vault: Sendable {
         try text.write(to: target, atomically: true, encoding: .utf8)
     }
 
-    /// A new note in the vault root, named like Kore names untitled notes.
-    func createNote() throws -> String {
-        var name = "Untitled.md"
+    /// A new note, named like Kore names untitled notes unless a name is
+    /// given: `# name`, then the body, in `folder` (the root by default). A
+    /// taken name gets " 2", " 3"… Returns the vault path.
+    func createNote(named title: String = "Untitled", body: String = "", in folder: String = "", pinned: Bool = false) throws -> String {
+        let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = stem.isEmpty ? "Untitled" : stem
+        let dir = folder.isEmpty ? "" : folder + "/"
+        var path = dir + base + ".md"
         var n = 2
-        while FileManager.default.fileExists(atPath: url(for: name).path) {
-            name = "Untitled \(n).md"
+        while FileManager.default.fileExists(atPath: url(for: path).path) {
+            path = "\(dir)\(base) \(n).md"
             n += 1
         }
-        try "# ".write(to: url(for: name), atomically: true, encoding: .utf8)
-        return name
+        var text = pinned ? "---\npinned: true\n---\n" : ""
+        text += title == "Untitled" && body.isEmpty ? "# " : "# \(title)\n"
+        if !body.isEmpty { text += "\n" + body + "\n" }
+        try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url(for: path), atomically: true, encoding: .utf8)
+        return path
+    }
+
+    /// Stores a file in `attachments/`, Obsidian's usual place, under a
+    /// free name. Returns that name, for a `![[name]]` embed.
+    func saveAttachment(_ data: Data, named name: String) throws -> String {
+        let dir = url(for: "attachments")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
+        var file = name, n = 2
+        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
+            file = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
+            n += 1
+        }
+        try data.write(to: dir.appendingPathComponent(file), options: .atomic)
+        return file
     }
 
     // MARK: First launch

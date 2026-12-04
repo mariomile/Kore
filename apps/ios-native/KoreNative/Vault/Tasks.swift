@@ -131,14 +131,26 @@ extension Vault {
             tasks = []
             reread = Set(markdownPaths().map(\.path))
         }
-        for path in reread {
-            guard let source = try? read(path) else { continue }
-            let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
-            tasks += TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
-        }
+        for path in reread { tasks += self.tasks(in: path) }
         return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
+    }
+
+    /// One note's open tasks, read from its file.
+    func tasks(in path: String) -> [TaskItem] {
+        guard let source = try? read(path) else { return [] }
+        let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
+        return TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
+    }
+
+    /// Today's open tasks, then the newest from the rest of the vault: what
+    /// the Today widget and "mark done" offer first.
+    func todayFirstTasks(limit: Int) -> [TaskItem] {
+        let today = DailyLayout.load(root: root).path(for: Date())
+        let first = tasks(in: today)
+        let rest = openTasks(fresh: [today]).filter { $0.notePath != today }
+        return Array((first + rest).prefix(limit))
     }
 
     /// The index keeps no nesting, so read each note with open tasks once

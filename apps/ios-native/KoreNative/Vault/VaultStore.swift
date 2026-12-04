@@ -27,7 +27,7 @@ final class VaultStore {
         source = result.source
         loaded = true
         let listed = result.notes
-        Task.detached(priority: .background) { SpotlightIndex.replaceAll(with: listed) }
+        Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
     }
@@ -71,9 +71,7 @@ final class VaultStore {
     func filtered(_ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return notes }
-        return notes.filter {
-            $0.title.localizedStandardContains(q) || $0.preview.localizedStandardContains(q) || $0.folder.localizedStandardContains(q)
-        }
+        return notes.filter { $0.matches(q) }
     }
 
     // MARK: Tasks
@@ -185,6 +183,6 @@ final class VaultStore {
         note.pinned = summary.pinned
         note.modified = Date()
         notes.insert(note, at: 0)
-        SpotlightIndex.update(note)
+        Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
     }
 }

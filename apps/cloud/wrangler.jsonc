@@ -8,6 +8,9 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Set here rather than as a WRANGLER_SEND_METRICS= prefix on the build
+  // script, which cmd.exe cannot parse (the Windows build runs it).
+  "send_metrics": false,
   "d1_databases": [{ "binding": "DB", "database_name": "kore", "database_id": "local-dev" }],
   "kv_namespaces": [
     { "binding": "OAUTH_KV", "id": "local-dev" },

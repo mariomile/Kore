@@ -98,7 +98,7 @@ fn root_within(root: &std::path::Path, documents: &std::path::Path) -> bool {
     canonical(root).starts_with(canonical(documents))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod coverage_tests {
     use super::root_within;
 

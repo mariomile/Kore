@@ -86,6 +86,19 @@ pub fn own_process_group(command: &mut Command) -> &mut Command {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    hide_console_window(command)
+}
+
+/// Keep a console child from opening a terminal window. A GUI app on Windows
+/// has no console, so every `.exe` or `.cmd` it starts would otherwise flash
+/// its own window. A no-op everywhere else.
+pub fn hide_console_window(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command
 }
 
@@ -229,6 +242,7 @@ pub fn process_table() -> Vec<ProcessRow> {
 /// Parse `ps -o pid=,ppid=,pgid=,rss=,comm=` output. `comm` is last because
 /// an executable path may contain spaces; everything after the fourth column
 /// is the command.
+#[cfg(any(unix, test))]
 fn parse_process_table(output: &str) -> Vec<ProcessRow> {
     output
         .lines()
@@ -274,7 +288,7 @@ fn signal_pid(pid: u32, signal: i32) {
         // Windows has no signals: `taskkill /T` walks the tree itself, and
         // `/F` is the escalation the grace period would otherwise make.
         let mut command = Command::new("taskkill");
-        command.args(["/PID", &pid.to_string(), "/T"]);
+        hide_console_window(&mut command).args(["/PID", &pid.to_string(), "/T"]);
         if signal == KILL_SIGNAL {
             command.arg("/F");
         }

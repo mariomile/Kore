@@ -15,12 +15,86 @@ pub const TEMPLATES_DIR: &str = "templates";
 pub const TAGS_DIR: &str = "tags";
 
 /// One piece of a daily filename format: a date field or literal text.
+/// Names are moment's English defaults, as in the TS `DailyFormatPart`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MonthStyle {
+    Padded,
+    Plain,
+    Long,
+    Short,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DayStyle {
+    Padded,
+    Plain,
+    Ordinal,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum FormatPart {
     Year,
-    Month { padded: bool },
-    Day { padded: bool },
+    Month(MonthStyle),
+    Day(DayStyle),
+    Weekday { short: bool },
     Literal(String),
+}
+
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// Sunday first, as `jiff`'s `to_sunday_zero_offset` counts.
+const WEEKDAY_NAMES: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+/// Format tokens in the TS tokenizer's order (longest first, so `MMMM`
+/// never reads as `MM` twice).
+const FORMAT_TOKENS: [(&str, FormatPart); 10] = [
+    ("YYYY", FormatPart::Year),
+    ("MMMM", FormatPart::Month(MonthStyle::Long)),
+    ("MMM", FormatPart::Month(MonthStyle::Short)),
+    ("MM", FormatPart::Month(MonthStyle::Padded)),
+    ("M", FormatPart::Month(MonthStyle::Plain)),
+    ("Do", FormatPart::Day(DayStyle::Ordinal)),
+    ("DD", FormatPart::Day(DayStyle::Padded)),
+    ("D", FormatPart::Day(DayStyle::Plain)),
+    ("dddd", FormatPart::Weekday { short: false }),
+    ("ddd", FormatPart::Weekday { short: true }),
+];
+
+/// Moment's English short form of a month or weekday name (`Dec`, `Thu`).
+fn short_name(name: &str) -> &str {
+    &name[..3]
+}
+
+/// The ordinal suffix moment's English locale gives a day (`1st`, `12th`).
+fn ordinal_suffix(day: u32) -> &'static str {
+    match (day % 100, day % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    }
 }
 
 /// Where a graph keeps its daily notes: folder (`""` is the root) plus a
@@ -42,48 +116,43 @@ impl Default for DailyLayout {
     }
 }
 
-/// Parse a moment-style format (`YYYY`, `MM`, `M`, `DD`, `D`, `[literal]`,
-/// punctuation). `None` for any other token or a missing/duplicated field.
+/// Parse a moment-style format (the tokens in [`FORMAT_TOKENS`], `[literal]`,
+/// punctuation). `None` for any other token or a missing field. A field may
+/// repeat (`YYYY/MM/YYYY-MM-DD`); reading a path back checks they agree.
 fn parse_daily_format(format: &str) -> Option<Vec<FormatPart>> {
     let mut parts = Vec::new();
     let mut rest = format;
-    while !rest.is_empty() {
+    'next: while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix('[') {
             let end = after.find(']')?;
             parts.push(FormatPart::Literal(after[..end].to_string()));
             rest = &after[end + 1..];
-        } else if let Some(after) = rest.strip_prefix("YYYY") {
-            parts.push(FormatPart::Year);
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix("MM") {
-            parts.push(FormatPart::Month { padded: true });
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix('M') {
-            parts.push(FormatPart::Month { padded: false });
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix("DD") {
-            parts.push(FormatPart::Day { padded: true });
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix('D') {
-            parts.push(FormatPart::Day { padded: false });
-            rest = after;
-        } else {
-            let ch = rest.chars().next()?;
-            if ch.is_ascii_alphabetic() {
-                return None;
-            }
-            match parts.last_mut() {
-                Some(FormatPart::Literal(text)) => text.push(ch),
-                _ => parts.push(FormatPart::Literal(ch.to_string())),
-            }
-            rest = &rest[ch.len_utf8()..];
+            continue;
         }
+        // First token in table order wins, as in the TS tokenizer's
+        // alternation; any other letter is a token Kore can't round-trip.
+        for (token, part) in &FORMAT_TOKENS {
+            if let Some(after) = rest.strip_prefix(token) {
+                parts.push(part.clone());
+                rest = after;
+                continue 'next;
+            }
+        }
+        let ch = rest.chars().next()?;
+        if ch.is_ascii_alphabetic() {
+            return None;
+        }
+        match parts.last_mut() {
+            Some(FormatPart::Literal(text)) => text.push(ch),
+            _ => parts.push(FormatPart::Literal(ch.to_string())),
+        }
+        rest = &rest[ch.len_utf8()..];
     }
-    let count = |want: fn(&FormatPart) -> bool| parts.iter().filter(|part| want(part)).count();
-    let one_each = count(|part| matches!(part, FormatPart::Year)) == 1
-        && count(|part| matches!(part, FormatPart::Month { .. })) == 1
-        && count(|part| matches!(part, FormatPart::Day { .. })) == 1;
-    one_each.then_some(parts)
+    let has = |want: fn(&FormatPart) -> bool| parts.iter().any(want);
+    let complete = has(|part| matches!(part, FormatPart::Year))
+        && has(|part| matches!(part, FormatPart::Month(_)))
+        && has(|part| matches!(part, FormatPart::Day(_)));
+    complete.then_some(parts)
 }
 
 /// A vault-relative folder, trimmed of slashes; `None` when it would escape
@@ -131,9 +200,15 @@ impl DailyLayout {
         }
     }
 
-    /// The layout for the graph at `root`.
+    /// The layout for the graph at `root`: the Periodic Notes plugin's daily
+    /// settings when it runs the vault's dailies, else `daily-notes.json`.
     pub fn for_graph(root: &Path) -> Self {
-        match kore_graph_paths::read_obsidian_file(root, "daily-notes.json") {
+        let periodic = kore_graph_paths::read_obsidian_file(root, "community-plugins.json")
+            .and_then(|enabled| {
+                kore_graph_paths::read_obsidian_plugin_data(root, "periodic-notes")
+                    .and_then(|data| periodic_daily_json(&enabled, &data))
+            });
+        match periodic.or_else(|| kore_graph_paths::read_obsidian_file(root, "daily-notes.json")) {
             Some(json) => Self::from_obsidian_json(&json),
             None => Self::default(),
         }
@@ -141,6 +216,21 @@ impl DailyLayout {
 
     fn format(&self, year: &str, month: &str, day: &str) -> String {
         let unpadded = |value: &str| value.trim_start_matches('0').to_string();
+        let month_name = month
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| MONTH_NAMES.get(number.wrapping_sub(1)))
+            .copied()
+            .unwrap_or(month);
+        let weekday = || -> &str {
+            let date = (year.parse(), month.parse(), day.parse());
+            let (Ok(y), Ok(m), Ok(d)) = date else {
+                return "";
+            };
+            jiff::civil::Date::new(y, m, d).map_or("", |date| {
+                WEEKDAY_NAMES[date.weekday().to_sunday_zero_offset() as usize]
+            })
+        };
         let mut out = String::new();
         if !self.folder.is_empty() {
             out.push_str(&self.folder);
@@ -149,10 +239,20 @@ impl DailyLayout {
         for part in &self.parts {
             match part {
                 FormatPart::Year => out.push_str(year),
-                FormatPart::Month { padded: true } => out.push_str(month),
-                FormatPart::Month { padded: false } => out.push_str(&unpadded(month)),
-                FormatPart::Day { padded: true } => out.push_str(day),
-                FormatPart::Day { padded: false } => out.push_str(&unpadded(day)),
+                FormatPart::Month(MonthStyle::Padded) => out.push_str(month),
+                FormatPart::Month(MonthStyle::Plain) => out.push_str(&unpadded(month)),
+                FormatPart::Month(MonthStyle::Long) => out.push_str(month_name),
+                FormatPart::Month(MonthStyle::Short) => out.push_str(short_name(month_name)),
+                FormatPart::Day(DayStyle::Padded) => out.push_str(day),
+                FormatPart::Day(DayStyle::Plain) => out.push_str(&unpadded(day)),
+                FormatPart::Day(DayStyle::Ordinal) => {
+                    out.push_str(&unpadded(day));
+                    out.push_str(ordinal_suffix(day.parse().unwrap_or(0)));
+                }
+                FormatPart::Weekday { short: false } => out.push_str(weekday()),
+                FormatPart::Weekday { short: true } => {
+                    out.push_str(weekday().get(..3).unwrap_or(""));
+                }
                 FormatPart::Literal(text) => out.push_str(text),
             }
         }
@@ -179,35 +279,46 @@ impl DailyLayout {
         };
         let mut rest = path.strip_prefix(&prefix)?.strip_suffix(".md")?;
         let (mut year, mut month, mut day) = (String::new(), String::new(), String::new());
-        let take_digits = |rest: &str, max: usize| -> usize {
-            rest.bytes()
-                .take(max)
-                .take_while(u8::is_ascii_digit)
-                .count()
+        // The name that `rest` starts with, in long or short form.
+        let name_at = |rest: &str, names: &[&'static str], short: bool| {
+            names.iter().enumerate().find_map(|(index, name)| {
+                let spelled = if short { short_name(name) } else { name };
+                rest.starts_with(spelled).then_some((index, spelled.len()))
+            })
         };
         for part in &self.parts {
             match part {
                 FormatPart::Literal(text) => rest = rest.strip_prefix(text.as_str())?,
                 FormatPart::Year => {
-                    if take_digits(rest, 4) != 4 {
+                    if leading_digits(rest, 4) != 4 {
                         return None;
                     }
                     year = rest[..4].to_string();
                     rest = &rest[4..];
                 }
-                FormatPart::Month { padded } | FormatPart::Day { padded } => {
-                    let available = take_digits(rest, 2);
-                    let width = if *padded { 2 } else { available };
-                    if width == 0 || available < width {
-                        return None;
-                    }
-                    let value = format!("{:0>2}", &rest[..width]);
-                    rest = &rest[width..];
-                    if matches!(part, FormatPart::Month { .. }) {
-                        month = value;
+                FormatPart::Month(style @ (MonthStyle::Long | MonthStyle::Short)) => {
+                    let (index, len) = name_at(rest, &MONTH_NAMES, *style == MonthStyle::Short)?;
+                    month = format!("{:02}", index + 1);
+                    rest = &rest[len..];
+                }
+                // Only the round trip below reads it: it must name the day.
+                FormatPart::Weekday { short } => {
+                    rest = &rest[name_at(rest, &WEEKDAY_NAMES, *short)?.1..];
+                }
+                FormatPart::Month(style) => {
+                    let (value, after) = take_number(rest, *style == MonthStyle::Padded)?;
+                    month = value;
+                    rest = after;
+                }
+                FormatPart::Day(style) => {
+                    let (value, after) = take_number(rest, *style == DayStyle::Padded)?;
+                    day = value;
+                    // The suffix is spelled by the round trip; skip its width.
+                    rest = if *style == DayStyle::Ordinal {
+                        after.get(2..)?
                     } else {
-                        day = value;
-                    }
+                        after
+                    };
                 }
             }
         }
@@ -216,6 +327,56 @@ impl DailyLayout {
         }
         Some(format!("{year}-{month}-{day}"))
     }
+}
+
+/// The Periodic Notes daily block, as `daily-notes.json`-shaped JSON, when
+/// `community-plugins.json` (`enabled`) lists the plugin and its daily notes
+/// are on. Reads the 0.x `daily` block and the 1.x active calendar set's
+/// `day` block, as the TS `obsidianDailySettings` does.
+fn periodic_daily_json(enabled: &str, data: &str) -> Option<String> {
+    let enabled: Vec<String> = serde_json::from_str(enabled).ok()?;
+    if !enabled.iter().any(|id| id == "periodic-notes") {
+        return None;
+    }
+    let data: serde_json::Value = serde_json::from_str(data).ok()?;
+    let sets = data.get("calendarSets").and_then(|sets| sets.as_array());
+    let active = data.get("activeCalendarSet").and_then(|id| id.as_str());
+    let day = sets
+        .and_then(|sets| {
+            sets.iter()
+                .find(|set| set.get("id").and_then(|id| id.as_str()) == active)
+                .or_else(|| sets.first())
+        })
+        .and_then(|set| set.get("day"))
+        .or_else(|| data.get("daily"))?;
+    if day.get("enabled").and_then(|on| on.as_bool()) != Some(true) {
+        return None;
+    }
+    let text = |key: &str| day.get(key).and_then(|v| v.as_str());
+    let settings = serde_json::json!({
+        "folder": text("folder").unwrap_or(""),
+        "format": text("format").unwrap_or(""),
+    });
+    Some(settings.to_string())
+}
+
+/// How many of `rest`'s first `max` bytes are ASCII digits, in a row.
+fn leading_digits(rest: &str, max: usize) -> usize {
+    rest.bytes()
+        .take(max)
+        .take_while(u8::is_ascii_digit)
+        .count()
+}
+
+/// A one- or two-digit month or day at the start of `rest`, zero-padded,
+/// and what follows it. `padded` demands exactly two digits.
+fn take_number(rest: &str, padded: bool) -> Option<(String, &str)> {
+    let available = leading_digits(rest, 2);
+    let width = if padded { 2 } else { available };
+    if width == 0 || available < width {
+        return None;
+    }
+    Some((format!("{:0>2}", &rest[..width]), &rest[width..]))
 }
 
 static DAILY_LAYOUT: OnceLock<DailyLayout> = OnceLock::new();
@@ -295,6 +456,64 @@ mod tests {
         assert_eq!(parse_calendar_date("2026-13-01"), None);
         assert_eq!(parse_calendar_date("2026-6-1"), None);
         assert_eq!(parse_calendar_date("not-a-date"), None);
+    }
+
+    /// Parity with `vault-layout.test.ts` "daily formats Obsidian vaults use".
+    #[test]
+    fn nested_and_named_formats_round_trip() {
+        let cases = [
+            ("YYYY/MM/YYYY-MM-DD", "2026-12-04", "2026/12/2026-12-04.md"),
+            (
+                "YYYY/MM-MMMM/YYYY-MM-DD-dddd",
+                "2026-12-04",
+                "2026/12-December/2026-12-04-Friday.md",
+            ),
+            ("YYYY-MM-DD ddd", "2026-03-01", "2026-03-01 Sun.md"),
+            ("MMM D, YYYY", "2026-09-07", "Sep 7, 2026.md"),
+            ("MMMM Do, YYYY", "2026-01-22", "January 22nd, 2026.md"),
+            ("MMMM Do, YYYY", "2026-01-11", "January 11th, 2026.md"),
+            ("YYYY_MM_DD", "2026-12-04", "2026_12_04.md"),
+        ];
+        for (format, date, file) in cases {
+            let json = serde_json::json!({ "folder": "Journal", "format": format }).to_string();
+            let layout = DailyLayout::from_obsidian_json(&json);
+            let path = format!("Journal/{file}");
+            assert_eq!(layout.path_for(date), path, "{format}");
+            assert_eq!(layout.date_from(&path).as_deref(), Some(date), "{format}");
+        }
+        let nested = DailyLayout::from_obsidian_json(r#"{"format":"YYYY/MM/YYYY-MM-DD"}"#);
+        assert_eq!(nested.date_from("2026/11/2026-12-04.md"), None);
+        let weekday = DailyLayout::from_obsidian_json(r#"{"format":"YYYY-MM-DD dddd"}"#);
+        assert_eq!(weekday.date_from("2026-12-04 Monday.md"), None);
+        for refused in ["YY-MM-DD", "gggg-[W]ww", "YYYY-MM-DD dd"] {
+            let json = serde_json::json!({ "format": refused }).to_string();
+            assert_eq!(
+                DailyLayout::from_obsidian_json(&json),
+                DailyLayout::default()
+            );
+        }
+    }
+
+    #[test]
+    fn periodic_notes_daily_settings_win_when_enabled() {
+        let data = r#"{"daily":{"enabled":true,"folder":"Journal","format":"YYYY/MM/YYYY-MM-DD"}}"#;
+        let json = periodic_daily_json(r#"["periodic-notes"]"#, data).unwrap();
+        let layout = DailyLayout::from_obsidian_json(&json);
+        assert_eq!(
+            layout.path_for("2026-12-04"),
+            "Journal/2026/12/2026-12-04.md"
+        );
+        assert_eq!(periodic_daily_json(r#"["calendar"]"#, data), None);
+        let off = r#"{"daily":{"enabled":false,"folder":"Journal"}}"#;
+        assert_eq!(periodic_daily_json(r#"["periodic-notes"]"#, off), None);
+        let sets = r#"{"activeCalendarSet":"Work","calendarSets":[
+            {"id":"Default","day":{"enabled":true,"folder":"Home"}},
+            {"id":"Work","day":{"enabled":true,"folder":"Work","format":"YYYY-MM-DD"}}]}"#;
+        let json = periodic_daily_json(r#"["periodic-notes"]"#, sets).unwrap();
+        assert_eq!(
+            DailyLayout::from_obsidian_json(&json).path_for("2026-12-04"),
+            "Work/2026-12-04.md"
+        );
     }
 
     #[test]

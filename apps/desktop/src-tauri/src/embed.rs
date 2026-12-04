@@ -471,8 +471,9 @@ fn unload_if_idle(
 /// embed in flight keeps the model until it returns, so the release is then
 /// skipped. The iPhone calls this when the app leaves the screen: iOS lets no
 /// background app use the GPU, and one holding less memory is killed later.
+/// Async so freeing the weights never runs on the main thread.
 #[tauri::command]
-pub fn embed_release(app: AppHandle, state: State<'_, EmbedState>) {
+pub async fn embed_release(app: AppHandle, state: State<'_, EmbedState>) -> AppResult<()> {
     let released = unload_if_idle(&state, Duration::ZERO, || {
         emit_status(
             &app,
@@ -484,6 +485,7 @@ pub fn embed_release(app: AppHandle, state: State<'_, EmbedState>) {
     if released == IdleCheck::Released {
         tracing::info!("released the embedding model");
     }
+    Ok(())
 }
 
 /// Await a concurrent load or reload a model released after idling.

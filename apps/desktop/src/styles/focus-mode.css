@@ -1,0 +1,42 @@
+/* Focus mode (`lib/focus-mode.ts`, `editor/focus-mode-plugin.ts`). The flag
+   lives on <html data-focus-mode>, so hiding the chrome is CSS alone and
+   toggling it re-renders nothing. */
+
+/* Mac: the rails and the tab bar step away; the note card keeps its gutter
+   on every side, so it still reads as a sheet on the window's ground. */
+:root[data-focus-mode] .workspace-frame .app-window-chrome {
+  display: none !important;
+}
+:root[data-focus-mode] .workspace-pane-gutter {
+  padding-top: 0.5rem;
+}
+
+/* iPhone: the header and the tab bar step away too. */
+:root[data-focus-mode] .mobile-glass-bar,
+:root[data-focus-mode] .mobile-nav-bar {
+  display: none !important;
+}
+
+/* Inside the editor being written, every block but the caret's recedes to
+   the muted ink. Colour, not opacity: no compositing layers on long notes.
+   Meowdown reads its inks from `--meowdown-*`, so redefining them on the
+   block dims links, marks and bullets with the text. An editor without the
+   caret (another day, a preview) is left alone. */
+:root[data-focus-mode] .kore-note-surface.ProseMirror-focused > :not(.kore-focus-current) {
+  --meowdown-text: var(--text-muted);
+  --meowdown-heading: var(--text-muted);
+  --meowdown-muted: var(--text-muted);
+  --meowdown-accent: var(--text-muted);
+  --meowdown-mark: var(--text-muted);
+  --meowdown-bullet: var(--text-muted);
+  color: var(--text-muted);
+}
+:root[data-focus-mode] .kore-note-surface.ProseMirror-focused > * {
+  transition: color var(--duration-base) var(--ease-swift);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-focus-mode] .kore-note-surface.ProseMirror-focused > * {
+    transition: none;
+  }
+}

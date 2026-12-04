@@ -10,6 +10,7 @@ import { AgentRoutinesRunner } from '@/components/agent-routines-runner'
 import { RemoteAccessRunner } from '@/components/remote-access-runner'
 import { TaskRemindersRunner } from '@/components/task-reminders-runner'
 import { EmbeddingsSync } from '@/components/embeddings-sync'
+import { FocusModeBar } from '@/components/focus-mode-bar'
 import { BeneathSettings, SettingsModal } from '@/components/settings-modal'
 import { VaultCompatNotice } from '@/components/vault-compat/vault-compat-notice'
 import { VaultReplaceMount } from '@/components/vault-replace/vault-replace-dialog'
@@ -115,6 +116,7 @@ export function WorkspaceContent({ graph }: WorkspaceContentProps): ReactElement
       <SettingsModal />
 
       <CommandPalette context={commandContext} />
+      <FocusModeBar placement="bottom" />
       <ShortcutsDialog />
       <VaultReplaceMount />
       <TemplatePicker context={commandContext} />

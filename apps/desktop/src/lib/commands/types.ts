@@ -33,6 +33,8 @@ export interface CommandContext {
   toggleSidebar: () => void
   /** Collapse/expand the right (context) rail. */
   toggleContextSidebar: () => void
+  /** Enter or leave focus mode (chrome hidden, the written block lit). */
+  toggleFocusMode: () => void
   /** Start a fresh chat conversation and return its id. */
   newChat: () => string
   /** Open Find for the note currently targeted by {@link notePath}. */

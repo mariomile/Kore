@@ -252,8 +252,7 @@ fn connect_claude_code(
         })?;
     let run = |argv: &[&str]| -> AppResult<std::process::Output> {
         let mut command = std::process::Command::new(&binary);
-        crate::agent_cli::apply_gui_path(&mut command, &binary);
-        crate::process_tree::hide_console_window(&mut command);
+        crate::agent_cli::apply_gui_launch(&mut command, &binary);
         Ok(command
             .args(argv)
             .stdin(std::process::Stdio::null())

@@ -61,10 +61,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Build the workspace packages first so the config's beforeBuildCommand
-      # (`pnpm sidecar && pnpm build` in apps/desktop) finds them ready.
+      # Build only the packages the app depends on (the Kore Cloud worker
+      # bundle among them); the config's beforeBuildCommand (`pnpm sidecar &&
+      # pnpm build` in apps/desktop) then builds the app itself once.
       - name: Build workspace
-        run: pnpm turbo run build --filter=@kore/desktop... --log-order=stream
+        run: pnpm turbo run build --filter=@kore/desktop^... --log-order=stream
 
       # No updater keypair and no Windows signing certificate yet: build the
       # plain installer only.

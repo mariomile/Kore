@@ -363,7 +363,11 @@ fn gui_path_for(binary_path: &Path, path_env: Option<&OsStr>, home: Option<&Path
         .unwrap_or_else(|_| path_env.map_or_else(OsString::new, OsStr::to_os_string))
 }
 
-pub(crate) fn apply_gui_path(command: &mut Command, binary_path: &Path) {
+/// Set up `command` to run a user-installed CLI from the GUI app: the PATH
+/// a login shell would have (see [`gui_path_for`]), and no console window
+/// of its own on Windows.
+pub(crate) fn apply_gui_launch(command: &mut Command, binary_path: &Path) {
+    process_tree::hide_console_window(command);
     command.env(
         "PATH",
         gui_path_for(
@@ -384,8 +388,7 @@ pub async fn agent_cli_check(binary: AgentCliBinary) -> AppResult<String> {
         let path = resolve_binary(binary)
             .ok_or_else(|| AppError::not_found(format!("{} was not found", binary.label())))?;
         let mut command = Command::new(&path);
-        apply_gui_path(&mut command, &path);
-        process_tree::hide_console_window(&mut command);
+        apply_gui_launch(&mut command, &path);
         let output = command
             .arg("--version")
             .stdin(Stdio::null())
@@ -467,7 +470,7 @@ pub async fn agent_cli_run(
     }
     // After MCP env so a secret named PATH cannot strip the GUI extras
     // `env node` needs to find Node next to npm-installed CLIs.
-    apply_gui_path(&mut command, &path);
+    apply_gui_launch(&mut command, &path);
     // Its own process group, so stopping the run reaches the MCP servers and
     // workers the CLI forks — they inherit the group.
     process_tree::own_process_group(&mut command);

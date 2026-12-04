@@ -64,7 +64,7 @@ jobs:
       # Build the workspace packages first so the config's beforeBuildCommand
       # (`pnpm sidecar && pnpm build` in apps/desktop) finds them ready.
       - name: Build workspace
-        run: pnpm build
+        run: pnpm turbo run build --filter=@kore/desktop... --log-order=stream
 
       # No updater keypair and no Windows signing certificate yet: build the
       # plain installer only.

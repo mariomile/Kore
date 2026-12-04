@@ -13,6 +13,9 @@ struct TaskItem: Identifiable, Hashable, Sendable {
     let text: String
     let noteTitle: String
     let noteModified: Date
+    /// How deep the item sits in its list: 0 for a top item, 1 under a
+    /// parent item, and so on. The Tasks tab indents child tasks by it.
+    var depth = 0
 
     var id: String { "\(notePath)#\(offset)" }
 }
@@ -20,6 +23,8 @@ struct TaskItem: Identifiable, Hashable, Sendable {
 enum TaskText {
     /// `- [ ] text`, `* [x] text`, `1. [ ] text`: the bullet, then the marker.
     private static let line = try! NSRegularExpression(pattern: #"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(\[[ xX]\])(?=[ \t]|$)"#)
+    /// Any list item, task or not: its indent decides the nesting.
+    private static let item = try! NSRegularExpression(pattern: #"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]"#)
 
     /// Every task in `source`, outside frontmatter and fenced code, with the
     /// same offset and `raw` Kore's indexer stores.
@@ -30,6 +35,8 @@ enum TaskText {
         var start = 0
         var first = true
         var inFrontmatter = false
+        /// Indent widths of the list items open above the current line.
+        var indents: [Int] = []
         // `<`, not `<=`: at the very end of a file with no final newline,
         // lineRange hands back the last line again and the loop never ends.
         while start < ns.length {
@@ -49,6 +56,15 @@ enum TaskText {
             }
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fence = String(trimmed.prefix(3)); continue }
             let range = NSRange(location: 0, length: (content as NSString).length)
+            var depth = 0
+            if let listItem = item.firstMatch(in: content, range: range) {
+                let width = (content as NSString).substring(with: listItem.range(at: 1)).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+                while let last = indents.last, last >= width { indents.removeLast() }
+                depth = indents.count
+                indents.append(width)
+            } else if !trimmed.isEmpty, !content.hasPrefix(" "), !content.hasPrefix("\t") {
+                indents.removeAll()
+            }
             guard let match = line.firstMatch(in: content, range: range) else { continue }
             let marker = match.range(at: 1)
             let checked = (content as NSString).substring(with: marker) != "[ ]"
@@ -60,7 +76,8 @@ enum TaskText {
                 raw: raw,
                 text: plain(String(raw.dropFirst(3))),
                 noteTitle: title,
-                noteModified: modified
+                noteModified: modified,
+                depth: depth
             ))
         }
         return tasks
@@ -109,7 +126,7 @@ extension Vault {
                 guard let seen = known[path] else { return true }
                 return modified.timeIntervalSince(seen) > 1
             }.map(\.path))
-            tasks = indexed.filter { !reread.contains($0.notePath) }
+            tasks = withDepth(indexed.filter { !reread.contains($0.notePath) })
         } else {
             tasks = []
             reread = Set(markdownPaths().map(\.path))
@@ -122,6 +139,23 @@ extension Vault {
             tasks += TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
         }
         return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
+    }
+
+    /// The index keeps no nesting, so read each note with open tasks once
+    /// and take every task's depth from the file (offset and `raw` agree).
+    private func withDepth(_ tasks: [TaskItem]) -> [TaskItem] {
+        var depths: [String: Int] = [:]
+        for path in Set(tasks.map(\.notePath)) {
+            guard let source = try? read(path) else { continue }
+            for task in TaskText.extract(source, path: path, title: "", modified: .distantPast, openOnly: true) where task.depth > 0 {
+                depths[task.id] = task.depth
+            }
+        }
+        return tasks.map { task in
+            var copy = task
+            copy.depth = depths[task.id] ?? 0
+            return copy
+        }
     }
 
     /// Open tasks from the index, and every indexed note's `mtime`.

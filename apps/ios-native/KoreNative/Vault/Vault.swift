@@ -13,6 +13,20 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var pinned = false
 
     var id: String { path }
+
+    /// The title to show: a daily note named by its date (`2026-12-03`)
+    /// reads as the day, "Thursday 3 December", like Today shows it.
+    var displayTitle: String {
+        guard title.count == 10, let day = Self.isoDay.date(from: title) else { return title }
+        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+
+    private static let isoDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 }
 
 /// The vault on disk: a folder of plain Markdown, exactly what the Tauri app

@@ -48,11 +48,10 @@ export function useNoteSearchFeed(search: ParsedSearchQuery): {
 } {
   const { graph } = useGraph()
   const { settings } = useSettings()
-  const embed = useEmbedStatus(settings.semanticSearchEnabled === true)
+  const embed = useEmbedStatus(settings.semanticSearchEnabled)
   const queryClient = useQueryClient()
   const enabled = useBridgeReady() && graph !== null
-  const semanticQuery =
-    settings.semanticSearchEnabled === true && !search.filtered && search.text !== ''
+  const semanticQuery = settings.semanticSearchEnabled && !search.filtered && search.text !== ''
   const hybrid = semanticQuery && embed.status === 'ready'
   const reloadModel = semanticQuery && embed.status === 'unloaded'
   useEffect(() => {

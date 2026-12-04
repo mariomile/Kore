@@ -505,3 +505,41 @@ Still weak:
   typing (as the compose button already did).
 - Add to Today appends right after whatever ends the note (here a quote),
   without a blank line or a heading of its own.
+
+## v10: Kore's own icons (5aa0689)
+
+Release build on the iPhone 17 Pro simulator (iOS 27.2), synthetic vault,
+every screen walked in light and dark.
+
+Checked, all fine in both appearances:
+
+- Tab bar: Today, Tasks, Notes in the accent when selected, label colour
+  otherwise. Search stays the system tab glyph (heavier stroke), by design
+  of the search role.
+- Notes toolbar: NotePlus on the accent glass button, Hash on plain glass.
+  Pinned header pin and the folder glyph in rows sit on the text baseline.
+- Long-press menu: Open, Pin / Unpin, Copy Link, Share, all accent tinted.
+- Note page toolbar: WikiLink with the backlink count, MoreHorizontal.
+- Keyboard bar: Checklist, List, Heading, Bold, WikiLink, ChevronDown and
+  the `[[` suggestion chips, crisp at both sizes.
+- Editor checkboxes: Circle and CheckCircle centred on the first line;
+  Tasks rows pop on tick, Undo toast with CheckCircle.
+- Empty states (Search, Tasks, Backlinks, Tags), Tags sheet rows, close and
+  Done buttons.
+
+No icon was black, untinted, blurry or off size; touch targets stay 44 pt.
+
+Fixed:
+
+- The build failed at the asset catalog step looking for an `AppIcon` set
+  the prototype does not have. `project.yml` now sets
+  `ASSETCATALOG_COMPILER_APPICON_NAME: ""`; the build is warning free.
+
+Still weak:
+
+- The List glyph is Solar's left-aligned lines, the same as on the Mac,
+  not a bulleted list; it reads as "list" but less literally than Checklist.
+- The hardware-keyboard bar overlap from v9 is unchanged.
+
+Screenshots: `v10-native-{today-keyboard,notes,menu,note,tasks,empty}-{light,dark}.png`,
+`v10-native-backlinks-light.png`, `v10-native-tags-dark.png`.

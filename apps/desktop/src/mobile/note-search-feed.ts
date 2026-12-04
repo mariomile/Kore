@@ -10,6 +10,7 @@ import {
   type ParsedSearchQuery,
 } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
+import { admitHybrid } from '@/lib/hybrid-admission'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { ensureEmbeddingsVisibly } from '@/lib/semantic'
 import { useEmbedStatus } from '@/lib/use-embed-status'
@@ -36,7 +37,8 @@ const FEED_KEY = 'mobile-all-notes'
  * tokens) blends in semantic hits like the Mac's ⌘K palette
  * (`hybridFilteredSearch`). A model released while the app was away stays
  * lexical for that search and reloads, then the query re-runs as hybrid: the
- * mode is part of its key.
+ * mode is part of its key. Hybrid queries pass the shared admission gate,
+ * so typing does not flood the embedding queue.
  */
 export function useNoteSearchFeed(search: ParsedSearchQuery): {
   feed: NoteSearchFeed | undefined
@@ -61,9 +63,12 @@ export function useNoteSearchFeed(search: ParsedSearchQuery): {
   }, [reloadModel])
   const { data, isError, refetch } = useQuery({
     queryKey: [INDEX_QUERY_SCOPE, graph?.root, FEED_KEY, hybrid ? 'hybrid' : 'lexical', search],
-    queryFn: async (): Promise<NoteSearchFeed> => {
+    queryFn: async ({ signal }): Promise<NoteSearchFeed> => {
       if (hybrid) {
-        return { hits: await hybridFilteredSearch(search.text, SEARCH_LIMIT), recall: false }
+        const hits = await admitHybrid(signal, () =>
+          hybridFilteredSearch(search.text, SEARCH_LIMIT),
+        )
+        return { hits, recall: false }
       }
       const plan = searchPlanFor(search)
       return { hits: await searchWithFilters(search, plan), recall: plan.pinnedFirst === true }

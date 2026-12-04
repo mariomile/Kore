@@ -2,4 +2,6 @@
 /// a save) and the widget extension.
 enum TodayWidgetKind {
     static let name = "KoreToday"
+    static let addToToday = "KoreAddToToday"
+    static let newNote = "KoreNewNote"
 }

@@ -17,10 +17,16 @@ struct KoreNativeApp: App {
     @State private var inbox = IntentInbox.shared
     @State private var keyboard = KeyboardWatch()
 
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
-        // An intent wrote a note, maybe in the widget's process: tell the
-        // open editor and the lists, as for a write made here.
-        VaultChangeSignal.observe { path in
+        VaultChangeSignal.observe(Self.applyOutsideChanges)
+    }
+
+    /// An intent wrote notes, maybe in the widget's process: tell the open
+    /// editor and the lists, as for a write made here.
+    private static func applyOutsideChanges() {
+        for path in VaultChangeSignal.drain() {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }
     }
@@ -92,6 +98,10 @@ struct KoreNativeApp: App {
                 if let path = note.object as? String { store.noteChangedOnDisk(path) }
             }
 
+            // Pings miss a suspended app: catch up on what the widget did.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Self.applyOutsideChanges() }
+            }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 if inbox.newNote { openNewNote() }

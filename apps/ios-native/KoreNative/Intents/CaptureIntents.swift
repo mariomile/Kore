@@ -29,7 +29,7 @@ struct AddToTodayIntent: AppIntent {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return .result(dialog: "Nothing to add.") }
         let vault = Vault.resolve()
-        let path = DailyLayout.load(root: vault.root).path(for: Date())
+        let path = vault.todayPath()
         try vault.append((asTask ? "- [ ] " : "- ") + words, to: path)
         noteChanged(path)
         return .result(dialog: asTask ? "Added a to-do to today." : "Added to today.")

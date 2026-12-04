@@ -112,7 +112,7 @@ struct CompleteTaskIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Complete \(\.$task)") }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try Vault.resolve().toggleTask(task.item)
+        _ = try Vault.resolve().toggleTask(task.item, onlyComplete: true)
         noteChanged(task.notePath)
         return .result(dialog: "Done: \(task.text)")
     }
@@ -129,4 +129,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
 func noteChanged(_ path: String) {
     VaultChangeSignal.post(path)
     WidgetCenter.shared.reloadAllTimelines()
+    // Spotlight too: the app may not be running to index it.
+    if let note = Vault.resolve().summary(of: path) {
+        Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+    }
 }

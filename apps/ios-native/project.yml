@@ -13,15 +13,21 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
+    # The widget extension's version must match the app's.
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
 targets:
   KoreNative:
     type: application
     platform: iOS
     sources:
       - path: KoreNative
+    dependencies:
+      - target: KoreWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto
+        CODE_SIGN_ENTITLEMENTS: KoreNative/KoreNative.entitlements
         PRODUCT_NAME: Kore Native
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -46,3 +52,37 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative]
+  # The Today widget and the Control Center controls. They read the vault
+  # through the same Vault code and tick tasks with the same intents.
+  KoreWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KoreWidgets
+      - path: KoreNative/Vault
+        excludes: [VaultStore.swift]
+      - path: KoreNative/Intents
+      - KoreNative/UI/Theme.swift
+      - KoreNative/UI/Icons.swift
+      - KoreNative/Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.widgets
+        PRODUCT_NAME: KoreWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        CODE_SIGN_ENTITLEMENTS: KoreWidgets/KoreWidgets.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SKIP_INSTALL: YES
+    info:
+      path: KoreWidgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+          - Inter-Italic.ttf

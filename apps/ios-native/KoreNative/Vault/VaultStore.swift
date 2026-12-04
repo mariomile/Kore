@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 /// The app's single source of state: the vault and its note list. Disk work
 /// runs off the main thread; the main thread only swaps in finished arrays.
@@ -184,5 +185,7 @@ final class VaultStore {
         note.modified = Date()
         notes.insert(note, at: 0)
         Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
+        // Today's tasks may have changed: the widget redraws from the file.
+        WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)
     }
 }

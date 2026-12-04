@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import UniformTypeIdentifiers
+import WidgetKit
 
 /// Opens a note in Kore. Also what a tap on a Kore note in Spotlight runs.
 @AppIntent(schema: .system.open)
@@ -74,7 +75,7 @@ struct CreateNoteIntent {
         let files = try attachments.map { try vault.saveAttachment($0.data, named: $0.filename) }
         let body = ([content ?? ""] + files.map { "![[\($0)]]" }).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let path = try vault.createNote(named: name, body: body, in: folder?.id ?? "", pinned: isPinned)
-        await noteChanged(path)
+        noteChanged(path)
         guard let note = vault.summary(of: path) else { throw IntentError.missing }
         return .result(value: NoteEntity(note))
     }
@@ -91,7 +92,7 @@ struct AppendToNoteIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<NoteEntity> {
         let vault = Vault.resolve()
         try vault.append(content, to: target.id)
-        await noteChanged(target.id)
+        noteChanged(target.id)
         guard let note = vault.summary(of: target.id) else { throw IntentError.missing }
         return .result(value: NoteEntity(note))
     }
@@ -112,7 +113,7 @@ struct CompleteTaskIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         _ = try Vault.resolve().toggleTask(task.item)
-        await noteChanged(task.notePath)
+        noteChanged(task.notePath)
         return .result(dialog: "Done: \(task.text)")
     }
 }
@@ -123,8 +124,9 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "That note is no longer in the vault." }
 }
 
-/// Tells an open editor showing `path` that the file changed under it.
-@MainActor
+/// Tells the app (an open editor, the Tasks list) and the widgets that
+/// `path` changed under them, from whichever process ran the intent.
 func noteChanged(_ path: String) {
-    NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+    VaultChangeSignal.post(path)
+    WidgetCenter.shared.reloadAllTimelines()
 }

@@ -38,6 +38,7 @@ import { showsMobileSettingsSection } from '@/mobile/settings-search'
 import { MobileSettingsHome } from '@/mobile/settings-home'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { MobileAppearanceGroup } from '@/mobile/settings-appearance-group'
+import { MobileDailyNotesGroup } from '@/mobile/settings-daily-notes-group'
 import {
   SettingsActionRow,
   SettingsChipsRow,
@@ -292,6 +293,8 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
               />
             </SettingsGroup>
           ) : null}
+
+          {showEditor ? <MobileDailyNotesGroup /> : null}
 
           {showAi ? (
             <SettingsGroup

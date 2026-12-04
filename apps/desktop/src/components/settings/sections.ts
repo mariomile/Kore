@@ -75,6 +75,7 @@ export const SETTINGS_GROUPS = [
     sections: [
       { id: 'editor', title: 'Editor' },
       { id: 'date-time', title: 'Date & time' },
+      { id: 'daily-notes', title: 'Daily notes' },
       { id: 'templates', title: 'Note templates' },
       { id: 'tasks', title: 'Tasks' },
       // Whether a paste also files a resource card in Links / Images / PDFs / Files.

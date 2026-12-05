@@ -20,6 +20,26 @@ struct NoteEditorScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        page
+            .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, fileError: $fileError, run: fileAction))
+            .sheet(isPresented: $showBacklinks) {
+                BacklinksSheet(note: note, links: backlinks ?? []) { target in
+                    Perf.shared.begin("note_open")
+                    openNote(target)
+                }
+            }
+            .task {
+                let found = await store.backlinks(to: note)
+                withAnimation(.snappy) { backlinks = found }
+            }
+            .overlay(alignment: .bottom) {
+                if let conflictCopy {
+                    GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", icon: "Copy")
+                }
+            }
+    }
+
+    private var page: some View {
         NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
@@ -31,7 +51,10 @@ struct NoteEditorScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // iOS 27: the bar shrinks away while reading down a long note, back on scroll up.
         .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
-        .toolbar {
+        .toolbar { toolbarItems }
+    }
+
+    @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
             ToolbarItem(placement: .principal) {
                 // Kore's breadcrumb: where the note lives, on one line.
                 HStack(spacing: Tokens.space1) {
@@ -77,49 +100,6 @@ struct NoteEditorScreen: View {
                 }
                 .accessibilityLabel("Note actions")
             }
-        }
-        .alert("Rename note", isPresented: $renaming) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { fileAction { try await store.rename(note, to: newName) } }
-        } message: {
-            Text("Links to this note are updated too.")
-        }
-        .sheet(isPresented: $moving) {
-            FolderPicker(current: note.folder) { folder in
-                fileAction { try await store.move(note, toFolder: folder) }
-            }
-        }
-        .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
-                Task {
-                    _ = try? await store.trash(note)
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    dismiss()
-                }
-            }
-        } message: {
-            Text("It moves to the vault's trash, where you can still find it.")
-        }
-        .alert("Couldn't do that", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
-            Button("OK") {}
-        } message: { Text(fileError ?? "") }
-        .sheet(isPresented: $showBacklinks) {
-            BacklinksSheet(note: note, links: backlinks ?? []) { target in
-                Perf.shared.begin("note_open")
-                openNote(target)
-            }
-        }
-        .task {
-            let found = await store.backlinks(to: note)
-            withAnimation(.snappy) { backlinks = found }
-        }
-        .overlay(alignment: .bottom) {
-            if let conflictCopy {
-                GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", icon: "Copy")
-            }
-        }
     }
 
     private var pinned: Bool { store.notes.first { $0.path == note.path }?.pinned ?? note.pinned }
@@ -569,5 +549,50 @@ struct NoteEditor: UIViewRepresentable {
                 }
             }
         }
+    }
+}
+
+/// The note menu's file actions as one modifier: Rename (an alert), Move
+/// (the folder picker), Delete (a confirmation), and the error they may end in.
+private struct NoteFileActions: ViewModifier {
+    let note: NoteSummary
+    @Binding var renaming: Bool
+    @Binding var newName: String
+    @Binding var moving: Bool
+    @Binding var confirmDelete: Bool
+    @Binding var fileError: String?
+    let run: (@escaping () async throws -> NoteSummary) -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Rename note", isPresented: $renaming) {
+                TextField("Name", text: $newName)
+                Button("Cancel", role: .cancel) {}
+                Button("Rename") { run { try await store.rename(note, to: newName) } }
+            } message: {
+                Text("Links to this note are updated too.")
+            }
+            .sheet(isPresented: $moving) {
+                FolderPicker(current: note.folder) { folder in
+                    run { try await store.move(note, toFolder: folder) }
+                }
+            }
+            .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
+                    Task {
+                        _ = try? await store.trash(note)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        dismiss()
+                    }
+                }
+            } message: {
+                Text("It moves to the vault's trash, where you can still find it.")
+            }
+            .alert("Couldn't do that", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+                Button("OK") {}
+            } message: { Text(fileError ?? "") }
     }
 }

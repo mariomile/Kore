@@ -24,3 +24,14 @@ struct NoteEntityQuery: EntityQuery {
 func noteChanged(_ path: String) {
     VaultChangeSignal.post(path)
 }
+
+import SwiftUI
+
+/// iOS 27 on-screen awareness: a no-op on the iOS 26 SDK.
+struct EntityIdentifier {
+    init<E>(for type: E.Type, identifier: String) {}
+}
+
+extension View {
+    func appEntityIdentifier(_ identifier: EntityIdentifier) -> some View { self }
+}

@@ -9,13 +9,14 @@ enum Keychain {
 
     static var anthropicKey: String? {
         get { read(anthropicAccount) }
-        set {
-            if let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
-                write(value, anthropicAccount)
-            } else {
-                delete(anthropicAccount)
-            }
-        }
+        set { setString(newValue?.trimmingCharacters(in: .whitespacesAndNewlines), anthropicAccount) }
+    }
+
+    /// Any other secret Kore keeps on this iPhone (the Kore Cloud device key).
+    static func string(_ account: String) -> String? { read(account) }
+
+    static func setString(_ value: String?, _ account: String) {
+        if let value, !value.isEmpty { write(value, account) } else { delete(account) }
     }
 
     private static func base(_ account: String) -> [String: Any] {

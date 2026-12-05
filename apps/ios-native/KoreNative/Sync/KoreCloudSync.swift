@@ -1,0 +1,267 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Kore Cloud on this iPhone: pairing with the Mac's QR code, and the vault
+/// kept in two-way sync while the app is open (vault-sync.ts). A save goes up
+/// `pushDelay` after the last keystroke; other writers' changes arrive the
+/// moment Kore Cloud's live channel announces them, with polling as the
+/// safety net. Nothing syncs until the user connects this iPhone.
+@MainActor
+@Observable
+final class KoreCloudSync {
+    enum Status: Equatable {
+        case off
+        case syncing
+        case synced(Date)
+        case offline(String)
+        case paused(CloudSyncEngine.Paused)
+    }
+
+    private(set) var access = CloudAccess.saved
+    private(set) var status: Status = .off
+    private(set) var notesInSync = 0
+
+    @ObservationIgnored private let store: VaultStore
+    @ObservationIgnored private var engine: CloudSyncEngine?
+    @ObservationIgnored private var live: LiveChannel?
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var again = false
+    @ObservationIgnored private var confirmNext = false
+    @ObservationIgnored private var pushTimer: Task<Void, Never>?
+    @ObservationIgnored private var pollTimer: Task<Void, Never>?
+    @ObservationIgnored private var liveUp = false
+    /// True while this sync's own disk writes reach the store: not local edits.
+    @ObservationIgnored private var applying = false
+
+    private static let pushDelay: Duration = .milliseconds(300)
+    private static let activePoll: Duration = .seconds(3)
+    private static let idlePoll: Duration = .seconds(30)
+
+    init(store: VaultStore) {
+        self.store = store
+    }
+
+    var connected: Bool { access != nil }
+
+    /// Starts syncing when this iPhone is connected (launch, back to foreground).
+    func resume() {
+        guard let access else { return }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        if live == nil {
+            live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
+                               onConnected: { [weak self] up in self?.liveUp = up })
+        }
+        syncSoon()
+        schedulePoll()
+    }
+
+    /// The app went to the background: no sockets or timers while suspended.
+    func suspend() {
+        live?.close()
+        live = nil
+        liveUp = false
+        pollTimer?.cancel()
+        pushTimer?.cancel()
+    }
+
+    /// A note changed on this iPhone: push it moments after the last keystroke.
+    func localChanged() {
+        guard connected, !applying else { return }
+        pushTimer?.cancel()
+        pushTimer = Task { [weak self] in
+            try? await Task.sleep(for: Self.pushDelay)
+            guard !Task.isCancelled else { return }
+            self?.syncSoon()
+        }
+    }
+
+    /// Sync now; a request during a sync folds into one more after it.
+    func syncSoon() {
+        guard engine != nil else { return }
+        if running != nil {
+            again = true
+            return
+        }
+        running = Task { [weak self] in
+            await self?.runOnce()
+            guard let self else { return }
+            self.running = nil
+            if self.again {
+                self.again = false
+                self.syncSoon()
+            }
+        }
+    }
+
+    /// The user's yes to a paused mass deletion.
+    func confirmDeletions() {
+        confirmNext = true
+        syncSoon()
+    }
+
+    private func runOnce() async {
+        guard let engine else { return }
+        let confirm = confirmNext
+        confirmNext = false
+        if case .paused = status {} else { status = .syncing }
+        let outcome: Status
+        do {
+            let paused = try await engine.sync(confirmDeletions: confirm)
+            outcome = paused.map(Status.paused) ?? .synced(Date())
+        } catch {
+            outcome = .offline(error.localizedDescription)
+        }
+        // Disconnected meanwhile: this run's answer no longer applies.
+        guard self.engine === engine else { return }
+        status = outcome
+        notesInSync = await engine.trackedCount
+        await show(engine.takeDiskChanges())
+    }
+
+    /// Tells the lists and an open editor what sync wrote. A big batch (the
+    /// first sync) reloads the list once instead of row by row.
+    private func show(_ disk: (changed: [String], removed: [String])) async {
+        applying = true
+        defer { applying = false }
+        if disk.changed.count + disk.removed.count > 50 {
+            await store.load()
+            return
+        }
+        for path in disk.removed { store.noteRemovedOnDisk(path) }
+        // The app updates the list from this, and an open editor showing the
+        // note reloads it (when nothing typed there waits to be saved).
+        for path in disk.changed { NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path) }
+    }
+
+    private func schedulePoll() {
+        pollTimer?.cancel()
+        pollTimer = Task { [weak self] in
+            while !Task.isCancelled {
+                let delay = (self?.liveUp ?? true) ? Self.idlePoll : Self.activePoll
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                self?.syncSoon()
+            }
+        }
+    }
+
+    // MARK: Pairing
+
+    /// Joins the Kore Cloud in a pairing link from the Mac, then syncs.
+    func connect(link: String) async throws {
+        guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
+        let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: UIDevice.current.name)
+        CloudAccess.saved = access
+        store.vault.removeUntouchedStarterNotes()
+        self.access = access
+        status = .syncing
+        resume()
+    }
+
+    /// Stops syncing and forgets the key. The notes stay on this iPhone; the
+    /// Mac can also remove the device from its list.
+    func disconnect() {
+        suspend()
+        running?.cancel()
+        running = nil
+        engine = nil
+        CloudAccess.saved = nil
+        CloudSyncState.eraseAll()
+        access = nil
+        status = .off
+        notesInSync = 0
+    }
+}
+
+/// Kore Cloud's live channel (live-channel.ts): a WebSocket that hears
+/// `{"seq": n}` the moment any writer changes the vault. It reconnects with
+/// a growing delay and keeps itself alive with a ping.
+@MainActor
+final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
+    private let url: URL
+    /// "kore-live" first, then the device key: the Worker reads it there.
+    private let protocols: [String]
+    private let onChange: @MainActor () -> Void
+    private let onConnected: @MainActor (Bool) -> Void
+    private var session: URLSession?
+    private var socket: URLSessionWebSocketTask?
+    private var ping: Task<Void, Never>?
+    private var retry: Task<Void, Never>?
+    private var retryDelay: Duration = .seconds(1)
+    private var closed = false
+
+    init(access: CloudAccess, onChange: @escaping @MainActor () -> Void, onConnected: @escaping @MainActor (Bool) -> Void) {
+        let ws = access.url.replacingOccurrences(of: "^http", with: "ws", options: .regularExpression) + "/sync/live"
+        url = URL(string: ws)!
+        protocols = ["kore-live", access.key]
+        self.onChange = onChange
+        self.onConnected = onConnected
+        super.init()
+        open()
+    }
+
+    func close() {
+        closed = true
+        ping?.cancel()
+        retry?.cancel()
+        socket?.cancel(with: .goingAway, reason: nil)
+        session?.invalidateAndCancel()
+    }
+
+    private func open() {
+        guard !closed else { return }
+        session?.invalidateAndCancel()
+        let session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+        self.session = session
+        let socket = session.webSocketTask(with: url, protocols: protocols)
+        self.socket = socket
+        socket.resume()
+        listen(socket)
+    }
+
+    private func listen(_ socket: URLSessionWebSocketTask) {
+        socket.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.socket === socket else { return }
+                switch result {
+                case .success(let message):
+                    if case .string(let text) = message, text == "pong" {} else { self.onChange() }
+                    self.listen(socket)
+                case .failure:
+                    self.dropped()
+                }
+            }
+        }
+    }
+
+    private func dropped() {
+        ping?.cancel()
+        onConnected(false)
+        guard !closed else { return }
+        let delay = retryDelay
+        retryDelay = min(retryDelay * 2, .seconds(30))
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.open()
+        }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        Task { @MainActor in
+            guard self.socket === webSocketTask else { return }
+            self.retryDelay = .seconds(1)
+            self.onConnected(true)
+            self.onChange() // it may have missed some while it was down
+            self.ping?.cancel()
+            self.ping = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    guard !Task.isCancelled else { return }
+                    self?.socket?.send(.string("ping")) { _ in }
+                }
+            }
+        }
+    }
+}

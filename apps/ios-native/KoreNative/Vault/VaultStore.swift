@@ -15,6 +15,9 @@ final class VaultStore {
     @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
+    /// Called after every change to the vault made in this app (Kore Cloud
+    /// pushes it).
+    @ObservationIgnored var onLocalChange: (@MainActor () -> Void)?
 
     func exists(_ path: String) -> Bool {
         FileManager.default.fileExists(atPath: vault.url(for: path).path)
@@ -174,11 +177,17 @@ final class VaultStore {
     func trash(_ note: NoteSummary) async throws -> String {
         let vault = self.vault
         let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(note.path) }.value
-        notes.removeAll { $0.path == note.path }
-        revision += 1
-        Task.detached(priority: .background) { await NoteSearchIndex.remove(note.path) }
-        WidgetCenter.shared.reloadAllTimelines()
+        noteRemovedOnDisk(note.path)
         return trashed
+    }
+
+    /// A note left the vault (deleted here, or by sync): its row goes.
+    func noteRemovedOnDisk(_ path: String) {
+        notes.removeAll { $0.path == path }
+        revision += 1
+        Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
+        WidgetCenter.shared.reloadAllTimelines()
+        onLocalChange?()
     }
 
     func restore(_ trashed: String, to path: String) async {
@@ -232,6 +241,7 @@ final class VaultStore {
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
+        onLocalChange?()
         revision += 1
         written.insert(path)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension

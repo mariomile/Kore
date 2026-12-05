@@ -294,6 +294,30 @@ struct Vault: Sendable {
 
     // MARK: First launch
 
+    /// The two notes a new vault starts with.
+    private static let starterNotes = [
+        ("Welcome.md", """
+        # Welcome to Kore Native
+
+        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
+
+        - [ ] Open a note, type, and go back
+        - [x] Every change is saved to the vault on disk
+        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
+
+        > Speed first: the list, the editor and the save are all native.
+        """),
+        ("Ideas.md", "# Ideas\n\nA place for loose thoughts.\n"),
+    ]
+
+    /// Deletes the starter notes when nobody changed them, so connecting
+    /// Kore Cloud doesn't add them to the user's real vault.
+    func removeUntouchedStarterNotes() {
+        for (name, text) in Self.starterNotes where (try? read(name))?.utf8.elementsEqual(text.utf8) == true {
+            try? FileManager.default.removeItem(at: url(for: name))
+        }
+    }
+
     private func seedIfEmpty() {
         let fm = FileManager.default
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -306,18 +330,8 @@ struct Vault: Sendable {
             }
             return
         }
-        let welcome = """
-        # Welcome to Kore Native
-
-        This is a **prototype**: the same vault of plain Markdown files, drawn with native iPhone views.
-
-        - [ ] Open a note, type, and go back
-        - [x] Every change is saved to the vault on disk
-        - Links like [[Ideas]] keep working in Obsidian and in Kore on the Mac
-
-        > Speed first: the list, the editor and the save are all native.
-        """
-        try? welcome.write(to: root.appendingPathComponent("Welcome.md"), atomically: true, encoding: .utf8)
-        try? "# Ideas\n\nA place for loose thoughts.\n".write(to: root.appendingPathComponent("Ideas.md"), atomically: true, encoding: .utf8)
+        for (name, text) in Self.starterNotes {
+            try? text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
     }
 }

@@ -2,7 +2,11 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @State private var store = VaultStore()
+    @State private var store: VaultStore
+    /// Kore Cloud sync, idle until this iPhone is connected.
+    @State private var cloud: KoreCloudSync
+    /// A `korenative://pair?…` link that opened the app.
+    @State private var pairLink: PairLink?
     @State private var allPath: [NoteSummary] = []
     @State private var dailyPath: [NoteSummary] = []
     @State private var tasksPath: [NoteSummary] = []
@@ -20,8 +24,13 @@ struct KoreNativeApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let store = VaultStore()
+        _store = State(initialValue: store)
+        _cloud = State(initialValue: KoreCloudSync(store: store))
         VaultChangeSignal.observe(Self.applyOutsideChanges)
     }
+
+    struct PairLink: Identifiable { let id = UUID(); let url: String }
 
     /// An intent wrote notes, maybe in the widget's process: tell the open
     /// editor and the lists, as for a write made here.
@@ -65,11 +74,18 @@ struct KoreNativeApp: App {
                     openNote(at: path)
                 })
                 .environment(store)
+                .environment(cloud)
+            }
+            .sheet(item: $pairLink) { link in
+                NavigationStack { CloudSettingsView(link: link.url) }
             }
             .tint(Color(token: Tokens.accent))
             .environment(store)
+            .environment(cloud)
             .task {
                 await store.load()
+                store.onLocalChange = { [cloud] in cloud.localChanged() }
+                cloud.resume()
                 guard !reportedLaunch else { return }
                 reportedLaunch = true
                 // The list is on screen on the next runloop turn.
@@ -107,6 +123,8 @@ struct KoreNativeApp: App {
             // Pings miss a suspended app: catch up on what the widget did.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Self.applyOutsideChanges() }
+                guard store.loaded else { return }
+                if phase == .active { cloud.resume() } else if phase == .background { cloud.suspend() }
             }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
@@ -152,7 +170,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `all`, `tasks` and `chat` show those screens; `korenative://report`
+    /// the way a tap does; `korenative://today`, `all`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary.
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -171,6 +189,8 @@ struct KoreNativeApp: App {
             allPath = []
         case "chat":
             showChat = true
+        case "pair":
+            pairLink = PairLink(url: url.absoluteString)
         case "capture":
             inbox.captureTask = true
         case "perf":

@@ -199,7 +199,7 @@ struct ChatScreen: View {
                                 KoreIcon(name: "Note", size: 16)
                                 Text(note.displayTitle).font(.inter(13, .medium)).lineLimit(1)
                                 Button { chat.attached.removeAll { $0 == note } } label: {
-                                    KoreIcon(name: "Close", size: 14).frame(width: 28, height: 28).contentShape(Circle())
+                                    KoreIcon(name: "Close", size: 14).frame(width: 44, height: 44).contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(note.displayTitle)")
@@ -456,15 +456,22 @@ struct MarkdownText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            ForEach(Array(Self.blocks(markdown).enumerated()), id: \.offset) { _, block in
+            let blocks = Self.blocks(markdown)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 view(block)
+                    // A paragraph after a list reads as a new thought: give it air.
+                    .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
         }
         .textSelection(.enabled)
         .tint(Color(token: Tokens.accent))
     }
 
-    private enum Block { case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String) }
+    private enum Block {
+        case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
+        var isBullet: Bool { if case .bullet = self { true } else { false } }
+        var isParagraph: Bool { if case .paragraph = self { true } else { false } }
+    }
 
     @ViewBuilder private func view(_ block: Block) -> some View {
         switch block {

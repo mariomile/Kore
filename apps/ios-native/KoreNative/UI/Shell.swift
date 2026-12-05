@@ -212,8 +212,11 @@ struct CaptureSheet: View {
 
     /// A voice memo: the words go to today's note as a line of their own.
     private func saveMemo() {
-        dictation.stop()
-        let text = dictation.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { await save(memo: dictation.finish()) }
+    }
+
+    private func save(memo: String) {
+        let text = memo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { dismiss(); return }
         let path = store.daily.path(for: .now)
         let time = Date.now.formatted(date: .omitted, time: .shortened)

@@ -17,8 +17,9 @@ extension Vault {
     /// Renames the file to `title` (same folder) and rewrites links to it.
     /// Returns the new path and the notes whose links changed.
     func rename(_ path: String, to title: String) throws -> (path: String, relinked: [String]) {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        // Characters that break a file name or a [[wiki link]] become "-".
+        let name = String(title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .map { "/:|#[]^\\".contains($0) ? "-" : $0 })
         guard !name.isEmpty, !name.hasPrefix(".") else { throw FileError.badName }
         let folder = (path as NSString).deletingLastPathComponent
         let next = (folder.isEmpty ? "" : folder + "/") + name + ".md"
@@ -26,15 +27,24 @@ extension Vault {
         // A case-only rename is the same file on APFS: allowed.
         if next.lowercased() != path.lowercased(), FileManager.default.fileExists(atPath: url(for: next).path) { throw FileError.taken(name) }
         let old = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        if next.lowercased() == path.lowercased() {
+            // Case-only: APFS sees the same file, so go through a temporary name.
+            let temp = url(for: next).deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).md")
+            try FileManager.default.moveItem(at: url(for: path), to: temp)
+            try FileManager.default.moveItem(at: temp, to: url(for: next))
+        } else {
+            try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        }
         // The note's own `# Title` follows when it matched the old name.
         if let text = try? read(next), text.hasPrefix("# \(old)\n") || text == "# \(old)" {
             try? ("# \(name)" + text.dropFirst(2 + old.count)).write(to: url(for: next), atomically: true, encoding: .utf8)
         }
-        return (next, relink(from: old, to: name))
+        return (next, relink(from: old, to: name, folder: folder))
     }
 
     /// Moves the note into `folder` ("" is the vault's root), keeping its name.
+    /// Bare `[[Name]]` links keep working; folder-qualified ones
+    /// (`[[Old/Name]]`) are not rewritten yet.
     func move(_ path: String, toFolder folder: String) throws -> String {
         let clean = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         guard !clean.contains("..") else { throw FileError.badName }
@@ -83,15 +93,27 @@ extension Vault {
     }
 
     /// Rewrites `[[old]]`, `[[old|…]]` and `[[old#…]]` to the new name in
-    /// every note. Returns the paths it changed.
-    private func relink(from old: String, to new: String) -> [String] {
+    /// every note, and `[[folder/old]]` only for this note's own folder. When
+    /// another note also has the old name, bare links may mean that one, so
+    /// only the folder-qualified links are rewritten. Returns the paths it
+    /// changed.
+    private func relink(from old: String, to new: String, folder: String) -> [String] {
         let escaped = NSRegularExpression.escapedPattern(for: old)
         guard let pattern = try? NSRegularExpression(pattern: #"\[\[((?:[^\]|#]*/)?)"# + escaped + #"(?=[\]|#])"#, options: .caseInsensitive) else { return [] }
+        let paths = markdownPaths().map(\.path)
+        let ambiguous = paths.contains { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.caseInsensitiveCompare(old) == .orderedSame }
+        let ownPrefix = folder.isEmpty ? "" : folder + "/"
         var changed: [String] = []
-        for (path, _) in markdownPaths() {
+        for path in paths {
             guard let text = try? read(path), text.range(of: old, options: .caseInsensitive) != nil else { continue }
             let ns = text as NSString
-            let next = pattern.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: "[[$1" + NSRegularExpression.escapedTemplate(for: new))
+            var next = text
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+                let prefix = ns.substring(with: match.range(at: 1))
+                let mine = prefix.isEmpty ? !ambiguous : prefix.caseInsensitiveCompare(ownPrefix) == .orderedSame
+                guard mine, let range = Range(match.range, in: next) else { continue }
+                next.replaceSubrange(range, with: "[[" + prefix + new)
+            }
             guard next != text else { continue }
             if (try? save(next, to: path, base: text)) != nil { changed.append(path) }
         }

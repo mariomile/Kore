@@ -18,6 +18,8 @@ final class Dictation {
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
+    /// `finish()` waiting for the recognizer's last words.
+    @ObservationIgnored private var finalWaiter: CheckedContinuation<Void, Never>?
 
     func toggle() async {
         if listening { stop() } else { await start() }
@@ -53,14 +55,42 @@ final class Dictation {
             listening = true
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor in
-                    guard let self else { return }
+                    // A late callback from an earlier take must not touch this one.
+                    guard let self, self.request === request else { return }
                     if let result { self.text = result.bestTranscription.formattedString }
-                    if error != nil || result?.isFinal == true { self.stop() }
+                    if error != nil || result?.isFinal == true {
+                        self.resumeWaiter()
+                        self.stop()
+                    }
                 }
             }
         } catch {
             stop()
         }
+    }
+
+    /// Ends the take and waits (up to 1.5 s) for the recognizer's final
+    /// words, which arrive after the audio stops; then returns the text.
+    func finish() async -> String {
+        guard listening else { return text }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        listening = false
+        await withCheckedContinuation { continuation in
+            finalWaiter = continuation
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                self.resumeWaiter()
+            }
+        }
+        stop()
+        return text
+    }
+
+    private func resumeWaiter() {
+        finalWaiter?.resume()
+        finalWaiter = nil
     }
 
     func stop() {

@@ -36,6 +36,9 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var activity: [ToolActivity] = []
     /// Set when the reply stopped on an error; shown under it with Retry.
     var error: String?
+    /// An answer written by the on-device model: it may quote private notes,
+    /// so it is never sent on to a cloud model.
+    var onDevice: Bool? = nil
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -104,7 +107,7 @@ enum ChatEvent: Sendable {
 }
 
 enum ChatError: LocalizedError {
-    case noKey, http(Int, String), refused, appleUnavailable(String), cutOff
+    case noKey, http(Int, String), refused, appleUnavailable(String), cutOff, tooManySteps
 
     var errorDescription: String? {
         switch self {
@@ -113,6 +116,7 @@ enum ChatError: LocalizedError {
         case .refused: "Claude declined to answer this one."
         case .appleUnavailable(let why): why
         case .cutOff: "The answer was too long and stopped early."
+        case .tooManySteps: "Claude looked through too many notes without an answer. Try a narrower question."
         }
     }
 }

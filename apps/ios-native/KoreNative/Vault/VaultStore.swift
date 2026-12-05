@@ -104,6 +104,18 @@ final class VaultStore {
         return true
     }
 
+    /// New words or due date for a task. False when the line moved under us.
+    func updateTask(_ task: TaskItem, text: String, due: Date?) async -> Bool {
+        let vault = self.vault
+        guard let next = await Task.detached(priority: .userInitiated, operation: { try? vault.updateTask(task, text: text, due: due) }).value else {
+            written.insert(task.notePath)
+            await loadTasks()
+            return false
+        }
+        didSave(path: task.notePath, text: next)
+        return true
+    }
+
     /// The row for a task's note, also for daily notes the list leaves out.
     func note(for task: TaskItem) -> NoteSummary {
         notes.first(where: { $0.path == task.notePath })
@@ -138,6 +150,53 @@ final class VaultStore {
         let vault = self.vault
         guard let text = await Task.detached(priority: .userInitiated, operation: { try? vault.setPinned(pinned, path: note.path) }).value else { return }
         didSave(path: note.path, text: text)
+    }
+
+    // MARK: File actions (rename, move, delete)
+
+    /// Renames a note and rewrites links to it. Returns its new summary.
+    func rename(_ note: NoteSummary, to title: String) async throws -> NoteSummary {
+        let vault = self.vault
+        let result = try await Task.detached(priority: .userInitiated) { try vault.rename(note.path, to: title) }.value
+        replace(note.path, with: result.path)
+        result.relinked.forEach(noteChangedOnDisk)
+        return notes.first { $0.path == result.path } ?? note
+    }
+
+    func move(_ note: NoteSummary, toFolder folder: String) async throws -> NoteSummary {
+        let vault = self.vault
+        let next = try await Task.detached(priority: .userInitiated) { try vault.move(note.path, toFolder: folder) }.value
+        replace(note.path, with: next)
+        return notes.first { $0.path == next } ?? note
+    }
+
+    /// Moves the note to the vault's trash. Returns where it went, for Undo.
+    func trash(_ note: NoteSummary) async throws -> String {
+        let vault = self.vault
+        let trashed = try await Task.detached(priority: .userInitiated) { try vault.trash(note.path) }.value
+        notes.removeAll { $0.path == note.path }
+        revision += 1
+        Task.detached(priority: .background) { await NoteSearchIndex.remove(note.path) }
+        WidgetCenter.shared.reloadAllTimelines()
+        return trashed
+    }
+
+    func restore(_ trashed: String, to path: String) async {
+        let vault = self.vault
+        guard (try? await Task.detached(priority: .userInitiated) { try vault.restore(trashed, to: path) }.value) != nil else { return }
+        noteChangedOnDisk(path)
+    }
+
+    func folders() async -> [String] {
+        let vault = self.vault
+        return await Task.detached(priority: .userInitiated) { vault.folders() }.value
+    }
+
+    /// A file moved: the old row goes, the new one comes in at the top.
+    private func replace(_ old: String, with new: String) {
+        notes.removeAll { $0.path == old }
+        Task.detached(priority: .background) { await NoteSearchIndex.remove(old) }
+        noteChangedOnDisk(new)
     }
 
     /// Notes for `[[query`: titles that start with it first, then titles and

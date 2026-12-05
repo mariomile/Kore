@@ -15,6 +15,7 @@ struct TodayScreen: View {
     @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var showSettings = false
     @State private var showMonth = false
+    @State private var calendar = DayCalendar()
 
     var body: some View {
         let path = store.daily.path(for: day)
@@ -46,6 +47,12 @@ struct TodayScreen: View {
                     guard abs(value.translation.width) > abs(value.translation.height) else { return }
                     move(days: value.translation.width < 0 ? 1 : -1)
                 })
+
+            DayEventsStrip(day: day, calendar: calendar) { meeting in
+                store.noteChangedOnDisk(meeting)
+                if let note = store.vault.summary(of: meeting) { openNote(note) }
+            }
+            .padding(.bottom, Tokens.space1)
 
             NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)

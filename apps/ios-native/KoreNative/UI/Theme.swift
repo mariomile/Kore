@@ -23,6 +23,8 @@ enum Tokens {
     static let textOnAccent = UIColor.white
     static let accentSoft = dynamic(light: rgb(0xE0E7FF), dark: UIColor(red: 123 / 255, green: 126 / 255, blue: 244 / 255, alpha: 0.16))
     static let accentSoftText = dynamic(light: rgb(0x4338CA), dark: rgb(0xA5A8F8))
+    /// `--destructive` (`--danger`): only the delete action carries it.
+    static let destructive = dynamic(light: rgb(0xC42020), dark: rgb(0xF87171))
     static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))
     /// `--rule`: the theme's ink at 16%.
     static let rule = dynamic(light: ink(0.16), dark: UIColor(red: 237 / 255, green: 237 / 255, blue: 240 / 255, alpha: 0.16))

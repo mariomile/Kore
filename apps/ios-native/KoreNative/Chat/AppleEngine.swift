@@ -1,0 +1,206 @@
+import Foundation
+import FoundationModels
+
+/// Apple's on-device model (Foundation Models): free, offline, private. It is
+/// the only model allowed to read `private: true` notes. Its context is
+/// small, so it gets the last few turns as text and tool results cut short.
+struct AppleEngine: ChatEngine {
+    let system: String
+
+    /// Why the model can't answer right now, in the user's words, or nil.
+    static var unavailableReason: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available: return nil
+        case .unavailable(.deviceNotEligible): return "This iPhone can't run Apple Intelligence. Pick a Claude model instead."
+        case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in Settings to use the on-device model."
+        case .unavailable(.modelNotReady): return "Apple's model is still downloading. Try again in a few minutes, or pick Claude."
+        case .unavailable: return "Apple's model isn't available right now."
+        }
+    }
+
+    func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if let why = Self.unavailableReason { throw ChatError.appleUnavailable(why) }
+                    let report: @Sendable (VaultTools.Output) -> Void = { output in
+                        continuation.yield(.activity(output.activity))
+                        output.wrote.forEach { continuation.yield(.wrote($0)) }
+                    }
+                    let session = LanguageModelSession(
+                        tools: [
+                            SearchNotesTool(tools: tools, report: report),
+                            ReadNoteTool(tools: tools, report: report),
+                            RecentNotesTool(tools: tools, report: report),
+                            DailyNotesTool(tools: tools, report: report),
+                            TasksTool(tools: tools, report: report),
+                            AddToTodayTool(tools: tools, report: report),
+                            CompleteTaskTool(tools: tools, report: report),
+                        ],
+                        instructions: system
+                    )
+                    var sent = ""
+                    for try await snapshot in session.streamResponse(to: Self.prompt(history)) {
+                        let full = snapshot.content
+                        guard full.hasPrefix(sent) else { continue }
+                        let delta = String(full.dropFirst(sent.count))
+                        if !delta.isEmpty { continuation.yield(.text(delta)) }
+                        sent = full
+                    }
+                    continuation.finish()
+                } catch let error as LanguageModelSession.GenerationError {
+                    continuation.finish(throwing: ChatError.appleUnavailable(Self.describe(error)))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// The new question with the last few turns before it, as text.
+    private static func prompt(_ history: [ChatMessage]) -> String {
+        guard let last = history.last else { return "" }
+        let earlier = history.dropLast().suffix(6).map { m in
+            (m.role == .user ? "User: " : "Assistant: ") + String(m.text.prefix(1_200))
+        }
+        guard !earlier.isEmpty else { return last.text }
+        return "Conversation so far:\n" + earlier.joined(separator: "\n") + "\n\nUser: " + last.text
+    }
+
+    private static func describe(_ error: LanguageModelSession.GenerationError) -> String {
+        switch error {
+        case .exceededContextWindowSize: "This conversation is too long for the on-device model. Start a new chat, or pick Claude."
+        case .guardrailViolation: "Apple's model declined to answer this one."
+        case .unsupportedLanguageOrLocale: "Apple's model doesn't speak this language yet. Pick Claude instead."
+        default: error.localizedDescription
+        }
+    }
+}
+
+// MARK: Tools for Apple's model, each over VaultTools
+
+/// Cuts a tool result to what the on-device context can hold.
+private func brief(_ output: VaultTools.Output, _ limit: Int = 3_000) -> String {
+    output.text.count > limit ? String(output.text.prefix(limit)) + "\n[…cut]" : output.text
+}
+
+private struct SearchNotesTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "searchNotes"
+    let description = "Search the user's notes by words. Returns titles, paths and previews."
+
+    @Generable struct Arguments {
+        @Guide(description: "Words to look for") var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = tools.search(arguments.query, limit: 6)
+        report(output)
+        return brief(output)
+    }
+}
+
+private struct ReadNoteTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "readNote"
+    let description = "Read one note by its path or title."
+
+    @Generable struct Arguments {
+        @Guide(description: "The note's path or title") var note: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = try tools.read([arguments.note])
+        report(output)
+        return brief(output, 4_000)
+    }
+}
+
+private struct RecentNotesTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "recentNotes"
+    let description = "The notes edited most recently."
+
+    @Generable struct Arguments {
+        @Guide(description: "How many, 1 to 15", .range(1...15)) var limit: Int
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = tools.recent(limit: arguments.limit)
+        report(output)
+        return brief(output)
+    }
+}
+
+private struct DailyNotesTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "dailyNotes"
+    let description = "Read the user's daily notes for the last days, today first."
+
+    @Generable struct Arguments {
+        @Guide(description: "How many days back, 1 to 7", .range(1...7)) var days: Int
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = tools.daily(days: arguments.days)
+        report(output)
+        return brief(output)
+    }
+}
+
+private struct TasksTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "openTasks"
+    let description = "The user's open tasks, today's first."
+
+    @Generable struct Arguments {
+        @Guide(description: "How many, 1 to 20", .range(1...20)) var limit: Int
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = tools.tasks(limit: arguments.limit)
+        report(output)
+        return brief(output)
+    }
+}
+
+private struct AddToTodayTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "addToToday"
+    let description = "Add a line or a task to today's daily note."
+
+    @Generable struct Arguments {
+        @Guide(description: "The text to add") var text: String
+        @Guide(description: "True to add it as a task") var task: Bool
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = try tools.addToToday(arguments.text, task: arguments.task)
+        report(output)
+        return output.text
+    }
+}
+
+private struct CompleteTaskTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "completeTask"
+    let description = "Tick an open task, given its words."
+
+    @Generable struct Arguments {
+        @Guide(description: "The task's words") var text: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = try tools.completeTask(arguments.text, in: nil)
+        report(output)
+        return output.text
+    }
+}

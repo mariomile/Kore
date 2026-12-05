@@ -48,6 +48,17 @@ enum NoteText {
         return false
     }
 
+    /// `private: true` in the frontmatter: the note never leaves the device,
+    /// so only the on-device model may read it (Kore's chat rule).
+    static func isPrivate(_ text: String) -> Bool {
+        guard let yaml = splitFrontmatter(text).0 else { return false }
+        for line in yaml.split(separator: "\n") where line.hasPrefix("private:") {
+            let value = line.dropFirst(8).trimmingCharacters(in: .whitespaces).lowercased()
+            return ["true", "yes", "on", "1"].contains(value)
+        }
+        return false
+    }
+
     /// Sets `key: value` in the frontmatter (nil removes it), keeping every
     /// other line exactly as written. A note without frontmatter gets one;
     /// a frontmatter left empty goes away.

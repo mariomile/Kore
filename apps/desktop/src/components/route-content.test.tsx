@@ -126,8 +126,8 @@ vi.mock('@/providers/settings-provider', () => ({
     updateSettingsWith: () => {},
   }),
 }))
-vi.mock('@/components/daily-stream', () => ({
-  DailyStream: () => <div data-testid="daily-stream" />,
+vi.mock('@/components/daily-view', () => ({
+  DailyView: () => <div data-testid="daily-stream" />,
 }))
 vi.mock('@/components/settings-screen', () => ({
   SettingsScreen: () => <div data-testid="settings-screen" />,

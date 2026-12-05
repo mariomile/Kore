@@ -152,7 +152,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today` shows Today; `korenative://tasks` shows Tasks; `korenative://report`
+    /// the way a tap does; `korenative://today`, `all`, `tasks` and `chat` show those screens; `korenative://report`
     /// prints the timing summary.
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -166,6 +166,11 @@ struct KoreNativeApp: App {
         case "tasks":
             Perf.shared.begin("tasks_open")
             tab = .tasks
+        case "all":
+            tab = .all
+            allPath = []
+        case "chat":
+            showChat = true
         case "capture":
             inbox.captureTask = true
         case "perf":

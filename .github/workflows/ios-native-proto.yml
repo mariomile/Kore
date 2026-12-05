@@ -1,0 +1,52 @@
+# Compile check for the native iPhone prototype (apps/ios-native) on its
+# experiment branch only: builds for the simulator, unsigned, no secrets.
+# Lives on the experiment branch; never merged to master.
+name: iOS native prototype build
+
+on:
+  push:
+    branches: [claude/project-thread-8mb9ds]
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native-proto.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-native-proto-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphonesimulator
+      - name: Generate the project
+        working-directory: apps/ios-native
+        run: |
+          brew install xcodegen
+          xcodegen
+      - name: Build for the simulator
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project KoreNative.xcodeproj -scheme KoreNative \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*(deprecated|never)|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Errors
+        if: failure()
+        working-directory: apps/ios-native
+        run: grep -E "error:" build.log | sort -u | head -100

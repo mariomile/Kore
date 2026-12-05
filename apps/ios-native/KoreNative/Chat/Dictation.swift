@@ -12,14 +12,15 @@ final class Dictation {
     private(set) var text = ""
     /// The microphone's level, 0 to 1, for the live waveform.
     private(set) var level: Float = 0
-    private(set) var denied = false
+    /// Set when the microphone or speech recognition was refused; the screen clears it.
+    var denied = false
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
 
     func toggle() async {
-        listening ? stop() : await start()
+        if listening { stop() } else { await start() }
     }
 
     func start() async {

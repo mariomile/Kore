@@ -294,7 +294,7 @@ struct ChatScreen: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(dictation.listening ? "Stop dictation" : "Dictate")
-        .alert("Kore can't listen", isPresented: Binding(get: { dictation.denied }, set: { _ in })) {
+        .alert("Kore can't listen", isPresented: Binding(get: { dictation.denied }, set: { dictation.denied = $0 })) {
             Button("OK") {}
         } message: {
             Text("Allow the microphone and speech recognition for Kore Native in Settings.")
@@ -534,7 +534,7 @@ struct MarkdownText: View {
     /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
     /// `kore-note://` links first.
     static func inline(_ text: String) -> AttributedString {
-        let linked = text.replacing(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/) { match in
+        let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
             let target = String(match.1)
             let label = match.2.map(String.init) ?? target
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target

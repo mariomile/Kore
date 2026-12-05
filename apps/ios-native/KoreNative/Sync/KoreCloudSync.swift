@@ -153,7 +153,8 @@ final class KoreCloudSync {
         guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
         let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: UIDevice.current.name)
         CloudAccess.saved = access
-        store.vault.removeUntouchedStarterNotes()
+        // The list must drop them too, or it keeps showing notes that are gone.
+        for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }
         self.access = access
         status = .syncing
         resume()

@@ -312,9 +312,13 @@ struct Vault: Sendable {
 
     /// Deletes the starter notes when nobody changed them, so connecting
     /// Kore Cloud doesn't add them to the user's real vault.
-    func removeUntouchedStarterNotes() {
-        for (name, text) in Self.starterNotes where (try? read(name))?.utf8.elementsEqual(text.utf8) == true {
-            try? FileManager.default.removeItem(at: url(for: name))
+    /// Returns the paths it removed, so the list can drop them.
+    @discardableResult
+    func removeUntouchedStarterNotes() -> [String] {
+        Self.starterNotes.compactMap { name, text in
+            guard (try? read(name))?.utf8.elementsEqual(text.utf8) == true,
+                  (try? FileManager.default.removeItem(at: url(for: name))) != nil else { return nil }
+            return name
         }
     }
 

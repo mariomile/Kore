@@ -93,6 +93,7 @@ struct KoreNativeApp: App {
                 store.onLocalChange = { [cloud] in cloud.localChanged() }
                 cloud.resume()
                 loadRecentChats()
+                indexMeanings()
                 guard !reportedLaunch else { return }
                 reportedLaunch = true
                 // The list is on screen on the next runloop turn.
@@ -131,7 +132,12 @@ struct KoreNativeApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Self.applyOutsideChanges() }
                 guard store.loaded else { return }
-                if phase == .active { cloud.resume() } else if phase == .background { cloud.suspend() }
+                if phase == .active {
+                    cloud.resume()
+                    indexMeanings()
+                } else if phase == .background {
+                    cloud.suspend()
+                }
             }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
@@ -177,6 +183,12 @@ struct KoreNativeApp: App {
         case .tasks:
             return []
         }
+    }
+
+    /// Search by meaning: embeds new and changed notes in the background.
+    private func indexMeanings() {
+        let notes = store.notes, root = store.vault.root
+        Task.detached(priority: .utility) { await SemanticIndex.shared.update(notes, root: root) }
     }
 
     /// The Chat button's long-press menu: the five latest chats.

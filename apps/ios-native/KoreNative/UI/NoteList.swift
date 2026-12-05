@@ -29,6 +29,8 @@ struct NoteListScreen: View {
     @State private var picking: Picking?
     @State private var naming = false
     @State private var newFolder = ""
+    /// Notes close in meaning to the query that the words alone missed.
+    @State private var related: [NoteSummary] = []
     @FocusState private var searchFocused: Bool
     @Namespace private var zoom
 
@@ -64,6 +66,7 @@ struct NoteListScreen: View {
                 }
                 if fileKind == nil {
                     noteList(notes)
+                    if !related.isEmpty { relatedList }
                 }
                 if !shownFiles.isEmpty {
                     fileList(shownFiles)
@@ -92,6 +95,19 @@ struct NoteListScreen: View {
         }
         .quickLookPreview($preview)
         .onChange(of: query) { _, q in store.search(q) }
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard q.count >= 3 else { related = []; return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let paths = await SemanticIndex.shared.search(q, limit: 12)
+            guard !Task.isCancelled else { return }
+            let found = Set((store.searchResults ?? []).map(\.path))
+            let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+            withAnimation(.snappy) {
+                related = paths.filter { !found.contains($0) }.compactMap { byPath[$0] }.prefix(6).map { $0 }
+            }
+        }
         // "Search in Kore" from Siri or a Shortcut.
         .task(id: IntentInbox.shared.search) {
             guard let words = IntentInbox.shared.search else { return }
@@ -267,6 +283,28 @@ struct NoteListScreen: View {
             }
             .padding(.horizontal, Tokens.space2)
         }
+    }
+
+    /// "Related by meaning": what search by meaning adds under the matches.
+    private var relatedList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Tokens.space1) {
+                KoreIcon(name: "Sparkles", size: 14)
+                Text("Related by meaning")
+            }
+            .font(.inter(13, .semibold))
+            .foregroundStyle(Color(token: Tokens.textMuted))
+            .padding(.horizontal, Tokens.space5)
+            .padding(.top, Tokens.space5)
+            .padding(.bottom, Tokens.space2)
+            LazyVStack(spacing: 0) {
+                ForEach(related) { note in
+                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note, highlight: "") }
+                }
+            }
+            .padding(.horizontal, Tokens.space2)
+        }
+        .transition(.opacity)
     }
 
     /// The folder page's subfolders, each with how many notes it holds.

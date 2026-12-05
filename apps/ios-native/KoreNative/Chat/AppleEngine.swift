@@ -50,8 +50,16 @@ struct AppleEngine: ChatEngine {
                     continuation.finish()
                 } catch let error as LanguageModelSession.GenerationError {
                     continuation.finish(throwing: ChatError.appleUnavailable(Self.describe(error)))
-                } catch {
+                } catch let error as ChatError {
                     continuation.finish(throwing: error)
+                } catch is CancellationError {
+                    continuation.finish(throwing: CancellationError())
+                } catch {
+                    // The system can report the model available while its
+                    // assets are missing (a fresh simulator, a half download):
+                    // say so in plain words, keep the raw error for the log.
+                    print("[kore-native] apple_model_error \(error)")
+                    continuation.finish(throwing: ChatError.appleUnavailable("Apple's model couldn't start on this device yet. Try again in a few minutes, or pick Claude."))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -73,7 +81,7 @@ struct AppleEngine: ChatEngine {
         case .exceededContextWindowSize: "This conversation is too long for the on-device model. Start a new chat, or pick Claude."
         case .guardrailViolation: "Apple's model declined to answer this one."
         case .unsupportedLanguageOrLocale: "Apple's model doesn't speak this language yet. Pick Claude instead."
-        default: error.localizedDescription
+        default: "Apple's model couldn't answer this one. Try again, or pick Claude."
         }
     }
 }

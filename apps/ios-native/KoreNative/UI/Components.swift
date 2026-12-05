@@ -115,7 +115,7 @@ struct NoteRowButton<Content: View>: View {
             button
                 .offset(x: offset)
         }
-        .simultaneousGesture(swipe ? drag : nil)
+        .gesture(HorizontalPan(isEnabled: swipe, changed: dragChanged, ended: dragEnded))
         .sheet(isPresented: $moving) {
             FolderPicker(current: note.folder) { folder in
                 Task { _ = try? await store.move(note, toFolder: folder) }
@@ -132,15 +132,29 @@ struct NoteRowButton<Content: View>: View {
         }
     }
 
-    private var button: some View {
-        Button {
-            if revealed { close(); return }
-            Perf.shared.begin("note_open")
-            open(note)
-        } label: {
+    @ViewBuilder private var tappable: some View {
+        if swipe {
+            // A Button inside a scroll view keeps the touch as a tap, so the
+            // row's horizontal drag never starts: swipe rows take a tap
+            // gesture, which yields to the drag once the finger moves.
             content()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: tap)
+                .accessibilityAddTraits(.isButton)
+        } else {
+            Button(action: tap) { content() }
+                .buttonStyle(RowPressStyle())
         }
-        .buttonStyle(RowPressStyle())
+    }
+
+    private func tap() {
+        if revealed { close(); return }
+        Perf.shared.begin("note_open")
+        open(note)
+    }
+
+    private var button: some View {
+        tappable
         .matchedTransitionSource(id: note.id, in: zoom)
         .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
         .contextMenu {
@@ -164,22 +178,18 @@ struct NoteRowButton<Content: View>: View {
         }
     }
 
-    /// Horizontal drags only: a vertical scroll never moves the row.
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 16)
-            .onChanged { value in
-                guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                let base = revealed ? -Self.actionsWidth : 0
-                offset = min(0, max(-Self.actionsWidth - 24, base + value.translation.width))
-            }
-            .onEnded { value in
-                let base = revealed ? -Self.actionsWidth : 0
-                let open = base + value.predictedEndTranslation.width < -Self.actionsWidth / 2
-                withAnimation(.snappy) {
-                    revealed = open
-                    offset = open ? -Self.actionsWidth : 0
-                }
-            }
+    private func dragChanged(_ dx: CGFloat) {
+        let base = revealed ? -Self.actionsWidth : 0
+        offset = min(0, max(-Self.actionsWidth - 24, base + dx))
+    }
+
+    private func dragEnded(_ dx: CGFloat, _ velocity: CGFloat) {
+        let base = revealed ? -Self.actionsWidth : 0
+        let open = base + dx + velocity * 0.15 < -Self.actionsWidth / 2
+        withAnimation(.snappy) {
+            revealed = open
+            offset = open ? -Self.actionsWidth : 0
+        }
     }
 
     private func close() {
@@ -274,5 +284,47 @@ extension View {
             .listSectionSpacing(Tokens.space4)
             .scrollContentBackground(.hidden)
             .background(Color(token: Tokens.surfaceApp))
+    }
+}
+
+/// A pan that starts only when the finger moves sideways, so a row can slide
+/// open while the list still scrolls: SwiftUI's DragGesture on a row in a
+/// scroll view takes the vertical drags too, and the list stops scrolling.
+struct HorizontalPan: UIGestureRecognizerRepresentable {
+    var isEnabled: Bool
+    let changed: (CGFloat) -> Void
+    let ended: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.5
+        }
+
+        /// The list's own pan starts on every drag: let both run, and a
+        /// sideways drag barely moves the list.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let dx = recognizer.translation(in: recognizer.view).x
+        switch recognizer.state {
+        case .changed: changed(dx)
+        case .ended, .cancelled: ended(dx, recognizer.velocity(in: recognizer.view).x)
+        default: break
+        }
     }
 }

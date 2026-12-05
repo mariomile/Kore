@@ -6,6 +6,11 @@ struct PerfSheet: View {
     let count: Int
     private var perf = Perf.shared
 
+    init(source: Vault.ListSource, count: Int) {
+        self.source = source
+        self.count = count
+    }
+
     var body: some View {
         List {
             Section {

@@ -269,14 +269,18 @@ export {
 export { publishShareTargets } from '../actions/share-targets'
 export { conflictCopyPath, saveConflictCopy } from '../graph/conflict-copy'
 export {
+  dailySetupProblem,
   DEFAULT_VAULT_LAYOUT,
   getVaultLayout,
   setVaultLayout,
   vaultLayoutFromObsidian,
+  type DailySetup,
+  type DailySource,
   type ObsidianConfigFiles,
   type VaultLayout,
 } from '../graph/vault-layout'
 export { loadVaultLayout } from '../graph/load-vault-layout'
+export { saveDailySetup } from '../graph/daily-setup'
 export {
   libraryList,
   libraryRead,

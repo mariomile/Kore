@@ -59,7 +59,13 @@ struct KoreNativeApp: App {
                     toToday += 1
                 }, note: openNewNote)
             }
-            .sheet(isPresented: $showChat) { ChatSheet() }
+            .fullScreenCover(isPresented: $showChat) {
+                ChatScreen(openNote: { path in
+                    showChat = false
+                    openNote(at: path)
+                })
+                .environment(store)
+            }
             .tint(Color(token: Tokens.accent))
             .environment(store)
             .task {

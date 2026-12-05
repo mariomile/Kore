@@ -180,16 +180,6 @@ struct CaptureSheet: View {
     }
 }
 
-/// Chat: in Kore it runs on the TypeScript core's AI engine, which this
-/// prototype does not carry yet. Said plainly instead of a fake composer.
-struct ChatSheet: View {
-    var body: some View {
-        EmptyState(title: "Chat is coming", icon: "Chat", message: "Ask your notes anything. The native app gets Kore's chat in a later step.")
-            .presentationDetents([.medium])
-            .presentationBackground(Color(token: Tokens.surfaceApp))
-    }
-}
-
 /// Settings: the vault this app reads and the prototype's timings.
 struct SettingsSheet: View {
     @Environment(VaultStore.self) private var store
@@ -203,6 +193,11 @@ struct SettingsSheet: View {
                     LabeledContent("Notes", value: "\(store.notes.count)")
                     LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk")
                 } header: { SectionTitle(text: "Vault") }
+                Section {
+                    NavigationLink { ChatSettingsView() } label: {
+                        Label { Text("AI") } icon: { KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
+                    }
+                } header: { SectionTitle(text: "Chat") }
                 Section {
                     NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
                 } header: { SectionTitle(text: "Prototype") }

@@ -1,0 +1,119 @@
+import Foundation
+import Observation
+import UIKit
+
+/// The open conversation and the reply streaming into it. The screen reads
+/// it; history, settings and models sit behind it.
+@MainActor
+@Observable
+final class ChatController {
+    let history = ChatHistory()
+    private(set) var current = Conversation(title: "New chat")
+    private(set) var streaming = false
+    var model = ChatSettings.model { didSet { ChatSettings.model = model } }
+    var effort = ChatSettings.effort { didSet { ChatSettings.effort = effort } }
+    /// Notes the user attached to the next message.
+    var attached: [NoteSummary] = []
+    @ObservationIgnored private var replyTask: Task<Void, Never>?
+
+    var isEmpty: Bool { current.messages.isEmpty }
+
+    func newChat() {
+        stop()
+        current = Conversation(title: "New chat")
+        attached = []
+    }
+
+    func open(_ id: UUID) {
+        guard let conversation = history.conversation(id) else { return }
+        stop()
+        current = conversation
+        attached = []
+    }
+
+    /// Sends `text` (and the attached notes) and streams the reply in.
+    func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty || !attached.isEmpty, !streaming else { return }
+        var question = words
+        if !attached.isEmpty {
+            // The model reads them with its tools; the user sees chips.
+            question += "\n\n(Attached notes: " + attached.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
+        }
+        if current.messages.isEmpty { current.title = Self.title(from: words.isEmpty ? attached[0].displayTitle : words) }
+        current.messages.append(ChatMessage(role: .user, text: question))
+        attached = []
+        respond(vault: vault, onWrite: onWrite)
+    }
+
+    /// Asks again after an error, from the last question.
+    func retry(vault: Vault, onWrite: @escaping (String) -> Void) {
+        guard !streaming, current.messages.last?.role == .assistant else { return }
+        current.messages.removeLast()
+        respond(vault: vault, onWrite: onWrite)
+    }
+
+    func stop() {
+        replyTask?.cancel()
+        replyTask = nil
+    }
+
+    private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
+        let engine: ChatEngine
+        let today = Date.now.formatted(date: .complete, time: .omitted)
+        let system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice)
+        if model.onDevice {
+            engine = AppleEngine(system: system)
+        } else if let key = Keychain.anthropicKey {
+            engine = AnthropicEngine(model: model.rawValue, effort: effort, system: system, key: key)
+        } else {
+            current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
+            return
+        }
+        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
+        let asked = current.messages
+        current.messages.append(ChatMessage(role: .assistant, text: ""))
+        let index = current.messages.count - 1
+        let id = current.id
+        streaming = true
+        replyTask = Task {
+            do {
+                for try await event in engine.reply(to: asked, tools: tools) {
+                    guard current.id == id else { break }
+                    switch event {
+                    case .text(let delta): current.messages[index].text += delta
+                    case .activity(let line): current.messages[index].activity.append(line)
+                    case .wrote(let path):
+                        noteChanged(path)
+                        onWrite(path)
+                    }
+                }
+            } catch is CancellationError {
+            } catch let error as URLError where error.code == .cancelled {
+            } catch {
+                if current.id == id { current.messages[index].error = error.localizedDescription }
+            }
+            guard current.id == id else { return }
+            streaming = false
+            current.updated = Date()
+            history.save(current)
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        }
+    }
+
+    /// Saves the conversation as a note in the vault and returns its path.
+    func saveAsNote(vault: Vault) -> String? {
+        guard !current.messages.isEmpty else { return nil }
+        let body = current.messages.map { message -> String in
+            message.role == .user ? "**You:** " + message.text : message.text
+        }.joined(separator: "\n\n")
+        let path = try? vault.createNote(named: current.title, body: body)
+        if let path { noteChanged(path) }
+        return path
+    }
+
+    private static func title(from text: String) -> String {
+        let line = text.split(separator: "\n").first.map(String.init) ?? text
+        return line.count > 48 ? String(line.prefix(47)) + "…" : line
+    }
+}

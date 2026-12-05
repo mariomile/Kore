@@ -25,6 +25,9 @@ const USED = [
   'ExternalLink', 'Folder', 'Hash', 'Link', 'List', 'Checklist', 'MoreHorizontal',
   'Note', 'NoteEdit', 'NotePlus', 'Notes', 'Pin', 'PinOff', 'Search', 'SearchOff',
   'Share', 'WikiLink', 'Bold', 'Heading', 'Settings', 'SortVertical', 'LayoutGrid', 'Chat', 'Plus',
+  'ArrowUp', 'Microphone', 'Sparkles', 'History', 'Stop', 'PanelLeft', 'Paperclip', 'Image', 'Calendar',
+  'Trash', 'Pencil', 'FolderMove', 'Inbox', 'Flag', 'Archive', 'ChevronLeft', 'Lock', 'Bot', 'Cloud', 'Check',
+  'Undo', 'FolderOpen', 'CalendarDays', 'Sliders', 'Globe', 'ArrowLeft', 'Info', 'Star',
 ]
 
 /**

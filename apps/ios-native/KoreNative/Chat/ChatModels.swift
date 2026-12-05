@@ -1,0 +1,221 @@
+import Foundation
+import Observation
+
+// Kore's chat on the iPhone, natively: the conversation, the models that can
+// answer it, and the history kept on the device. The tools the models call
+// live in VaultTools.swift; the screen in UI/ChatScreen.swift.
+
+/// One line of tool work under a reply ("Searched notes for budget"), the
+/// same activity rows Kore's chat shows.
+struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    let tool: String
+    let summary: String
+    var paths: [String] = []
+    var failed = false
+
+    /// The Kore icon for this tool's row.
+    var icon: String {
+        switch tool {
+        case "search_notes": "Search"
+        case "read_notes": "Note"
+        case "list_recent_notes", "list_daily_notes": "History"
+        case "list_tags": "Hash"
+        case "list_tasks", "complete_task": "CheckCircle"
+        case "add_to_today", "append_to_note", "edit_note", "create_note": "Pencil"
+        default: "Sparkles"
+        }
+    }
+}
+
+struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
+    enum Role: String, Codable, Sendable { case user, assistant }
+    var id = UUID()
+    let role: Role
+    var text: String
+    var activity: [ToolActivity] = []
+    /// Set when the reply stopped on an error; shown under it with Retry.
+    var error: String?
+}
+
+struct Conversation: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    var title: String
+    var created = Date()
+    var updated = Date()
+    var pinned = false
+    var messages: [ChatMessage] = []
+}
+
+/// The models the chat can use. Apple's runs on the iPhone: free, offline,
+/// and the only one allowed to read `private: true` notes.
+enum ChatModelChoice: String, Codable, CaseIterable, Identifiable, Sendable {
+    case apple
+    case opus = "claude-opus-5-5"
+    case sonnet = "claude-sonnet-5-5"
+    case haiku = "claude-haiku-5-5"
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .apple: "Apple Intelligence"
+        case .opus: "Claude Opus 5.5"
+        case .sonnet: "Claude Sonnet 5.5"
+        case .haiku: "Claude Haiku 5.5"
+        }
+    }
+
+    var short: String {
+        switch self {
+        case .apple: "On device"
+        case .opus: "Opus 5.5"
+        case .sonnet: "Sonnet 5.5"
+        case .haiku: "Haiku 5.5"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .apple: "Free, private, works offline. Reads private notes."
+        case .opus: "Anthropic's most capable model. Best for hard questions."
+        case .sonnet: "Fast and smart, for everyday questions."
+        case .haiku: "The quickest answers."
+        }
+    }
+
+    var icon: String { self == .apple ? "Lock" : "Cloud" }
+    var onDevice: Bool { self == .apple }
+}
+
+/// How hard a cloud model thinks before it answers (`output_config.effort`).
+enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
+    case low, medium, high, max
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+}
+
+/// What a model streams back while it answers.
+enum ChatEvent: Sendable {
+    case text(String)
+    case activity(ToolActivity)
+    /// A tool changed a note: the screens showing it reload.
+    case wrote(String)
+}
+
+enum ChatError: LocalizedError {
+    case noKey, http(Int, String), refused, appleUnavailable(String), cutOff
+
+    var errorDescription: String? {
+        switch self {
+        case .noKey: "Add your Anthropic API key in Settings to use Claude."
+        case .http(let code, let message): message.isEmpty ? "The request failed (\(code))." : message
+        case .refused: "Claude declined to answer this one."
+        case .appleUnavailable(let why): why
+        case .cutOff: "The answer was too long and stopped early."
+        }
+    }
+}
+
+/// A model that answers a conversation. `history` ends with the new user
+/// message; the stream yields text and tool activity as they happen.
+protocol ChatEngine: Sendable {
+    func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error>
+}
+
+/// The chat's settings, kept in UserDefaults (the key itself is in the Keychain).
+enum ChatSettings {
+    private static let defaults = UserDefaults.standard
+
+    static var model: ChatModelChoice {
+        get { defaults.string(forKey: "chat.model").flatMap(ChatModelChoice.init) ?? (Keychain.anthropicKey == nil ? .apple : .opus) }
+        set { defaults.set(newValue.rawValue, forKey: "chat.model") }
+    }
+
+    static var effort: ChatEffort {
+        get { defaults.string(forKey: "chat.effort").flatMap(ChatEffort.init) ?? .medium }
+        set { defaults.set(newValue.rawValue, forKey: "chat.effort") }
+    }
+
+    static var customInstructions: String {
+        get { defaults.string(forKey: "chat.instructions") ?? "" }
+        set { defaults.set(newValue, forKey: "chat.instructions") }
+    }
+
+    /// Kore's chat brief: answer from the vault, cite notes as [[links]].
+    static func systemPrompt(today: String, onDevice: Bool) -> String {
+        var prompt = """
+        You are Kore, the assistant inside the user's notes app. Their notes are a vault of Markdown files. \
+        Today is \(today).
+        Answer from their notes: search and read before you answer anything about their work, people, \
+        projects or plans, and say so plainly when the notes don't hold the answer.
+        When you mention a note, write its title as a wiki link, like [[Project Atlas]], so the user can tap it.
+        You can change notes: add to today's daily note, append to a note, edit a note, create one, and \
+        complete a task. Do it when asked, then say in one line what you changed.
+        Write short, plain answers in the user's language. Use Markdown lists only for parallel items.
+        """
+        if !onDevice {
+            prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
+        }
+        let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { prompt += "\n\nThe user's own instructions:\n" + custom }
+        return prompt
+    }
+}
+
+/// Every conversation, kept as one JSON file each under Application Support
+/// (never in the vault: chats are not notes until the user saves one).
+@MainActor
+@Observable
+final class ChatHistory {
+    private(set) var conversations: [Conversation] = []
+    private let folder: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Chats", isDirectory: true)
+    }()
+
+    init() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let decoder = JSONDecoder()
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        conversations = files
+            .filter { $0.pathExtension == "json" }
+            .compactMap { try? decoder.decode(Conversation.self, from: Data(contentsOf: $0)) }
+            .sorted { $0.updated > $1.updated }
+    }
+
+    var pinned: [Conversation] { conversations.filter(\.pinned) }
+    var recents: [Conversation] { conversations.filter { !$0.pinned } }
+
+    func conversation(_ id: UUID) -> Conversation? { conversations.first { $0.id == id } }
+
+    func save(_ conversation: Conversation) {
+        guard !conversation.messages.isEmpty else { return }
+        conversations.removeAll { $0.id == conversation.id }
+        conversations.insert(conversation, at: 0)
+        conversations.sort { $0.updated > $1.updated }
+        let url = file(conversation.id)
+        let data = try? JSONEncoder().encode(conversation)
+        Task.detached(priority: .utility) { try? data?.write(to: url, options: .atomic) }
+    }
+
+    func setPinned(_ pinned: Bool, _ id: UUID) {
+        guard var c = conversation(id) else { return }
+        c.pinned = pinned
+        save(c)
+    }
+
+    func rename(_ id: UUID, to title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var c = conversation(id), !t.isEmpty else { return }
+        c.title = t
+        save(c)
+    }
+
+    func delete(_ id: UUID) {
+        conversations.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: file(id))
+    }
+
+    private func file(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".json") }
+}

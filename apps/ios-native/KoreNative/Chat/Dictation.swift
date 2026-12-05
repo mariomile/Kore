@@ -1,0 +1,85 @@
+import AVFoundation
+import Observation
+import Speech
+
+/// Speech to text on the iPhone (on-device recognition when the language
+/// supports it), for the chat's mic and the voice memo capture. The words
+/// arrive live in `text`; `stop()` ends the take.
+@MainActor
+@Observable
+final class Dictation {
+    private(set) var listening = false
+    private(set) var text = ""
+    /// The microphone's level, 0 to 1, for the live waveform.
+    private(set) var level: Float = 0
+    private(set) var denied = false
+
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
+    @ObservationIgnored private var task: SFSpeechRecognitionTask?
+
+    func toggle() async {
+        listening ? stop() : await start()
+    }
+
+    func start() async {
+        guard !listening else { return }
+        text = ""
+        let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+        let mic = await AVAudioApplication.requestRecordPermission()
+        guard speech == .authorized, mic, let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else {
+            denied = true
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            request.addsPunctuation = true
+            if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+            self.request = request
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                request.append(buffer)
+                let level = Self.level(buffer)
+                Task { @MainActor in self?.level = level }
+            }
+            engine.prepare()
+            try engine.start()
+            listening = true
+            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if let result { self.text = result.bestTranscription.formattedString }
+                    if error != nil || result?.isFinal == true { self.stop() }
+                }
+            }
+        } catch {
+            stop()
+        }
+    }
+
+    func stop() {
+        guard listening || request != nil else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        request = nil
+        task?.finish()
+        task = nil
+        listening = false
+        level = 0
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private nonisolated static func level(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+        var sum: Float = 0
+        for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
+        let rms = (sum / Float(buffer.frameLength)).squareRoot()
+        return min(1, rms * 12)
+    }
+}

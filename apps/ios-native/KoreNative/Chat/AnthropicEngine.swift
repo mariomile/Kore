@@ -139,8 +139,8 @@ struct AnthropicEngine: ChatEngine {
                 let raw = partialJSON[index] ?? ""
                 // An empty input is `{}`; anything unparseable stays nil and
                 // is answered with INVALID_JSON instead of being run.
-                let parsed = raw.isEmpty ? [String: Any]() : (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
-                blocks[index]?["input"] = parsed ?? NSNull()
+                let parsed: [String: Any]? = raw.isEmpty ? [:] : (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+                if let parsed { blocks[index]?["input"] = parsed } else { blocks[index]?["input"] = NSNull() }
             case "message_delta":
                 if let delta = event["delta"] as? [String: Any], let reason = delta["stop_reason"] as? String { stopReason = reason }
             case "error":

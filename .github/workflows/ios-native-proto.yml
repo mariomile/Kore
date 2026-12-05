@@ -31,10 +31,22 @@ jobs:
           sudo xcode-select -s "$latest"
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphonesimulator
-      - name: Generate the project
+      - name: Generate the project (app only, iOS 26 SDK stand-ins)
         working-directory: apps/ios-native
         run: |
           brew install xcodegen
+          # The runner has no iOS 27 SDK: swap the iOS 27 schema intents for
+          # stand-ins and build the app alone (the widget uses them too).
+          rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
+          cp ci/IOS26Stubs.swift KoreNative/Intents/
+          sed -i '' 's/iOS: "27.0"/iOS: "26.0"/' project.yml
+          python3 - <<'PY'
+          import re
+          p = 'project.yml'
+          s = open(p).read()
+          s = s.replace("    dependencies:\n      - target: KoreWidgets\n", "")
+          open(p, 'w').write(s)
+          PY
           xcodegen
       - name: Build for the simulator
         working-directory: apps/ios-native
@@ -44,7 +56,7 @@ jobs:
             -project KoreNative.xcodeproj -scheme KoreNative \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-            | tee build.log | grep -E "error:|warning: .*(deprecated|never)|BUILD (SUCCEEDED|FAILED)" || true
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
       - name: Errors
         if: failure()

@@ -40,7 +40,10 @@ struct NoteEditorScreen: View {
     }
 
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, openNote: { target in
+            Perf.shared.begin("note_open")
+            openNote(target)
+        }, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -55,19 +58,6 @@ struct NoteEditorScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
-            ToolbarItem(placement: .principal) {
-                // Kore's breadcrumb: where the note lives, on one line.
-                HStack(spacing: Tokens.space1) {
-                    if !note.folder.isEmpty {
-                        KoreIcon(name: "Folder", size: 16)
-                        Text(note.folder)
-                            .lineLimit(1)
-                            .truncationMode(.head)
-                    }
-                }
-                .font(.inter(14, .medium))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-            }
             // How many notes point here, one tap from the list of them.
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showBacklinks = true } label: {
@@ -92,6 +82,9 @@ struct NoteEditorScreen: View {
                         renaming = true
                     } label: { Label("Rename", image: "Pencil") }
                     Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
+                    Button {
+                        NotificationCenter.default.post(name: .koreEditProperties, object: note.path)
+                    } label: { Label("Properties", image: "Sliders") }
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -129,6 +122,11 @@ struct NoteEditor: UIViewRepresentable {
     var placeholder: String? = nil
     /// The page colour: Kore's app surface, as the Tauri note page.
     var background: UIColor = Tokens.surfaceApp
+    /// The note page's header and footer (folder, properties, "Linked
+    /// from"); nil for a bare editor such as the daily note.
+    var folder: String? = nil
+    var backlinks: [Backlink]? = nil
+    var openNote: (NoteSummary) -> Void = { _ in }
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -137,13 +135,22 @@ struct NoteEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, onSaved: onSaved) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView(usingTextLayoutManager: true)
+    func makeUIView(context: Context) -> NoteTextView {
+        let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
         view.delegate = c
         view.backgroundColor = background
         view.tintColor = Tokens.accent
-        view.textContainerInset = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
+        view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
+        view.textContainerInset = view.baseInsets
+        if let folder {
+            let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome) { [weak c] in c?.editProperties() })
+            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome, open: openNote))
+            for host in [header, footer] as [UIViewController] { host.view.backgroundColor = .clear }
+            c.hosts = [header, footer]
+            view.header = header.view
+            view.footer = footer.view
+        }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
         view.autocorrectionType = .default
@@ -182,9 +189,14 @@ struct NoteEditor: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {}
+    func updateUIView(_ view: NoteTextView, context: Context) {
+        guard folder != nil, context.coordinator.chrome.backlinks != backlinks else { return }
+        context.coordinator.chrome.backlinks = backlinks
+        // The footer redraws on the next turn; then it can be measured.
+        DispatchQueue.main.async { view.setNeedsLayout() }
+    }
 
-    static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
+    static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         coordinator.flush()
     }
 
@@ -197,6 +209,10 @@ struct NoteEditor: UIViewRepresentable {
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
+        /// What the page's header and footer show.
+        let chrome = NoteChromeModel()
+        /// The header's and footer's hosting controllers, kept alive here.
+        var hosts: [UIViewController] = []
         weak var textView: UITextView?
         weak var placeholder: UILabel?
 
@@ -226,6 +242,7 @@ struct NoteEditor: UIViewRepresentable {
             styler.restyleAll(storage)
             storage.endEditing()
             placeholder?.isHidden = !text.isEmpty
+            refreshProperties(text)
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -251,6 +268,10 @@ struct NoteEditor: UIViewRepresentable {
                 self.flush()
                 self.io.sync {}
                 self.retired = true
+            }
+            NotificationCenter.default.addObserver(forName: .koreEditProperties, object: nil, queue: .main) { [weak self] note in
+                guard let self, note.object as? String == self.path else { return }
+                self.editProperties()
             }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path,
@@ -376,6 +397,31 @@ struct NoteEditor: UIViewRepresentable {
                 return true
             }
             return false
+        }
+
+        // MARK: Properties
+
+        private func refreshProperties(_ text: String) {
+            guard !hosts.isEmpty else { return }
+            let properties = NoteProperty.parse(text)
+            guard properties != chrome.properties else { return }
+            chrome.properties = properties
+            DispatchQueue.main.async { [weak self] in self?.textView?.setNeedsLayout() }
+        }
+
+        /// Opens the frontmatter for typing (it shows in full with the caret
+        /// in it), adding an empty one to a note without properties.
+        func editProperties() {
+            guard let view = textView else { return }
+            if !view.textStorage.string.hasPrefix("---\n") {
+                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "---\n\n---\n")
+                styler.needsFullRestyle = true
+                textViewDidChange(view)
+            }
+            view.selectedRange = NSRange(location: 4, length: 0)
+            view.becomeFirstResponder()
+            moveCaret(to: 4, in: view)
+            view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: true)
         }
 
         // MARK: Format bar
@@ -536,6 +582,7 @@ struct NoteEditor: UIViewRepresentable {
             pendingSave?.cancel()
             pendingSave = nil
             guard !retired, let text = textView?.textStorage.string, text != base else { return }
+            refreshProperties(text)
             let base = self.base
             self.base = text
             let vault = self.vault, path = self.path, onSaved = self.onSaved

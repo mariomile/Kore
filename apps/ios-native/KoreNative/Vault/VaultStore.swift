@@ -107,10 +107,18 @@ final class VaultStore {
         return true
     }
 
-    /// New words or due date for a task. False when the line moved under us.
-    func updateTask(_ task: TaskItem, text: String, due: Date?) async -> Bool {
+    /// Ticked tasks for the Done view; nil until first asked for.
+    private(set) var completedTasks: [TaskItem]?
+
+    func loadCompletedTasks() async {
         let vault = self.vault
-        guard let next = await Task.detached(priority: .userInitiated, operation: { try? vault.updateTask(task, text: text, due: due) }).value else {
+        completedTasks = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
+    }
+
+    /// New words, due date or priority for a task. False when the line moved under us.
+    func updateTask(_ task: TaskItem, text: String, due: Date?, priority: Int) async -> Bool {
+        let vault = self.vault
+        guard let next = await Task.detached(priority: .userInitiated, operation: { try? vault.updateTask(task, text: text, due: due, priority: priority) }).value else {
             written.insert(task.notePath)
             await loadTasks()
             return false
@@ -225,10 +233,11 @@ final class VaultStore {
         return Array((starts + contains).prefix(limit))
     }
 
-    func newNote() -> NoteSummary? {
-        guard let path = try? vault.createNote() else { return nil }
-        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: "")
+    func newNote(in folder: String = "") -> NoteSummary? {
+        guard let path = try? vault.createNote(in: folder) else { return nil }
+        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
+        onLocalChange?()
         return note
     }
 

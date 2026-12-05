@@ -73,6 +73,7 @@ const sync = vi.hoisted(() => ({
     backup: BackupState
     disconnectGraph: () => Promise<void>
     signOut: () => Promise<void>
+    backUpNow?: () => Promise<void>
   } | null,
 }))
 vi.mock('@/providers/sync-provider', () => ({
@@ -458,6 +459,33 @@ describe('MobileSettings', () => {
     await expect.element(page.getByText('Synced', { exact: true })).toBeVisible()
     // Never git terms.
     await expect.element(page.getByText(/commit|branch|merge|push|pull/i)).not.toBeInTheDocument()
+  })
+
+  it('offers Sync now when sync needs attention and runs a cycle', async () => {
+    const user = userEvent
+    const backUpNow = vi.fn(async () => {})
+    sync.value = {
+      backup: connected({
+        state: 'error',
+        errorKind: 'other',
+        message: "the vault's history is busy with another save; Kore will try again on its own",
+      }),
+      disconnectGraph: vi.fn(async () => {}),
+      signOut: vi.fn(async () => {}),
+      backUpNow,
+    }
+    await mount('sync')
+
+    await user.click(page.getByRole('button', { name: 'Sync now' }))
+
+    await vi.waitFor(() => expect(backUpNow).toHaveBeenCalledTimes(1))
+  })
+
+  it('hides Sync now while everything is in sync', async () => {
+    await mount('sync')
+
+    await expect.element(page.getByText('alex/notes')).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Sync now' })).not.toBeInTheDocument()
   })
 
   it('routes Disconnect through the backup controller and signs out', async () => {

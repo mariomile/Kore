@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { errorMessage, isDeletionPause } from '@kore/core'
+import { errorMessage, isDeletionPause, type SyncStatus } from '@kore/core'
 import { ConnectGithubDrawer } from '@/mobile/connect-github-drawer'
 import { SettingsActionRow, SettingsGroup, SettingsValueRow } from '@/mobile/settings-list'
 import { useGithubSyncSummary } from '@/mobile/use-github-sync-summary'
@@ -17,6 +17,7 @@ export function MobileGithubSyncGroup(): ReactElement {
   const { repo, status, canConnect } = useGithubSyncSummary()
   const [disconnecting, setDisconnecting] = useState(false)
   const [confirmingDeletions, setConfirmingDeletions] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
 
   /** The user's yes to a sync paused before a mass deletion. */
@@ -29,6 +30,22 @@ export function MobileGithubSyncGroup(): ReactElement {
       await sync.confirmDeletions()
     } finally {
       setConfirmingDeletions(false)
+    }
+  }
+
+  /** A way out of an error or offline state: run a cycle now instead of
+   * waiting for the next edit or launch. */
+  async function syncNow(): Promise<void> {
+    if (sync === null) {
+      return
+    }
+    setSyncing(true)
+    try {
+      await sync.backUpNow()
+    } catch (err) {
+      console.error('Sync now failed:', errorMessage(err))
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -66,6 +83,9 @@ export function MobileGithubSyncGroup(): ReactElement {
         {canConnect ? (
           <SettingsActionRow label="Connect GitHub" onPress={() => setConnectOpen(true)} />
         ) : null}
+        {backup?.phase === 'connected' && canRetry(backup.status) ? (
+          <SettingsActionRow label="Sync now" pending={syncing} onPress={() => void syncNow()} />
+        ) : null}
         {backup?.phase === 'connected' && isDeletionPause(backup.status) ? (
           <SettingsActionRow
             label="Delete files anyway"
@@ -86,4 +106,10 @@ export function MobileGithubSyncGroup(): ReactElement {
       <ConnectGithubDrawer open={connectOpen} onOpenChange={setConnectOpen} />
     </>
   )
+}
+
+/** An error or offline state the user can retry from here. A paused mass
+ * deletion has its own yes ("Delete files anyway") instead. */
+function canRetry(status: SyncStatus): boolean {
+  return (status.state === 'error' && !isDeletionPause(status)) || status.state === 'offline'
 }

@@ -58,6 +58,41 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Screenshots on the simulator (synthetic vault)
+        working-directory: apps/ios-native
+        run: |
+          set -x
+          python3 ci/make-vault.py "$PWD/ci-vault"
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for r,l in d.items() if 'iOS' in r for x in l if 'iPhone 17 Pro' == x['name']] or [x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')]; print(ids[-1])")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          xcrun simctl install "$device" "$app"
+          mkdir -p shots
+          for mode in light dark; do
+            xcrun simctl ui "$device" appearance $mode
+            xcrun simctl terminate "$device" app.kore.native.proto || true
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
+            sleep 6
+            for screen in today all tasks chat; do
+              xcrun simctl openurl "$device" "korenative://$screen"
+              sleep 3
+              xcrun simctl io "$device" screenshot "shots/$mode-$screen.png"
+              if [ "$screen" = chat ]; then xcrun simctl terminate "$device" app.kore.native.proto; fi
+            done
+            xcrun simctl launch "$device" app.kore.native.proto -KoreVaultPath "$PWD/ci-vault"
+            sleep 4
+            xcrun simctl openurl "$device" "korenative://open?path=Projects/Project%20Atlas.md"
+            sleep 3
+            xcrun simctl io "$device" screenshot "shots/$mode-note.png"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: shots
+          path: apps/ios-native/shots
+          if-no-files-found: ignore
       - name: Errors
         if: failure()
         working-directory: apps/ios-native

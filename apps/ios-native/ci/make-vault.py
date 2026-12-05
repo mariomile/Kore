@@ -9,9 +9,9 @@ iso = lambda d: d.isoformat()
 day = lambda n: today + datetime.timedelta(days=n)
 
 notes = {
-    f"{iso(today)}.md": f"# {iso(today)}\n\n## Morning\nCoffee with [[Ada Lovelace]] about [[Project Atlas]].\n\n- [ ] Send the Atlas brief to the team\n- [ ] Book the dentist\n- [x] Review the budget\n\n## Notes\nThe launch moved to Friday. #atlas\n",
-    f"{iso(day(-1))}.md": f"# {iso(day(-1))}\n\n- [ ] Call the bank\n- [ ] Read [[Designing Data-Intensive Applications]]\n",
-    f"{iso(day(-3))}.md": f"# {iso(day(-3))}\n\n- [ ] Renew the passport [[{iso(day(-2))}]]\n",
+    f"daily/{iso(today)}.md": f"## Morning\nCoffee with [[Ada Lovelace]] about [[Project Atlas]].\n\n- [ ] Send the Atlas brief to the team\n- [ ] Book the dentist\n- [x] Review the budget\n\n## Notes\nThe launch moved to Friday. #atlas\n",
+    f"daily/{iso(day(-1))}.md": f"- [ ] Call the bank\n- [ ] Read [[Designing Data-Intensive Applications]]\n",
+    f"daily/{iso(day(-3))}.md": f"- [ ] Renew the passport [[{iso(day(-2))}]]\n",
     "Projects/Project Atlas.md": f"# Project Atlas\n\nA new onboarding for small teams. #project #atlas\n\n## Next\n- [ ] Write the pricing page [[{iso(day(1))}]]\n- [ ] Interview five customers [[{iso(day(4))}]]\n\nOwner: [[Ada Lovelace]]\n",
     "Projects/Garden.md": "# Garden\n\nRaised beds by the south wall. Tomatoes, basil, chard. #home\n\n- [ ] Order the soil\n",
     "People/Ada Lovelace.md": "# Ada Lovelace\n\n- Type: #person\n\nLeads design on [[Project Atlas]]. Likes short meetings.\n",

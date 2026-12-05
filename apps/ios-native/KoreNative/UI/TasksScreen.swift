@@ -70,6 +70,7 @@ struct TasksScreen: View {
             }
         }
         .koreList()
+        .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
         // Kore's Tasks opens on its search pill, no big title.
         .safeAreaInset(edge: .top, spacing: 0) {

@@ -50,6 +50,7 @@ struct NoteListScreen: View {
             .animation(.snappy, value: layout)
         }
         .scrollDismissesKeyboard(.immediately)
+        .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .background(Color(token: Tokens.surfaceApp))
         .overlay {
             if let empty = emptyState(notes) {

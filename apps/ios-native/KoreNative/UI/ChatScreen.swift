@@ -111,15 +111,16 @@ struct ChatScreen: View {
     private var greeting: some View {
         VStack(spacing: Tokens.space3) {
             Spacer()
-            KoreIcon(name: "Sparkles", size: 36)
+            KoreIcon(name: "Sparkles", size: 28)
                 .foregroundStyle(Color(token: Tokens.accent))
             Text(Self.greetingLine)
-                .font(.inter(24, .medium))
-                .kerning(-0.02 * 24)
+                .font(.inter(22))
+                .kerning(-0.02 * 22)
                 .foregroundStyle(Color(token: Tokens.text))
             Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
-                .font(.inter(15))
+                .font(.inter(14))
                 .foregroundStyle(Color(token: Tokens.textMuted))
+            Spacer()
             Spacer()
             suggestions
         }
@@ -137,7 +138,7 @@ struct ChatScreen: View {
                             .font(.inter(14, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
                             .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: 40)
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(PressScaleStyle())
                     .glassEffect(.regular.interactive(), in: .capsule)

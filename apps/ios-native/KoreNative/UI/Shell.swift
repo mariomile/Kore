@@ -26,6 +26,11 @@ enum AppTab: Hashable, CaseIterable {
 /// that slides; apart from it a second capsule with Chat and the solid New
 /// button.
 struct KoreTabBar: View {
+    /// What a list leaves free at its end so its last row can scroll above
+    /// the floating bar (the bar's inset does not reach the lists inside the
+    /// tab stacks).
+    static let clearance: CGFloat = 72
+
     @Binding var tab: AppTab
     let reselect: (AppTab) -> Void
     let chat: () -> Void

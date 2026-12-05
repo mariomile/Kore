@@ -670,3 +670,67 @@ Screenshots: `v12-native-spotlight`, `-shortcuts`, `-complete-pick`,
 `-complete-done`, `-find-notes`, `-widget-light`, `-widget-ticked`,
 `-widget-dark`, `-app-after-widget`, `-controls-gallery`, `-control-center`,
 `-control-opens-capture`.
+
+## v13: chat, parity screens, design (iOS 27.2 SDK)
+
+The cloud wrote the chat and the parity screens (fc28584, compiled on the
+iOS 26 SDK only). Here: built on the iOS 27.2 SDK (no errors), run on the
+iPhone 17 Pro simulator with the synthetic vault from `ci/make-vault.py`,
+light and dark, against Mario's reference stills.
+
+Works, checked by hand:
+
+- Chat: centred greeting, glass composer with the model pill and mic, the
+  history drawer (recents, search, settings, new chat), a saved
+  conversation rendered with tool rows ("Read today's note", "Searched")
+  and Markdown, and a tap on a [[link]] in an answer opens that note.
+- Model picker: Apple Intelligence plus Claude Opus, Sonnet and Haiku, with
+  the API key field; Claude needs a key.
+- Private notes: the vault tools give a cloud model "This note is private
+  and stays on the device" for `Journal.md` (`private: true`) and leave it
+  out of searches; the on-device model reads it (run against the tools on
+  the Mac).
+- Rename from the note's ••• menu renames the file and its title and
+  rewrites `[[Project Atlas]]` in the daily note and in Ada Lovelace's note.
+- Tasks: Inbox, Today, Upcoming and project chips; the edit sheet moves a
+  task to tomorrow (`[[2026-12-06]]` written into the line).
+- New sheet with Voice; rows slide open to Pin, Move and Delete.
+
+Fixed here:
+
+- Row swipe never opened (the row's Button kept every touch as a tap), and
+  a SwiftUI drag on rows stopped the list from scrolling: now a sideways-only
+  UIKit pan (`UIGestureRecognizerRepresentable`), list scrolls, row opens.
+- The last rows of All notes and Tasks sat under the floating bar at the
+  end of the list: content margin for the bar.
+- Apple's model showed a raw "Model Catalog error" on the simulator (the
+  system reports it available, its assets are missing): plain message now.
+- Chat greeting calmer, as in the reference (smaller, regular weight),
+  suggestion chips 44 pt, air between a list and the paragraph after it.
+- Synthetic vault: daily notes in `daily/`, where Kore looks for them.
+
+An independent review of the whole diff since 507b298 found, and I fixed:
+on-device answers (which may quote private notes) were sent on to Claude
+when switching model mid-chat; the private check failed open on unreadable
+files, CRLF frontmatter and quoted values; the composer stayed locked after
+New chat during a reply; rename rewrote links meant for a same-named note
+in another folder and allowed `|#[]^` in names; case-only rename failed on
+APFS; the voice memo dropped its last words; Claude's tool loop could end
+without a word.
+
+Not verified:
+
+- Claude end to end: no Anthropic key on this Mac.
+- Apple's on-device model: "modelNotReady" on this Mac, so the simulator
+  can't run it either.
+- Calendar events and the voice memo need permissions and a microphone the
+  simulator session didn't grant.
+
+Still weak:
+
+- Moving a note does not rewrite folder-qualified links (`[[Old/Name]]`).
+- `list_tags` still counts tags of private notes for a cloud model.
+- Two iOS 27 deprecations left on purpose (`GenerationError`,
+  `installTap`), since CI also builds on the iOS 26 SDK.
+
+Screenshots: `v13-{today,all,tasks,task-edit,chat-greeting,chat-answer,chat-model,chat-drawer,note-menu}-{light,dark}.png`, `v13-all-swipe-light.png`.

@@ -92,6 +92,9 @@ struct KoreTabBar: View {
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                // A held tab's Menu keeps the accessibility name it was made
+                // with: remake the tabs when "Open on folders" renames one.
+                .id(foldersFirst)
 
                 Spacer(minLength: 0)
 

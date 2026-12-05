@@ -111,7 +111,9 @@ struct NoteListScreen: View {
             guard q.count >= 3 else { related = []; return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
+            let start = DispatchTime.now().uptimeNanoseconds
             let paths = await SemanticIndex.shared.search(q, limit: 12)
+            Perf.shared.record("semantic_query", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
             guard !Task.isCancelled else { return }
             let found = Set((store.searchResults ?? []).map(\.path))
             let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
@@ -479,7 +481,8 @@ struct NoteListScreen: View {
         guard store.loaded, notes.isEmpty || fileKind != nil, files.isEmpty else { return nil }
         let typed = query.trimmingCharacters(in: .whitespaces)
         if !typed.isEmpty {
-            guard store.searchResults != nil else { return nil }
+            // No word matches, but notes close in meaning: those show instead.
+            guard store.searchResults != nil, related.isEmpty else { return nil }
             return EmptyState(title: "No results", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
         }
         if let fileKind {

@@ -40,14 +40,26 @@ actor SemanticIndex {
     private var vectors: [String: [Float]] = [:]
     private var cacheRoot: URL?
     private var building = false
+    /// A call that came in while a build ran: built right after it.
+    private var pending: (notes: [NoteSummary], root: URL)?
 
     /// Embeds the notes that are new or changed since their vector was made,
     /// and forgets the ones gone. Slow the first time (a vault of thousands
     /// takes minutes in the background); later launches touch only changes.
     func update(_ notes: [NoteSummary], root: URL) async {
-        guard !building else { return }
+        guard !building else { pending = (notes, root); return }
         building = true
         defer { building = false }
+        var next: (notes: [NoteSummary], root: URL)? = (notes, root)
+        while let job = next {
+            pending = nil
+            await build(job.notes, root: job.root)
+            next = pending
+        }
+    }
+
+    private func build(_ notes: [NoteSummary], root: URL) async {
+        let start = Date()
         guard let model = await prepare() else { return }
         loadCache(root, kind: model.kind)
         let live = Set(notes.map(\.path))
@@ -70,7 +82,8 @@ actor SemanticIndex {
             }
         }
         if fresh > 0 { saveCache() }
-        print("[kore-native] semantic_index notes=\(vectors.count) embedded=\(fresh)")
+        print(String(format: "[kore-native] semantic_index model=%@ notes=%d embedded=%d ms=%.0f",
+                     model.kind, vectors.count, fresh, Date().timeIntervalSince(start) * 1000))
     }
 
     /// The notes closest in meaning to `query`, best first.

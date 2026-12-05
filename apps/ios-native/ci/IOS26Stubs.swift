@@ -35,3 +35,10 @@ struct EntityIdentifier {
 extension View {
     func appEntityIdentifier(_ identifier: EntityIdentifier) -> some View { self }
 }
+
+/// iOS 27 shrinking bars: a no-op on the iOS 26 SDK.
+enum ToolbarMinimizationStub { case onScrollDown }
+
+extension View {
+    func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationStub, for bars: ToolbarPlacement...) -> some View { self }
+}

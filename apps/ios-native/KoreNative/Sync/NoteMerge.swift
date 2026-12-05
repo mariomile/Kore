@@ -61,14 +61,32 @@ enum NoteMerge {
 
     /// YAML that the `yaml` package would refuse. The case a merge can make
     /// is one key twice at the top level, which is what this checks.
+    /// The YAML breaks a line merge can make, checked line by line: the same
+    /// top-level key twice, a top-level line that is not `key: value` (a plain
+    /// scalar inside a mapping), and a top-level `- item` that does not follow
+    /// a key with an empty value. parseFrontmatter rejects each of these.
     private static func headerIsBroken(_ header: String) -> Bool {
         guard !header.isEmpty else { return false }
         var seen = Set<String>()
-        for line in lines(header).dropFirst() {
-            guard let first = line.first, first != " ", first != "\t", first != "#", first != "-",
-                  let colon = line.firstIndex(of: ":") else { continue }
+        var listAllowed = false
+        for raw in lines(header).dropFirst() {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            guard let first = line.first, first != " ", first != "\t", first != "#", !line.hasPrefix("---") else { continue }
+            if first == "-" {
+                if !listAllowed { return true }
+                continue
+            }
+            guard let colon = line.range(of: ": ")?.lowerBound ?? line.range(of: ":\t")?.lowerBound
+                ?? (line.hasSuffix(":") ? line.index(before: line.endIndex) : nil) else { return true }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            if key.isEmpty || key == "---" { continue }
+            // A list may follow a key with no value, or one with only a
+            // comment or an anchor (`tags: # mine`, `tags: &t`).
+            let value = line[colon...].dropFirst().trimmingCharacters(in: .whitespaces)
+            listAllowed = value.isEmpty || value.hasPrefix("#") || (value.hasPrefix("&") && !value.contains(" "))
+            // A plain value can't hold `: ` (`title: a: b`); quoted or flow can.
+            if let first = value.first, !"\"'{[|>".contains(first),
+               (value.range(of: " #").map { value[..<$0.lowerBound] } ?? value[...]).contains(": ") { return true }
+            if key.isEmpty { continue }
             if !seen.insert(key).inserted { return true }
         }
         return false

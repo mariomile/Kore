@@ -737,3 +737,60 @@ Still weak:
   `installTap`), since CI also builds on the iOS 26 SDK.
 
 Screenshots: `v13-{today,all,tasks,task-edit,chat-greeting,chat-answer,chat-model,chat-drawer,note-menu}-{light,dark}.png`, `v13-all-swipe-light.png`.
+
+## v14: Kore Cloud sync (iOS 27.2 SDK)
+
+The Swift port of Kore's sync, tested only against a local test Cloud
+(`wrangler dev` on 127.0.0.1, its own owner key, a seeded synthetic vault).
+Never Mario's Cloud, keys, vault or Mac app. Debug builds accept a loopback
+http Cloud; Release accepts https only.
+
+**Merge parity.** `bench/sync/fixtures.json`: 934 cases recorded from the TS
+`mergeNoteText` (614 from every `note-merge.test.ts` call, 320 fuzzed:
+frontmatter, CRLF, NFC/NFD, clashes, appends, conflict markers, seed
+1234567). Swift agrees on **934/934**:
+
+```
+swiftc -O KoreNative/Sync/NoteMerge.swift bench/sync/merge-check.swift -o /tmp/merge-check
+/tmp/merge-check bench/sync/fixtures.json
+```
+
+The first run had 7 mismatches. All 7 came from the frontmatter-validity
+check: TS's YAML parse also rejects a plain line with no `key:` and a
+`- item` after a key that already has a value, not only duplicate keys.
+The Swift check now covers both.
+
+**End to end** (simulator iPhone 17 Pro, iOS 27.2, test Cloud):
+
+| | Check | Result |
+|---|---|---|
+| a | Pair from a `korenative://pair` link | In sync ~2 s after the link opened, 39 notes. The untouched starter notes are removed and never uploaded; the Cloud refuses the private note |
+| b | Phone edit reaches the Cloud | Byte-exact in `/sync/changes` 2.72 s after the last keystroke (includes the 400 ms save debounce) |
+| c | Cloud edit reaches the phone | 0.11 s over the live channel; the open editor reloads and keeps the caret |
+| d | Both sides edit while the Worker is down | Worker back in 1.6 s; both edits merged on both sides 0.65 s later |
+| e | Cloud deletion | Note in the phone's `.trash` in 0.11 s |
+| f | `private: true` note | Never uploaded, nor its empty draft |
+| g | Cloud deletes 30 of 38 | Phone untouched after 4 s, Settings shows Paused with the card; "Delete them" then "Delete" applied it in 0.77 s, all 30 in `.trash` |
+| h | Disconnect | Cloud pushes stop reaching the phone, notes stay |
+
+Fixed during the run:
+
+- A pairing link opened while Settings was up did nothing (a sheet can't
+  open over another): every sheet now closes first, then Kore Cloud opens.
+- The same link twice (a double tap) restarted the claim after its one-time
+  code was spent: a link already showing is ignored.
+- Frontmatter check, from the review: a list after `tags: # comment` or
+  `tags: &anchor`, and `key:<tab>value`, were wrongly flagged broken;
+  `title: a: b` was missed. Checked against the `yaml` package.
+- Settings kept counting the starter notes that pairing had removed.
+- Divider lines between rows in Settings and Sync: `listRowSeparator` set on
+  the List didn't reach the rows; it is now set on each section.
+
+Not done:
+
+- Disconnect does not revoke the device on the server (the Worker has no
+  revoke for a device key); the iPhone stays in the Mac's device list until
+  it is removed there. The disconnect copy says so.
+- The QR scanner row needs a camera, so the simulator doesn't show it.
+
+Screenshots: `v14-{settings,cloud-off,cloud-synced,cloud-paused}-{light,dark}.png`.

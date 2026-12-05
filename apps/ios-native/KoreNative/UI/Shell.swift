@@ -263,23 +263,26 @@ struct SettingsSheet: View {
                     LabeledContent("Notes", value: "\(store.notes.count)")
                     LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk")
                 } header: { SectionTitle(text: "Vault") }
+                .listRowSeparator(.hidden)
                 Section {
                     NavigationLink { CloudSettingsView() } label: {
                         Label { Text("Kore Cloud") } icon: { KoreIcon(name: "Cloud", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                             .badge(Text(cloud.connected ? cloudStatus : "Off"))
                     }
                 } header: { SectionTitle(text: "Sync") }
+                .listRowSeparator(.hidden)
                 Section {
                     NavigationLink { ChatSettingsView() } label: {
                         Label { Text("AI") } icon: { KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                     }
                 } header: { SectionTitle(text: "Chat") }
+                .listRowSeparator(.hidden)
                 Section {
                     NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
                 } header: { SectionTitle(text: "Prototype") }
+                .listRowSeparator(.hidden)
             }
             .font(.inter(15))
-            .listRowSeparator(.hidden)
             .koreList()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

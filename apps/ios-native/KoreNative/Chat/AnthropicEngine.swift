@@ -13,6 +13,7 @@ struct AnthropicEngine: ChatEngine {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     /// One question rarely needs more rounds of tools than this.
     private static let maxRounds = 12
+    private static let maxImages = 20
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -31,10 +32,21 @@ struct AnthropicEngine: ChatEngine {
     private func run(_ history: [ChatMessage], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws {
         // Earlier turns go back as plain text; this turn keeps every block
         // (thinking included) exactly as Claude sent it, as the API requires.
-        var messages: [[String: Any]] = history.compactMap { message in
-            let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only the latest photos go back as images (the API takes 100 per
+        // request, and every turn resends them); older ones become a word.
+        var photoBudget = Self.maxImages
+        let sentImages: [[String]] = history.reversed().map { message in
+            let names = message.images ?? []
+            let kept = Array(names.suffix(max(0, photoBudget)))
+            photoBudget -= kept.count
+            return kept
+        }.reversed()
+        var messages: [[String: Any]] = zip(history, sentImages).compactMap { message, names in
+            var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let dropped = (message.images?.count ?? 0) - names.count
+            if dropped > 0 { text = ([dropped == 1 ? "(a photo)" : "(\(dropped) photos)"] + (text.isEmpty ? [] : [text])).joined(separator: " ") }
             // Photos go first as image blocks, the words after them.
-            let images: [[String: Any]] = (message.images ?? []).compactMap { name in
+            let images: [[String: Any]] = names.compactMap { name in
                 guard let data = ChatImages.data(name) else { return nil }
                 return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": data.base64EncodedString()]]
             }

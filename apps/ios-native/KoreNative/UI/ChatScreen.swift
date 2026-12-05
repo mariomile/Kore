@@ -76,7 +76,8 @@ struct ChatScreen: View {
         }
         .fullScreenCover(isPresented: $shooting) {
             CameraPicker { image in
-                if let image, let photo = ChatImage(image) { chat.attachedImages.append(photo) }
+                guard let image else { return }
+                Task { @MainActor in if let photo = await ChatImage.make(image) { chat.attachedImages.append(photo) } }
             }
             .ignoresSafeArea()
         }
@@ -84,9 +85,9 @@ struct ChatScreen: View {
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             photoItems = []
-            Task {
+            Task { @MainActor in
                 for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self), let photo = ChatImage(data: data) {
+                    if let data = try? await item.loadTransferable(type: Data.self), let photo = await ChatImage.make(data: data) {
                         chat.attachedImages.append(photo)
                     }
                 }
@@ -94,10 +95,10 @@ struct ChatScreen: View {
         }
         .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
-            for url in urls.prefix(5) {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                if let data = try? Data(contentsOf: url), let photo = ChatImage(data: data) { chat.attachedImages.append(photo) }
+            Task { @MainActor in
+                for url in urls.prefix(5) {
+                    if let photo = await ChatImage.make(file: url) { chat.attachedImages.append(photo) }
+                }
             }
         }
         .task {
@@ -169,8 +170,7 @@ struct ChatScreen: View {
             Image("KoreLogo")
                 .resizable()
                 .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
                 Text(Self.greetingLine(name: ChatSettings.name))

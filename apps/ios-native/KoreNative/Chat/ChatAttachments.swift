@@ -27,6 +27,24 @@ struct ChatImage: Identifiable, Hashable, Sendable {
         guard let image = UIImage(data: data) else { return nil }
         self.init(image)
     }
+
+    /// The scaling and encoding above, off the main thread.
+    static func make(_ image: UIImage) async -> ChatImage? {
+        await Task.detached(priority: .userInitiated) { ChatImage(image) }.value
+    }
+
+    static func make(data: Data) async -> ChatImage? {
+        await Task.detached(priority: .userInitiated) { ChatImage(data: data) }.value
+    }
+
+    /// Reads a picked file and encodes it, off the main thread.
+    static func make(file url: URL) async -> ChatImage? {
+        await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return (try? Data(contentsOf: url)).flatMap { ChatImage(data: $0) }
+        }.value
+    }
 }
 
 /// The photos sent in chats, as JPEG files under Application Support next to

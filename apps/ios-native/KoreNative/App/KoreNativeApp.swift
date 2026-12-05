@@ -26,7 +26,6 @@ struct KoreNativeApp: App {
     @State private var keyboard = KeyboardWatch()
 
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.horizontalSizeClass) private var widthClass
 
     init() {
         let store = VaultStore()
@@ -49,17 +48,21 @@ struct KoreNativeApp: App {
         WindowGroup {
             // Kore's layout: three stacks kept alive under one floating bar,
             // so each tab keeps its place, as in the Kore iPhone app.
-            ZStack {
-                stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
-                stack(.all, path: $allPath) { NoteListScreen(path: $allPath) }
-                stack(.tasks, path: $tasksPath) { TasksScreen() }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboard.visible, widthClass != .regular { tabBar(vertical: false) }
-            }
-            // iPad: the same bar as a rail down the left, always there.
-            .safeAreaInset(edge: .leading, spacing: 0) {
-                if widthClass == .regular { tabBar(vertical: true) }
+            // The size class lives in a view's environment, never the App's.
+            WidthClassReader { widthClass in
+                if widthClass == .regular {
+                    // iPad: the same bar as a rail down the left, always
+                    // there, beside the pages rather than over them.
+                    HStack(spacing: 0) {
+                        tabBar(vertical: true)
+                        stacks
+                    }
+                } else {
+                    stacks
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if !keyboard.visible { tabBar(vertical: false) }
+                        }
+                }
             }
             .animation(.snappy, value: keyboard.visible)
             .background(Color(token: Tokens.surfaceApp))
@@ -145,6 +148,14 @@ struct KoreNativeApp: App {
                 if inbox.captureTask { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
+        }
+    }
+
+    private var stacks: some View {
+        ZStack {
+            stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
+            stack(.all, path: $allPath) { NoteListScreen(path: $allPath) }
+            stack(.tasks, path: $tasksPath) { TasksScreen() }
         }
     }
 
@@ -278,4 +289,12 @@ struct KoreNativeApp: App {
             break
         }
     }
+}
+
+/// Hands its content the window's horizontal size class.
+private struct WidthClassReader<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @ViewBuilder let content: (UserInterfaceSizeClass?) -> Content
+
+    var body: some View { content(widthClass) }
 }

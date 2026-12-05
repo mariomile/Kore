@@ -74,7 +74,7 @@ struct AddSheet: View {
                 case .granted:
                     ForEach(library.assets, id: \.localIdentifier) { asset in
                         RecentPhotoTile(asset: asset, library: library) { image in
-                            if let photo = ChatImage(image) { chat.attachedImages.append(photo) }
+                            if let photo = await ChatImage.make(image) { chat.attachedImages.append(photo) }
                         }
                     }
                 }
@@ -172,7 +172,7 @@ final class RecentPhotos {
 private struct RecentPhotoTile: View {
     let asset: PHAsset
     let library: RecentPhotos
-    let add: (UIImage) -> Void
+    let add: (UIImage) async -> Void
     @State private var image: UIImage?
     @State private var added = false
     @Environment(\.displayScale) private var scale
@@ -181,7 +181,7 @@ private struct RecentPhotoTile: View {
         Button {
             guard !added else { return }
             added = true
-            Task { if let full = await library.full(asset) { add(full) } else { added = false } }
+            Task { @MainActor in if let full = await library.full(asset) { await add(full) } else { added = false } }
         } label: {
             ZStack(alignment: .topTrailing) {
                 Color(token: Tokens.surface)

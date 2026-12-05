@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 import UniformTypeIdentifiers
 import WidgetKit
 
@@ -38,7 +39,16 @@ final class ShareModel {
     enum Content {
         case link(URL, title: String)
         case text(String)
-        case photos([Data])
+        case photos([Photo])
+    }
+
+    /// A shared photo: its original bytes, the file extension its type
+    /// names (a HEIC stays .heic), and a small thumbnail for the sheet,
+    /// decoded once off the main thread.
+    struct Photo {
+        let data: Data
+        let ext: String
+        let thumbnail: UIImage?
     }
 
     enum Status: Equatable { case loading, ready, saving, saved, failed(String) }
@@ -48,7 +58,7 @@ final class ShareModel {
     var status = Status.loading
     @ObservationIgnored weak var context: NSExtensionContext?
 
-    static let linksHeading = "## [[Links]]"
+    nonisolated static let linksHeading = "## [[Links]]"
     private static let maxPhotos = 5
 
     // MARK: Reading what was shared
@@ -58,12 +68,16 @@ final class ShareModel {
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari names the page in the item's title or content text.
         let pageTitle = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }
-            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map(Self.oneLine).first { !$0.isEmpty }
 
-        var photos: [Data] = []
+        var photos: [Photo] = []
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
             if photos.count == Self.maxPhotos { break }
-            if let data = await Self.data(provider, UTType.image.identifier) { photos.append(data) }
+            guard let data = await Self.data(provider, UTType.image.identifier) else { continue }
+            let ext = provider.registeredTypeIdentifiers.lazy.compactMap { UTType($0) }
+                .first { $0.conforms(to: .image) }?.preferredFilenameExtension ?? "jpg"
+            let thumbnail = await Task.detached(priority: .userInitiated) { Self.thumbnail(data) }.value
+            photos.append(Photo(data: data, ext: ext, thumbnail: thumbnail))
         }
         if !photos.isEmpty {
             content = .photos(photos)
@@ -72,12 +86,12 @@ final class ShareModel {
                 // A shared file (a PDF): it goes into the vault's attachments.
                 content = .link(url, title: url.lastPathComponent)
             } else {
-                content = .link(url, title: pageTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? url.host() ?? url.absoluteString)
+                content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
             }
         } else if let text = await Self.firstText(providers) {
             // A bare link shared as text (many apps do) is still a link.
             if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.hasPrefix("http") == true {
-                content = .link(url, title: pageTitle ?? url.host() ?? text)
+                content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
             } else {
                 content = .text(text)
             }
@@ -87,17 +101,52 @@ final class ShareModel {
 
     private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL { return url }
+            if let url = await object(URL.self, from: provider) { return url }
         }
         return nil
     }
 
     private static func firstText(_ providers: [NSItemProvider]) async -> String? {
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-            if let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
+            // Apps share text as a string, styled text, or only its UTF-8 bytes.
+            var text = await object(String.self, from: provider)
+            if text == nil, provider.canLoadObject(ofClass: NSAttributedString.self) {
+                text = await withCheckedContinuation { done in
+                    _ = provider.loadObject(ofClass: NSAttributedString.self) { object, _ in
+                        done.resume(returning: (object as? NSAttributedString)?.string)
+                    }
+                }
+            }
+            if text == nil, let data = await data(provider, UTType.plainText.identifier) {
+                text = String(data: data, encoding: .utf8)
+            }
+            if let text,
                !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
         }
         return nil
+    }
+
+    private static func object<T: _ObjectiveCBridgeable>(_ type: T.Type, from provider: NSItemProvider) async -> T?
+    where T._ObjectiveCType: NSItemProviderReading {
+        await withCheckedContinuation { done in
+            _ = provider.loadObject(ofClass: type) { object, _ in done.resume(returning: object) }
+        }
+    }
+
+    /// A title on one line: Safari's titles can carry line breaks, which
+    /// would break the `- [Title](url)` bullet.
+    nonisolated private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    nonisolated private static func thumbnail(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 288,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(UIImage.init(cgImage:))
     }
 
     private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
@@ -153,8 +202,10 @@ final class ShareModel {
                 let name = try vault.saveAttachment(data, named: link.lastPathComponent)
                 line = "- [[\(name)]]" + note
             } else {
-                let label = title.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
-                line = "- [\(label)](\(link.absoluteString))" + note
+                let label = oneLine(title).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+                // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
+                let address = link.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+                line = "- [\(label)](\(address))" + note
             }
             text = Vault.appending(line, underHeading: linksHeading, in: text)
         case .text(let words):
@@ -167,9 +218,8 @@ final class ShareModel {
             format.dateFormat = "yyyy-MM-dd HHmmss"
             let stamp = format.string(from: .now)
             var embeds: [String] = []
-            for (i, data) in photos.enumerated() {
-                let ext = Self.isPNG(data) ? "png" : "jpg"
-                let name = try vault.saveAttachment(data, named: "Photo \(stamp)\(photos.count > 1 ? "-\(i + 1)" : "").\(ext)")
+            for (i, photo) in photos.enumerated() {
+                let name = try vault.saveAttachment(photo.data, named: "Photo \(stamp)\(photos.count > 1 ? "-\(i + 1)" : "").\(photo.ext)")
                 embeds.append("![[\(name)]]")
             }
             if !thought.isEmpty { embeds.insert(thought, at: 0) }
@@ -185,10 +235,6 @@ final class ShareModel {
         while out.hasSuffix("\n\n") { out.removeLast() }
         if !out.isEmpty && !out.hasSuffix("\n") { out += "\n" }
         return out + block + "\n"
-    }
-
-    nonisolated private static func isPNG(_ data: Data) -> Bool {
-        data.starts(with: [0x89, 0x50, 0x4E, 0x47])
     }
 }
 
@@ -264,8 +310,8 @@ struct ShareCard: View {
         case .photos(let photos):
             ScrollView(.horizontal) {
                 HStack(spacing: Tokens.space2) {
-                    ForEach(Array(photos.enumerated()), id: \.offset) { _, data in
-                        if let image = UIImage(data: data) {
+                    ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
+                        if let image = photo.thumbnail {
                             Image(uiImage: image).resizable().scaledToFill()
                                 .frame(width: 96, height: 96)
                                 .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))

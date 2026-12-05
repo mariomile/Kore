@@ -794,3 +794,73 @@ Not done:
 - The QR scanner row needs a camera, so the simulator doesn't show it.
 
 Screenshots: `v14-{settings,cloud-off,cloud-synced,cloud-paused}-{light,dark}.png`.
+
+## v15: chat photos, tab shortcuts, Open on folders, share, meaning search (iOS 27.2 SDK)
+
+Checked on the iPhone 17 Pro and iPad Pro 11 simulators (iOS 27.2) with a
+synthetic vault (`ci/make-vault.py`), light and dark, driven by XCUITest
+(taps, long presses, swipes, Safari and Photos share sheets).
+
+| Area | Result |
+|---|---|
+| Chat greeting | Kore logo and "Good evening, Mario" once the name is set in Settings, AI |
+| + sheet | Camera, recent photos (after access), Photos, Files, Attach a note, Attach today, New chat |
+| Photo | A recent photo lands in the composer and in the sent bubble |
+| Made with AI | Drawer row opens it; empty state shown (no tool write without Claude) |
+| Tab long press | Daily: recent days, jumps to Yesterday. All notes: recent notes, opens one. Chat: recent chats |
+| Open on folders | Tab becomes Folder/Folders and opens on the folder page; back arrow reaches All notes; Folders chip returns; Reset stays on folders; off goes back to All notes |
+| Day swipe | Left/right anywhere on the page moves a day; vertical scroll and text selection don't |
+| Editor settings | Largest text size applies to the next note opened; toggles; Version 1.0 (1) |
+| Share extension | Safari link: `- [Example Domain](https://example.com/)` under `## [[Links]]` in today's daily, shown by the app. Photos: saved to `attachments/` and embedded at the end of the day |
+| Meaning search | "growing vegetables" (no word match) shows Related by meaning |
+| iPad | Rail on the left, beside the pages |
+| Home Screen | Kore icon |
+
+Meaning search (simulator, `sentence-en` fallback: the contextual model has
+no assets on the simulator):
+
+| Vault | First index | Warm launch | Query |
+|---|---|---|---|
+| 12 notes | 0.3-0.5 s | ~0 | 34 ms |
+| 2000 synthetic notes | 24 s | 0.4-1.2 s (cache read) | 37-39 ms |
+
+A query sent while the index is still building waits for it (1.2 s seen).
+
+Fixed during the run:
+
+- The day swipe never started outside a checkbox or a link: the editor's
+  gesture gate only let taps through. It now starts anywhere, but not while
+  text is selected.
+- The iPad rail never showed: the size class was read in the App, where it
+  is always empty. Read in a view, with the rail beside the pages, not over
+  them.
+- Search showed "No results" over the Related by meaning list, which is
+  exactly the case it exists for.
+- The second tab kept its old VoiceOver name after "Open on folders" changed.
+- Share extension: photos keep their real type (a HEIC stays .heic, was
+  named .jpg); thumbnails decoded once off the main thread instead of full
+  photos on every redraw; page titles on one line and `(` `)` escaped in the
+  link; text shared as styled text or bytes is read too; deprecated item
+  loading replaced.
+- Chat photos are scaled and encoded off the main thread; only the latest 20
+  go back to Claude on each turn (older ones become "(a photo)").
+- Meaning index: an update arriving during a build runs after it instead of
+  being dropped; the log names the model and the build time.
+- Greeting logo: token radius, no shadow.
+
+Not verifiable on the simulator:
+
+- Claude replies (no key): the image block shape was read in code,
+  `{"type":"image","source":{"type":"base64","media_type":"image/jpeg",...}}`,
+  always JPEG bytes.
+- Apple's model (no assets): the chat shows its error with Retry.
+- Camera (no camera; the picker falls back to the library).
+- Sharing plain text: Safari's edit menu on iOS 27.2 has no Share, and no
+  other stock app shares bare text; the path was read and fixed in code.
+- The contextual embedding model; ranking with the English fallback is weak
+  (Garden is not in the top five for "growing vegetables").
+- Simulator builds signed with `CODE_SIGNING_ALLOWED=NO` have no App Group,
+  so the share extension writes into its own container there; ad-hoc signing
+  with the entitlements was needed for the test.
+
+Screenshots: `v15-{chat-greeting,chat-plus,chat-photo,made-with-ai,tab-longpress-daily,tab-longpress-all,folders-home,settings,share-sheet,share-sheet-photo,search-related,daily-swipe-before,daily-swipe-after,editor-large-text,ipad,app-icon}-{light,dark}.png`.

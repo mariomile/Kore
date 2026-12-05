@@ -521,6 +521,9 @@ struct NoteEditor: UIViewRepresentable {
         /// own tap, so ticking a box never opens the keyboard or the Markdown.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
+            // A day swipe begins anywhere on the page, but never while text
+            // is selected: a horizontal drag then adjusts the selection.
+            if g is UISwipeGestureRecognizer { return view.selectedRange.length == 0 }
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil
         }

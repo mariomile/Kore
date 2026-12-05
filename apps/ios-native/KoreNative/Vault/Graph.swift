@@ -190,6 +190,21 @@ extension Vault {
         return tags
     }
 
+    /// Every tag with the notes carrying it, from the index or a scan: for
+    /// counts that must leave some notes out (private ones, for a cloud model).
+    func tagPaths() -> [String: Set<String>] {
+        guard let db = openIndex() else { return scanTags() }
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT tag, note_path FROM tags", -1, &stmt, nil) == SQLITE_OK else { return scanTags() }
+        defer { sqlite3_finalize(stmt) }
+        var map: [String: Set<String>] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            map[Self.text(stmt, 0), default: []].insert(Self.text(stmt, 1))
+        }
+        return map
+    }
+
     /// The notes carrying `tag`, newest first.
     func notes(tagged tag: String) -> [NoteSummary] {
         guard let db = openIndex() else {

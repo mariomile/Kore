@@ -143,7 +143,20 @@ struct VaultTools: Sendable {
     }
 
     func tags() -> Output {
-        let found = vault.tags() ?? []
+        // A cloud model must not learn tags that live only in private notes.
+        let found = allowPrivate ? (vault.tags() ?? []) : {
+            var hiddenByPath: [String: Bool] = [:]
+            return vault.tagPaths().compactMap { tag, paths -> TagCount? in
+                let count = paths.filter { path in
+                    if let known = hiddenByPath[path] { return !known }
+                    let isHidden = hidden(path)
+                    hiddenByPath[path] = isHidden
+                    return !isHidden
+                }.count
+                return count > 0 ? TagCount(tag: tag, count: count) : nil
+            }
+            .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+        }()
         let text = found.prefix(200).map { "#\($0.tag) (\($0.count))" }.joined(separator: ", ")
         return Output(text: text.isEmpty ? "No tags yet." : text, activity: ToolActivity(tool: "list_tags", summary: "Listed tags"))
     }

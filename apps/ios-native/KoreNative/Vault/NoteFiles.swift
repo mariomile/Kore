@@ -39,12 +39,11 @@ extension Vault {
         if let text = try? read(next), text.hasPrefix("# \(old)\n") || text == "# \(old)" {
             try? ("# \(name)" + text.dropFirst(2 + old.count)).write(to: url(for: next), atomically: true, encoding: .utf8)
         }
-        return (next, relink(from: old, to: name, folder: folder))
+        return (next, rewriteLinks(to: old, inFolder: folder, as: name, bare: true))
     }
 
     /// Moves the note into `folder` ("" is the vault's root), keeping its name.
-    /// Bare `[[Name]]` links keep working; folder-qualified ones
-    /// (`[[Old/Name]]`) are not rewritten yet.
+    /// Bare `[[Name]]` links keep working; `[[OldFolder/Name]]` ones follow.
     func move(_ path: String, toFolder folder: String) throws -> String {
         let clean = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         guard !clean.contains("..") else { throw FileError.badName }
@@ -54,6 +53,9 @@ extension Vault {
         guard !FileManager.default.fileExists(atPath: url(for: next).path) else { throw FileError.taken((file as NSString).deletingPathExtension) }
         try FileManager.default.createDirectory(at: url(for: next).deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: url(for: path), to: url(for: next))
+        let stem = (file as NSString).deletingPathExtension
+        let from = (path as NSString).deletingLastPathComponent
+        if !from.isEmpty { _ = rewriteLinks(to: stem, inFolder: from, as: (clean.isEmpty ? "" : clean + "/") + stem, bare: false) }
         return next
     }
 
@@ -97,7 +99,10 @@ extension Vault {
     /// another note also has the old name, bare links may mean that one, so
     /// only the folder-qualified links are rewritten. Returns the paths it
     /// changed.
-    private func relink(from old: String, to new: String, folder: String) -> [String] {
+    /// `bare`: also rewrite unqualified `[[old]]` (a rename; a move keeps
+    /// them valid). `replacement` replaces the folder prefix and name of a
+    /// qualified link, and the name of a bare one.
+    private func rewriteLinks(to old: String, inFolder folder: String, as replacement: String, bare: Bool) -> [String] {
         let escaped = NSRegularExpression.escapedPattern(for: old)
         guard let pattern = try? NSRegularExpression(pattern: #"\[\[((?:[^\]|#]*/)?)"# + escaped + #"(?=[\]|#])"#, options: .caseInsensitive) else { return [] }
         let paths = markdownPaths().map(\.path)
@@ -110,9 +115,11 @@ extension Vault {
             var next = text
             for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
                 let prefix = ns.substring(with: match.range(at: 1))
-                let mine = prefix.isEmpty ? !ambiguous : prefix.caseInsensitiveCompare(ownPrefix) == .orderedSame
+                let mine = prefix.isEmpty ? bare && !ambiguous : prefix.caseInsensitiveCompare(ownPrefix) == .orderedSame
                 guard mine, let range = Range(match.range, in: next) else { continue }
-                next.replaceSubrange(range, with: "[[" + prefix + new)
+                // A rename keeps the link's folder; a move swaps it.
+                let target = prefix.isEmpty || bare ? prefix + replacement : replacement
+                next.replaceSubrange(range, with: "[[" + target)
             }
             guard next != text else { continue }
             if (try? save(next, to: path, base: text)) != nil { changed.append(path) }

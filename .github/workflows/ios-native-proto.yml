@@ -36,7 +36,7 @@ jobs:
         run: |
           brew install xcodegen
           # The runner has no iOS 27 SDK: swap the iOS 27 schema intents for
-          # stand-ins and build the app alone (the widget uses them too).
+          # stand-ins and build the app without the widget (it uses them too).
           rm KoreNative/Intents/NoteEntities.swift KoreNative/Intents/NoteIntents.swift KoreNative/App/KoreShortcuts.swift
           cp ci/IOS26Stubs.swift KoreNative/Intents/
           sed -i '' 's/iOS: "27.0"/iOS: "26.0"/' project.yml
@@ -44,7 +44,7 @@ jobs:
           import re
           p = 'project.yml'
           s = open(p).read()
-          s = s.replace("    dependencies:\n      - target: KoreWidgets\n", "")
+          s = s.replace("      - target: KoreWidgets\n", "", 1)
           open(p, 'w').write(s)
           PY
           xcodegen

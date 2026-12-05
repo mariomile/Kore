@@ -156,8 +156,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let level = m.range(at: 1).length
             let (size, weight): (CGFloat, Tokens.Weight) = switch level {
             case 1: (Tokens.subjectSize, .bold)
-            case 2: (22, .semibold)
-            case 3: (19, .semibold)
+            case 2: (22 + Tokens.bodySize - 17, .semibold)
+            case 3: (19 + Tokens.bodySize - 17, .semibold)
             default: (Tokens.bodySize, .semibold)
             }
             let p = NSMutableParagraphStyle()

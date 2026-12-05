@@ -39,6 +39,8 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     /// An answer written by the on-device model: it may quote private notes,
     /// so it is never sent on to a cloud model.
     var onDevice: Bool? = nil
+    /// Photos sent with a user message: file names in `ChatImages.folder`.
+    var images: [String]? = nil
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -141,6 +143,12 @@ enum ChatSettings {
         set { defaults.set(newValue.rawValue, forKey: "chat.effort") }
     }
 
+    /// What the greeting calls the user ("Good evening, Mario"); empty for none.
+    static var name: String {
+        get { defaults.string(forKey: "chat.name") ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "chat.name") }
+    }
+
     static var customInstructions: String {
         get { defaults.string(forKey: "chat.instructions") ?? "" }
         set { defaults.set(newValue, forKey: "chat.instructions") }
@@ -217,6 +225,7 @@ final class ChatHistory {
     }
 
     func delete(_ id: UUID) {
+        if let gone = conversation(id) { ChatImages.remove(gone.messages.flatMap { $0.images ?? [] }) }
         conversations.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: file(id))
     }

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Kore's chat, full screen: a quiet greeting on an empty page, the
@@ -7,6 +8,8 @@ import SwiftUI
 struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
     let openNote: (String) -> Void
+    /// A chat to open on arrival (the tab bar's quick list), else a new one.
+    var conversation: UUID? = nil
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,6 +19,12 @@ struct ChatScreen: View {
     @State private var showDrawer = false
     @State private var showModels = false
     @State private var pickingNote = false
+    @State private var adding = false
+    @State private var pickingPhotos = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var importingFiles = false
+    @State private var shooting = false
+    @State private var showMadeWithAI = false
     @State private var toast: String?
     @FocusState private var composing: Bool
 
@@ -38,7 +47,8 @@ struct ChatScreen: View {
                     .ignoresSafeArea()
                     .onTapGesture { withAnimation(.snappy) { showDrawer = false } }
                     .transition(.opacity)
-                ChatDrawer(chat: chat, close: { withAnimation(.snappy) { showDrawer = false } }, newChat: newChat)
+                ChatDrawer(chat: chat, close: { withAnimation(.snappy) { showDrawer = false } }, newChat: newChat,
+                           madeWithAI: { showMadeWithAI = true })
                     .transition(.move(edge: .leading))
             }
         }
@@ -48,6 +58,51 @@ struct ChatScreen: View {
             if showDrawer, value.translation.width < -60 { withAnimation(.snappy) { showDrawer = false } }
         })
         .sheet(isPresented: $showModels) { ModelPicker(chat: chat) }
+        .sheet(isPresented: $adding) {
+            AddSheet(chat: chat, actions: AddSheet.Actions(
+                camera: { adding = false; shooting = true },
+                photos: { adding = false; pickingPhotos = true },
+                files: { adding = false; importingFiles = true },
+                note: { adding = false; pickingNote = true },
+                today: { adding = false; attachToday() },
+                save: chat.isEmpty ? nil : { adding = false; saveAsNote() },
+                newChat: { adding = false; newChat() }))
+        }
+        .sheet(isPresented: $showMadeWithAI) {
+            MadeWithAIView { path in
+                showMadeWithAI = false
+                openNote(path)
+            }
+        }
+        .fullScreenCover(isPresented: $shooting) {
+            CameraPicker { image in
+                if let image, let photo = ChatImage(image) { chat.attachedImages.append(photo) }
+            }
+            .ignoresSafeArea()
+        }
+        .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: 5, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            Task {
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self), let photo = ChatImage(data: data) {
+                        chat.attachedImages.append(photo)
+                    }
+                }
+            }
+        }
+        .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            for url in urls.prefix(5) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url), let photo = ChatImage(data: data) { chat.attachedImages.append(photo) }
+            }
+        }
+        .task {
+            if let conversation { chat.open(conversation) }
+        }
         .sheet(isPresented: $pickingNote) {
             NotePicker { note in
                 if !chat.attached.contains(note) { chat.attached.append(note) }
@@ -109,17 +164,25 @@ struct ChatScreen: View {
     // MARK: Empty state
 
     private var greeting: some View {
-        VStack(spacing: Tokens.space3) {
+        VStack(spacing: Tokens.space4) {
             Spacer()
-            KoreIcon(name: "Sparkles", size: 28)
-                .foregroundStyle(Color(token: Tokens.accent))
-            Text(Self.greetingLine)
-                .font(.inter(22))
-                .kerning(-0.02 * 22)
-                .foregroundStyle(Color(token: Tokens.text))
-            Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
-                .font(.inter(14))
-                .foregroundStyle(Color(token: Tokens.textMuted))
+            Image("KoreLogo")
+                .resizable()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .accessibilityHidden(true)
+            VStack(spacing: Tokens.space2) {
+                Text(Self.greetingLine(name: ChatSettings.name))
+                    .font(.inter(30, .semibold))
+                    .kerning(-0.03 * 30)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .multilineTextAlignment(.center)
+                Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .padding(.horizontal, Tokens.space5)
             Spacer()
             Spacer()
             suggestions
@@ -152,12 +215,13 @@ struct ChatScreen: View {
 
     private static let starters = ["What's on today?", "Summarize my week", "What are my open tasks?", "What did I write about recently?"]
 
-    private static var greetingLine: String {
-        switch Calendar.current.component(.hour, from: .now) {
+    private static func greetingLine(name: String) -> String {
+        let hello = switch Calendar.current.component(.hour, from: .now) {
         case 5..<12: "Good morning"
         case 12..<18: "Good afternoon"
         default: "Good evening"
         }
+        return name.isEmpty ? hello : "\(hello), \(name)"
     }
 
     // MARK: Transcript
@@ -191,6 +255,32 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
+            if !chat.attachedImages.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Tokens.space2) {
+                        ForEach(chat.attachedImages) { photo in
+                            PhotoThumb(data: photo.jpeg, size: 64)
+                                .overlay(alignment: .topTrailing) {
+                                    Button { chat.attachedImages.removeAll { $0.id == photo.id } } label: {
+                                        KoreIcon(name: "Close", size: 12)
+                                            .foregroundStyle(Color(token: Tokens.surface))
+                                            .frame(width: 20, height: 20)
+                                            .background(Circle().fill(Color(token: Tokens.text)))
+                                            .frame(width: 44, height: 44, alignment: .topTrailing)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .offset(x: 6, y: -6)
+                                    .accessibilityLabel("Remove photo")
+                                }
+                        }
+                    }
+                    .padding(.top, Tokens.space2)
+                    .padding(.trailing, Tokens.space2)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
             if !chat.attached.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: Tokens.space2) {
@@ -248,32 +338,33 @@ struct ChatScreen: View {
         .padding(.horizontal, Tokens.space3)
         .padding(.bottom, Tokens.space2)
         .animation(.snappy, value: chat.attached)
+        .animation(.snappy, value: chat.attachedImages)
     }
 
     private var plusMenu: some View {
-        Menu {
-            Button { pickingNote = true } label: { Label("Attach a note", image: "Note") }
-            Button {
-                let path = store.daily.path(for: .now)
-                if let today = store.vault.summary(of: path), !chat.attached.contains(today) { chat.attached.append(today) }
-            } label: { Label("Attach today", image: "CalendarDays") }
-            Divider()
-            if !chat.isEmpty {
-                Button {
-                    if let path = chat.saveAsNote(vault: store.vault) {
-                        store.noteChangedOnDisk(path)
-                        flash("Saved as a note")
-                    }
-                } label: { Label("Save chat as note", image: "NotePlus") }
-            }
-            Button(action: newChat) { Label("New chat", image: "Pencil") }
+        Button {
+            composing = false
+            adding = true
         } label: {
             KoreIcon(name: "Plus", size: 22)
                 .foregroundStyle(Color(token: Tokens.text))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Add")
+    }
+
+    private func attachToday() {
+        let path = store.daily.path(for: .now)
+        if let today = store.vault.summary(of: path), !chat.attached.contains(today) { chat.attached.append(today) }
+    }
+
+    private func saveAsNote() {
+        if let path = chat.saveAsNote(vault: store.vault) {
+            store.noteChangedOnDisk(path)
+            flash("Saved as a note")
+        }
     }
 
     private var micButton: some View {
@@ -303,7 +394,7 @@ struct ChatScreen: View {
     }
 
     private var sendButton: some View {
-        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty
+        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty
         return Button {
             if chat.streaming { chat.stop() } else { send(draft) }
         } label: {
@@ -362,16 +453,27 @@ private struct MessageView: View {
 
     var body: some View {
         if message.role == .user {
-            HStack {
-                Spacer(minLength: 48)
-                Text(Self.userText(message.text))
-                    .font(.inter(16))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .padding(.horizontal, Tokens.space4)
-                    .padding(.vertical, Tokens.space3)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(token: Tokens.surface)))
-                    .textSelection(.enabled)
+            VStack(alignment: .trailing, spacing: Tokens.space2) {
+                if let images = message.images, !images.isEmpty {
+                    HStack(spacing: Tokens.space2) {
+                        ForEach(images, id: \.self) { name in
+                            PhotoThumb(name: name, size: images.count == 1 ? 160 : 96)
+                        }
+                    }
+                }
+                let words = Self.userText(message.text)
+                if !words.isEmpty {
+                    Text(words)
+                        .font(.inter(16))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .padding(.horizontal, Tokens.space4)
+                        .padding(.vertical, Tokens.space3)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(token: Tokens.surface)))
+                        .textSelection(.enabled)
+                }
             }
+            .padding(.leading, 48)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: Tokens.space3) {
                 if !message.activity.isEmpty {
@@ -566,6 +668,7 @@ private struct ChatDrawer: View {
     let chat: ChatController
     let close: () -> Void
     let newChat: () -> Void
+    let madeWithAI: () -> Void
     @State private var query = ""
     @State private var renaming: Conversation?
     @State private var newTitle = ""
@@ -582,6 +685,21 @@ private struct ChatDrawer: View {
                 .padding(.bottom, Tokens.space2)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if query.isEmpty {
+                        Button(action: madeWithAI) {
+                            HStack(spacing: Tokens.space3) {
+                                KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.accent))
+                                Text("Made with AI").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Spacer(minLength: 0)
+                                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                            }
+                            .padding(.horizontal, Tokens.space4)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowPressStyle())
+                        .padding(.horizontal, Tokens.space2)
+                    }
                     let pinned = filter(chat.history.pinned), recents = filter(chat.history.recents)
                     if !pinned.isEmpty {
                         SectionTitle(text: "Pinned").padding(.horizontal, Tokens.space5).padding(.top, Tokens.space3)
@@ -866,6 +984,7 @@ struct ChatSettingsView: View {
     @State private var hasKey = Keychain.anthropicKey != nil
     @State private var key = ""
     @State private var instructions = ChatSettings.customInstructions
+    @State private var name = ChatSettings.name
 
     var body: some View {
         List {
@@ -909,6 +1028,12 @@ struct ChatSettingsView: View {
             } header: { SectionTitle(text: "Claude") } footer: {
                 Text("The key stays in this iPhone's Keychain. Private notes never reach Claude.").font(.inter(13))
             }
+            Section {
+                TextField("Your first name", text: $name)
+                    .textContentType(.givenName)
+                    .onChange(of: name) { _, value in ChatSettings.name = value }
+                    .frame(minHeight: 44)
+            } header: { SectionTitle(text: "What should Kore call you?") }
             Section {
                 TextField("For example: answer in Italian", text: $instructions, axis: .vertical)
                     .lineLimit(3...8)

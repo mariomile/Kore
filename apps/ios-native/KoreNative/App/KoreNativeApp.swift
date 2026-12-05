@@ -15,6 +15,10 @@ struct KoreNativeApp: App {
     @State private var showPerf = false
     @State private var showCapture = false
     @State private var showChat = false
+    /// A chat picked from the Chat button's long-press menu.
+    @State private var chatToOpen: UUID?
+    @State private var recentChats: [(id: UUID, title: String)] = []
+    @State private var dayJump: DayJump?
     @State private var tab = AppTab.daily
     /// Bumped by New, Daily: brings the Daily tab back to today.
     @State private var toToday = 0
@@ -22,6 +26,7 @@ struct KoreNativeApp: App {
     @State private var keyboard = KeyboardWatch()
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     init() {
         let store = VaultStore()
@@ -45,15 +50,16 @@ struct KoreNativeApp: App {
             // Kore's layout: three stacks kept alive under one floating bar,
             // so each tab keeps its place, as in the Kore iPhone app.
             ZStack {
-                stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday) }
+                stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
                 stack(.all, path: $allPath) { NoteListScreen(path: $allPath) }
                 stack(.tasks, path: $tasksPath) { TasksScreen() }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboard.visible {
-                    KoreTabBar(tab: $tab, reselect: popToRoot, chat: { showChat = true }, new: { showCapture = true })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                if !keyboard.visible, widthClass != .regular { tabBar(vertical: false) }
+            }
+            // iPad: the same bar as a rail down the left, always there.
+            .safeAreaInset(edge: .leading, spacing: 0) {
+                if widthClass == .regular { tabBar(vertical: true) }
             }
             .animation(.snappy, value: keyboard.visible)
             .background(Color(token: Tokens.surfaceApp))
@@ -68,11 +74,11 @@ struct KoreNativeApp: App {
                     toToday += 1
                 }, note: openNewNote)
             }
-            .fullScreenCover(isPresented: $showChat) {
+            .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
                 ChatScreen(openNote: { path in
                     showChat = false
                     openNote(at: path)
-                })
+                }, conversation: chatToOpen)
                 .environment(store)
                 .environment(cloud)
             }
@@ -86,6 +92,7 @@ struct KoreNativeApp: App {
                 await store.load()
                 store.onLocalChange = { [cloud] in cloud.localChanged() }
                 cloud.resume()
+                loadRecentChats()
                 guard !reportedLaunch else { return }
                 reportedLaunch = true
                 // The list is on screen on the next runloop turn.
@@ -133,6 +140,49 @@ struct KoreNativeApp: App {
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
         }
+    }
+
+    private func tabBar(vertical: Bool) -> some View {
+        KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; showChat = true }, new: { showCapture = true },
+                   quick: quickItems, recentChats: recentChats.map { chat in
+                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; showChat = true }
+                   }, vertical: vertical)
+            .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
+    }
+
+    /// Holding a tab: Daily offers the last days with a note, All notes the
+    /// notes changed last. Tasks has no shortcuts.
+    private func quickItems(_ item: AppTab) -> [QuickItem] {
+        guard store.loaded else { return [] }
+        switch item {
+        case .daily:
+            let calendar = Calendar.current
+            let today = calendar.startOfDay(for: .now)
+            let days = (1..<21).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+                .filter { store.exists(store.daily.path(for: $0)) }
+                .prefix(6)
+            return ([today] + days).map { day in
+                let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
+                    : day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+                return QuickItem(title: title, icon: "CalendarDays") {
+                    tab = .daily
+                    dailyPath = []
+                    dayJump = DayJump(day: day)
+                }
+            }
+        case .all:
+            return store.notes.sorted { $0.modified > $1.modified }.prefix(6).map { note in
+                QuickItem(title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
+            }
+        case .tasks:
+            return []
+        }
+    }
+
+    /// The Chat button's long-press menu: the five latest chats.
+    private func loadRecentChats() {
+        let history = ChatHistory()
+        recentChats = history.conversations.prefix(5).map { ($0.id, $0.title) }
     }
 
     /// One tab's navigation stack: on screen only while its tab is, alive always.

@@ -51,9 +51,10 @@ enum NoteText {
     /// `private: true` in the frontmatter: the note never leaves the device,
     /// so only the on-device model may read it (Kore's chat rule).
     static func isPrivate(_ text: String) -> Bool {
-        guard let yaml = splitFrontmatter(text).0 else { return false }
-        for line in yaml.split(separator: "\n") where line.hasPrefix("private:") {
-            let value = line.dropFirst(8).trimmingCharacters(in: .whitespaces).lowercased()
+        // CRLF files split into "\r\n" graphemes: normalise first.
+        guard let yaml = splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { return false }
+        for line in yaml.split(separator: "\n") where line.lowercased().hasPrefix("private:") {
+            let value = line.dropFirst(8).trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))).lowercased()
             return ["true", "yes", "on", "1"].contains(value)
         }
         return false

@@ -56,6 +56,9 @@ final class ChatController {
     func stop() {
         replyTask?.cancel()
         replyTask = nil
+        // New chat or Open cancel a reply whose tail no longer touches
+        // `streaming` (it belongs to another conversation): free the composer.
+        streaming = false
     }
 
     private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
@@ -71,15 +74,17 @@ final class ChatController {
             return
         }
         let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
-        let asked = current.messages
-        current.messages.append(ChatMessage(role: .assistant, text: ""))
+        // Private notes never reach a cloud model, also as quoted in earlier
+        // on-device answers of this conversation.
+        let asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
+        current.messages.append(ChatMessage(role: .assistant, text: "", onDevice: model.onDevice ? true : nil))
         let index = current.messages.count - 1
         let id = current.id
         streaming = true
         replyTask = Task {
             do {
                 for try await event in engine.reply(to: asked, tools: tools) {
-                    guard current.id == id else { break }
+                    guard current.id == id, index < current.messages.count else { break }
                     switch event {
                     case .text(let delta): current.messages[index].text += delta
                     case .activity(let line): current.messages[index].activity.append(line)
@@ -91,7 +96,7 @@ final class ChatController {
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
-                if current.id == id { current.messages[index].error = error.localizedDescription }
+                if current.id == id, index < current.messages.count { current.messages[index].error = error.localizedDescription }
             }
             guard current.id == id else { return }
             streaming = false

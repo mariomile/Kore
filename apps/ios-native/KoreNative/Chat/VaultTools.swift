@@ -112,8 +112,8 @@ struct VaultTools: Sendable {
         var parts: [String] = [], paths: [String] = []
         for ref in references {
             guard let path = resolve(ref) else { parts.append("## \(ref)\nNo such note."); continue }
+            if hidden(path) { parts.append("## \(ref)\nThis note is private and stays on the device."); continue }
             let text = (try? vault.read(path)) ?? ""
-            if !allowPrivate && NoteText.isPrivate(text) { parts.append("## \(ref)\nThis note is private and stays on the device."); continue }
             paths.append(path)
             let body = text.count > 24_000 ? String(text.prefix(24_000)) + "\n[…cut]" : text
             parts.append("## \(path)\n\(body)")
@@ -134,7 +134,7 @@ struct VaultTools: Sendable {
         for back in 0..<days {
             guard let day = Calendar.current.date(byAdding: .day, value: -back, to: .now) else { continue }
             let path = layout.path(for: day)
-            guard let text = try? vault.read(path), allowPrivate || !NoteText.isPrivate(text) else { continue }
+            guard !hidden(path), let text = try? vault.read(path) else { continue }
             paths.append(path)
             parts.append("## \(day.formatted(date: .complete, time: .omitted)) (path: \(path))\n\(text.prefix(8_000))")
         }
@@ -149,13 +149,12 @@ struct VaultTools: Sendable {
     }
 
     func tasks(limit: Int) -> Output {
-        var hidden: [String: Bool] = [:]
+        var known: [String: Bool] = [:]
         let found = vault.todayFirstTasks(limit: limit * 2).filter { task in
-            if allowPrivate { return true }
-            if let known = hidden[task.notePath] { return !known }
-            let isPrivate = NoteText.isPrivate((try? vault.read(task.notePath)) ?? "")
-            hidden[task.notePath] = isPrivate
-            return !isPrivate
+            if let seen = known[task.notePath] { return !seen }
+            let isHidden = hidden(task.notePath)
+            known[task.notePath] = isHidden
+            return !isHidden
         }.prefix(limit)
         let text = found.map { "- [ ] \($0.text) (in \($0.noteTitle), path: \($0.notePath))" }.joined(separator: "\n")
         return Output(text: text.isEmpty ? "No open tasks." : text, activity: ToolActivity(tool: "list_tasks", summary: "Looked at open tasks"))
@@ -164,7 +163,7 @@ struct VaultTools: Sendable {
     // MARK: Writing
 
     func addToToday(_ line: String, task: Bool) throws -> Output {
-        let path = DailyLayout.load(root: vault.root).path(for: .now)
+        let path = vault.todayPath()
         let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
         try vault.append(task ? "- [ ] " + clean : clean, to: path)
         return Output(text: "Added to today's note (\(path)).", activity: ToolActivity(tool: "add_to_today", summary: task ? "Added a task to today" : "Added to today", paths: [path]), wrote: [path])
@@ -227,12 +226,18 @@ struct VaultTools: Sendable {
 
     private func writable(_ ref: String) throws -> String {
         guard let path = resolve(ref) else { throw ToolError.notFound(ref) }
-        if !allowPrivate, NoteText.isPrivate((try? vault.read(path)) ?? "") { throw ToolError.privateNote(title(path)) }
+        if hidden(path) { throw ToolError.privateNote(title(path)) }
         return path
     }
 
-    private func visible(_ note: NoteSummary) -> Bool {
-        allowPrivate || !NoteText.isPrivate((try? vault.read(note.path)).map { String($0.prefix(2048)) } ?? "")
+    private func visible(_ note: NoteSummary) -> Bool { !hidden(note.path) }
+
+    /// True when a cloud model must not see this note: `private: true`, or a
+    /// file that can't be read now (an iCloud placeholder), which fails closed.
+    private func hidden(_ path: String) -> Bool {
+        guard !allowPrivate else { return false }
+        guard let text = try? vault.read(path) else { return true }
+        return NoteText.isPrivate(text)
     }
 
     private func title(_ path: String) -> String {

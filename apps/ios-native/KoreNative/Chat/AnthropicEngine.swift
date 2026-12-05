@@ -48,11 +48,13 @@ struct AnthropicEngine: ChatEngine {
                     results.append(await call(name, id: id, input: turn.invalid.contains(id) ? nil : block["input"], tools: tools, out))
                 }
                 messages.append(["role": "user", "content": results])
+            case "pause_turn": continue // a long turn the API paused: send it back to go on
             case "refusal": throw ChatError.refused
             case "max_tokens": throw ChatError.cutOff
             default: return
             }
         }
+        throw ChatError.tooManySteps
     }
 
     /// Runs one tool and returns its `tool_result` block. A bad input or a

@@ -46,3 +46,119 @@
 .kore-editor .kore-vault-media[data-kind='audio'] .kore-vault-media-player {
   height: 2.5rem;
 }
+
+/* A PDF: its first page as a sheet peeking out of the card, cropped by the
+   name row like a document half out of its folder. The sheet is white on
+   both themes because the page is; the card around it takes the surface
+   tone, and hover/pressed are steps in that ramp. The whole card opens the
+   file, so its target is far past 44pt. */
+.kore-editor .kore-vault-media[data-kind='pdf'] {
+  display: flex;
+  flex-direction: column;
+  max-width: 34rem;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.kore-editor .kore-vault-media[data-kind='pdf']:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.kore-vault-pdf-stage {
+  display: flex;
+  justify-content: center;
+  height: 12.5rem;
+  padding: 1.25rem 1.5rem 0;
+  overflow: hidden;
+}
+.kore-vault-pdf-page {
+  display: block;
+  width: min(62%, 17rem);
+  height: auto;
+  align-self: flex-start;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background-color: white;
+  box-shadow: var(--shadow-sm);
+  /* Hidden until drawn: no broken-image glyph, no white flash. */
+  opacity: 0;
+  transform: translateY(0.25rem);
+  transition:
+    opacity var(--duration-base) var(--ease-standard),
+    transform var(--duration-base) var(--ease-standard);
+}
+.kore-vault-media[data-page='ready'] .kore-vault-pdf-page {
+  opacity: 1;
+  transform: none;
+}
+.kore-vault-pdf-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 0.9rem;
+}
+.kore-vault-pdf-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+}
+.kore-vault-pdf-glyph {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.kore-vault-pdf-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.kore-vault-pdf-name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kore-vault-pdf-kind {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+}
+.kore-vault-pdf-open {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--text-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+/* Pointer hover only: on touch a hover state sticks after the tap (the card
+   stayed a step darker once Quick Look closed). Pressed is the touch cue. */
+@media (hover: hover) {
+  .kore-editor .kore-vault-media[data-kind='pdf']:hover {
+    background-color: var(--surface-active);
+  }
+  .kore-editor .kore-vault-media[data-kind='pdf'][data-page='ready']:hover .kore-vault-pdf-page {
+    transform: translateY(-0.2rem);
+  }
+  .kore-editor .kore-vault-media[data-kind='pdf']:hover .kore-vault-pdf-open {
+    color: var(--text);
+  }
+}
+.kore-editor .kore-vault-media[data-kind='pdf']:active {
+  background-color: var(--surface-active);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kore-vault-pdf-page {
+    transition: opacity var(--duration-base) var(--ease-standard);
+    transform: none;
+  }
+  .kore-editor .kore-vault-media[data-kind='pdf'][data-page='ready']:hover .kore-vault-pdf-page {
+    transform: none;
+  }
+}

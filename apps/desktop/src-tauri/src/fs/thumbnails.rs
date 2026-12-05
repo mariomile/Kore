@@ -7,6 +7,9 @@
 //! nothing Obsidian or an agent would see). The cache key folds in the
 //! file's path, size and modification time, so an edited image gets a fresh
 //! thumbnail and a stale one is simply never asked for again.
+//!
+//! A PDF's page asked with `kore-pdf-page=N` is cached the same way, larger:
+//! its screen on iPhone reads the document as these pictures.
 
 use std::path::{Path, PathBuf};
 
@@ -16,9 +19,33 @@ use super::asset_identity::sha256_hex;
 /// on a 2x screen, with room for a portrait crop.
 pub(super) const THUMBNAIL_LONG_EDGE: u32 = 960;
 
-/// The cache file for one version of one image, or None when the file can't
-/// be stat'ed (the caller then serves the original, which reports the error).
-pub(super) fn cache_path(cache_dir: &Path, image: &Path) -> Option<PathBuf> {
+/// Long edge of a PDF page read on its own screen, in pixels: a phone's full
+/// width at 3x, so text stays crisp.
+pub(super) const PDF_PAGE_LONG_EDGE: u32 = 1800;
+
+/// Which picture of a file the protocol serves instead of the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Picture {
+    /// A card's thumbnail: a raster image shrunk, a PDF's first page.
+    Card,
+    /// One page of a PDF (from 1), at reading size.
+    PdfPage(usize),
+}
+
+impl Picture {
+    /// What tells this picture's cache file apart from the file's others.
+    fn cache_variant(self) -> String {
+        match self {
+            Self::Card => THUMBNAIL_LONG_EDGE.to_string(),
+            Self::PdfPage(number) => format!("page {number} {PDF_PAGE_LONG_EDGE}"),
+        }
+    }
+}
+
+/// The cache file for one picture of one version of one file, or None when
+/// the file can't be stat'ed (the caller then serves the original, which
+/// reports the error).
+pub(super) fn cache_path(cache_dir: &Path, image: &Path, picture: Picture) -> Option<PathBuf> {
     let meta = std::fs::metadata(image).ok()?;
     let modified = meta
         .modified()
@@ -27,24 +54,37 @@ pub(super) fn cache_path(cache_dir: &Path, image: &Path) -> Option<PathBuf> {
         .ok()?
         .as_nanos();
     let key = format!(
-        "{}\n{}\n{modified}\n{THUMBNAIL_LONG_EDGE}",
+        "{}\n{}\n{modified}\n{}",
         image.to_string_lossy(),
-        meta.len()
+        meta.len(),
+        picture.cache_variant()
     );
     Some(cache_dir.join(format!("{}.jpg", &sha256_hex(key.as_bytes())[..32])))
 }
 
-/// A fresh thumbnail of `original` (of type `mime`), written to `cache_file`
+/// A fresh `picture` of `original` (of type `mime`), written to `cache_file`
 /// for next time (the caller reads a cache hit itself, before reading the
-/// original). A raster image is shrunk; a PDF shows its first page. None for
-/// anything else, or when the original doesn't decode (a WebP or GIF without
-/// a decoder here, a locked PDF): the caller decides what to serve instead.
-pub(super) fn thumbnail(cache_file: &Path, mime: &str, original: &[u8]) -> Option<Vec<u8>> {
-    let jpeg = if mime == "application/pdf" {
-        let page = super::pdf_page::first_page(original, THUMBNAIL_LONG_EDGE)?;
-        crate::raster::encode_jpeg(&image::DynamicImage::ImageRgb8(page)).ok()?
-    } else {
-        crate::raster::downscale_jpeg(original, THUMBNAIL_LONG_EDGE).ok()?
+/// original). A card shrinks a raster image and shows a PDF's first page; a
+/// PDF page is only ever a PDF's. None for anything else, or when the
+/// original doesn't decode (a WebP or GIF without a decoder here, a locked
+/// PDF, a page it doesn't have): the caller decides what to serve instead.
+pub(super) fn render(
+    cache_file: &Path,
+    mime: &str,
+    original: &[u8],
+    picture: Picture,
+) -> Option<Vec<u8>> {
+    let pdf_page = |number, long_edge| {
+        let page = super::pdf_page::page(original, number, long_edge)?;
+        crate::raster::encode_jpeg(&image::DynamicImage::ImageRgb8(page)).ok()
+    };
+    let jpeg = match (picture, mime == "application/pdf") {
+        (Picture::Card, true) => pdf_page(1, THUMBNAIL_LONG_EDGE)?,
+        (Picture::Card, false) => {
+            crate::raster::downscale_jpeg(original, THUMBNAIL_LONG_EDGE).ok()?
+        }
+        (Picture::PdfPage(number), true) => pdf_page(number, PDF_PAGE_LONG_EDGE)?,
+        (Picture::PdfPage(_), false) => return None,
     };
     if let Some(dir) = cache_file.parent() {
         // A failed write only costs the next request a fresh thumbnail. Each
@@ -89,9 +129,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let image = dir.path().join("photo.png");
         std::fs::write(&image, png(3000, 2000)).unwrap();
-        let cache_file = cache_path(&dir.path().join("cache"), &image).unwrap();
+        let cache_file = cache_path(&dir.path().join("cache"), &image, Picture::Card).unwrap();
 
-        let jpeg = thumbnail(&cache_file, "image/png", &std::fs::read(&image).unwrap()).unwrap();
+        let jpeg = render(
+            &cache_file,
+            "image/png",
+            &std::fs::read(&image).unwrap(),
+            Picture::Card,
+        )
+        .unwrap();
         let decoded = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (960, 640));
         assert_eq!(std::fs::read(&cache_file).unwrap(), jpeg);
@@ -102,9 +148,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let image = dir.path().join("photo.png");
         std::fs::write(&image, png(10, 10)).unwrap();
-        let before = cache_path(dir.path(), &image).unwrap();
+        let before = cache_path(dir.path(), &image, Picture::Card).unwrap();
         std::fs::write(&image, png(20, 10)).unwrap();
-        assert_ne!(cache_path(dir.path(), &image).unwrap(), before);
+        assert_ne!(
+            cache_path(dir.path(), &image, Picture::Card).unwrap(),
+            before
+        );
     }
 
     #[test]
@@ -114,7 +163,7 @@ mod tests {
         let original = png(1200, 800);
         std::thread::scope(|scope| {
             for _ in 0..8 {
-                scope.spawn(|| thumbnail(&cache_file, "image/png", &original).unwrap());
+                scope.spawn(|| render(&cache_file, "image/png", &original, Picture::Card).unwrap());
             }
         });
         let cached = image::load_from_memory(&std::fs::read(&cache_file).unwrap()).unwrap();
@@ -141,10 +190,11 @@ mod tests {
     #[test]
     fn a_pdf_shows_its_first_page_from_the_top() {
         let dir = tempfile::tempdir().unwrap();
-        let jpeg = thumbnail(
+        let jpeg = render(
             &dir.path().join("deck.jpg"),
             "application/pdf",
             &letter_pdf(),
+            Picture::Card,
         )
         .unwrap();
         let page = image::load_from_memory(&jpeg).unwrap().to_rgb8();
@@ -162,10 +212,11 @@ mod tests {
     #[test]
     fn a_pdf_off_apple_keeps_its_icon() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(thumbnail(
+        assert!(render(
             &dir.path().join("deck.jpg"),
             "application/pdf",
-            &letter_pdf()
+            &letter_pdf(),
+            Picture::Card
         )
         .is_none());
     }
@@ -173,11 +224,65 @@ mod tests {
     #[test]
     fn an_undecodable_original_is_left_to_the_caller() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(thumbnail(
+        assert!(render(
             &dir.path().join("x.jpg"),
             "image/gif",
-            b"GIF89a not decodable"
+            b"GIF89a not decodable",
+            Picture::Card
         )
         .is_none());
+    }
+
+    #[test]
+    fn each_picture_of_a_file_has_its_own_cache_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("deck.pdf");
+        std::fs::write(&image, letter_pdf()).unwrap();
+        let card = cache_path(dir.path(), &image, Picture::Card).unwrap();
+        let first = cache_path(dir.path(), &image, Picture::PdfPage(1)).unwrap();
+        let second = cache_path(dir.path(), &image, Picture::PdfPage(2)).unwrap();
+        assert_ne!(card, first);
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn a_pdf_page_is_only_ever_a_pdf_s() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(render(
+            &dir.path().join("p.jpg"),
+            "image/png",
+            &png(10, 10),
+            Picture::PdfPage(1)
+        )
+        .is_none());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[test]
+    fn a_pdf_page_reads_at_full_size_and_a_missing_one_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let jpeg = render(
+            &dir.path().join("p1.jpg"),
+            "application/pdf",
+            &letter_pdf(),
+            Picture::PdfPage(1),
+        )
+        .unwrap();
+        let page = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!(page.height(), PDF_PAGE_LONG_EDGE);
+        assert!(render(
+            &dir.path().join("p2.jpg"),
+            "application/pdf",
+            &letter_pdf(),
+            Picture::PdfPage(2)
+        )
+        .is_none());
+        assert_eq!(
+            super::super::pdf_page::page_sizes(&letter_pdf()).unwrap(),
+            vec![super::super::pdf_page::PdfPageSize {
+                width: 612.0,
+                height: 792.0
+            }]
+        );
     }
 }

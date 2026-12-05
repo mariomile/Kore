@@ -32,9 +32,9 @@ const CanvasScreen = lazy(() =>
     default: module.CanvasScreen,
   })),
 )
-const HtmlFileScreen = lazy(() =>
-  import('@/components/html-file/html-file-screen').then((module) => ({
-    default: module.HtmlFileScreen,
+const FileScreen = lazy(() =>
+  import('@/components/file-screen/file-screen').then((module) => ({
+    default: module.FileScreen,
   })),
 )
 const BrowserPane = lazy(() =>
@@ -199,9 +199,9 @@ function RouteView(): ReactElement | null {
     case 'localGraph':
       // Owns its surface, like the full graph map.
       return <LocalGraphScreen key={route.path} path={route.path} />
-    case 'html':
+    case 'file':
       // Owns its surface: the page scrolls inside its own frame.
-      return <HtmlFileScreen key={route.path} path={route.path} />
+      return <FileScreen key={route.path} path={route.path} />
     case 'library':
       // Owns its scroll container, like a base.
       return <LibraryFileScreen root={route.root} path={route.path} />

@@ -21,7 +21,9 @@
 //! so an SVG renamed with a raster extension cannot load subresources there.
 //! A note card's picture also adds `kore-thumb`, and gets a small cached JPEG
 //! instead of the original (see `thumbnails.rs`); a PDF's card asks the same
-//! way and gets a picture of its first page, never the PDF itself.
+//! way and gets a picture of its first page, never the PDF itself. A PDF's
+//! screen on iPhone asks `kore-pdf-page=N` for page N the same way (cached,
+//! larger), since the webview there can't show a whole PDF.
 //!
 //! Every response except a PDF carries [`DOCUMENT_POLICY`]: a file opened as
 //! a document (an HTML page, an SVG, XML) runs sandboxed in an opaque origin,
@@ -45,6 +47,7 @@ use tauri::http::{header, HeaderValue, Request, Response, StatusCode};
 use tauri::utils::mime_type::MimeType;
 use tauri::{AppHandle, Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
+use super::thumbnails::Picture;
 use super::GraphState;
 
 /// The scheme name, shared with the `lib.rs` registration. The frontend and
@@ -54,6 +57,7 @@ use super::GraphState;
 pub(crate) const SCHEME: &str = "kore-asset";
 const PREVIEW_RASTER_QUERY: &str = "kore-preview=raster";
 const THUMBNAIL_QUERY: &str = "kore-thumb";
+const PDF_PAGE_QUERY: &str = "kore-pdf-page=";
 /// The most one range response carries when the request leaves the end open
 /// (`bytes=N-`, how media elements ask): the player asks again for more.
 const MAX_RANGE_CHUNK: u64 = 4 * 1024 * 1024;
@@ -101,13 +105,13 @@ pub(crate) fn handle<R: Runtime>(
         .decode_utf8_lossy()
         .into_owned();
     let preview_raster_only = has_query_flag(request.uri().query(), PREVIEW_RASTER_QUERY);
-    // A thumbnail is a passive preview too: it never serves anything the
+    // A card's thumbnail is a passive preview too: it never serves anything the
     // raster-only rule would refuse.
-    let thumbnail = preview_raster_only && has_query_flag(request.uri().query(), THUMBNAIL_QUERY);
+    let picture = requested_picture(request.uri().query(), preview_raster_only);
     let method_allowed = request.method() == tauri::http::Method::GET;
     // Passive previews always get the whole (vetted) file; only a plain
     // request can stream.
-    let range = (!preview_raster_only)
+    let range = (!preview_raster_only && picture.is_none())
         .then(|| request.headers().get(header::RANGE))
         .flatten()
         .and_then(|value| value.to_str().ok())
@@ -125,7 +129,7 @@ pub(crate) fn handle<R: Runtime>(
         }
         let mut response = match range {
             Some(range) => range_response_for(&app, &request_path, &range),
-            None => response_for(&app, &request_path, preview_raster_only, thumbnail),
+            None => response_for(&app, &request_path, preview_raster_only, picture),
         };
         let headers = response.headers_mut();
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -140,14 +144,12 @@ fn response_for<R: Runtime>(
     app: &AppHandle<R>,
     request_path: &str,
     preview_raster_only: bool,
-    thumbnail: bool,
+    picture: Option<Picture>,
 ) -> Response<Cow<'static, [u8]>> {
     let served = locate(app, request_path).and_then(|path| {
-        // A cached thumbnail answers without touching the original: it was
+        // A cached picture answers without touching the original: it was
         // only ever written from a file that passed the check below.
-        let cache_file = thumbnail
-            .then(|| thumbnail_cache_file(app, &path))
-            .flatten();
+        let cache_file = picture.and_then(|picture| picture_cache_file(app, &path, picture));
         if let Some(bytes) = cache_file
             .as_deref()
             .and_then(|file| std::fs::read(file).ok())
@@ -155,19 +157,24 @@ fn response_for<R: Runtime>(
             return Ok(("image/jpeg".to_owned(), bytes));
         }
         let (mime, bytes) = read(&path)?;
-        // A PDF reaches a passive preview only as the picture of its first
-        // page, never as itself.
-        let pdf_thumbnail = thumbnail && mime == "application/pdf";
-        if preview_raster_only && !pdf_thumbnail && !is_preview_safe_raster_mime(&mime) {
+        // A PDF reaches a passive preview only as the picture of a page,
+        // never as itself.
+        let pdf_picture = picture.is_some() && mime == "application/pdf";
+        if preview_raster_only && !pdf_picture && !is_preview_safe_raster_mime(&mime) {
             return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
         }
-        match cache_file
-            .as_deref()
-            .and_then(|file| super::thumbnails::thumbnail(file, &mime, &bytes))
-        {
-            Some(jpeg) => Ok(("image/jpeg".to_owned(), jpeg)),
-            None if pdf_thumbnail => Err(StatusCode::UNSUPPORTED_MEDIA_TYPE),
-            None => Ok((mime, bytes)),
+        let rendered = picture
+            .zip(cache_file.as_deref())
+            .and_then(|(picture, file)| super::thumbnails::render(file, &mime, &bytes, picture));
+        match (rendered, picture) {
+            (Some(jpeg), _) => Ok(("image/jpeg".to_owned(), jpeg)),
+            // A plain request, or a card of an image that didn't shrink here:
+            // the original.
+            (None, None) => Ok((mime, bytes)),
+            (None, Some(Picture::Card)) if !pdf_picture => Ok((mime, bytes)),
+            // A page that can't be drawn is refused, never answered with the
+            // whole PDF.
+            (None, Some(_)) => Err(StatusCode::UNSUPPORTED_MEDIA_TYPE),
         }
     });
     match served {
@@ -318,14 +325,31 @@ fn has_query_flag(query: Option<&str>, flag: &str) -> bool {
     query.is_some_and(|query| query.split('&').any(|parameter| parameter == flag))
 }
 
-/// Where the card thumbnail of `path` is cached, or None without a cache
-/// directory (the original is then served as it is).
-fn thumbnail_cache_file<R: Runtime>(
+/// The picture a request asks for instead of the file: a card's thumbnail
+/// (`kore-thumb`, on a passive preview) or a PDF's page (`kore-pdf-page=N`).
+fn requested_picture(query: Option<&str>, preview_raster_only: bool) -> Option<Picture> {
+    let page = query?
+        .split('&')
+        .find_map(|parameter| parameter.strip_prefix(PDF_PAGE_QUERY))
+        .and_then(|number| number.parse::<usize>().ok())
+        .filter(|&number| number >= 1);
+    match page {
+        Some(number) => Some(Picture::PdfPage(number)),
+        None => {
+            (preview_raster_only && has_query_flag(query, THUMBNAIL_QUERY)).then_some(Picture::Card)
+        }
+    }
+}
+
+/// Where `picture` of `path` is cached, or None without a cache directory
+/// (a card then serves the original as it is).
+fn picture_cache_file<R: Runtime>(
     app: &AppHandle<R>,
     path: &std::path::Path,
+    picture: Picture,
 ) -> Option<std::path::PathBuf> {
     let dir = app.path().app_cache_dir().ok()?;
-    super::thumbnails::cache_path(&dir.join("thumbnails"), path)
+    super::thumbnails::cache_path(&dir.join("thumbnails"), path, picture)
 }
 
 fn is_preview_safe_raster_mime(mime: &str) -> bool {
@@ -394,6 +418,24 @@ fn parse_request_path(request_path: &str) -> Result<(u64, &str), StatusCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_picture_a_request_asks_for() {
+        assert_eq!(requested_picture(None, true), None);
+        assert_eq!(requested_picture(Some("kore-preview=raster"), true), None);
+        assert_eq!(
+            requested_picture(Some("kore-preview=raster&kore-thumb"), true),
+            Some(Picture::Card)
+        );
+        // A thumbnail is only ever a passive preview's.
+        assert_eq!(requested_picture(Some("kore-thumb"), false), None);
+        assert_eq!(
+            requested_picture(Some("kore-pdf-page=3"), false),
+            Some(Picture::PdfPage(3))
+        );
+        assert_eq!(requested_picture(Some("kore-pdf-page=0"), false), None);
+        assert_eq!(requested_picture(Some("kore-pdf-page=x"), false), None);
+    }
 
     #[test]
     fn parses_a_generation_pinned_asset_path() {

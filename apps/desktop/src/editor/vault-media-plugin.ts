@@ -3,6 +3,7 @@ import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import type { Plugin } from '@prosekit/pm/state'
 import { createBlockWidgetPlugin } from './block-widget-plugin'
 import { memoByNode } from './node-memo'
+import { pdfCard } from './pdf-card-dom'
 import { claimPlayback, releasePlayback } from './playback'
 
 /**
@@ -14,11 +15,17 @@ import { claimPlayback, releasePlayback } from './playback'
  * the file's first bytes (`preload="metadata"`) until it is played, and one
  * piece of media plays at a time across the note: vault files and link
  * players alike.
+ *
+ * A PDF draws as a card showing its first page (a cached picture the asset
+ * protocol draws natively, fetched only as the card nears the viewport) and
+ * opens whole on a click, the way its file pill would.
  */
 
 export interface VaultMediaOptions {
   /** The URL the webview loads a vault file from, or null when it has none. */
   resolveUrl: (href: string) => string | null
+  /** Open the embedded file whole (a PDF card's click), by its href. */
+  openFile: (href: string) => void
 }
 
 const FILE_MARK = 'mdFile'
@@ -75,12 +82,12 @@ function playAlone(media: HTMLMediaElement): void {
   })
 }
 
-function mediaElement(media: MediaParagraph, url: string): HTMLElement {
+function mediaElement(kind: 'video' | 'audio', label: string, url: string): HTMLElement {
   const box = document.createElement('div')
   box.className = 'kore-vault-media'
-  box.dataset.kind = media.kind
+  box.dataset.kind = kind
   box.contentEditable = 'false'
-  const player = document.createElement(media.kind)
+  const player = document.createElement(kind)
   player.className = 'kore-vault-media-player'
   player.src = url
   player.controls = true
@@ -88,12 +95,12 @@ function mediaElement(media: MediaParagraph, url: string): HTMLElement {
   if (player instanceof HTMLVideoElement) {
     player.playsInline = true
   }
-  player.setAttribute('aria-label', media.name)
+  player.setAttribute('aria-label', label)
   playAlone(player)
-  if (media.kind === 'audio') {
+  if (kind === 'audio') {
     const name = document.createElement('div')
     name.className = 'kore-vault-media-name'
-    name.textContent = media.name
+    name.textContent = label
     box.append(name)
   }
   box.append(player)
@@ -110,7 +117,12 @@ export function createVaultMediaPlugin(options: VaultMediaOptions): Plugin {
       return media === null || url === null ? null : { media, url }
     },
     identity: ({ url }) => url,
-    render: ({ media, url }) => mediaElement(media, url),
+    render: ({ media, url }) =>
+      media.kind === 'pdf'
+        ? pdfCard(media.name, url, () => {
+            options.openFile(media.href)
+          })
+        : mediaElement(media.kind, media.name, url),
     sourceClass: 'kore-vault-media-source',
   })
 }

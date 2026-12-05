@@ -4,6 +4,7 @@ import { Note, SearchOff, SortVertical } from '@/components/icons'
 import {
   fileKindShowsNotes,
   foldTag,
+  pagesBesideNotes,
   listNoteTags,
   sortLooseFiles,
   sortNoteList,
@@ -11,6 +12,7 @@ import {
   type NoteTagFacet,
 } from '@kore/core'
 import { useLooseFilesQuery } from '@/components/all-notes/folder-files'
+import { FolderFilesSection } from '@/components/all-notes/folder-files-section'
 import { FileRowList } from '@/mobile/file-row-list'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -49,6 +51,8 @@ export function matchingTagFacets(facets: NoteTagFacet[], partial: string): Note
 }
 
 const NO_ROWS: NoteRowModel[] = []
+/** Rows of PDFs and HTML pages above the notes before "Show all", as on a folder page. */
+const PAGE_ROWS = 3
 
 interface MobileAllNotesProps {
   /** The live search text — lifted to the shell so it survives navigation. */
@@ -121,16 +125,19 @@ export function MobileAllNotes({
     return (ordered ?? []).map(rowForHit)
   }, [feed, hits, sort])
   // A file-type badge lists the vault's loose files of that kind in place of
-  // the notes: the cards a folder page shows, from every folder.
+  // the notes: the cards a folder page shows, from every folder. With no
+  // badge, the PDFs and HTML pages sit above the notes, as on the Mac.
   const filesOnly = !fileKindShowsNotes(filters.fileKind)
+  const showsPages = filters.fileKind === null
   const { files: vaultFiles, loading: filesLoading } = useLooseFilesQuery(
-    filesOnly ? '' : null,
+    filesOnly || showsPages ? '' : null,
     true,
   )
   const files = useMemo(
     () => filesForFilters(vaultFiles, parsed.text, filters),
     [vaultFiles, parsed.text, filters],
   )
+  const pages = useMemo(() => (showsPages ? pagesBesideNotes(files) : []), [showsPages, files])
   // The list layout's rows, in the persisted sort (the grid sorts its cards).
   const listedFiles = useMemo(() => sortLooseFiles(files, sort), [files, sort])
   const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
@@ -139,6 +146,20 @@ export function MobileAllNotes({
     openExternally: openAsset,
   })
   const openVaultFile = (path: string): void => void openFile(path)
+  const pagesSection =
+    pages.length === 0 ? undefined : (
+      <div>
+        <FolderFilesSection
+          files={pages}
+          onOpen={openVaultFile}
+          lines={(hits ?? []).length === 0 ? null : PAGE_ROWS}
+          className="px-4 pb-1 pt-3"
+        />
+        {(hits ?? []).length > 0 ? (
+          <h2 className="px-4 pt-3 text-[13px] font-medium text-text-muted">Notes</h2>
+        ) : null}
+      </div>
+    )
   const [sorting, setSorting] = useState(false)
   const pristine = parsed.text === '' && !parsed.filtered
   const view: NotesLayout = settings.allNotesView === 'grid' ? 'grid' : 'list'
@@ -233,19 +254,24 @@ export function MobileAllNotes({
         >
           <Spinner className="size-5 text-text-muted" />
         </div>
-      ) : (hits ?? []).length === 0 ? (
+      ) : (hits ?? []).length === 0 && pagesSection === undefined ? (
         pristine ? (
           <Empty icon={<Note className="size-6" />} message="No notes yet" />
         ) : (
           <Empty icon={<SearchOff className="size-6" />} message="No matches" />
         )
       ) : view === 'grid' ? (
-        <NoteCardGrid rows={rows} onOpen={(path) => navigate(routeForPath(path))} />
+        <NoteCardGrid
+          rows={rows}
+          onOpen={(path) => navigate(routeForPath(path))}
+          leading={pagesSection}
+        />
       ) : (
         <NoteRowList
           rows={rows}
           onOpen={(path) => navigate(routeForPath(path))}
           onDeleted={removeDeletedRow}
+          leading={pagesSection}
         />
       )}
       <AllNotesSortDrawer

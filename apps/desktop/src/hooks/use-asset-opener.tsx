@@ -19,9 +19,9 @@ interface AssetOpener {
 
 /**
  * How a vault file opens, wherever it is opened from (a note's file chip, a
- * folder's file card): a `.base`, `.canvas` or HTML page as Kore's own
- * screen, a file the in-app viewer renders (PDF, CSV, DOCX, text, images) in that
- * viewer, anything else in the app the OS picks. The viewer's "Open
+ * folder's file card): a `.base`, `.canvas`, HTML page or PDF as Kore's
+ * own screen, a file the in-app viewer renders (CSV, DOCX, text, images) in
+ * that viewer, anything else in the app the OS picks. The viewer's "Open
  * externally" keeps the OS path one click away.
  */
 export function useAssetOpener({ resolveUrl, openExternally }: AssetOpenerOptions): AssetOpener {

@@ -55,3 +55,11 @@ export function passivePreviewImageResolver({
 export function previewThumbnailUrl(url: string): string {
   return withAssetQueryFlag(url, 'kore-thumb')
 }
+
+/**
+ * A PDF's first page as a card-sized picture: the asset protocol draws it
+ * natively, caches it, and never serves the PDF itself to a passive preview.
+ */
+export function pdfFirstPageUrl(url: string): string {
+  return previewThumbnailUrl(withAssetQueryFlag(url, 'kore-preview=raster'))
+}

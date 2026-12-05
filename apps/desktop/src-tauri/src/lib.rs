@@ -50,6 +50,7 @@ mod opened_urls;
 mod process_memory;
 mod process_tree;
 mod proposals;
+mod quick_look;
 mod quit;
 mod raster;
 mod recents;
@@ -427,6 +428,7 @@ pub fn run() {
             fs::vault_settings_read,
             fs::vault_settings_write,
             fs::asset_open,
+            fs::asset_pdf_pages,
             fs::asset_reveal,
             fs::export_write,
             fs::vault_copy::vault_copy_tree,

@@ -20,4 +20,9 @@ enum NoteSearchIndex {
     static func update(_ note: NoteSummary) async {
         try? await CSSearchableIndex.default().indexAppEntities([NoteEntity(note)])
     }
+
+    /// A note left (deleted, renamed or moved away): drop its entry.
+    static func remove(_ path: String) async {
+        try? await CSSearchableIndex.default().deleteAppEntities(identifiedBy: [path], ofType: NoteEntity.self)
+    }
 }

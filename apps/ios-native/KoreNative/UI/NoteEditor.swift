@@ -12,6 +12,12 @@ struct NoteEditorScreen: View {
     @State private var conflictCopy: String?
     @State private var backlinks: [Backlink]?
     @State private var showBacklinks = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var moving = false
+    @State private var confirmDelete = false
+    @State private var fileError: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NoteEditor(path: note.path, vault: store.vault, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
@@ -55,13 +61,50 @@ struct NoteEditorScreen: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button {
+                        Task { await store.setPinned(!pinned, note: note) }
+                    } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
+                    Button {
+                        newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                        renaming = true
+                    } label: { Label("Rename", image: "Pencil") }
+                    Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
                     NoteActions(note: note)
+                    Divider()
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
                 } label: {
                     KoreIcon(name: "MoreHorizontal")
                 }
                 .accessibilityLabel("Note actions")
             }
         }
+        .alert("Rename note", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { fileAction { try await store.rename(note, to: newName) } }
+        } message: {
+            Text("Links to this note are updated too.")
+        }
+        .sheet(isPresented: $moving) {
+            FolderPicker(current: note.folder) { folder in
+                fileAction { try await store.move(note, toFolder: folder) }
+            }
+        }
+        .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
+                Task {
+                    _ = try? await store.trash(note)
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text("It moves to the vault's trash, where you can still find it.")
+        }
+        .alert("Couldn't do that", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+            Button("OK") {}
+        } message: { Text(fileError ?? "") }
         .sheet(isPresented: $showBacklinks) {
             BacklinksSheet(note: note, links: backlinks ?? []) { target in
                 Perf.shared.begin("note_open")
@@ -75,6 +118,26 @@ struct NoteEditorScreen: View {
         .overlay(alignment: .bottom) {
             if let conflictCopy {
                 GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", icon: "Copy")
+            }
+        }
+    }
+
+    private var pinned: Bool { store.notes.first { $0.path == note.path }?.pinned ?? note.pinned }
+
+    /// Renames or moves the file, then shows the note again at its new path.
+    private func fileAction(_ run: @escaping () async throws -> NoteSummary) {
+        NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
+        Task {
+            do {
+                let moved = try await run()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                dismiss()
+                try? await Task.sleep(for: .milliseconds(350))
+                openNote(moved)
+            } catch {
+                // The file stayed: the editor goes back to saving it.
+                NotificationCenter.default.post(name: .koreRetireEditor, object: note.path, userInfo: ["revive": true])
+                fileError = error.localizedDescription
             }
         }
     }
@@ -160,6 +223,8 @@ struct NoteEditor: UIViewRepresentable {
         /// The text as last read from or written to disk: the compare-before-write base.
         private var base = ""
         private var pendingSave: DispatchWorkItem?
+        /// Set once the file was renamed, moved or deleted from the menu.
+        private var retired = false
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
@@ -197,6 +262,16 @@ struct NoteEditor: UIViewRepresentable {
         /// the caret where it was. With unsaved typing, compare-before-write
         /// still protects both versions.
         func observeDiskChanges() {
+            // A rename, move or delete is about to take the file: save what
+            // is typed now, wait for it, and never write to this path again.
+            NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
+                guard let self, note.object as? String == self.path else { return }
+                // The action failed and the file stayed: write again.
+                if note.userInfo?["revive"] as? Bool == true { self.retired = false; return }
+                self.flush()
+                self.io.sync {}
+                self.retired = true
+            }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path,
                       let view = self.textView, view.textStorage.string == self.base else { return }
@@ -480,7 +555,7 @@ struct NoteEditor: UIViewRepresentable {
         func flush() {
             pendingSave?.cancel()
             pendingSave = nil
-            guard let text = textView?.textStorage.string, text != base else { return }
+            guard !retired, let text = textView?.textStorage.string, text != base else { return }
             let base = self.base
             self.base = text
             let vault = self.vault, path = self.path, onSaved = self.onSaved

@@ -6,6 +6,8 @@ extension Notification.Name {
     /// open editor wrote a note (a Shortcut, Siri), so an editor showing it
     /// can reload instead of writing a conflict copy over it.
     static let koreNoteChangedOnDisk = Notification.Name("koreNoteChangedOnDisk")
+    /// Posted with a path before a rename, move or delete takes its file.
+    static let koreRetireEditor = Notification.Name("koreRetireEditor")
 }
 
 /// Quick capture from anywhere: Siri, Spotlight, the Action button, a

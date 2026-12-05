@@ -88,11 +88,53 @@ struct NoteRowButton<Content: View>: View {
     let note: NoteSummary
     let zoom: Namespace.ID
     let open: (NoteSummary) -> Void
+    /// Rows (not cards) slide to show round Pin, Move and Delete buttons.
+    var swipe = false
     @ViewBuilder var content: () -> Content
     @Environment(VaultStore.self) private var store
+    @State private var moving = false
+    @State private var confirmDelete = false
+    @State private var offset: CGFloat = 0
+    @State private var revealed = false
+
+    private static var actionsWidth: CGFloat { 3 * 44 + 2 * Tokens.space2 + Tokens.space3 }
 
     var body: some View {
+        ZStack(alignment: .trailing) {
+            if swipe && offset < 0 {
+                HStack(spacing: Tokens.space2) {
+                    roundAction(note.pinned ? "PinOff" : "Pin", label: note.pinned ? "Unpin" : "Pin", tint: Tokens.surfaceActive, ink: Tokens.text) {
+                        Task { await store.setPinned(!note.pinned, note: note) }
+                    }
+                    roundAction("FolderMove", label: "Move", tint: Tokens.surfaceActive, ink: Tokens.text) { moving = true }
+                    roundAction("Trash", label: "Delete", tint: Tokens.destructive, ink: Tokens.textOnAccent) { confirmDelete = true }
+                }
+                .padding(.trailing, Tokens.space2)
+                .opacity(min(1, -offset / Self.actionsWidth))
+            }
+            button
+                .offset(x: offset)
+        }
+        .simultaneousGesture(swipe ? drag : nil)
+        .sheet(isPresented: $moving) {
+            FolderPicker(current: note.folder) { folder in
+                Task { _ = try? await store.move(note, toFolder: folder) }
+            }
+            .environment(store)
+        }
+        .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
+                Task { _ = try? await store.trash(note) }
+            }
+        } message: {
+            Text("It moves to the vault's trash, where you can still find it.")
+        }
+    }
+
+    private var button: some View {
         Button {
+            if revealed { close(); return }
             Perf.shared.begin("note_open")
             open(note)
         } label: {
@@ -109,14 +151,53 @@ struct NoteRowButton<Content: View>: View {
             Button {
                 Task { await store.setPinned(!note.pinned, note: note) }
             } label: { Label(note.pinned ? "Unpin" : "Pin", image: note.pinned ? "PinOff" : "Pin") }
+            Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
             NoteActions(note: note)
                 .environment(store)
+            Divider()
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
         } preview: {
             // The preview is hosted outside this view's environment: without
             // passing the store in, a long press crashed the app.
             NotePreview(note: note)
                 .environment(store)
         }
+    }
+
+    /// Horizontal drags only: a vertical scroll never moves the row.
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                let base = revealed ? -Self.actionsWidth : 0
+                offset = min(0, max(-Self.actionsWidth - 24, base + value.translation.width))
+            }
+            .onEnded { value in
+                let base = revealed ? -Self.actionsWidth : 0
+                let open = base + value.predictedEndTranslation.width < -Self.actionsWidth / 2
+                withAnimation(.snappy) {
+                    revealed = open
+                    offset = open ? -Self.actionsWidth : 0
+                }
+            }
+    }
+
+    private func close() {
+        withAnimation(.snappy) { revealed = false; offset = 0 }
+    }
+
+    private func roundAction(_ icon: String, label: String, tint: UIColor, ink: UIColor, action: @escaping () -> Void) -> some View {
+        Button {
+            close()
+            action()
+        } label: {
+            KoreIcon(name: icon, size: 20)
+                .foregroundStyle(Color(token: ink))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(token: tint)))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(label)
     }
 }
 

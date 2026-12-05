@@ -40,7 +40,7 @@ struct NoteListScreen: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(notes) { note in
-                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note, highlight: query) }
+                            NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query) }
                         }
                     }
                     .padding(.horizontal, Tokens.space2)

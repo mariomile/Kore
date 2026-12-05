@@ -19,6 +19,8 @@ struct TasksScreen: View {
     /// The last task that left the list, offered back on a glass Undo.
     @State private var undoable: TaskItem?
     @State private var query = ""
+    @AppStorage("kore.tasks.view") private var view = TaskView.today
+    @State private var editing: TaskItem?
 
     var body: some View {
         let listed = store.tasks ?? []
@@ -26,14 +28,20 @@ struct TasksScreen: View {
         let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values)
             .filter { !hidden.contains($0.id) && (typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed)) }
         List {
-            ForEach(Self.stable(Self.groups(tasks), order: order), id: \.path) { group in
+            ForEach(view == .all || view == .projects || view == .inbox ? Self.stable(view.groups(tasks, layout: store.daily), order: order) : view.groups(tasks, layout: store.daily)) { group in
                 Section {
                     ForEach(group.tasks) { task in
-                        TaskRow(task: task, ticked: ticked[task.id] != nil) {
+                        TaskRow(task: task, ticked: ticked[task.id] != nil, showNote: group.notePath == nil) {
                             tick(task)
                         } open: {
-                            Perf.shared.begin("note_open")
-                            openNote(store.note(for: task))
+                            editing = task
+                        }
+                        .contextMenu {
+                            Button { editing = task } label: { Label("Edit", image: "Pencil") }
+                            Button {
+                                Perf.shared.begin("note_open")
+                                openNote(store.note(for: task))
+                            } label: { Label("Open note", image: "Note") }
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
                         .listRowSeparator(.hidden)
@@ -41,13 +49,15 @@ struct TasksScreen: View {
                     }
                 } header: {
                     Button {
+                        guard group.notePath != nil else { return }
                         Perf.shared.begin("note_open")
                         openNote(store.note(for: group.tasks[0]))
                     } label: {
                         HStack(spacing: Tokens.space1) {
-                            Text(Self.heading(group.title))
+                            Text(group.notePath == nil ? group.title : Self.heading(group.title))
                                 .lineLimit(1)
-                            KoreIcon(name: "ChevronRight", size: 14)
+                                .foregroundStyle(Color(token: group.id == "overdue" ? Tokens.destructive : Tokens.textMuted))
+                            if group.notePath != nil { KoreIcon(name: "ChevronRight", size: 14) }
                         }
                         .font(.inter(13, .semibold))
                         .foregroundStyle(Color(token: Tokens.textMuted))
@@ -63,16 +73,29 @@ struct TasksScreen: View {
         .scrollDismissesKeyboard(.immediately)
         // Kore's Tasks opens on its search pill, no big title.
         .safeAreaInset(edge: .top, spacing: 0) {
-            SearchPill(placeholder: "Search tasks…", text: $query)
-                .padding(.horizontal, Tokens.space4)
-                .padding(.top, Tokens.space2)
-                .padding(.bottom, Tokens.space2)
-                .background(Color(token: Tokens.surfaceApp))
+            VStack(spacing: Tokens.space3) {
+                SearchPill(placeholder: "Search tasks…", text: $query)
+                    .padding(.horizontal, Tokens.space4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Tokens.space2) {
+                        ForEach(TaskView.allCases) { item in
+                            FilterChip(title: item.title, icon: item.icon, active: view == item, menu: false) {
+                                withAnimation(.snappy) { view = item }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Tokens.space4)
+                }
+                .sensoryFeedback(.selection, trigger: view)
+            }
+            .padding(.top, Tokens.space2)
+            .padding(.bottom, Tokens.space2)
+            .background(Color(token: Tokens.surfaceApp))
         }
         .overlay {
             if store.tasks != nil, tasks.isEmpty {
                 if typed.isEmpty {
-                    EmptyState(title: "Nothing left to do", icon: "CheckCircle", message: "Open to-dos from every note gather here.")
+                    EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view))
                 } else {
                     EmptyState(title: "No tasks match", icon: "SearchOff", message: "No open task mentions “\(typed)”.")
                 }
@@ -82,6 +105,14 @@ struct TasksScreen: View {
             if let undoable {
                 GlassToast(text: "Done: \(undoable.text)", icon: "CheckCircle", action: ("Undo", { undo(undoable) }))
                     .id(undoable.id)
+            }
+        }
+        .sheet(item: $editing) { task in
+            TaskEditSheet(task: task) { text, due in
+                Task { if !(await store.updateTask(task, text: text, due: due)) { stale += 1 } }
+            } openNote: {
+                Perf.shared.begin("note_open")
+                openNote(store.note(for: task))
             }
         }
         .navigationTitle("Tasks")
@@ -146,41 +177,46 @@ struct TasksScreen: View {
         return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 
-    struct Group { let path: String; let title: String; let tasks: [TaskItem] }
+    static func emptyTitle(_ view: TaskView) -> String {
+        switch view {
+        case .today: "Nothing due today"
+        case .upcoming: "Nothing coming up"
+        case .inbox: "Inbox zero"
+        case .projects: "No project tasks"
+        case .all: "Nothing left to do"
+        }
+    }
+
+    static func emptyMessage(_ view: TaskView) -> String {
+        switch view {
+        case .today: "Tasks due today or written in today's note show here."
+        case .upcoming: "Give a task a date and it waits here for its day."
+        case .inbox: "Undated tasks from past days land here."
+        case .projects: "Tasks in your regular notes gather here, by note."
+        case .all: "Open to-dos from every note gather here."
+        }
+    }
 
     static func rank(_ tasks: [TaskItem]?) -> [String: Int] {
         guard let tasks else { return [:] }
-        return Dictionary(groups(tasks).enumerated().map { ($1.path, $0) }, uniquingKeysWith: { a, _ in a })
+        return Dictionary(TaskView.byNote(tasks).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Groups already on screen keep their place; a note that gained its
     /// first open task since goes on top, as the newest.
-    static func stable(_ groups: [Group], order: [String: Int]) -> [Group] {
+    static func stable(_ groups: [TaskGroup], order: [String: Int]) -> [TaskGroup] {
         guard !order.isEmpty else { return groups }
         return groups.enumerated()
-            .sorted { (order[$0.element.path] ?? -1, $0.offset) < (order[$1.element.path] ?? -1, $1.offset) }
+            .sorted { (order[$0.element.id] ?? -1, $0.offset) < (order[$1.element.id] ?? -1, $1.offset) }
             .map(\.element)
-    }
-
-    /// Tasks arrive newest note first; one group per note in that order,
-    /// tasks in file order inside it.
-    static func groups(_ tasks: [TaskItem]) -> [Group] {
-        var order: [String] = []
-        var byPath: [String: [TaskItem]] = [:]
-        for task in tasks {
-            if byPath[task.notePath] == nil { order.append(task.notePath) }
-            byPath[task.notePath, default: []].append(task)
-        }
-        return order.map { path in
-            let items = (byPath[path] ?? []).sorted { $0.offset < $1.offset }
-            return Group(path: path, title: items.first?.noteTitle ?? path, tasks: items)
-        }
     }
 }
 
 struct TaskRow: View {
     let task: TaskItem
     let ticked: Bool
+    /// In a day group, the note a task lives in shows under it.
+    var showNote = false
     let toggle: () -> Void
     let open: () -> Void
 
@@ -202,11 +238,27 @@ struct TaskRow: View {
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
 
             Button(action: open) {
-                Text(task.text.isEmpty ? "Untitled task" : task.text)
-                    .font(.inter(16))
-                    .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
-                    .strikethrough(ticked, color: Color(token: Tokens.textMuted))
-                    .lineLimit(3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.words(task).isEmpty ? "Untitled task" : Self.words(task))
+                        .font(.inter(16))
+                        .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
+                        .strikethrough(ticked, color: Color(token: Tokens.textMuted))
+                        .lineLimit(3)
+                    if task.due != nil || showNote {
+                        HStack(spacing: Tokens.space2) {
+                            if let due = task.due {
+                                Label { Text(Self.dueLabel(due)) } icon: { KoreIcon(name: "Calendar", size: 14) }
+                                    .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Tokens.accent))
+                            }
+                            if showNote {
+                                Text(TasksScreen.heading(task.noteTitle))
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .font(.inter(13))
+                    }
+                }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.vertical, Tokens.space2)
                     .contentShape(Rectangle())
@@ -216,5 +268,124 @@ struct TaskRow: View {
         .padding(.trailing, Tokens.space3)
         // A child task sits under its parent, one step in per level.
         .padding(.leading, CGFloat(min(task.depth, 3)) * Tokens.space6)
+    }
+}
+
+extension TaskRow {
+    /// The task's words without its due stamp (the date shows on its own).
+    static func words(_ task: TaskItem) -> String {
+        task.due == nil ? task.text : TaskText.plain(task.editableWords)
+    }
+
+    static func dueLabel(_ day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Today" }
+        if calendar.isDateInTomorrow(day) { return "Tomorrow" }
+        if calendar.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+}
+
+/// Edit a task: its words and its day. Quick days first (Today, Tomorrow,
+/// Next week), the calendar for any other, as in Todoist and Kore.
+struct TaskEditSheet: View {
+    let task: TaskItem
+    let save: (String, Date?) -> Void
+    let openNote: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var words: String
+    @State private var due: Date?
+    @State private var picking = false
+    @FocusState private var focused: Bool
+
+    init(task: TaskItem, save: @escaping (String, Date?) -> Void, openNote: @escaping () -> Void) {
+        self.task = task
+        self.save = save
+        self.openNote = openNote
+        _words = State(initialValue: task.editableWords)
+        _due = State(initialValue: task.due)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space4) {
+            HStack(alignment: .top, spacing: Tokens.space2) {
+                KoreIcon(name: "Circle", size: 22)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .padding(.top, 2)
+                TextField("Task", text: $words, axis: .vertical)
+                    .font(.inter(17))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1...5)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(commit)
+            }
+            .padding(Tokens.space4)
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Tokens.space2) {
+                    let today = Calendar.current.startOfDay(for: .now)
+                    chip("Today", icon: "Star", day: today)
+                    chip("Tomorrow", icon: "Sun", day: Calendar.current.date(byAdding: .day, value: 1, to: today))
+                    chip("Next week", icon: "CalendarDays", day: Calendar.current.date(byAdding: .day, value: 7, to: today))
+                    FilterChip(title: due.map { TaskRow.dueLabel($0) } ?? "Pick a day", icon: "Calendar", active: picking, menu: true) {
+                        withAnimation(.snappy) { picking.toggle() }
+                    }
+                    if due != nil {
+                        FilterChip(title: "No date", icon: "Close", active: false, menu: false) {
+                            withAnimation(.snappy) { due = nil; picking = false }
+                        }
+                    }
+                }
+            }
+            if picking {
+                DatePicker("Day", selection: Binding(get: { due ?? .now }, set: { due = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(Color(token: Tokens.accent))
+                    .transition(.opacity)
+            }
+            HStack(spacing: Tokens.space3) {
+                Button { dismiss(); openNote() } label: {
+                    Label { Text(TasksScreen.heading(task.noteTitle)).lineLimit(1) } icon: { KoreIcon(name: "Note", size: 18) }
+                        .font(.inter(14, .medium))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button(action: commit) {
+                    Text("Save")
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textOnAccent))
+                        .padding(.horizontal, Tokens.space5)
+                        .frame(height: 44)
+                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .disabled(words.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space5)
+        .presentationDetents(picking ? [.large] : [.height(260)])
+        .presentationBackground(Color(token: Tokens.surfaceApp))
+        .presentationCornerRadius(28)
+        .sensoryFeedback(.selection, trigger: due)
+    }
+
+    private func chip(_ title: String, icon: String, day: Date?) -> some View {
+        FilterChip(title: title, icon: icon, active: day != nil && due == day, menu: false) {
+            withAnimation(.snappy) { due = day; picking = false }
+        }
+    }
+
+    private func commit() {
+        let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if text != task.editableWords || due != task.due { save(text, due) }
+        dismiss()
     }
 }

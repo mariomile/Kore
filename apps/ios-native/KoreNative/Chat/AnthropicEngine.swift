@@ -33,8 +33,17 @@ struct AnthropicEngine: ChatEngine {
         // (thinking included) exactly as Claude sent it, as the API requires.
         var messages: [[String: Any]] = history.compactMap { message in
             let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return nil }
-            return ["role": message.role.rawValue, "content": text]
+            // Photos go first as image blocks, the words after them.
+            let images: [[String: Any]] = (message.images ?? []).compactMap { name in
+                guard let data = ChatImages.data(name) else { return nil }
+                return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": data.base64EncodedString()]]
+            }
+            if images.isEmpty {
+                guard !text.isEmpty else { return nil }
+                return ["role": message.role.rawValue, "content": text]
+            }
+            let words: [[String: Any]] = text.isEmpty ? [] : [["type": "text", "text": text]]
+            return ["role": message.role.rawValue, "content": images + words]
         }
         for _ in 0..<Self.maxRounds {
             try Task.checkCancellation()

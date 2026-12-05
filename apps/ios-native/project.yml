@@ -24,22 +24,24 @@ targets:
       - path: KoreNative
     dependencies:
       - target: KoreWidgets
+      - target: KoreShare
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto
         CODE_SIGN_ENTITLEMENTS: KoreNative/KoreNative.entitlements
         PRODUCT_NAME: Kore Native
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone, and iPad with the tab bar as a rail on the left.
+        TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIFileSharingEnabled: YES
-        # The asset catalog holds only Kore's icons; the prototype has no
-        # app icon set, and without this the catalog step fails looking for one.
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        # Kore's own icon (Resources/Brand.xcassets).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: KoreNative/Info.plist
       properties:
@@ -52,7 +54,8 @@ targets:
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
-        NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows to connect this iPhone to Kore Cloud.
+        NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.
+        NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative]
@@ -84,6 +87,47 @@ targets:
       properties:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+          - Inter-Italic.ttf
+  # The share sheet's "Kore Native": a link, text or photos into today's
+  # daily note, written straight into the App Group vault.
+  KoreShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KoreShare
+      - path: KoreNative/Vault
+        excludes: [VaultStore.swift]
+      - KoreNative/UI/Theme.swift
+      - KoreNative/UI/Icons.swift
+      - KoreNative/Resources/Fonts
+      - KoreNative/Resources/Icons.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.share
+        PRODUCT_NAME: KoreShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        CODE_SIGN_ENTITLEMENTS: KoreShare/KoreShare.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: KoreShare/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsImageWithMaxCount: 5
+              NSExtensionActivationSupportsFileWithMaxCount: 1
         UIAppFonts:
           - Inter-Regular.ttf
           - Inter-Medium.ttf

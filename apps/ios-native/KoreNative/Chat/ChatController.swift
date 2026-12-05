@@ -14,6 +14,8 @@ final class ChatController {
     var effort = ChatSettings.effort { didSet { ChatSettings.effort = effort } }
     /// Notes the user attached to the next message.
     var attached: [NoteSummary] = []
+    /// Photos the user added to the next message.
+    var attachedImages: [ChatImage] = []
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -22,6 +24,7 @@ final class ChatController {
         stop()
         current = Conversation(title: "New chat")
         attached = []
+        attachedImages = []
     }
 
     func open(_ id: UUID) {
@@ -29,20 +32,25 @@ final class ChatController {
         stop()
         current = conversation
         attached = []
+        attachedImages = []
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !attached.isEmpty, !streaming else { return }
+        guard !words.isEmpty || !attached.isEmpty || !attachedImages.isEmpty, !streaming else { return }
         var question = words
         if !attached.isEmpty {
             // The model reads them with its tools; the user sees chips.
             question += "\n\n(Attached notes: " + attached.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
         }
-        if current.messages.isEmpty { current.title = Self.title(from: words.isEmpty ? attached[0].displayTitle : words) }
-        current.messages.append(ChatMessage(role: .user, text: question))
+        if current.messages.isEmpty {
+            current.title = Self.title(from: !words.isEmpty ? words : attached.first?.displayTitle ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
+        }
+        let images = attachedImages.compactMap(ChatImages.save)
+        current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images))
         attached = []
+        attachedImages = []
         respond(vault: vault, onWrite: onWrite)
     }
 
@@ -89,6 +97,7 @@ final class ChatController {
                     case .text(let delta): current.messages[index].text += delta
                     case .activity(let line): current.messages[index].activity.append(line)
                     case .wrote(let path):
+                        AIWrites.record(path)
                         noteChanged(path)
                         onWrite(path)
                     }

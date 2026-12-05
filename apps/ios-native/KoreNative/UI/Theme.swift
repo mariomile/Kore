@@ -52,10 +52,12 @@ enum Tokens {
         .monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
-    /// iPhone reading size (the Tauri app's 17px body, Plan "readable note page").
-    static let bodySize: CGFloat = 17
-    /// `--text-subject`, the note title.
-    static let subjectSize: CGFloat = 28
+    /// iPhone reading size (the Tauri app's 17px body, Plan "readable note
+    /// page"), or the one picked in Settings, Editor. Editors opened after a
+    /// change use the new size.
+    static var bodySize: CGFloat = EditorPrefs.textSize
+    /// `--text-subject`, the note title, moving with the body size.
+    static var subjectSize: CGFloat { 28 + bodySize - 17 }
     /// `--tracking-snug`, Inter's optical default, in points per point of size.
     static let trackingSnug: CGFloat = -0.011
     /// `--leading-relaxed` for prose.
@@ -117,5 +119,31 @@ extension Color {
 extension Font {
     static func inter(_ size: CGFloat, _ weight: Tokens.Weight = .regular) -> Font {
         Font(Tokens.inter(size, weight))
+    }
+}
+
+/// Settings, Editor: the note text's size and the keyboard's help.
+enum EditorPrefs {
+    static let sizes: [CGFloat] = [15, 17, 19, 21]
+
+    static var textSize: CGFloat {
+        get {
+            let stored = CGFloat(UserDefaults.standard.double(forKey: "editor.textSize"))
+            return sizes.contains(stored) ? stored : 17
+        }
+        set {
+            UserDefaults.standard.set(Double(newValue), forKey: "editor.textSize")
+            Tokens.bodySize = newValue
+        }
+    }
+
+    static var autocorrect: Bool {
+        get { UserDefaults.standard.object(forKey: "editor.autocorrect") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.autocorrect") }
+    }
+
+    static var spellCheck: Bool {
+        get { UserDefaults.standard.object(forKey: "editor.spellCheck") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.spellCheck") }
     }
 }

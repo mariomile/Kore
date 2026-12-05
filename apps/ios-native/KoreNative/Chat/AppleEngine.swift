@@ -68,7 +68,11 @@ struct AppleEngine: ChatEngine {
 
     /// The new question with the last few turns before it, as text.
     private static func prompt(_ history: [ChatMessage]) -> String {
-        guard let last = history.last else { return "" }
+        guard var last = history.last else { return "" }
+        // Apple's model reads text only: tell it a photo came, so it can say so.
+        if let count = last.images?.count, count > 0 {
+            last.text += "\n\n(The user also sent \(count == 1 ? "a photo" : "\(count) photos"), which you can't see. Say so if it matters, and suggest a Claude model.)"
+        }
         let earlier = history.dropLast().suffix(6).map { m in
             (m.role == .user ? "User: " : "Assistant: ") + String(m.text.prefix(1_200))
         }

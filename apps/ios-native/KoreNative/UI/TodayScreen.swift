@@ -6,9 +6,16 @@ import SwiftUI
 /// the week strip, then the day in the accent above its page. The file is
 /// born with the first keystroke, never on open, so browsing days leaves no
 /// empty notes behind (Kore's rule).
+/// A request from outside (the Daily tab's long-press menu) to show a day.
+struct DayJump: Equatable {
+    let id = UUID()
+    let day: Date
+}
+
 struct TodayScreen: View {
     /// Bumped from outside (New, Daily) to come back to today.
     var toToday = 0
+    var jump: DayJump? = nil
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,7 +61,7 @@ struct TodayScreen: View {
             }
             .padding(.bottom, Tokens.space1)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSwipe: { move(days: $0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             .id(path)
@@ -69,6 +76,10 @@ struct TodayScreen: View {
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .sheet(isPresented: $showMonth) {
             MonthPicker(day: $day)
+        }
+        .onChange(of: jump) { _, request in
+            guard let request else { return }
+            withAnimation(.snappy) { day = Calendar.current.startOfDay(for: request.day) }
         }
         .onChange(of: toToday) { _, _ in
             withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }

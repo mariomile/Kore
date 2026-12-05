@@ -21,6 +21,14 @@ enum AppTab: Hashable, CaseIterable {
     }
 }
 
+/// A shortcut in a tab's long-press menu: a recent day, note or chat.
+struct QuickItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let icon: String
+    let action: () -> Void
+}
+
 /// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
 /// capsule with Daily, All notes and Tasks, the selected one on a tone step
 /// that slides; apart from it a second capsule with Chat and the solid New
@@ -35,33 +43,44 @@ struct KoreTabBar: View {
     let reselect: (AppTab) -> Void
     let chat: () -> Void
     let new: () -> Void
+    /// What holding a tab offers (recent days, recent notes); empty for none.
+    var quick: (AppTab) -> [QuickItem] = { _ in [] }
+    /// Holding Chat: the latest chats.
+    var recentChats: [QuickItem] = []
+    /// On iPad (a regular width) the bar stands as a rail on the left.
+    var vertical = false
     @Namespace private var selection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GlassEffectContainer(spacing: Tokens.space4) {
-            HStack(spacing: Tokens.space3) {
-                HStack(spacing: 0) {
+        let outer = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space3)) : AnyLayout(HStackLayout(spacing: Tokens.space3))
+        let group = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let pair = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space1)) : AnyLayout(HStackLayout(spacing: Tokens.space1))
+        return GlassEffectContainer(spacing: Tokens.space4) {
+            outer {
+                group {
                     ForEach(AppTab.allCases, id: \.self) { item in
-                        Button {
-                            if tab == item { reselect(item) }
-                            withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
-                        } label: {
-                            KoreIcon(name: item.icon, size: 26)
-                                .foregroundStyle(Color(token: tab == item ? Tokens.text : Tokens.textSecondary))
-                                .frame(width: 64, height: 48)
-                                .background {
-                                    if tab == item {
-                                        Capsule()
-                                            .fill(Color(token: Tokens.surfaceActive))
-                                            .matchedGeometryEffect(id: "tab", in: selection)
-                                    }
-                                }
-                                .contentShape(Capsule())
+                        let items = quick(item)
+                        if items.isEmpty {
+                            Button { select(item) } label: { tabLabel(item) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(item.title)
+                                .accessibilityAddTraits(tab == item ? .isSelected : [])
+                        } else {
+                            // A tap opens the tab; holding it shows its shortcuts.
+                            Menu {
+                                quickButtons(items)
+                            } label: {
+                                tabLabel(item)
+                            } primaryAction: {
+                                select(item)
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.title)
+                            .accessibilityHint("Hold for recent items")
+                            .accessibilityAddTraits(tab == item ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .accessibilityAddTraits(tab == item ? .isSelected : [])
                     }
                 }
                 .padding(Tokens.space1)
@@ -69,15 +88,21 @@ struct KoreTabBar: View {
 
                 Spacer(minLength: 0)
 
-                HStack(spacing: Tokens.space1) {
-                    Button(action: chat) {
+                pair {
+                    Menu {
+                        quickButtons(recentChats)
+                    } label: {
                         KoreIcon(name: "Chat", size: 26)
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .frame(width: 48, height: 48)
                             .contentShape(Circle())
+                    } primaryAction: {
+                        chat()
                     }
+                    .menuStyle(.button)
                     .buttonStyle(.plain)
                     .accessibilityLabel("Chat")
+                    .accessibilityHint(recentChats.isEmpty ? "" : "Hold for recent chats")
                     Button(action: new) {
                         KoreIcon(name: "Plus", size: 26)
                             .foregroundStyle(Color(token: Tokens.surface))
@@ -92,9 +117,34 @@ struct KoreTabBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.bottom, Tokens.space1)
+        .padding(vertical ? .vertical : .horizontal, Tokens.space4)
+        .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
         .sensoryFeedback(.selection, trigger: tab)
+    }
+
+    private func select(_ item: AppTab) {
+        if tab == item { reselect(item) }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
+    }
+
+    private func tabLabel(_ item: AppTab) -> some View {
+        KoreIcon(name: item.icon, size: 26)
+            .foregroundStyle(Color(token: tab == item ? Tokens.text : Tokens.textSecondary))
+            .frame(width: vertical ? 48 : 64, height: vertical ? 56 : 48)
+            .background {
+                if tab == item {
+                    Capsule()
+                        .fill(Color(token: Tokens.surfaceActive))
+                        .matchedGeometryEffect(id: "tab", in: selection)
+                }
+            }
+            .contentShape(Capsule())
+    }
+
+    @ViewBuilder private func quickButtons(_ items: [QuickItem]) -> some View {
+        ForEach(items) { item in
+            Button(action: item.action) { Label(item.title, image: item.icon) }
+        }
     }
 }
 
@@ -245,6 +295,16 @@ struct SettingsSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(\.dismiss) private var dismiss
+    @State private var textSize = EditorPrefs.textSize
+    @State private var autocorrect = EditorPrefs.autocorrect
+    @State private var spellCheck = EditorPrefs.spellCheck
+
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(short) (\(build))"
+    }
 
     private var cloudStatus: String {
         switch cloud.status {
@@ -270,13 +330,43 @@ struct SettingsSheet: View {
                     }
                 } header: { SectionTitle(text: "Sync") }
                 Section {
+                    VStack(alignment: .leading, spacing: Tokens.space3) {
+                        Text("Text size")
+                        Picker("Text size", selection: $textSize) {
+                            ForEach(EditorPrefs.sizes, id: \.self) { size in
+                                Text("Aa").font(.inter(size - 2, .medium)).tag(size)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        Text("The quick brown fox writes notes in Kore.")
+                            .font(.inter(textSize))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .animation(.snappy, value: textSize)
+                    }
+                    .padding(.vertical, Tokens.space2)
+                    .onChange(of: textSize) { _, size in EditorPrefs.textSize = size }
+                    Toggle("Autocorrect", isOn: $autocorrect)
+                        .onChange(of: autocorrect) { _, on in EditorPrefs.autocorrect = on }
+                        .frame(minHeight: 44)
+                    Toggle("Check spelling", isOn: $spellCheck)
+                        .onChange(of: spellCheck) { _, on in EditorPrefs.spellCheck = on }
+                        .frame(minHeight: 44)
+                } header: { SectionTitle(text: "Editor") } footer: {
+                    Text("Notes you open next use these.").font(.inter(13))
+                }
+                .tint(Color(token: Tokens.accent))
+                Section {
                     NavigationLink { ChatSettingsView() } label: {
                         Label { Text("AI") } icon: { KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                     }
                 } header: { SectionTitle(text: "Chat") }
                 Section {
+                    LabeledContent("Version", value: Self.version)
                     NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
-                } header: { SectionTitle(text: "Prototype") }
+                } header: { SectionTitle(text: "About Kore Native") } footer: {
+                    Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))
+                }
             }
             .font(.inter(15))
             .listRowSeparator(.hidden)

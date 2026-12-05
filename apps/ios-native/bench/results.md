@@ -726,10 +726,13 @@ Not verified:
 - Calendar events and the voice memo need permissions and a microphone the
   simulator session didn't grant.
 
+Fixed after the report: moving a note now rewrites `[[OldFolder/Name]]`
+to the new folder (bare links keep working), and `list_tags` leaves out
+tags that live only in private notes for a cloud model (both checked
+against the vault code on the Mac).
+
 Still weak:
 
-- Moving a note does not rewrite folder-qualified links (`[[Old/Name]]`).
-- `list_tags` still counts tags of private notes for a cloud model.
 - Two iOS 27 deprecations left on purpose (`GenerationError`,
   `installTap`), since CI also builds on the iOS 26 SDK.
 

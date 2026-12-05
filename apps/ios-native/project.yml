@@ -52,6 +52,7 @@ targets:
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
+        NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows to connect this iPhone to Kore Cloud.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative]

@@ -1,0 +1,191 @@
+import Foundation
+
+// Kore Cloud's sync API as the Mac uses it (packages/core/src/cloud/client.ts,
+// apps/cloud/src/sync.ts and devices.ts): a change feed, compare-and-swap
+// pushes, and the pairing claim that gives this iPhone its own device key.
+
+/// This iPhone's place in one Kore Cloud: the Worker and its device key,
+/// kept in the Keychain (service "kore"), never in the vault.
+struct CloudAccess: Codable, Equatable, Sendable {
+    let url: String
+    let key: String
+    let deviceId: String
+    let deviceName: String
+
+    var host: String { URL(string: url)?.host ?? url }
+
+    private static let account = "kore-cloud-device"
+
+    static var saved: CloudAccess? {
+        get { Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
+        set { Keychain.setString(newValue.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) }, account) }
+    }
+}
+
+/// One entry of the change feed; `source == nil` is a deletion.
+struct CloudChange: Decodable, Sendable {
+    let path: String
+    let source: String?
+    let version: Int
+    let seq: Int
+    /// The agent that wrote it, or nil for the owner and the devices.
+    let author: String?
+}
+
+struct CloudChangePage: Decodable, Sendable {
+    let changes: [CloudChange]
+    let cursor: Int
+    let more: Bool
+}
+
+/// One compare-and-swap write; `source == nil` deletes. No `meta`: the
+/// Worker then indexes the note with Kore's own parser, so search on the
+/// Mac and for agents reads it exactly as a Mac write.
+struct CloudWrite: Encodable, Sendable {
+    let path: String
+    let source: String?
+    /// The version this device last saw; 0 for a note it believes is new.
+    let baseVersion: Int
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(path, forKey: .path)
+        try c.encode(source, forKey: .source) // a deletion must send `null`, not leave it out
+        try c.encode(baseVersion, forKey: .baseVersion)
+    }
+
+    private enum CodingKeys: String, CodingKey { case path, source, baseVersion }
+}
+
+/// What Kore Cloud did with one write.
+enum CloudWriteResult: Decodable, Sendable {
+    case ok(version: Int)
+    case conflict(version: Int, source: String?)
+    case rejected(reason: String)
+
+    private enum CodingKeys: String, CodingKey { case status, version, source, reason }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .status) {
+        case "ok": self = .ok(version: try c.decode(Int.self, forKey: .version))
+        case "conflict": self = .conflict(version: try c.decode(Int.self, forKey: .version), source: try c.decodeIfPresent(String.self, forKey: .source))
+        default: self = .rejected(reason: (try? c.decode(String.self, forKey: .reason)) ?? "unknown")
+        }
+    }
+}
+
+struct CloudPushResult: Decodable, Sendable {
+    struct Paused: Decodable, Sendable { let deleted: Int; let tracked: Int }
+    let results: [CloudWriteResult]
+    let paused: Paused?
+}
+
+enum CloudError: LocalizedError {
+    case unreachable(String), expiredCode, http(Int, String), badLink
+
+    var errorDescription: String? {
+        switch self {
+        case .unreachable(let host): "Kore Cloud didn't answer at \(host). Check you're online, then try again."
+        case .expiredCode: "This code expired or was already used. Show a new one on your Mac."
+        case .http(let code, let body): code == 401 ? "This iPhone was disconnected from Kore Cloud. Connect it again from your Mac." : "Kore Cloud answered with an error (\(code)). \(body)"
+        case .badLink: "That isn't a Kore Cloud pairing link. On your Mac, open Settings, Sync, Add iPhone."
+        }
+    }
+}
+
+struct CloudClient: Sendable {
+    let access: CloudAccess
+
+    /// Writes per push. The Worker parses at most 5 notes sent without
+    /// `meta` per request (`MAX_UNPARSED_PUSH_WRITES`, its CPU budget).
+    static let pushBatch = 5
+    /// The mass-deletion reason the Worker sends back (`MASS_DELETION_REASON`).
+    static let massDeletion = "massDeletion"
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 30
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
+    /// Writes after `since`, oldest first.
+    func changes(since: Int, limit: Int = 200) async throws -> CloudChangePage {
+        try await request("/sync/changes?since=\(since)&limit=\(limit)")
+    }
+
+    /// Compare-and-swap writes; `confirmDeletions` is the user's yes to a held mass deletion.
+    func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
+        struct Body: Encodable { let writes: [CloudWrite]; let confirmDeletions: Bool? }
+        let body = try JSONEncoder().encode(Body(writes: writes, confirmDeletions: confirmDeletions ? true : nil))
+        return try await request("/sync/push", method: "POST", body: body)
+    }
+
+    private func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
+        var request = URLRequest(url: URL(string: access.url + path)!)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        let (data, response) = try await Self.send(request, host: access.host)
+        guard response.statusCode == 200 else {
+            throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self))
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private static func send(_ request: URLRequest, host: String) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await session.data(for: request)
+            return (data, response as! HTTPURLResponse)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudError.unreachable(host)
+        }
+    }
+
+    // MARK: Pairing
+
+    /// The Worker and code in a pairing link: `kore://pair?url=…&code=…`
+    /// (the Mac's QR code), also as `korenative://pair?…`. Only https
+    /// Workers, except a `wrangler dev` Worker on this machine in debug builds.
+    static func parsePairingLink(_ raw: String) -> (url: String, code: String)? {
+        guard let link = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ["kore", "korenative"].contains(link.scheme?.lowercased() ?? ""), link.host?.lowercased() == "pair",
+              let url = link.queryItems?.first(where: { $0.name == "url" })?.value,
+              let code = link.queryItems?.first(where: { $0.name == "code" })?.value,
+              code.range(of: "^[0-9a-f]{16,128}$", options: .regularExpression) != nil,
+              let worker = URLComponents(string: url), let host = worker.host,
+              worker.user == nil, worker.password == nil else { return nil }
+        var secure = worker.scheme == "https"
+        #if DEBUG
+        secure = secure || (worker.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+        #endif
+        guard secure else { return nil }
+        let port = worker.port.map { ":\($0)" } ?? ""
+        let printedHost = host.contains(":") ? "[\(host)]" : host
+        return ("\(worker.scheme!)://\(printedHost)\(port)", code)
+    }
+
+    /// Trades a pairing code for this iPhone's own key. The code works once.
+    static func claim(url: String, code: String, name: String) async throws -> CloudAccess {
+        struct Claim: Encodable { let code: String; let name: String; let kind = "iphone" }
+        struct Answer: Decodable {
+            struct Device: Decodable { let id: String; let name: String }
+            let device: Device
+            let key: String
+        }
+        var request = URLRequest(url: URL(string: url + "/devices/claim")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = try JSONEncoder().encode(Claim(code: code, name: name))
+        let host = URL(string: url)?.host ?? url
+        let (data, response) = try await send(request, host: host)
+        if response.statusCode == 410 { throw CloudError.expiredCode }
+        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self)) }
+        let answer = try JSONDecoder().decode(Answer.self, from: data)
+        return CloudAccess(url: url, key: answer.key, deviceId: answer.device.id, deviceName: answer.device.name)
+    }
+}

@@ -124,10 +124,12 @@ struct AnthropicEngine: ChatEngine {
                 switch delta["type"] as? String {
                 case "text_delta":
                     let text = delta["text"] as? String ?? ""
-                    blocks[index]?["text"] = (blocks[index]?["text"] as? String ?? "") + text
+                    let before = blocks[index]?["text"] as? String ?? ""
+                    blocks[index]?["text"] = before + text
                     out.yield(.text(text))
                 case "thinking_delta":
-                    blocks[index]?["thinking"] = (blocks[index]?["thinking"] as? String ?? "") + (delta["thinking"] as? String ?? "")
+                    let before = blocks[index]?["thinking"] as? String ?? ""
+                    blocks[index]?["thinking"] = before + (delta["thinking"] as? String ?? "")
                 case "signature_delta":
                     blocks[index]?["signature"] = delta["signature"]
                 case "input_json_delta":

@@ -11,6 +11,7 @@ import {
   filterLooseFiles,
   filterLooseFilesByKind,
   fileKindShowsNotes,
+  pagesBesideNotes,
   sortLooseFiles,
   sortNoteList,
   type ClassifiedNoteListEntry,
@@ -355,9 +356,11 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
 
   // A folder's loose files share its title filter and File type; a property
   // filter asks about notes, which a file never matches. On the Notes page a
-  // file kind lists the whole vault's.
+  // file kind lists the whole vault's, and with no File type its PDFs and
+  // HTML pages sit above the notes, the way a folder's files do.
+  const showsPages = folderPath === null && kindFilter === null && listTag === null && !inbox
   const { files: looseFilesHere, loading: looseFilesLoading } = useLooseFilesQuery(
-    folderPath ?? (filesOnly ? '' : null),
+    folderPath ?? (filesOnly || showsPages ? '' : null),
     folderPath === null || includeSubfolders,
   )
   const folderFiles = useMemo(
@@ -366,6 +369,15 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
         ? []
         : filterLooseFilesByKind(filterLooseFiles(looseFilesHere, titleNeedle), kindFilter),
     [looseFilesHere, collectionFilters, titleNeedle, kindFilter],
+  )
+  const filesAboveNotes = useMemo(
+    () =>
+      folderPath !== null
+        ? folderFiles
+        : showsPages
+          ? pagesBesideNotes(folderFiles)
+          : NO_LOOSE_FILES,
+    [folderPath, folderFiles, showsPages],
   )
   // The list view's rows, in the page's sort (the grid sorts its own cards).
   const listedFiles = useMemo(
@@ -789,7 +801,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
                 // lines above them, all of them when there are no notes.
                 <FolderFilesSection
                   key={folderPath}
-                  files={folderFiles}
+                  files={filesAboveNotes}
                   onOpen={openLooseFile}
                   lines={notes?.length === 0 ? null : FOLDER_FILE_LINES}
                 />

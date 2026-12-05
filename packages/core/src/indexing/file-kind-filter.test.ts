@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterLooseFilesByKind } from './file-kind-filter'
+import { filterLooseFilesByKind, pagesBesideNotes } from './file-kind-filter'
 import type { LooseFile, LooseFileKind } from './loose-files'
 
 function file(name: string, kind: LooseFileKind): LooseFile {
@@ -27,5 +27,17 @@ describe('filterLooseFilesByKind', () => {
       'Map.canvas',
     ])
     expect(filterLooseFilesByKind(files, 'other').map((entry) => entry.name)).toEqual(['notes.txt'])
+  })
+})
+
+describe('pagesBesideNotes', () => {
+  it('lists the PDFs and HTML pages beside the notes, not the other files', () => {
+    const files = [
+      file('cv.pdf', 'pdf'),
+      file('offer.html', 'html'),
+      file('photo.png', 'image'),
+      file('Map.canvas', 'canvas'),
+    ]
+    expect(pagesBesideNotes(files).map((entry) => entry.name)).toEqual(['cv.pdf', 'offer.html'])
   })
 })

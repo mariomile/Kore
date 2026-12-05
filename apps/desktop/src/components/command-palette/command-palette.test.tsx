@@ -10,7 +10,7 @@ import { RouterProvider, useRouter } from '@/routing/router'
 import { expectLocatorToHaveCount } from '@/test-utils/expect'
 import { CommandPalette } from './command-palette'
 import { PaletteProvider, usePalette } from './palette-provider'
-import { HYBRID_ADMISSION_DELAY_MS } from './use-palette-results'
+import { HYBRID_ADMISSION_DELAY_MS } from '@/lib/hybrid-admission'
 
 const suggestWikiTargets = vi.hoisted(() => vi.fn())
 const searchWithFilters = vi.hoisted(() => vi.fn())

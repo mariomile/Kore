@@ -192,6 +192,11 @@ fn truncate_and_normalize(full: &[f32], dims: usize) -> Result<Vec<f32>, String>
         .ok_or_else(|| format!("the model returned {} dimensions", full.len()))?
         .to_vec();
     let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    // A broken GPU backend (the iOS Simulator's Metal) yields NaNs; stored,
+    // they would poison every similarity, so fail the embed loudly instead.
+    if !norm.is_finite() {
+        return Err("the model returned non-finite values".to_string());
+    }
     if norm > 0.0 {
         vector.iter_mut().for_each(|value| *value /= norm);
     }
@@ -209,6 +214,7 @@ mod tests {
             [0.6, 0.8]
         );
         assert!(truncate_and_normalize(&[1.0], 2).is_err());
+        assert!(truncate_and_normalize(&[f32::NAN, 1.0], 2).is_err());
     }
 
     #[test]

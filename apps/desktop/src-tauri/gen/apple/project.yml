@@ -204,6 +204,10 @@ targets:
       # xcodebuild. iconv backs libgit2's Apple filename-precompose support.
       - sdk: libz.tbd
       - sdk: libiconv.tbd
+      # llama.cpp (the embedding model, `kore-embed`) is C++ whose ggml CPU
+      # kernels call Accelerate; its Metal backend rides Metal.framework.
+      - sdk: libc++.tbd
+      - sdk: Accelerate.framework
       # The objc2-* link directives don't reach xcodebuild either, so every
       # framework those crates bind has to be listed by hand. EventKit backs
       # the calendar module, which compiles on iOS as well as macOS.
@@ -213,6 +217,8 @@ targets:
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
+      # The metered-network check before the model download (`network.rs`).
+      - sdk: Network.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
       - sdk: UIKit.framework

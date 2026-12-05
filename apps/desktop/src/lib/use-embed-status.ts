@@ -5,39 +5,47 @@ import { useBridgeReady } from '@/hooks/use-bridge-ready'
 /**
  * The embedding runtime's live status (Plan 09). Polls once on mount, then
  * tracks `embed:status` events. Without a bridge (`?platform=none`) semantic
- * features stay in `uninitialized` — i.e. invisible.
+ * features stay in `uninitialized` — i.e. invisible. With `active` false it
+ * reads nothing (a surface that only needs the status while semantic search
+ * is on).
  */
-export function useEmbedStatus(): EmbedStatus {
+export function useEmbedStatus(active = true): EmbedStatus {
   const [status, setStatus] = useState<EmbedStatus>({ status: 'uninitialized' })
   const bridgeReady = useBridgeReady()
 
   useEffect(() => {
-    if (!bridgeReady) {
+    if (!bridgeReady || !active) {
       return
     }
-    let active = true
+    let live = true
     let unlisten: (() => void) | null = null
-    void embedStatus().then((current) => {
-      if (active) {
-        setStatus(current)
-      }
-    })
+    // A failed read leaves the status `uninitialized`: semantic features
+    // stay invisible rather than surfacing an error.
+    void embedStatus()
+      .then((current) => {
+        if (live) {
+          setStatus(current)
+        }
+      })
+      .catch(() => {})
     void subscribeEmbedStatus((next) => {
-      if (active) {
+      if (live) {
         setStatus(next)
       }
-    }).then((fn) => {
-      if (active) {
-        unlisten = fn
-      } else {
-        fn()
-      }
     })
+      .then((fn) => {
+        if (live) {
+          unlisten = fn
+        } else {
+          fn()
+        }
+      })
+      .catch(() => {})
     return () => {
-      active = false
+      live = false
       unlisten?.()
     }
-  }, [bridgeReady])
+  }, [bridgeReady, active])
 
   return status
 }

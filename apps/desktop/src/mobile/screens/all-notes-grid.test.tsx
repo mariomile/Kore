@@ -73,6 +73,7 @@ vi.mock('@/providers/settings-provider', async () => {
           timeFormat: '12h',
           allNotesView: settingsState.allNotesView,
           allNotesSort: settingsState.allNotesSort,
+          semanticSearchEnabled: false,
         },
         updateSettings,
       }

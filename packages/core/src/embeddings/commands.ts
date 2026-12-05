@@ -42,6 +42,20 @@ export function embedEnsure(): Promise<EmbedStatus> {
   return call('embed_ensure', {}, embedStatusSchema)
 }
 
+/** Whether the whole model file is on disk, so a load needs no download. */
+export function embedModelDownloaded(): Promise<boolean> {
+  return call('embed_model_downloaded', {}, z.boolean())
+}
+
+/**
+ * Release a loaded model now; the next embed reloads it from the local file.
+ * The iPhone calls it when the app leaves the screen (iOS gives no GPU to a
+ * background app). A model busy with an embed is left loaded.
+ */
+export async function embedRelease(): Promise<void> {
+  await call('embed_release', {}, voidSchema)
+}
+
 /**
  * Maximum texts per native call, mirrored by `embed_batch::BATCH_SIZE`.
  * Each call completes pooling before another batch can retain raw outputs.

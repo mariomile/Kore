@@ -3,6 +3,7 @@ import type { SettingsGroupId } from '@/components/settings/sections'
 const SETTINGS_SEARCH_TERMS = {
   status: 'sync status devices iphone space storage kore cloud github icloud',
   graph: 'vault graph storage device icloud this device switch',
+  search: 'search semantic meaning model download embeddings wi-fi cellular',
   agents: 'agents claude chatgpt grok connect connector mcp',
   memory: 'agents memory remember episodes',
   appearance:
@@ -48,6 +49,7 @@ export const MOBILE_SECTION_PAGE: Record<MobileSettingsSection, SettingsGroupId>
   appearance: 'appearance',
   editor: 'writing',
   graph: 'vault',
+  search: 'vault',
   about: 'about',
 }
 

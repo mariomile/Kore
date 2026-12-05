@@ -240,7 +240,7 @@ export function buildAllNotesSearch(
 }
 
 /** Free-text searches cap at the same row budget V1's list search used. */
-const SEARCH_LIMIT = 50
+export const SEARCH_LIMIT = 50
 
 /**
  * How the All tab runs a composed query: free text (quoted phrases count) is

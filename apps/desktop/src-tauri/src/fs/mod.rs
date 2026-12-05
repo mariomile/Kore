@@ -1153,10 +1153,15 @@ pub struct ObsidianConfig {
     pub templates: Option<String>,
     /// The Templater community plugin's settings (`plugins/templater-obsidian/data.json`).
     pub templater: Option<String>,
+    /// The Periodic Notes community plugin's settings (`plugins/periodic-notes/data.json`).
+    pub periodic_notes: Option<String>,
+    /// `community-plugins.json`: which community plugins are enabled.
+    pub community_plugins: Option<String>,
 }
 
-/// Read `.obsidian/daily-notes.json`, `app.json`, `templates.json` and
-/// Templater's `data.json` from `root`.
+/// Read `.obsidian/daily-notes.json`, `app.json`, `templates.json`,
+/// `community-plugins.json` and Templater's and Periodic Notes' `data.json`
+/// from `root`.
 /// Fixed names only, never a caller-supplied path, and never through a
 /// symlinked `.obsidian` (see `kore_graph_paths::read_obsidian_file`), so
 /// this cannot become a way to read files outside the graph.
@@ -1166,6 +1171,8 @@ pub(crate) fn read_obsidian_config(root: &Path) -> ObsidianConfig {
         app: kore_graph_paths::read_obsidian_file(root, "app.json"),
         templates: kore_graph_paths::read_obsidian_file(root, "templates.json"),
         templater: kore_graph_paths::read_obsidian_plugin_data(root, "templater-obsidian"),
+        periodic_notes: kore_graph_paths::read_obsidian_plugin_data(root, "periodic-notes"),
+        community_plugins: kore_graph_paths::read_obsidian_file(root, "community-plugins.json"),
     }
 }
 
@@ -1271,6 +1278,29 @@ mod obsidian_config_tests {
         assert_eq!(config.app, None);
         assert_eq!(config.templates, None);
         assert_eq!(config.templater, None);
+        assert_eq!(config.periodic_notes, None);
+
+        fs::create_dir_all(dir.path().join(".obsidian/plugins/periodic-notes")).unwrap();
+        fs::write(
+            dir.path()
+                .join(".obsidian/plugins/periodic-notes/data.json"),
+            r#"{"daily":{"enabled":true}}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join(".obsidian/community-plugins.json"),
+            r#"["periodic-notes"]"#,
+        )
+        .unwrap();
+        let config = read_obsidian_config(dir.path());
+        assert_eq!(
+            config.periodic_notes.as_deref(),
+            Some(r#"{"daily":{"enabled":true}}"#)
+        );
+        assert_eq!(
+            config.community_plugins.as_deref(),
+            Some(r#"["periodic-notes"]"#)
+        );
     }
 }
 

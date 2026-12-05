@@ -28,7 +28,7 @@ const USED = [
   'ArrowUp', 'Microphone', 'Sparkles', 'History', 'Stop', 'PanelLeft', 'Paperclip', 'Image', 'Calendar',
   'Trash', 'Pencil', 'FolderMove', 'Inbox', 'Flag', 'Archive', 'ChevronLeft', 'Lock', 'Bot', 'Cloud', 'Check',
   'Undo', 'FolderOpen', 'CalendarDays', 'Sliders', 'Globe', 'ArrowLeft', 'Info', 'Star', 'Home', 'Sun',
-  'Refresh', 'CloudOff', 'Locate', 'AlertTriangle',
+  'Refresh', 'CloudOff', 'Locate', 'AlertTriangle', 'Book', 'FolderPlus',
 ]
 
 /**

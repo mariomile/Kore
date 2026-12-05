@@ -233,10 +233,11 @@ final class VaultStore {
         return Array((starts + contains).prefix(limit))
     }
 
-    func newNote() -> NoteSummary? {
-        guard let path = try? vault.createNote() else { return nil }
-        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: "")
+    func newNote(in folder: String = "") -> NoteSummary? {
+        guard let path = try? vault.createNote(in: folder) else { return nil }
+        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
+        onLocalChange?()
         return note
     }
 

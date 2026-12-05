@@ -15,6 +15,9 @@ struct NoteListScreen: View {
     @State private var query = ""
     /// The folder page on screen ("" is the vault's top); nil for all notes.
     @State private var folder: String?
+    /// Settings, Notes: the tab opens on the folders instead of every note.
+    @AppStorage(AppTab.foldersKey) private var openOnFolders = false
+    @State private var placed = false
     @State private var pinnedOnly = false
     @State private var dailyOnly = false
     @State private var tag: String?
@@ -95,6 +98,14 @@ struct NoteListScreen: View {
         }
         .quickLookPreview($preview)
         .onChange(of: query) { _, q in store.search(q) }
+        .onAppear {
+            guard !placed else { return }
+            placed = true
+            if openOnFolders { folder = "" }
+        }
+        .onChange(of: openOnFolders) { _, on in
+            withAnimation(.snappy) { folder = on ? "" : nil }
+        }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
             guard q.count >= 3 else { related = []; return }
@@ -384,7 +395,7 @@ struct NoteListScreen: View {
     }
 
     private func reset() {
-        folder = nil
+        folder = openOnFolders ? "" : nil
         pinnedOnly = false
         dailyOnly = false
         tag = nil

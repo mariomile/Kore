@@ -4,10 +4,15 @@ import SwiftUI
 enum AppTab: Hashable, CaseIterable {
     case daily, all, tasks
 
+    /// Settings, Notes, "Open on folders": the second tab starts on the
+    /// folder page, for people who think in folders.
+    static let foldersKey = "list.openOnFolders"
+    private static var foldersFirst: Bool { UserDefaults.standard.bool(forKey: foldersKey) }
+
     var title: String {
         switch self {
         case .daily: "Daily"
-        case .all: "All notes"
+        case .all: Self.foldersFirst ? "Folders" : "All notes"
         case .tasks: "Tasks"
         }
     }
@@ -15,7 +20,7 @@ enum AppTab: Hashable, CaseIterable {
     var icon: String {
         switch self {
         case .daily: "NoteEdit"
-        case .all: "Notes"
+        case .all: Self.foldersFirst ? "Folder" : "Notes"
         case .tasks: "CheckCircle"
         }
     }
@@ -49,6 +54,8 @@ struct KoreTabBar: View {
     var recentChats: [QuickItem] = []
     /// On iPad (a regular width) the bar stands as a rail on the left.
     var vertical = false
+    /// Redraws the bar when "Open on folders" changes its second icon.
+    @AppStorage(AppTab.foldersKey) private var foldersFirst = false
     @Namespace private var selection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -298,6 +305,7 @@ struct SettingsSheet: View {
     @State private var textSize = EditorPrefs.textSize
     @State private var autocorrect = EditorPrefs.autocorrect
     @State private var spellCheck = EditorPrefs.spellCheck
+    @AppStorage(AppTab.foldersKey) private var openOnFolders = false
 
     private static var version: String {
         let info = Bundle.main.infoDictionary
@@ -356,6 +364,14 @@ struct SettingsSheet: View {
                         .frame(minHeight: 44)
                 } header: { SectionTitle(text: "Editor") } footer: {
                     Text("Notes you open next use these.").font(.inter(13))
+                }
+                .tint(Color(token: Tokens.accent))
+                .listRowSeparator(.hidden)
+                Section {
+                    Toggle("Open on folders", isOn: $openOnFolders)
+                        .frame(minHeight: 44)
+                } header: { SectionTitle(text: "Notes") } footer: {
+                    Text("The second tab shows your folders first. Every note is one tap away.").font(.inter(13))
                 }
                 .tint(Color(token: Tokens.accent))
                 .listRowSeparator(.hidden)

@@ -816,6 +816,7 @@ private struct EffortSlider: View {
 
 /// Pick a note to attach: search over the vault's list.
 struct NotePicker: View {
+    var title = "Attach a note"
     let pick: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -843,7 +844,7 @@ struct NotePicker: View {
             }
             .koreList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a note")
-            .navigationTitle("Attach a note")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

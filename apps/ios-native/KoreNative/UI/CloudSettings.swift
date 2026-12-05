@@ -21,7 +21,6 @@ struct CloudSettingsView: View {
             if cloud.connected { connected } else { notConnected }
         }
         .font(.inter(15))
-        .listRowSeparator(.hidden)
         .koreList()
         .navigationTitle("Sync")
         .navigationBarTitleDisplayMode(.inline)
@@ -53,6 +52,7 @@ struct CloudSettingsView: View {
             .padding(.vertical, Tokens.space4)
             .listRowBackground(Color.clear)
         }
+        .listRowSeparator(.hidden)
         Section {
             if DataScannerViewController.isSupported {
                 actionRow("Scan the code on your Mac", icon: "Locate") { scanning = true }
@@ -78,6 +78,7 @@ struct CloudSettingsView: View {
             }
             .font(.inter(13))
         }
+        .listRowSeparator(.hidden)
         .disabled(connecting)
     }
 
@@ -88,6 +89,7 @@ struct CloudSettingsView: View {
             TimelineView(.periodic(from: .now, by: 30)) { _ in statusRow }
             if case .paused(let held) = cloud.status { pausedRow(held) }
         } header: { SectionTitle(text: "Kore Cloud") }
+        .listRowSeparator(.hidden)
         Section {
             if let access = cloud.access {
                 LabeledContent("Kore Cloud", value: access.host)
@@ -99,6 +101,7 @@ struct CloudSettingsView: View {
         } footer: {
             Text("Private notes, hidden folders and attachments stay on this iPhone.").font(.inter(13))
         }
+        .listRowSeparator(.hidden)
         Section {
             Button(role: .destructive) { confirmDisconnect = true } label: {
                 HStack(spacing: Tokens.space3) {
@@ -114,6 +117,7 @@ struct CloudSettingsView: View {
                 Text("Your notes stay on this iPhone. Sync stops until you connect it again from your Mac.")
             }
         }
+        .listRowSeparator(.hidden)
     }
 
     private var statusRow: some View {

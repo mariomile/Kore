@@ -30,7 +30,7 @@ struct KoreNativeApp: App {
         VaultChangeSignal.observe(Self.applyOutsideChanges)
     }
 
-    struct PairLink: Identifiable { let id = UUID(); let url: String }
+    struct PairLink: Identifiable { let url: String; var id: String { url } }
 
     /// An intent wrote notes, maybe in the widget's process: tell the open
     /// editor and the lists, as for a write made here.
@@ -190,7 +190,19 @@ struct KoreNativeApp: App {
         case "chat":
             showChat = true
         case "pair":
-            pairLink = PairLink(url: url.absoluteString)
+            // The same link twice (a double tap) must not restart a claim
+            // whose one-time code is already spent.
+            let link = PairLink(url: url.absoluteString)
+            guard pairLink?.id != link.id else { return }
+            // A sheet never shows over an open one: take down whatever is
+            // presented (a note's sheets, Settings, Chat), then open Kore Cloud.
+            let root = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+            if let root, root.presentedViewController != nil {
+                root.dismiss(animated: true) { pairLink = link }
+            } else {
+                pairLink = link
+            }
         case "capture":
             inbox.captureTask = true
         case "perf":

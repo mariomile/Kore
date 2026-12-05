@@ -16,6 +16,8 @@ struct TaskItem: Identifiable, Hashable, Sendable {
     /// How deep the item sits in its list: 0 for a top item, 1 under a
     /// parent item, and so on. The Tasks tab indents child tasks by it.
     var depth = 0
+    /// Ticked: only the Done view lists these.
+    var checked = false
 
     var id: String { "\(notePath)#\(offset)" }
 }
@@ -77,7 +79,8 @@ enum TaskText {
                 text: plain(String(raw.dropFirst(3))),
                 noteTitle: title,
                 noteModified: modified,
-                depth: depth
+                depth: depth,
+                checked: checked
             ))
         }
         return tasks
@@ -133,6 +136,20 @@ extension Vault {
         }
         for path in reread { tasks += self.tasks(in: path) }
         return tasks.sorted { ($0.noteModified, $1.offset) > ($1.noteModified, $0.offset) }
+    }
+
+    /// Ticked tasks, most recently edited note first: Kore's "Show
+    /// archived". Read from the files, newest first, up to `limit`.
+    func completedTasks(limit: Int = 300) -> [TaskItem] {
+        var found: [TaskItem] = []
+        for file in markdownPaths().sorted(by: { $0.modified > $1.modified }) {
+            guard let source = try? read(file.path), source.contains("[x]") || source.contains("[X]") else { continue }
+            let stem = ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
+            found += TaskText.extract(source, path: file.path, title: title, modified: file.modified, openOnly: false).filter(\.checked)
+            if found.count >= limit { break }
+        }
+        return found
     }
 
     /// One note's open tasks, read from its file.

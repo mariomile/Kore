@@ -10,8 +10,9 @@ import Foundation
 /// - Upcoming: one group per day for the next week, then Later.
 /// - Projects: tasks in regular notes, one group per note.
 /// - All: every open task by note.
+/// - Done: ticked tasks, newest note first (Kore's "Show archived").
 enum TaskView: String, CaseIterable, Identifiable {
-    case inbox, today, upcoming, projects, all
+    case inbox, today, upcoming, projects, all, done
     var id: String { rawValue }
 
     var title: String {
@@ -21,6 +22,7 @@ enum TaskView: String, CaseIterable, Identifiable {
         case .upcoming: "Upcoming"
         case .projects: "Projects"
         case .all: "All"
+        case .done: "Done"
         }
     }
 
@@ -31,6 +33,7 @@ enum TaskView: String, CaseIterable, Identifiable {
         case .upcoming: "CalendarDays"
         case .projects: "Folder"
         case .all: "Checklist"
+        case .done: "CheckCircle"
         }
     }
 }
@@ -108,7 +111,7 @@ extension TaskView {
             (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
-        case .all:
+        case .all, .done:
             return Self.byNote(tasks)
         case .projects:
             return Self.byNote(tasks.filter { dates($0).daily == nil })
@@ -125,8 +128,8 @@ extension TaskView {
                 }
             }
             var groups: [TaskGroup] = []
-            if !overdue.isEmpty { groups.append(TaskGroup(id: "overdue", title: "Overdue", notePath: nil, tasks: overdue)) }
-            if !due.isEmpty { groups.append(TaskGroup(id: "today", title: "Today", notePath: nil, tasks: due)) }
+            if !overdue.isEmpty { groups.append(TaskGroup(id: "overdue", title: "Overdue", notePath: nil, tasks: Self.byPriority(overdue))) }
+            if !due.isEmpty { groups.append(TaskGroup(id: "today", title: "Today", notePath: nil, tasks: Self.byPriority(due))) }
             return groups
         case .upcoming:
             var byDay: [Date: [TaskItem]] = [:], later: [TaskItem] = []
@@ -137,11 +140,17 @@ extension TaskView {
                 if date <= horizon { byDay[date, default: []].append(task) } else { later.append(task) }
             }
             var groups = byDay.keys.sorted().map { day in
-                TaskGroup(id: TaskDates.iso.string(from: day), title: Self.dayTitle(day), notePath: nil, tasks: byDay[day] ?? [])
+                TaskGroup(id: TaskDates.iso.string(from: day), title: Self.dayTitle(day), notePath: nil, tasks: Self.byPriority(byDay[day] ?? []))
             }
-            if !later.isEmpty { groups.append(TaskGroup(id: "later", title: "Later", notePath: nil, tasks: later)) }
+            if !later.isEmpty { groups.append(TaskGroup(id: "later", title: "Later", notePath: nil, tasks: Self.byPriority(later))) }
             return groups
         }
+    }
+
+    /// High priority first, then medium, then the rest, each in place
+    /// (task-views.ts `byPriorityThenPosition`).
+    static func byPriority(_ tasks: [TaskItem]) -> [TaskItem] {
+        tasks.enumerated().sorted { ($1.element.priority, $0.offset) < ($0.element.priority, $1.offset) }.map(\.element)
     }
 
     static func dayTitle(_ day: Date) -> String {
@@ -168,7 +177,7 @@ extension Vault {
     /// Rewrites one task line with new words and due date, found the way a
     /// tick finds it: by offset while that line still holds the task, else
     /// the one task with the same words; anything else is stale.
-    func updateTask(_ task: TaskItem, text: String, due: Date?) throws -> String {
+    func updateTask(_ task: TaskItem, text: String, due: Date?, priority: Int) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
         let offset: Int
@@ -183,7 +192,8 @@ extension Vault {
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        var words = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        if priority > 0 { words = String(repeating: "!", count: min(priority, 2)) + " " + words }
         let rebuilt = TaskDates.settingDue(due, in: lead + box + " " + words)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
@@ -194,9 +204,18 @@ extension Vault {
 }
 
 extension TaskItem {
-    /// The words to edit: Markdown kept, marker and due stamp left out.
+    /// The words to edit: Markdown kept; marker, priority and due stamp left out.
     var editableWords: String {
         TaskDates.settingDue(nil, in: String(raw.dropFirst(3))).trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: #"^!{1,2}(?:[ \t]+|$)"#, with: "", options: .regularExpression)
+    }
+
+    /// Kore's priority, written in the task as a leading bang run
+    /// (task-priority.ts): `!!` high (2), `!` medium (1), none (0).
+    var priority: Int {
+        let content = String(raw.dropFirst(3).drop { $0 == " " || $0 == "\t" })
+        guard let bangs = content.range(of: #"^!{1,2}(?=[ \t]|$)"#, options: .regularExpression) else { return 0 }
+        return content.distance(from: bangs.lowerBound, to: bangs.upperBound)
     }
 
     var due: Date? { TaskDates.due(raw) }

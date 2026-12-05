@@ -23,7 +23,7 @@ struct TasksScreen: View {
     @State private var editing: TaskItem?
 
     var body: some View {
-        let listed = store.tasks ?? []
+        let listed = view == .done ? store.completedTasks ?? [] : store.tasks ?? []
         let typed = query.trimmingCharacters(in: .whitespaces)
         let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values)
             .filter { !hidden.contains($0.id) && (typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed)) }
@@ -31,13 +31,22 @@ struct TasksScreen: View {
             ForEach(view == .all || view == .projects || view == .inbox ? Self.stable(view.groups(tasks, layout: store.daily), order: order) : view.groups(tasks, layout: store.daily)) { group in
                 Section {
                     ForEach(group.tasks) { task in
-                        TaskRow(task: task, ticked: ticked[task.id] != nil, showNote: group.notePath == nil) {
-                            tick(task)
+                        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked, showNote: group.notePath == nil) {
+                            task.checked ? reopen(task) : tick(task)
                         } open: {
                             editing = task
                         }
                         .contextMenu {
                             Button { editing = task } label: { Label("Edit", image: "Pencil") }
+                            if !task.checked {
+                                Menu {
+                                    ForEach([2, 1, 0], id: \.self) { level in
+                                        Button { setPriority(level, of: task) } label: {
+                                            Label(TaskRow.priorityName(level), image: level == 0 ? "Close" : "Flag")
+                                        }
+                                    }
+                                } label: { Label("Priority", image: "Flag") }
+                            }
                             Button {
                                 Perf.shared.begin("note_open")
                                 openNote(store.note(for: task))
@@ -94,7 +103,7 @@ struct TasksScreen: View {
             .background(Color(token: Tokens.surfaceApp))
         }
         .overlay {
-            if store.tasks != nil, tasks.isEmpty {
+            if (view == .done ? store.completedTasks : store.tasks) != nil, tasks.isEmpty {
                 if typed.isEmpty {
                     EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view))
                 } else {
@@ -109,8 +118,8 @@ struct TasksScreen: View {
             }
         }
         .sheet(item: $editing) { task in
-            TaskEditSheet(task: task) { text, due in
-                Task { if !(await store.updateTask(task, text: text, due: due)) { stale += 1 } }
+            TaskEditSheet(task: task) { text, due, priority in
+                Task { if !(await store.updateTask(task, text: text, due: due, priority: priority)) { stale += 1 } }
             } openNote: {
                 Perf.shared.begin("note_open")
                 openNote(store.note(for: task))
@@ -123,6 +132,9 @@ struct TasksScreen: View {
         .sensoryFeedback(.warning, trigger: stale)
         // A save anywhere (an edit, a tick) can add or remove tasks.
         .task(id: store.revision) { await store.loadTasks() }
+        .task(id: TaskReload(revision: store.revision, view: view)) {
+            if view == .done { await store.loadCompletedTasks() }
+        }
         .onAppear {
             Perf.shared.end("tasks_open")
             order = Self.rank(store.tasks)
@@ -156,6 +168,20 @@ struct TasksScreen: View {
         }
     }
 
+    /// The Done view's ring: the task opens again and leaves this list.
+    private func reopen(_ task: TaskItem) {
+        Task {
+            guard await store.toggle(task) else { stale += 1; return }
+            done += 1
+        }
+    }
+
+    private func setPriority(_ level: Int, of task: TaskItem) {
+        Task {
+            if !(await store.updateTask(task, text: task.editableWords, due: task.due, priority: level)) { stale += 1 }
+        }
+    }
+
     /// Puts a task that already left back: unticks it in its file.
     private func undo(_ task: TaskItem) {
         withAnimation(.snappy) { undoable = nil }
@@ -185,6 +211,7 @@ struct TasksScreen: View {
         case .inbox: "Inbox zero"
         case .projects: "No project tasks"
         case .all: "Nothing left to do"
+        case .done: "Nothing done yet"
         }
     }
 
@@ -195,6 +222,7 @@ struct TasksScreen: View {
         case .inbox: "Undated tasks from past days land here."
         case .projects: "Tasks in your regular notes gather here, by note."
         case .all: "Open to-dos from every note gather here."
+        case .done: "Ticked tasks stay here, newest first, in case you need one back."
         }
     }
 
@@ -245,8 +273,13 @@ struct TaskRow: View {
                         .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
                         .strikethrough(ticked, color: Color(token: Tokens.textMuted))
                         .lineLimit(3)
-                    if task.due != nil || showNote {
+                    if task.due != nil || showNote || task.priority > 0 {
                         HStack(spacing: Tokens.space2) {
+                            if task.priority > 0 {
+                                KoreIcon(name: "Flag", size: 14)
+                                    .foregroundStyle(Color(token: task.priority == 2 ? Tokens.destructive : Tokens.accent))
+                                    .accessibilityLabel(Self.priorityName(task.priority))
+                            }
                             if let due = task.due {
                                 Label { Text(Self.dueLabel(due)) } icon: { KoreIcon(name: "Calendar", size: 14) }
                                     .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Tokens.accent))
@@ -273,9 +306,17 @@ struct TaskRow: View {
 }
 
 extension TaskRow {
-    /// The task's words without its due stamp (the date shows on its own).
+    /// The task's words without its priority and due stamp (they show on their own).
     static func words(_ task: TaskItem) -> String {
-        task.due == nil ? task.text : TaskText.plain(task.editableWords)
+        TaskText.plain(task.editableWords)
+    }
+
+    static func priorityName(_ level: Int) -> String {
+        switch level {
+        case 2: "High priority"
+        case 1: "Medium priority"
+        default: "No priority"
+        }
     }
 
     static func dueLabel(_ day: Date) -> String {
@@ -291,20 +332,22 @@ extension TaskRow {
 /// Next week), the calendar for any other, as in Todoist and Kore.
 struct TaskEditSheet: View {
     let task: TaskItem
-    let save: (String, Date?) -> Void
+    let save: (String, Date?, Int) -> Void
     let openNote: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var words: String
     @State private var due: Date?
+    @State private var priority: Int
     @State private var picking = false
     @FocusState private var focused: Bool
 
-    init(task: TaskItem, save: @escaping (String, Date?) -> Void, openNote: @escaping () -> Void) {
+    init(task: TaskItem, save: @escaping (String, Date?, Int) -> Void, openNote: @escaping () -> Void) {
         self.task = task
         self.save = save
         self.openNote = openNote
         _words = State(initialValue: task.editableWords)
         _due = State(initialValue: task.due)
+        _priority = State(initialValue: task.priority)
     }
 
     var body: some View {
@@ -338,6 +381,15 @@ struct TaskEditSheet: View {
                             withAnimation(.snappy) { due = nil; picking = false }
                         }
                     }
+                    // Kore's priority: `!` medium, `!!` high; tap again to clear.
+                    FilterChip(title: "!", icon: "Flag", active: priority == 1, menu: false) {
+                        withAnimation(.snappy) { priority = priority == 1 ? 0 : 1 }
+                    }
+                    .accessibilityLabel("Medium priority")
+                    FilterChip(title: "!!", icon: "Flag", active: priority == 2, menu: false) {
+                        withAnimation(.snappy) { priority = priority == 2 ? 0 : 2 }
+                    }
+                    .accessibilityLabel("High priority")
                 }
             }
             if picking {
@@ -375,6 +427,7 @@ struct TaskEditSheet: View {
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .sensoryFeedback(.selection, trigger: due)
+        .sensoryFeedback(.selection, trigger: priority)
     }
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
@@ -386,7 +439,13 @@ struct TaskEditSheet: View {
     private func commit() {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        if text != task.editableWords || due != task.due { save(text, due) }
+        if text != task.editableWords || due != task.due || priority != task.priority { save(text, due, priority) }
         dismiss()
     }
+}
+
+/// Reloads the Done list after a save, and when the view switches to it.
+private struct TaskReload: Equatable {
+    let revision: Int
+    let view: TaskView
 }

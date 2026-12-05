@@ -87,6 +87,16 @@ jobs:
             sleep 3
             xcrun simctl io "$device" screenshot "shots/$mode-note.png"
           done
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        working-directory: apps/ios-native
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

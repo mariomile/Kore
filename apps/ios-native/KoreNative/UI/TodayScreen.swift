@@ -25,7 +25,6 @@ struct TodayScreen: View {
     @State private var position = ScrollPosition(id: Calendar.current.startOfDay(for: .now))
     @State private var showSettings = false
     @State private var showMonth = false
-    @State private var calendar = DayCalendar()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +42,7 @@ struct TodayScreen: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(pages, id: \.self) { page in
-                        DayPage(day: page, calendar: calendar)
+                        DayPage(day: page)
                             .containerRelativeFrame(.horizontal)
                     }
                 }
@@ -159,7 +158,9 @@ struct TodayScreen: View {
 /// One day's page: the day in the accent, its meetings, then the daily note.
 private struct DayPage: View {
     let day: Date
-    let calendar: DayCalendar
+    /// Each page reads its own day: one shared reader showed whichever of
+    /// the three built pages asked last, so today often showed none.
+    @State private var calendar = DayCalendar()
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
 
@@ -189,6 +190,9 @@ private struct DayPage: View {
             // A new daily notes folder moves the day's file.
             .id(path)
         }
+        // Here, not on the strip: with no events yet the strip draws
+        // nothing, and its own task never ran to find any.
+        .task(id: day) { calendar.show(day) }
     }
 }
 

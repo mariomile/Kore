@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { Selection, TextSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
+import { titleLineEnd } from './inline-title-plugin'
 
 /** A selection in the editor's JSON form (meowdown's `SelectionJSON`). */
 export interface CaretSelection {
@@ -15,40 +16,6 @@ export interface CaretSelection {
  * the end of the note's `#` title line.
  */
 export type ArrivalCaret = CaretSelection | 'title-end'
-
-function isBlankParagraph(node: ProseMirrorNode): boolean {
-  if (node.type.name !== 'paragraph') {
-    return false
-  }
-  let blank = true
-  node.forEach((child) => {
-    if (!child.isText || (child.text ?? '').trim() !== '') {
-      blank = false
-    }
-  })
-  return blank
-}
-
-/**
- * The position at the end of the note's `#` title line — an H1 behind blank
- * paragraphs only, the rule `findNoteTitle` reads off the DOM — or `null`
- * when the note has none. Stops at the first non-blank block, so it costs the
- * same on any note length.
- */
-export function titleLineEnd(doc: ProseMirrorNode): number | null {
-  let offset = 0
-  for (let index = 0; index < doc.childCount; index += 1) {
-    const child = doc.child(index)
-    if (child.type.name === 'heading' && child.attrs['level'] === 1) {
-      return offset + 1 + child.content.size
-    }
-    if (!isBlankParagraph(child)) {
-      return null
-    }
-    offset += child.nodeSize
-  }
-  return null
-}
 
 /**
  * Resolve an {@link ArrivalCaret} in `doc`. A saved selection is clamped to

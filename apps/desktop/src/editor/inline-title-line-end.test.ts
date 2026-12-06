@@ -1,6 +1,6 @@
 import { Schema, type Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { describe, expect, it } from 'vitest'
-import { titleLineEnd } from './arrival-caret'
+import { titleLineEnd } from './inline-title-plugin'
 
 const schema = new Schema({
   nodes: {

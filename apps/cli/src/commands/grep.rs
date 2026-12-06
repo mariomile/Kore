@@ -125,6 +125,17 @@ fn parse_cursor(cursor: &str) -> Result<(String, usize), CliError> {
         .ok_or_else(|| CliError::Usage(format!("not a grep cursor: {cursor:?}")))
 }
 
+/// The [`DEFAULT_EXCLUDES`] still in force when the walk is narrowed to
+/// `paths`: a path in one of those folders (or the folder itself) lifts it.
+/// Search leaves out the same folders.
+pub fn defaults_in_force(paths: &[String]) -> Vec<&'static str> {
+    let paths: Vec<String> = paths.iter().map(|path| pattern(path)).collect();
+    DEFAULT_EXCLUDES
+        .into_iter()
+        .filter(|folder| !paths.iter().any(|path| path.starts_with(folder)))
+        .collect()
+}
+
 /// Which graph-relative paths a grep reads.
 struct Scope {
     include: Option<GlobSet>,
@@ -136,11 +147,8 @@ struct Scope {
 
 impl Scope {
     fn new(paths: &[String], excludes: &[String]) -> Result<Self, CliError> {
+        let skipped_defaults = defaults_in_force(paths);
         let paths: Vec<String> = paths.iter().map(|path| pattern(path)).collect();
-        let skipped_defaults: Vec<&'static str> = DEFAULT_EXCLUDES
-            .into_iter()
-            .filter(|folder| !paths.iter().any(|path| path.starts_with(folder)))
-            .collect();
         let excludes: Vec<String> = excludes
             .iter()
             .map(|exclude| pattern(exclude))

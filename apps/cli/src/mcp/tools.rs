@@ -183,7 +183,7 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "search",
-            description: "Search every note by words and by meaning (hybrid, like the Kore app's own AI chat): a question in plain language (\"what do I know about X\", \"notes on pricing decisions\") finds notes that discuss it even without the exact words. Returns paths, titles, snippets and, for meaning matches, the heading above the passage; `mode` in the result says whether meaning search ran (it needs semantic search turned on in the app). The query also takes Kore's search operators, which filter both kinds of match: #tag or tag:#tag (nested tags included), -#tag, \"exact phrase\", -word, path:CRM/, file:name, [key] or [key:value], is:daily, is:pinned, links:Note, linked-from:Note, updated:>YYYY-MM-DD. Filters alone list matching notes newest first.",
+            description: "Search every note by words and by meaning (hybrid, like the Kore app's own AI chat): a question in plain language (\"what do I know about X\", \"notes on pricing decisions\") finds notes that discuss it even without the exact words. Returns paths, titles, snippets and, for meaning matches, the heading above the passage; `mode` in the result says whether meaning search ran (it needs semantic search turned on in the app). The query also takes Kore's search operators, which filter both kinds of match: #tag or tag:#tag (nested tags included), -#tag, \"exact phrase\", -word, path:CRM/, file:name, [key] or [key:value], is:daily, is:pinned, links:Note, linked-from:Note, updated:>YYYY-MM-DD. Filters alone list matching notes newest first. Notes written since the app last indexed are read from disk, come first and carry `fresh: true`, so a search right after a write finds it; `stale: true` means the answer may still miss recent changes (an operator query, or a long backlog). The memory run log and transit (System/runs/, System/memory/inbox/) are left out unless path: names them.",
             effect: Effect::Read,
             properties: || json!({
                 "query": { "type": "string", "description": "A question or search terms, plus any operators, e.g. tag:#type/person who works on pricing" },
@@ -211,6 +211,25 @@ pub(super) fn tools() -> Vec<Tool> {
             properties: || json!({ "note": note_schema() }),
             required: &["note"],
             build: |args| Ok(Invocation::new("show").positionals(&[required_string(args, "note")?])),
+        },
+        Tool {
+            name: "read_notes",
+            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read.",
+            effect: Effect::Read,
+            properties: || json!({
+                "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },
+                "frontmatter_only": { "type": "boolean" }
+            }),
+            required: &["notes"],
+            build: |args| {
+                let notes = string_list(args, "notes")?;
+                if notes.is_empty() {
+                    return Err("`notes` is required".to_string());
+                }
+                Ok(Invocation::new("read")
+                    .flag("frontmatter", bool_arg(args, "frontmatter_only")?)
+                    .positionals(&notes))
+            },
         },
         Tool {
             name: "today",

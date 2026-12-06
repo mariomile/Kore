@@ -160,6 +160,11 @@ export interface NotePaneProps {
    */
   showBacklinks?: boolean
   /**
+   * Draw the folder breadcrumb over the title. The iPhone note screen turns
+   * it off because its bar carries the path.
+   */
+  showBreadcrumb?: boolean
+  /**
    * The daily stream's day key for this pane (omitted by non-daily callers).
    * Required for {@link registerHandle} and {@link onExitBoundary} to identify
    * which day fired.
@@ -225,6 +230,7 @@ export function NotePaneComponent({
   editorClassName,
   gutterClassName,
   showBacklinks = true,
+  showBreadcrumb = true,
   dailyDate,
   registerHandle,
   onExitBoundary,
@@ -608,7 +614,7 @@ export function NotePaneComponent({
         uploadCover={editableAppearance === null ? undefined : saveFile}
         onCoverPositionChange={editableAppearance?.setCoverPosition}
         // With the tabs in the sidebar the bar above already names the folder.
-        breadcrumbPath={periodicNote || tabsInSidebar ? undefined : path}
+        breadcrumbPath={periodicNote || tabsInSidebar || !showBreadcrumb ? undefined : path}
         flushCover={weeklyWeek === null}
       />
 

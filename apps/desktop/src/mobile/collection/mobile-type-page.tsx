@@ -244,6 +244,8 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
       >
         {searching ? (
           <div className="flex h-11 items-center gap-2">
+            {/* The bar title steps aside for the field; the heading stays. */}
+            <h1 className="sr-only">{name}</h1>
             <SearchInput
               ref={searchInputRef}
               placeholder={`Search ${name}`}
@@ -264,13 +266,29 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
             <Button
               variant="ghost"
               size="icon"
-              className="-ml-2 size-11 shrink-0"
+              className="-ml-1 size-11 shrink-0 rounded-full bg-surface-hover"
               aria-label="Back"
               onClick={back}
             >
               <ChevronLeft />
             </Button>
-            <div className="flex-1" />
+            {/* The type's name is the bar title, beside back (Mario,
+                2026-12-06: no big second-row title). */}
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-2 pl-3">
+              <TagIcon
+                icon={loadedTagType?.icon}
+                className="size-4 flex-none text-text-muted"
+                emojiClassName="text-[15px]"
+              />
+              <h1 className="min-w-0 truncate text-[17px] leading-5 font-semibold tracking-tight">
+                {name}
+              </h1>
+              {rows !== undefined ? (
+                <span className="shrink-0 text-[15px] tabular-nums text-text-muted">
+                  {rows.length}
+                </span>
+              ) : null}
+            </div>
             <Button
               variant="ghost"
               size="icon"
@@ -291,19 +309,6 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
             </Button>
           </div>
         )}
-        <div className="flex min-w-0 items-center gap-2.5 pt-1">
-          <TagIcon
-            icon={loadedTagType?.icon}
-            className="size-6 text-text-muted"
-            emojiClassName="text-[24px]"
-          />
-          <h1 className="min-w-0 truncate text-[28px] font-semibold tracking-tight">{name}</h1>
-          {rows !== undefined ? (
-            <span className="shrink-0 pt-1.5 text-[15px] tabular-nums text-text-muted">
-              {rows.length}
-            </span>
-          ) : null}
-        </div>
         <MobileViewBar
           viewName={activeTab?.name ?? MOBILE_VIEW_LABEL[view]}
           glyph={ActiveViewGlyph}

@@ -154,14 +154,14 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-3"
+        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-1.5"
         style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
       >
         <div className="flex h-11 items-center">
           <Button
             variant="ghost"
             size="icon"
-            className="-ml-2 size-11 shrink-0"
+            className="-ml-1 size-11 shrink-0 rounded-full bg-surface-hover"
             aria-label="Back"
             onClick={() =>
               canBack ? back() : navigate({ kind: 'allNotes', filter: { kind: 'all' } })
@@ -169,7 +169,19 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           >
             <ChevronLeft />
           </Button>
-          <div className="flex-1" />
+          <FolderPathTitle
+            folder={folder}
+            name={name}
+            nearest={1}
+            className="flex-1 pr-2 pl-3 text-[17px]"
+            trailing={
+              rows !== undefined && !atTop ? (
+                <span className="shrink-0 text-[15px] font-normal tracking-normal tabular-nums text-text-muted">
+                  {rows.length}
+                </span>
+              ) : null
+            }
+          />
           <LayoutToggle
             view={settings.allNotesView === 'grid' ? 'grid' : 'list'}
             onChange={(view) => {
@@ -190,18 +202,6 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
             <MoreHorizontal />
           </Button>
         </div>
-        <FolderPathTitle
-          folder={folder}
-          name={name}
-          className="pt-1"
-          trailing={
-            rows !== undefined && !atTop ? (
-              <span className="shrink-0 text-[15px] font-normal tracking-normal tabular-nums text-text-muted">
-                {rows.length}
-              </span>
-            ) : null
-          }
-        />
       </header>
 
       {enabled && rows === undefined ? (

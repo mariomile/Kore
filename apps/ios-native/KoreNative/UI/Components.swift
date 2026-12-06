@@ -36,6 +36,7 @@ struct GlassToast: View {
     var icon: String? = nil
     var action: (label: String, run: () -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.tabBarClearance) private var tabBarClearance
 
     var body: some View {
         HStack(spacing: Tokens.space2) {
@@ -61,8 +62,10 @@ struct GlassToast: View {
         .frame(minHeight: 48)
         .glassEffect(.regular.interactive(), in: .capsule)
         .padding(.horizontal, Tokens.space4)
-        .padding(.bottom, Tokens.space3)
-        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92, anchor: .bottom)))
+        .padding(.bottom, Tokens.space3 + tabBarClearance)
+        // Rises a step into place: a full slide from the screen's edge would
+        // pass under the floating tab bar.
+        .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity).combined(with: .scale(scale: 0.92, anchor: .bottom)))
     }
 }
 

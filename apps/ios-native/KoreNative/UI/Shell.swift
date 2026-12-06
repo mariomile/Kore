@@ -34,6 +34,13 @@ struct QuickItem: Identifiable {
     let action: () -> Void
 }
 
+extension EnvironmentValues {
+    /// How far above the screen's bottom the floating tab bar reaches on the
+    /// pages under it (0 on iPad, where it is a rail, or while typing).
+    /// Things pinned to the bottom, like a toast, sit above it.
+    @Entry var tabBarClearance: CGFloat = 0
+}
+
 /// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
 /// capsule with Daily, All notes and Tasks, the selected one on a tone step
 /// that slides; apart from it a second capsule with Chat and the solid New

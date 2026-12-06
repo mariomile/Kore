@@ -9,12 +9,12 @@ const PAGE_WIDTH = 1024
 /**
  * How far from the screen a preview may run, how many may run at once, and
  * how long a card rests near the screen before its page mounts (a flick
- * through a folder mounts nothing). iPhone runs only the cards on screen,
- * and fewer: its webview is killed past a few hundred MB.
+ * through a folder mounts nothing). iPhone runs only the cards on screen
+ * (six fill it); unbounded, a grid kept 12-18 alive, ~550 MB, and iOS killed it.
  */
 const LIVE = {
   mac: { margin: '200px', limit: 8 },
-  phone: { margin: '0px', limit: 4 },
+  phone: { margin: '0px', limit: 6 },
 } as const
 const SETTLE_MS = 200
 

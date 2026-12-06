@@ -1102,6 +1102,10 @@ memory belongs to the vault's own kit, so the memory tools change:
 `record_decision` each run `kore brain`, which runs the vault's
 `brain.mjs`. The result is the kit's own: the same fact line, run record
 and commit as Claude Code writes, signed with the calling agent's name.
+The note tools (`create_note`, `append_to_note`, `edit_note`,
+`set_properties`) also leave a run record there through the kit's `log`
+command, in the line formats Kore Cloud uses, so an episode claims them;
+writes inside the kit's own system folder log themselves.
 `--memory-only` lists only `vault_guide`, these tools and `commit` (the Kore chat
 attaches the server this way, beside its own file tools), and `--agent
 <name>` names a stdio client for the run records.

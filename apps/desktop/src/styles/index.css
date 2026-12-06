@@ -21,6 +21,7 @@ Cascade layer order, low to high priority.
 @import './line-authors.css';
 @import './agent-presence.css';
 @import './block-zoom.css';
+@import './heading-fold.css';
 @import './block-ids.css';
 @import './post-embeds.css';
 

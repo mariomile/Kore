@@ -1,0 +1,74 @@
+/* Fold a heading's section (`editor/heading-fold-plugin.ts`). The plugin only
+   decorates: hidden blocks carry `.kore-fold-hidden`, a foldable heading
+   `.kore-fold-heading` (plus `.kore-folded`), and a chevron button sits at the
+   end of its line, only while the heading is hovered, holds the caret, or is
+   folded. The chevron is drawn from two borders so it takes the
+   text colour and needs no image. */
+
+.kore-editor .kore-fold-hidden {
+  display: none !important;
+}
+
+.kore-editor .kore-fold-toggle {
+  position: relative;
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: 0.375rem;
+  vertical-align: middle;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--text-muted);
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-swift),
+    color var(--duration-fast) var(--ease-swift);
+}
+
+.kore-editor .kore-fold-toggle::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  /* Expanded points down; folded points right (the section is tucked away). */
+  transform: translateY(-0.1rem) rotate(45deg);
+  transition: transform var(--duration-base) var(--ease-swift);
+}
+
+.kore-editor .kore-folded .kore-fold-toggle::before {
+  transform: translateX(-0.1rem) rotate(-45deg);
+}
+
+.kore-editor .kore-fold-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.kore-editor .kore-fold-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* A folded heading says so at all times. */
+.kore-editor .kore-folded .kore-fold-toggle {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+/* Touch: a 44pt target around the visible 24px chevron. */
+@media (hover: none) {
+  .kore-editor .kore-fold-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -0.625rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kore-editor .kore-fold-toggle::before {
+    transition: none;
+  }
+}

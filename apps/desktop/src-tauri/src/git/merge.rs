@@ -29,7 +29,7 @@ use serde::Serialize;
 use crate::error::{AppError, AppResult};
 
 use super::edit_times;
-use super::repo::{current_branch, ensure_clean_state, open_existing, signature};
+use super::repo::{current_branch, ensure_clean_state, open_for_write, signature};
 
 /// Conflict-marker labels. "this device" is the local side, "other device"
 /// the remote one — product language, not branch names.
@@ -119,7 +119,7 @@ fn side_of(entry: Option<IndexEntry>) -> Option<ConflictSide> {
 /// Merge the fetched `origin/<branch>` into the local branch. Pre-condition
 /// (the sync engine guarantees it): local changes are already committed.
 pub(super) fn merge_remote(root: &Path) -> AppResult<MergeOutcome> {
-    let repo = open_existing(root)?;
+    let repo = open_for_write(root)?;
     ensure_clean_state(&repo)?;
     // Best effort: a failed repair must never block the sync itself.
     let _ = edit_times::ensure_backfilled(&repo, root);

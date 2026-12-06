@@ -171,6 +171,7 @@ pub fn run() {
     // Before any thread exists: libgit2's options are process globals, and
     // the embedding runtime's environment is read by ggml's Metal backend.
     git::configure_network_timeouts();
+    git::mark_process_start();
     kore_embed::prepare_process();
 
     // Before any plugin or command reads a directory or the keychain: pick

@@ -22,7 +22,9 @@ interface FocusRequest {
  * day alone, as an ordinary note with the stream's date subject over it, and
  * the floating ‹ date › pill to move between days. One editor and no
  * virtualizer, so scrolling a day costs what scrolling any note costs; the
- * continuous {@link DailyStream} stays a setting away.
+ * continuous {@link DailyStream} stays a setting away. The day fills the pane
+ * the way {@link SingleNoteView} does (`min-h-full` and a growing editor), so
+ * a short day has nothing to scroll and a click below its text lands in it.
  */
 export function DailyPage({ target }: DailyStreamProps): ReactElement {
   const { arrivalSeq, arrivalFocusEditor, entryId, savedScroll } = useRouter()
@@ -104,7 +106,7 @@ export function DailyPage({ target }: DailyStreamProps): ReactElement {
           the editor must not take it back. */}
         <section
           data-testid="daily-page"
-          className="py-8"
+          className="flex min-h-full flex-col py-8"
           onPointerDownCapture={() => {
             focusRequest.current = null
           }}
@@ -123,11 +125,11 @@ export function DailyPage({ target }: DailyStreamProps): ReactElement {
             dailyDate={date}
             registerHandle={registerHandle}
             lazy
+            className="flex grow flex-col"
             gutterClassName={CONTENT_GUTTER}
-            editorClassName="min-h-[60vh]"
+            editorClassName="grow"
           />
         </section>
-        <div aria-hidden className="h-60" />
       </ScrollRestored>
       <ScrollVeil scrollElement={scrollElement} />
       <div className="pointer-events-none absolute right-5 top-3 z-10">

@@ -40,13 +40,13 @@ pub struct Freshened {
 }
 
 /// `hits` for the plain-word query `text` (`None` when it has operators)
-/// with the notes the index is behind on read from disk.
+/// with the notes the index is behind on read from disk, fresh ones first.
+/// The caller cuts the list to its limit.
 pub fn freshen(
     root: &Path,
     staleness: &Staleness,
     text: Option<&str>,
     hits: Vec<SearchHit>,
-    limit: usize,
 ) -> Freshened {
     let words: Vec<String> = text
         .unwrap_or_default()
@@ -74,7 +74,6 @@ pub fn freshen(
             hits.into_iter()
                 .filter(|hit| !behind_set.contains(hit.path.as_str())),
         )
-        .take(limit)
         .collect();
     Freshened {
         hits,
@@ -154,7 +153,7 @@ mod tests {
         // The index still has Bob's old text matching, and an older note.
         let indexed = vec![hit("Bob.md"), hit("Old.md")];
 
-        let out = freshen(dir.path(), &behind, Some("Pricing TEAM"), indexed, 10);
+        let out = freshen(dir.path(), &behind, Some("Pricing TEAM"), indexed);
         assert!(!out.stale);
         let paths: Vec<&str> = out.hits.iter().map(|hit| hit.path.as_str()).collect();
         assert_eq!(paths, ["Ada.md", "Old.md"]);
@@ -166,18 +165,12 @@ mod tests {
     fn operators_or_a_long_backlog_are_left_to_the_stale_flag() {
         let dir = tempfile::tempdir().unwrap();
         let one = behind(&["Ada.md"]);
-        assert!(freshen(dir.path(), &one, None, Vec::new(), 10).stale);
+        assert!(freshen(dir.path(), &one, None, Vec::new()).stale);
         let paths: Vec<String> = (0..=MAX_BEHIND).map(|n| format!("n{n}.md")).collect();
         let many = behind(&paths.iter().map(String::as_str).collect::<Vec<_>>());
-        assert!(freshen(dir.path(), &many, Some("pricing"), Vec::new(), 10).stale);
+        assert!(freshen(dir.path(), &many, Some("pricing"), Vec::new()).stale);
         let current = Staleness::default();
-        let untouched = freshen(
-            dir.path(),
-            &current,
-            Some("pricing"),
-            vec![hit("Ada.md")],
-            10,
-        );
+        let untouched = freshen(dir.path(), &current, Some("pricing"), vec![hit("Ada.md")]);
         assert!(!untouched.stale && untouched.fresh.is_empty() && untouched.hits.len() == 1);
     }
 

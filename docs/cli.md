@@ -175,6 +175,10 @@ just written even when the app has not indexed it yet (or is not running).
 With operators, or a longer backlog, `"stale": true` is set and results
 still return.
 
+As in `kore grep`, the memory kit's run log and transit (`System/runs/`,
+`System/memory/inbox/`) are left out of every search, by meaning too,
+unless a `path:` operator reaches into them (`path:System/runs`).
+
 The query speaks the same filter grammar as the app's search palette, so a
 query typed in either place returns the same notes:
 

@@ -456,6 +456,39 @@ fn search_finds_a_note_written_after_the_index_was_built() {
 }
 
 #[test]
+fn search_leaves_out_the_run_log_unless_a_path_reaches_in() {
+    let fixture = graph();
+    fixture.write_note("notes/a.md", "# A\n\npricing plan\n");
+    fixture.write_note(
+        "System/runs/2026-12.md",
+        "# Runs\n\nremember: pricing plan\n",
+    );
+    fixture.build_index();
+    // Written after the index: read from disk, and still left out.
+    fixture.write_note(
+        "System/memory/inbox/codex/2026-12-06.md",
+        "# T\n\npricing plan\n",
+    );
+    let paths = |query: &str| -> Vec<String> {
+        let value = json(&kore(
+            &fixture,
+            &["search", query, "--mode", "lexical", "--json"],
+        ));
+        value["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| hit["path"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(paths("pricing plan"), ["notes/a.md"]);
+    assert_eq!(
+        paths("pricing path:System/runs"),
+        ["System/runs/2026-12.md"]
+    );
+}
+
+#[test]
 fn search_fails_closed_when_an_indexed_note_is_unavailable() {
     let fixture = graph();
     let note = fixture.write_note("Projects/plan.md", "# Plan\nsecret searchable text\n");

@@ -18,6 +18,7 @@ use std::collections::HashSet;
 
 use rusqlite::OptionalExtension;
 
+use crate::commands::grep::defaults_in_force;
 use crate::commands::output::{print_json, HitJson, SearchJson};
 use crate::commands::{require_index, still_public_on_disk, warn};
 use crate::error::CliError;
@@ -152,7 +153,14 @@ pub fn run(
 ) -> Result<(), CliError> {
     let (opened, staleness) = require_index(&graph.root)?;
     let conn = &opened.conn;
-    let parsed = parse_search_query(query);
+    let mut parsed = parse_search_query(query);
+    // The kit's run log and transit repeat what the notes say: left out, as
+    // in grep, unless a `path:` reaches into them.
+    let log_folders = defaults_in_force(&parsed.filters.paths);
+    parsed
+        .filters
+        .excluded_paths
+        .extend(log_folders.iter().map(|folder| folder.to_string()));
     let filters = &parsed.filters;
 
     let links_to = resolve_link_target(graph, conn, filters.links_to.as_deref())?;
@@ -210,7 +218,17 @@ pub fn run(
         .collect();
     // Plain words reach the notes the index is behind on, straight from disk.
     let text = (!parsed.filtered).then_some(parsed.text.as_str());
-    let Freshened { hits, fresh, stale } = freshen(&graph.root, &staleness, text, hits, limit);
+    let Freshened { hits, fresh, stale } = freshen(&graph.root, &staleness, text, hits);
+    // The SQL leaves those folders out; meaning and fresh hits are cut here.
+    let hits = hits
+        .into_iter()
+        .filter(|hit| {
+            !log_folders
+                .iter()
+                .any(|folder| hit.path.starts_with(folder))
+        })
+        .take(limit)
+        .collect();
     print_hits(
         json,
         query,

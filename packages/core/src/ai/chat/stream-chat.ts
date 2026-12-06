@@ -109,6 +109,10 @@ export interface ChatSteering {
 /** One normalized event in a chat turn's stream. */
 export type ChatStreamEvent =
   | { type: 'text-delta'; text: string }
+  /** The model's readable reasoning summary grew (an empty text opens the block). */
+  | { type: 'reasoning-delta'; text: string }
+  /** The model stopped thinking and moved on to acting or answering. */
+  | { type: 'reasoning-end'; durationMs: number }
   | { type: 'tool-call'; call: NoteToolCall }
   | { type: 'tool-result'; result: NoteToolResult }
   | { type: 'tool-error'; toolCallId: string; message: string }
@@ -153,6 +157,7 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<Ch
     toolDeps: options.toolDeps,
     signal: options.signal,
     steering: options.steering,
+    smoothText: true,
   }
   if (options.config.provider === 'claude-cli' || options.config.provider === 'codex-cli') {
     // A subscription CLI runs the loop on the user's own account; the
@@ -215,6 +220,12 @@ export interface ChatTurnOptions {
   toolDeps?: NoteToolDeps | undefined
   /** Mid-turn steering — see {@link ChatSteering}. */
   steering?: ChatSteering | undefined
+  /**
+   * Release reply text word by word instead of in the provider's network
+   * bursts, so it reads as written rather than pasted. The app's turns set
+   * it; the engine's own tests keep the provider's exact chunks.
+   */
+  smoothText?: boolean | undefined
 }
 
 /** Why a steer's promise rejects when the turn ended before taking it. */
@@ -294,6 +305,7 @@ export async function* streamChatTurn(
         leg,
         [...options.messages, ...settled],
         controller.signal,
+        options.smoothText === true,
       )
       outer?.removeEventListener('abort', forwardAbort)
       // A steer only redirects a leg the user did not stop and that did not
@@ -407,6 +419,7 @@ async function* streamLeg(
   leg: ChatTurnSetup,
   messages: ModelMessage[],
   signal: AbortSignal,
+  smoothText: boolean,
 ): AsyncGenerator<ChatStreamEvent, LegResult> {
   // Messages for all *completed* steps (cumulative, assistant/tool pairs)…
   let stepMessages: ModelMessage[] = []
@@ -417,8 +430,21 @@ async function* streamLeg(
       ? stepMessages
       : [...stepMessages, { role: 'assistant', content: pendingText }]
 
+  // When the reasoning block in flight started; null while the model is not
+  // thinking. Summary parts arrive as several start/end pairs, so the block
+  // closes only once the model does something else.
+  let thinkingSince: number | null = null
+  const endThinking = (): ChatStreamEvent | null => {
+    if (thinkingSince === null) {
+      return null
+    }
+    const durationMs = Date.now() - thinkingSince
+    thinkingSince = null
+    return { type: 'reasoning-end', durationMs }
+  }
+
   try {
-    const { isStepCount, streamText } = await loadAiSdk()
+    const { isStepCount, smoothStream, streamText } = await loadAiSdk()
     const result = streamText({
       model,
       instructions: leg.instructions,
@@ -433,6 +459,9 @@ async function* streamLeg(
       // steps, so the last step that runs is `MAX_STEPS - 1`.
       prepareStep: ({ stepNumber }) => (stepNumber >= MAX_STEPS - 1 ? { toolChoice: 'none' } : {}),
       abortSignal: signal,
+      // Providers deliver text in network-sized bursts; release it word by
+      // word so the reply reads as written, not pasted.
+      experimental_transform: smoothText ? [smoothStream<NoteTools>({ chunking: 'word' })] : [],
       // `step.response.messages` holds only the messages that step created,
       // so the running history is accumulated here rather than assigned.
       onStepEnd: (step) => {
@@ -441,7 +470,29 @@ async function* streamLeg(
     })
 
     for await (const part of result.stream) {
+      if (
+        thinkingSince !== null &&
+        part.type !== 'reasoning-start' &&
+        part.type !== 'reasoning-delta' &&
+        part.type !== 'reasoning-end'
+      ) {
+        const ended = endThinking()
+        if (ended !== null) {
+          yield ended
+        }
+      }
       switch (part.type) {
+        case 'reasoning-start':
+          if (thinkingSince === null) {
+            thinkingSince = Date.now()
+            yield { type: 'reasoning-delta', text: '' }
+          }
+          break
+        case 'reasoning-delta':
+          if (part.text !== '') {
+            yield { type: 'reasoning-delta', text: part.text }
+          }
+          break
         case 'text-delta':
           pendingText += part.text
           yield { type: 'text-delta', text: part.text }
@@ -481,6 +532,10 @@ async function* streamLeg(
       }
     }
 
+    const ended = endThinking()
+    if (ended !== null) {
+      yield ended
+    }
     return { kind: 'complete', messages: await result.responseMessages }
   } catch (cause) {
     // Belt and braces: most failures surface as `error` parts above, but a

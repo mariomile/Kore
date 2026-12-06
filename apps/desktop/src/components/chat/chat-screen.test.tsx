@@ -743,7 +743,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'first{Enter}')
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
     await userEvent.type(view.getByLabelText('Chat message'), 'second')
     // The composer promises what Enter will do before it is pressed.
     await expect
@@ -759,7 +759,7 @@ describe('ChatScreen', () => {
     expect(view.getByText(/Queued —/).query()).toBeNull()
     await expect.element(view.getByLabelText('Chat message')).toHaveValue('')
     await expect.element(view.getByText('second', { exact: true })).toBeInTheDocument()
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
   })
 
   it('⌘-Enter mid-stream parks the message as a queued card, discarded on demand', async () => {
@@ -774,7 +774,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'first{Enter}')
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
     await userEvent.type(view.getByLabelText('Chat message'), 'second')
     await userEvent.keyboard(
       /Mac|iPhone|iPad/.test(navigator.platform)

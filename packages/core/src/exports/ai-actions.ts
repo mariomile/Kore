@@ -143,6 +143,7 @@ export {
   noteMentionTargets,
   previewNoteMentions,
   resolveNoteMentions,
+  type ChatFocusNote,
   type NoteMentionDeps,
   type NoteMentionPreview,
   type ResolvedNoteMention,

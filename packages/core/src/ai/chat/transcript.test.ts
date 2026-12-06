@@ -18,6 +18,43 @@ function fold(events: ChatStreamEvent[]): AssistantPart[] {
 }
 
 describe('appendEvent', () => {
+  it('grows one thinking block until the model moves on, then records how long it ran', () => {
+    expect(
+      fold([
+        { type: 'reasoning-delta', text: '' },
+        { type: 'reasoning-delta', text: '**Reading notes**' },
+        { type: 'reasoning-delta', text: ' and more' },
+        { type: 'reasoning-end', durationMs: 4200 },
+        { type: 'text-delta', text: 'Answer' },
+      ]),
+    ).toEqual([
+      { kind: 'thinking', text: '**Reading notes** and more', durationMs: 4200 },
+      { kind: 'text', text: 'Answer' },
+    ])
+  })
+
+  it('starts a new thinking block after a settled one, and settles one left open by a stop', () => {
+    const parts = fold([
+      { type: 'reasoning-delta', text: 'first' },
+      { type: 'reasoning-end', durationMs: 1000 },
+      { type: 'reasoning-delta', text: 'second' },
+      { type: 'aborted', messages: [] },
+    ])
+    expect(parts.slice(0, 2)).toEqual([
+      { kind: 'thinking', text: 'first', durationMs: 1000 },
+      { kind: 'thinking', text: 'second', durationMs: 0 },
+    ])
+  })
+
+  it('does not count thinking as a reply', () => {
+    const parts = fold([
+      { type: 'reasoning-delta', text: 'hmm' },
+      { type: 'reasoning-end', durationMs: 10 },
+      { type: 'complete', messages: [] },
+    ])
+    expect(parts.at(-1)).toEqual({ kind: 'notice', tone: 'info', text: NO_REPLY_NOTICE })
+  })
+
   it('merges consecutive text deltas into one part', () => {
     expect(
       fold([

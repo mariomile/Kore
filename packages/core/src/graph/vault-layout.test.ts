@@ -57,6 +57,7 @@ describe('vaultLayoutFromObsidian', () => {
       templateDateFormat: 'DD-MM-YYYY',
       templateTimeFormat: 'HH:mm',
       obsidian: true,
+      dailySource: 'obsidian',
     })
   })
 

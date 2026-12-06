@@ -123,6 +123,9 @@ function installFakeBridge(): void {
           return { notes: storedFiles.length, attachments: 0, skipped: 0 }
         case 'obsidian_config_read':
           return { dailyNotes: null, app: null, templates: null }
+        // A vault without `.kore.json`, as the host reports it.
+        case 'vault_settings_read':
+          throw { kind: 'notFound', message: 'no .kore.json' }
         case 'list_attachments':
           return storedAttachments.map((path) => ({ path, size: 1, modifiedMs: 1 }))
         // The background index pass that follows an open: nothing to reindex.

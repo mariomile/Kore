@@ -27,6 +27,7 @@ import { McpSection } from './settings/mcp-section'
 import { PastedResourcesSection } from './settings/pasted-resources-section'
 import { ObsidianImportSection } from './settings/obsidian-import-section'
 import { SearchSection } from './settings/search-section'
+import { DailyNotesSection } from './settings/daily-notes-section'
 import type { SettingsSectionEntry, SettingsSectionId } from './settings/sections'
 import { SettingsNavigator } from './settings/settings-navigator'
 import { SyncSection } from './settings/sync-section'
@@ -42,6 +43,7 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   appearance: AppearanceSection,
   editor: EditorSection,
   'date-time': DateTimeSection,
+  'daily-notes': DailyNotesSection,
   browser: BrowserSection,
   templates: TemplatesSection,
   'all-notes': AllNotesSection,

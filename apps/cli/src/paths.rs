@@ -200,18 +200,25 @@ impl DailyLayout {
         }
     }
 
-    /// The layout for the graph at `root`: the Periodic Notes plugin's daily
-    /// settings when it runs the vault's dailies, else `daily-notes.json`.
+    /// The layout for the graph at `root`, in the apps' order (TS
+    /// `daily-setup.ts`): the `daily` entry of `.kore.json` (the user's
+    /// choice, or what the app found among the files), then the Periodic
+    /// Notes plugin's daily settings when it runs the vault's dailies, then
+    /// `daily-notes.json`, then Kore's default.
     pub fn for_graph(root: &Path) -> Self {
-        let periodic = kore_graph_paths::read_obsidian_file(root, "community-plugins.json")
-            .and_then(|enabled| {
-                kore_graph_paths::read_obsidian_plugin_data(root, "periodic-notes")
-                    .and_then(|data| periodic_daily_json(&enabled, &data))
-            });
-        match periodic.or_else(|| kore_graph_paths::read_obsidian_file(root, "daily-notes.json")) {
-            Some(json) => Self::from_obsidian_json(&json),
-            None => Self::default(),
-        }
+        let stored = read_vault_settings(root).and_then(|text| kore_daily_json(&text));
+        let periodic = || {
+            kore_graph_paths::read_obsidian_file(root, "community-plugins.json").and_then(
+                |enabled| {
+                    kore_graph_paths::read_obsidian_plugin_data(root, "periodic-notes")
+                        .and_then(|data| periodic_daily_json(&enabled, &data))
+                },
+            )
+        };
+        let json = stored
+            .or_else(periodic)
+            .or_else(|| kore_graph_paths::read_obsidian_file(root, "daily-notes.json"));
+        json.map_or_else(Self::default, |json| Self::from_obsidian_json(&json))
     }
 
     fn format(&self, year: &str, month: &str, day: &str) -> String {
@@ -327,6 +334,26 @@ impl DailyLayout {
         }
         Some(format!("{year}-{month}-{day}"))
     }
+}
+
+/// `.kore.json` at the vault root, when it is a regular file of sane size.
+fn read_vault_settings(root: &Path) -> Option<String> {
+    let path = root.join(crate::indexer::VAULT_SETTINGS_FILE);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 1_000_000 {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// The `daily` entry of `.kore.json` (`{ folder, format }`), as
+/// `daily-notes.json`-shaped JSON, when both fields are strings.
+fn kore_daily_json(text: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let daily = value.get("daily")?;
+    let folder = daily.get("folder")?.as_str()?;
+    let format = daily.get("format")?.as_str()?;
+    Some(serde_json::json!({ "folder": folder, "format": format }).to_string())
 }
 
 /// The Periodic Notes daily block, as `daily-notes.json`-shaped JSON, when
@@ -492,6 +519,30 @@ mod tests {
                 DailyLayout::default()
             );
         }
+    }
+
+    #[test]
+    fn kore_json_daily_setup_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".obsidian")).unwrap();
+        std::fs::write(
+            dir.path().join(".obsidian/daily-notes.json"),
+            r#"{"folder":"Journal/Daily","format":"DD-MM-YYYY"}"#,
+        )
+        .unwrap();
+        let obsidian = DailyLayout::for_graph(dir.path());
+        assert_eq!(
+            obsidian.path_for("2026-12-05"),
+            "Journal/Daily/05-12-2026.md"
+        );
+        std::fs::write(
+            dir.path().join(".kore.json"),
+            r#"{"integrations":{},"daily":{"folder":"journals","format":"YYYY_MM_DD","detected":true}}"#,
+        )
+        .unwrap();
+        let stored = DailyLayout::for_graph(dir.path());
+        assert_eq!(stored.path_for("2026-12-05"), "journals/2026_12_05.md");
+        assert_eq!(kore_daily_json(r#"{"daily":"x"}"#), None);
     }
 
     #[test]

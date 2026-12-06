@@ -60,6 +60,22 @@ export interface VaultLayout {
    * Kore doesn't render (the compatibility report).
    */
   readonly obsidian: boolean
+  /**
+   * Where the daily folder and format came from: Kore's own default, the
+   * vault's Obsidian settings, the daily files Kore found in the vault, or
+   * the user (Settings → Daily notes). Both of the last two live in
+   * `.kore.json`, so every device and the CLI agree.
+   */
+  readonly dailySource: DailySource
+}
+
+/** Where a layout's daily folder and format came from; see {@link VaultLayout.dailySource}. */
+export type DailySource = 'kore' | 'obsidian' | 'files' | 'custom'
+
+/** A daily-note folder (`''` is the vault root) and filename format. */
+export interface DailySetup {
+  readonly folder: string
+  readonly format: string
 }
 
 /** Kore's own layout: `daily/YYYY-MM-DD.md`, `notes/<slug>.md`, attachments under `assets/`. */
@@ -74,6 +90,7 @@ export const DEFAULT_VAULT_LAYOUT: VaultLayout = {
   templateDateFormat: null,
   templateTimeFormat: null,
   obsidian: false,
+  dailySource: 'kore',
 }
 
 let activeLayout: VaultLayout = DEFAULT_VAULT_LAYOUT
@@ -136,6 +153,40 @@ function isSafeDailyPath(folder: string, parts: readonly DailyFormatPart[]): boo
   const name = parts.map((part) => (part.kind === 'literal' ? part.text : 'x1')).join('')
   const sample = folder === '' ? name : `${folder}/${name}`
   return normalizeFolder(sample) === sample
+}
+
+/**
+ * Why a daily folder and format can't name the vault's daily notes, or
+ * `null` when they can. The folder must stay inside the vault and visible;
+ * the format must spell one file per day.
+ */
+export function dailySetupProblem({ folder, format }: DailySetup): string | null {
+  const normalized = normalizeFolder(folder)
+  if (normalized === null) {
+    return 'Use a folder inside the vault, without .. or hidden folders.'
+  }
+  const parts = parseDailyFormat(format.trim())
+  if (parts === null) {
+    return 'Include YYYY, a month (MM, M, MMMM or MMM) and a day (DD, D or Do); text in [brackets] is kept as written.'
+  }
+  return isSafeDailyPath(normalized, parts) ? null : 'The file name can’t leave the folder.'
+}
+
+/** `layout` with its dailies at `setup`, or `layout` unchanged when `setup` is unusable. */
+export function withDailySetup(
+  layout: VaultLayout,
+  setup: DailySetup,
+  source: DailySource,
+): VaultLayout {
+  if (dailySetupProblem(setup) !== null) {
+    return layout
+  }
+  return {
+    ...layout,
+    dailyFolder: normalizeFolder(setup.folder) ?? '',
+    dailyFormat: setup.format.trim(),
+    dailySource: source,
+  }
 }
 
 /** `.obsidian/daily-notes.json` — Obsidian omits keys left at their defaults. */
@@ -279,12 +330,8 @@ export function vaultLayoutFromObsidian(files: ObsidianConfigFiles): VaultLayout
   }
   const daily = obsidianDailySettings(files)
   if (daily !== null) {
-    const folder = normalizeFolder(daily.folder ?? '')
     const format = (daily.format ?? '').trim() || 'YYYY-MM-DD'
-    const parts = parseDailyFormat(format)
-    if (folder !== null && parts !== null && isSafeDailyPath(folder, parts)) {
-      layout = { ...layout, dailyFolder: folder, dailyFormat: format }
-    }
+    layout = withDailySetup(layout, { folder: daily.folder ?? '', format }, 'obsidian')
     const template = normalizeFolder(daily.template ?? '')
     if (template !== null && template !== '') {
       layout = {

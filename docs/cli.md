@@ -166,7 +166,13 @@ snippet; title-prefix recall scores `0`, while tokenizer-normalized title matche
 retain their bm25 score. Requires the index: if `.kore/index.sqlite` is missing
 the exit code is `4` — open the graph in Reflect to build it; the CLI never runs the
 indexer. If files on disk diverge from the index (checked by mtime, then content
-hash), a staleness warning goes to stderr and `"stale": true` is set — results
+hash), a staleness warning goes to stderr. A plain word query (no operators)
+then reads the notes the index is behind on from disk, up to 300 of them:
+their outdated index hits are dropped, the ones holding every word come
+first with `"fresh": true` (score `0`, snippet = the line with the most
+query words), and `"stale"` stays `false`, so an agent finds what it has
+just written even when the app has not indexed it yet (or is not running).
+With operators, or a longer backlog, `"stale": true` is set and results
 still return.
 
 The query speaks the same filter grammar as the app's search palette, so a
@@ -206,6 +212,15 @@ score `0`. Quote the whole query in the shell so `#` and `"` reach the CLI.
 // "heading" is the heading above a semantic match's passage.
 // Without semantic search: "mode": "lexical", "semanticUnavailable": "<why>".
 ```
+
+### `kore read <note>... [--frontmatter] [--json]`
+
+Several notes in one call (at most 50), each resolved like `show`. `--json`
+prints `{ notes: [{ date?, path, title, content }], missing: [{ note, error }] }`;
+with `--frontmatter`, each note carries `frontmatter` (the YAML between the
+fences, `""` when it has none) in place of `content`. A note that does not
+resolve, or is private, goes under `missing` and the rest are still read.
+MCP: `read_notes` (`notes`, `frontmatter_only`).
 
 ### `kore show <note> [--json]`
 
@@ -1069,7 +1084,7 @@ fails (not found, private, no index) comes back as a tool result with
 | Tool | Runs |
 |---|---|
 | `vault_guide` | `guide` |
-| `search`, `read_note`, `today`, `backlinks`, `links`, `note_properties` | `search`, `show`, `today`, `backlinks`, `links`, `properties` |
+| `search`, `read_note`, `read_notes`, `today`, `backlinks`, `links`, `note_properties` | `search`, `show`, `read`, `today`, `backlinks`, `links`, `properties` |
 | `list_notes`, `recent_notes`, `list_tags`, `collection`, `list_tasks`, `graph_info` | `list`, `recent`, `tags`, `collection`, `tasks`, `info` |
 | `explain_note`, `path_between_notes`, `grep_notes`, `list_skills`, `load_skill`, `active_note` | `explain`, `route`, `grep`, `skills`, `skills <name>`, `active` |
 | `note_neighborhood`, `check_coverage` | `neighborhood`, `coverage` |

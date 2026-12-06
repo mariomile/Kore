@@ -32,6 +32,7 @@ pub mod open;
 pub mod path;
 pub mod properties;
 pub mod proposals;
+pub mod read;
 pub mod recent;
 pub mod route;
 pub mod search;

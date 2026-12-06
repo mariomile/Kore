@@ -29,6 +29,7 @@ use crate::search::{
     build_body_fts_match, build_body_phrase_fts_match, build_fts_match, build_phrase_fts_match,
     join_fts, recall_filtered, search_index, ResolvedFilters, SearchHit,
 };
+use crate::search_fresh::{freshen, Freshened};
 use crate::search_query::parse_search_query;
 use crate::semantic::{fuse, Semantic};
 
@@ -164,6 +165,7 @@ pub fn run(
             mode.name(),
             None,
             staleness.is_stale(),
+            &HashSet::new(),
             Vec::new(),
         );
     };
@@ -206,12 +208,16 @@ pub fn run(
         .into_iter()
         .filter(|hit| still_public_on_disk(&graph.root, &hit.path))
         .collect();
+    // Plain words reach the notes the index is behind on, straight from disk.
+    let text = (!parsed.filtered).then_some(parsed.text.as_str());
+    let Freshened { hits, fresh, stale } = freshen(&graph.root, &staleness, text, hits, limit);
     print_hits(
         json,
         query,
         used.name(),
         unavailable.as_deref(),
-        staleness.is_stale(),
+        stale,
+        &fresh,
         hits,
     )
 }
@@ -252,6 +258,7 @@ fn print_hits(
     mode: &str,
     semantic_unavailable: Option<&str>,
     stale: bool,
+    fresh: &HashSet<String>,
     hits: Vec<SearchHit>,
 ) -> Result<(), CliError> {
     if json {
@@ -263,6 +270,7 @@ fn print_hits(
             results: hits
                 .into_iter()
                 .map(|hit| HitJson {
+                    fresh: fresh.contains(&hit.path),
                     path: hit.path,
                     title: hit.title,
                     snippet: hit.snippet,

@@ -83,6 +83,9 @@ pub struct Staleness {
     pub unindexed: usize,
     /// Index rows whose file is gone.
     pub deleted: usize,
+    /// The changed and unindexed files, graph-relative, so a reader can go
+    /// to the disk for exactly the notes the index has not caught up with.
+    pub behind: Vec<String>,
 }
 
 impl Staleness {
@@ -118,6 +121,7 @@ pub fn detect_staleness(conn: &Connection, root: &Path) -> Result<Staleness, Cli
             None => {
                 if !note.placeholder {
                     staleness.unindexed += 1;
+                    staleness.behind.push(note.rel_path);
                 }
             }
             Some((mtime, file_hash)) => {
@@ -131,6 +135,7 @@ pub fn detect_staleness(conn: &Connection, root: &Path) -> Result<Staleness, Cli
                     };
                     if changed {
                         staleness.changed += 1;
+                        staleness.behind.push(note.rel_path);
                     }
                 }
             }

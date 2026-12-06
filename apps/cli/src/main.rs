@@ -57,6 +57,15 @@ enum Command {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
         note: String,
     },
+    /// Read several notes at once, whole or only their frontmatter
+    Read {
+        /// Notes to read (dates, paths, ids, titles, or aliases), at most 50
+        #[arg(required = true)]
+        notes: Vec<String>,
+        /// Only each note's frontmatter
+        #[arg(long)]
+        frontmatter: bool,
+    },
     /// Resolve a note to its absolute path (for piping into editors/tools)
     Path {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
@@ -545,6 +554,9 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             commands::search::run(&graph, cli.json, query, *limit, *mode)
         }
         Command::Show { note } => commands::show::run(&graph, cli.json, note),
+        Command::Read { notes, frontmatter } => {
+            commands::read::run(&graph, cli.json, notes, *frontmatter)
+        }
         Command::Path { note } => commands::path::run(&graph, cli.json, note),
         Command::Open {
             note,

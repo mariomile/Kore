@@ -46,6 +46,7 @@ pub mod proposals;
 pub mod resolve;
 pub mod schema;
 pub mod search;
+pub mod search_fresh;
 pub mod search_query;
 pub mod semantic;
 pub mod slug;

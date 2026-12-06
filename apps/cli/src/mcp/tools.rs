@@ -213,6 +213,25 @@ pub(super) fn tools() -> Vec<Tool> {
             build: |args| Ok(Invocation::new("show").positionals(&[required_string(args, "note")?])),
         },
         Tool {
+            name: "read_notes",
+            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read.",
+            effect: Effect::Read,
+            properties: || json!({
+                "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },
+                "frontmatter_only": { "type": "boolean" }
+            }),
+            required: &["notes"],
+            build: |args| {
+                let notes = string_list(args, "notes")?;
+                if notes.is_empty() {
+                    return Err("`notes` is required".to_string());
+                }
+                Ok(Invocation::new("read")
+                    .flag("frontmatter", bool_arg(args, "frontmatter_only")?)
+                    .positionals(&notes))
+            },
+        },
+        Tool {
             name: "today",
             description: "Read today's daily note. Fails when it does not exist yet; capture creates it.",
             effect: Effect::Read,

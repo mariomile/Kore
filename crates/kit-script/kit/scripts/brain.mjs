@@ -10,7 +10,7 @@ import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const KIT_VERSION = "0.5";
+export const KIT_VERSION = "0.6";
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const MARK_BEGIN = /<!-- cyber-brain:begin v[^>]*-->/;
 const MARK_END = "<!-- cyber-brain:end -->";
@@ -19,7 +19,7 @@ import {
   LIMITS, AGENT_MEMORY_LIMIT, SUMMARY_MAX, TRANSIT_KINDS, LOOP_STATUS, SECRET_PATTERNS,
   parseFrontmatter, parseFact, trueOn, parseLoops, parseRuns,
   parseExclusions, formatExclusion, matchesExclusion,
-  oneLine, slugify, formatFact, closeFactLine, formatTransit, parseTransit, formatLoop, resolveDate,
+  oneLine, slugify, formatFact, closeFactLine, formatTransit, parseTransit, formatLoop, resolveDate, findSameFact,
   buildBrief, BRIEF_DEFAULT_TOKENS, implicitSessions,
 } from "./core.mjs";
 export { LIMITS, AGENT_MEMORY_LIMIT, SECRET_PATTERNS, TRANSIT_KINDS, parseFrontmatter, parseFact, trueOn, parseLoops, parseRuns, parseExclusions, formatExclusion, matchesExclusion };
@@ -490,6 +490,10 @@ export function remember(root, opts) {
   const writes = [];
   const queue = cfg.writers === "inbox" && !opts.now;
   const item = { text: opts.text, target: opts.target, source: opts.source, since, replaces: opts.replaces };
+  if (kind === "fact" && !opts.replaces) {
+    const same = sameFactAlready(root, cfg, agent, opts.target, opts.text);
+    if (same) return { writes, notes, queued: false, status: "exists", existing: same };
+  }
   if (kind === "fact") {
     if (queue || !opts.target) writeTransit(root, cfg, agent, formatTransit("fact", opts.text, opts.target, opts.source, since, opts.replaces), writes);
     else writeFactDirect(root, cfg, item, writes);
@@ -512,7 +516,29 @@ export function remember(root, opts) {
   } else fail(`kind must be fact, block, observation or lesson; use the loop and decision commands for those`);
   // a fact without a note also waits in transit, whatever the mode
   const queued = kind === "fact" ? queue || !opts.target : queue && kind === "block";
-  return { writes, notes, queued };
+  const replaced = !!opts.replaces && writes.some((w) => !w.includes(" | (none) | "));
+  return { writes, notes, queued, status: replaced ? "updated" : "added" };
+}
+
+/**
+ * Where the fact already stands, as `<path> | <line>`: in its note, or
+ * waiting in this agent's transit. Agents used to check this by hand before
+ * every remember (15 of 18 facts of one dream were already there).
+ */
+function sameFactAlready(root, cfg, agent, target, text) {
+  const files = [];
+  if (target && target !== "?") files.push(target.endsWith(".md") ? target : `${target}.md`);
+  const transit = `${cfg.paths.system}/memory/inbox/${agent}`;
+  if (fs.existsSync(path.join(root, transit))) {
+    for (const f of fs.readdirSync(path.join(root, transit)).sort()) if (f.endsWith(".md")) files.push(`${transit}/${f}`);
+  }
+  for (const relPath of files) {
+    const file = path.join(root, relPath);
+    if (!fs.existsSync(file)) continue;
+    const line = findSameFact(fs.readFileSync(file, "utf8").split("\n"), text);
+    if (line) return `${relPath} | ${line.trim()}`;
+  }
+  return null;
 }
 
 function isPrivateMarkdown(source) {
@@ -774,6 +800,11 @@ function finish(root, args, skill, summary, result) {
 
 function cmdRemember(root, args) {
   const r = remember(root, { agent: args.agent, kind: args.kind || "fact", text: args.text, target: args.target, source: args.source, since: args.since, replaces: args.replaces, now: !!args.now });
+  console.log(`status: ${r.status}`);
+  if (r.status === "exists") {
+    console.log(`already there, nothing written: ${r.existing}`);
+    return;
+  }
   const where = r.writes[r.writes.length - 1].split(" | ")[0];
   finish(root, args, "remember", `${r.queued ? "queued" : "stored"} ${args.kind || "fact"}: ${oneLine(args.text).slice(0, 90)} -> ${where}`, r);
 }
@@ -879,9 +910,17 @@ export function episode(root, opts) {
   if (!opts.agent) fail("--agent is required");
   if (!opts.title) fail("--title is required: what the session did, in a few words");
   if (!opts.summary) fail("--summary is required: two or three sentences on what happened");
-  for (const [re, what] of SECRET_PATTERNS) if (re.test(`${opts.title} ${opts.summary}`)) fail(`refused: looks like a secret (${what}); secrets are never stored`);
-  const excluded = matchesExclusion(`${opts.title} ${opts.summary}`, readExclusions(root, cfg));
-  if (excluded) fail(`refused: matches exclusion "${excluded.topic}" in ${cfg.paths.system}/memory/exclusions.md`);
+  // Check every line the episode will write before writing any of it, so a
+  // refusal never leaves facts stored for an episode that was never written.
+  const exclusions = readExclusions(root, cfg);
+  const guard = (text) => {
+    for (const [re, what] of SECRET_PATTERNS) if (re.test(text)) fail(`refused: looks like a secret (${what}); secrets are never stored`);
+    const excluded = matchesExclusion(text, exclusions);
+    if (excluded) fail(`refused: matches exclusion "${excluded.topic}" in ${cfg.paths.system}/memory/exclusions.md`);
+  };
+  const next = [].concat(opts.next || []).map((n) => oneLine(n)).filter(Boolean);
+  guard(`${opts.title} ${opts.summary} ${next.join(" ")}`);
+  for (const raw of [].concat(opts.fact || [])) guard(String(raw));
 
   const now = new Date();
   const ended = now.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -893,8 +932,9 @@ export function episode(root, opts) {
 
   const d = ended.slice(0, 10);
   const hhmm = begin.slice(11, 16).replace(":", "");
-  let relPath = `${cfg.paths.episodes}/${d.slice(0, 4)}/${d.slice(5, 7)}/${d}-${hhmm}-${slugify(opts.title)}.md`;
-  for (let n = 2; fs.existsSync(path.join(root, relPath)); n++) relPath = relPath.replace(/(-\d+)?\.md$/, `-${n}.md`);
+  const base = `${cfg.paths.episodes}/${d.slice(0, 4)}/${d.slice(5, 7)}/${d}-${hhmm}-${slugify(opts.title)}`;
+  let relPath = `${base}.md`;
+  for (let n = 2; fs.existsSync(path.join(root, relPath)); n++) relPath = `${base}-${n}.md`;
 
   // facts first, so the episode can link where each one landed
   const writes = [];
@@ -911,7 +951,7 @@ export function episode(root, opts) {
     notes.push(...r.notes);
     const home = target ? (target.endsWith(".md") ? target : `${target}.md`) : null;
     if (home) touched.add(home);
-    learned.push(`- ${text}${home ? ` -> ${linkTo(cfg, home)}` : ""}${r.queued ? " (waiting for dream)" : ""}`);
+    learned.push(`- ${text}${home ? ` -> ${linkTo(cfg, home)}` : ""}${r.status === "exists" ? " (already there)" : r.queued ? " (waiting for dream)" : ""}`);
   }
   const systemPrefix = `${cfg.paths.system}/`;
   for (const r of runs) for (const w of r.writes) {
@@ -936,8 +976,6 @@ export function episode(root, opts) {
   fm.push("---");
   const body = [`# ${oneLine(opts.title)}`, "", String(opts.summary).trim(), ""];
   if (learned.length) body.push("## Learned", "", ...learned, "");
-  const next = [].concat(opts.next || []).map((n) => oneLine(n)).filter(Boolean);
-  for (const n of next) for (const [re, what] of SECRET_PATTERNS) if (re.test(n)) fail(`refused: looks like a secret (${what}); secrets are never stored`);
   if (next.length) body.push("## Next", "", ...next.map((n) => `- ${n}`), "");
   const file = path.join(root, relPath);
   fs.mkdirSync(path.dirname(file), { recursive: true });

@@ -647,7 +647,7 @@ struct NoteEditor: UIViewRepresentable {
                     case 0: next = indent + "- [ ] "
                     case 1: next = marker
                     default:
-                        let n = Int(marker.trimmingCharacters(in: .whitespaces).dropLast(2)) ?? 0
+                        let n = Int(marker.filter(\.isNumber)) ?? 0
                         next = indent + "\(n + 1). "
                     }
                     view.textStorage.replaceCharacters(in: range, with: "\n" + next)

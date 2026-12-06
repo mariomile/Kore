@@ -9,14 +9,28 @@ const PAGE_WIDTH = 1024
 /**
  * How far from the screen a preview may run, how many may run at once, and
  * how long a card rests near the screen before its page mounts (a flick
- * through a folder mounts nothing). iPhone runs only the cards on screen
- * (six fill it); unbounded, a grid kept 12-18 alive, ~550 MB, and iOS killed it.
+ * through a folder mounts nothing). iPhone runs only cards at least half
+ * visible between its header and tab bar (six fill a screen; a sliver under
+ * the bar waits): unbounded, a grid kept 12-18 alive, ~550 MB, and iOS
+ * killed it.
  */
 const LIVE = {
-  mac: { margin: '200px', limit: 8 },
-  phone: { margin: '0px', limit: 6 },
+  mac: { margin: () => '200px', limit: 8, minVisible: 0 },
+  phone: { margin: visibleBand, limit: 6, minVisible: 0.5 },
 } as const
 const SETTLE_MS = 200
+
+/**
+ * The part of a phone scroller the reader sees: its header and tab bar float
+ * over it, and the scroller pads its content by their heights.
+ */
+function visibleBand(scroller: Element | null): string {
+  if (scroller === null) {
+    return '0px'
+  }
+  const { paddingTop, paddingBottom } = getComputedStyle(scroller)
+  return `-${paddingTop} 0px -${paddingBottom} 0px`
+}
 
 /** The running surface's row of {@link LIVE}. */
 function liveRules(): (typeof LIVE)[keyof typeof LIVE] {
@@ -72,6 +86,7 @@ export function HtmlPagePreview({
     // again once it scrolls away: a live page keeps running its scripts.
     // Undoes a card's way to a live page: its settle timer, then its seat.
     let cancel: (() => void) | null = null
+    const { margin, minVisible } = liveRules()
     const enter = (): (() => void) => {
       let release: (() => void) | undefined
       const settle = setTimeout(() => {
@@ -82,9 +97,10 @@ export function HtmlPagePreview({
         release?.()
       }
     }
+    const scroller = cover.closest(SCROLLER_SELECTOR)
     const near = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting ?? false) {
+        if (entry !== undefined && entry.isIntersecting && entry.intersectionRatio >= minVisible) {
           cancel ??= enter()
           return
         }
@@ -94,7 +110,7 @@ export function HtmlPagePreview({
         // A page mounted again loads again: the icon holds until it has.
         setLoadedUrl(null)
       },
-      { root: cover.closest(SCROLLER_SELECTOR), rootMargin: liveRules().margin },
+      { root: scroller, rootMargin: margin(scroller), threshold: minVisible },
     )
     near.observe(cover)
     return () => {

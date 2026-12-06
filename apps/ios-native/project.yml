@@ -1,21 +1,22 @@
-# Throwaway prototype: a fully native (SwiftUI + TextKit 2) iPhone Kore,
-# built to compare feel and timings with the Tauri iOS app. Not shipped,
-# not wired into CI or TestFlight. Generate with `xcodegen` in this folder.
+# Prototype: a fully native (SwiftUI + TextKit 2) iPhone Kore, built to
+# compare feel and timings with the Tauri iOS app. Ships to TestFlight only,
+# as its own app "Kore Native" (app.kore.native.proto), never to the App
+# Store. Generate with `xcodegen` in this folder.
 name: KoreNative
 options:
   bundleIdPrefix: app.kore
   deploymentTarget:
-    iOS: "27.0"
+    iOS: '27.0'
   createIntermediateGroups: true
 settings:
   base:
-    SWIFT_VERSION: "5.0"
+    SWIFT_VERSION: '5.0'
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
     # The widget extension's version must match the app's.
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
 targets:
   KoreNative:
     type: application
@@ -31,12 +32,12 @@ targets:
         CODE_SIGN_ENTITLEMENTS: KoreNative/KoreNative.entitlements
         PRODUCT_NAME: Kore Native
         # iPhone, and iPad with the tab bar as a rail on the left.
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIFileSharingEnabled: YES
@@ -55,6 +56,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.
+        ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
@@ -76,11 +78,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.widgets
         PRODUCT_NAME: KoreWidgets
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: '1'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
         CODE_SIGN_ENTITLEMENTS: KoreWidgets/KoreWidgets.entitlements
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: ''
         SKIP_INSTALL: YES
     info:
       path: KoreWidgets/Info.plist
@@ -110,7 +112,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.share
         PRODUCT_NAME: KoreShare
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
         CODE_SIGN_ENTITLEMENTS: KoreShare/KoreShare.entitlements

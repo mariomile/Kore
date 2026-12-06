@@ -74,4 +74,20 @@ describe('DailyPage', () => {
       .element(page.getByText(formatDayLabel(addDaysIso(today, 1), 'mdy')))
       .not.toBeInTheDocument()
   })
+
+  it('does not scroll while the day fits the pane', async () => {
+    await render(
+      <PageProviders>
+        <div style={{ height: 400 }}>
+          <DailyPage target={{ kind: 'today' }} />
+        </div>
+      </PageProviders>,
+    )
+    const day = page.getByTestId('daily-page')
+    await expect.element(day).toBeVisible()
+    const scroller = day.element().parentElement as HTMLElement
+    // The day stretches to the pane and stops there: a short day must not
+    // leave the page a few rows taller than its window.
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight)
+  })
 })

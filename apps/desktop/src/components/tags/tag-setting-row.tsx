@@ -34,6 +34,8 @@ interface TagSettingRowProps {
   touch?: boolean
   /** The control, pinned to the trailing edge. */
   children?: ReactNode
+  /** Makes the whole row one button (the phone's rows that open a page). */
+  onPress?: () => void
 }
 
 /**
@@ -47,25 +49,32 @@ export function TagSettingRow({
   description,
   touch = false,
   children,
+  onPress,
 }: TagSettingRowProps): ReactElement {
+  const Row = onPress === undefined ? 'div' : 'button'
   return (
-    <div
+    <Row
+      type={onPress === undefined ? undefined : 'button'}
+      onClick={onPress}
       className={cn(
         'flex items-center',
         touch
           ? 'min-h-14 gap-3 border-b border-border px-4 py-2 last:border-b-0'
           : 'min-h-11 gap-2.5 px-2 py-1',
+        onPress !== undefined && 'w-full text-left transition-colors active:bg-surface-hover',
       )}
     >
       <Glyph aria-hidden className={cn('shrink-0 text-text-muted', touch ? 'size-5' : 'size-4')} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className={touch ? 'text-base text-text' : 'text-sm font-medium text-text'}>
           {title}
         </span>
         <span className="text-xs leading-4 text-text-muted">{description}</span>
-      </div>
-      {children === undefined ? null : <div className="flex shrink-0 items-center">{children}</div>}
-    </div>
+      </span>
+      {children === undefined ? null : (
+        <span className="flex shrink-0 items-center">{children}</span>
+      )}
+    </Row>
   )
 }
 

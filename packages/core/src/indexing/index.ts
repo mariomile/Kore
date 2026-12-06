@@ -41,6 +41,8 @@ export {
   birthPathForTitle,
   homePathForTaggedInboxNote,
   typeFoldersForNote,
+  tagMemberFolders,
+  type TagMemberFolder,
   slugPathForTitle,
   templateSlugPathForTitle,
   titleFilePathForRetitle,

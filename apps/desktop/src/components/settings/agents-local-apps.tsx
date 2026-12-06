@@ -1,66 +1,49 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { siClaude, siCursor } from 'simple-icons'
 import {
   connectMcpClient,
   errorMessage,
-  MCP_CLIENTS,
   mcpClientConnection,
   mcpClientServers,
   mcpClientSetup,
   type McpClientId,
-  type McpClientServer,
 } from '@kore/core'
 import { Button } from '@/components/ui/button'
-import { ConnectedPill } from './agent-destinations'
+import { AgentRow, ConnectedPill, MAC_AGENTS } from './agent-destinations'
 import { CopyButton } from './copy-button'
-import { BrandTile, OPENAI_PATH } from './provider-brands'
 
+/** What the row says once an app has Kore, until it is reopened. */
 const RESTART_HINT: Record<McpClientId, string> = {
   'claude-desktop': 'Quit and reopen Claude Desktop to use it.',
   'claude-code': 'New Claude Code sessions use it.',
   cursor: 'Reopen Cursor to use it.',
 }
 
-const LOCAL_MARK: Record<McpClientId, string> = {
-  'claude-desktop': siClaude.path,
-  'claude-code': siClaude.path,
-  cursor: siCursor.path,
-}
-
 const SERVERS_KEY = ['mcp-client-servers']
 
-/** The `kore` servers the apps on this Mac are configured with (shared by the tile and the list). */
-export function useLocalMcpServers(): McpClientServer[] | undefined {
-  return useQuery({ queryKey: SERVERS_KEY, queryFn: mcpClientServers }).data
-}
-
-/** Whether any app on this Mac already runs a Kore server that follows the vault. */
-export function anyLocalAppConnected(servers: readonly McpClientServer[] | undefined): boolean {
-  return MCP_CLIENTS.some(
-    (client) => servers !== undefined && mcpClientConnection(servers, client.label) === 'connected',
-  )
-}
-
 /**
- * The apps on this Mac that run `kore mcp` themselves: one click writes the
- * entry into each app's own config (it follows the vault, see
- * `connectMcpClient`), and Codex, which keeps its own config, gets its one
+ * The coding agents on this Mac, as rows of the "Add Kore to" list. They run
+ * `kore mcp` themselves: one click writes the entry into the app's own
+ * config (it follows the vault, see `connectMcpClient`) and the row then
+ * reads Connected. Codex keeps its own config, so its row copies the one
  * command to paste.
  */
-export function AgentsLocalApps({ cliPath }: { cliPath: string }): ReactElement {
+export function AgentsLocalApps({ cliPath }: { cliPath: string | null }): ReactElement {
   const queryClient = useQueryClient()
-  const servers = useLocalMcpServers()
+  const { data: servers } = useQuery({
+    queryKey: SERVERS_KEY,
+    queryFn: mcpClientServers,
+  })
   const [busy, setBusy] = useState<McpClientId | null>(null)
   const [done, setDone] = useState<McpClientId | null>(null)
   const [error, setError] = useState<{ app: string; message: string } | null>(null)
 
-  async function connect(client: McpClientId): Promise<void> {
+  async function connect(client: McpClientId, path: string): Promise<void> {
     setBusy(client)
     setError(null)
     setDone(null)
     try {
-      await connectMcpClient({ client, cliPath, servers: servers ?? [] })
+      await connectMcpClient({ client, cliPath: path, servers: servers ?? [] })
       await queryClient.invalidateQueries({ queryKey: SERVERS_KEY })
       setDone(client)
     } catch (caught) {
@@ -71,76 +54,59 @@ export function AgentsLocalApps({ cliPath }: { cliPath: string }): ReactElement 
   }
 
   return (
-    <ul className="flex flex-col gap-1">
-      {MCP_CLIENTS.map((client) => {
-        const connection = servers === undefined ? null : mcpClientConnection(servers, client.label)
+    <>
+      {MAC_AGENTS.map((app) => {
+        if (app.id === 'codex') {
+          return (
+            <AgentRow
+              key={app.id}
+              name={app.name}
+              detail="On this Mac: paste the command in Terminal once"
+              path={app.path}
+              error={error?.app === app.id ? error.message : null}
+              action={
+                cliPath !== null ? (
+                  <CopyButton
+                    text={mcpClientSetup({ cliPath, readOnly: false }).codexCommand}
+                    label="Copy command"
+                    onError={(message) =>
+                      setError(message === null ? null : { app: app.id, message })
+                    }
+                  />
+                ) : undefined
+              }
+            />
+          )
+        }
+        // Its label in `MCP_CLIENTS` is its name, which keys its server entry.
+        const connection = servers === undefined ? null : mcpClientConnection(servers, app.name)
         return (
-          <AppRow
-            key={client.id}
-            mark={LOCAL_MARK[client.id]}
-            label={client.label}
-            note={done === client.id ? RESTART_HINT[client.id] : null}
-            error={error?.app === client.id ? error.message : null}
-          >
-            {connection === 'connected' && busy !== client.id ? (
-              <ConnectedPill />
-            ) : connection !== null ? (
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={busy !== null}
-                onClick={() => void connect(client.id)}
-              >
-                {busy === client.id
-                  ? 'Connecting…'
-                  : connection === 'pinned'
-                    ? 'Update'
-                    : 'Connect'}
-              </Button>
-            ) : null}
-          </AppRow>
+          <AgentRow
+            key={app.id}
+            name={app.name}
+            detail={done === app.id ? RESTART_HINT[app.id] : 'On this Mac'}
+            path={app.path}
+            error={error?.app === app.id ? error.message : null}
+            action={
+              connection === 'connected' && busy !== app.id ? (
+                <ConnectedPill />
+              ) : (
+                <Button
+                  size="xs"
+                  disabled={connection === null || cliPath === null || busy !== null}
+                  onClick={() => {
+                    if (cliPath !== null) {
+                      void connect(app.id, cliPath)
+                    }
+                  }}
+                >
+                  {busy === app.id ? 'Adding…' : connection === 'pinned' ? 'Update' : 'Add'}
+                </Button>
+              )
+            }
+          />
         )
       })}
-      <AppRow
-        mark={OPENAI_PATH}
-        label="Codex"
-        note="Paste the command in Terminal once."
-        error={error?.app === 'codex' ? error.message : null}
-      >
-        <CopyButton
-          text={mcpClientSetup({ cliPath, readOnly: false }).codexCommand}
-          label="Copy command"
-          onError={(message) => setError(message === null ? null : { app: 'codex', message })}
-        />
-      </AppRow>
-    </ul>
-  )
-}
-
-function AppRow({
-  mark,
-  label,
-  note,
-  error,
-  children,
-}: {
-  mark: string
-  label: string
-  note: string | null
-  error: string | null
-  children: ReactNode
-}): ReactElement {
-  return (
-    <li className="flex min-h-11 items-center justify-between gap-3 py-1">
-      <div className="flex min-w-0 items-center gap-3">
-        <BrandTile path={mark} />
-        <div className="flex min-w-0 flex-col">
-          <span className="text-sm text-text">{label}</span>
-          {note !== null ? <span className="text-xs text-text-muted">{note}</span> : null}
-          {error !== null ? <span className="text-xs text-destructive">{error}</span> : null}
-        </div>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </li>
+    </>
   )
 }

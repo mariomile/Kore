@@ -175,9 +175,17 @@ async function maySync(key: string | null, request: Request, env: Env): Promise<
   return (await devices.authenticate(key)) !== null
 }
 
-/** `GET /agents` lists connected agents; `DELETE /agents/<grant>` disconnects one. */
+/**
+ * `GET /agents` lists connected agents, for the owner and paired devices (a
+ * phone shows which agents have Kore); `DELETE /agents/<grant>` disconnects
+ * one, for the owner only.
+ */
 async function handleAgents(request: Request, env: Env): Promise<Response> {
-  if (!(await isOwner(bearer(request), env))) {
+  const key = bearer(request)
+  const allowed =
+    (await isOwner(key, env)) ||
+    (request.method === 'GET' && (await new DeviceRegistry(env.DB).authenticate(key)) !== null)
+  if (!allowed) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   const url = new URL(request.url)

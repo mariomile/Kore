@@ -266,7 +266,8 @@ describe('devices', () => {
     expect((await fetchWorker('/devices/pair', { method: 'POST', headers: phone })).status).toBe(
       401,
     )
-    expect((await fetchWorker('/agents', { headers: phone })).status).toBe(401)
+    expect((await fetchWorker('/agents', { headers: phone })).status).toBe(200)
+    expect((await fetchWorker('/agents/a1', { method: 'DELETE', headers: phone })).status).toBe(401)
     const listed = (await (await fetchWorker('/devices', { headers: phone })).json()) as {
       devices: { id: string }[]
     }

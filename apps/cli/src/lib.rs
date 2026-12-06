@@ -26,6 +26,7 @@ pub mod agent_activity;
 pub mod agent_identity;
 pub mod agent_keys;
 pub mod body_tag;
+pub mod budget;
 pub mod commands;
 pub mod embed;
 pub mod error;

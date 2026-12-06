@@ -2,7 +2,8 @@
 //! frontmatter, for an agent comparing notes (a dream checking the transit
 //! against the notes it names) without one round trip per note. Each note
 //! resolves like `show`; one that does not resolve, or is private, is
-//! reported under `missing` and the rest are still read.
+//! reported under `missing` and the rest are still read. `--max-tokens`
+//! caps each note; `kore show --from-line` reads on.
 
 use serde::Serialize;
 
@@ -37,6 +38,10 @@ struct ReadNoteJson {
     /// `--frontmatter`.
     #[serde(skip_serializing_if = "Option::is_none")]
     frontmatter: Option<String>,
+    /// Where `kore show --from-line` goes on when `--max-tokens` cut the
+    /// content short.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_line: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +55,7 @@ pub fn run(
     json: bool,
     notes: &[String],
     frontmatter_only: bool,
+    max_tokens: Option<usize>,
 ) -> Result<(), CliError> {
     if notes.is_empty() || notes.len() > MAX_NOTES {
         return Err(CliError::Usage(format!(
@@ -68,11 +74,12 @@ pub fn run(
         match read {
             Ok((note, rel_path)) => {
                 crate::agent_activity::record_read(&graph.root.join(&rel_path), &note.meta.title);
-                let (content, frontmatter) = if frontmatter_only {
+                let (content, frontmatter, next_line) = if frontmatter_only {
                     let raw = kore_note_policy::split_frontmatter(&note.content).raw;
-                    (None, Some(raw.unwrap_or_default().to_string()))
+                    (None, Some(raw.unwrap_or_default().to_string()), None)
                 } else {
-                    (Some(note.content), None)
+                    let cut = crate::budget::page(&note.content, 1, max_tokens);
+                    (Some(cut.text.to_string()), None, cut.next_line)
                 };
                 out.notes.push(ReadNoteJson {
                     date: date_from_daily_path(&rel_path),
@@ -80,6 +87,7 @@ pub fn run(
                     title: note.meta.title,
                     content,
                     frontmatter,
+                    next_line,
                 });
             }
             Err(err) => out.missing.push(MissingJson {

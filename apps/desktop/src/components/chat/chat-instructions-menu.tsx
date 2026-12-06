@@ -69,7 +69,8 @@ export function ChatInstructionsMenu(): ReactElement {
           className="mt-2 text-sm"
         />
         <p className="mt-2 text-xs text-text-muted">
-          Sent with every chat, in this vault and the next. Same setting as Settings → AI chat.
+          Sent with every chat, in this vault and the next. Same setting as Instructions in Settings
+          → AI in Kore.
         </p>
         <p className="mt-4 text-sm font-medium text-text">This conversation</p>
         <Textarea

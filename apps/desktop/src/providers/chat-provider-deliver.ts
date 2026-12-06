@@ -175,7 +175,6 @@ export interface ChatDeliverDeps {
   /** The conversation's external-tools opt-in (see chat context). */
   chatToolsRef: RefObject<boolean>
   activeAgentProfileRef: RefObject<string | null>
-  memoryWriteApprovalRef: RefObject<boolean>
   mcpServersRef: RefObject<McpServer[]>
   /** Whether the open vault opted in to the user's own MCP setup. */
   ownMcpRef: RefObject<boolean>
@@ -208,7 +207,6 @@ export async function deliverChatTurn(
     chatSystemPromptRef,
     chatToolsRef,
     activeAgentProfileRef,
-    memoryWriteApprovalRef,
     mcpServersRef,
     ownMcpRef,
     semanticSearchEnabledRef,
@@ -229,7 +227,6 @@ export async function deliverChatTurn(
   const history = turnsRef.current
   const chatTools = chatToolsRef.current
   const agentProfile = activeAgentProfileRef.current
-  const memoryWriteApproval = memoryWriteApprovalRef.current
   const mcpServerSettings = mcpServersRef.current
   const ownMcpVault = ownMcpRef.current
   const semanticSearchEnabled = semanticSearchEnabledRef.current
@@ -373,7 +370,6 @@ export async function deliverChatTurn(
           graphName: graph.name,
           privateNotePaths,
           agentContext,
-          memoryWriteApproval,
           signal: controller.signal,
         })
       }

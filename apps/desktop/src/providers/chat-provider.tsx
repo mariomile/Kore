@@ -129,7 +129,6 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   const semanticSearchEnabledRef = useRef(semanticSearchEnabled)
   const chatSystemPromptRef = useRef(settings.chatSystemPrompt)
   const activeAgentProfileRef = useRef(settings.activeAgentProfile)
-  const memoryWriteApprovalRef = useRef(settings.memoryWriteApproval)
   const mcpServersRef = useRef(settings.mcpServers)
   const ownMcp = useOwnMcp().enabled
   const ownMcpRef = useRef(ownMcp)
@@ -144,7 +143,6 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     semanticSearchEnabledRef.current = semanticSearchEnabled
     chatSystemPromptRef.current = settings.chatSystemPrompt
     activeAgentProfileRef.current = settings.activeAgentProfile
-    memoryWriteApprovalRef.current = settings.memoryWriteApproval
     mcpServersRef.current = settings.mcpServers
     ownMcpRef.current = ownMcp
     instructionsRef.current = instructions
@@ -228,7 +226,6 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
           chatSystemPromptRef,
           chatToolsRef,
           activeAgentProfileRef,
-          memoryWriteApprovalRef,
           mcpServersRef,
           ownMcpRef,
           semanticSearchEnabledRef,

@@ -62,7 +62,6 @@ export function claudeCliSystemPrompt(options: {
   customSystemPrompt: string
   allowEdits?: boolean | undefined
   agentContext?: AgentPromptContext | null | undefined
-  memoryWriteApproval?: boolean | undefined
   /** Names of MCP servers riding this run; the prompt must name them. */
   mcpServerNames?: string[] | undefined
 }): string {
@@ -77,7 +76,6 @@ export function claudeCliSystemPrompt(options: {
     'Tasks in notes are round checkboxes: `+ [ ]` open, `+ [x]` done; a leading ! (medium) or !! (high) marks priority, and a [[YYYY-MM-DD]] wiki link at the end of an item is its due date (a date link mid-sentence, like a source citation, is only a link). Square `- [ ]` checkboxes are plain checklists, not tasks.',
     ...agentContextPromptLines(options.agentContext ?? null, {
       canEdit: allowEdits,
-      writeApproval: options.memoryWriteApproval === true,
     }),
     '',
     'Grounding rules:',
@@ -323,8 +321,6 @@ export interface StreamCliChatOptions {
   allowEdits?: boolean
   /** The active agent's soul + memories for prompt injection. */
   agentContext?: AgentPromptContext | null
-  /** Stage memory writes as pending proposals instead of direct edits. */
-  memoryWriteApproval?: boolean
   /**
    * MCP servers resolved for this run ([] = none). The caller supplies them
    * only when the user turned on Tools for the conversation.
@@ -406,7 +402,6 @@ function streamClaudeCliTurn(options: StreamCliChatOptions): AsyncGenerator<Chat
         customSystemPrompt: options.customSystemPrompt,
         allowEdits: options.allowEdits,
         agentContext: options.agentContext,
-        memoryWriteApproval: options.memoryWriteApproval,
         mcpServerNames: (options.mcpServers ?? []).map((server) => server.name),
       }),
       settingsJson: claudeCliSettingsJson(

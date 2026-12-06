@@ -29,7 +29,8 @@ export function UpdateField(): ReactElement {
           run: undefined,
         }
       case 'ready':
-        return { label: 'Restart to update', icon: Refresh, run: restart }
+        // Installed on disk already: restarting only switches to it sooner.
+        return { label: 'Restart now', icon: Refresh, run: restart }
       case 'error':
         // Retry what actually failed: a failed install still has its found
         // update (same contract as the sidebar row); a failed check re-checks.
@@ -45,7 +46,7 @@ export function UpdateField(): ReactElement {
   return (
     <SettingsField
       legend="Updates"
-      description="Kore checks for new versions on launch and installs them only when you say so."
+      description="Kore checks for new versions on launch and every few hours."
     >
       <div className="mt-3 flex items-center gap-3">
         <Button
@@ -62,6 +63,11 @@ export function UpdateField(): ReactElement {
         {state.phase === 'upToDate' ? (
           <span role="status" className="text-xs text-text-muted">
             You're up to date.
+          </span>
+        ) : null}
+        {state.phase === 'ready' ? (
+          <span role="status" className="text-xs text-text-muted">
+            Kore {state.version} is installed and opens on next launch.
           </span>
         ) : null}
         {state.phase === 'error' ? (

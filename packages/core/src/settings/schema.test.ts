@@ -49,6 +49,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',
@@ -167,6 +168,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.browserSearchEngine).toBe('duckduckgo')
     expect(DEFAULT_SETTINGS.browserOpenLinksInApp).toBe(true)
     expect(DEFAULT_SETTINGS.describeAssets).toBe(true)
+    expect(DEFAULT_SETTINGS.autoInstallUpdates).toBe(true)
     expect(DEFAULT_SETTINGS.transcriptionFormat).toBe(true)
     expect(DEFAULT_SETTINGS.contactsEnabled).toBe(false)
     expect(DEFAULT_SETTINGS.mobileOnboarded).toBe(false)
@@ -297,6 +299,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ browserOpenLinksInApp: false }).browserOpenLinksInApp).toBe(false)
     expect(settingsSchema.parse({ describeAssets: true }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: false }).describeAssets).toBe(false)
+    expect(settingsSchema.parse({ autoInstallUpdates: false }).autoInstallUpdates).toBe(false)
     expect(settingsSchema.parse({ transcriptionFormat: true }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: false }).transcriptionFormat).toBe(false)
     expect(settingsSchema.parse({ transcriptionLanguage: ' it-IT ' }).transcriptionLanguage).toBe(
@@ -428,6 +431,7 @@ describe('settingsSchema', () => {
     // back to the default rather than failing the whole settings load.
     expect(settingsSchema.parse({ describeAssets: 'yes' }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: 0 }).describeAssets).toBe(true)
+    expect(settingsSchema.parse({ autoInstallUpdates: 'no' }).autoInstallUpdates).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 'yes' }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 0 }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ contactsEnabled: 'yes' }).contactsEnabled).toBe(false)
@@ -502,6 +506,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',

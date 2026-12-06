@@ -112,6 +112,14 @@ export const semanticSearchEnabledSchema = z.boolean().catch(false)
 export const describeAssetsSchema = z.boolean().catch(true)
 
 /**
+ * Whether the desktop app downloads and installs a found update in the
+ * background. On by default: the new version is on disk before the user
+ * notices, and the next launch (or a restart they choose) runs it. Off keeps
+ * the old flow — the update waits for the user to install it.
+ */
+export const autoInstallUpdatesSchema = z.boolean().catch(true)
+
+/**
  * Whether the user has finished the mobile onboarding choice (Plan 19, step
  * 6): iCloud Drive or this device. Off by default — a fresh install shows
  * the onboarding screen before anything seeds a graph. Once set, later
@@ -381,6 +389,7 @@ const settingsDocumentSchema = z.looseObject({
   hiddenDetailsSections: hiddenDetailsSectionsSchema,
   semanticSearchEnabled: semanticSearchEnabledSchema,
   describeAssets: describeAssetsSchema,
+  autoInstallUpdates: autoInstallUpdatesSchema,
   transcriptionFormat: transcriptionFormatSchema,
   transcriptionModels: transcriptionModelsSchema,
   transcriptionLanguage: transcriptionLanguageSchema,

@@ -230,6 +230,7 @@ export {
   sortNoteList,
   type AllNotesSortDirection,
   type AllNotesSortField,
+  type OpenedAtByPath,
   type SortableNoteRow,
 } from './note-list-sort'
 export {

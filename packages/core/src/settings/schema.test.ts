@@ -317,6 +317,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ allNotesSort: 'updated-asc' }).allNotesSort).toBe('updated-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-asc' }).allNotesSort).toBe('title-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-desc' }).allNotesSort).toBe('title-desc')
+    expect(settingsSchema.parse({ allNotesSort: 'opened-desc' }).allNotesSort).toBe('opened-desc')
     expect(settingsSchema.parse({ backlinksSort: 'mentions-asc' }).backlinksSort).toBe(
       'mentions-asc',
     )

@@ -561,6 +561,7 @@ export {
   type BacklinkSortField,
   type AllNotesSortDirection,
   type AllNotesSortField,
+  type OpenedAtByPath,
   type SortableNoteRow,
   noteListFilterSchema,
   type NoteListFilter,

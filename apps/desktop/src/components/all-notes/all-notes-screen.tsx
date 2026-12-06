@@ -45,6 +45,7 @@ import { useListSelection } from '@/lib/selection/use-list-selection'
 import { useScrollRestoration } from '@/lib/use-scroll-restoration'
 import { useScrollToIndexBridge } from '@/lib/use-scroll-to-index-bridge'
 import { useGraph } from '@/providers/graph-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { FileKindMenu } from './file-kind-menu'
@@ -300,6 +301,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
     enabled,
   })
   const allNotesSort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(allNotesSort)
   const inboxNotes = useMemo(() => allNotes?.filter((note) => note.isInbox), [allNotes])
   const titleNeedle = titleQuery.trim().toLocaleLowerCase()
   const matchingNotes = useMemo(
@@ -311,8 +313,8 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
   )
   const unsortedNotes = filesOnly ? NO_NOTES : inbox ? inboxNotes : matchingNotes
   const notes = useMemo(
-    () => (unsortedNotes ? sortNoteList(unsortedNotes, allNotesSort) : unsortedNotes),
-    [unsortedNotes, allNotesSort],
+    () => (unsortedNotes ? sortNoteList(unsortedNotes, allNotesSort, openedAt) : unsortedNotes),
+    [unsortedNotes, allNotesSort, openedAt],
   )
 
   // The grid isn't a collection view, but on a typed tag its cards carry
@@ -382,8 +384,10 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
   // The list view's rows, in the page's sort (the grid sorts its own cards).
   const listedFiles = useMemo(
     () =>
-      filesOnly && view !== 'grid' ? sortLooseFiles(folderFiles, allNotesSort) : NO_LOOSE_FILES,
-    [filesOnly, view, folderFiles, allNotesSort],
+      filesOnly && view !== 'grid'
+        ? sortLooseFiles(folderFiles, allNotesSort, openedAt)
+        : NO_LOOSE_FILES,
+    [filesOnly, view, folderFiles, allNotesSort, openedAt],
   )
   const openLooseFile = useCallback(
     (path: string) => {

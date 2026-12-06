@@ -64,6 +64,24 @@ describe('sortNoteList', () => {
     ])
   })
 
+  it('orders the unpinned tail by last opened, never-opened notes after by newest edit', () => {
+    const openedAt = new Map([
+      ['notes/c.md', 2_000],
+      ['notes/b.md', 1_000],
+    ])
+    expect(
+      sortNoteList([banana, apple, cherry, pinned], 'opened-desc', openedAt).map((n) => n.path),
+    ).toEqual(['notes/p.md', 'notes/c.md', 'notes/b.md', 'notes/a.md'])
+  })
+
+  it('falls back to newest edit when nothing was opened yet', () => {
+    expect(sortNoteList([banana, apple, cherry], 'opened-desc').map((n) => n.path)).toEqual([
+      'notes/a.md',
+      'notes/b.md',
+      'notes/c.md',
+    ])
+  })
+
   it('breaks ties by path', () => {
     const tiedA = note({ path: 'notes/x.md', title: 'Same', mtime: 100 })
     const tiedB = note({ path: 'notes/y.md', title: 'Same', mtime: 100 })
@@ -105,6 +123,7 @@ describe('allNotesSortParts / allNotesSortFrom', () => {
       const { field, direction } = allNotesSortParts(sort)
       expect(allNotesSortFrom(field, direction)).toBe(sort)
     }
+    expect(allNotesSortFrom('opened', 'asc')).toBe('opened-desc')
     expect(allNotesSortParts('title-desc')).toEqual({
       field: 'title',
       direction: 'desc',

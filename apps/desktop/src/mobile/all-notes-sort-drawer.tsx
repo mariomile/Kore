@@ -13,10 +13,15 @@ import { SettingsGroup, SettingsSegmentedRow, SettingsSelectRow } from '@/mobile
 
 const FIELDS: readonly { field: AllNotesSortField; label: string }[] = [
   { field: 'updated', label: 'Last updated' },
+  { field: 'opened', label: 'Last opened' },
   { field: 'title', label: 'Title' },
 ]
 
-/** Each field's direction pair, in reading order (its natural direction first). */
+/**
+ * Each field's directions, in reading order (its natural direction first).
+ * Last opened reads only one way: the notes you opened least recently are
+ * what Last updated, oldest first, already finds.
+ */
 const DIRECTIONS: Record<
   AllNotesSortField,
   readonly { value: AllNotesSortDirection; label: string }[]
@@ -25,16 +30,22 @@ const DIRECTIONS: Record<
     { value: 'desc', label: 'Newest first' },
     { value: 'asc', label: 'Oldest first' },
   ],
+  opened: [{ value: 'desc', label: 'Recent first' }],
   title: [
     { value: 'asc', label: 'A to Z' },
     { value: 'desc', label: 'Z to A' },
   ],
 }
 
+const PINNED_FOOTER = 'Pinned notes always stay on top.'
+
 /** The sort's one-line spoken summary, for the trigger's accessible name. */
 export function allNotesSortSummary(sort: AllNotesSort): string {
   const { field, direction } = allNotesSortParts(sort)
   const fieldLabel = FIELDS.find((entry) => entry.field === field)!.label
+  if (DIRECTIONS[field].length === 1) {
+    return fieldLabel
+  }
   const directionLabel = DIRECTIONS[field].find((entry) => entry.value === direction)!.label
   return `${fieldLabel}, ${directionLabel}`
 }
@@ -60,6 +71,9 @@ export function AllNotesSortDrawer({
   onSortChange,
 }: AllNotesSortDrawerProps): ReactElement {
   const { field, direction } = allNotesSortParts(sort)
+  const directions = DIRECTIONS[field]
+  // A field that reads one way has no Order row; the footer moves up with it.
+  const hasOrder = directions.length > 1
   const pickField = (next: AllNotesSortField): void => {
     if (next === field) {
       return
@@ -76,7 +90,7 @@ export function AllNotesSortDrawer({
           </DrawerTitle>
         </div>
         <div className="flex flex-col gap-6 px-4 pt-4 pb-8">
-          <SettingsGroup header="Sort by">
+          <SettingsGroup header="Sort by" footer={hasOrder ? null : PINNED_FOOTER}>
             {FIELDS.map((entry) => (
               <SettingsSelectRow
                 key={entry.field}
@@ -86,17 +100,19 @@ export function AllNotesSortDrawer({
               />
             ))}
           </SettingsGroup>
-          <SettingsGroup footer="Pinned notes always stay on top.">
-            <SettingsSegmentedRow
-              label="Order"
-              value={direction}
-              options={DIRECTIONS[field]}
-              onChange={(next) => {
-                haptic('selection')
-                onSortChange(allNotesSortFrom(field, next))
-              }}
-            />
-          </SettingsGroup>
+          {hasOrder ? (
+            <SettingsGroup footer={PINNED_FOOTER}>
+              <SettingsSegmentedRow
+                label="Order"
+                value={direction}
+                options={directions}
+                onChange={(next) => {
+                  haptic('selection')
+                  onSortChange(allNotesSortFrom(field, next))
+                }}
+              />
+            </SettingsGroup>
+          ) : null}
         </div>
       </DrawerContent>
     </Drawer>

@@ -22,6 +22,7 @@ import { GRID_CARD_SURFACE_CLASS } from '@/components/all-notes/grid-card-classe
 import { HighlightedText } from '@/mobile/highlighted-text'
 import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useSettings } from '@/providers/settings-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 
 interface NoteCardGridProps {
   rows: NoteRowModel[]
@@ -66,12 +67,13 @@ export function NoteCardGrid({
   onOpenFile,
 }: NoteCardGridProps): ReactElement {
   const { settings } = useSettings()
+  const openedAt = useNoteOpensFor(settings.allNotesSort)
   const [visibleCount, setVisibleCount] = useState(GRID_CHUNK)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   // Files and notes share one order: the page's sort.
   const items = useMemo(
-    () => mergeFolderItems(rows, files, settings.allNotesSort, rowTitle),
-    [rows, files, settings.allNotesSort],
+    () => mergeFolderItems(rows, files, settings.allNotesSort, rowTitle, openedAt),
+    [rows, files, settings.allNotesSort, openedAt],
   )
   const hasMore = items.length > visibleCount
   const mountedItems = items.slice(0, visibleCount)

@@ -63,9 +63,27 @@ describe('AllNotesSortDrawer', () => {
   })
 })
 
+describe('AllNotesSortDrawer, last opened', () => {
+  it('picks Last opened, which reads one way and so drops the Order row', async () => {
+    const onSortChange = await mount('updated-desc')
+    await page.getByRole('button', { name: 'Last opened' }).click()
+    expect(onSortChange).toHaveBeenCalledWith('opened-desc')
+  })
+
+  it('shows no Order row while Last opened is the sort', async () => {
+    await mount('opened-desc')
+    await expect
+      .element(page.getByRole('button', { name: 'Last opened' }))
+      .toHaveAttribute('aria-current', 'true')
+    await expect.element(page.getByText('Pinned notes always stay on top.')).toBeVisible()
+    expect(page.getByRole('radio').elements()).toHaveLength(0)
+  })
+})
+
 describe('allNotesSortSummary', () => {
   it('names the field and direction for the trigger', () => {
     expect(allNotesSortSummary('updated-desc')).toBe('Last updated, Newest first')
     expect(allNotesSortSummary('title-desc')).toBe('Title, Z to A')
+    expect(allNotesSortSummary('opened-desc')).toBe('Last opened')
   })
 })

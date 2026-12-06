@@ -1,7 +1,7 @@
 import type { AllNotesSort } from '../settings/schema-collections'
 import { htmlDisplayName } from '../html/html-file'
 import type { LooseFile } from './loose-files'
-import { sortNoteList, type SortableNoteRow } from './note-list-sort'
+import { sortNoteList, type OpenedAtByPath, type SortableNoteRow } from './note-list-sort'
 
 /** One card of a folder page's grid: a note, or a loose file beside it. */
 /** What a note needs for {@link mergeFolderItems}: its title comes from `titleOf`. */
@@ -46,6 +46,7 @@ export function mergeFolderItems<T extends MergeableNote>(
   files: readonly LooseFile[],
   sort: AllNotesSort,
   titleOf: (note: T) => string,
+  openedAt?: OpenedAtByPath,
 ): FolderItem<T>[] {
   const noteItems = notes.map((note) => ({
     path: note.path,
@@ -61,7 +62,7 @@ export function mergeFolderItems<T extends MergeableNote>(
     ...sortableFile(file),
     item: { kind: 'file', path: file.path, file } as const,
   }))
-  return sortNoteList([...noteItems, ...fileItems], sort).map((row) => row.item)
+  return sortNoteList([...noteItems, ...fileItems], sort, openedAt).map((row) => row.item)
 }
 
 /**
@@ -71,10 +72,12 @@ export function mergeFolderItems<T extends MergeableNote>(
 export function sortLooseFiles(
   files: readonly LooseFile[],
   sort: AllNotesSort,
+  openedAt?: OpenedAtByPath,
 ): readonly LooseFile[] {
   return sortNoteList(
     files.map((file) => ({ ...sortableFile(file), file })),
     sort,
+    openedAt,
   ).map((row) => row.file)
 }
 

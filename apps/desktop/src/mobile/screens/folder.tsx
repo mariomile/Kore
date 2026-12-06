@@ -36,6 +36,7 @@ import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 
@@ -99,13 +100,16 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
     enabled,
   })
   const sort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(sort)
   const rows = useMemo(
     () =>
       entries === undefined
         ? entries
         : // `listNotes` already orders pinned first, then newest.
-          (sort === 'updated-desc' ? entries : sortNoteList(entries, sort)).map(rowForEntry),
-    [entries, sort],
+          (sort === 'updated-desc' ? entries : sortNoteList(entries, sort, openedAt)).map(
+            rowForEntry,
+          ),
+    [entries, sort, openedAt],
   )
   const removeDeletedRow = (path: string): void => {
     // No invalidate: the index can still hold the row until the delete's

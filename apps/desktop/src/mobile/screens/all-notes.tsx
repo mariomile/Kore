@@ -38,6 +38,7 @@ import { SearchInput } from '@/mobile/search-input'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
 import { AllNotesSortDrawer, allNotesSortSummary } from '@/mobile/all-notes-sort-drawer'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -119,11 +120,14 @@ export function MobileAllNotes({
   // The index already returns the default order (pinned, then newest), so
   // only another sort pays for a client-side pass.
   const sort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(sort)
   const rows = useMemo(() => {
     const ordered =
-      feed?.recall === true && sort !== 'updated-desc' ? sortNoteList(feed.hits, sort) : hits
+      feed?.recall === true && sort !== 'updated-desc'
+        ? sortNoteList(feed.hits, sort, openedAt)
+        : hits
     return (ordered ?? []).map(rowForHit)
-  }, [feed, hits, sort])
+  }, [feed, hits, sort, openedAt])
   // A file-type badge lists the vault's loose files of that kind in place of
   // the notes: the cards a folder page shows, from every folder. With no
   // badge, the PDFs and HTML pages sit above the notes, as on the Mac.
@@ -139,7 +143,7 @@ export function MobileAllNotes({
   )
   const pages = useMemo(() => (showsPages ? pagesBesideNotes(files) : []), [showsPages, files])
   // The list layout's rows, in the persisted sort (the grid sorts its cards).
-  const listedFiles = useMemo(() => sortLooseFiles(files, sort), [files, sort])
+  const listedFiles = useMemo(() => sortLooseFiles(files, sort, openedAt), [files, sort, openedAt])
   const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
   const { openAsset: openFile, viewer: fileViewer } = useAssetOpener({
     resolveUrl: resolveImageUrl,

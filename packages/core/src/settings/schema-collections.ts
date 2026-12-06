@@ -63,12 +63,19 @@ export const allNotesViewSchema = allNotesViewValueSchema.catch('list')
 export type AllNotesView = z.infer<typeof allNotesViewSchema>
 
 /**
- * The All Notes list's sort order: most/least recently updated (by `mtime`,
- * the list's only recency signal — there is no `createdAt`), or title
- * alphabetical either direction. Pinned notes always lead regardless of sort
- * (see `sortNoteList`); this only orders the rest.
+ * The All Notes list's sort order: most/least recently updated (by `mtime` —
+ * there is no `createdAt`), most recently opened on this device (notes never
+ * opened follow, newest edit first), or title alphabetical either direction.
+ * Pinned notes always lead regardless of sort (see `sortNoteList`); this only
+ * orders the rest.
  */
-export const ALL_NOTES_SORTS = ['updated-desc', 'updated-asc', 'title-asc', 'title-desc'] as const
+export const ALL_NOTES_SORTS = [
+  'updated-desc',
+  'updated-asc',
+  'opened-desc',
+  'title-asc',
+  'title-desc',
+] as const
 
 export const allNotesSortSchema = z.enum(ALL_NOTES_SORTS).catch('updated-desc')
 

@@ -25,6 +25,8 @@ function currentBlock(state: EditorState): DecorationSet {
 export function createFocusModePlugin(): Plugin {
   return new Plugin({
     props: {
+      // Scopes the dimming CSS to this editor while focus mode is on.
+      attributes: { class: 'kore-focus-editor' },
       decorations: currentBlock,
     },
     view: (editorView) => {

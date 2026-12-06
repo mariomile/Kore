@@ -18,11 +18,15 @@
 }
 
 /* Inside the editor being written, every block but the caret's recedes to
-   the muted ink. Colour, not opacity: no compositing layers on long notes.
-   Meowdown reads its inks from `--meowdown-*`, so redefining them on the
-   block dims links, marks and bullets with the text. An editor without the
-   caret (another day, a preview) is left alone. */
-:root[data-focus-mode] .kore-note-surface.ProseMirror-focused > :not(.kore-focus-current) {
+   the muted ink. The plugin marks the editor (`.kore-focus-editor`) only
+   while focus mode is on, so every selector here ends in a class: a rule
+   ending in `*` or `:not()` would be matched against every element of a huge
+   note on each style recalc, even with focus mode off. The inks are dimmed
+   on the editor and restored on the caret's block; colour, not opacity, so
+   no compositing layers. Meowdown reads its inks from `--meowdown-*`, so
+   links, marks and bullets dim with the text. An editor without the caret
+   (another day, a preview) is left alone. */
+.kore-focus-editor.ProseMirror-focused {
   --meowdown-text: var(--text-muted);
   --meowdown-heading: var(--text-muted);
   --meowdown-muted: var(--text-muted);
@@ -31,12 +35,13 @@
   --meowdown-bullet: var(--text-muted);
   color: var(--text-muted);
 }
-:root[data-focus-mode] .kore-note-surface.ProseMirror-focused > * {
-  transition: color var(--duration-base) var(--ease-swift);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-focus-mode] .kore-note-surface.ProseMirror-focused > * {
-    transition: none;
-  }
+.kore-focus-editor.ProseMirror-focused > .kore-focus-current {
+  /* The same inks as `html:root` in index.css. */
+  --meowdown-text: var(--text);
+  --meowdown-heading: var(--text);
+  --meowdown-muted: var(--text-secondary);
+  --meowdown-accent: var(--accent);
+  --meowdown-mark: var(--text-muted);
+  --meowdown-bullet: var(--text-muted);
+  color: var(--text);
 }

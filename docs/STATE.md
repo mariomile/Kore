@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-05 — 0.170.0
+
+- Shipped #840 daily notes one day per page on Mac (continuous stream in Settings); #800 PDFs and HTML pages open as pages and list on the Notes page; #835 multilingual semantic search (new on-device model); #836 semantic search on iPhone; #838 nested/named daily formats and Periodic Notes; #825 save retried once. Also first Mac build with #832 (0.169.1 never got a Mac DMG). CI: #831 Windows installer, #823 certificate preflight.
+
 ## 2026-12-04 — 0.169.1
 
 - Shipped #832: the Details Outline follows the note on screen, not a hidden tab.

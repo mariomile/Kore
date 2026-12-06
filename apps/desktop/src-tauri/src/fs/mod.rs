@@ -14,6 +14,7 @@ pub mod folders;
 mod io;
 mod legacy_descriptions;
 mod pdf_page;
+pub(crate) use pdf_page::PdfPageSize;
 mod resolve;
 mod thumbnails;
 pub mod vault_copy;
@@ -648,36 +649,90 @@ pub async fn asset_read<R: tauri::Runtime>(
     .await
 }
 
-/// Open a graph asset in the OS default application. The frontend supplies the
-/// graph-relative `assets/...` path from markdown; Rust resolves it inside the
-/// generation-pinned graph so the JS opener never gets broad filesystem access.
+/// Open a graph asset in the OS default application (on iPhone, in Quick
+/// Look over Kore when it can show the file, see `quick_look.rs`). The
+/// frontend supplies the graph-relative `assets/...` path from markdown; Rust
+/// resolves it inside the generation-pinned graph so the JS opener never gets
+/// broad filesystem access.
 #[tauri::command]
-pub async fn asset_open(path: String, generation: u64, app: tauri::AppHandle) -> AppResult<()> {
+pub async fn asset_open(
+    path: String,
+    generation: u64,
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+) -> AppResult<()> {
     // Checked before the hop: a non-attachment path is rejected without
     // spending a thread on it.
+    ensure_readable_attachment_path(&path)?;
+    let abs = crate::blocking::run_blocking({
+        let app = app.clone();
+        move || {
+            let state = app.state::<GraphState>();
+            let root = root_for_generation(&state, generation)?;
+            let abs = resolve(&root, &path)?;
+            if !abs.is_file() {
+                return Err(AppError::not_found(format!("asset not found: {path}")));
+            }
+            Ok(abs)
+        }
+    })
+    .await?;
+    open_asset_path(&app, &webview, abs).await
+}
+
+/// The pages of a vault PDF, as their upright sizes in points: what its
+/// screen lays out before each page's picture (`kore-pdf-page=N` on the
+/// asset protocol) arrives. Empty when the PDF can't be drawn here (a locked
+/// one, or a system without Core Graphics).
+#[tauri::command]
+pub async fn asset_pdf_pages(
+    path: String,
+    generation: u64,
+    app: tauri::AppHandle,
+) -> AppResult<Vec<PdfPageSize>> {
     ensure_readable_attachment_path(&path)?;
     crate::blocking::run_blocking(move || {
         let state = app.state::<GraphState>();
         let root = root_for_generation(&state, generation)?;
-        let abs = resolve(&root, &path)?;
-        if !abs.is_file() {
-            return Err(AppError::not_found(format!("asset not found: {path}")));
-        }
-        open_asset_path(&app, &abs)
+        let bytes = fs::read(resolve(&root, &path)?)?;
+        Ok(pdf_page::page_sizes(&bytes).unwrap_or_default())
     })
     .await
 }
 
 #[cfg(target_os = "ios")]
-fn open_asset_path(app: &tauri::AppHandle, path: &Path) -> AppResult<()> {
-    let url = asset_file_url(path)?;
+async fn open_asset_path(
+    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
+    path: PathBuf,
+) -> AppResult<()> {
+    let (shown_tx, shown_rx) = tokio::sync::oneshot::channel();
+    let previewed = path.clone();
+    webview
+        .with_webview(move |platform| {
+            // SAFETY: `with_webview` runs on the main thread with the live
+            // webview, whose view controller presents the viewer.
+            let shown = unsafe {
+                crate::quick_look::present(platform.view_controller().cast(), &previewed)
+            };
+            let _ = shown_tx.send(shown);
+        })
+        .map_err(|err| AppError::io(err.to_string()))?;
+    if shown_rx.await.unwrap_or(false) {
+        return Ok(());
+    }
+    let url = asset_file_url(&path)?;
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|err| AppError::io(err.to_string()))
 }
 
 #[cfg(not(target_os = "ios"))]
-fn open_asset_path(app: &tauri::AppHandle, path: &Path) -> AppResult<()> {
+async fn open_asset_path(
+    app: &tauri::AppHandle,
+    _webview: &tauri::Webview,
+    path: PathBuf,
+) -> AppResult<()> {
     app.opener()
         .open_path(path.to_string_lossy().into_owned(), None::<&str>)
         .map_err(|err| AppError::io(err.to_string()))

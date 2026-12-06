@@ -25,6 +25,7 @@ describe('settingsSchema', () => {
       editorSmoothCaretAnimation: true,
       editorTextSize: 'small',
       editorFullWidth: false,
+      dailyLayout: 'page',
       editorLineAuthors: false,
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',
@@ -152,6 +153,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.editorSmoothCaretAnimation).toBe(true)
     expect(DEFAULT_SETTINGS.editorTextSize).toBe('small')
     expect(DEFAULT_SETTINGS.editorFullWidth).toBe(false)
+    expect(DEFAULT_SETTINGS.dailyLayout).toBe('page')
     expect(DEFAULT_SETTINGS.editorLineAuthors).toBe(false)
     expect(DEFAULT_SETTINGS.sidebarWidth).toBe(260)
     expect(DEFAULT_SETTINGS.contextSidebarWidth).toBe(320)
@@ -361,6 +363,8 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ editorTextSize: 3 }).editorTextSize).toBe('small')
     expect(settingsSchema.parse({ editorFullWidth: 'yes' }).editorFullWidth).toBe(false)
     expect(settingsSchema.parse({ editorFullWidth: 1 }).editorFullWidth).toBe(false)
+    expect(settingsSchema.parse({ dailyLayout: 'scroll' }).dailyLayout).toBe('page')
+    expect(settingsSchema.parse({ dailyLayout: 'stream' }).dailyLayout).toBe('stream')
     expect(settingsSchema.parse({ editorLineAuthors: 'yes' }).editorLineAuthors).toBe(false)
     expect(settingsSchema.parse({ sidebarWidth: 'wide' }).sidebarWidth).toBe(260)
     // Out-of-range numbers clamp instead of resetting: a near-miss hand-edit
@@ -474,6 +478,7 @@ describe('settingsSchema', () => {
       editorSmoothCaretAnimation: true,
       editorTextSize: 'small',
       editorFullWidth: false,
+      dailyLayout: 'page',
       editorLineAuthors: false,
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',

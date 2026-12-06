@@ -39,6 +39,7 @@ import { MobileSettingsHome } from '@/mobile/settings-home'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { MobileAppearanceGroup } from '@/mobile/settings-appearance-group'
 import { MobileDailyNotesGroup } from '@/mobile/settings-daily-notes-group'
+import { MobileSearchGroup } from '@/mobile/settings-search-group'
 import {
   SettingsActionRow,
   SettingsChipsRow,
@@ -145,6 +146,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
         ? 'This device'
         : undefined
   const showGraph = showsMobileSettingsSection('graph', group, settingsQuery, [graph?.name ?? ''])
+  const showSearch = showsMobileSettingsSection('search', group, settingsQuery)
   const showAppearance = showsMobileSettingsSection('appearance', group, settingsQuery)
   const showAgents = showsMobileSettingsSection('agents', group, settingsQuery)
   const showMemory = showsMobileSettingsSection('memory', group, settingsQuery)
@@ -254,6 +256,8 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
               />
             </SettingsGroup>
           ) : null}
+
+          {showSearch ? <MobileSearchGroup /> : null}
 
           {showAgents ? <MobileAgentsGroup /> : null}
 

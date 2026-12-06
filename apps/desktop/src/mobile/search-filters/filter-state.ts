@@ -64,16 +64,6 @@ export const EMPTY_ALL_NOTES_FILTERS: AllNotesFilters = {
   fileKind: null,
 }
 
-/**
- * The Notes tab query a folder route opens on iPhone: the `path:` operator,
- * quoted (folder names carry spaces) and slash-terminated so `CRM/People/`
- * keeps `CRM/People Archive/` out. Subfolders are included (the operator
- * matches anywhere in the path), like the Mac folder page by default.
- */
-export function folderSearchQuery(folder: string): string {
-  return `path:"${folder}/"`
-}
-
 /** True when any badge is active — shows the Reset control. */
 export function hasActiveFilters(filters: AllNotesFilters): boolean {
   return (
@@ -240,7 +230,7 @@ export function buildAllNotesSearch(
 }
 
 /** Free-text searches cap at the same row budget V1's list search used. */
-const SEARCH_LIMIT = 50
+export const SEARCH_LIMIT = 50
 
 /**
  * How the All tab runs a composed query: free text (quoted phrases count) is

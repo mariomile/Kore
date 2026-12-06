@@ -104,14 +104,24 @@ fn new_context(
         .map_err(|err| err.to_string())
 }
 
+/// The default offloads every layer to the GPU backend, which only the Apple
+/// builds have (Metal). Other builds run on the CPU, and so does the iOS
+/// Simulator: its Metal returns NaN embeddings.
+fn model_params() -> LlamaModelParams {
+    let params = LlamaModelParams::default();
+    if cfg!(all(target_os = "ios", target_abi = "sim")) {
+        params.with_n_gpu_layers(0)
+    } else {
+        params
+    }
+}
+
 impl Model {
     /// Loads the model file at `path`.
     pub fn load(path: &Path) -> Result<Self, String> {
         let backend = backend()?;
-        // The default offloads every layer to the GPU backend, which only the
-        // Apple builds have (Metal). Other builds run on the CPU.
         let weights = Box::new(
-            LlamaModel::load_from_file(backend, path, &LlamaModelParams::default())
+            LlamaModel::load_from_file(backend, path, &model_params())
                 .map_err(|err| err.to_string())?,
         );
         let context = new_context(backend, &weights)?;

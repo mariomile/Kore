@@ -633,7 +633,6 @@ export {
   filterLooseFiles,
   looseFileTitle,
   mergeFolderItems,
-  sortLooseFiles,
   type FolderItem,
   FILE_KIND_FILTERS,
   fileKindLabel,

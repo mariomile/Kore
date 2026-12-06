@@ -1,5 +1,4 @@
 import { memo, type ReactElement } from 'react'
-import { Virtualizer } from 'virtua'
 import type { LooseFile } from '@kore/core'
 import {
   fileFolderLabel,
@@ -12,34 +11,12 @@ import { formatRecencyLabel } from '@/lib/dates'
 import { NOTE_ROW_HEIGHT } from '@/mobile/swipeable-note-row'
 import { useSettings } from '@/providers/settings-provider'
 
-interface FileRowListProps {
-  files: readonly LooseFile[]
-  onOpen: (path: string) => void
-}
-
 /**
- * What the File type badge lists in the list layout: the vault's loose files
- * as rows of the note list (same height, same title-over-detail shape,
- * virtualized the same way), each led by its picture or its kind's icon. The
- * grid layout deals them as cards (note-card-grid.tsx).
+ * A loose file as a row of the note list (same height, same title-over-detail
+ * shape), led by its picture or its kind's icon; note-row-list.tsx lists it
+ * among the notes. The grid deals files as cards (note-card-grid.tsx).
  */
-export function FileRowList({ files, onOpen }: FileRowListProps): ReactElement {
-  return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto"
-      style={{
-        paddingTop: 'var(--mobile-header-height, 0px)',
-        paddingBottom: 'var(--mobile-tab-bar-height, env(safe-area-inset-bottom))',
-      }}
-    >
-      <Virtualizer as="ul" item="li" data={files} itemSize={NOTE_ROW_HEIGHT} bufferSize={640}>
-        {(file) => <FileRow key={file.path} file={file} onOpen={onOpen} />}
-      </Virtualizer>
-    </div>
-  )
-}
-
-const FileRow = memo(function FileRow({
+export const FileRow = memo(function FileRow({
   file,
   onOpen,
 }: {

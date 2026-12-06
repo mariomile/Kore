@@ -11,7 +11,6 @@ import {
 } from '@kore/core'
 import { ChevronLeft, Folder, MoreHorizontal } from '@/components/icons'
 import { useFolderLooseFiles } from '@/components/all-notes/folder-files'
-import { FolderFilesSection } from '@/components/all-notes/folder-files-section'
 import { FolderSubfolders } from '@/components/all-notes/folder-subfolders'
 import { MOBILE_CARD_SECTION_CLASS } from '@/components/all-notes/grid-card-classes'
 import { useFolderIncludesSubfolders } from '@/components/all-notes/use-folder-includes-subfolders'
@@ -39,9 +38,6 @@ import { useSettings } from '@/providers/settings-provider'
 import { useNoteOpensFor } from '@/lib/note-opens'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
-
-/** How many file rows the page shows above its notes before "Show all". */
-const FOLDER_FILE_ROWS = 3
 
 /** A folder page row: the list entry as the Notes tab's rows draw it. */
 function rowForEntry(entry: NoteListEntry): NoteRowModel {
@@ -130,6 +126,11 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
   const name = atTop ? 'Folders' : folderDisplayName(folder)
   const openNote = (path: string): void => navigate(routeForPath(path))
 
+  const openFolderFile = (path: string): void => void openFile(path)
+  const hasSubfolders = (node?.folders.length ?? 0) > 0
+  // The folder's files are documents like its notes: they sit among them in
+  // the page's sort, rows in the list and cards in the grid.
+  const hasDocuments = rows !== undefined && (rows.length > 0 || files.length > 0)
   const leading = (
     <div>
       {grid ? (
@@ -137,18 +138,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
       ) : (
         <FolderRows folder={node} />
       )}
-      {/* The folder's notes come first: its files keep a few rows above
-          them, all of them when there are no notes. */}
-      <FolderFilesSection
-        key={folder}
-        files={files}
-        onOpen={(path) => void openFile(path)}
-        lines={rows === undefined || rows.length > 0 ? FOLDER_FILE_ROWS : null}
-        className="px-4 pb-1 pt-3"
-      />
-      {rows !== undefined &&
-      rows.length > 0 &&
-      ((node?.folders.length ?? 0) > 0 || files.length > 0) ? (
+      {hasSubfolders && hasDocuments ? (
         <h2 className="px-4 pt-3 text-[13px] font-medium text-text-muted">Notes</h2>
       ) : null}
     </div>
@@ -216,7 +206,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
         >
           <Spinner className="size-5 text-text-muted" />
         </div>
-      ) : rows === undefined || rows.length === 0 ? (
+      ) : !hasDocuments ? (
         <div
           className="min-h-0 flex-1 overflow-y-auto"
           style={{
@@ -225,7 +215,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           }}
         >
           {leading}
-          {(node?.folders.length ?? 0) === 0 && files.length === 0 ? (
+          {hasSubfolders ? null : (
             <div className="flex flex-col items-center gap-3 px-6 pt-24 text-center text-text-muted">
               <Folder className="size-6" />
               <p className="text-sm">This folder is empty</p>
@@ -236,12 +226,25 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
                 New note
               </Button>
             </div>
-          ) : null}
+          )}
         </div>
       ) : grid ? (
-        <NoteCardGrid rows={rows} onOpen={openNote} leading={leading} />
+        <NoteCardGrid
+          rows={rows}
+          onOpen={openNote}
+          leading={leading}
+          files={files}
+          onOpenFile={openFolderFile}
+        />
       ) : (
-        <NoteRowList rows={rows} onOpen={openNote} onDeleted={removeDeletedRow} leading={leading} />
+        <NoteRowList
+          rows={rows}
+          onOpen={openNote}
+          onDeleted={removeDeletedRow}
+          leading={leading}
+          files={files}
+          onOpenFile={openFolderFile}
+        />
       )}
 
       <FolderActionsDrawer

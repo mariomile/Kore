@@ -133,6 +133,9 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         return '0.0.0-dev'
       case 'app_platform':
         return platform
+      // A browser tab has no hidden launch window to reveal.
+      case 'reveal_main_window':
+        return null
       // Browser previews cannot observe native memory or process ownership.
       case 'memory_report':
         return {

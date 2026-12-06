@@ -95,23 +95,18 @@ fn fresh_hit(root: &Path, path: &str, words: &[String]) -> Option<SearchHit> {
     let snippet = note
         .content
         .lines()
-        .map(|line| {
+        .enumerate()
+        .map(|(index, line)| {
             let folded = line.to_lowercase();
             let found = words
                 .iter()
                 .filter(|word| folded.contains(word.as_str()))
                 .count();
-            (found, line)
+            (found, std::cmp::Reverse(index), line)
         })
-        .filter(|(found, _)| *found > 0)
-        .fold(
-            None,
-            |best: Option<(usize, &str)>, (found, line)| match best {
-                Some((most, _)) if most >= found => best,
-                _ => Some((found, line)),
-            },
-        )
-        .map(|(_, line)| line.trim().chars().take(SNIPPET_CHARS).collect())
+        .filter(|(found, _, _)| *found > 0)
+        .max_by_key(|(found, first, _)| (*found, *first))
+        .map(|(_, _, line)| line.trim().chars().take(SNIPPET_CHARS).collect())
         .unwrap_or_default();
     Some(SearchHit {
         path: path.to_string(),

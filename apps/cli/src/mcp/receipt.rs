@@ -11,14 +11,26 @@
 use serde_json::{Map, Value};
 
 use super::tools::{string_arg, Invocation};
+use super::RunOutput;
 
 /// A write line side stays this short, as on Kore Cloud.
 const SIDE_MAX: usize = 160;
 
+/// The run record for a successful note write in a kit vault (`system` is
+/// the kit's folder; `None` when the vault has no kit).
+pub(super) fn for_write(
+    system: Option<&str>,
+    tool: &str,
+    args: &Map<String, Value>,
+    output: &RunOutput,
+) -> Option<Invocation> {
+    receipt(system.filter(|_| output.success)?, tool, args, &output.text)
+}
+
 /// The `kore brain log` call recording `tool`'s write, or `None` for a tool
 /// that writes no note, or a note in the kit's own `system` folder (the
 /// memory tools log those themselves). `output` is the write's `--json`.
-pub(super) fn receipt(
+fn receipt(
     system: &str,
     tool: &str,
     args: &Map<String, Value>,

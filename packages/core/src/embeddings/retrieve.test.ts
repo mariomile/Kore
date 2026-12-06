@@ -169,6 +169,7 @@ it('settles all hybrid work before rejecting a failed lexical read', async () =>
   try {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(settled).toBe(false)
+    expect(embedTexts).toHaveBeenCalledWith(['pending'], 'query') // the query prompt
   } finally {
     finishEmbedding(new Error('embedding unavailable'))
     await result

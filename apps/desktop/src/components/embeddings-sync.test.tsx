@@ -5,6 +5,7 @@ import { EmbeddingsSync } from './embeddings-sync'
 
 const core = vi.hoisted(() => ({
   embedNote: vi.fn(async () => ({ written: 0 })),
+  embedRelease: vi.fn(async () => {}),
   embedRemove: vi.fn(async () => {}),
   subscribeIndexApplied: vi.fn(),
 }))
@@ -15,6 +16,7 @@ const modelState = vi.hoisted((): { current: EmbedStatus } => ({
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   embedNote: core.embedNote,
+  embedRelease: core.embedRelease,
   embedRemove: core.embedRemove,
   subscribeIndexApplied: core.subscribeIndexApplied,
 }))
@@ -22,9 +24,20 @@ vi.mock('@kore/core', async (importOriginal) => ({
 const semantic = vi.hoisted(() => ({
   backfillEmbeddingsVisibly: vi.fn(async () => 'completed' as const),
   consumeLegacySemanticOptIn: vi.fn(() => false),
-  ensureEmbeddingsVisibly: vi.fn(async () => ({ status: 'ready', model: 'all-MiniLM-L6-v2' })),
 }))
 vi.mock('@/lib/semantic', () => semantic)
+
+const download = vi.hoisted(() => ({ ensureEmbeddingsWhenUnmetered: vi.fn(async () => {}) }))
+vi.mock('@/lib/semantic-download', () => download)
+
+const surface = vi.hoisted(() => ({ mobile: false }))
+vi.mock('@/lib/platform-surface', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/platform-surface')>()),
+  isMobileSurface: () => surface.mobile,
+}))
+
+const visibility = vi.hoisted(() => ({ visible: true }))
+vi.mock('@/hooks/use-document-visible', () => ({ useDocumentVisible: () => visibility.visible }))
 
 /** The vault's excluded folders as the store reports them; `null` = unread. */
 const exclusions = vi.hoisted((): { current: readonly string[] | null } => ({ current: [] }))
@@ -56,6 +69,10 @@ let onApplied: IndexAppliedListener | null = null
 const unlisten = vi.fn()
 
 beforeEach(() => {
+  surface.mobile = false
+  visibility.visible = true
+  core.embedRelease.mockClear()
+  download.ensureEmbeddingsWhenUnmetered.mockClear()
   exclusions.current = []
   semanticSetting.enabled = true
   graphState.indexReady = true
@@ -320,5 +337,37 @@ describe('EmbeddingsSync', () => {
     await render(<EmbeddingsSync followQuietMs={0} />)
     await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(onApplied).not.toBeNull())
+  })
+
+  it('loads an untouched runtime through the metered-network gate', async () => {
+    modelState.current = { status: 'uninitialized' }
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(download.ensureEmbeddingsWhenUnmetered).toHaveBeenCalledTimes(1))
+  })
+
+  it('stops embedding and releases the model when the iPhone app leaves the screen', async () => {
+    surface.mobile = true
+    const view = await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(onApplied).not.toBeNull())
+
+    visibility.visible = false
+    await view.rerender(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled())
+    expect(core.embedRelease).toHaveBeenCalledTimes(1)
+    onApplied?.([{ kind: 'upsert', path: 'notes/background.md' }], 7)
+    await flushQueue()
+    expect(core.embedNote).not.toHaveBeenCalled()
+
+    // Back on screen: the incremental backfill catches up what changed.
+    visibility.visible = true
+    await view.rerender(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(2))
+  })
+
+  it('keeps working on a hidden Mac window', async () => {
+    visibility.visible = false
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(1))
+    expect(core.embedRelease).not.toHaveBeenCalled()
   })
 })

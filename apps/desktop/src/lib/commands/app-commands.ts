@@ -438,7 +438,7 @@ const APP_COMMANDS: AppCommand[] = [
     id: 'semantic.enable',
     title: 'Enable semantic search',
     keywords: ['embeddings', 'ai', 'similar', 'model'],
-    // Downloads the local model (~90MB) — deliberately opt-in, never
+    // Downloads the local model (~330MB) — deliberately opt-in, never
     // automatic: the first network fetch is the user's call. Persisting the
     // setting is the entire command — EmbeddingsSync loads the model when the
     // flag flips on and backfills once it's `ready`; later launches load from

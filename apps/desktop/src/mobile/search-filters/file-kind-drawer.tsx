@@ -36,7 +36,7 @@ export function FileKindDrawer({
           </DrawerTitle>
         </div>
         <div className="flex flex-col gap-6 px-4 pt-4 pb-8">
-          <SettingsGroup footer="A file a note embeds stays with that note.">
+          <SettingsGroup footer="PDFs and HTML pages are always listed. Any other file a note embeds stays with that note.">
             <SettingsSelectRow
               label="Everything"
               selected={current === null}

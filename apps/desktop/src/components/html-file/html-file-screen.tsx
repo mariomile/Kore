@@ -1,11 +1,10 @@
 import { useState, type ReactElement } from 'react'
 import { htmlDisplayName, htmlPageUrl } from '@kore/core'
 import { TextAssetView } from '@/components/asset-viewer-views'
-import { ExternalLink, Lock, Share } from '@/components/icons'
-import { Button } from '@/components/ui/button'
+import { OpenExternallyButton, ShareFileButton } from '@/components/file-screen/file-screen-actions'
+import { Lock } from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { useHtmlTitle } from '@/hooks/use-html-title'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { cn } from '@/lib/utils'
@@ -13,7 +12,6 @@ import { MobileScreenHeader } from '@/mobile/screen-header'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useRouter } from '@/routing/router'
-import { useShareableFile } from './use-shareable-file'
 
 interface HtmlFileScreenProps {
   /** Graph-relative path of the `.html` file. */
@@ -32,9 +30,6 @@ interface HtmlPage {
   title: string
   fileName: string
 }
-
-const PILL_CLASS =
-  'flex h-7 items-center gap-1.5 rounded-full bg-surface-hover px-3 text-[13px] font-medium text-text-secondary transition-colors hover:text-text disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:text-text-muted'
 
 /**
  * An HTML file from the vault as a page of its own, the way a PDF reads: the
@@ -76,7 +71,11 @@ function DesktopHtmlFileScreen({ page }: { page: HtmlPage }): ReactElement {
           </TooltipContent>
         </Tooltip>
         <ViewToggle view={view} onChange={setView} />
-        <OpenInBrowserButton path={page.path} generation={page.generation} />
+        <OpenExternallyButton
+          path={page.path}
+          generation={page.generation}
+          label="Open in browser"
+        />
       </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col pr-7 pb-6 pl-12">
         <PageBody page={page} view={view} className="rounded-xl border border-border shadow-sm" />
@@ -99,7 +98,7 @@ function MobileHtmlFileScreen({ page }: { page: HtmlPage }): ReactElement {
         ref={barRef}
         title={page.title}
         onBack={() => (canBack ? back() : navigate({ kind: 'allNotes', filter: { kind: 'all' } }))}
-        trailing={<ShareFileButton url={page.url} fileName={page.fileName} />}
+        trailing={<ShareFileButton url={page.url} fileName={page.fileName} type="text/html" />}
       />
       <main
         className="relative flex min-h-0 flex-1 flex-col"
@@ -181,54 +180,5 @@ function PageBody({
       sandbox="allow-scripts"
       className={cn('min-h-0 w-full flex-1 bg-white', className)}
     />
-  )
-}
-
-function OpenInBrowserButton({
-  path,
-  generation,
-}: {
-  path: string
-  generation: number | null
-}): ReactElement {
-  const { openAsset } = useAssetPersistence(generation)
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        void openAsset(path)
-      }}
-      className={PILL_CLASS}
-    >
-      <ExternalLink aria-hidden />
-      Open in browser
-    </button>
-  )
-}
-
-/** The share sheet, from the header's trailing slot: a round icon button. */
-function ShareFileButton({
-  url,
-  fileName,
-}: {
-  url: string | null
-  fileName: string
-}): ReactElement {
-  const file = useShareableFile(url, fileName, 'text/html')
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-11 rounded-full"
-      aria-label="Share"
-      disabled={file === null}
-      onClick={() => {
-        if (file !== null) {
-          void navigator.share({ files: [file], title: fileName }).catch(() => undefined)
-        }
-      }}
-    >
-      <Share />
-    </Button>
   )
 }

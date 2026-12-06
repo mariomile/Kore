@@ -4,6 +4,7 @@ import {
   Hash,
   Image,
   Lock,
+  Locate,
   LockOpen,
   MoreHorizontal,
   Pin,
@@ -24,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
 import { useNoteRowState } from '@/hooks/use-note-row'
 import { usePinnedNotes } from '@/hooks/use-pinned-notes'
+import { setFocusMode } from '@/lib/focus-mode'
 import { readNoteSource } from '@/lib/note-frontmatter'
 import { toggleNotePinned } from '@/lib/note-pin'
 import { toggleNotePrivate } from '@/lib/note-private'
@@ -175,6 +177,18 @@ export function NoteActionsMenu({
                 Move to…
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="lg"
+              className="h-12 justify-start gap-3 text-base"
+              onClick={() => {
+                setActionsOpen(false)
+                setFocusMode(true)
+              }}
+            >
+              <Locate />
+              Focus mode
+            </Button>
             <Button
               variant="ghost"
               size="lg"

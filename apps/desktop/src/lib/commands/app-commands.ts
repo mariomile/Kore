@@ -321,6 +321,13 @@ const APP_COMMANDS: AppCommand[] = [
     run: (context) => context.toggleContextSidebar(),
   },
   {
+    id: 'view.focusMode',
+    title: 'Focus mode',
+    keywords: ['zen', 'distraction free', 'writing', 'word count', 'hide chrome'],
+    keybinding: 'Mod-Shift-f',
+    run: (context) => context.toggleFocusMode(),
+  },
+  {
     id: 'tabs.next',
     title: 'Next tab',
     keywords: ['tab', 'cycle', 'switch', 'open', 'workspace'],

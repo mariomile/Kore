@@ -1,3 +1,4 @@
+import { FocusModeBar } from '@/components/focus-mode-bar'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { untitledNotePath } from '@kore/core'
 import { useDoubleTap } from '@/hooks/use-double-tap'
@@ -151,6 +152,7 @@ export function MobileShell(): ReactElement {
           onNewTaskConsumed={() => setNewTaskRequested(false)}
         />
         <AgentShowNavigator />
+        <FocusModeBar placement="top" />
         {keyboardVisible || chatOpen ? null : (
           <AgentPresenceLayer className="pointer-events-none absolute inset-x-4 bottom-[calc(var(--mobile-tab-bar-height,5rem)+0.75rem)] z-30 justify-center" />
         )}

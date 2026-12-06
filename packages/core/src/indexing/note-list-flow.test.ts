@@ -129,6 +129,22 @@ describe('listNotes against a real index', () => {
     ])
   })
 
+  it('lists a daily folder page with its dailies, which the unfiltered list leaves out', async () => {
+    addNote('daily/2026-08-29.md', '# Friday', 3000)
+    addNote('daily/2026-08-28.md', '# Thursday', 2000)
+    addNote('daily/2026-08-28 (Conflicted copy).md', '# Copy', 1000)
+
+    const page = await listNotes({ folder: { path: 'daily', recursive: false } })
+    expect(page.map((note) => note.path)).toEqual([
+      'daily/2026-08-29.md',
+      'daily/2026-08-28.md',
+      'daily/2026-08-28 (Conflicted copy).md',
+    ])
+    expect((await listNotes()).map((note) => note.path)).toEqual([
+      'daily/2026-08-28 (Conflicted copy).md',
+    ])
+  })
+
   it("lists a parent tag's notes together with every nested tag's, but not look-alikes", async () => {
     addNote('notes/ai.md', '# AI\n\n#domain/ai #domain/growth\n', 5000)
     addNote('notes/deep.md', '# Deep\n\n#Domain/design/ux\n', 4000)

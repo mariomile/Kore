@@ -1,7 +1,7 @@
 //! `kore search` hybrid/semantic legs and `kore edit`, through the real
 //! binary. The model-free tests run everywhere; the end-to-end semantic test
-//! needs a real MiniLM-shaped ONNX model in `KORE_TEST_MODEL_DIR` (CI and the
-//! cloud containers cannot download one) and is skipped without it.
+//! needs the real model file in the folder `KORE_TEST_MODEL_DIR` names (CI and
+//! the cloud containers cannot download it) and is skipped without it.
 
 mod common;
 
@@ -9,12 +9,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use common::{graph, json, kore, kore_env, stderr, Fixture};
-use kore_cli::embed::{Embedder, MODEL_ID};
+use kore_cli::embed::{Embedder, DIMENSIONS, MODEL_ID};
 
 /// A unit vector along one axis: enough for the model-free tests, which
 /// never get as far as comparing vectors.
 fn axis(index: usize) -> Vec<f32> {
-    let mut vector = vec![0.0; 384];
+    let mut vector = vec![0.0; DIMENSIONS];
     vector[index] = 1.0;
     vector
 }
@@ -142,7 +142,7 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
     let Some(model) = test_model() else {
         return;
     };
-    let embedder = Embedder::load(&model).unwrap();
+    let embedder = Embedder::load(&kore_embed::model_path(&model)).unwrap();
     let fixture = graph();
     let texts = [
         (
@@ -167,7 +167,7 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
             Some("Body"),
             text,
             MODEL_ID,
-            &embedder.embed(text).unwrap(),
+            &embedder.embed_document(text).unwrap(),
         );
     }
     let secret = "kore vault memory agent search";
@@ -176,7 +176,7 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
         None,
         secret,
         MODEL_ID,
-        &embedder.embed(secret).unwrap(),
+        &embedder.embed_document(secret).unwrap(),
     );
     let home = tempfile::tempdir().unwrap();
     let envs = [("HOME", home.path()), ("KORE_MODEL_DIR", model.as_path())];
@@ -198,7 +198,9 @@ fn semantic_search_ranks_by_meaning_and_keeps_private_notes_out() {
     let results = value["results"].as_array().unwrap();
     assert_eq!(results[0]["path"], "notes/vault.md");
     assert_eq!(results[0]["heading"], "Body");
-    assert!(results[0]["score"].as_f64().unwrap() > 0.99);
+    // The query prompt differs from the document prompt, so even identical
+    // text is not a perfect match; it is still well inside the cutoff.
+    assert!(results[0]["score"].as_f64().unwrap() > 0.5);
     assert!(results.iter().all(|hit| hit["path"] != "notes/secret.md"));
 
     // Hybrid: the note both legs find ranks first.

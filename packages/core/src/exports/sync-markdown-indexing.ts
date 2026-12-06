@@ -638,6 +638,7 @@ export {
   fileKindLabel,
   fileKindShowsNotes,
   filterLooseFilesByKind,
+  pagesBesideNotes,
   type FileKindFilter,
   type IndexedNote,
   type IndexedLink,

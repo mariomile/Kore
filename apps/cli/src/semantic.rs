@@ -32,15 +32,15 @@ const FILTERED_KNN_CANDIDATES: usize = 400;
 
 /// `MAX_COSINE_DISTANCE` in `retrieve.ts`: neighbors farther than this are
 /// noise, not matches.
-const MAX_COSINE_DISTANCE: f64 = 0.7;
+const MAX_COSINE_DISTANCE: f64 = 0.6;
 
 /// The standard reciprocal-rank-fusion damping constant (`fuseRanked`).
 const RRF_K: f64 = 60.0;
 
 /// The self-check's floor: the CLI's vector for a stored chunk's text must
-/// sit this close to the vector the app stored for it. Two runtimes running
-/// one float32 model agree to ~1e-6; anything under this is a different
-/// model or broken preprocessing.
+/// sit this close to the vector the app stored for it. The same model file on
+/// the same runtime agrees to ~1e-4 even across Metal and CPU; anything under
+/// this is a different model.
 const PARITY_MIN_COSINE: f32 = 0.99;
 
 /// Longest chunk snippet a semantic-only hit carries in results.
@@ -99,12 +99,12 @@ impl Semantic {
             }
             Err(err) => return Err(format!("the index has no semantic tables ({err})")),
         }
-        let dir = embed::locate_model().ok_or_else(|| {
+        let path = embed::locate_model().ok_or_else(|| {
             "the embedding model is not on this machine — turn on semantic search in the Kore \
-             app, or point $KORE_MODEL_DIR at a folder holding all-MiniLM-L6-v2"
+             app, or point $KORE_MODEL_DIR at a folder holding the model file"
                 .to_string()
         })?;
-        let embedder = Embedder::load(&dir)
+        let embedder = Embedder::load(&path)
             .map_err(|err| format!("the embedding model could not load: {err}"))?;
         let semantic = Self { embedder };
         semantic.check_parity(conn)?;
@@ -133,7 +133,7 @@ impl Semantic {
             .map_err(|err| format!("could not read a stored vector: {err}"))?;
         let ours = self
             .embedder
-            .embed(&text)
+            .embed_document(&text)
             .map_err(|err| format!("the embedding model failed: {err}"))?;
         let similarity = embed::cosine(&ours, &stored);
         if similarity < PARITY_MIN_COSINE {
@@ -154,7 +154,7 @@ impl Semantic {
         limit: usize,
         allowed: Option<&HashSet<String>>,
     ) -> Result<Vec<SearchHit>, String> {
-        let vector = self.embedder.embed(query)?;
+        let vector = self.embedder.embed_query(query)?;
         let vector = serde_json::to_string(&vector).map_err(|err| err.to_string())?;
         let candidates = if allowed.is_some() {
             FILTERED_KNN_CANDIDATES

@@ -1,14 +1,16 @@
 /**
- * Which vault files play inline in a note: a video or audio file that the
- * app's webview (WebKit on Mac and iPhone) can play itself. Anything else,
- * an `.mkv` say, stays a file pill that opens in the system's own player.
+ * Which vault files draw inline in a note: a video or audio file that the
+ * app's webview (WebKit on Mac and iPhone) can play itself, and a PDF, which
+ * shows its first page. Anything else, an `.mkv` say, stays a file pill that
+ * opens in the system's own app.
  */
-export type VaultMediaKind = 'video' | 'audio'
+export type VaultMediaKind = 'video' | 'audio' | 'pdf'
 
 const VIDEO = /\.(?:mp4|m4v|mov|webm)$/i
 const AUDIO = /\.(?:mp3|m4a|aac|wav|flac)$/i
+const PDF = /\.pdf$/i
 
-/** The inline player a vault file gets, or null when it gets none. */
+/** What a vault file draws inline as, or null when it stays a pill. */
 export function vaultMediaKind(path: string): VaultMediaKind | null {
   const file = (path.split(/[?#]/)[0] ?? path).trim()
   if (/^[a-z][a-z0-9+.-]*:/i.test(file)) {
@@ -19,5 +21,8 @@ export function vaultMediaKind(path: string): VaultMediaKind | null {
   if (VIDEO.test(file)) {
     return 'video'
   }
-  return AUDIO.test(file) ? 'audio' : null
+  if (AUDIO.test(file)) {
+    return 'audio'
+  }
+  return PDF.test(file) ? 'pdf' : null
 }

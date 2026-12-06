@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { embedNote, embedRemove, isNotePath, subscribeIndexApplied } from '@kore/core'
-import {
-  backfillEmbeddingsVisibly,
-  consumeLegacySemanticOptIn,
-  ensureEmbeddingsVisibly,
-} from '@/lib/semantic'
+import { embedNote, embedRelease, embedRemove, isNotePath, subscribeIndexApplied } from '@kore/core'
+import { useDocumentVisible } from '@/hooks/use-document-visible'
+import { isMobileSurface } from '@/lib/platform-surface'
+import { backfillEmbeddingsVisibly, consumeLegacySemanticOptIn } from '@/lib/semantic'
+import { ensureEmbeddingsWhenUnmetered } from '@/lib/semantic-download'
 import {
   clearSemanticExclusions,
   loadSemanticExclusions,
@@ -58,6 +57,12 @@ export const FOLLOW_QUIET_MS = 5_000
  * Once initialized, synchronization outlives model residency: edits wake an
  * unloaded model, while idle unload/reload does not trigger another backfill.
  * Disabling the setting or changing graphs cancels work at batch boundaries.
+ *
+ * On the iPhone, leaving the screen counts as disabled and releases the
+ * model: iOS gives a background app no GPU, and kills one holding less memory
+ * later. Coming back runs the incremental backfill again, which picks up what
+ * changed meanwhile. The first download waits for an unmetered network
+ * (`lib/semantic-download`) unless the user agreed to a metered one.
  */
 export function EmbeddingsSync({
   followQuietMs = FOLLOW_QUIET_MS,
@@ -86,7 +91,9 @@ export function EmbeddingsSync({
   const root = graph?.root ?? null
   // Main window only: a secondary note window loading the model and
   // re-embedding on the same watcher stream would duplicate every write.
-  const enabled = settings.semanticSearchEnabled && isMainWindow()
+  const visible = useDocumentVisible()
+  const pausedInBackground = isMobileSurface() && !visible
+  const enabled = settings.semanticSearchEnabled && isMainWindow() && !pausedInBackground
   const fileGeneration = graph?.generation ?? null
   const excludedFolders = useSemanticExclusions()
 
@@ -115,9 +122,17 @@ export function EmbeddingsSync({
   // explicit enable/retry actions instead (see retryFailedEmbeddings).
   useEffect(() => {
     if (enabled && status.status === 'uninitialized') {
-      void ensureEmbeddingsVisibly()
+      void ensureEmbeddingsWhenUnmetered()
     }
   }, [enabled, status.status])
+
+  // The phone left the screen: the work above is torn down with `enabled`;
+  // let the model go too. One busy with a last embed stays until next time.
+  useEffect(() => {
+    if (pausedInBackground && settings.semanticSearchEnabled) {
+      void embedRelease().catch(() => {})
+    }
+  }, [pausedInBackground, settings.semanticSearchEnabled])
 
   // One backfill per (graph, model) once ready, then live post-apply
   // follow-up. `enabled` is part of the gate so a mid-session disable tears

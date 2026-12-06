@@ -58,10 +58,13 @@ run does that today.
 
 ## The embedding model
 
-The native runtime uses `all-MiniLM-L6-v2` through fastembed/ONNX Runtime.
-The session owns the ONNX arena, which can retain its inference high-water
-allocation. Limiting only the library's internal batch size is insufficient:
-fastembed 5.13.2 collects raw batch outputs until the entire call is pooled.
+The native runtime runs EmbeddingGemma 300M (Q8_0, truncated to 256
+dimensions) on llama.cpp, through the `kore-embed` crate (`crates/embed`).
+The loaded model owns its weights (~330 MB file) and one context; dropping it
+frees both. Apple Silicon runs it on Metal; other builds run on two CPU
+threads. llama.cpp grows the context's output buffer by ~1 MiB per input
+token and never shrinks it, so an input over 256 tokens rebuilds the context
+after its embed (~9 ms, weights kept) instead of holding up to ~2 GB.
 
 The production bounds are:
 
@@ -69,21 +72,19 @@ The production bounds are:
 |---|---|
 | TypeScript inference request | At most 4 texts (`EMBEDDING_BATCH_SIZE`) |
 | Native inference request | At most 4 texts and 128 KiB total UTF-8 input; reject before model work |
-| Native library call | One request per call, `Some(4)`; raw outputs cannot accumulate across an entire note |
+| Native model call | One text per call, truncated to the model's 2,048-token window |
 | Native queue | At most 8 admitted requests, FIFO execution; overload is an explicit error |
 | Blocking worker | One inference at a time; its admission lease survives caller cancellation until work finishes |
 | Chunk length | At most 1,500 UTF-16 code units, including long unbroken spans and tail merging |
 | Persistence | Ordered vectors accumulated per note, followed by one generation-pinned atomic replacement |
 | Cancellation | Checked before work, between inference requests, and before replacement/removal |
 
-The chunk limit preserves source offsets and surrogate pairs, but is **not a
-token limit**. Dense multilingual text may still reach the tokenizer's
-512-position truncation ceiling. The inference batch bound protects memory
-at that maximum sequence length. Token-aware chunking and retrieval quality
-for such text remain a separate correctness evaluation.
+The chunk limit preserves source offsets and surrogate pairs; at 1,500 code
+units a chunk stays well inside the 2,048-token window, even for dense
+multilingual text.
 
-After fifteen idle minutes (checked once per minute), the runtime drops its
-session and reports `unloaded`. An active request's model reference prevents
+After fifteen idle minutes (checked once per minute), the runtime drops the
+model and reports `unloaded`. An active request's model reference prevents
 release. The watchdog disarms and publishes `unloaded` under the state lock,
 so a concurrent reload cannot be followed by an obsolete unload event.
 
@@ -94,19 +95,16 @@ note changes while the model is unloaded/loading; normal unload/reload no
 longer starts another whole-graph backfill. Disabling semantic search or
 switching graphs cancels pending work at request boundaries.
 
-Dropping the session does not guarantee an immediate footprint decrease:
+Dropping the model does not guarantee an immediate footprint decrease:
 allocator and OS accounting can recover later. Measure release over time and
 across repeated cycles instead of calling one high post-drop sample a leak.
-The integration retains Kore 0.30.1's global pool of at most four ONNX workers,
-disabled idle spinning and background QoS. Arena configuration remains unchanged;
-no dependencies are added beyond those already present in 0.30.1.
 
 ### Reproduce the native experiments
 
-These ignored tests require macOS and an **already cached** model. They use
-synthetic text, never open a graph or send note content to a provider. The
-cache check fails if model files are missing. Run each experiment alone in a
-fresh process; concurrent builds distort latency comparisons.
+These ignored tests require macOS and an **already downloaded** model. They
+use synthetic text, never open a graph or send note content to a provider.
+Run each experiment alone in a fresh process; concurrent builds distort
+latency comparisons.
 
 Stage the existing sidecars once per checkout, then build the test binary:
 
@@ -115,34 +113,25 @@ pnpm --filter @kore/desktop sidecar
 cargo test -p kore-open --lib --locked --no-run
 ```
 
-Set `KORE_EMBED_BENCH_CACHE` to the populated `models` directory under the
-app's data directory. Use the test executable path printed by Cargo (named
+Set `KORE_EMBED_BENCH_MODELS` to the `models` directory under the app's data
+directory. Use the test executable path printed by Cargo (named
 `target/debug/deps/kore_open_lib-<hash>`):
 
 ```sh
-export KORE_EMBED_BENCH_CACHE='/path/to/existing/model/cache'
+export KORE_EMBED_BENCH_MODELS="$HOME/Library/Application Support/app.kore.desktop/models"
 export KORE_EMBED_BENCH_BINARY='target/debug/deps/kore_open_lib-<hash>'
-KORE_EMBED_BENCH_MODE=release KORE_EMBED_BENCH_TEXTS=32 KORE_EMBED_BENCH_CYCLES=5 \
+KORE_EMBED_BENCH_TEXTS=32 KORE_EMBED_BENCH_CYCLES=5 \
   "$KORE_EMBED_BENCH_BINARY" embed_bench::native_embedding_memory --ignored --exact --nocapture --test-threads=1
-KORE_EMBED_BENCH_MODE=bounded KORE_EMBED_BENCH_TEXTS=32 KORE_EMBED_BENCH_CYCLES=5 \
-  "$KORE_EMBED_BENCH_BINARY" embed_bench::native_embedding_memory --ignored --exact --nocapture --test-threads=1
-KORE_EMBED_BENCH_MODE=bounded KORE_EMBED_BENCH_TEXTS=769 KORE_EMBED_BENCH_CYCLES=3 \
-  "$KORE_EMBED_BENCH_BINARY" embed_bench::native_embedding_memory --ignored --exact --nocapture --test-threads=1
-"$KORE_EMBED_BENCH_BINARY" embed_bench::bounded_batches_preserve_vectors --ignored --exact --nocapture --test-threads=1
 KORE_EMBED_BENCH_CYCLES=50 "$KORE_EMBED_BENCH_BINARY" embed::tests::repeated_idle_release_preserves_active_requests --ignored --exact --nocapture --test-threads=1
 ```
 
-`release` reproduces 0.30.1 outer and inference batches of 16. All modes use
-the current production ONNX pool and QoS. `baseline` reproduces the older
-`embed(texts, None)` call shape (not its historical thread policy); for
-machine safety it refuses more than 64 texts. `inference16` is an optional
-intermediate experiment, not the checked-in baseline. `bounded` exercises
-the production request helper. The synthetic texts deliberately reach the
-maximum token sequence length. Every inference checks vector count,
-dimension and finite values. The parity test compares 33 mixed texts against
-the baseline with cosine similarity above 0.99999. The lifecycle test forces
-the idle timestamp, checks active-reference protection and repeats 20 releases by default (50 with the command above);
-it does not wait 15 minutes or exercise a full GUI session.
+The synthetic texts reach the chunker's maximum length. Every inference
+checks vector count, dimension and finite values. The lifecycle test forces
+the idle timestamp, checks active-reference protection and repeats 20
+releases by default (50 with the command above); it does not wait 15 minutes
+or exercise a full GUI session. `KORE_EMBED_MODEL=<file> cargo test -p
+kore-embed -- --ignored` checks the model itself (unit vectors, query and
+document prompts, reload, an Italian query).
 
 JSON records include PID, workload size, timing, footprint, peak and RSS;
 post-drop samples occur at 1, 5, 15 and 30 seconds. Keep records and a source
@@ -178,11 +167,16 @@ session that created it. Legacy rows with inlined `dataUrl` still load and
 render; they age out of the history window rather than being migrated.
 Deleting a conversation sweeps its attachment directory.
 
-**Measured 2026-08-30** (current source, debug build, bounded mode, 32
-synthetic texts × 5 cycles, cached MiniLM): peak native footprint 515 MB,
-stable across cycles (513.7 → 515.3 MB), model load 190 MB, no growth after
-idle model drop across a 30s settle. Same order as the paired experiment
-above; the 0.28.9-style multi-GB peaks do not reproduce on the current build.
+**Measured 2026-08-30** (MiniLM on ONNX Runtime, before the move to
+EmbeddingGemma on llama.cpp; debug build, 32 synthetic texts × 5 cycles):
+peak native footprint 515 MB, model load 190 MB, no growth after idle model
+drop across a 30s settle.
+
+**Measured 2026-12-04** (EmbeddingGemma on llama.cpp, release build, M4 Pro):
+phys_footprint ~95 MB after load, ~175 MB after embeds of any length with the
+context rebuild (2.3 GB after a 2048-token input without it), back to ~170 MB
+after dropping the model, flat across drop and reload cycles. A 200-word
+chunk embeds in ~16 ms on Metal.
 
 ## Budgets
 

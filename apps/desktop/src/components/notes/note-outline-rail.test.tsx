@@ -12,10 +12,10 @@ import { NoteOutlineRail } from './note-outline-rail'
  */
 const views: HTMLDivElement[] = []
 
-function mountView(html: string): { current: HTMLDivElement } {
+function mountView(html: string, parent: HTMLElement = document.body): { current: HTMLDivElement } {
   const view = document.createElement('div')
   view.innerHTML = `<div class="kore-note-surface"><div class="ProseMirror">${html}</div></div>`
-  document.body.append(view)
+  parent.append(view)
   views.push(view)
   return { current: view }
 }
@@ -68,6 +68,19 @@ describe('NoteOutlineRail', () => {
     tap(page.getByRole('button', { name: 'Show note outline' }).element())
     await expect.element(page.getByRole('button', { name: 'Mine' })).toBeInTheDocument()
     expect(page.getByRole('button', { name: 'Other pane' }).elements()).toHaveLength(0)
+  })
+
+  it("keeps its note's headings while the tab is hidden", async () => {
+    // A hidden tab stays mounted under an inert wrapper, above the rail's
+    // scope. Its rail must not empty out, or it is blank when shown again.
+    const hiddenTab = document.createElement('div')
+    hiddenTab.inert = true
+    document.body.append(hiddenTab)
+    views.push(hiddenTab)
+    const scope = mountView('<h2>Alpha</h2>', hiddenTab)
+    await render(<NoteOutlineRail scope={scope} />)
+
+    await expect.element(page.getByTestId('note-outline-rail')).toBeInTheDocument()
   })
 
   it('scrolls the picked heading into view and folds the list', async () => {

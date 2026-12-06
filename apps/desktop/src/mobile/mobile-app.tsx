@@ -24,6 +24,7 @@ import { RouterProvider } from '@/routing/router'
 import { DailyWidgetSync } from '@/mobile/daily-widget-sync'
 import { KoreCloudPairing } from '@/mobile/kore-cloud-pairing'
 import { AppBootScreen } from '@/components/app-boot-screen'
+import { EmbeddingsSync } from '@/components/embeddings-sync'
 
 /**
  * Mobile root component (Plan 19): the graph provider bootstraps the fixed
@@ -88,8 +89,7 @@ export function MobileApp(): ReactElement {
               <CaptureProvider graph={graph}>
                 {/* Same chat session engine as desktop (Plan 23): the
                   conversation and composer draft live here so the Chat tab
-                  survives tab switches; semantic search is forced off on
-                  this surface inside the provider. */}
+                  survives tab switches. */}
                 {/* Readwise, Granola …: same loop as desktop, resumed on foreground. */}
                 <ConnectorSyncProvider graph={graph}>
                   <ChatProvider graph={graph}>
@@ -101,6 +101,9 @@ export function MobileApp(): ReactElement {
                       <MobileShell />
                       <MobileStatusLayer />
                       <DailyWidgetSync graph={graph} />
+                      {/* Semantic search (Plan 09), the same sync as the Mac's;
+                      it pauses while the app is off screen. */}
+                      <EmbeddingsSync />
                       {/* Mounted beside the shell (not inside the daily screen)
                       so a live recording's sheet survives tab switches. */}
                       <RecordingDrawer />

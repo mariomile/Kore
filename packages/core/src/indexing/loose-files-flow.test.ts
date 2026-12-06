@@ -57,6 +57,7 @@ describe('looseFiles', () => {
 
     const deep = await looseFiles('Studio', true)
     expect(deep.map((file) => file.path)).toEqual([
+      'Studio/Old/by-name.pdf',
       'Studio/board.canvas',
       'Studio/Sub/inner.mp3',
       'Studio/deck.pdf',
@@ -65,27 +66,36 @@ describe('looseFiles', () => {
     ])
   })
 
-  it('lists a base or canvas even when a note embeds or links it', async () => {
+  it('lists a page (base, canvas, PDF, HTML) even when a note embeds or links it', async () => {
     applyProjection(database, project('Home.md', '# Home\n', 1000))
     const insert = database.prepare('INSERT INTO assets (note_path, asset_path) VALUES (?, ?)')
     insert.run('Home.md', 'Jobs/Application board.base')
     insert.run('Home.md', 'Map.canvas')
     insert.run('Home.md', 'Jobs/cv.pdf')
+    insert.run('Home.md', 'Jobs/offer.html')
+    insert.run('Home.md', 'Jobs/photo.png')
     catalog([
-      ['Jobs/Application board.base', 3000],
-      ['Jobs/Map.canvas', 2000],
-      ['Jobs/cv.pdf', 1000],
+      ['Jobs/Application board.base', 4000],
+      ['Jobs/Map.canvas', 3000],
+      ['Jobs/cv.pdf', 2000],
+      ['Jobs/offer.html', 1500],
+      ['Jobs/photo.png', 1000],
     ])
 
     expect((await looseFiles('Jobs', false)).map((file) => [file.name, file.kind])).toEqual([
       ['Application board.base', 'base'],
       ['Map.canvas', 'canvas'],
+      ['cv.pdf', 'pdf'],
+      ['offer.html', 'html'],
     ])
   })
 
-  it('never counts the attachment folder', async () => {
-    catalog([['assets/pasted.png', 1]])
-    expect(await looseFiles('', true)).toEqual([])
+  it('never counts the attachment folder’s attachments, only its pages', async () => {
+    catalog([
+      ['assets/pasted.png', 1],
+      ['assets/scan.pdf', 2],
+    ])
+    expect((await looseFiles('', true)).map((file) => file.path)).toEqual(['assets/scan.pdf'])
   })
 })
 

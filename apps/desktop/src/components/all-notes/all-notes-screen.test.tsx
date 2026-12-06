@@ -437,6 +437,22 @@ describe('AllNotesScreen', () => {
       await view.unmount()
     })
 
+    it('lists the PDFs and HTML pages above the notes with no File type', async () => {
+      const view = await renderScreen()
+      const files = view.getByRole('region', { name: 'Files' })
+      await expect.element(files.getByText('alpha-page')).toBeVisible()
+      await expect.element(files.getByText('zeta-deck')).toBeVisible()
+      await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
+      await view.unmount()
+    })
+
+    it('keeps the pages off a tag’s list and the Inbox', async () => {
+      const view = await renderScreen(undefined, { kind: 'inbox' })
+      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
+      expect(view.getByRole('region', { name: 'Files' }).query()).toBeNull()
+      await view.unmount()
+    })
+
     it('keeps the File type menu on the Inbox', async () => {
       const view = await renderScreen(undefined, { kind: 'inbox' })
       await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()

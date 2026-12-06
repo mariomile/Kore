@@ -9,6 +9,12 @@ struct TasksScreen: View {
     /// Ticked and still on screen: kept here because the reload that follows
     /// the save no longer lists them.
     @State private var ticked: [String: TaskItem] = [:]
+    /// Where each ticked task sat: the id of the row just above it (nil for
+    /// the first row). The reload after the save drops it from the list, and
+    /// it goes back in at that place, so it never jumps while it plays out.
+    @State private var above: [String: String?] = [:]
+    /// Left the list but still in the last load (`Self.key`): dropped once a
+    /// load no longer lists them, so a task opened again elsewhere shows.
     @State private var hidden: Set<String> = []
     @State private var done = 0
     @State private var stale = 0
@@ -21,18 +27,17 @@ struct TasksScreen: View {
     @State private var query = ""
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @State private var editing: TaskItem?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let listed = view == .done ? store.completedTasks ?? [] : store.tasks ?? []
         let typed = query.trimmingCharacters(in: .whitespaces)
-        let tasks = (listed.filter { ticked[$0.id] == nil } + ticked.values)
-            .filter { !hidden.contains($0.id) && (typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed)) }
+        let tasks = rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) }
         List {
             ForEach(view == .all || view == .projects || view == .inbox ? Self.stable(view.groups(tasks, layout: store.daily), order: order) : view.groups(tasks, layout: store.daily)) { group in
                 Section {
                     ForEach(group.tasks) { task in
                         TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked, showNote: group.notePath == nil) {
-                            task.checked ? reopen(task) : tick(task)
+                            tick(task)
                         } open: {
                             editing = task
                         }
@@ -113,7 +118,8 @@ struct TasksScreen: View {
         }
         .overlay(alignment: .bottom) {
             if let undoable {
-                GlassToast(text: "Done: \(undoable.text)", icon: "CheckCircle", action: ("Undo", { undo(undoable) }))
+                GlassToast(text: "\(undoable.checked ? "Reopened" : "Done"): \(undoable.text)", icon: undoable.checked ? "Circle" : "CheckCircle",
+                           action: ("Undo", { undo(undoable) }))
                     .id(undoable.id)
             }
         }
@@ -141,38 +147,75 @@ struct TasksScreen: View {
         }
         .onChange(of: store.tasks) { _, tasks in
             if order.isEmpty { order = Self.rank(tasks) }
+            hidden = hidden.filter { key in !key.hasSuffix("|open") || tasks?.contains { Self.key($0) == key } == true }
+        }
+        .onChange(of: store.completedTasks) { _, tasks in
+            hidden = hidden.filter { key in !key.hasSuffix("|done") || tasks?.contains { Self.key($0) == key } == true }
         }
     }
 
+    /// The list on screen: the view's tasks with the ticked ones still in
+    /// the place they were ticked in, minus those that already left.
+    private var rows: [TaskItem] {
+        let listed = view == .done ? store.completedTasks ?? [] : store.tasks ?? []
+        var rows = listed.filter { ticked[$0.id] == nil }
+        var waiting = ticked.values.sorted { $0.id < $1.id }
+        // A ticked row can sit under another ticked row: place in passes.
+        while !waiting.isEmpty {
+            let before = waiting.count
+            waiting.removeAll { task in
+                guard let anchor = above[task.id] ?? nil else {
+                    rows.insert(task, at: 0)
+                    return true
+                }
+                guard let index = rows.firstIndex(where: { $0.id == anchor }) else { return false }
+                rows.insert(task, at: index + 1)
+                return true
+            }
+            if waiting.count == before { rows += waiting; break }
+        }
+        return rows.filter { !hidden.contains(Self.key($0)) }
+    }
+
+    private static func key(_ task: TaskItem) -> String { "\(task.id)|\(task.checked ? "done" : "open")" }
+
+    /// Still in the list the store last loaded for this task's state.
+    private func listed(_ task: TaskItem) -> Bool {
+        (task.checked ? store.completedTasks : store.tasks)?.contains { $0.id == task.id && $0.checked == task.checked } == true
+    }
+
+    /// Ticks an open task (or, in Done, opens a ticked one): the row stays
+    /// in place, struck through, a beat, then leaves, and Undo offers it back.
     private func tick(_ task: TaskItem) {
         let undo = ticked[task.id] != nil
+        if !undo {
+            let shown = rows
+            above[task.id] = shown.firstIndex(where: { $0.id == task.id }).flatMap { $0 > 0 ? shown[$0 - 1].id : nil }
+        }
         withAnimation(.snappy) { ticked[task.id] = undo ? nil : task }
         if !undo { done += 1 }
         Task {
             guard await store.toggle(task) else {
                 ticked[task.id] = nil
+                above[task.id] = nil
                 stale += 1
                 return
             }
-            guard !undo else { return }
+            guard !undo else { above[task.id] = nil; return }
+            // The ring's spring and the strike's sweep play out in place.
             try? await Task.sleep(for: .milliseconds(900))
             // Still ticked after the pause: let it go.
             guard ticked[task.id] != nil else { return }
-            withAnimation(.snappy) {
-                hidden.insert(task.id)
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35)) {
+                if listed(task) { hidden.insert(Self.key(task)) }
                 ticked[task.id] = nil
                 undoable = task
             }
+            // Rows that sat under it now sit under the row above it.
+            let anchor = above.removeValue(forKey: task.id) ?? nil
+            for (id, value) in above where value == task.id { above[id] = anchor }
             try? await Task.sleep(for: .seconds(4))
             if undoable?.id == task.id { withAnimation(.snappy) { undoable = nil } }
-        }
-    }
-
-    /// The Done view's ring: the task opens again and leaves this list.
-    private func reopen(_ task: TaskItem) {
-        Task {
-            guard await store.toggle(task) else { stale += 1; return }
-            done += 1
         }
     }
 
@@ -187,7 +230,7 @@ struct TasksScreen: View {
         withAnimation(.snappy) { undoable = nil }
         Task {
             guard await store.toggle(task) else { stale += 1; return }
-            withAnimation(.snappy) { _ = hidden.remove(task.id) }
+            withAnimation(.snappy) { _ = hidden.remove(Self.key(task)) }
         }
     }
 

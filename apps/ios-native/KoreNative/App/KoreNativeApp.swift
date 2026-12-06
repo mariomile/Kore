@@ -61,6 +61,7 @@ struct KoreNativeApp: App {
                         }
                     } else {
                         stacks
+                            .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .safeAreaInset(edge: .bottom, spacing: 0) {
                                 if !keyboard.visible { tabBar(vertical: false, chatZoom: chatZoom) }
                             }

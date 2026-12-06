@@ -184,6 +184,13 @@ export {
   type LinkedNoteRank,
 } from './insights'
 export {
+  loadOnThisDay,
+  type DayNote,
+  type OnThisDay,
+  type OnThisDayOptions,
+  type OnThisDayYear,
+} from './on-this-day'
+export {
   nextOccurrenceAppends,
   nextOccurrenceContent,
   nextOccurrenceDate,

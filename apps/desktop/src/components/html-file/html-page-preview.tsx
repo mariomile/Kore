@@ -1,11 +1,35 @@
 import { useEffect, useState, type ReactElement } from 'react'
+import { isMobileSurface } from '@/lib/platform-surface'
 import { cn } from '@/lib/utils'
+import { createLivePageSlots, type LivePageSlots } from './live-page-slots'
 
 /** The width a page is laid out at before it shrinks into a card: a laptop window. */
 const PAGE_WIDTH = 1024
 
-/** How far from the screen a preview starts loading, and stays loaded. */
-const LIVE_MARGIN = '400px'
+/**
+ * How far from the screen a preview may run, how many may run at once, and
+ * how long a card rests near the screen before its page mounts (a flick
+ * through a folder mounts nothing). iPhone runs only the cards on screen,
+ * and fewer: its webview is killed past a few hundred MB.
+ */
+const LIVE = {
+  mac: { margin: '200px', limit: 8 },
+  phone: { margin: '0px', limit: 4 },
+} as const
+const SETTLE_MS = 200
+
+/** The running surface's row of {@link LIVE}. */
+function liveRules(): (typeof LIVE)[keyof typeof LIVE] {
+  return LIVE[isMobileSurface() ? 'phone' : 'mac']
+}
+
+let sharedSlots: LivePageSlots | null = null
+
+/** The one seat pool every card shares, sized for the running surface. */
+function liveSlots(): LivePageSlots {
+  sharedSlots ??= createLivePageSlots(liveRules().limit)
+  return sharedSlots
+}
 
 const SCROLLER_SELECTOR = '[data-near-viewport-scroller]'
 
@@ -14,10 +38,10 @@ const SCROLLER_SELECTOR = '[data-near-viewport-scroller]'
  * {@link PAGE_WIDTH} and shrunk to the cover, scripts included (a chart is
  * drawn, a slide shows its first frame). It runs in the same sandbox as
  * the page screen (the `kore-asset` protocol's CSP plus the frame's own
- * `sandbox`), takes no input, and only lives while the card is within
- * {@link LIVE_MARGIN} of the screen: a folder of a hundred pages runs the
- * few in view, never all of them. Until the page has loaded, `fallback`
- * (the file's icon) holds the cover.
+ * `sandbox`), takes no input, and only lives while the card rests near the
+ * screen and holds one of the few seats (live-page-slots.ts): a folder of a
+ * hundred pages runs the few in view, never all of them. Until the page has
+ * loaded, `fallback` (the file's icon) holds the cover.
  */
 export function HtmlPagePreview({
   url,
@@ -46,21 +70,37 @@ export function HtmlPagePreview({
     resize.observe(cover)
     // Unlike the note previews (use-near-viewport.ts), a page is unmounted
     // again once it scrolls away: a live page keeps running its scripts.
+    // Undoes a card's way to a live page: its settle timer, then its seat.
+    let cancel: (() => void) | null = null
+    const enter = (): (() => void) => {
+      let release: (() => void) | undefined
+      const settle = setTimeout(() => {
+        release = liveSlots().request(() => setLive(true))
+      }, SETTLE_MS)
+      return () => {
+        clearTimeout(settle)
+        release?.()
+      }
+    }
     const near = new IntersectionObserver(
       ([entry]) => {
-        const isNear = entry?.isIntersecting ?? false
-        setLive(isNear)
-        if (!isNear) {
-          // A page mounted again loads again: the icon holds until it has.
-          setLoadedUrl(null)
+        if (entry?.isIntersecting ?? false) {
+          cancel ??= enter()
+          return
         }
+        cancel?.()
+        cancel = null
+        setLive(false)
+        // A page mounted again loads again: the icon holds until it has.
+        setLoadedUrl(null)
       },
-      { root: cover.closest(SCROLLER_SELECTOR), rootMargin: LIVE_MARGIN },
+      { root: cover.closest(SCROLLER_SELECTOR), rootMargin: liveRules().margin },
     )
     near.observe(cover)
     return () => {
       resize.disconnect()
       near.disconnect()
+      cancel?.()
     }
   }, [cover])
 

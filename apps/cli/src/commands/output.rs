@@ -401,6 +401,11 @@ pub struct GrepJson<'a> {
     pub text: &'a str,
     /// True when `--limit` cut the matches short.
     pub truncated: bool,
+    /// Pass as `--cursor` for the next page; set only when `truncated`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    /// The folders left out by default (the kit's run log and transit).
+    pub excluded: Vec<&'static str>,
     pub matches: Vec<GrepMatchJson>,
 }
 

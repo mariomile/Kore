@@ -260,6 +260,15 @@ enum Command {
         /// Maximum number of matching lines
         #[arg(long, default_value_t = 200)]
         limit: usize,
+        /// Only notes under this folder or matching this glob (repeatable)
+        #[arg(long = "path")]
+        paths: Vec<String>,
+        /// Leave out notes under this folder or matching this glob (repeatable)
+        #[arg(long = "exclude")]
+        excludes: Vec<String>,
+        /// Resume after this match (`nextCursor` of the previous page)
+        #[arg(long)]
+        cursor: Option<String>,
     },
     /// The shortest chain of wiki links between two notes, either direction
     Route {
@@ -593,7 +602,21 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             text,
             ignore_case,
             limit,
-        } => commands::grep::run(&graph, cli.json, text, *ignore_case, *limit),
+            paths,
+            excludes,
+            cursor,
+        } => commands::grep::run(
+            &graph,
+            cli.json,
+            &commands::grep::Query {
+                text,
+                ignore_case: *ignore_case,
+                limit: *limit,
+                paths,
+                excludes,
+                cursor: cursor.as_deref(),
+            },
+        ),
         Command::Route { from, to, max_hops } => {
             commands::route::run(&graph, cli.json, from, to, *max_hops)
         }
@@ -708,8 +731,11 @@ fn run(cli: &Cli) -> Result<(), CliError> {
                 server = server.memory_only();
             }
             let Some(address) = http else {
-                let server = server.for_this_machine();
-                mcp::serve(&server, std::io::stdin().lock(), std::io::stdout().lock())?;
+                let mut server = server.for_this_machine();
+                if !*sync && !*read_only {
+                    server = server.commit_in_batches(&graph.root);
+                }
+                mcp::serve_session(&server, std::io::stdin().lock(), std::io::stdout().lock())?;
                 return Ok(());
             };
             let secret = std::env::var("KORE_MCP_TOKEN").unwrap_or_default();

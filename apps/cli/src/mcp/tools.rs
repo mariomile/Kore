@@ -159,6 +159,10 @@ pub(super) fn note_schema() -> Value {
     json!({ "type": "string", "description": "A YYYY-MM-DD date, graph-relative path, note title, or alias" })
 }
 
+/// Matches a `grep_notes` page holds unless the agent asks for more: enough
+/// to judge whether to narrow `path`, small enough to stay cheap.
+const GREP_LIMIT: u64 = 50;
+
 pub(super) fn limit_schema(default: u64) -> Value {
     json!({ "type": "integer", "minimum": 1, "description": format!("Maximum results (default {default})") })
 }
@@ -330,19 +334,29 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "grep_notes",
-            description: "Every line, in every note, that contains an exact text, with its path and line number. Use it when you need all occurrences (open tasks naming a person, every mention of an amount) rather than the top-ranked notes `search` returns.",
+            description: "Every line, in the notes, that contains an exact text, with its path and line number. Use it when you need all occurrences (open tasks naming a person, every mention of an amount) rather than the top-ranked notes `search` returns. Narrow it with `path` (a folder such as `CRM` or a glob such as `CRM/**/*.md`) and `exclude`. The memory kit's run log and transit (`excluded` in the answer) are left out unless `path` names them. A page ends at `nextCursor`: pass it as `cursor` for the next one.",
             effect: Effect::Read,
             properties: || json!({
                 "text": { "type": "string", "description": "Matched literally, not as a pattern" },
                 "ignore_case": { "type": "boolean" },
-                "limit": limit_schema(200)
+                "path": { "type": "array", "items": { "type": "string" }, "description": "Only notes under these folders or matching these globs" },
+                "exclude": { "type": "array", "items": { "type": "string" }, "description": "Leave out notes under these folders or matching these globs" },
+                "cursor": { "type": "string", "description": "nextCursor of the previous page" },
+                "limit": limit_schema(GREP_LIMIT)
             }),
             required: &["text"],
             build: |args| {
-                Ok(Invocation::new("grep")
+                let mut invocation = Invocation::new("grep")
                     .flag("ignore-case", bool_arg(args, "ignore_case")?)
-                    .option("limit", limit_arg(args)?)
-                    .positionals(&[required_string(args, "text")?]))
+                    .option("limit", Some(limit_arg(args)?.unwrap_or_else(|| GREP_LIMIT.to_string())))
+                    .option("cursor", string_arg(args, "cursor")?);
+                for path in string_list(args, "path")? {
+                    invocation = invocation.option("path", Some(path));
+                }
+                for exclude in string_list(args, "exclude")? {
+                    invocation = invocation.option("exclude", Some(exclude));
+                }
+                Ok(invocation.positionals(&[required_string(args, "text")?]))
             },
         },
         Tool {

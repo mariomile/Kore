@@ -46,8 +46,8 @@ import type { NoteTools } from './tools'
 
 /**
  * The tag tools: what the graph's tags look like now (`list_tags`), which
- * icons the app can draw (`list_tag_icons`), and the three propose-only
- * writers whose proposals the user accepts or rejects in chat —
+ * icons the app can draw (`list_tag_icons`), and the three writers whose
+ * changes the chat applies when the reply ends, each with an Undo —
  * `set_tag_icon` for a tag's look, `set_tag_schema` for the property list
  * its collection renders as columns, and `set_note_type` for which tags a
  * note carries at all. Built here, registered by `./tools`.
@@ -108,9 +108,8 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
 
     set_tag_icon: tool({
       description:
-        'Propose a new icon for a type: a symbol name from list_tag_icons or one emoji ' +
-        '(null removes it). The user reviews the change in chat and accepts or rejects ' +
-        'it — nothing is written until they accept, so never claim it is done. Unknown ' +
+        'Set a new icon for a type: a symbol name from list_tag_icons or one emoji ' +
+        '(null removes it). It is saved as soon as your reply ends, and the user can undo it from the chat. Unknown ' +
         'icon names are refused, so list the icons first.',
       inputSchema: setTagIconInput,
       execute: async ({ tag, icon }): Promise<SetTagIconOutput> => {
@@ -141,12 +140,11 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
 
     set_note_type: tool({
       description:
-        'Propose what a note *is*: give it a type, or take one off with remove. A ' +
+        'Set what a note *is*: give it a type, or take one off with remove. A ' +
         'note’s type is also its collection membership, so this is how a note ' +
         'becomes a #book or joins #project — never by writing the hashtag into ' +
         'its text with edit_note. Accepting also fills in any created-date property ' +
-        'the type declares. The user reviews the change in chat and accepts or rejects ' +
-        'it — nothing is written until they accept, so never claim it is done. ' +
+        'the type declares. It is saved as soon as your reply ends, and the user can undo it from the chat. ' +
         'Private notes are refused.',
       inputSchema: setNoteTypeInput,
       execute: async ({ path, tag, remove }): Promise<SetNoteTypeOutput> => {
@@ -188,13 +186,12 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
 
     set_tag_schema: tool({
       description:
-        'Propose the property schema of a type — the columns its collection shows and ' +
+        'Set the property schema of a type — the columns its collection shows and ' +
         'the fields every note of that type gets. Pass the whole schema you want, in ' +
         'order: read the current one first (list_collection returns it) and repeat the ' +
-        'properties you keep, because anything left out is proposed for removal. To ' +
+        'properties you keep, because anything left out is removed. To ' +
         'rename a property’s key, set "replaces" to the old key so the notes’ stored ' +
-        'values move with it. The user reviews the change in chat and accepts or ' +
-        'rejects it — nothing is written until they accept, so never claim it is done.',
+        'values move with it. It is saved as soon as your reply ends, and the user can undo it from the chat.',
       inputSchema: setTagSchemaInput,
       execute: async ({ tag, properties }): Promise<SetTagSchemaOutput> => {
         const name = tag.trim().replace(/^#+/, '')

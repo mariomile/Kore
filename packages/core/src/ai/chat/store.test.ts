@@ -325,7 +325,7 @@ describe('loadChatMessages', () => {
     ])
   })
 
-  it('loads a legacy setProperty result that has no proposed value', async () => {
+  it('loads a legacy setProperty result that has no value as already landed', async () => {
     const parts = [
       {
         kind: 'tool',
@@ -353,6 +353,7 @@ describe('loadChatMessages', () => {
           key: 'rating',
           error: null,
           value: null,
+          decision: 'accepted',
         },
         error: null,
       },

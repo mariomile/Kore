@@ -892,15 +892,16 @@ describe('set_note_property', () => {
     expect(output).toEqual({ ok: false, path: PRIVATE_PATH, error: PRIVATE_NOTE_EDIT_ERROR })
   })
 
-  it('proposes the typed value without writing, and clears as null', async () => {
+  it('reports the typed value and the one it replaces without writing, and clears as null', async () => {
     const tools = buildNoteTools({
-      readNoteFn: async () => 'a public body\n',
+      readNoteFn: async () => '---\nrating: 3\n---\na public body\n',
     })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating', value: 4.5 })).toEqual({
       ok: true,
       path: 'notes/a.md',
       key: 'rating',
       value: 4.5,
+      previous: 3,
     })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating', clear: true })).toEqual(
       {
@@ -908,8 +909,17 @@ describe('set_note_property', () => {
         path: 'notes/a.md',
         key: 'rating',
         value: null,
+        previous: 3,
       },
     )
+    const unset = buildNoteTools({ readNoteFn: async () => 'no frontmatter\n' })
+    expect(await runSetProperty(unset, { path: 'notes/a.md', key: 'rating', value: 4 })).toEqual({
+      ok: true,
+      path: 'notes/a.md',
+      key: 'rating',
+      value: 4,
+      previous: null,
+    })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating' })).toEqual({
       ok: false,
       path: 'notes/a.md',
@@ -924,14 +934,14 @@ describe('set_note_property', () => {
     expect(formatPropertyPreview(['sci-fi', 'novel'])).toBe('sci-fi, novel')
   })
 
-  it('maps a successful proposal onto the chip result, including a clear', () => {
+  it('maps a successful change onto a pending chip result with its previous value', () => {
     expect(
       noteToolResult({
         type: 'tool-result',
         toolCallId: 'c1',
         toolName: 'set_note_property',
         input: { path: 'notes/a.md', key: 'rating', value: 4.5 },
-        output: { ok: true, path: 'notes/a.md', key: 'rating', value: 4.5 },
+        output: { ok: true, path: 'notes/a.md', key: 'rating', value: 4.5, previous: 3 },
       } as never),
     ).toEqual({
       tool: 'setProperty',
@@ -940,6 +950,8 @@ describe('set_note_property', () => {
       key: 'rating',
       error: null,
       value: 4.5,
+      previous: 3,
+      decision: 'pending',
     })
     expect(
       noteToolResult({
@@ -947,7 +959,7 @@ describe('set_note_property', () => {
         toolCallId: 'c2',
         toolName: 'set_note_property',
         input: { path: 'notes/a.md', key: 'rating', clear: true },
-        output: { ok: true, path: 'notes/a.md', key: 'rating', value: null },
+        output: { ok: true, path: 'notes/a.md', key: 'rating', value: null, previous: 3 },
       } as never),
     ).toEqual({
       tool: 'setProperty',
@@ -956,6 +968,8 @@ describe('set_note_property', () => {
       key: 'rating',
       error: null,
       value: null,
+      previous: 3,
+      decision: 'pending',
     })
   })
 
@@ -975,6 +989,7 @@ describe('set_note_property', () => {
       key: 'private',
       error: RESERVED_PROPERTY_ERROR,
       value: null,
+      decision: 'pending',
     })
   })
 })

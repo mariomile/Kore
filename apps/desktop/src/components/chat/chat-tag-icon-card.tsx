@@ -5,7 +5,7 @@ import { TagIcon } from '@/components/tags/tag-icon'
 import { useApplyTagIcon } from '@/hooks/use-apply-tag-icon'
 import { cn } from '@/lib/utils'
 import { useRouter } from '@/routing/router'
-import { ChatProposalCard } from './chat-proposal-card'
+import { ChatChangeCard } from './chat-change-card'
 
 interface ChatTagIconCardProps {
   result: Extract<NoteToolResult, { tool: 'setTagIcon' }>
@@ -35,11 +35,12 @@ function IconFace({ icon, dimmed }: { icon: string | null; dimmed?: boolean }): 
 }
 
 /**
- * The review card for one proposed tag icon (the `set_tag_icon` tool): the
- * tag's current glyph beside the proposed one, inside the shared
- * {@link ChatProposalCard} shell. Accept writes the icon onto the tag's
- * definition note through the Configure-tag dialog's own writer
- * (`useApplyTagIcon`), re-checked against the definition as it is now.
+ * The card for one tag icon the chat set (the `set_tag_icon` tool): the
+ * tag's old glyph beside the new one, inside the shared
+ * {@link ChatChangeCard} shell. The icon lands on the tag's definition
+ * note through the Configure-tag dialog's own writer (`useApplyTagIcon`),
+ * re-checked against the definition as it is now; Undo writes the old icon
+ * back the same way.
  */
 export function ChatTagIconCard({ result, turnStatus }: ChatTagIconCardProps): ReactElement {
   const applyTagIcon = useApplyTagIcon()
@@ -50,11 +51,11 @@ export function ChatTagIconCard({ result, turnStatus }: ChatTagIconCardProps): R
     result.decision === 'accepted'
       ? 'Changed the icon of'
       : result.decision === 'rejected'
-        ? 'Kept the icon of'
-        : 'Proposed an icon for'
+        ? 'Undid the icon of'
+        : 'New icon for'
 
   return (
-    <ChatProposalCard
+    <ChatChangeCard
       toolCallId={result.toolCallId}
       decision={result.decision}
       turnStatus={turnStatus}
@@ -76,8 +77,11 @@ export function ChatTagIconCard({ result, turnStatus }: ChatTagIconCardProps): R
           </span>
         </>
       }
-      onAccept={() =>
+      onApply={() =>
         applyTagIcon({ tag: result.tag, icon: result.icon, previousIcon: result.previousIcon })
+      }
+      onUndo={() =>
+        applyTagIcon({ tag: result.tag, icon: result.previousIcon, previousIcon: result.icon })
       }
     >
       <div
@@ -90,6 +94,6 @@ export function ChatTagIconCard({ result, turnStatus }: ChatTagIconCardProps): R
         <ArrowRight aria-hidden className="size-3.5 shrink-0 text-text-muted" />
         <IconFace icon={result.icon} />
       </div>
-    </ChatProposalCard>
+    </ChatChangeCard>
   )
 }

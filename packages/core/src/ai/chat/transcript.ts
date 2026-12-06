@@ -194,6 +194,7 @@ function isProposal(
   result: NoteToolResult,
 ): result is Extract<NoteToolResult, { decision: NoteEditDecision }> {
   return (
+    result.tool === 'setProperty' ||
     result.tool === 'editNote' ||
     result.tool === 'setTagIcon' ||
     result.tool === 'setTagSchema' ||

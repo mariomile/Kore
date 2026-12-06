@@ -155,3 +155,9 @@
     animation: none;
   }
 }
+
+/* The note-name title (`editor/inline-title-plugin.ts`) belongs to the whole
+   note: a zoomed block is the page's title instead. */
+.kore-editor.kore-zoomed > .kore-inline-title {
+  display: none;
+}

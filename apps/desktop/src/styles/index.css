@@ -1009,6 +1009,15 @@ html:root {
   margin-top: 0;
 }
 
+/* A note named only by its file or frontmatter shows that name as its title
+   (`editor/inline-title-plugin.ts`): it reads as the title, and a click on it
+   lands in the body like a click on the page. */
+.kore-editor .kore-inline-title {
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Typed note fields live below the editable H1 without becoming part of the
    Markdown document. The host slot is an editor sibling; its measured height
    extends the title's normal bottom margin so the body continues beneath it. */

@@ -77,8 +77,12 @@ pub struct HitJson {
     pub heading: Option<String>,
     /// `lexical`: bm25 rank (more negative = better match; `0` for title-only
     /// substring hits). `hybrid`: reciprocal-rank-fusion score (higher =
-    /// better). `semantic`: cosine similarity.
+    /// better). `semantic`: cosine similarity. `0` for a fresh hit.
     pub score: f64,
+    /// Read from disk because the index has not caught up with the note yet
+    /// (an agent just wrote it): such hits come first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
 }
 
 /// `tasks`: the graph's tasks plus the staleness signal.

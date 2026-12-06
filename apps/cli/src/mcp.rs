@@ -30,7 +30,9 @@ use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
+mod batch;
 mod kit;
+pub use batch::serve_session;
 pub mod propose;
 mod tools;
 use kit::{kit_tools, KIT_INSTRUCTIONS, KIT_TOOL_NAMES};
@@ -197,7 +199,7 @@ impl ProcessRunner {
     }
 }
 
-fn tool_text(text: String, is_error: bool) -> Value {
+pub(super) fn tool_text(text: String, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
@@ -350,7 +352,7 @@ fn prompt_definition(prompt: &Prompt) -> Value {
     })
 }
 
-fn text_content(text: impl Into<String>) -> Value {
+pub(super) fn text_content(text: impl Into<String>) -> Value {
     json!({ "type": "text", "text": text.into() })
 }
 
@@ -461,6 +463,9 @@ pub struct Server<R: Runner> {
     /// passed to the live activity log. Never kept for the HTTP server,
     /// whose callers are many and name themselves by key.
     client_name: Mutex<Option<String>>,
+    /// Writes waiting for their one commit ([`batch`]), when the vault is a
+    /// git repository and this server commits for itself.
+    batch: Option<batch::Batch>,
 }
 
 impl<R: Runner> Server<R> {
@@ -475,7 +480,16 @@ impl<R: Runner> Server<R> {
             memory_only: false,
             owner_name: None,
             client_name: Mutex::new(None),
+            batch: None,
         }
+    }
+
+    /// Commit writes in batches, one commit each, when `root` is a git
+    /// repository. Only for a server that is the vault's one committer for
+    /// its session (stdio); `kore mcp --sync` commits every write itself.
+    pub fn commit_in_batches(mut self, root: &std::path::Path) -> Self {
+        self.batch = batch::Batch::for_repository(root);
+        self
     }
 
     /// Serve the kit's memory tools in place of the plain `remember`.
@@ -505,7 +519,7 @@ impl<R: Runner> Server<R> {
 
     fn available(&self, caller: &Caller) -> Vec<Tool> {
         let writes = !self.read_only && caller.access.sees_writes();
-        let all: Vec<Tool> = if self.memory_kit {
+        let mut all: Vec<Tool> = if self.memory_kit {
             tools()
                 .into_iter()
                 .filter(|tool| tool.name != "remember")
@@ -514,12 +528,16 @@ impl<R: Runner> Server<R> {
         } else {
             tools()
         };
+        if self.batch.is_some() {
+            all.push(batch::commit_tool());
+        }
         all.into_iter()
             .filter(|tool| tool.effect == Effect::Read || writes)
             .filter(|tool| self.local || !LOCAL_ONLY_TOOLS.contains(&tool.name))
             .filter(|tool| {
                 !self.memory_only
                     || tool.name == "vault_guide"
+                    || tool.name == batch::COMMIT_TOOL
                     || KIT_TOOL_NAMES.contains(&tool.name)
             })
             .collect()
@@ -666,6 +684,9 @@ impl<R: Runner> Server<R> {
             .into_iter()
             .find(|tool| tool.name == name)
             .ok_or((-32602, format!("unknown tool: {name}")))?;
+        if let (batch::COMMIT_TOOL, Some(batch)) = (tool.name, &self.batch) {
+            return Ok(batch.commit_tool_call(args));
+        }
         // The unnamed owner signs with `--agent` when the app named it.
         let caller_name = caller.name.clone().or_else(|| self.owner_name.clone());
         let invocation = match invocation_for(&tool, args, caller_name.as_deref()) {
@@ -677,13 +698,21 @@ impl<R: Runner> Server<R> {
             return Ok(self.propose(&agent, &tool, args));
         }
         let client = self.client_name.lock().ok().and_then(|slot| slot.clone());
-        let output = self.runner.run_as(
-            &invocation.args,
-            invocation.stdin.as_deref(),
-            &agent,
-            client.as_deref(),
-        );
-        Ok(tool_text(output.text, !output.success))
+        let run = |invocation: &Invocation| {
+            let output = self.runner.run_as(
+                &invocation.args,
+                invocation.stdin.as_deref(),
+                &agent,
+                client.as_deref(),
+            );
+            tool_text(output.text, !output.success)
+        };
+        Ok(
+            match self.batch.as_ref().filter(|_| tool.effect != Effect::Read) {
+                Some(batch) => batch.run_write(tool.name, &agent, invocation, run),
+                None => run(&invocation),
+            },
+        )
     }
 
     /// Run a subcommand and parse its `--json` output; a failure carries the
@@ -988,7 +1017,7 @@ mod tests {
         }
     }
 
-    fn call(server: &Server<&Recorder>, name: &str, arguments: Value) -> Value {
+    fn call<R: Runner>(server: &Server<R>, name: &str, arguments: Value) -> Value {
         server
             .handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                 "params": { "name": name, "arguments": arguments } }))
@@ -1076,6 +1105,194 @@ mod tests {
         assert_eq!(calls.len(), 3, "invalid arguments never run");
         assert_eq!(bad_mode["result"]["isError"], true);
         assert_eq!(no_old["result"]["isError"], true);
+    }
+
+    #[test]
+    fn grep_notes_pages_fifty_lines_and_narrows_by_folder() {
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false);
+        call(&server, "grep_notes", json!({ "text": "self-serve" }));
+        call(
+            &server,
+            "grep_notes",
+            json!({ "text": "acconto", "path": ["CRM"], "exclude": ["CRM/Archive"],
+                    "cursor": "CRM/Ada.md#4", "limit": 10 }),
+        );
+        let calls = recorder.calls.borrow();
+        assert_eq!(calls[0].0, ["grep", "--limit=50", "--", "self-serve"]);
+        assert_eq!(
+            calls[1].0,
+            [
+                "grep",
+                "--limit=10",
+                "--cursor=CRM/Ada.md#4",
+                "--path=CRM",
+                "--exclude=CRM/Archive",
+                "--",
+                "acconto"
+            ]
+        );
+    }
+
+    /// Writes one line per call into the note its last argument names, as a
+    /// real write subcommand would, and remembers the argv.
+    struct Writer {
+        root: std::path::PathBuf,
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl Runner for &Writer {
+        fn run(&self, args: &[String], _stdin: Option<&str>) -> RunOutput {
+            self.calls.lock().unwrap().push(args.to_vec());
+            if args[0] != "guide" {
+                let note = self.root.join(format!("{}.md", args[0]));
+                let before = std::fs::read_to_string(&note).unwrap_or_default();
+                std::fs::write(&note, format!("{before}- {}\n", args.join(" "))).unwrap();
+            }
+            RunOutput {
+                success: args[0] != "guide",
+                text: "{}".to_string(),
+            }
+        }
+    }
+
+    fn git(dir: &std::path::Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=Mario",
+                "-c",
+                "user.email=m@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn text_of(result: &Value) -> String {
+        result["result"]["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["text"].as_str().unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn a_session_of_writes_is_one_commit_and_the_kit_never_commits_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        git(dir.path(), &["init", "--quiet"]);
+        std::fs::write(dir.path().join("README.md"), "# Vault\n").unwrap();
+        git(dir.path(), &["add", "-A"]);
+        git(dir.path(), &["commit", "--quiet", "-m", "start"]);
+        let writer = Writer {
+            root: dir.path().to_path_buf(),
+            calls: Default::default(),
+        };
+        let server = Server::new(&writer, false)
+            .with_memory_kit(true)
+            .owner_named(Some("Dream".to_string()))
+            .commit_in_batches(dir.path());
+        assert!(tool_names(&server).iter().any(|name| name == "commit"));
+
+        let remembered = call(
+            &server,
+            "remember",
+            json!({ "text": "Ada runs sales", "target": "People/Ada.md" }),
+        );
+        assert!(
+            text_of(&remembered).contains("1 file(s) wait for one commit"),
+            "{remembered}"
+        );
+        call(
+            &server,
+            "set_properties",
+            json!({ "note": "Ada", "set": { "role": "cto" } }),
+        );
+        call(&server, "read_note", json!({ "note": "Ada" }));
+        assert!(writer.calls.lock().unwrap()[0].ends_with(&["--no-commit".to_string()]));
+        assert_eq!(
+            git(dir.path(), &["rev-list", "--count", "HEAD"]).trim(),
+            "1"
+        );
+
+        let committed = call(
+            &server,
+            "commit",
+            json!({ "message": "dream of 2026-12-06" }),
+        );
+        assert!(
+            text_of(&committed)
+                .contains("Dream: dream of 2026-12-06 (remember ×1, set_properties ×1)"),
+            "{committed}"
+        );
+        assert_eq!(
+            git(dir.path(), &["rev-list", "--count", "HEAD"]).trim(),
+            "2"
+        );
+        let files = git(dir.path(), &["show", "--name-only", "--format=%an", "HEAD"]);
+        assert!(
+            files.starts_with("Dream\n") && files.contains("brain.md") && files.contains("set.md"),
+            "{files}"
+        );
+        assert!(!files.contains("show.md"), "a read is not a write: {files}");
+
+        // The episode closes the session: its own write lands in one commit.
+        let episode = call(
+            &server,
+            "log_episode",
+            json!({ "title": "Dream", "summary": "Sorted the transit." }),
+        );
+        assert!(
+            text_of(&episode).contains("Committed 1 file(s)"),
+            "{episode}"
+        );
+        assert_eq!(
+            git(dir.path(), &["rev-list", "--count", "HEAD"]).trim(),
+            "3"
+        );
+        let nothing = call(&server, "commit", json!({}));
+        assert!(text_of(&nothing).contains("Nothing to commit"), "{nothing}");
+    }
+
+    #[test]
+    fn writes_left_pending_are_committed_when_the_session_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        git(dir.path(), &["init", "--quiet"]);
+        let writer = Writer {
+            root: dir.path().to_path_buf(),
+            calls: Default::default(),
+        };
+        let server = Server::new(&writer, false).commit_in_batches(dir.path());
+        let session = concat!(
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"append_to_note","arguments":{"note":"Ada","markdown":"hi"}}}"#,
+            "\n"
+        );
+        let mut out = Vec::new();
+        serve_session(&server, session.as_bytes(), &mut out).unwrap();
+        assert_eq!(
+            git(dir.path(), &["rev-list", "--count", "HEAD"]).trim(),
+            "1"
+        );
+    }
+
+    #[test]
+    fn a_vault_outside_git_offers_no_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false).commit_in_batches(dir.path());
+        assert!(!tool_names(&server).iter().any(|name| name == "commit"));
     }
 
     #[test]
@@ -1213,7 +1430,7 @@ mod tests {
         assert_eq!(edit["annotations"]["readOnlyHint"], false);
     }
 
-    fn tool_names(server: &Server<&Recorder>) -> Vec<String> {
+    fn tool_names<R: Runner>(server: &Server<R>) -> Vec<String> {
         let list = server
             .handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .unwrap();

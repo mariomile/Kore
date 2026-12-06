@@ -845,7 +845,7 @@ resolution (exit 4). Private notes are neither drawn nor linked. At most
 
 `--json` prints `{ path, notes, groups, edges, omitted? }`.
 
-### `kore grep <text> [-i] [--limit N] [--json]`
+### `kore grep <text> [-i] [--limit N] [--path P]... [--exclude P]... [--cursor C] [--json]`
 
 Every line, in every note on disk, that contains the text literally, with
 its 1-based line number (frontmatter counts). For the cases ranked `search`
@@ -853,6 +853,15 @@ cuts short: every task naming a person, every mention of an amount. `-i`
 ignores case; `--limit` (default 200) stops early and sets `truncated`.
 Walks the files, so it never needs the index. Private notes and iCloud
 placeholders are skipped.
+
+`--path` keeps only notes under a folder (`CRM`) or matching a glob
+(`CRM/**/*.md`, `*` stays within one folder); `--exclude` leaves some out,
+and wins over `--path`. Both repeat. The memory kit's run log and transit
+(`System/runs/`, `System/memory/inbox/`) are left out unless a `--path`
+reaches into them, since they repeat what the notes already say; `--json`
+lists the ones in force as `excluded`. Matches come in path then line
+order: a cut-short page carries `nextCursor`, which `--cursor` resumes
+after.
 
 ### `kore skills [name] [--json]`
 
@@ -1078,9 +1087,21 @@ memory belongs to the vault's own kit, so the memory tools change:
 `record_decision` each run `kore brain`, which runs the vault's
 `brain.mjs`. The result is the kit's own: the same fact line, run record
 and commit as Claude Code writes, signed with the calling agent's name.
-`--memory-only` lists only `vault_guide` and these tools (the Kore chat
+`--memory-only` lists only `vault_guide`, these tools and `commit` (the Kore chat
 attaches the server this way, beside its own file tools), and `--agent
 <name>` names a stdio client for the run records.
+
+On a vault that is a git repository, the stdio server commits in batches:
+each write tool call (kit or CLI alike, `set_properties` included) adds
+the files it changed to the session's pending batch, the kit is told not
+to commit on its own (`--no-commit`), and the batch becomes one commit,
+signed with the agent's name and a `Kore-Agent:` trailer, when the agent
+calls `commit` (optional `message`), when it calls `log_episode`, after
+five minutes without a write, or when the client disconnects. A write's
+answer says how many files wait. Which files a call changed is read from
+`git status` before and after it, so files someone else left dirty stay
+out, and `.kore/` (bar `proposals/`) is never committed. `--http`,
+`--sync` (which commits every write itself) and `--read-only` don't batch.
 
 `remember` is the shared-memory verb: one fact as a signed bullet,
 `[likely] The fact (previously: old) — Grok bot, 2026-11-04`. The
@@ -1096,6 +1117,8 @@ reaches the vault, never your home folder.
 `search` takes an optional `mode` (`hybrid` by default, `lexical`,
 `semantic`), so an agent searches the way the in-app chat does.
 `edit_note` takes `note`, `oldText` and `newText` (the chat tool's names).
+`grep_notes` takes `path` and `exclude` lists and a `cursor`, and pages at
+50 matches unless `limit` says otherwise.
 
 `vault_guide` is the tool to call first. The server's `initialize`
 `instructions` carry the vault's contract too (up to 12,000 characters,

@@ -1,8 +1,11 @@
 import {
   DEFAULT_VAULT_LAYOUT,
   setVaultLayout,
+  type DailySource,
   type VaultLayout,
 } from '@kore/core/graph/vault-layout'
+
+const DAILY_SOURCES: readonly DailySource[] = ['kore', 'obsidian', 'files', 'custom']
 
 /**
  * The vault's layout (daily-note folder and format, new-note folder, file
@@ -43,6 +46,7 @@ export function parseVaultLayout(json: string | undefined): VaultLayout {
     templateDateFormat: text('templateDateFormat') ?? null,
     templateTimeFormat: text('templateTimeFormat') ?? null,
     obsidian: given.obsidian === true,
+    dailySource: DAILY_SOURCES.find((source) => source === given.dailySource) ?? 'kore',
   }
 }
 

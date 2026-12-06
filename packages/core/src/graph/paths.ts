@@ -144,8 +144,11 @@ function dailyCodec(layout: VaultLayout = getVaultLayout()): DailyPathCodec {
   return codecCache.codec
 }
 
-/** Graph-relative path to a daily note for an ISO `YYYY-MM-DD` date. */
-export function dailyPath(date: string): string {
+/**
+ * Graph-relative path to a daily note for an ISO `YYYY-MM-DD` date. `layout`
+ * defaults to the open graph's, as in {@link dateFromDailyPath}.
+ */
+export function dailyPath(date: string, layout: VaultLayout = getVaultLayout()): string {
   if (!ISO_DATE_RE.test(date)) {
     throw new Error(`dailyPath expects an ISO YYYY-MM-DD date, got: ${date}`)
   }
@@ -153,7 +156,7 @@ export function dailyPath(date: string): string {
     throw new Error(`dailyPath expects a valid calendar date, got: ${date}`)
   }
   const [year, month, day] = date.split('-') as [string, string, string]
-  return dailyCodec().path(year, month, day)
+  return dailyCodec(layout).path(year, month, day)
 }
 
 /**

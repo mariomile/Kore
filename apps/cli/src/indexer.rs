@@ -37,7 +37,7 @@ pub const INDEXER_SCRIPT: &str = "kore-indexer.mjs";
 const GENERATION: u64 = 1;
 
 /// The vault-wide settings file the apps share (`connectors/vault-settings`).
-const VAULT_SETTINGS_FILE: &str = ".kore.json";
+pub(crate) const VAULT_SETTINGS_FILE: &str = ".kore.json";
 
 /// The core caps one `db_query_batch` like the desktop command does.
 const DB_QUERY_BATCH_MAX: usize = 32;

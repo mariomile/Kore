@@ -1,0 +1,255 @@
+[
+ {
+  "id": 1,
+  "question": "Who owns the self-serve pricing rollout?",
+  "tool": "search",
+  "arguments": {
+   "query": "self-serve pricing rollout"
+  },
+  "expect": [
+   "CRM/People/Ada Rossi.md"
+  ]
+ },
+ {
+  "id": 2,
+  "question": "What did we decide on the annual discount?",
+  "tool": "search",
+  "arguments": {
+   "query": "annual discount"
+  },
+  "expect": [
+   "Knowledge/Decision log.md"
+  ]
+ },
+ {
+  "id": 3,
+  "question": "Every mention of the acconto",
+  "tool": "grep_notes",
+  "arguments": {
+   "text": "acconto",
+   "ignore_case": true
+  },
+  "expect": [
+   "CRM/People/Bruno Neri.md",
+   "Projects/Lumen contract/Lumen contract.md",
+   "daily/2026-11-28.md"
+  ]
+ },
+ {
+  "id": 4,
+  "question": "Acconto, only in CRM",
+  "tool": "grep_notes",
+  "arguments": {
+   "text": "acconto",
+   "path": [
+    "CRM"
+   ]
+  },
+  "expect": [
+   "CRM/People/Bruno Neri.md"
+  ]
+ },
+ {
+  "id": 5,
+  "question": "Which project is with Brightly?",
+  "tool": "search",
+  "arguments": {
+   "query": "Brightly pilot"
+  },
+  "expect": [
+   "Projects/Voice agent pilot/Voice agent pilot.md"
+  ]
+ },
+ {
+  "id": 6,
+  "question": "When is Carla's deck due?",
+  "tool": "search",
+  "arguments": {
+   "query": "Carla deck"
+  },
+  "expect": [
+   "CRM/People/Carla Verdi.md"
+  ]
+ },
+ {
+  "id": 7,
+  "question": "Who files the VAT?",
+  "tool": "search",
+  "arguments": {
+   "query": "quarterly VAT"
+  },
+  "expect": [
+   "CRM/People/Fabio Gallo.md"
+  ]
+ },
+ {
+  "id": 8,
+  "question": "Who redesigned onboarding?",
+  "tool": "search",
+  "arguments": {
+   "query": "onboarding redesigned"
+  },
+  "expect": [
+   "CRM/People/Dario Bianchi.md"
+  ]
+ },
+ {
+  "id": 9,
+  "question": "What is Acme?",
+  "tool": "search",
+  "arguments": {
+   "query": "Acme seats renewal"
+  },
+  "expect": [
+   "CRM/Companies/Acme.md"
+  ]
+ },
+ {
+  "id": 10,
+  "question": "Pricing playbook rule for seats",
+  "tool": "search",
+  "arguments": {
+   "query": "self-serve seats sales-led"
+  },
+  "expect": [
+   "Knowledge/Pricing playbook.md"
+  ]
+ },
+ {
+  "id": 11,
+  "question": "Lumen payment terms",
+  "tool": "search",
+  "arguments": {
+   "query": "Lumen payment balance delivery"
+  },
+  "expect": [
+   "Projects/Lumen contract/Lumen contract.md"
+  ]
+ },
+ {
+  "id": 12,
+  "question": "Elena's concern about the pilot",
+  "tool": "search",
+  "arguments": {
+   "query": "Elena guarantees"
+  },
+  "expect": [
+   "daily/2026-12-01.md"
+  ]
+ },
+ {
+  "id": 13,
+  "question": "Voice pilot success metric",
+  "tool": "grep_notes",
+  "arguments": {
+   "text": "resolved without a human"
+  },
+  "expect": [
+   "Projects/Voice agent pilot/Voice agent pilot.md"
+  ]
+ },
+ {
+  "id": 14,
+  "question": "Everyone who prefers email",
+  "tool": "grep_notes",
+  "arguments": {
+   "text": "Prefers email",
+   "path": [
+    "CRM/People"
+   ]
+  },
+  "expect": [
+   "CRM/People/Ada Rossi.md",
+   "CRM/People/Bruno Neri.md",
+   "CRM/People/Carla Verdi.md",
+   "CRM/People/Dario Bianchi.md",
+   "CRM/People/Elena Costa.md",
+   "CRM/People/Fabio Gallo.md"
+  ]
+ },
+ {
+  "id": 15,
+  "question": "Type and org of three people",
+  "tool": "read_notes",
+  "arguments": {
+   "notes": [
+    "Ada Rossi",
+    "Bruno Neri",
+    "Elena Costa"
+   ],
+   "frontmatter_only": true
+  },
+  "expect": [
+   "CRM/People/Ada Rossi.md",
+   "CRM/People/Bruno Neri.md",
+   "CRM/People/Elena Costa.md"
+  ]
+ },
+ {
+  "id": 16,
+  "question": "All projects' status",
+  "tool": "read_notes",
+  "arguments": {
+   "notes": [
+    "Self-serve pricing",
+    "Voice agent pilot",
+    "Lumen contract"
+   ],
+   "frontmatter_only": true
+  },
+  "expect": [
+   "Projects/Self-serve pricing/Self-serve pricing.md",
+   "Projects/Voice agent pilot/Voice agent pilot.md",
+   "Projects/Lumen contract/Lumen contract.md"
+  ]
+ },
+ {
+  "id": 17,
+  "question": "Start of the 2026 work log",
+  "tool": "read_note",
+  "arguments": {
+   "note": "Work log 2026",
+   "max_tokens": 300
+  },
+  "expect": [
+   "Journal/Work log 2026.md"
+  ]
+ },
+ {
+  "id": 18,
+  "question": "What happened on 3 December?",
+  "tool": "read_note",
+  "arguments": {
+   "note": "2026-12-03"
+  },
+  "expect": [
+   "daily/2026-12-03.md"
+  ]
+ },
+ {
+  "id": 19,
+  "question": "Self-serve trial evidence (imports allowed)",
+  "tool": "grep_notes",
+  "arguments": {
+   "text": "self-serve trial",
+   "path": [
+    "Input"
+   ],
+   "limit": 5
+  },
+  "expect": [
+   "Input/Readwise/Article 1.md"
+  ]
+ },
+ {
+  "id": 20,
+  "question": "Who is Bruno?",
+  "tool": "search",
+  "arguments": {
+   "query": "Bruno Neri CTO"
+  },
+  "expect": [
+   "CRM/People/Bruno Neri.md"
+  ]
+ }
+]

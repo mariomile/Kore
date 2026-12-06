@@ -230,4 +230,21 @@ final class NoteTextView: UITextView {
         }
         return super.gestureRecognizerShouldBegin(g)
     }
+
+    /// A card open over the text (the slash menu), which Esc closes.
+    weak var overlay: UIView?
+
+    // MARK: Esc
+
+    /// Esc on a hardware keyboard; true when something (the slash menu) closed.
+    var onEscape: (() -> Bool)?
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard overlay != nil else { return super.keyCommands }
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
+        escape.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [escape]
+    }
+
+    @objc private func escapePressed() { _ = onEscape?() }
 }

@@ -21,14 +21,78 @@ const out = join(here, '../KoreNative/Resources/Icons.xcassets')
 
 /** The glyphs the native app uses. Add a name here, then re-run. */
 const USED = [
-  'CheckCircle', 'ChevronDown', 'ChevronRight', 'Circle', 'Close', 'Copy',
-  'ExternalLink', 'Folder', 'Hash', 'Link', 'List', 'Checklist', 'MoreHorizontal',
-  'Note', 'NoteEdit', 'NotePlus', 'Notes', 'Pin', 'PinOff', 'Search', 'SearchOff',
-  'Share', 'WikiLink', 'Bold', 'Heading', 'Settings', 'SortVertical', 'LayoutGrid', 'Chat', 'Plus',
-  'ArrowUp', 'Microphone', 'Sparkles', 'History', 'Stop', 'PanelLeft', 'Paperclip', 'Image', 'Calendar',
-  'Trash', 'Pencil', 'FolderMove', 'Inbox', 'Flag', 'Archive', 'ChevronLeft', 'Lock', 'Bot', 'Cloud', 'Check',
-  'Undo', 'FolderOpen', 'CalendarDays', 'Sliders', 'Globe', 'ArrowLeft', 'Info', 'Star', 'Home', 'Sun',
-  'Refresh', 'CloudOff', 'Locate', 'AlertTriangle', 'Book', 'FolderPlus', 'Camera', 'User', 'Plug',
+  'CheckCircle',
+  'ChevronDown',
+  'ChevronRight',
+  'Circle',
+  'Close',
+  'Copy',
+  'ExternalLink',
+  'Folder',
+  'Hash',
+  'Link',
+  'List',
+  'Checklist',
+  'MoreHorizontal',
+  'Note',
+  'NoteEdit',
+  'NotePlus',
+  'Notes',
+  'Pin',
+  'PinOff',
+  'Search',
+  'SearchOff',
+  'Share',
+  'WikiLink',
+  'Bold',
+  'Heading',
+  'Settings',
+  'SortVertical',
+  'LayoutGrid',
+  'Chat',
+  'Plus',
+  'ArrowUp',
+  'Microphone',
+  'Sparkles',
+  'History',
+  'Stop',
+  'PanelLeft',
+  'Paperclip',
+  'Image',
+  'Calendar',
+  'Trash',
+  'Pencil',
+  'FolderMove',
+  'Inbox',
+  'Flag',
+  'Archive',
+  'ChevronLeft',
+  'Lock',
+  'Bot',
+  'Cloud',
+  'Check',
+  'Undo',
+  'FolderOpen',
+  'CalendarDays',
+  'Sliders',
+  'Globe',
+  'ArrowLeft',
+  'Info',
+  'Star',
+  'Home',
+  'Sun',
+  'Refresh',
+  'CloudOff',
+  'Locate',
+  'AlertTriangle',
+  'Book',
+  'FolderPlus',
+  'Camera',
+  'User',
+  'Plug',
+  'Quote',
+  'Code',
+  'NumberedList',
 ]
 
 /**
@@ -40,9 +104,19 @@ const EXTRAS = {
   // Solar `text-bold-linear`.
   Bold: '<path d="M5 4.6087C5 3.16795 6.16795 2 7.6087 2H12C14.7614 2 17 4.23858 17 7C17 9.76142 14.7614 12 12 12H5V4.6087Z"/><path d="M5 12H14C16.7614 12 19 14.2386 19 17C19 19.7614 16.7614 22 14 22H7.05882C5.92177 22 5 21.0782 5 19.9412V12Z"/>',
   // Solar `camera-linear`: the chat's + sheet (Kore's desktop set has none).
-  Camera: '<circle cx="12" cy="13" r="3"/><path d="M9.778 21h4.444c3.121 0 4.682 0 5.803-.735a4.4 4.4 0 0 0 1.226-1.204c.749-1.1.749-2.633.749-5.697s0-4.597-.749-5.697a4.4 4.4 0 0 0-1.226-1.204c-.72-.473-1.622-.642-3.003-.702c-.659 0-1.226-.49-1.355-1.125A2.064 2.064 0 0 0 13.634 3h-3.268c-.988 0-1.839.685-2.033 1.636c-.129.635-.696 1.125-1.355 1.125c-1.38.06-2.282.23-3.003.702A4.4 4.4 0 0 0 2.75 7.667C2 8.767 2 10.299 2 13.364s0 4.596.749 5.697c.324.476.74.885 1.226 1.204C5.096 21 6.657 21 9.778 21Z"/><path stroke-linecap="round" d="M19 10h-1"/>',
+  Camera:
+    '<circle cx="12" cy="13" r="3"/><path d="M9.778 21h4.444c3.121 0 4.682 0 5.803-.735a4.4 4.4 0 0 0 1.226-1.204c.749-1.1.749-2.633.749-5.697s0-4.597-.749-5.697a4.4 4.4 0 0 0-1.226-1.204c-.72-.473-1.622-.642-3.003-.702c-.659 0-1.226-.49-1.355-1.125A2.064 2.064 0 0 0 13.634 3h-3.268c-.988 0-1.839.685-2.033 1.636c-.129.635-.696 1.125-1.355 1.125c-1.38.06-2.282.23-3.003.702A4.4 4.4 0 0 0 2.75 7.667C2 8.767 2 10.299 2 13.364s0 4.596.749 5.697c.324.476.74.885 1.226 1.204C5.096 21 6.657 21 9.778 21Z"/><path stroke-linecap="round" d="M19 10h-1"/>',
+  // Solar `code-linear`: the editor's slash menu.
+  Code: '<g stroke-linecap="round"><path d="M17 7.82959L18.6965 9.35641C20.239 10.7447 21.0103 11.4389 21.0103 12.3296C21.0103 13.2203 20.239 13.9145 18.6965 15.3028L17 16.8296"/><path d="M13.9868 5L12 12.4149L10.0132 19.8297"/><path d="M7.00005 7.82959L5.30358 9.35641C3.76102 10.7447 2.98975 11.4389 2.98975 12.3296C2.98975 13.2203 3.76102 13.9145 5.30358 15.3028L7.00005 16.8296"/></g>',
+  // Solar `align-left-linear`: a bar and the quoted lines beside it (Solar has no quote glyph).
+  Quote:
+    '<path stroke-linecap="round" d="M3 2V22"/><path d="M7 7.5C7 6.56538 7 6.09808 7.20096 5.75C7.33261 5.52197 7.52197 5.33261 7.75 5.20096C8.09808 5 8.56538 5 9.5 5H18.5C19.4346 5 19.9019 5 20.25 5.20096C20.478 5.33261 20.6674 5.52197 20.799 5.75C21 6.09808 21 6.56538 21 7.5C21 8.43462 21 8.90192 20.799 9.25C20.6674 9.47803 20.478 9.66739 20.25 9.79904C19.9019 10 19.4346 10 18.5 10H9.5C8.56538 10 8.09808 10 7.75 9.79904C7.52197 9.66739 7.33261 9.47803 7.20096 9.25C7 8.90192 7 8.43462 7 7.5Z"/><path d="M7 16.5C7 15.5654 7 15.0981 7.20096 14.75C7.33261 14.522 7.52197 14.3326 7.75 14.201C8.09808 14 8.56538 14 9.5 14H15.5C16.4346 14 16.9019 14 17.25 14.201C17.478 14.3326 17.6674 14.522 17.799 14.75C18 15.0981 18 15.5654 18 16.5C18 17.4346 18 17.9019 17.799 18.25C17.6674 18.478 17.478 18.6674 17.25 18.799C16.9019 19 16.4346 19 15.5 19H9.5C8.56538 19 8.09808 19 7.75 18.799C7.52197 18.6674 7.33261 18.478 7.20096 18.25C7 17.9019 7 17.4346 7 16.5Z"/>',
+  // Hand-drawn on Solar `list-linear`'s strokes: two rows numbered 1 and 2 (Solar has no numbered list).
+  NumberedList:
+    '<g stroke-linecap="round" stroke-linejoin="round"><path d="M4 5L5.5 4V9"/><path d="M4 15.2C4.2 14.5 4.8 14 5.6 14C6.4 14 7 14.6 7 15.3C7 16.6 4 17.4 4 20H7"/><path d="M11 6.5H20"/><path d="M11 17H20"/></g>',
   // Solar `text-format-linear`.
-  Heading: '<g stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H8C6.11438 3 5.17157 3 4.58579 3.58579C4 4.17157 4 5.11438 4 7V7.95M12 3H16C17.8856 3 18.8284 3 19.4142 3.58579C20 4.17157 20 5.11438 20 7V7.95M12 3V21"/><path d="M7 21H17"/></g>',
+  Heading:
+    '<g stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H8C6.11438 3 5.17157 3 4.58579 3.58579C4 4.17157 4 5.11438 4 7V7.95M12 3H16C17.8856 3 18.8284 3 19.4142 3.58579C20 4.17157 20 5.11438 20 7V7.95M12 3V21"/><path d="M7 21H17"/></g>',
 }
 
 /** `createIcon('Name', <JSX>)` bodies from a component file, as SVG markup. */
@@ -55,7 +129,10 @@ function bodies(file) {
     if (jsx.includes('{')) continue
     found[name] = jsx
       .replace(/^<>|<\/>$/g, '')
-      .replace(/\s+([a-z]+[A-Z][\w]*)=/g, (_, attr) => ` ${attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=`)
+      .replace(
+        /\s+([a-z]+[A-Z][\w]*)=/g,
+        (_, attr) => ` ${attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=`,
+      )
       .replace(/currentColor/g, '#000')
       .replace(/\s*\n\s*/g, ' ')
       .replace(/>\s+</g, '><')
@@ -70,19 +147,36 @@ if (missing.length) throw new Error(`No static body for: ${missing.join(', ')}`)
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
-writeFileSync(join(out, 'Contents.json'), JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2) + '\n')
+writeFileSync(
+  join(out, 'Contents.json'),
+  JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2) + '\n',
+)
 
 for (const name of USED) {
-  for (const [suffix, stroke] of [['-s', 2], ['', 1.5], ['-l', 1]]) {
+  for (const [suffix, stroke] of [
+    ['-s', 2],
+    ['', 1.5],
+    ['-l', 1],
+  ]) {
     const set = join(out, `${name}${suffix}.imageset`)
     mkdirSync(set)
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="${stroke}">${all[name]}</svg>\n`
     writeFileSync(join(set, `${name}${suffix}.svg`), svg)
-    writeFileSync(join(set, 'Contents.json'), JSON.stringify({
-      images: [{ filename: `${name}${suffix}.svg`, idiom: 'universal' }],
-      info: { author: 'xcode', version: 1 },
-      properties: { 'preserves-vector-representation': true, 'template-rendering-intent': 'template' },
-    }, null, 2) + '\n')
+    writeFileSync(
+      join(set, 'Contents.json'),
+      JSON.stringify(
+        {
+          images: [{ filename: `${name}${suffix}.svg`, idiom: 'universal' }],
+          info: { author: 'xcode', version: 1 },
+          properties: {
+            'preserves-vector-representation': true,
+            'template-rendering-intent': 'template',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    )
   }
 }
 console.log(`${USED.length} icons → ${out}`)

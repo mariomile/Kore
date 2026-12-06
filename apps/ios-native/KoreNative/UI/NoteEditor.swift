@@ -1,4 +1,5 @@
 import AppIntents
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -169,6 +170,8 @@ struct NoteEditor: UIViewRepresentable {
         let bar = FormatBar { [weak c] action in c?.apply(action) } onPick: { [weak c] note in c?.complete(with: note) }
         view.inputAccessoryView = bar
         c.bar = bar
+        view.onEscape = { [weak c] in c?.closeSlash() ?? false }
+        c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
 
         if let placeholder {
             let label = UILabel()
@@ -198,10 +201,11 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
+        coordinator.hideSlash()
         coordinator.flush()
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, PHPickerViewControllerDelegate {
         let path: String
         let vault: Vault
         let onSaved: (String, Vault.SaveOutcome) -> Void
@@ -216,6 +220,16 @@ struct NoteEditor: UIViewRepresentable {
         var hosts: [UIViewController] = []
         weak var textView: UITextView?
         weak var placeholder: UILabel?
+        var blockDrag: BlockDrag?
+        /// The slash menu while it is open, the `/query` it answers, and the
+        /// slash Esc closed (it stays closed until that slash is gone).
+        private var slashMenu: SlashMenu?
+        private var slash: (range: NSRange, query: String)?
+        private var slashClosed: Int?
+        /// Where "Image from Photos" puts the embed once a photo is picked.
+        private var imageInsertAt: Int?
+        /// The keyboard's frame on screen, so the menu never opens under it.
+        private var keyboard: CGRect = .null
 
         /// The text as last read from or written to disk: the compare-before-write base.
         private var base = ""
@@ -260,6 +274,12 @@ struct NoteEditor: UIViewRepresentable {
         /// the caret where it was. With unsaved typing, compare-before-write
         /// still protects both versions.
         func observeDiskChanges() {
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+                self?.keyboard = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .null
+            }
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.keyboard = .null
+            }
             // A rename, move or delete is about to take the file: save what
             // is typed now, wait for it, and never write to this path again.
             NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
@@ -347,6 +367,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         private func updateSuggestions(in view: UITextView) {
+            updateSlash(in: view)
             guard let bar else { return }
             guard let query = linkQuery(in: view) else { bar.show(suggestions: []); return }
             bar.show(suggestions: suggest(query.text).filter { $0.path != path })
@@ -365,6 +386,244 @@ struct NoteEditor: UIViewRepresentable {
             view.selectedRange = NSRange(location: query.range.location + (name as NSString).length + 2, length: 0)
             UISelectionFeedbackGenerator().selectionChanged()
             bar?.show(suggestions: [])
+            textViewDidChange(view)
+        }
+
+        // MARK: Slash menu
+
+        /// The `/query` before the caret: a slash at the start of the line or
+        /// after a space, then up to two words of letters and digits.
+        private func slashQuery(in view: UITextView) -> (range: NSRange, query: String)? {
+            let caret = view.selectedRange
+            guard caret.length == 0 else { return nil }
+            let text = view.textStorage.string as NSString
+            let line = text.lineRange(for: NSRange(location: min(caret.location, max(0, text.length - 1)), length: 0))
+            guard caret.location >= line.location, caret.location - line.location <= 400 else { return nil }
+            let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location)) as NSString
+            let slash = before.range(of: "/", options: .backwards)
+            guard slash.location != NSNotFound else { return nil }
+            if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
+            let query = before.substring(from: slash.location + 1)
+            guard query.count <= 24, query.range(of: #"^([A-Za-z0-9]+ ?[A-Za-z0-9]*)?$"#, options: .regularExpression) != nil else { return nil }
+            return (NSRange(location: line.location + slash.location, length: caret.location - line.location - slash.location), query)
+        }
+
+        private func updateSlash(in view: UITextView) {
+            let found = view.isFirstResponder ? slashQuery(in: view) : nil
+            if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
+            guard let found, found.range.location != slashClosed else { hideSlash(); return }
+            let commands = SlashMenu.Command.allCases.filter { $0.matches(found.query) }
+            guard !commands.isEmpty else { hideSlash(); return }
+            slash = found
+            let menu: SlashMenu
+            let appearing = slashMenu == nil
+            if let slashMenu { menu = slashMenu } else {
+                guard let window = view.window else { return }
+                menu = SlashMenu { [weak self] command in self?.run(command) }
+                // On the window, so it floats over the page's own chrome too.
+                window.addSubview(menu)
+                slashMenu = menu
+                (view as? NoteTextView)?.overlay = menu
+            }
+            menu.show(commands)
+            place(menu, in: view)
+            guard appearing else { return }
+            menu.alpha = 0
+            menu.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.92, y: 0.92)
+            UIView.animate(springDuration: 0.32, bounce: 0.18) {
+                menu.alpha = 1
+                menu.transform = .identity
+            }
+        }
+
+        /// Above the caret, on screen and clear of the keyboard; below it when
+        /// there is more room there. A card taller than the room scrolls.
+        private func place(_ menu: SlashMenu, in view: UITextView) {
+            guard let slash, let window = view.window,
+                  let start = view.position(from: view.beginningOfDocument, offset: slash.range.location) else { return }
+            let caret = view.convert(view.caretRect(for: start), to: window)
+            let page = view.convert(view.bounds, to: window)
+            let top = window.safeAreaInsets.top + Tokens.space2
+            var bottom = page.maxY - Tokens.space2
+            if !keyboard.isNull { bottom = min(bottom, window.convert(keyboard, from: nil).minY - Tokens.space2) }
+            let above = caret.minY - Tokens.space2 - top
+            let below = bottom - caret.maxY - Tokens.space2
+            let preferred = menu.preferredHeight
+            let height: CGFloat
+            let y: CGFloat
+            if above >= preferred || above >= below {
+                height = max(min(preferred, above), 44 + 2 * (Tokens.space1 + 2))
+                y = caret.minY - Tokens.space2 - height
+            } else {
+                height = max(min(preferred, below), 44 + 2 * (Tokens.space1 + 2))
+                y = caret.maxY + Tokens.space2
+            }
+            let x = min(max(caret.minX - Tokens.space4, page.minX + Tokens.space3), page.maxX - SlashMenu.width - Tokens.space3)
+            let frame = CGRect(x: x, y: y, width: SlashMenu.width, height: height)
+            // Resize without the open spring scaling it.
+            let transform = menu.transform
+            menu.transform = .identity
+            menu.frame = frame
+            menu.transform = transform
+        }
+
+        /// The card stays by its slash while the page scrolls.
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard let menu = slashMenu, let view = textView else { return }
+            place(menu, in: view)
+        }
+
+        func hideSlash() {
+            slash = nil
+            guard let menu = slashMenu else { return }
+            slashMenu = nil
+            (textView as? NoteTextView)?.overlay = nil
+            UIView.animate(withDuration: 0.12, animations: { menu.alpha = 0 }, completion: { _ in menu.removeFromSuperview() })
+        }
+
+        /// Esc: the menu closes and this slash stays plain text.
+        func closeSlash() -> Bool {
+            guard let slash, slashMenu != nil else { return false }
+            slashClosed = slash.range.location
+            hideSlash()
+            return true
+        }
+
+        private func run(_ command: SlashMenu.Command) {
+            guard let view = textView, let slash else { return }
+            hideSlash()
+            view.textStorage.replaceCharacters(in: slash.range, with: "")
+            let at = slash.range.location
+            view.selectedRange = NSRange(location: at, length: 0)
+            switch command {
+            case .heading1: setBlockPrefix("# ", in: view)
+            case .heading2: setBlockPrefix("## ", in: view)
+            case .heading3: setBlockPrefix("### ", in: view)
+            case .todo: setBlockPrefix("- [ ] ", in: view)
+            case .bullet: setBlockPrefix("- ", in: view)
+            case .numbered: setBlockPrefix("\(nextNumber(in: view)). ", in: view)
+            case .quote: setBlockPrefix("> ", in: view)
+            case .code: insertCodeBlock(in: view)
+            case .link: insert("[[]]", caretAfter: 2, in: view)
+            case .date:
+                let name = ((vault.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
+                insert("[[\(name)]] ", caretAfter: nil, in: view)
+            case .image:
+                imageInsertAt = at
+                pickImage(from: view)
+            }
+            textViewDidChange(view)
+        }
+
+        /// Makes the caret's line a heading, list item or quote, in place of
+        /// whatever block marker it had, keeping its indent and its text.
+        private func setBlockPrefix(_ prefix: String, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange.location
+            let line = caretLine(text, caret)
+            let lineText = line.length > 0 ? text.substring(with: line) : ""
+            let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
+            let indentLength = (indent as NSString).length
+            let rest = (lineText as NSString).substring(from: indentLength)
+            var marker = 0
+            if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+                marker = (String(rest[m]) as NSString).length
+            }
+            let old = NSRange(location: line.location + indentLength, length: marker)
+            view.textStorage.replaceCharacters(in: old, with: prefix)
+            let delta = (prefix as NSString).length - marker
+            view.selectedRange = NSRange(location: max(old.location + (prefix as NSString).length, caret + delta), length: 0)
+        }
+
+        /// The line holding `caret`; an empty range at the end on the empty
+        /// last line after a final newline (lineRange would give the line above).
+        private func caretLine(_ text: NSString, _ caret: Int) -> NSRange {
+            if caret >= text.length, text.length == 0 || text.hasSuffix("\n") { return NSRange(location: text.length, length: 0) }
+            return text.lineRange(for: NSRange(location: min(caret, max(0, text.length - 1)), length: 0))
+        }
+
+        /// One more than the numbered item just above at the same indent, else 1.
+        private func nextNumber(in view: UITextView) -> Int {
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, view.selectedRange.location)
+            guard line.location > 0 else { return 1 }
+            let above = text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0)))
+            guard let m = above.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else { return 1 }
+            return (Int(above[m].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
+        }
+
+        /// A fenced block with the caret inside it: on this line when the line
+        /// is empty, else on the lines below.
+        private func insertCodeBlock(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange.location
+            let line = caretLine(text, caret)
+            let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            styler.needsFullRestyle = true
+            if content.isEmpty {
+                let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
+                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: "```\n\n```")
+                view.selectedRange = NSRange(location: line.location + 4, length: 0)
+            } else {
+                let end = text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
+                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: "\n```\n\n```")
+                view.selectedRange = NSRange(location: end + 5, length: 0)
+            }
+        }
+
+        private func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
+            let at = view.selectedRange.location
+            view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: string)
+            view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
+        }
+
+        private func pickImage(from view: UITextView) {
+            var config = PHPickerConfiguration()
+            config.filter = .images
+            config.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: config)
+            picker.delegate = self
+            var top = view.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            top?.present(picker, animated: true)
+        }
+
+        /// The picked photo goes into `attachments/` and its embed where the
+        /// slash was.
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            picker.dismiss(animated: true)
+            guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
+                imageInsertAt = nil
+                return
+            }
+            provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+                guard let data = (object as? UIImage)?.jpegData(compressionQuality: 0.85) else { return }
+                DispatchQueue.main.async { self?.insertImage(data) }
+            }
+        }
+
+        private func insertImage(_ data: Data) {
+            guard let view = textView, let at = imageInsertAt else { return }
+            imageInsertAt = nil
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.dateFormat = "yyyy-MM-dd HHmmss"
+            let stamp = format.string(from: Date())
+            guard let name = try? vault.saveAttachment(data, named: "Photo \(stamp).jpg") else { return }
+            view.selectedRange = NSRange(location: min(at, view.textStorage.length), length: 0)
+            insert("![[\(name)]]", caretAfter: nil, in: view)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            textViewDidChange(view)
+        }
+
+        // MARK: Moving blocks
+
+        /// A block was dropped somewhere else: restyle and save as any edit.
+        func didMoveBlock() {
+            guard let view = textView else { return }
+            view.textStorage.beginEditing()
+            styler.restyleAll(view.textStorage)
+            view.textStorage.endEditing()
             textViewDidChange(view)
         }
 
@@ -486,6 +745,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            hideSlash()
             guard let old = styler.caret else { return }
             styler.caret = nil
             styler.restyleLines(textView.textStorage, at: [old])

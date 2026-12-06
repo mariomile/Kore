@@ -456,6 +456,39 @@ fn search_finds_a_note_written_after_the_index_was_built() {
 }
 
 #[test]
+fn show_reads_a_long_note_a_page_at_a_time() {
+    let fixture = graph();
+    let body: String = (1..=40)
+        .map(|n| format!("line number {n:02} of the log\n"))
+        .collect();
+    fixture.write_note("Log.md", &format!("# Log\n{body}"));
+    let first = json(&kore(
+        &fixture,
+        &["show", "Log.md", "--max-tokens", "50", "--json"],
+    ));
+    let next = first["nextLine"].as_u64().unwrap();
+    assert!(first["content"].as_str().unwrap().starts_with("# Log\n"));
+    assert!(next > 2 && next < 41);
+    let rest = json(&kore(
+        &fixture,
+        &["show", "Log.md", "--from-line", &next.to_string(), "--json"],
+    ));
+    assert!(rest.get("nextLine").is_none());
+    let whole = format!(
+        "{}{}",
+        first["content"].as_str().unwrap(),
+        rest["content"].as_str().unwrap()
+    );
+    assert_eq!(whole, format!("# Log\n{body}"));
+
+    let many = json(&kore(
+        &fixture,
+        &["read", "Log.md", "--max-tokens", "50", "--json"],
+    ));
+    assert_eq!(many["notes"][0]["nextLine"], next);
+}
+
+#[test]
 fn search_leaves_out_the_run_log_unless_a_path_reaches_in() {
     let fixture = graph();
     fixture.write_note("notes/a.md", "# A\n\npricing plan\n");

@@ -7,7 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.171.0 (2026-12-06): #842 sync lock cleanup; #843 iPhone folder pages; #808 Kore Cloud memory run records.
+- 0.171.0 (2026-12-06): #842 sync lock cleanup; #843 iPhone folder pages; #808 Kore Cloud memory run records; #818 title-less notes titled by name.
 - 0.170.0 (2026-12-05): #840 daily one day per page; #800 PDFs/HTML as pages; #835 multilingual semantic search; #836 iPhone semantic search; #838 Obsidian daily formats; #825 save retry.
 - 0.169.1 (2026-12-04): #832 Outline follows the visible note.
 - 0.169.0 (2026-12-03): #809 backlinks menu with sort and expand/collapse; #817 smoother daily scrolling.

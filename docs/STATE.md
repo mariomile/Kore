@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-06 — 0.173.0
+
+- Shipped the Mac lag fixes #861 (embedding no longer floods memory, yields to typing/scrolling) and #856 (short day no longer scrolls); #860 chat edits land with Undo; #858 searchable folder tree for type folder and Move to; #824 Mac fast launch skips the loading mark.
+
 ## 2026-12-06 — 0.172.0
 
 - Shipped #857 chat can always edit notes (iPhone was read-only; mode picker removed); #853 Granola sync survives a failing meeting and shows errors; #848 HTML card live previews capped (iPhone reload); #851 cyber-brain 0.6; #849 + #852 CLI/MCP fresh search, read_notes, token budgets, eval gate.

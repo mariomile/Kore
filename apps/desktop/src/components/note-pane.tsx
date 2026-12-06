@@ -93,6 +93,7 @@ import { useNoteSearchQuery, useNoteSearchReport } from '@/providers/note-find-p
 import { useSettings } from '@/providers/settings-provider'
 import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
+import { useEntryCaret } from '@/editor/use-entry-caret'
 
 // A ```collection fence draws a table, board or calendar: the All Notes view
 // machinery. Only notes that embed one need it, so it loads with the first
@@ -114,12 +115,19 @@ export interface NotePaneProps {
   /** Focus the editor when it mounts (the navigated-to day/note). */
   autoFocus?: boolean
   /**
-   * Where the caret lands when {@link autoFocus} applies: the document start
-   * (default — a seeded new note's empty H1, so typing names the note) or the
-   * end of the note's content (append-style capture, e.g. the mobile daily
-   * double-tap).
+   * Where the caret lands when {@link autoFocus} applies: the top (default —
+   * the end of a note's `#` title line, so a seeded new note's empty H1 takes
+   * the typing; the document start of a daily or weekly note, or of a note
+   * with no title line) or the end of the note's content (append-style
+   * capture, e.g. the mobile daily double-tap).
    */
   autoFocusSelection?: 'start' | 'end'
+  /**
+   * Remember the caret on the history entry this pane shows, and start from
+   * it when Back or Forward returns there (the note page). Only for one pane
+   * per entry: the daily stream shows many days on one entry.
+   */
+  restoreCaret?: boolean
   /** Called once the autofocus actually happened (the editor mounted). */
   onAutoFocused?: () => void
   /**
@@ -211,6 +219,7 @@ export function NotePaneComponent({
   autoFocus = false,
   autoFocusSelection = 'start',
   onAutoFocused,
+  restoreCaret = false,
   className,
   editorClassName,
   gutterClassName,
@@ -393,12 +402,16 @@ export function NotePaneComponent({
     openTag,
     convertLineToNote,
   } = useTagActions(path, getEditor, handleEditorChange)
+  const entryCaret = useEntryCaret(restoreCaret)
   const handleRef = useCallback(
     (handle: NoteEditorHandle | null) => {
       bindEditor(handle)
       aiEditorRef.current = handle
       if (handle === null) {
         if (registeredHandle.current !== null) {
+          // The handle is still live here: the editor detaches it before it
+          // goes away.
+          entryCaret.save(registeredHandle.current.path, registeredHandle.current.handle)
           unregisterNoteEditorHandle(registeredHandle.current.path, registeredHandle.current.handle)
           registeredHandle.current = null
         }
@@ -410,17 +423,25 @@ export function NotePaneComponent({
         registerHandle?.(dailyDate, handle)
       }
       if (handle && autoFocus) {
-        // By default the caret lands at the document start — for a seeded
-        // new note that is the empty H1, so typing names the note. An `end`
+        // By default the caret lands where it was left on this history entry
+        // (Back returning to the note) or after the title — for a seeded new
+        // note that is the empty H1, so typing names the note. An `end`
         // selection moves it (and the scroll) to the note's content end.
         handle.focus()
         if (autoFocusSelection === 'end') {
           handle.setSelection('end')
+        } else {
+          const caret = entryCaret.saved(path) ?? (periodicNote ? null : 'title-end')
+          if (caret !== null) {
+            handle.placeArrivalCaret?.(caret)
+          }
         }
         onAutoFocused?.()
       }
     },
     [
+      entryCaret,
+      periodicNote,
       bindEditor,
       path,
       dailyDate,

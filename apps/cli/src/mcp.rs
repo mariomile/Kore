@@ -32,6 +32,7 @@ use serde_json::{json, Map, Value};
 
 mod batch;
 mod kit;
+mod receipt;
 pub use batch::serve_session;
 pub mod propose;
 mod tools;
@@ -453,7 +454,8 @@ pub struct Server<R: Runner> {
     read_only: bool,
     local: bool,
     /// The vault keeps memory with its cyber-brain kit ([`kit_tools`]).
-    memory_kit: bool,
+    /// The kit's system folder, when the vault keeps memory with it.
+    memory_kit: Option<String>,
     /// Offer only `vault_guide` and the memory tools (Kore's own chat, which
     /// reads the vault with its own file tools).
     memory_only: bool,
@@ -476,7 +478,7 @@ impl<R: Runner> Server<R> {
             runner,
             read_only,
             local: false,
-            memory_kit: false,
+            memory_kit: None,
             memory_only: false,
             owner_name: None,
             client_name: Mutex::new(None),
@@ -493,8 +495,9 @@ impl<R: Runner> Server<R> {
     }
 
     /// Serve the kit's memory tools in place of the plain `remember`.
-    pub fn with_memory_kit(mut self, on: bool) -> Self {
-        self.memory_kit = on;
+    /// `system` is the kit's own folder (`paths.system`).
+    pub fn with_memory_kit(mut self, system: Option<String>) -> Self {
+        self.memory_kit = system;
         self
     }
 
@@ -519,7 +522,7 @@ impl<R: Runner> Server<R> {
 
     fn available(&self, caller: &Caller) -> Vec<Tool> {
         let writes = !self.read_only && caller.access.sees_writes();
-        let mut all: Vec<Tool> = if self.memory_kit {
+        let mut all: Vec<Tool> = if self.memory_kit.is_some() {
             tools()
                 .into_iter()
                 .filter(|tool| tool.name != "remember")
@@ -634,7 +637,7 @@ impl<R: Runner> Server<R> {
     /// in AGENTS.md.
     fn instructions(&self) -> String {
         let base = self.base_instructions();
-        if self.memory_kit {
+        if self.memory_kit.is_some() {
             format!("{base}\n\n{KIT_INSTRUCTIONS}")
         } else {
             base
@@ -699,12 +702,25 @@ impl<R: Runner> Server<R> {
         }
         let client = self.client_name.lock().ok().and_then(|slot| slot.clone());
         let run = |invocation: &Invocation| {
-            let output = self.runner.run_as(
-                &invocation.args,
-                invocation.stdin.as_deref(),
-                &agent,
-                client.as_deref(),
-            );
+            let run_one = |invocation: &Invocation| {
+                self.runner.run_as(
+                    &invocation.args,
+                    invocation.stdin.as_deref(),
+                    &agent,
+                    client.as_deref(),
+                )
+            };
+            let output = run_one(invocation);
+            // A note write in a kit vault leaves its run record; a failed
+            // record never fails the write, which is already on disk.
+            if let Some(log) = self
+                .memory_kit
+                .as_deref()
+                .filter(|_| output.success)
+                .and_then(|system| receipt::receipt(system, tool.name, args, &output.text))
+            {
+                run_one(&log);
+            }
             tool_text(output.text, !output.success)
         };
         Ok(
@@ -1201,7 +1217,7 @@ mod tests {
             calls: Default::default(),
         };
         let server = Server::new(&writer, false)
-            .with_memory_kit(true)
+            .with_memory_kit(Some("System".to_string()))
             .owner_named(Some("Dream".to_string()))
             .commit_in_batches(dir.path());
         assert!(tool_names(&server).iter().any(|name| name == "commit"));
@@ -1298,7 +1314,7 @@ mod tests {
     #[test]
     fn a_kit_vault_writes_memory_through_kore_brain() {
         let recorder = Recorder::default();
-        let server = Server::new(&recorder, false).with_memory_kit(true);
+        let server = Server::new(&recorder, false).with_memory_kit(Some("System".to_string()));
         let names = tool_names(&server);
         for name in KIT_TOOL_NAMES {
             assert!(names.iter().any(|n| n == name), "{name} listed");
@@ -1387,11 +1403,54 @@ mod tests {
         assert_eq!(missing["result"]["isError"], true);
     }
 
+    /// Answers every call as a write of `CRM/Ada.md`.
+    #[derive(Default)]
+    struct NoteWriter {
+        calls: RefCell<Vec<Vec<String>>>,
+    }
+
+    impl Runner for &NoteWriter {
+        fn run(&self, args: &[String], _stdin: Option<&str>) -> RunOutput {
+            self.calls.borrow_mut().push(args.to_vec());
+            RunOutput {
+                success: true,
+                text: r#"{"path":"CRM/Ada.md","title":"Ada"}"#.to_string(),
+            }
+        }
+    }
+
+    #[test]
+    fn a_note_write_in_a_kit_vault_leaves_its_run_record() {
+        let writer = NoteWriter::default();
+        let server = Server::new(&writer, false).with_memory_kit(Some("System".to_string()));
+        call(
+            &server,
+            "set_properties",
+            json!({ "note": "CRM/Ada.md", "set": { "stage": "client" } }),
+        );
+        let calls = writer.calls.borrow();
+        assert_eq!(calls.len(), 2, "the write, then its record");
+        let record = &calls[1];
+        assert_eq!(&record[..2], ["brain", "log"]);
+        assert!(record.contains(&"--skill=set_properties".to_string()));
+        assert!(record.contains(&"--write=CRM/Ada.md | (properties) | (stage)".to_string()));
+
+        // Outside a kit vault the write runs alone.
+        let plain_writer = NoteWriter::default();
+        let plain = Server::new(&plain_writer, false);
+        call(
+            &plain,
+            "set_properties",
+            json!({ "note": "CRM/Ada.md", "set": { "stage": "client" } }),
+        );
+        assert_eq!(plain_writer.calls.borrow().len(), 1);
+    }
+
     #[test]
     fn memory_only_offers_the_guide_and_the_memory_tools() {
         let recorder = Recorder::default();
         let server = Server::new(&recorder, false)
-            .with_memory_kit(true)
+            .with_memory_kit(Some("System".to_string()))
             .memory_only();
         let mut names = tool_names(&server);
         names.sort();
@@ -1404,7 +1463,7 @@ mod tests {
         assert_eq!(names, expected);
         // Read-only still hides every write.
         let read_only = Server::new(&recorder, true)
-            .with_memory_kit(true)
+            .with_memory_kit(Some("System".to_string()))
             .memory_only();
         assert_eq!(tool_names(&read_only), ["vault_guide"]);
     }

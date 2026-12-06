@@ -737,7 +737,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
                 Box::new(runner)
             };
             let mut server = mcp::Server::new(runner, *read_only)
-                .with_memory_kit(kore_kit_script::detect(&graph.root).is_some())
+                .with_memory_kit(kore_kit_script::detect(&graph.root).map(|kit| kit.system))
                 .owner_named(agent.clone());
             if *memory_only {
                 server = server.memory_only();

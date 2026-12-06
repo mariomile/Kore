@@ -31,23 +31,30 @@ function isBlankParagraph(node: ProseMirrorNode): boolean {
 }
 
 /**
- * Does the document open with a `#` title line: an H1, behind blank
- * paragraphs only? The same rule as `findNoteTitle` reads off the DOM (a
- * blank line after the frontmatter parses as an empty paragraph). Stops at
- * the first non-blank block, so it costs the same on any note length: it runs
- * on every edit.
+ * The position at the end of the document's `#` title line (an H1, behind
+ * blank paragraphs only), or `null` when it has none. The same rule as
+ * `findNoteTitle` reads off the DOM (a blank line after the frontmatter
+ * parses as an empty paragraph). Stops at the first non-blank block, so it
+ * costs the same on any note length: it runs on every edit.
  */
-export function hasTitleLine(doc: ProseMirrorNode): boolean {
+export function titleLineEnd(doc: ProseMirrorNode): number | null {
+  let offset = 0
   for (let index = 0; index < doc.childCount; index += 1) {
     const child = doc.child(index)
     if (child.type.name === 'heading' && child.attrs['level'] === 1) {
-      return true
+      return offset + 1 + child.content.size
     }
     if (!isBlankParagraph(child)) {
-      return false
+      return null
     }
+    offset += child.nodeSize
   }
-  return false
+  return null
+}
+
+/** Does the document open with a `#` title line? See {@link titleLineEnd}. */
+export function hasTitleLine(doc: ProseMirrorNode): boolean {
+  return titleLineEnd(doc) !== null
 }
 
 function decorate(doc: ProseMirrorNode, mount: HTMLElement): DecorationSet {

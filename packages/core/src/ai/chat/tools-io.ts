@@ -88,7 +88,17 @@ export const MISSING_VALUE_ERROR = 'Provide a value, or pass clear=true to remov
 export type SetNotePropertyValue = string | number | boolean | string[] | null
 
 export type SetNotePropertyOutput =
-  | { ok: true; path: string; key: string; value: SetNotePropertyValue }
+  | {
+      ok: true
+      path: string
+      key: string
+      value: SetNotePropertyValue
+      /**
+       * The value the note has now (null: unset) — what Undo restores; absent
+       * when it has no property shape, so there is nothing safe to restore.
+       */
+      previous?: SetNotePropertyValue
+    }
   | { ok: false; path: string; error: string }
 
 /** Compact preview of a proposed property value (null means clear). */

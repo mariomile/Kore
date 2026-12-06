@@ -111,6 +111,7 @@ export {
   type ReadAssetSummary,
   type ReadNoteSummary,
   type SearchNotesOutput,
+  type SetNotePropertyValue,
   type SetTagSchemaOutput,
 } from '../ai/chat/tools'
 export {

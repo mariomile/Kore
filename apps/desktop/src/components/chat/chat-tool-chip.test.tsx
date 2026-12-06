@@ -3,11 +3,16 @@ import { render } from 'vitest-browser-react'
 import type { AssistantPart } from '@kore/core'
 import { ChatToolChip } from './chat-tool-chip'
 
-const commitProperty = vi.hoisted(() => vi.fn())
+const writeProperties = vi.hoisted(() => vi.fn<() => Promise<void>>())
+const recordDecision = vi.hoisted(() => vi.fn())
+const bindNoteEditDecision = vi.hoisted(() => vi.fn(() => recordDecision))
 
 vi.mock('@/lib/tags/use-commit-note-property', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/tags/use-commit-note-property')>()),
-  useCommitNoteProperty: () => commitProperty,
+  useWriteNoteProperties: () => writeProperties,
+}))
+vi.mock('@/providers/chat-provider', () => ({
+  useChatSession: () => ({ bindNoteEditDecision }),
 }))
 vi.mock('@/hooks/use-note-link-navigation', () => ({
   useNoteLinkNavigation: () => vi.fn(),
@@ -19,7 +24,9 @@ vi.mock('@/editor/open-external-link', async (importOriginal) => ({
 }))
 
 beforeEach(() => {
-  commitProperty.mockClear()
+  writeProperties.mockReset()
+  writeProperties.mockResolvedValue(undefined)
+  recordDecision.mockClear()
 })
 
 function setPropertyPart(
@@ -137,54 +144,59 @@ describe('ChatToolChip memory', () => {
 })
 
 describe('ChatToolChip setProperty', () => {
-  it('applies a proposed value through the session-safe commit channel', async () => {
-    const view = await render(
-      <ChatToolChip
-        part={setPropertyPart({
-          tool: 'setProperty',
-          toolCallId: 'c1',
-          path: 'notes/dune.md',
-          key: 'rating',
-          error: null,
-          value: 4.5,
-        })}
-      />,
-    )
+  const settled = {
+    tool: 'setProperty',
+    toolCallId: 'c1',
+    path: 'notes/dune.md',
+    key: 'rating',
+    error: null,
+    value: 4.5,
+    previous: 3,
+    decision: 'pending',
+  } as const
 
-    await view.getByRole('button', { name: 'Apply' }).click()
-    expect(commitProperty).toHaveBeenCalledWith('notes/dune.md', 'rating', 4.5)
-    await expect.element(view.getByText('Applied')).toBeInTheDocument()
+  it('writes the value once the reply settles, and Undo writes the old one back', async () => {
+    const view = await render(
+      <ChatToolChip part={setPropertyPart(settled)} turnStatus="streaming" />,
+    )
+    await view.rerender(<ChatToolChip part={setPropertyPart(settled)} turnStatus="done" />)
+    await vi.waitFor(() => {
+      expect(writeProperties).toHaveBeenCalledWith('notes/dune.md', { rating: 4.5 })
+      expect(recordDecision).toHaveBeenCalledWith('accepted')
+    })
+    await view.unmount()
+
+    writeProperties.mockClear()
+    recordDecision.mockClear()
+    const landed = await render(
+      <ChatToolChip part={setPropertyPart({ ...settled, decision: 'accepted' })} />,
+    )
+    await expect.element(landed.getByText(/Set rating → 4\.5/)).toBeVisible()
+    await landed.getByRole('button', { name: 'Undo' }).click()
+    await vi.waitFor(() => {
+      expect(writeProperties).toHaveBeenCalledWith('notes/dune.md', { rating: 3 })
+      expect(recordDecision).toHaveBeenCalledWith('rejected')
+    })
+    await landed.unmount()
   })
 
-  it('applies a clear as an unset, and hides Apply on legacy chips with no value', async () => {
+  it('writes a clear as an unset, and offers no Undo without the value it replaced', async () => {
     const clearView = await render(
-      <ChatToolChip
-        part={setPropertyPart({
-          tool: 'setProperty',
-          toolCallId: 'c1',
-          path: 'notes/dune.md',
-          key: 'rating',
-          error: null,
-          value: null,
-        })}
-      />,
+      <ChatToolChip part={setPropertyPart({ ...settled, value: null, previous: undefined })} />,
     )
     await clearView.getByRole('button', { name: 'Apply' }).click()
-    expect(commitProperty).toHaveBeenCalledWith('notes/dune.md', 'rating', undefined)
+    await vi.waitFor(() =>
+      expect(writeProperties).toHaveBeenCalledWith('notes/dune.md', { rating: undefined }),
+    )
+    await clearView.unmount()
 
-    commitProperty.mockClear()
-    const legacyView = await render(
+    const legacy = await render(
       <ChatToolChip
-        part={setPropertyPart({
-          tool: 'setProperty',
-          toolCallId: 'c1',
-          path: 'notes/dune.md',
-          key: 'rating',
-          error: null,
-        } as never)}
+        part={setPropertyPart({ ...settled, previous: undefined, decision: 'accepted' })}
       />,
     )
-    expect(legacyView.getByRole('button', { name: 'Apply' }).query()).toBeNull()
-    expect(commitProperty).not.toHaveBeenCalled()
+    await expect.element(legacy.getByText(/Set rating/)).toBeVisible()
+    expect(legacy.getByRole('button', { name: 'Undo' }).query()).toBeNull()
+    await legacy.unmount()
   })
 })

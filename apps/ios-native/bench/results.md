@@ -864,3 +864,52 @@ Not verifiable on the simulator:
   with the entitlements was needed for the test.
 
 Screenshots: `v15-{chat-greeting,chat-plus,chat-photo,made-with-ai,tab-longpress-daily,tab-longpress-all,folders-home,settings,share-sheet,share-sheet-photo,search-related,daily-swipe-before,daily-swipe-after,editor-large-text,ipad,app-icon}-{light,dark}.png`.
+
+## v16: native motion pass (iOS 27.2 SDK)
+
+Checked on the iPhone 17 Pro simulator (iOS 27.2) with a synthetic vault,
+light and dark, Reduce Motion on and off, driven by XCUITest. The chat runs
+on a canned reply (`-KoreDemoChat YES`, harness only) because the simulator
+has no key and no Apple model.
+
+| Effect | What it does |
+|---|---|
+| Chat zoom | The chat opens as a zoom out of the Chat tab button and folds back into it (`navigationTransition(.zoom)`) |
+| Thinking glow | Before the first words, the accent glow turns around the composer; it fades out when the reply starts. Still under Reduce Motion |
+| Streaming words | New words fade, sharpen and rise into place, one after another; only the young tail runs a timeline, settled text is a plain `Text` |
+| + menu | Its pieces come out of the + in Liquid Glass, nearest first, on springs; the + turns into a close; the photo strip stays |
+| Daily pager | Days are a horizontal pager that follows the finger with the neighbouring day visible and snaps on a spring; week strip and month picker drive it. Vertical scroll and text selection stay |
+| Task tick | Spring overshoot on the box, success haptic, strikethrough sweeping left to right; in Tasks and in the editor checkbox |
+| Lists | Rows and cards in All notes, related results and Made with AI ease to 0.95 scale and 0.6 opacity at the scroll edges |
+| Free pass | Send/Stop button morphs, the + scrim fades, empty states fade in |
+
+Timings, Release build on the synthetic vault, base = 507544e1:
+
+| Measure | Before | After |
+|---|---|---|
+| note_open median (n=25/24) | 59.11 ms | 59.23 ms |
+| note_open p95 | 63.77 ms | 64.08 ms |
+| keystroke_work median, note page, A/B alternating | 1.36 / 1.55 ms | 1.48 / 1.68 ms |
+| keystroke_work median, daily, A/B alternating | 1.11 ms | 0.97 ms |
+
+The note page difference (about 0.1 ms) is inside run-to-run drift: a
+first single pass read 1.02 vs 1.23 ms, the alternating A/B narrowed it.
+
+Fixed during the run:
+
+- Opening the keyboard on Daily looped layout at 99% CPU: the pager pages
+  were sized on both axes; horizontal only now.
+- The editor tick crashed on first use: stored properties of the text view
+  never get their default values (TextKit 2 init), so the tick table is
+  optional.
+- A streaming reply grew under the composer instead of keeping the last
+  line in view; the transcript now stays pinned to the bottom as it grows.
+- The checkbox overshoot left a stripe: the marker's drawing bounds were
+  too tight.
+- The + menu scrim lightened the screen in dark mode; it uses the black
+  `--scrim` token now.
+
+Not done: none of the eight effects was dropped.
+
+Videos: `bench/video/v16-{chat-zoom,thinking-stream,plus-menu,daily-pager,task-tick,lists,dark}.mp4`.
+Screenshots: `v16-{plus-menu,thinking-glow}-{light,dark}.png`, `v16-{streaming-words,daily-pager,task-tick,list-edge-fade}-light.png`.

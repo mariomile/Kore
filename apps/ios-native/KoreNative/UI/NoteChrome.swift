@@ -178,6 +178,50 @@ final class NoteTextView: UITextView {
         if textContainerInset != insets { textContainerInset = insets }
     }
 
+    // MARK: Task ticks
+
+    /// When each just-ticked task's paragraph (keyed by where it starts) was
+    /// ticked; its `MarkerFragment` draws the box's spring and the strike's
+    /// sweep from this, redrawn every frame for half a second. Optional, as
+    /// every stored property here: `init(usingTextLayoutManager:)` leaves
+    /// them zeroed, without running Swift's initial values.
+    private var ticks: [Int: CFTimeInterval]?
+    private var tickLink: CADisplayLink?
+
+    func animateTick(at offset: Int) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        ticks = (ticks ?? [:]).merging([offset: CACurrentMediaTime()]) { $1 }
+        guard tickLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(stepTicks))
+        link.add(to: .main, forMode: .common)
+        tickLink = link
+    }
+
+    /// Seconds since the paragraph starting at `location` was ticked, while it animates.
+    func tickAge(at location: NSTextLocation) -> CFTimeInterval? {
+        guard let ticks, let content = textLayoutManager?.textContentManager else { return nil }
+        let offset = content.offset(from: content.documentRange.location, to: location)
+        return ticks[offset].map { CACurrentMediaTime() - $0 }
+    }
+
+    @objc private func stepTicks() {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return }
+        let now = CACurrentMediaTime()
+        for (offset, start) in ticks ?? [:] {
+            // The last frame draws the task at rest.
+            if now - start > 0.5 { ticks?[offset] = nil }
+            guard let from = content.location(content.documentRange.location, offsetBy: offset),
+                  let to = content.location(from, offsetBy: 1) else { continue }
+            layout.invalidateLayout(for: NSTextRange(location: from, end: to) ?? NSTextRange(location: from))
+        }
+        if ticks?.isEmpty != false {
+            ticks = nil
+            tickLink?.invalidate()
+            tickLink = nil
+        }
+        layout.textViewportLayoutController.layoutViewport()
+    }
+
     /// Taps on the header and footer belong to their buttons, not the text.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         if g !== panGestureRecognizer {

@@ -131,9 +131,6 @@ struct NoteEditor: UIViewRepresentable {
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
     var suggest: (String) -> [NoteSummary] = { _ in [] }
-    /// A sideways swipe anywhere on the page: +1 for left (next), -1 for
-    /// right (previous). The daily note uses it to change day.
-    var onSwipe: ((Int) -> Void)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, onSaved: onSaved) }
@@ -168,15 +165,6 @@ struct NoteEditor: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = c
         view.addGestureRecognizer(tap)
-        if let onSwipe {
-            c.onSwipe = onSwipe
-            for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
-                let swipe = UISwipeGestureRecognizer(target: c, action: #selector(Coordinator.swiped(_:)))
-                swipe.direction = direction
-                swipe.delegate = c
-                view.addGestureRecognizer(swipe)
-            }
-        }
 
         let bar = FormatBar { [weak c] action in c?.apply(action) } onPick: { [weak c] note in c?.complete(with: note) }
         view.inputAccessoryView = bar
@@ -228,7 +216,6 @@ struct NoteEditor: UIViewRepresentable {
         var hosts: [UIViewController] = []
         weak var textView: UITextView?
         weak var placeholder: UILabel?
-        var onSwipe: ((Int) -> Void)?
 
         /// The text as last read from or written to disk: the compare-before-write base.
         private var base = ""
@@ -521,9 +508,6 @@ struct NoteEditor: UIViewRepresentable {
         /// own tap, so ticking a box never opens the keyboard or the Markdown.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
-            // A day swipe begins anywhere on the page, but never while text
-            // is selected: a horizontal drag then adjusts the selection.
-            if g is UISwipeGestureRecognizer { return view.selectedRange.length == 0 }
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil
         }
@@ -553,16 +537,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            !(g is UISwipeGestureRecognizer) && other is UITapGestureRecognizer && other.view === textView
-        }
-
-        /// A day swipe runs alongside the page's own scrolling.
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            g is UISwipeGestureRecognizer
-        }
-
-        @objc func swiped(_ g: UISwipeGestureRecognizer) {
-            onSwipe?(g.direction == .left ? 1 : -1)
+            other is UITapGestureRecognizer && other.view === textView
         }
 
         /// The `[ ]` box of the task line under `point`, if the point is in its gutter.
@@ -591,7 +566,12 @@ struct NoteEditor: UIViewRepresentable {
             guard let box = checkbox(at: point, in: view) else { return }
             let checked = (view.textStorage.string as NSString).substring(with: box) != " "
             view.textStorage.replaceCharacters(in: box, with: checked ? " " : "x")
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
+            if checked {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
             scheduleSave()
         }
 

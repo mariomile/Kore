@@ -46,89 +46,93 @@ struct KoreNativeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // Kore's layout: three stacks kept alive under one floating bar,
-            // so each tab keeps its place, as in the Kore iPhone app.
-            // The size class lives in a view's environment, never the App's.
-            WidthClassReader { widthClass in
-                if widthClass == .regular {
-                    // iPad: the same bar as a rail down the left, always
-                    // there, beside the pages rather than over them.
-                    HStack(spacing: 0) {
-                        tabBar(vertical: true)
-                        stacks
-                    }
-                } else {
-                    stacks
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if !keyboard.visible { tabBar(vertical: false) }
+            // The chat grows out of the Chat button and shrinks back into it.
+            NamespaceReader { chatZoom in
+                // Kore's layout: three stacks kept alive under one floating bar,
+                // so each tab keeps its place, as in the Kore iPhone app.
+                // The size class lives in a view's environment, never the App's.
+                WidthClassReader { widthClass in
+                    if widthClass == .regular {
+                        // iPad: the same bar as a rail down the left, always
+                        // there, beside the pages rather than over them.
+                        HStack(spacing: 0) {
+                            tabBar(vertical: true, chatZoom: chatZoom)
+                            stacks
                         }
+                    } else {
+                        stacks
+                            .safeAreaInset(edge: .bottom, spacing: 0) {
+                                if !keyboard.visible { tabBar(vertical: false, chatZoom: chatZoom) }
+                            }
+                    }
                 }
-            }
-            .animation(.snappy, value: keyboard.visible)
-            .background(Color(token: Tokens.surfaceApp))
-            .sheet(isPresented: $showPerf) {
-                NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
-                    .presentationDetents([.medium, .large])
-            }
-            .sheet(isPresented: $showCapture) {
-                CaptureSheet(daily: {
-                    tab = .daily
-                    dailyPath = []
-                    toToday += 1
-                }, note: openNewNote)
-            }
-            .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
-                ChatScreen(openNote: { path in
-                    showChat = false
-                    openNote(at: path)
-                }, conversation: chatToOpen)
+                .animation(.snappy, value: keyboard.visible)
+                .background(Color(token: Tokens.surfaceApp))
+                .sheet(isPresented: $showPerf) {
+                    NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
+                        .presentationDetents([.medium, .large])
+                }
+                .sheet(isPresented: $showCapture) {
+                    CaptureSheet(daily: {
+                        tab = .daily
+                        dailyPath = []
+                        toToday += 1
+                    }, note: openNewNote)
+                }
+                .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
+                    ChatScreen(openNote: { path in
+                        showChat = false
+                        openNote(at: path)
+                    }, conversation: chatToOpen)
+                    .environment(store)
+                    .environment(cloud)
+                    .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
+                }
+                .sheet(item: $pairLink) { link in
+                    NavigationStack { CloudSettingsView(link: link.url) }
+                }
+                .tint(Color(token: Tokens.accent))
                 .environment(store)
                 .environment(cloud)
-            }
-            .sheet(item: $pairLink) { link in
-                NavigationStack { CloudSettingsView(link: link.url) }
-            }
-            .tint(Color(token: Tokens.accent))
-            .environment(store)
-            .environment(cloud)
-            .task {
-                await store.load()
-                store.onLocalChange = { [cloud] in cloud.localChanged() }
-                cloud.resume()
-                loadRecentChats()
-                indexMeanings()
-                guard !reportedLaunch else { return }
-                reportedLaunch = true
-                // The list is on screen on the next runloop turn.
-                DispatchQueue.main.async {
-                    Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
-                    print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
+                .task {
+                    await store.load()
+                    store.onLocalChange = { [cloud] in cloud.localChanged() }
+                    cloud.resume()
+                    loadRecentChats()
+                    indexMeanings()
+                    guard !reportedLaunch else { return }
+                    reportedLaunch = true
+                    // The list is on screen on the next runloop turn.
+                    DispatchQueue.main.async {
+                        Perf.shared.record("launch_to_list", ms: Perf.msSinceProcessStart())
+                        print(String(format: "[kore-native] footprint_mb %.1f", Perf.footprintMB()))
+                    }
                 }
-            }
-            .onOpenURL(perform: open)
-            // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
-            .onChange(of: inbox.openPath) { _, target in
-                guard let target, store.loaded else { return }
-                inbox.openPath = nil
-                openNote(at: target)
-            }
-            // The Add to Today control, or the widget's +: the sheet reads
-            // and clears the flag when it opens.
-            .onChange(of: inbox.captureTask) { _, pending in
-                if pending { showCapture = true }
-            }
-            .onChange(of: inbox.search) { _, words in
-                guard words != nil else { return }
-                tab = .all
-                allPath = []
-            }
-            // A "New Note" Shortcut opened the app: land on a fresh note.
-            .onChange(of: inbox.newNote) { _, pending in
-                guard pending, store.loaded else { return }
-                openNewNote()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
-                if let path = note.object as? String { store.noteChangedOnDisk(path) }
+                .onOpenURL(perform: open)
+                // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
+                .onChange(of: inbox.openPath) { _, target in
+                    guard let target, store.loaded else { return }
+                    inbox.openPath = nil
+                    openNote(at: target)
+                }
+                // The Add to Today control, or the widget's +: the sheet reads
+                // and clears the flag when it opens.
+                .onChange(of: inbox.captureTask) { _, pending in
+                    if pending { showCapture = true }
+                }
+                .onChange(of: inbox.search) { _, words in
+                    guard words != nil else { return }
+                    tab = .all
+                    allPath = []
+                }
+                // A "New Note" Shortcut opened the app: land on a fresh note.
+                .onChange(of: inbox.newNote) { _, pending in
+                    guard pending, store.loaded else { return }
+                    openNewNote()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
+                    if let path = note.object as? String { store.noteChangedOnDisk(path) }
+                }
             }
 
             // Pings miss a suspended app: catch up on what the widget did.
@@ -159,11 +163,11 @@ struct KoreNativeApp: App {
         }
     }
 
-    private func tabBar(vertical: Bool) -> some View {
+    private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
         KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; showChat = true }
-                   }, vertical: vertical)
+                   }, vertical: vertical, chatZoom: chatZoom)
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
@@ -289,6 +293,14 @@ struct KoreNativeApp: App {
             break
         }
     }
+}
+
+/// Hands its content a namespace: the App itself cannot hold one.
+private struct NamespaceReader<Content: View>: View {
+    @Namespace private var namespace
+    @ViewBuilder let content: (Namespace.ID) -> Content
+
+    var body: some View { content(namespace) }
 }
 
 /// Hands its content the window's horizontal size class.

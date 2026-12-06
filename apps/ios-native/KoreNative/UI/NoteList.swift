@@ -285,6 +285,7 @@ struct NoteListScreen: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
                 ForEach(notes) { note in
                     NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteCard(note: note) }
+                        .edgeFade()
                 }
             }
             .padding(.horizontal, Tokens.space4)
@@ -292,6 +293,7 @@ struct NoteListScreen: View {
             LazyVStack(spacing: 0) {
                 ForEach(notes) { note in
                     NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query) }
+                        .edgeFade()
                 }
             }
             .padding(.horizontal, Tokens.space2)
@@ -313,6 +315,7 @@ struct NoteListScreen: View {
             LazyVStack(spacing: 0) {
                 ForEach(related) { note in
                     NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteRow(note: note, highlight: "") }
+                        .edgeFade()
                 }
             }
             .padding(.horizontal, Tokens.space2)

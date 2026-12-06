@@ -19,7 +19,13 @@ struct ChatScreen: View {
     @State private var showDrawer = false
     @State private var showModels = false
     @State private var pickingNote = false
-    @State private var adding = false
+    /// The + menu: open, mounted (until it has folded away), and how many
+    /// of its pieces are out.
+    @State private var addOpen = false
+    @State private var addMounted = false
+    @State private var addOut = 0
+    @State private var composerHeight: CGFloat = 0
+    @Namespace private var addGlass
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importingFiles = false
@@ -34,6 +40,17 @@ struct ChatScreen: View {
                 header
                 if chat.isEmpty { greeting } else { transcript }
             }
+            .overlay {
+                // Behind the + menu: a tap anywhere else folds it away.
+                if addOpen {
+                    Color(token: Tokens.scrim).opacity(0.12)
+                        .ignoresSafeArea()
+                        .onTapGesture { closeAdd() }
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: addOpen)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .background(Color(token: Tokens.surfaceApp))
             .overlay(alignment: .bottom) {
@@ -58,16 +75,6 @@ struct ChatScreen: View {
             if showDrawer, value.translation.width < -60 { withAnimation(.snappy) { showDrawer = false } }
         })
         .sheet(isPresented: $showModels) { ModelPicker(chat: chat) }
-        .sheet(isPresented: $adding) {
-            AddSheet(chat: chat, actions: AddSheet.Actions(
-                camera: { adding = false; shooting = true },
-                photos: { adding = false; pickingPhotos = true },
-                files: { adding = false; importingFiles = true },
-                note: { adding = false; pickingNote = true },
-                today: { adding = false; attachToday() },
-                save: chat.isEmpty ? nil : { adding = false; saveAsNote() },
-                newChat: { adding = false; newChat() }))
-        }
         .sheet(isPresented: $showMadeWithAI) {
             MadeWithAIView { path in
                 showMadeWithAI = false
@@ -119,6 +126,7 @@ struct ChatScreen: View {
             return .handled
         })
         .sensoryFeedback(.success, trigger: chat.streaming) { was, now in was && !now }
+        .sensoryFeedback(.impact(weight: .light), trigger: addOpen)
     }
 
     // MARK: Header
@@ -242,9 +250,8 @@ struct ChatScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
-            .onChange(of: chat.current.messages.last?.text) { _, _ in
-                proxy.scrollTo("end", anchor: .bottom)
-            }
+            // A growing reply keeps the transcript pinned to its last line.
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .onChange(of: chat.current.messages.count) { _, _ in
                 withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) }
             }
@@ -312,7 +319,7 @@ struct ChatScreen: View {
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
             HStack(spacing: Tokens.space2) {
-                plusMenu
+                plusButton
                 Button { composing = false; showModels = true } label: {
                     HStack(spacing: Tokens.space1) {
                         KoreIcon(name: chat.model.icon, size: 14)
@@ -335,24 +342,89 @@ struct ChatScreen: View {
         }
         .padding(Tokens.space3)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        .glassEffectID("composer", in: addGlass)
+        .overlay {
+            if thinking { ThinkingGlow(cornerRadius: 26).transition(.opacity) }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+        .overlay(alignment: .bottomLeading) {
+            // Stands on top of the composer, growing upward.
+            if addMounted {
+                AddMenu(chat: chat, actions: addActions, revealed: addOut, glass: addGlass)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, composerHeight + Tokens.space3)
+            }
+        }
+        // One container, so the menu's glass is born out of the composer's.
+        .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, Tokens.space3)
         .padding(.bottom, Tokens.space2)
+        .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.snappy, value: chat.attached)
         .animation(.snappy, value: chat.attachedImages)
     }
 
-    private var plusMenu: some View {
+    /// Waiting for the first words of a reply.
+    private var thinking: Bool {
+        guard chat.streaming, let last = chat.current.messages.last else { return false }
+        return last.role == .assistant && last.text.isEmpty
+    }
+
+    private var plusButton: some View {
         Button {
-            composing = false
-            adding = true
+            if addOpen { closeAdd() } else { openAdd() }
         } label: {
             KoreIcon(name: "Plus", size: 22)
                 .foregroundStyle(Color(token: Tokens.text))
+                .rotationEffect(.degrees(addOpen ? 45 : 0))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityLabel("Add")
+        .animation(.spring(duration: 0.35, bounce: 0.3), value: addOpen)
+        .accessibilityLabel(addOpen ? "Close add menu" : "Add")
+    }
+
+    private var addActions: AddMenu.Actions {
+        AddMenu.Actions(
+            camera: { closeAdd { shooting = true } },
+            photos: { closeAdd { pickingPhotos = true } },
+            files: { closeAdd { importingFiles = true } },
+            note: { closeAdd { pickingNote = true } },
+            today: { closeAdd(then: attachToday) },
+            save: chat.isEmpty ? nil : { closeAdd(then: saveAsNote) },
+            newChat: { closeAdd(then: newChat) })
+    }
+
+    /// The menu's pieces come out of the composer one after another, the
+    /// nearest first, each on a spring.
+    private func openAdd() {
+        composing = false
+        addOpen = true
+        addMounted = true
+        let total = AddMenu.count(addActions)
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.2)) { addOut = total }
+            return
+        }
+        Task { @MainActor in
+            for step in 1...total {
+                guard addOpen else { return }
+                withAnimation(.spring(duration: 0.42, bounce: 0.26)) { addOut = step }
+                try? await Task.sleep(for: .milliseconds(32))
+            }
+        }
+    }
+
+    /// Folds the menu back into the composer and runs `action` as it goes.
+    private func closeAdd(then action: (() -> Void)? = nil) {
+        addOpen = false
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.3)) {
+            addOut = 0
+        } completion: {
+            if !addOpen { addMounted = false }
+        }
+        action?()
     }
 
     private func attachToday() {
@@ -400,6 +472,8 @@ struct ChatScreen: View {
         } label: {
             KoreIcon(name: chat.streaming ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
+                .id(chat.streaming)
+                .transition(.scale(scale: 0.5).combined(with: .opacity))
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(Color(token: Tokens.text)))
                 .frame(width: 44, height: 44)
@@ -407,6 +481,8 @@ struct ChatScreen: View {
         }
         .buttonStyle(PressScaleStyle())
         .opacity(chat.streaming || canSend ? 1 : 0.3)
+        .animation(.snappy, value: canSend)
+        .animation(.spring(duration: 0.3, bounce: 0.3), value: chat.streaming)
         .disabled(!chat.streaming && !canSend)
         .accessibilityLabel(chat.streaming ? "Stop" : "Send")
     }
@@ -440,6 +516,12 @@ struct ChatScreen: View {
             try? await Task.sleep(for: .seconds(2))
             withAnimation(.snappy) { toast = nil }
         }
+    }
+}
+
+private extension View {
+    func wrappedInGlassContainer(spacing: CGFloat) -> some View {
+        GlassEffectContainer(spacing: spacing) { self }
     }
 }
 
@@ -482,7 +564,7 @@ private struct MessageView: View {
                     }
                 }
                 if !message.text.isEmpty {
-                    MarkdownText(markdown: message.text)
+                    MarkdownText(markdown: message.text, streaming: streaming)
                 } else if streaming {
                     ThinkingDots()
                 }
@@ -555,6 +637,9 @@ private struct ThinkingDots: View {
 /// links that open the note.
 struct MarkdownText: View {
     let markdown: String
+    /// The reply is still arriving: new words fade in.
+    var streaming = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
@@ -578,14 +663,14 @@ struct MarkdownText: View {
     @ViewBuilder private func view(_ block: Block) -> some View {
         switch block {
         case .heading(let text, let level):
-            Text(Self.inline(text))
+            StreamingText(text: Self.inline(text), animate: animates)
                 .font(.inter(level == 1 ? 20 : level == 2 ? 18 : 16, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 Text(marker).font(.inter(16)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                Text(Self.inline(text)).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
+                StreamingText(text: Self.inline(text), animate: animates).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
@@ -604,9 +689,11 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            Text(Self.inline(text)).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
+            StreamingText(text: Self.inline(text), animate: animates).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
         }
     }
+
+    private var animates: Bool { streaming && !reduceMotion }
 
     private static func blocks(_ source: String) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil

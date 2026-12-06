@@ -248,6 +248,7 @@ struct TaskRow: View {
     var showNote = false
     let toggle: () -> Void
     let open: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
@@ -271,7 +272,9 @@ struct TaskRow: View {
                     Text(Self.words(task).isEmpty ? "Untitled task" : Self.words(task))
                         .font(.inter(16))
                         .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
-                        .strikethrough(ticked, color: Color(token: Tokens.textMuted))
+                        // The strike sweeps across the words as the ring fills.
+                        .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
                         .lineLimit(3)
                     if task.due != nil || showNote || task.priority > 0 {
                         HStack(spacing: Tokens.space2) {

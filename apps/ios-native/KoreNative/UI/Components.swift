@@ -6,13 +6,24 @@ import SwiftUI
 
 extension View {
     /// A quick spring pop when `trigger` changes: the bounce SF Symbols get
-    /// from `symbolEffect`, for Kore's own icons.
+    /// from `symbolEffect`, for Kore's own icons. Still under Reduce Motion.
     func pop<T: Equatable>(on trigger: T) -> some View {
-        keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, scale in
-            view.scaleEffect(scale)
+        modifier(Pop(trigger: trigger))
+    }
+}
+
+private struct Pop<T: Equatable>: ViewModifier {
+    let trigger: T
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // Squeezed by the press, a touch over, then still.
+        content.keyframeAnimator(initialValue: 1.0, trigger: trigger) { view, scale in
+            view.scaleEffect(reduceMotion ? 1 : scale)
         } keyframes: { _ in
-            SpringKeyframe(1.18, duration: 0.12, spring: .snappy)
-            SpringKeyframe(1.0, duration: 0.28, spring: .bouncy)
+            SpringKeyframe(0.84, duration: 0.08, spring: .snappy)
+            SpringKeyframe(1.16, duration: 0.14, spring: .snappy)
+            SpringKeyframe(1.0, duration: 0.3, spring: .bouncy)
         }
     }
 }
@@ -61,6 +72,8 @@ struct EmptyState: View {
     /// A Kore icon name (`KoreIcon`).
     let icon: String
     var message: String? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
 
     var body: some View {
         ContentUnavailableView {
@@ -79,6 +92,10 @@ struct EmptyState: View {
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
         }
+        // Settles in rather than popping onto the screen.
+        .opacity(shown ? 1 : 0)
+        .offset(y: shown || reduceMotion ? 0 : Tokens.space2)
+        .onAppear { withAnimation(.smooth(duration: 0.35)) { shown = true } }
     }
 }
 

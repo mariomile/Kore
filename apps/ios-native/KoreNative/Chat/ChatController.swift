@@ -73,7 +73,9 @@ final class ChatController {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
         let system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice)
-        if model.onDevice {
+        if DemoEngine.on {
+            engine = DemoEngine()
+        } else if model.onDevice {
             engine = AppleEngine(system: system)
         } else if let key = Keychain.anthropicKey {
             engine = AnthropicEngine(model: model.rawValue, effort: effort, system: system, key: key)

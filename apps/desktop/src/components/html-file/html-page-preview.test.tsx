@@ -21,4 +21,18 @@ describe('HtmlPagePreview', () => {
     await expect.poll(() => view.container.textContent).not.toContain('icon')
     await view.unmount()
   })
+
+  it('runs at most eight pages at once on the Mac, however many cards are on screen', async () => {
+    const view = await render(
+      <div style={{ display: 'flex', flexWrap: 'wrap', width: 900 }}>
+        {Array.from({ length: 12 }, (_, index) => (
+          <div key={index} style={{ width: 64, height: 40 }}>
+            <HtmlPagePreview url={`${PAGE}#${index}`} fallback={<span>icon</span>} />
+          </div>
+        ))}
+      </div>,
+    )
+    await expect.poll(() => view.container.querySelectorAll('iframe').length).toBe(8)
+    await view.unmount()
+  })
 })

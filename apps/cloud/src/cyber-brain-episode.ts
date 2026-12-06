@@ -11,6 +11,7 @@ import {
 } from '@kore/core/cyber-brain/format'
 import { noteFileStem } from '@kore/core/graph/paths'
 import type { Caller } from './caller'
+import { openSessionRuns } from './cyber-brain-runs'
 import {
   WRITE_ATTEMPTS,
   agentSlug,
@@ -46,8 +47,8 @@ function isoSeconds(date: Date): string {
  * Write the session's episode (SPEC 4.6) like `brain.mjs episode` in an
  * `inbox` brain: one note, each fact queued in transit with the episode as
  * its source, and one run record listing every line, so undoing the episode
- * reverts all of it. Sessions over the Cloud make no earlier runs to claim,
- * so `runs:` is left out.
+ * reverts all of it. It claims the runs the agent's note writes left since
+ * its last episode (`runs:`), and starts where the first of them did.
  */
 export async function writeCyberBrainEpisode(
   store: NoteStore,
@@ -69,16 +70,23 @@ export async function writeCyberBrainEpisode(
   for (const fact of facts) guard(`${fact.text} ${fact.home ?? ''}`)
 
   const now = clock()
-  const begin = args.started === undefined ? new Date(now.iso) : new Date(args.started)
-  if (Number.isNaN(begin.getTime())) {
+  const agent = agentSlug(caller.agent)
+  const given = args.started === undefined ? null : new Date(args.started)
+  if (given !== null && Number.isNaN(given.getTime())) {
     refuse(`\`started\` "${args.started}" is not an ISO date-time`)
   }
-  const started = isoSeconds(begin)
-  const agent = agentSlug(caller.agent)
+  const open = await openSessionRuns(store, system, agent, now.iso)
+  const runs = given === null ? open : open.filter((run) => run.at >= isoSeconds(given))
+  const started = given !== null ? isoSeconds(given) : (runs[0]?.at ?? now.iso)
   const transit = transitPath(system, caller, now.today)
   const touched = new Set([
     ...args.touched.map(withMdExtension),
     ...facts.flatMap((fact) => (fact.home === null ? [] : [fact.home])),
+    ...runs.flatMap((run) =>
+      run.writes
+        .map((write) => write.split(' | ')[0]!.trim())
+        .filter((path) => path.endsWith('.md') && !path.startsWith(`${system}/`)),
+    ),
   ])
   const base = `${episodes}/${now.today.slice(0, 4)}/${now.today.slice(5, 7)}/${now.today}-${started.slice(11, 16).replace(':', '')}-${episodeSlug(title)}`
 
@@ -103,6 +111,7 @@ export async function writeCyberBrainEpisode(
       facts,
       next,
       touched,
+      runs: runs.map((run) => run.key),
     })
     guardSource(note)
     const run = runWrite(
@@ -112,7 +121,7 @@ export async function writeCyberBrainEpisode(
         iso: now.iso,
         agent,
         skill: 'episode',
-        summary: `episode: ${title.slice(0, 100)} (${facts.length} fact${facts.length === 1 ? '' : 's'}, 0 runs) -> ${path}`,
+        summary: `episode: ${title.slice(0, 100)} (${facts.length} fact${facts.length === 1 ? '' : 's'}, ${runs.length} run${runs.length === 1 ? '' : 's'}) -> ${path}`,
         extra: { episode: path },
         writes: [
           `${path} | (new file) | # ${title}`,

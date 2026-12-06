@@ -146,6 +146,7 @@ function stubCommandContext(): CommandContext {
     toggleTheme: () => {},
     toggleSidebar: () => {},
     toggleContextSidebar: () => {},
+    toggleFocusMode: () => {},
     newChat: () => 'chat-new',
     openNoteFind: () => {},
     findNextInNote: () => {},

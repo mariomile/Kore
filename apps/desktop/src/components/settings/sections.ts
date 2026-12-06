@@ -24,10 +24,9 @@ export const SETTINGS_GROUPS = [
   {
     id: 'agents',
     title: 'Agents',
-    description:
-      'Let Claude, ChatGPT and other agents read and write your notes. Notes marked private never leave your devices.',
+    description: 'Give any AI your Kore memory. Notes marked private never leave your devices.',
     sections: [
-      // macOS only — one card per agent, each with one Connect.
+      // macOS only: the Kore link on top, then one list of agents with their status.
       { id: 'agents', title: 'Add Kore to' },
       // Profiles, memory, and automations — the former workspace Agents screen.
       { id: 'agent-workspace', title: 'Profiles and routines' },

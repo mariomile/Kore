@@ -66,6 +66,7 @@ import { NoteTitleIcon } from '@/editor/note-title-icon'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
+import { HeadingFolds } from '@/editor/heading-folds'
 import { FocusModeEditor } from '@/editor/focus-mode-editor'
 import { MoveBranch } from '@/editor/move-branch-picker'
 import { EditorNoteProperties } from '@/editor/editor-note-properties'
@@ -688,6 +689,7 @@ export function NotePaneComponent({
         <CalloutHighlighter />
         <CollectionFenceGuard />
         <BlockZoom />
+        {graph === null ? null : <HeadingFolds vault={graph.root} path={path} />}
         <FocusModeEditor />
         <BlockIds linkTarget={noteLinkTarget} />
         <MoveBranch

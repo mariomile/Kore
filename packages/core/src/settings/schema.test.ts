@@ -38,6 +38,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -49,6 +50,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',
@@ -167,6 +169,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.browserSearchEngine).toBe('duckduckgo')
     expect(DEFAULT_SETTINGS.browserOpenLinksInApp).toBe(true)
     expect(DEFAULT_SETTINGS.describeAssets).toBe(true)
+    expect(DEFAULT_SETTINGS.autoInstallUpdates).toBe(true)
     expect(DEFAULT_SETTINGS.transcriptionFormat).toBe(true)
     expect(DEFAULT_SETTINGS.contactsEnabled).toBe(false)
     expect(DEFAULT_SETTINGS.mobileOnboarded).toBe(false)
@@ -297,6 +300,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ browserOpenLinksInApp: false }).browserOpenLinksInApp).toBe(false)
     expect(settingsSchema.parse({ describeAssets: true }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: false }).describeAssets).toBe(false)
+    expect(settingsSchema.parse({ autoInstallUpdates: false }).autoInstallUpdates).toBe(false)
     expect(settingsSchema.parse({ transcriptionFormat: true }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: false }).transcriptionFormat).toBe(false)
     expect(settingsSchema.parse({ transcriptionLanguage: ' it-IT ' }).transcriptionLanguage).toBe(
@@ -428,6 +432,7 @@ describe('settingsSchema', () => {
     // back to the default rather than failing the whole settings load.
     expect(settingsSchema.parse({ describeAssets: 'yes' }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: 0 }).describeAssets).toBe(true)
+    expect(settingsSchema.parse({ autoInstallUpdates: 'no' }).autoInstallUpdates).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 'yes' }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 0 }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ contactsEnabled: 'yes' }).contactsEnabled).toBe(false)
@@ -491,6 +496,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -502,6 +508,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',
@@ -911,6 +918,7 @@ describe('settingsSchema', () => {
       'actions',
       'localGraph',
       'events',
+      'onThisDay',
       'tasks',
       'outline',
       'publishedUrl',
@@ -924,12 +932,14 @@ describe('settingsSchema', () => {
   })
 
   it('moves a Details section past the ones its route does not show', () => {
-    // A note's rail has no Events: moving Tasks down swaps it with Outline,
-    // and moving it up from the top of what the note shows does nothing.
+    // A note's rail has no Events or On this day: moving Tasks down swaps it
+    // with Outline, and moving it up from the top of what the note shows does
+    // nothing.
     const order = settingsSchema.parse({}).detailsSections
-    const note = order.filter((id) => id !== 'events')
-    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 3)).toEqual([
+    const note = order.filter((id) => id !== 'events' && id !== 'onThisDay')
+    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 4)).toEqual([
       'events',
+      'onThisDay',
       'outline',
       'tasks',
     ])

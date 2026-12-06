@@ -199,6 +199,7 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       case 'watch_stop':
       case 'background_task_end':
       case 'quit_confirm':
+      case 'flush_windows':
       case 'toggle_devtools':
       case 'workspace_state_write':
         return null

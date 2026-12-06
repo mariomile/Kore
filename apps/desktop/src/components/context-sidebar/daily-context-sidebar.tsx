@@ -5,6 +5,7 @@ import { DetailsSections } from './details-sections'
 import { DayCalendar } from './day-calendar'
 import { NoteActionsSection } from './note-actions-section'
 import { NoteHistorySection } from './note-history-section'
+import { OnThisDaySection } from './on-this-day-section'
 import { PublishedUrlSection } from './published-url-section'
 import { SimilarNotesSection } from './similar-notes-section'
 import { WeekCard } from '@/components/weekly/week-entry-points'
@@ -18,7 +19,7 @@ interface DailyContextSidebarProps {
 /**
  * The daily note's contextual sidebar (modeled on the old app's note context
  * sidebar): the month calendar up top — itself the day-navigation surface,
- * with a jump-to-today button — and the day's week note under it, then the day's calendar events, semantic
+ * with a jump-to-today button — and the day's week note under it, then the day's calendar events, the same day in the vault's past, semantic
  * neighbors, history, and last the rarely used note actions. Inbound links live under the note itself
  * (the incoming-backlinks section), not here. The calendar stays on top; the
  * sections below follow the user's Details arrangement. Rendered in the AppShell's
@@ -37,6 +38,7 @@ export function DailyContextSidebar({ date }: DailyContextSidebarProps): ReactEl
         <DetailsSections
           sections={[
             { id: 'events', title: 'Events', node: <DailyEventsSection date={date} /> },
+            { id: 'onThisDay', title: 'On this day', node: <OnThisDaySection date={date} /> },
             {
               id: 'publishedUrl',
               title: 'Published URL',

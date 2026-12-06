@@ -33,14 +33,23 @@ interface StackLayer {
   role: LayerRole
 }
 
+/** A folder page, the vault's top level ("Folders") included. */
+function isFolderRoute(route: Route): boolean {
+  return route.kind === 'allNotes' && route.filter.kind === 'folder'
+}
+
 /**
  * Whether a route renders as a card pushed over a tab root. Note screens, HTML
- * pages and the settings screens (Settings, its Graphs and Memory sub-screens) stack;
- * everything else (daily, All, search-as-All) is a root.
+ * pages, folder pages and the settings screens (Settings, its Graphs and
+ * Memory sub-screens) stack; everything else (daily, All, search-as-All) is a
+ * root.
  */
 function isStacked(route: Route): boolean {
   return (
     route.kind === 'note' ||
+    // A folder page is pushed from the Notes tab (or a parent folder), so it
+    // slides in and the edge swipe takes it back, like a note.
+    isFolderRoute(route) ||
     route.kind === 'file' ||
     route.kind === 'settings' ||
     route.kind === 'graphs' ||
@@ -85,6 +94,8 @@ function layerKey(route: Route): string {
     case 'chat':
       return 'chat'
     case 'allNotes':
+      // Each folder page is its own card, so a subfolder slides over its parent.
+      return route.filter.kind === 'folder' ? `folder:${route.filter.folder}` : 'all'
     case 'search':
       return 'all'
     default:

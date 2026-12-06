@@ -133,6 +133,7 @@ vi.mock('@/providers/settings-provider', () => ({
       dateFormat: 'mdy',
       weekStartDay: 'monday',
       allNotesSort: 'updated-desc',
+      folderPagesWithoutSubfolders: [],
       taskFilters: {
         pinned: true,
         current: true,
@@ -1066,6 +1067,39 @@ describe('MobileStack transitions & back-swipe', () => {
     await finishTransition(card)
     expect(shownMonth(view)).toBe(monthLabel(monthOf(todayIso())))
     expect(stackLayers(view)).toHaveLength(1)
+  })
+
+  it('pushes a folder page as a card and takes it back with an edge swipe', async () => {
+    const view = await mount(
+      { kind: 'allNotes', filter: { kind: 'all' } },
+      { kind: 'allNotes', filter: { kind: 'folder', folder: 'daily' } },
+    )
+    await pushProbeNote(view)
+    // The Notes tab stays mounted under the folder, ready to be revealed.
+    expect(stackLayers(view)).toHaveLength(2)
+    await expect
+      .element(page.elementLocator(visibleLayer(view)).getByRole('heading', { name: 'daily' }))
+      .toBeVisible()
+
+    const stack = view.container.querySelector('.mobile-stack')!
+    const card = stackLayers(view).at(-1)!
+    await firePointer(stack, 'pointerdown', {
+      pointerId: 1,
+      isPrimary: true,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 300,
+    })
+    await firePointer(stack, 'pointermove', { pointerId: 1, clientX: 40, clientY: 304 })
+    await firePointer(stack, 'pointermove', { pointerId: 1, clientX: 600, clientY: 310 })
+    await firePointer(stack, 'pointerup', { pointerId: 1, clientX: 600, clientY: 310 })
+    expect(card.style.transform).toBe('translate3d(100%, 0px, 0px)')
+
+    await finishTransition(card)
+    expect(stackLayers(view)).toHaveLength(1)
+    expect(
+      page.elementLocator(visibleLayer(view)).getByRole('heading', { name: 'daily' }).query(),
+    ).toBeNull()
   })
 
   it('commits a gesture pop exactly once (StrictMode + same-frame double transitionend)', async () => {

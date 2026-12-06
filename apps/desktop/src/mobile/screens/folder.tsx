@@ -161,7 +161,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           <Button
             variant="ghost"
             size="icon"
-            className="-ml-1 size-11 shrink-0 rounded-full bg-surface-hover"
+            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
             aria-label="Back"
             onClick={() =>
               canBack ? back() : navigate({ kind: 'allNotes', filter: { kind: 'all' } })
@@ -173,10 +173,10 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
             folder={folder}
             name={name}
             nearest={1}
-            className="flex-1 pr-2 pl-3 text-[17px]"
+            className="flex-1 pr-1 pl-2 text-[17px]"
             trailing={
               rows !== undefined && !atTop ? (
-                <span className="shrink-0 text-[15px] font-normal tracking-normal tabular-nums text-text-muted">
+                <span className="shrink-0 text-[13px] font-normal tracking-normal tabular-nums text-text-muted">
                   {rows.length}
                 </span>
               ) : null

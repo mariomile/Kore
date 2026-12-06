@@ -266,7 +266,7 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
             <Button
               variant="ghost"
               size="icon"
-              className="-ml-1 size-11 shrink-0 rounded-full bg-surface-hover"
+              className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
               aria-label="Back"
               onClick={back}
             >
@@ -274,7 +274,7 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
             </Button>
             {/* The type's name is the bar title, beside back (Mario,
                 2026-12-06: no big second-row title). */}
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-2 pl-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2">
               <TagIcon
                 icon={loadedTagType?.icon}
                 className="size-4 flex-none text-text-muted"
@@ -284,7 +284,7 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
                 {name}
               </h1>
               {rows !== undefined ? (
-                <span className="shrink-0 text-[15px] tabular-nums text-text-muted">
+                <span className="shrink-0 text-[13px] tabular-nums text-text-muted">
                   {rows.length}
                 </span>
               ) : null}

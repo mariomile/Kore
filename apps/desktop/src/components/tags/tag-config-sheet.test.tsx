@@ -2,6 +2,7 @@ import { render } from 'vitest-browser-react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
+import type { FolderTreeFolder } from '@kore/core'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import type { TagDefinitionState } from '@/lib/tags/tag-type-write'
 import { ChatContext, type ChatContextValue } from '@/providers/chat-context'
@@ -24,7 +25,23 @@ vi.mock('@kore/core', async (importOriginal) => ({
   listTagTypes: async () => [],
   listTagParentCandidates: async () => [],
   listNoteTags: async () => [],
+  tagMemberFolders: async () => [{ path: 'CRM/Companies', count: 31 }],
 }))
+vi.mock('@/hooks/use-folder-tree', () => {
+  const folder = (path: string, folders: FolderTreeFolder[] = []): FolderTreeFolder => ({
+    path,
+    name: path.split('/').at(-1) ?? '',
+    folders,
+    notes: [],
+    noteCount: 0,
+  })
+  const tree = folder('', [
+    folder('Archive', [folder('Archive/Companies')]),
+    folder('CRM', [folder('CRM/Companies'), folder('CRM/People')]),
+  ])
+  return { useFolderTree: () => tree }
+})
+vi.mock('@/lib/haptics', () => ({ haptic: vi.fn() }))
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', generation: 7 } }),
 }))
@@ -96,6 +113,40 @@ describe('TagConfigSheet (the phone layout of the type configuration)', () => {
       { template: null, folder: null, icon: null, parents: [] },
     )
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('picks the folder on its own page: suggested, tree, then search best first', async () => {
+    const view = await render(<Sheet onClose={vi.fn()} />)
+
+    await view.getByRole('button', { name: /^Folder/ }).click()
+    await expect.element(view.getByRole('heading', { name: 'Folder', exact: true })).toBeVisible()
+    const suggested = view.getByRole('list', { name: 'Suggested folders' })
+    await expect.element(suggested.getByRole('button')).toHaveTextContent('Companies31 notes · CRM')
+    // Top level first, the set-aside archive last.
+    const folders = view.getByRole('list', { name: 'Folders', exact: true })
+    const names = (): string[] =>
+      folders
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent ?? '')
+        .filter(Boolean)
+    await expect.poll(names).toEqual(['Default folderLike any new note · notes', 'CRM', 'Archive'])
+    await view.getByPlaceholder('Find or create a folder…').fill('compan')
+    await expect.poll(names).toEqual(['CompaniesCRM', 'CompaniesArchive', 'New folder “compan”'])
+    await folders.getByRole('button').first().click()
+
+    // Back on the type page, the row names the choice; Save writes it.
+    await expect
+      .element(view.getByRole('button', { name: /^Folder/ }))
+      .toHaveTextContent(/Companies/)
+    await view.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(() => saveTagType.mock.calls.length).toBe(1)
+    expect(saveTagType).toHaveBeenCalledWith(
+      'Company',
+      [{ name: 'Website', key: 'website', type: 'url' }],
+      7,
+      { template: null, folder: 'CRM/Companies', icon: null, parents: [] },
+    )
   })
 
   it('offers the advanced types behind one tap', async () => {

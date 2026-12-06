@@ -150,5 +150,10 @@ export {
   writeDefaultVaultObjects,
   type DefaultVaultObject,
 } from './default-objects'
-export { typeHomeFolder, isFolderNoteHome, typedNoteFolder } from './type-folder'
+export {
+  typeHomeFolder,
+  isFolderNoteHome,
+  typedNoteFolder,
+  withTypeHomeFolder,
+} from './type-folder'
 export { hiddenNoteFieldKeys, isPanelHiddenLooseKey, withNoteFieldHidden } from './note-fields'

@@ -10,7 +10,12 @@ import {
 } from './flow-test-harness'
 import { DEFAULT_VAULT_LAYOUT, setVaultLayout } from '../graph/vault-layout'
 import { getTagType } from './collections'
-import { birthPathForTitle, homePathForTaggedInboxNote, typeFoldersForNote } from './note-paths'
+import {
+  birthPathForTitle,
+  homePathForTaggedInboxNote,
+  tagMemberFolders,
+  typeFoldersForNote,
+} from './note-paths'
 import { refreshTagTypeResolutions } from './resolved-tag-types'
 
 /**
@@ -72,6 +77,21 @@ describe('type home folder', () => {
     await expect(typeFoldersForNote('notes/ada.md')).resolves.toEqual(['CRM/People'])
     await expect(typeFoldersForNote('notes/kore.md')).resolves.toEqual(['Active/Projects/kore'])
     await expect(typeFoldersForNote('notes/dune.md')).resolves.toEqual([])
+  })
+
+  it('ranks the folders where a type’s notes already live, dailies and mentions left out', async () => {
+    addNote('Courses/a.md', untitled('book'))
+    addNote('Courses/b.md', untitled('book'))
+    addNote('Reading/c.md', untitled('book'))
+    addNote('d.md', untitled('book'))
+    addNote('daily/2026-12-06.md', untitled('book'))
+    addNote('Other/e.md', '# E\n\nAbout a #book\n')
+    await expect(tagMemberFolders('Book', 5)).resolves.toEqual([
+      { path: 'Courses', count: 2 },
+      { path: '', count: 1 },
+      { path: 'Reading', count: 1 },
+    ])
+    await expect(tagMemberFolders('book', 1)).resolves.toEqual([{ path: 'Courses', count: 2 }])
   })
 
   it('suffixes around an occupied home the same way as the new-note folder', async () => {

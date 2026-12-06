@@ -17,6 +17,17 @@ export function isFolderNoteHome(folder: string): boolean {
 }
 
 /**
+ * A type's home moved to the folder `base` (null clears it), keeping the
+ * layout of the home it replaces: a home giving each note its own folder
+ * (`…/{title}`) stays one.
+ */
+export function withTypeHomeFolder(home: string | null, base: string | null): string | null {
+  return base !== null && home !== null && isFolderNoteHome(home)
+    ? `${base}/${TYPE_FOLDER_TITLE_SEGMENT}`
+    : base
+}
+
+/**
  * The graph-relative folder a new note titled `stem` (its file stem) of a
  * type with home `folder` is created in: the folder itself, or
  * `<folder>/<stem>` under the folder-note layout.

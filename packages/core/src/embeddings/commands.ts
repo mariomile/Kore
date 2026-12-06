@@ -42,18 +42,38 @@ export function embedEnsure(): Promise<EmbedStatus> {
   return call('embed_ensure', {}, embedStatusSchema)
 }
 
+/** Whether the whole model file is on disk, so a load needs no download. */
+export function embedModelDownloaded(): Promise<boolean> {
+  return call('embed_model_downloaded', {}, z.boolean())
+}
+
+/**
+ * Release a loaded model now; the next embed reloads it from the local file.
+ * The iPhone calls it when the app leaves the screen (iOS gives no GPU to a
+ * background app). A model busy with an embed is left loaded.
+ */
+export async function embedRelease(): Promise<void> {
+  await call('embed_release', {}, voidSchema)
+}
+
 /**
  * Maximum texts per native call, mirrored by `embed_batch::BATCH_SIZE`.
  * Each call completes pooling before another batch can retain raw outputs.
  */
 export const EMBEDDING_BATCH_SIZE = 4
 
-/** Embed a bounded batch → 384-dim vectors; reloads an idle model. */
-export function embedTexts(texts: string[]): Promise<number[][]> {
+/**
+ * Which side of a search a text is on: the model embeds a query and a note
+ * chunk with different prompts, so the two must never be mixed up.
+ */
+export type EmbedPurpose = 'query' | 'document'
+
+/** Embed a bounded batch → unit vectors; reloads an idle model. */
+export function embedTexts(texts: string[], purpose: EmbedPurpose): Promise<number[][]> {
   if (texts.length > EMBEDDING_BATCH_SIZE) {
     throw new Error(`An embedding request cannot exceed ${EMBEDDING_BATCH_SIZE} texts`)
   }
-  return call('embed_texts', { texts }, vectorsSchema)
+  return call('embed_texts', { texts, purpose }, vectorsSchema)
 }
 
 /** One chunk in the `embed_apply` payload; `vector` only for new/changed. */

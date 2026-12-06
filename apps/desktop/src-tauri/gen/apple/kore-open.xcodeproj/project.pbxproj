@@ -11,6 +11,9 @@
 		B7D2E4F10A1C3E5F7B9D0A02 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B7D2E4F10A1C3E5F7B9D0A01 /* Assets.xcassets */; };
 		1C8847A7F1C163FBA53373F9 /* ExtensionClass.js in Resources */ = {isa = PBXBuildFile; fileRef = 536E4F5E21B7DCC3C7ECDC1A /* ExtensionClass.js */; };
 		266B3807E809464C8FC14146 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDC9BB81FAB5AF8D65160799 /* Metal.framework */; };
+		0CB640DC43B3C80E514A449E /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0E874328C3CFCB34B971489C /* Network.framework */; };
+		1556E7C029C93B3978FAA11B /* libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 606B745DE069C4803972A603 /* libc++.tbd */; };
+		4C731187859A455D83C9ED7E /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBDE73E92B6A30370663CCB8 /* Accelerate.framework */; };
 		319EDF8F46AB05DFBA9D674F /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E05926405BFDA2A3BC70BC /* libz.tbd */; };
 		495C9E97530FC781EB5645D6 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A58A746A41B6BF1D50A8547 /* ShareViewController.swift */; };
 		4DA1FFC0E15797521EE39A94 /* StopRecordingLiveActivityIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2444231AB919C7263A3007F8 /* StopRecordingLiveActivityIntent.swift */; };
@@ -188,6 +191,9 @@
 		F28F8A628D32337E04C0CBC0 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		F3173A0D7E498896FAC5A43E /* watcher_mobile.rs */ = {isa = PBXFileReference; path = watcher_mobile.rs; sourceTree = "<group>"; };
 		FDC9BB81FAB5AF8D65160799 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		0E874328C3CFCB34B971489C /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
+		606B745DE069C4803972A603 /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
+		FBDE73E92B6A30370663CCB8 /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -203,6 +209,9 @@
 				99EC4B1E2F71936A7C4EFCE4 /* LinkPresentation.framework in Frameworks */,
 				74275EAEFEA922B7D8A2C78F /* CoreGraphics.framework in Frameworks */,
 				266B3807E809464C8FC14146 /* Metal.framework in Frameworks */,
+				0CB640DC43B3C80E514A449E /* Network.framework in Frameworks */,
+				1556E7C029C93B3978FAA11B /* libc++.tbd in Frameworks */,
+				4C731187859A455D83C9ED7E /* Accelerate.framework in Frameworks */,
 				A2E5A9558E714E679520EA9E /* MetalKit.framework in Frameworks */,
 				DD1AE73F867F4264272EFED2 /* QuartzCore.framework in Frameworks */,
 				9C05940F9725363AAB9131D3 /* Security.framework in Frameworks */,
@@ -438,6 +447,9 @@
 				80E05926405BFDA2A3BC70BC /* libz.tbd */,
 				4A941ADD800B6F9E26D1C47C /* LinkPresentation.framework */,
 				FDC9BB81FAB5AF8D65160799 /* Metal.framework */,
+				0E874328C3CFCB34B971489C /* Network.framework */,
+				606B745DE069C4803972A603 /* libc++.tbd */,
+				FBDE73E92B6A30370663CCB8 /* Accelerate.framework */,
 				E66BC7105426B91F03659B53 /* MetalKit.framework */,
 				68D1FDE7F099CA5F909105EB /* QuartzCore.framework */,
 				C94374B175075AF3AA7DE586 /* Security.framework */,

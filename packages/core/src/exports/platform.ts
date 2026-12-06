@@ -2,6 +2,7 @@ export * from '../bases'
 export * from '../vault-compat'
 export * from '../canvas'
 export * from '../html/html-file'
+export * from '../pdf/pdf-file'
 export * from '../obsidian-import'
 export {
   setBridge,
@@ -116,6 +117,8 @@ export { chunkNote, type NoteChunk } from '../embeddings/chunk'
 export {
   embedStatus,
   embedEnsure,
+  embedRelease,
+  embedModelDownloaded,
   embedTexts,
   embedApply,
   embedRemove,
@@ -126,6 +129,9 @@ export {
   type EmbedChunkPayload,
 } from '../embeddings/commands'
 export { embedNote, backfillEmbeddings } from '../embeddings/pipeline'
+export { needsModelDownloadConsent } from '../embeddings/download-consent'
+export { hybridFilteredSearch } from '../embeddings/hybrid-search'
+export { networkIsExpensive } from '../app/network'
 export {
   isInExcludedFolder,
   normalizeExcludedFolders,
@@ -331,6 +337,7 @@ export {
   editorSmoothCaretAnimationSchema,
   editorTextSizeSchema,
   editorFullWidthSchema,
+  dailyLayoutSchema,
   editorLineAuthorsSchema,
   editorFontFamilySchema,
   editorLineSpacingSchema,
@@ -405,6 +412,7 @@ export {
   type Settings,
   type EditorMarkdownSyntax,
   type EditorTextSize,
+  type DailyLayout,
   type EditorFontFamily,
   type EditorLineSpacing,
   type SidebarWidthRange,

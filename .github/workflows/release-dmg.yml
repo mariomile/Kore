@@ -159,6 +159,25 @@ jobs:
           clean_issuer=$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')
           echo "::add-mask::$clean_certificate"
           echo "::add-mask::$CERTIFICATE_PASSWORD"
+          # Preflight the .p12 the way the Tauri bundler will read it, so a
+          # wrong password or an export that holds only the private key (the
+          # easy Keychain Access mistake) fails here in seconds, not after the
+          # 25-minute build with "failed to resolve signing identity".
+          p12_path="$RUNNER_TEMP/developer-id.p12"
+          check_keychain="$RUNNER_TEMP/developer-id-check.keychain-db"
+          printf '%s' "$clean_certificate" | base64 --decode > "$p12_path"
+          security create-keychain -p preflight "$check_keychain"
+          security unlock-keychain -p preflight "$check_keychain"
+          if ! security import "$p12_path" -P "$CERTIFICATE_PASSWORD" -k "$check_keychain" > /dev/null; then
+            echo "::error::APPLE_CERTIFICATE could not be imported: check that APPLE_CERTIFICATE_PASSWORD is the password the .p12 was exported with."
+            exit 1
+          fi
+          if ! security find-certificate -c 'Developer ID Application:' "$check_keychain" > /dev/null 2>&1; then
+            echo "::error::APPLE_CERTIFICATE holds no 'Developer ID Application' certificate, only a key. Re-export it from Keychain Access > My Certificates by right-clicking the certificate row, not the private key under it."
+            exit 1
+          fi
+          security delete-keychain "$check_keychain"
+          rm -f "$p12_path"
           {
             echo "APPLE_CERTIFICATE=$clean_certificate"
             echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"

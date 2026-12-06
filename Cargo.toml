@@ -8,6 +8,7 @@ members = [
   "apps/cli",
   "apps/desktop/src-tauri",
   "apps/native-host",
+  "crates/embed",
   "crates/graph-paths",
   "crates/index-schema",
   "crates/index-store",
@@ -25,6 +26,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 sha2 = "0.11.0"
 tempfile = "3.27.0"
+kore-embed = { path = "crates/embed" }
 kore-graph-paths = { path = "crates/graph-paths" }
 kore-note-policy = { path = "crates/note-policy" }
 kore-kit-script = { path = "crates/kit-script" }

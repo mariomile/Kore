@@ -146,24 +146,14 @@ mod tests {
             "reads the cached EventKit authorization status; the queries themselves are async",
         ),
         (
-            "embed_ensure",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
+            "embed_model_downloaded",
+            "embed.rs",
+            "one stat of the model file in the app data dir",
         ),
         (
             "embed_status",
             "embed.rs",
             "reads cached model status behind a mutex",
-        ),
-        (
-            "embed_status",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "embed_texts",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
         ),
         (
             "flush_windows",

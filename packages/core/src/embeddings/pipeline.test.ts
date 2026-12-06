@@ -69,7 +69,8 @@ function fakePipelineBridge(options: {
         return options.storedRows
       }
       if (command === 'embed_texts') {
-        const texts = (args as { texts: string[] }).texts
+        const { texts, purpose } = args as { texts: string[]; purpose: string }
+        expect(purpose).toBe('document') // note chunks take the document prompt
         embedded.push(texts)
         return options.embed ? await options.embed(texts) : texts.map(() => [0.5, 0.5])
       }

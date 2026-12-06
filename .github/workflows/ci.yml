@@ -165,25 +165,6 @@ jobs:
           # so the next push doesn't pay the cold-build cost again.
           cache-on-failure: true
 
-      # ort-sys (fastembed → ort) downloads prebuilt ONNX Runtime binaries at
-      # build time and extracts them to ~/.cache/ort.pyke.io — outside target/,
-      # so rust-cache never captures them and every run re-downloads. The build
-      # script skips the download when the extracted dir is already present.
-      # Entries are content-addressed (dfbin/<target>/<hash>), so restoring a
-      # stale cache after an ort upgrade is safe — it just downloads anew.
-      - name: Cache ONNX Runtime binaries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ort.pyke.io
-          key: ort-bin-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ort-bin-${{ runner.os }}-
-
-      # Without this, actions/cache warns at save time on builds that never
-      # trigger the ort download (the path wouldn't exist).
-      - name: Ensure ort cache dir exists
-        run: mkdir -p ~/.cache/ort.pyke.io
-
       # tauri-build requires the sidecar to exist before the desktop crate's
       # build script runs (clippy/test compile it), so stage the CLI first.
       - name: Stage the reflect CLI sidecar
@@ -242,6 +223,36 @@ jobs:
       - name: Test ShareExtension capture ingress (Swift)
         run: swift test --package-path apps/desktop/src-tauri/gen/apple/ShareExtensionTests
 
+  # Keeps the Windows build compiling: clippy over the whole workspace on the
+  # MSVC target, so a macOS- or unix-only call outside its cfg gate fails the
+  # PR instead of the next Windows installer build.
+  windows-rust:
+    name: clippy (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          # Pinned: cargo 1.100's build-dir layout breaks tauri-build 2.6.3
+          # (sidecar copy hits IsADirectory). Unpin with the tauri 2.12 upgrade.
+          toolchain: 1.99.1
+          components: clippy
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          cache-on-failure: true
+
+      - name: Stage desktop sidecars
+        run: node apps/desktop/scripts/build-sidecar.mjs
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
   # A single job for branch protection to require, instead of listing every
   # job (and every matrix shard) as a required status check.
   all-green:
@@ -249,7 +260,7 @@ jobs:
     timeout-minutes: 10
 
     if: always()
-    needs: [node, test, perf, rust, apple-rust]
+    needs: [node, test, perf, rust, apple-rust, windows-rust]
 
     steps:
       - name: Verify that all jobs succeeded

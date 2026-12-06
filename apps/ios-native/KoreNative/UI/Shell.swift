@@ -54,6 +54,10 @@ struct KoreTabBar: View {
     var recentChats: [QuickItem] = []
     /// On iPad (a regular width) the bar stands as a rail on the left.
     var vertical = false
+    /// Where the chat zooms from: the Chat button.
+    let chatZoom: Namespace.ID
+    static let chatSource = "chat"
+
     /// Redraws the bar when "Open on folders" changes its second icon.
     @AppStorage(AppTab.foldersKey) private var foldersFirst = false
     @Namespace private var selection
@@ -106,6 +110,7 @@ struct KoreTabBar: View {
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .frame(width: 48, height: 48)
                             .contentShape(Circle())
+                            .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
                     } primaryAction: {
                         chat()
                     }

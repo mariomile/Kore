@@ -19,55 +19,46 @@ struct TodayScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The day the page has come to rest on.
     @State private var day = Calendar.current.startOfDay(for: .now)
+    /// The pager's position, which runs ahead of `day` while a page slides.
+    @State private var position = ScrollPosition(id: Calendar.current.startOfDay(for: .now))
     @State private var showSettings = false
     @State private var showMonth = false
     @State private var calendar = DayCalendar()
 
     var body: some View {
-        let path = store.daily.path(for: day)
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, Tokens.space4)
-            WeekStrip(selected: $day) { store.exists(store.daily.path(for: $0)) }
+            WeekStrip(selected: Binding(get: { day }, set: go(to:))) { store.exists(store.daily.path(for: $0)) }
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space3)
                 .padding(.top, Tokens.space2)
 
-            Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .font(.inter(30, .bold))
-                .kerning(-0.02 * 30)
-                .foregroundStyle(Color(token: Tokens.accent))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                // Snaps: a crossfade between two dates left both titles
-                // overlapping mid-way.
-                .contentTransition(.identity)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Tokens.space5)
-                .padding(.top, Tokens.space6)
-                .padding(.bottom, Tokens.space2)
-                .contentShape(Rectangle())
-                // Swipe the day's title for the day before or after, as
-                // Kore's day carousel does.
-                .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    move(days: value.translation.width < 0 ? 1 : -1)
-                })
-
-            DayEventsStrip(day: day, calendar: calendar) { meeting in
-                store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) { openNote(note) }
+            // The days as pages: a sideways drag anywhere on the page pulls
+            // the day before or after in under the finger and snaps. Only the
+            // days either side are built; the strip moves on once a page
+            // comes to rest.
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(pages, id: \.self) { page in
+                        DayPage(day: page, calendar: calendar)
+                            .containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
             }
-            .padding(.bottom, Tokens.space1)
-
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSwipe: { move(days: $0) }, onSaved: { text, _ in
-                store.didSave(path: path, text: text)
-            })
-            .id(path)
-            // The page swaps at once while the day selection slides: a
-            // crossfade between two days' text read as a smudge.
-            .transition(.identity)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition($position)
+            .scrollIndicators(.hidden)
+            .onScrollPhaseChange { _, phase in
+                guard phase == .idle, let shown = position.viewID(type: Date.self), shown != day else { return }
+                settle(on: shown)
+            }
+            // Opens on the day, and stays on it when the window resizes.
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.width }) { _, _ in settle(on: day) }
+            .onAppear { settle(on: day) }
         }
         .background(Color(token: Tokens.surfaceApp))
         .toolbar(.hidden, for: .navigationBar)
@@ -75,16 +66,44 @@ struct TodayScreen: View {
         .sensoryFeedback(.selection, trigger: day)
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .sheet(isPresented: $showMonth) {
-            MonthPicker(day: $day)
+            MonthPicker(day: Binding(get: { day }, set: go(to:)))
+        }
+        .onChange(of: day) {
+            // The page typed on is now beside the screen: its keyboard goes.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         .onChange(of: jump) { _, request in
             guard let request else { return }
-            withAnimation(.snappy) { day = Calendar.current.startOfDay(for: request.day) }
+            go(to: request.day)
         }
-        .onChange(of: toToday) { _, _ in
-            withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
-        }
+        .onChange(of: toToday) { _, _ in go(to: .now) }
         .onAppear { Perf.shared.end("today_open") }
+    }
+
+    /// The day either side of the one shown, ready under the finger.
+    private var pages: [Date] {
+        (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: day) }
+    }
+
+    /// Shows `target`: the next or previous day slides in as a swipe would;
+    /// a day further away (or any under Reduce Motion) takes the page's place.
+    private func go(to target: Date) {
+        let target = Calendar.current.startOfDay(for: target)
+        guard target != day else { return }
+        if !reduceMotion, pages.contains(target) {
+            withAnimation(.smooth(duration: 0.35)) { position.scrollTo(id: target) }
+        } else {
+            settle(on: target)
+        }
+    }
+
+    /// Makes `target` the day and recentres the pager on it in the same
+    /// frame, its neighbours either side, so nothing on screen moves.
+    private func settle(on target: Date) {
+        withTransaction(Transaction(animation: nil)) {
+            day = target
+            position.scrollTo(id: target)
+        }
     }
 
     private var header: some View {
@@ -117,9 +136,7 @@ struct TodayScreen: View {
                 .accessibilityLabel("Settings")
                 Spacer()
                 // The week, Kore's W pill; away from today it brings you back.
-                Button {
-                    withAnimation(.snappy) { day = Calendar.current.startOfDay(for: .now) }
-                } label: {
+                Button { go(to: .now) } label: {
                     Text(onToday ? "W\(week)" : "Today")
                         .font(.inter(15, .semibold))
                         .foregroundStyle(Color(token: onToday ? Tokens.text : Tokens.accent))
@@ -137,9 +154,41 @@ struct TodayScreen: View {
         }
     }
 
-    private func move(days: Int) {
-        guard let next = Calendar.current.date(byAdding: .day, value: days, to: day) else { return }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { day = next }
+}
+
+/// One day's page: the day in the accent, its meetings, then the daily note.
+private struct DayPage: View {
+    let day: Date
+    let calendar: DayCalendar
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
+
+    var body: some View {
+        let path = store.daily.path(for: day)
+        VStack(spacing: 0) {
+            Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                .font(.inter(30, .bold))
+                .kerning(-0.02 * 30)
+                .foregroundStyle(Color(token: Tokens.accent))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Tokens.space5)
+                .padding(.top, Tokens.space6)
+                .padding(.bottom, Tokens.space2)
+
+            DayEventsStrip(day: day, calendar: calendar) { meeting in
+                store.noteChangedOnDisk(meeting)
+                if let note = store.vault.summary(of: meeting) { openNote(note) }
+            }
+            .padding(.bottom, Tokens.space1)
+
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, _ in
+                store.didSave(path: path, text: text)
+            })
+            // A new daily notes folder moves the day's file.
+            .id(path)
+        }
     }
 }
 
@@ -179,9 +228,7 @@ struct WeekStrip: View {
             ForEach(days, id: \.self) { day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
                 let isToday = calendar.isDateInToday(day)
-                Button {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { selected = day }
-                } label: {
+                Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
                             .font(.inter(12, .medium))
@@ -213,13 +260,14 @@ struct WeekStrip: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        // The circle slides however the day changed: a tap here, a page
+        // swiped below, a jump from the month.
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy, value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 let weeks = value.translation.width < 0 ? 1 : -1
-                if let next = calendar.date(byAdding: .weekOfYear, value: weeks, to: selected) {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { selected = next }
-                }
+                if let next = calendar.date(byAdding: .weekOfYear, value: weeks, to: selected) { selected = next }
             }
         )
     }

@@ -184,8 +184,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             if done {
-                // After the inline pass, so a link in a done task reads done too.
-                s.addAttributes([.foregroundColor: Tokens.textMuted, .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: Tokens.textMuted], range: rest)
+                // After the inline pass, so a link in a done task reads done
+                // too. Its strike is drawn by `MarkerFragment`, which can sweep it.
+                s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: rest)
             }
             return
         }
@@ -422,8 +423,9 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
     }
 }
 
-/// A list paragraph that draws its checkbox (SF Symbol) or bullet dot in the
-/// gutter left of the text, centred on the first line's cap height.
+/// A list paragraph that draws its checkbox or bullet dot in the gutter left
+/// of the text, centred on the first line's cap height, and a done task's
+/// strike. Just after a tick the box springs and the strike sweeps across.
 final class MarkerFragment: NSTextLayoutFragment {
     var marker: ListMarker?
     weak var host: UITextView?
@@ -431,9 +433,10 @@ final class MarkerFragment: NSTextLayoutFragment {
     private static let box: CGFloat = 20
 
     /// The gutter sits left of the text, outside the glyph bounds TextKit
-    /// would otherwise clip the drawing to.
+    /// would otherwise clip the drawing to; a springing box reaches a little
+    /// above and below the line.
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: -60, y: 0, width: 120, height: layoutFragmentFrame.height))
+        super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -451,16 +454,47 @@ final class MarkerFragment: NSTextLayoutFragment {
         switch marker.kind {
         case .todo, .done:
             let done = marker.kind == .done
+            let age = (host as? NoteTextView)?.tickAge(at: rangeInElement.location)
             let color = (done ? Tokens.accent : Tokens.textMuted).resolvedColor(with: traits)
-            let size = Self.box
+            // Squeezed at the tap, a touch over, then still.
+            let size = Self.box * (age.map { 1 - 0.3 * exp(-7 * $0) * cos(12 * $0) } ?? 1)
             // Kore's task glyphs, as in the Tasks tab and on the Mac.
-            let image = UIImage.kore(done ? "CheckCircle" : "Circle", size: size)?
+            let image = UIImage.kore(done ? "CheckCircle" : "Circle", size: Self.box)?
                 .withTintColor(color, renderingMode: .alwaysOriginal)
-            image?.draw(in: CGRect(x: textX - size - 8, y: centerY - size / 2, width: size, height: size))
+            image?.draw(in: CGRect(x: textX - Self.box / 2 - 8 - size / 2, y: centerY - size / 2, width: size, height: size))
+            if done {
+                let p = age.map { min(1, max(0, ($0 - 0.04) / 0.3)) } ?? 1
+                strike(upTo: 1 - (1 - p) * (1 - p), from: marker.hiddenLength, at: point, in: context, color: Tokens.textMuted.resolvedColor(with: traits))
+            }
         case .bullet:
             let d: CGFloat = 6
             context.setFillColor(Tokens.textMuted.resolvedColor(with: traits).cgColor)
             context.fillEllipse(in: CGRect(x: textX - 14 - d / 2, y: centerY - d / 2, width: d, height: d))
+        }
+    }
+
+    /// Strikes the task's words line by line, through the middle of the
+    /// lower-case letters, `progress` of the way along all of them.
+    private func strike(upTo progress: CGFloat, from start: Int, at point: CGPoint, in context: CGContext, color: UIColor) {
+        guard progress > 0 else { return }
+        let words = textLineFragments.compactMap { line -> (y: CGFloat, from: CGFloat, to: CGFloat)? in
+            let text = line.attributedString.string as NSString
+            let first = max(line.characterRange.location, start)
+            var last = NSMaxRange(line.characterRange)
+            while last > first, let scalar = UnicodeScalar(text.character(at: last - 1)),
+                  CharacterSet.whitespacesAndNewlines.contains(scalar) { last -= 1 }
+            guard last > first else { return nil }
+            let bounds = line.typographicBounds
+            let x = point.x + bounds.minX
+            let baseline = point.y + bounds.minY + line.glyphOrigin.y
+            return (baseline - Tokens.inter(Tokens.bodySize).xHeight / 2, x + line.locationForCharacter(at: first).x, x + line.locationForCharacter(at: last).x)
+        }
+        var left = words.reduce(0) { $0 + $1.to - $1.from } * progress
+        context.setFillColor(color.cgColor)
+        for word in words where left > 0 {
+            let width = min(word.to - word.from, left)
+            left -= width
+            context.fill(CGRect(x: word.from, y: word.y - 0.5, width: width, height: 1))
         }
     }
 }

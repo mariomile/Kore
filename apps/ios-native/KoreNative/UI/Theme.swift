@@ -26,6 +26,13 @@ enum Tokens {
     /// `--destructive` (`--danger`): only the delete action carries it.
     static let destructive = dynamic(light: rgb(0xC42020), dark: rgb(0xF87171))
     static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))
+    /// The accent glow (`--indigo-400`, `--purple-light`, `--indigo-600`,
+    /// `--purple-glow`, `--indigo-300`): the chat's thinking light, the same
+    /// in both themes.
+    static let glow = [rgb(0x818CF8), rgb(0x9465FF), rgb(0x4F46E5), rgb(0x712FFF), rgb(0xA5B4FC)]
+    /// `--scrim`: behind a menu or modal, black in every theme, its strength
+    /// an opacity step.
+    static let scrim = UIColor.black
     /// `--rule`: the theme's ink at 16%.
     static let rule = dynamic(light: ink(0.16), dark: UIColor(red: 237 / 255, green: 237 / 255, blue: 240 / 255, alpha: 0.16))
 

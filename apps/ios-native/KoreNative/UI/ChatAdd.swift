@@ -2,10 +2,12 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// The chat's + sheet, as the reference app has it: the camera and the
+/// The chat's + menu, as the reference app has it: the camera and the
 /// latest photos in a strip on top (a tap adds one to the message), then
-/// the other ways to give the chat something to read.
-struct AddSheet: View {
+/// the other ways to give the chat something to read. Each piece is its own
+/// Liquid Glass shape, born out of the composer's glass beside the + and
+/// staggered upward with a spring, and folded back into it on close.
+struct AddMenu: View {
     struct Actions {
         let camera: () -> Void
         let photos: () -> Void
@@ -17,29 +19,58 @@ struct AddSheet: View {
         let newChat: () -> Void
     }
 
+    struct Item: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let action: () -> Void
+    }
+
     let chat: ChatController
     let actions: Actions
+    /// How many pieces are out, counted from the bottom (the composer).
+    let revealed: Int
+    let glass: Namespace.ID
     @State private var library = RecentPhotos()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The pieces, top to bottom: the photo strip, then the actions.
+    static func count(_ actions: Actions) -> Int { items(actions).count + 1 }
+
+    private static func items(_ actions: Actions) -> [Item] {
+        var list = [
+            Item(id: "photos", title: "Photos", icon: "Image", action: actions.photos),
+            Item(id: "files", title: "Files", icon: "Paperclip", action: actions.files),
+            Item(id: "note", title: "Attach a note", icon: "Note", action: actions.note),
+            Item(id: "today", title: "Attach today", icon: "CalendarDays", action: actions.today),
+        ]
+        if let save = actions.save { list.append(Item(id: "save", title: "Save chat as note", icon: "NotePlus", action: save)) }
+        list.append(Item(id: "new", title: "New chat", icon: "Pencil", action: actions.newChat))
+        return list
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space4) {
-            strip
-            VStack(spacing: 0) {
-                row("Photos", icon: "Image", action: actions.photos)
-                row("Files", icon: "Paperclip", action: actions.files)
-                row("Attach a note", icon: "Note", action: actions.note)
-                row("Attach today", icon: "CalendarDays", action: actions.today)
-                if let save = actions.save { row("Save chat as note", icon: "NotePlus", action: save) }
-                row("New chat", icon: "Pencil", action: actions.newChat)
+        let items = Self.items(actions)
+        let total = items.count + 1
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            if revealed >= total {
+                strip
+                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                    .glassEffectID("add.strip", in: glass)
+                    .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+                    .transition(.opacity)
+                    .padding(.bottom, Tokens.space1)
             }
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-            Spacer(minLength: 0)
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                // The last row sits nearest the +: it comes out first.
+                if revealed >= items.count - index {
+                    row(item)
+                        .glassEffectID("add.\(item.id)", in: glass)
+                        .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+                        .transition(.opacity)
+                }
+            }
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space5)
-        .presentationDetents([.height(actions.save == nil ? 470 : 518), .large])
-        .presentationBackground(Color(token: Tokens.surfaceApp))
-        .presentationCornerRadius(28)
         .task { await library.load() }
         .sensoryFeedback(.selection, trigger: chat.attachedImages.count)
     }
@@ -79,30 +110,32 @@ struct AddSheet: View {
                     }
                 }
             }
+            .padding(Tokens.space2)
         }
         .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     private func tile(@ViewBuilder _ content: () -> some View) -> some View {
         content()
-            .frame(width: 96, height: 96)
+            .frame(width: 88, height: 88)
             .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
             .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
     }
 
-    private func row(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func row(_ item: Item) -> some View {
+        Button(action: item.action) {
             HStack(spacing: Tokens.space3) {
-                KoreIcon(name: icon, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
-                Text(title).font(.inter(16)).foregroundStyle(Color(token: Tokens.text))
+                KoreIcon(name: item.icon, size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+                Text(item.title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Tokens.space4)
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
+            .frame(width: 232, height: 48)
+            .contentShape(Capsule())
         }
-        .buttonStyle(RowPressStyle())
+        .buttonStyle(PressScaleStyle())
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -197,13 +230,13 @@ private struct RecentPhotoTile: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: 96, height: 96)
+            .frame(width: 88, height: 88)
             .clipShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
         .animation(.snappy, value: added)
         .accessibilityLabel(added ? "Photo added" : "Add photo")
-        .task { image = await library.thumbnail(asset, side: 96 * scale) }
+        .task { image = await library.thumbnail(asset, side: 88 * scale) }
     }
 }
 
@@ -287,6 +320,7 @@ struct MadeWithAIView: View {
                     ForEach(items) { item in
                         Button { open(item.note.path) } label: { card(item.note, date: item.entry.date) }
                             .buttonStyle(PressScaleStyle())
+                            .edgeFade()
                     }
                 }
                 .padding(Tokens.space4)

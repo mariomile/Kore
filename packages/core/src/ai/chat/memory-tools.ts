@@ -107,16 +107,12 @@ export const MEMORY_TOOL_NAMES = [
 
 export type MemoryToolName = (typeof MEMORY_TOOL_NAMES)[number]
 
-export const MEMORY_EDITS_DISABLED_ERROR =
-  'Memory writes need "Allow edits" — the user can turn it on in the chat settings. Tell them what you would save instead.'
-
 export const MEMORY_KIT_ABSENT_ERROR =
   'This vault has no cyber-brain memory kit, so there is nowhere to write this memory.'
 
 export interface MemoryToolDeps {
   /** Runs one kit command in the open vault; null when the vault has no kit. */
   memoryWriteFn?: ((command: BrainCommand) => Promise<BrainResult>) | null
-  allowEdits: boolean
 }
 
 export type MemoryTools = {
@@ -139,7 +135,6 @@ function given<T extends object>(input: T): { [K in keyof T]: Exclude<T[K], unde
 /** Build the memory tools over `deps`. */
 export function buildMemoryTools(deps: MemoryToolDeps): MemoryTools {
   const write = async (command: BrainCommand): Promise<MemoryWriteOutput> => {
-    if (!deps.allowEdits) return { ok: false, error: MEMORY_EDITS_DISABLED_ERROR }
     if (deps.memoryWriteFn == null) return { ok: false, error: MEMORY_KIT_ABSENT_ERROR }
     return await deps.memoryWriteFn(command)
   }

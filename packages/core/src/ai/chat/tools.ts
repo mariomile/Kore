@@ -56,7 +56,6 @@ import {
   DEFAULT_RECENT_LIMIT,
   DEFAULT_SEARCH_LIMIT,
   EDIT_NOTE_MISSING_ERROR,
-  EDITS_DISABLED_ERROR,
   editNoteInput,
   INVALID_COLLECTION_TAG_ERROR,
   INVALID_TAG_ERROR,
@@ -154,12 +153,6 @@ export interface BuildNoteToolsOptions extends NoteToolDeps {
    * false, `search_notes` stays lexical so disabled semantic search is honored.
    */
   semanticSearchEnabled?: boolean
-  /**
-   * Whether the user's "Allow edits" chat setting is on. Off (the default),
-   * `set_note_property` and `edit_note` refuse with a corrective message —
-   * the tool set stays type-stable either way.
-   */
-  allowEdits?: boolean | undefined
 }
 
 /** Shape one query row for the listings gate (epoch mtime → ISO timestamp). */
@@ -224,13 +217,9 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
     listNoteTagsFn: options.listNoteTagsFn ?? listNoteTags,
     listTagTypesFn: options.listTagTypesFn ?? listTagTypes,
     isPrivateLive,
-    allowEdits: options.allowEdits === true,
   })
 
-  const memoryTools = buildMemoryTools({
-    memoryWriteFn: options.memoryWriteFn ?? null,
-    allowEdits: options.allowEdits === true,
-  })
+  const memoryTools = buildMemoryTools({ memoryWriteFn: options.memoryWriteFn ?? null })
 
   return {
     ...memoryTools,
@@ -345,14 +334,11 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
     set_note_property: tool({
       description:
         'Propose one frontmatter property change on a note — a collection cell edit. ' +
-        'The user previews the value in chat and applies it. Requires "Allow edits"; ' +
-        'private notes and reserved keys are refused. Use the property `key` from ' +
+        'The user previews the value in chat and applies it. Private notes and ' +
+        'reserved keys are refused. Use the property `key` from ' +
         'list_collection’s schema. Do not claim the value is saved until they apply it.',
       inputSchema: setNotePropertyInput,
       execute: async ({ path, key, value, clear }): Promise<SetNotePropertyOutput> => {
-        if (options.allowEdits !== true) {
-          return { ok: false, path, error: EDITS_DISABLED_ERROR }
-        }
         if (!isPropertyKey(key)) {
           return { ok: false, path, error: RESERVED_PROPERTY_ERROR }
         }
@@ -375,14 +361,11 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
         'Propose one edit to a note’s markdown body: replace an exact passage with new ' +
         'text, or append when oldText is empty. The user reviews the diff in chat and ' +
         'accepts or rejects it — nothing is written until they accept, so never claim ' +
-        'the change is saved. Requires "Allow edits"; private notes are refused. Read ' +
+        'the change is saved. Private notes are refused. Read ' +
         'the note first and copy oldText verbatim; keep each edit to one passage and ' +
         'propose several edits for several passages.',
       inputSchema: editNoteInput,
       execute: async ({ path, oldText, newText }): Promise<EditNoteOutput> => {
-        if (options.allowEdits !== true) {
-          return { ok: false, path, error: EDITS_DISABLED_ERROR }
-        }
         let source: string
         try {
           source = await readNoteFn(path)

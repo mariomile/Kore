@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react'
-import { ArrowUp, Bot, Close, Note, Pencil, Plug, Sparkles, Stop } from '@/components/icons'
-import { cliProviderSupportsMcp, isCliAgentProvider, type ChatMode } from '@kore/core'
+import { ArrowUp, Bot, Close, Note, Plug, Sparkles, Stop } from '@/components/icons'
+import { cliProviderSupportsMcp, isCliAgentProvider } from '@kore/core'
 import { getIsComposing, isModEvent } from '@meowdown/core'
 import {
   Attachment,
@@ -52,14 +52,6 @@ interface ChatInputProps {
   autoFocus?: boolean
 }
 
-const CHAT_MODES: ReadonlyArray<{ value: ChatMode; label: string }> = [
-  { value: 'ask', label: 'Ask' },
-  { value: 'edit', label: 'Edit' },
-  { value: 'full-access', label: 'Full Access' },
-  { value: 'auto', label: 'Auto' },
-  { value: 'plan', label: 'Plan' },
-]
-
 /**
  * What the Tools confirmation names: the servers added in Kore, the user's
  * own setup in Claude Code or Codex (the vault's opt-in), or both.
@@ -108,7 +100,7 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
     chatTools,
     setChatTools,
   } = useChatSession()
-  const { settings, updateSettings } = useSettings()
+  const { settings } = useSettings()
   // Enabling external tools for the conversation goes through an explicit
   // confirmation naming the servers; disabling is immediate.
   const [toolsDialogOpen, setToolsDialogOpen] = useState(false)
@@ -362,7 +354,7 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
         </div>
 
         <div className="mt-1 flex min-w-0 items-center gap-0.5 px-1">
-          {toolsAvailable && settings.chatMode !== 'full-access' ? (
+          {toolsAvailable ? (
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -391,32 +383,6 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
               </TooltipContent>
             </Tooltip>
           ) : null}
-          <Select
-            value={settings.chatMode}
-            items={CHAT_MODES}
-            onValueChange={(value) => {
-              const mode = CHAT_MODES.find((option) => option.value === value)
-              if (mode !== undefined) {
-                updateSettings({ chatMode: mode.value })
-              }
-            }}
-          >
-            <SelectTrigger
-              aria-label="Chat mode"
-              size="sm"
-              className="h-6 gap-1 rounded-md border-none bg-transparent px-1.5 text-xs text-text-secondary shadow-none hover:bg-surface-hover dark:bg-transparent dark:hover:bg-surface-hover [&>svg:last-child]:size-3"
-            >
-              <Pencil aria-hidden className="size-3 text-text-muted" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent side="top" align="start" sideOffset={6}>
-              {CHAT_MODES.map((mode) => (
-                <SelectItem key={mode.value} value={mode.value}>
-                  {mode.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <div className="min-w-0 flex-1" />
           {settings.activeAgentProfile != null ? (
             <Tooltip>

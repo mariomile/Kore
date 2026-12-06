@@ -844,7 +844,6 @@ describe('ChatProvider read-mode external tools', () => {
 
       expect(core.streamCliAgentChat).not.toHaveBeenCalled()
       expect(core.streamChat.mock.lastCall?.[0]['mcpServers']).toEqual([RESOLVED_LINEAR])
-      expect(core.streamChat.mock.lastCall?.[0]['allowEdits']).toBe(false)
     },
   )
 

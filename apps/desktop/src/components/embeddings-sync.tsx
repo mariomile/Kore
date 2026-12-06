@@ -10,6 +10,7 @@ import {
   useSemanticExclusions,
 } from '@/lib/semantic-exclusions'
 import { useEmbedStatus } from '@/lib/use-embed-status'
+import { whenUserQuiet } from '@/lib/user-activity'
 import { isMainWindow } from '@/lib/windows/window-role'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -23,6 +24,18 @@ import { useSettings } from '@/providers/settings-provider'
  * one embed per note.
  */
 export const FOLLOW_QUIET_MS = 5_000
+
+/**
+ * How long the keyboard and the scroll must rest before embedding runs. The
+ * backfill visits every note at each launch and a model change re-embeds the
+ * whole vault: minutes of reading, parsing and inference that nobody is
+ * waiting for, so they give way to whatever the user is doing in the window.
+ */
+const USER_QUIET_MS = 2_000
+
+function yieldToUser(): Promise<void> {
+  return whenUserQuiet(USER_QUIET_MS)
+}
 
 /**
  * Keeps embeddings in sync with the graph (Plan 09). Renders nothing; mounted
@@ -57,6 +70,7 @@ export const FOLLOW_QUIET_MS = 5_000
  * Once initialized, synchronization outlives model residency: edits wake an
  * unloaded model, while idle unload/reload does not trigger another backfill.
  * Disabling the setting or changing graphs cancels work at batch boundaries.
+ * All of it waits while the user types or scrolls ({@link USER_QUIET_MS}).
  *
  * On the iPhone, leaving the screen counts as disabled and releases the
  * model: iOS gives a background app no GPU, and kills one holding less memory
@@ -196,6 +210,7 @@ export function EmbeddingsSync({
               modelId,
               isStale: () => !active,
               excludedFolders,
+              yieldToUser,
             })
           }
         } catch (cause) {
@@ -226,6 +241,7 @@ export function EmbeddingsSync({
           modelId,
           isStale: () => !active,
           excludedFolders,
+          yieldToUser,
         }).then(() => {})
       })
       .catch((cause) => {

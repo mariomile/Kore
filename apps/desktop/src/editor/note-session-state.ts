@@ -141,49 +141,59 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
       return
     }
     const write = io.write
+    // One write attempt. Every check re-runs at execution time, so the retry
+    // below re-reads the disk and takes the freshest buffer like any save.
+    const attempt = async (): Promise<void> => {
+      // Re-check at execution time and take the freshest buffer — a queued
+      // step can run behind a slow prior write, during which the user may
+      // have reverted or kept typing, or the session may have been discarded
+      // for a delete. (After dispose the buffer is frozen, so this same step
+      // doubles as the final flush.)
+      settleEditor()
+      if (discarded || !dirty || isProtected) {
+        return
+      }
+      // Compare before write: an external change the watcher hasn't
+      // reported yet (iCloud replacing the file during the debounce, or
+      // before the watcher started at launch) must not be overwritten by
+      // this buffer, which was edited against an older version. Handle it
+      // exactly like a reported change landing on unsaved edits.
+      const unseen = await readUnseenExternalChange()
+      if (unseen !== null) {
+        if (!discarded) {
+          settleEditor()
+          mergeOrPark(unseen)
+        }
+        return
+      }
+      settleEditor()
+      if (discarded || !dirty || isProtected) {
+        return
+      }
+      const content = header + buffer
+      inFlightWrite = content
+      try {
+        await write(path, content)
+        disk = content
+        dirty = header + buffer !== content
+        missing = false // the landed write created the file if it was missing
+        error = null // a previous save failure is resolved by this success
+        emit()
+        onContent?.(content, 'saved')
+      } finally {
+        inFlightWrite = null
+      }
+    }
     saveChain = saveChain
-      .then(async () => {
-        // Re-check at execution time and take the freshest buffer — a queued
-        // step can run behind a slow prior write, during which the user may
-        // have reverted or kept typing, or the session may have been discarded
-        // for a delete. (After dispose the buffer is frozen, so this same step
-        // doubles as the final flush.)
-        settleEditor()
-        if (discarded || !dirty || isProtected) {
-          return
-        }
-        // Compare before write: an external change the watcher hasn't
-        // reported yet (iCloud replacing the file during the debounce, or
-        // before the watcher started at launch) must not be overwritten by
-        // this buffer, which was edited against an older version. Handle it
-        // exactly like a reported change landing on unsaved edits.
-        const unseen = await readUnseenExternalChange()
-        if (unseen !== null) {
-          if (!discarded) {
-            settleEditor()
-            mergeOrPark(unseen)
-          }
-          return
-        }
-        settleEditor()
-        if (discarded || !dirty || isProtected) {
-          return
-        }
-        const content = header + buffer
-        inFlightWrite = content
-        try {
-          await write(path, content)
-          disk = content
-          dirty = header + buffer !== content
-          missing = false // the landed write created the file if it was missing
-          error = null // a previous save failure is resolved by this success
-          emit()
-          onContent?.(content, 'saved')
-        } finally {
-          inFlightWrite = null
-        }
+      .then(attempt)
+      // A failed write is retried once in the same chain link, so a transient
+      // failure (a file briefly locked by iCloud or another app) never leaves
+      // the edit unsaved until the next keystroke, and `flush()` awaits it.
+      .catch((cause: unknown) => {
+        console.error('failed to save note, retrying once:', cause)
+        return attempt()
       })
-      .catch((cause) => {
+      .catch((cause: unknown) => {
         console.error('failed to save note:', cause)
         error = errorMessage(cause)
         emit()
@@ -434,7 +444,10 @@ export function createNoteSession(options: NoteSessionOptions): NoteSession {
   }
 
   /** The initial read; with `createIfMissing`, a missing file is an empty note. */
-  async function readInitial(): Promise<{ content: string; fileMissing: boolean }> {
+  async function readInitial(): Promise<{
+    content: string
+    fileMissing: boolean
+  }> {
     try {
       return { content: await io.read(path), fileMissing: false }
     } catch (cause) {

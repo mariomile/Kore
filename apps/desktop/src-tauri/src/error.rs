@@ -102,6 +102,18 @@ impl From<git2::Error> for AppError {
         // by user action, so they surface as Auth (needs attention) rather
         // than retrying as Network. An ssh *connectivity* failure carries the
         // Net class and still lands in Network.
+        // A lock another writer still holds: git's own wording ("the index is
+        // locked; this might be due to a concurrent or crashed process") means
+        // nothing to someone reading their sync status. Locks a crash left
+        // behind are cleared before each write (`git::locks`), so what reaches
+        // here is a live writer that the next sync will wait out.
+        if err.code() == ErrorCode::Locked {
+            return Self::Io {
+                message:
+                    "the vault's history is busy with another save; Kore will try again on its own"
+                        .to_string(),
+            };
+        }
         let lowered = message.to_lowercase();
         if err.code() == ErrorCode::Auth
             || err.code() == ErrorCode::Certificate
@@ -180,6 +192,19 @@ mod tests {
         ];
         for error in cases {
             assert!(matches!(error, AppError::Auth { .. }), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_held_lock_reads_as_plain_language() {
+        let error = classify(
+            ErrorCode::Locked,
+            ErrorClass::Index,
+            "the index is locked; this might be due to a concurrent or crashed process",
+        );
+        match error {
+            AppError::Io { message } => assert!(!message.contains("index"), "{message}"),
+            other => panic!("expected Io, got {other:?}"),
         }
     }
 

@@ -366,6 +366,7 @@ export {
   fileKindLabel,
   fileKindShowsNotes,
   filterLooseFilesByKind,
+  pagesBesideNotes,
   type FileKindFilter,
 } from './file-kind-filter'
 export {

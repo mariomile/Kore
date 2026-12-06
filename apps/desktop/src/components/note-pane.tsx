@@ -252,7 +252,16 @@ export function NotePaneComponent({
     resolveImageUrl,
     resolveAssetOpenPath,
   })
-  const onWikiLinkClick = useWikiLinkNavigation(generation, path)
+  const openEmbeddedFile = useCallback(
+    (href: string) => {
+      const assetPath = resolveAssetOpenPath(href)
+      if (assetPath !== null) {
+        void openOrViewAsset(assetPath)
+      }
+    },
+    [resolveAssetOpenPath, openOrViewAsset],
+  )
+  const onWikiLinkClick = useWikiLinkNavigation(generation, path, openOrViewAsset)
   const onNoteLinkClick = useMarkdownLinkNavigation(generation, path)
   const { onWikilinkSearch, onTagSearch } = useEditorAutocomplete()
   // The index's privacy flag for this note, overlay-backed so an in-app
@@ -705,7 +714,7 @@ export function NotePaneComponent({
             note previews nothing — and an unresolved row counts as private,
             the same fail-closed rule the AI menu applies. */}
         <LinkPreviewCards enabled={noteRow?.isPrivate === false} />
-        <VaultMedia resolveUrl={resolveImageUrl} />
+        <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
         <NoteTitleIcon

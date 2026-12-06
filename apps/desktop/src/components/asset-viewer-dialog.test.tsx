@@ -1,13 +1,11 @@
 import { render } from 'vitest-browser-react'
 import { describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { setPlatformSurface } from '@/lib/platform-surface'
-import { AssetViewerDialog, opensInAssetViewer, viewableAssetKind } from './asset-viewer-dialog'
+import { AssetViewerDialog, viewableAssetKind } from './asset-viewer-dialog'
 
 describe('viewableAssetKind', () => {
   it('routes viewable kinds to the viewer, everything else externally', () => {
-    expect(viewableAssetKind('assets/report.pdf')).toBe('pdf')
-    expect(viewableAssetKind('assets/Report.PDF')).toBe('pdf')
+    expect(viewableAssetKind('assets/report.pdf')).toBeNull()
     expect(viewableAssetKind('assets/page.html')).toBeNull()
     expect(viewableAssetKind('assets/data.csv')).toBe('csv')
     expect(viewableAssetKind('assets/data.tsv')).toBe('csv')
@@ -19,21 +17,6 @@ describe('viewableAssetKind', () => {
     expect(viewableAssetKind('Studio/Mood.JPG')).toBe('image')
     expect(viewableAssetKind('assets/photo.webp')).toBe('image')
     expect(viewableAssetKind('assets/archive.zip')).toBeNull()
-    expect(viewableAssetKind('assets/notes.pdf.bak')).toBeNull()
-  })
-})
-
-describe('opensInAssetViewer', () => {
-  it('leaves a PDF to the system preview on the mobile app only', () => {
-    expect(opensInAssetViewer('assets/report.pdf')).toBe(true)
-    expect(opensInAssetViewer('assets/archive.zip')).toBe(false)
-    setPlatformSurface({ mobileApp: true })
-    try {
-      expect(opensInAssetViewer('assets/report.pdf')).toBe(false)
-      expect(opensInAssetViewer('assets/data.csv')).toBe(true)
-    } finally {
-      setPlatformSurface({ mobileApp: false })
-    }
   })
 })
 
@@ -99,27 +82,10 @@ describe('data views', () => {
 })
 
 describe('AssetViewerDialog', () => {
-  it('renders a PDF in an unsandboxed frame with the file name as title', async () => {
-    const view = await render(
-      <AssetViewerDialog
-        assetPath="assets/quarterly-report.pdf"
-        url="kore-asset://localhost/1/assets/quarterly-report.pdf"
-        onClose={() => {}}
-        onOpenExternally={() => {}}
-      />,
-    )
-    await expect.element(view.getByText('quarterly-report.pdf')).toBeVisible()
-    const frame = view.getByTitle('quarterly-report.pdf').element()
-    expect(frame.getAttribute('src')).toContain('quarterly-report.pdf')
-    // The webview's PDF plugin does not run inside a sandboxed frame.
-    expect(frame.hasAttribute('sandbox')).toBe(false)
-    await view.unmount()
-  })
-
   it('falls back to a message when the URL cannot be resolved', async () => {
     const view = await render(
       <AssetViewerDialog
-        assetPath="assets/report.pdf"
+        assetPath="assets/memo.docx"
         url={null}
         onClose={() => {}}
         onOpenExternally={() => {}}
@@ -134,8 +100,8 @@ describe('AssetViewerDialog', () => {
     const onOpenExternally = vi.fn()
     const view = await render(
       <AssetViewerDialog
-        assetPath="assets/report.pdf"
-        url="kore-asset://localhost/1/assets/report.pdf"
+        assetPath="assets/memo.docx"
+        url="kore-asset://localhost/1/assets/memo.docx"
         onClose={onClose}
         onOpenExternally={onOpenExternally}
       />,

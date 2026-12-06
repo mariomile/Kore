@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-06 — Kore Native experiment (branch claude/project-thread-8mb9ds, not on master)
+
+- Overview video of the SwiftUI iPhone app: `apps/ios-native/bench/video/kore-native-overview.mp4` (4:55, captions in Italian, synthetic vault, demo chat). Walked by the new `KoreNativeUITests` XCUITest target (`TourTests.swift`). Verified by a still grid of the final cut.
+- Fixed: today's meetings often missing in Daily (one calendar reader shared by the three pager pages); each day page now reads its own (`TodayScreen.swift`).
+- Open in the native app: photo insert from the `/` menu does nothing on the simulator; numbered lists continue with "1."; no long-press link preview in the editor.
+- Gotchas: `simctl recordVideo` timestamps drift from wall clock under load, so caption timing was calibrated against the test's screenshots; XcodeGen generates the three `Info.plist` files (left untracked).
+
 ## 2026-12-02 — 0.167.0
 
 - Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac).

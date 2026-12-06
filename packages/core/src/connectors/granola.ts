@@ -295,6 +295,27 @@ async function fetchNote(
   return { ...note, transcript: Array.isArray(transcript) ? transcript : transcript.transcript }
 }
 
+/**
+ * A listed meeting's detail, or `null` when Granola no longer serves it
+ * (404: deleted, unshared, or its summary withdrawn since the list was
+ * read). One such meeting is skipped, never allowed to fail the whole run:
+ * the run would stop on it every time and no later meeting would land.
+ */
+async function fetchListedNote(
+  input: ConnectorFetchInput,
+  id: string,
+  withTranscript: boolean,
+): Promise<GranolaNote | null> {
+  try {
+    return await fetchNote(input, id, withTranscript)
+  } catch (cause) {
+    if (cause instanceof HttpStatusError && cause.status === 404) {
+      return null
+    }
+    throw cause
+  }
+}
+
 async function* fetchNotes(input: ConnectorFetchInput): AsyncIterable<ConnectorNote> {
   const content: GranolaContent = {
     privateNotes: input.options['privateNotes'] === true,
@@ -325,7 +346,10 @@ async function* fetchNotes(input: ConnectorFetchInput): AsyncIterable<ConnectorN
         continue
       }
       await sleep(REQUEST_SPACING_MS)
-      const note = await fetchNote(input, listed.id, content.transcript)
+      const note = await fetchListedNote(input, listed.id, content.transcript)
+      if (note === null) {
+        continue
+      }
       const rendered = meetingNote(note, input.tags, content)
       if (rendered !== null) {
         yield rendered

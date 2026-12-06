@@ -597,6 +597,7 @@ export {
 export {
   connectorRunSettings,
   isConnectorSyncDue,
+  isQuietConnectorFailure,
   type ConnectorRunSettings,
 } from '../connectors/schedule'
 export {

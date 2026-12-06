@@ -6,8 +6,8 @@ import {
   getSecret,
   hasBridge,
   isConnectorSyncDue,
+  isQuietConnectorFailure,
   syncConnector,
-  toAppError,
   type Connector,
   type ConnectorId,
   type ConnectorSettings,
@@ -82,6 +82,15 @@ export function createConnectorController(
     publish({ running: snapshot.running, statuses: { ...snapshot.statuses, [id]: status } })
   }
 
+  /** Record a failed run; unless it may retry quietly, tell the user once per message. */
+  function fail(connector: Connector, message: string, quiet: boolean): void {
+    record(connector.id, { kind: 'failed', message })
+    if (!quiet && surfaced.get(connector.id) !== message) {
+      surfaced.set(connector.id, message)
+      startOperation(`Syncing ${connector.label}`).fail(message)
+    }
+  }
+
   async function syncOne(
     connector: Connector,
     entry: ConnectorSettings,
@@ -92,10 +101,8 @@ export function createConnectorController(
     try {
       const token = await getSecret(connectorSecretName(id))
       if (token === null || token.trim() === '') {
-        record(id, {
-          kind: 'failed',
-          message: `Add your ${connector.label} ${connector.tokenNoun}.`,
-        })
+        // A key the keychain no longer gives back stops every run: say so.
+        fail(connector, `Add your ${connector.label} ${connector.tokenNoun}.`, false)
         return
       }
       const result = await syncConnector({
@@ -112,14 +119,9 @@ export function createConnectorController(
       surfaced.delete(id)
       record(id, { kind: 'synced', created: result.created, updated: result.updated })
     } catch (cause) {
-      const message = errorMessage(cause)
-      record(id, { kind: 'failed', message })
       // Offline retries quietly on the next trigger; anything else (a revoked
-      // token, a bad folder) needs the user, once.
-      if (toAppError(cause).kind !== 'network' && surfaced.get(id) !== message) {
-        surfaced.set(id, message)
-        startOperation(`Syncing ${connector.label}`).fail(message)
-      }
+      // token, a bad folder, a source answering with an error) needs the user.
+      fail(connector, errorMessage(cause), isQuietConnectorFailure(cause))
     } finally {
       publish({ ...snapshot, running: null })
     }

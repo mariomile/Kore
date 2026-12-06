@@ -1,5 +1,8 @@
-# Kore's release channel: a macOS DMG plus signed updater artifacts,
-# published to a GitHub release on every version tag.
+# Kore's release channel: a macOS DMG and a Windows installer plus signed
+# updater artifacts, published to a GitHub release on every version tag.
+# The release page is public, so
+# https://github.com/mariomile/Kore/releases/latest is the download link for
+# both platforms.
 #
 # Two signing modes, picked by which secrets exist:
 #
@@ -63,6 +66,11 @@ jobs:
       # presence of the updater key as an env flag instead.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       HAS_DEVELOPER_ID: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      # The `windows` job below attaches the installer to this same release.
+      WINDOWS_INSTALL_NOTE: >-
+        **Windows:** download the `-setup.exe` and run it. It is not signed
+        yet, so Windows shows "Windows protected your PC": click
+        "More info", then "Run anyway".
     steps:
       - uses: actions/checkout@v4
 
@@ -159,6 +167,25 @@ jobs:
           clean_issuer=$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')
           echo "::add-mask::$clean_certificate"
           echo "::add-mask::$CERTIFICATE_PASSWORD"
+          # Preflight the .p12 the way the Tauri bundler will read it, so a
+          # wrong password or an export that holds only the private key (the
+          # easy Keychain Access mistake) fails here in seconds, not after the
+          # 25-minute build with "failed to resolve signing identity".
+          p12_path="$RUNNER_TEMP/developer-id.p12"
+          check_keychain="$RUNNER_TEMP/developer-id-check.keychain-db"
+          printf '%s' "$clean_certificate" | base64 --decode > "$p12_path"
+          security create-keychain -p preflight "$check_keychain"
+          security unlock-keychain -p preflight "$check_keychain"
+          if ! security import "$p12_path" -P "$CERTIFICATE_PASSWORD" -k "$check_keychain" > /dev/null; then
+            echo "::error::APPLE_CERTIFICATE could not be imported: check that APPLE_CERTIFICATE_PASSWORD is the password the .p12 was exported with."
+            exit 1
+          fi
+          if ! security find-certificate -c 'Developer ID Application:' "$check_keychain" > /dev/null 2>&1; then
+            echo "::error::APPLE_CERTIFICATE holds no 'Developer ID Application' certificate, only a key. Re-export it from Keychain Access > My Certificates by right-clicking the certificate row, not the private key under it."
+            exit 1
+          fi
+          security delete-keychain "$check_keychain"
+          rm -f "$p12_path"
           {
             echo "APPLE_CERTIFICATE=$clean_certificate"
             echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
@@ -209,6 +236,8 @@ jobs:
 
             ${{ env.RELEASE_INSTALL_NOTE }}
 
+            ${{ env.WINDOWS_INSTALL_NOTE }}
+
             **Updates:** the app checks this repository's latest release and
             updates itself; nothing to download manually after this.
           releaseDraft: false
@@ -230,6 +259,8 @@ jobs:
             ${{ env.RELEASE_NOTES }}
 
             ${{ env.RELEASE_INSTALL_NOTE }}
+
+            ${{ env.WINDOWS_INSTALL_NOTE }}
 
             _This release was built without the updater keypair, so it will
             not auto-update. Add the `TAURI_SIGNING_PRIVATE_KEY` secrets and
@@ -274,3 +305,83 @@ jobs:
               --remove-label 'autorelease: pending' \
               --add-label 'autorelease: tagged'
           done
+
+  # The Windows installer (x64 NSIS, unsigned: no Windows code-signing
+  # certificate yet, so SmartScreen warns on first launch) joins the release
+  # the macOS job just published. Running after it means the release and its
+  # latest.json already exist, so tauri-action adds the `windows-x86_64` entry
+  # instead of racing the macOS upload, and installed Windows copies
+  # auto-update from the same latest.json.
+  windows:
+    name: Build and publish (Windows x64)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Pinned: cargo 1.100's build-dir layout breaks tauri-build 2.6.3
+          # (sidecar copy hits IsADirectory). Unpin with the tauri 2.12 upgrade.
+          toolchain: 1.99.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Only the packages the app depends on (the Kore Cloud worker bundle
+      # among them); the beforeBuildCommand then builds the app itself once.
+      - name: Build workspace
+        run: pnpm turbo run build --filter=@kore/desktop^...
+
+      # Same sanitizing as the macOS job, and the same either/or: without the
+      # updater keypair the installer ships without updater artifacts.
+      - name: Choose the updater mode
+        run: |
+          if [ "$HAS_UPDATER_KEY" != 'true' ]; then
+            echo 'UPDATER_CONFIG={"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          clean_key=$(printf '%s' "$KEY" | tr -d '\n\r')
+          clean_password=$(printf '%s' "$PASSWORD" | tr -d '\n\r')
+          echo "::add-mask::$clean_key"
+          echo "::add-mask::$clean_password"
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY=$clean_key"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$clean_password"
+            echo 'UPDATER_CONFIG={}'
+          } >> "$GITHUB_ENV"
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # No releaseName/releaseBody: the release is the macOS job's, and its
+      # notes stay as written there.
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: --bundles nsis --config '${{ env.UPDATER_CONFIG }}'
+          tagName: v__VERSION__
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: ${{ env.HAS_UPDATER_KEY == 'true' }}

@@ -1,5 +1,14 @@
 import { useMemo, useState, type ReactElement } from 'react'
-import { findFolder, folderDisplayName, parseSearchQuery, sortNoteList } from '@kore/core'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  displayNoteTitle,
+  findFolder,
+  folderDisplayName,
+  isDaily,
+  listNotes,
+  sortNoteList,
+  type NoteListEntry,
+} from '@kore/core'
 import { ChevronLeft, Folder, MoreHorizontal } from '@/components/icons'
 import { useFolderLooseFiles } from '@/components/all-notes/folder-files'
 import { FolderFilesSection } from '@/components/all-notes/folder-files-section'
@@ -12,9 +21,10 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
+import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useFolderTree } from '@/hooks/use-folder-tree'
 import type { MoveTarget } from '@/lib/folders/use-folder-operations'
-import { folderOf } from '@/lib/notes/use-note-bulk-actions'
+import { allNotesQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
 import { FolderActionsDrawer } from '@/mobile/folder-actions-drawer'
 import { FolderRows } from '@/mobile/folder-rows'
@@ -22,8 +32,7 @@ import { LayoutToggle } from '@/mobile/layout-toggle'
 import { MoveToDrawer } from '@/mobile/move-to-drawer'
 import { NoteCardGrid } from '@/mobile/note-card-grid'
 import { NoteRowList } from '@/mobile/note-row-list'
-import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
-import { folderSearchQuery } from '@/mobile/search-filters/filter-state'
+import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -32,6 +41,18 @@ import { useRouter } from '@/routing/router'
 
 /** How many file rows the page shows above its notes before "Show all". */
 const FOLDER_FILE_ROWS = 3
+
+/** A folder page row: the list entry as the Notes tab's rows draw it. */
+function rowForEntry(entry: NoteListEntry): NoteRowModel {
+  return {
+    path: entry.path,
+    titleSegments: [{ text: displayNoteTitle(entry.title), highlighted: false }],
+    mtime: entry.mtime,
+    isPinned: entry.isPinned,
+    canDelete: !isDaily(entry.path),
+    snippet: entry.snippet.trim() === '' ? [] : [{ text: entry.snippet, highlighted: false }],
+  }
+}
 
 interface MobileFolderProps {
   /** Graph-relative folder; `''` is the vault's top level ("Folders"). */
@@ -64,21 +85,35 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
   const [dialog, setDialog] = useState<FolderDialogState | null>(null)
   const [moving, setMoving] = useState<MoveTarget | null>(null)
 
-  const search = useMemo(
-    () => parseSearchQuery(atTop ? '' : folderSearchQuery(folder)),
-    [atTop, folder],
-  )
-  const { feed, enabled, removeDeletedRow } = useNoteSearchFeed(search)
+  // The Mac folder page's population (`listNotes` with a folder): whatever
+  // is filed in the folder, dailies included, matched by exact path prefix.
+  // The Notes tab's feed leaves dailies out, so a `daily/` folder counted
+  // hundreds of notes in the list above and showed almost none here.
+  const queryClient = useQueryClient()
+  const enabled = useBridgeReady() && graph !== null
+  const listFolder = useMemo(() => ({ path: folder, recursive }), [folder, recursive])
+  const listKey = allNotesQueryKey(graph?.root, null, listFolder)
+  const { data: entries } = useQuery({
+    queryKey: listKey,
+    queryFn: () => listNotes({ folder: listFolder }),
+    enabled,
+  })
   const sort = settings.allNotesSort
-  const rows = useMemo(() => {
-    if (feed === undefined) {
-      return feed
-    }
-    const inFolder = recursive
-      ? feed.hits
-      : feed.hits.filter((hit) => folderOf(hit.path) === folder)
-    return (sort === 'updated-desc' ? inFolder : sortNoteList(inFolder, sort)).map(rowForHit)
-  }, [feed, folder, recursive, sort])
+  const rows = useMemo(
+    () =>
+      entries === undefined
+        ? entries
+        : // `listNotes` already orders pinned first, then newest.
+          (sort === 'updated-desc' ? entries : sortNoteList(entries, sort)).map(rowForEntry),
+    [entries, sort],
+  )
+  const removeDeletedRow = (path: string): void => {
+    // No invalidate: the index can still hold the row until the delete's
+    // reindex lands, and a refetch would bring it back.
+    queryClient.setQueryData<NoteListEntry[]>(listKey, (cached) =>
+      cached?.filter((entry) => entry.path !== path),
+    )
+  }
 
   const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
   const { openAsset: openFile, viewer: fileViewer } = useAssetOpener({

@@ -1,0 +1,29 @@
+[package]
+name = "kore-embed"
+version = "0.1.0"
+description = "The local embedding model: its pinned spec, the download, and llama.cpp inference."
+edition = "2021"
+
+[features]
+# The pinned, resumable model download. The app downloads; the CLI only reads
+# the file the app already has, so it builds without an HTTP client.
+download = ["dep:reqwest", "dep:sha2", "dep:tokio"]
+
+[dependencies]
+tracing = "0.1.44"
+reqwest = { version = "0.12.28", default-features = false, features = [
+  "rustls-tls",
+], optional = true }
+sha2 = { workspace = true, optional = true }
+tokio = { version = "1.52.3", features = ["fs", "io-util", "rt"], optional = true }
+
+# Intel macOS and Android use the stand-in in `unsupported.rs`. ggml builds
+# Metal for every Apple target, without a feature flag. The default features
+# add OpenMP and llama.cpp's `common` library, which embedding does not use.
+[target.'cfg(not(any(target_os = "android", all(target_os = "macos", target_arch = "x86_64"))))'.dependencies]
+llama-cpp-2 = { version = "0.1.161", default-features = false }
+llama-cpp-sys-2 = { version = "0.1.161", default-features = false }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { version = "1.52.3", features = ["macros", "net", "rt", "fs", "io-util"] }

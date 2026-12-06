@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { foldTag, type OpenTab } from '@kore/core'
+import { foldTag, isHtmlPath, type OpenTab } from '@kore/core'
 import { TagIcon } from '@/components/tags/tag-icon'
 import { useTagIcons } from '@/hooks/use-tag-icons'
 import {
@@ -53,8 +53,13 @@ export function OpenTabIcon({ tab, className }: OpenTabIconProps): ReactElement 
   if (tab.kind === 'localGraph') {
     return <Graph aria-hidden className={className} />
   }
-  if (tab.kind === 'html') {
-    return <Globe aria-hidden className={className} />
+  if (tab.kind === 'file') {
+    // The same marks as the file's row in a folder: a page for a PDF.
+    return isHtmlPath(tab.path) ? (
+      <Globe aria-hidden className={className} />
+    ) : (
+      <Note aria-hidden className={className} />
+    )
   }
   if (tab.kind === 'library') {
     return <Book aria-hidden className={className} />

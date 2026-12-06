@@ -1,26 +1,20 @@
 import type { ReactElement } from 'react'
 import type {
+  DailyLayout,
   EditorFontFamily,
   EditorLineSpacing,
   EditorMarkdownSyntax,
   EditorTextSize,
 } from '@kore/core'
-import { cn } from '@/lib/utils'
 import { useSettings } from '@/providers/settings-provider'
 import { SettingsField } from './field'
 import { KeyboardShortcutsField } from './keyboard-shortcuts-field'
-import { SettingsOptionCard } from './option-card'
+import { SettingsOptionCardGroup, type SettingsOptionCardChoice } from './option-card-group'
 import { QuickEntryShortcutField } from './quick-entry-shortcut-field'
 import { SettingsSection } from './section'
 import { SettingsSwitchField } from './switch-field'
 
-interface MarkdownSyntaxOption {
-  value: EditorMarkdownSyntax
-  label: string
-  description: string
-}
-
-const MARKDOWN_SYNTAX_OPTIONS: MarkdownSyntaxOption[] = [
+const MARKDOWN_SYNTAX_OPTIONS: SettingsOptionCardChoice<EditorMarkdownSyntax>[] = [
   {
     value: 'hide',
     label: 'Hide',
@@ -38,13 +32,7 @@ const MARKDOWN_SYNTAX_OPTIONS: MarkdownSyntaxOption[] = [
   },
 ]
 
-interface TextSizeOption {
-  value: EditorTextSize
-  label: string
-  description: string
-}
-
-const TEXT_SIZE_OPTIONS: TextSizeOption[] = [
+const TEXT_SIZE_OPTIONS: SettingsOptionCardChoice<EditorTextSize>[] = [
   {
     value: 'small',
     label: 'Small',
@@ -62,13 +50,7 @@ const TEXT_SIZE_OPTIONS: TextSizeOption[] = [
   },
 ]
 
-interface FontFamilyOption {
-  value: EditorFontFamily
-  label: string
-  description: string
-}
-
-const FONT_FAMILY_OPTIONS: FontFamilyOption[] = [
+const FONT_FAMILY_OPTIONS: SettingsOptionCardChoice<EditorFontFamily>[] = [
   {
     value: 'sans',
     label: 'Sans',
@@ -91,13 +73,20 @@ const FONT_FAMILY_OPTIONS: FontFamilyOption[] = [
   },
 ]
 
-interface LineSpacingOption {
-  value: EditorLineSpacing
-  label: string
-  description: string
-}
+const DAILY_LAYOUT_OPTIONS: SettingsOptionCardChoice<DailyLayout>[] = [
+  {
+    value: 'page',
+    label: 'One day per page',
+    description: 'Move between days with ‹ ›',
+  },
+  {
+    value: 'stream',
+    label: 'Continuous',
+    description: 'Every day in one scroll',
+  },
+]
 
-const LINE_SPACING_OPTIONS: LineSpacingOption[] = [
+const LINE_SPACING_OPTIONS: SettingsOptionCardChoice<EditorLineSpacing>[] = [
   {
     value: 'compact',
     label: 'Compact',
@@ -124,159 +113,56 @@ export function EditorSection(): ReactElement {
         legend="Markdown syntax"
         description="How literal markdown characters (**, `, etc.) are displayed while editing."
       >
-        <div className="mt-3 @container">
-          <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3">
-            {MARKDOWN_SYNTAX_OPTIONS.map((option) => {
-              const selected = settings.editorMarkdownSyntax === option.value
-              return (
-                <SettingsOptionCard
-                  key={option.value}
-                  selected={selected}
-                  className="items-start justify-between gap-3 px-3 py-2.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block text-sm font-medium',
-                        selected && 'text-accent-soft-text',
-                      )}
-                    >
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-text-muted">
-                      {option.description}
-                    </span>
-                  </span>
-                  <input
-                    type="radio"
-                    name="editor-markdown-syntax"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => updateSettings({ editorMarkdownSyntax: option.value })}
-                    className="mt-0.5 shrink-0 accent-accent"
-                  />
-                </SettingsOptionCard>
-              )
-            })}
-          </div>
-        </div>
+        <SettingsOptionCardGroup
+          name="editor-markdown-syntax"
+          options={MARKDOWN_SYNTAX_OPTIONS}
+          selected={settings.editorMarkdownSyntax}
+          onSelect={(value) => updateSettings({ editorMarkdownSyntax: value })}
+          columns={3}
+        />
       </SettingsField>
 
       <SettingsField legend="Text size" description="The reading size of the note editor.">
-        <div className="mt-3 @container">
-          <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3">
-            {TEXT_SIZE_OPTIONS.map((option) => {
-              const selected = settings.editorTextSize === option.value
-              return (
-                <SettingsOptionCard
-                  key={option.value}
-                  selected={selected}
-                  className="items-start justify-between gap-3 px-3 py-2.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block text-sm font-medium',
-                        selected && 'text-accent-soft-text',
-                      )}
-                    >
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-text-muted">
-                      {option.description}
-                    </span>
-                  </span>
-                  <input
-                    type="radio"
-                    name="editor-text-size"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => updateSettings({ editorTextSize: option.value })}
-                    className="mt-0.5 shrink-0 accent-accent"
-                  />
-                </SettingsOptionCard>
-              )
-            })}
-          </div>
-        </div>
+        <SettingsOptionCardGroup
+          name="editor-text-size"
+          options={TEXT_SIZE_OPTIONS}
+          selected={settings.editorTextSize}
+          onSelect={(value) => updateSettings({ editorTextSize: value })}
+          columns={3}
+        />
       </SettingsField>
 
       <SettingsField legend="Font" description="The typeface notes are written in.">
-        <div className="mt-3 @container">
-          <div className="grid grid-cols-1 gap-2 @xl:grid-cols-4">
-            {FONT_FAMILY_OPTIONS.map((option) => {
-              const selected = settings.editorFontFamily === option.value
-              return (
-                <SettingsOptionCard
-                  key={option.value}
-                  selected={selected}
-                  className="items-start justify-between gap-3 px-3 py-2.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block text-sm font-medium',
-                        selected && 'text-accent-soft-text',
-                      )}
-                    >
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-text-muted">
-                      {option.description}
-                    </span>
-                  </span>
-                  <input
-                    type="radio"
-                    name="editor-font-family"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => updateSettings({ editorFontFamily: option.value })}
-                    className="mt-0.5 shrink-0 accent-accent"
-                  />
-                </SettingsOptionCard>
-              )
-            })}
-          </div>
-        </div>
+        <SettingsOptionCardGroup
+          name="editor-font-family"
+          options={FONT_FAMILY_OPTIONS}
+          selected={settings.editorFontFamily}
+          onSelect={(value) => updateSettings({ editorFontFamily: value })}
+          columns={4}
+        />
       </SettingsField>
 
       <SettingsField legend="Line spacing" description="The vertical rhythm of note text.">
-        <div className="mt-3 @container">
-          <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3">
-            {LINE_SPACING_OPTIONS.map((option) => {
-              const selected = settings.editorLineSpacing === option.value
-              return (
-                <SettingsOptionCard
-                  key={option.value}
-                  selected={selected}
-                  className="items-start justify-between gap-3 px-3 py-2.5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block text-sm font-medium',
-                        selected && 'text-accent-soft-text',
-                      )}
-                    >
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-text-muted">
-                      {option.description}
-                    </span>
-                  </span>
-                  <input
-                    type="radio"
-                    name="editor-line-spacing"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => updateSettings({ editorLineSpacing: option.value })}
-                    className="mt-0.5 shrink-0 accent-accent"
-                  />
-                </SettingsOptionCard>
-              )
-            })}
-          </div>
-        </div>
+        <SettingsOptionCardGroup
+          name="editor-line-spacing"
+          options={LINE_SPACING_OPTIONS}
+          selected={settings.editorLineSpacing}
+          onSelect={(value) => updateSettings({ editorLineSpacing: value })}
+          columns={3}
+        />
+      </SettingsField>
+
+      <SettingsField
+        legend="Daily notes"
+        description="How the daily notes are laid out on the Mac."
+      >
+        <SettingsOptionCardGroup
+          name="daily-layout"
+          options={DAILY_LAYOUT_OPTIONS}
+          selected={settings.dailyLayout}
+          onSelect={(value) => updateSettings({ dailyLayout: value })}
+          columns={2}
+        />
       </SettingsField>
 
       <SettingsSwitchField

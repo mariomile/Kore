@@ -36,6 +36,16 @@ pub(super) fn open_existing(root: &Path) -> AppResult<Repository> {
     Ok(Repository::open(root)?)
 }
 
+/// Open the graph's repository for a write (commit, merge, fetch, push),
+/// first removing locks a killed earlier write left behind (see [`locks`]).
+///
+/// [`locks`]: super::locks
+pub(super) fn open_for_write(root: &Path) -> AppResult<Repository> {
+    let repo = open_existing(root)?;
+    super::locks::clear_stale_locks(repo.path());
+    Ok(repo)
+}
+
 /// Refuse to operate on a repository mid-operation (a rebase/merge the user
 /// started with the git CLI). Guessing here could destroy their state.
 pub(super) fn ensure_clean_state(repo: &Repository) -> AppResult<()> {

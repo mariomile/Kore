@@ -8,15 +8,13 @@ import {
   type ReactElement,
 } from 'react'
 import { Virtualizer, type VirtualizerHandle } from 'virtua'
-import { dailyPath, isIsoWeekStart } from '@kore/core'
+import { dailyPath } from '@kore/core'
 import { DailyDay } from '@/components/daily-day'
+import { DailyDayHeading } from '@/components/daily-day-heading'
 import { DailyDatePill } from '@/components/daily-date-pill'
-import { WeekEyebrow } from '@/components/weekly/week-entry-points'
 import { ScrollVeil } from '@/components/scroll-veil'
 import type { NoteEditorHandle } from '@/editor/note-editor'
-import { formatDayLabel, todayIso } from '@/lib/dates'
-import { cn } from '@/lib/utils'
-import { useSettings } from '@/providers/settings-provider'
+import { todayIso } from '@/lib/dates'
 import { useToday } from '@/lib/use-today'
 import { createDayWindow, dateAtIndex, indexOfDate, neighborDate } from '@/lib/day-window'
 import { useSetFocusedDailyDate } from '@/providers/focused-daily-provider'
@@ -35,7 +33,7 @@ interface PendingDayFocus {
 /** The size guess virtua uses for a row it has not measured yet. */
 export const ESTIMATED_DAY_HEIGHT = 220
 
-interface DailyStreamProps {
+export interface DailyStreamProps {
   /** The day to anchor/scroll to, or the live local day for the `today` route. */
   target: { kind: 'today' } | { kind: 'date'; date: string }
 }
@@ -53,7 +51,7 @@ interface DailyStreamProps {
  * un-layered `.kore-editor` padding reset, which every `@layer utilities` rule
  * loses to regardless of order.
  */
-const CONTENT_GUTTER = 'kore-content-gutter'
+export const CONTENT_GUTTER = 'kore-content-gutter'
 
 /**
  * The daily stream (Plan 06b): a virtualized chronological run of days — past
@@ -79,7 +77,6 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const today = useToday()
   const targetDate = target.kind === 'today' ? today : target.date
-  const { settings } = useSettings()
 
   // targetDate is read at arrival time, not reacted to. On the `today` route
   // it follows this component's live clock — the same value that paints the
@@ -343,26 +340,12 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
                   setFocusIndex(index)
                 }}
               >
-                {/* Each week opens from its first day: a quiet eyebrow over
-                  Monday's subject, the stream's only week marker. */}
-                {isIsoWeekStart(date) ? (
-                  <WeekEyebrow date={date} className={cn('mb-2', CONTENT_GUTTER)} />
-                ) : null}
-                {/* The date is the day's display-sized subject, today tinted
-                  brand. The hairline under it belongs to the content column
-                  (the inner span), not the pane edge. */}
-                <h2
-                  className={cn(
-                    'kore-daily-subject mb-4',
-                    CONTENT_GUTTER,
-                    isToday && 'text-accent',
-                  )}
+                <DailyDayHeading
+                  date={date}
+                  isToday={isToday}
+                  gutterClassName={CONTENT_GUTTER}
                   onClick={() => handleSubjectClick(date)}
-                >
-                  <span className="block border-b border-border pb-3">
-                    {formatDayLabel(date, settings.dateFormat)}
-                  </span>
-                </h2>
+                />
                 <DailyDay
                   live={isLive}
                   onActivate={wakeDay}

@@ -1882,6 +1882,80 @@ fn grep_finds_every_line_and_skips_private_notes() {
 }
 
 #[test]
+fn grep_narrows_by_folder_skips_the_run_log_and_pages_with_a_cursor() {
+    let fixture = agent_fixture();
+    fixture.write_note("System/runs/2026-12.md", "- remember: the budget is 40k\n");
+    fixture.write_note(
+        "System/memory/inbox/grok/2026-12-06.md",
+        "- fact: budget 40k\n",
+    );
+    fixture.write_note("notes/Archive/Old.md", "# Old\n\nthe old budget\n");
+    let paths = |body: &serde_json::Value| -> Vec<String> {
+        body["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| format!("{}:{}", hit["path"].as_str().unwrap(), hit["line"]))
+            .collect()
+    };
+
+    let everywhere = json(&kore(&fixture, &["--json", "grep", "budget"]));
+    assert_eq!(
+        paths(&everywhere),
+        [
+            "notes/Acme.md:7",
+            "notes/Ada.md:3",
+            "notes/Archive/Old.md:3"
+        ]
+    );
+    assert_eq!(
+        everywhere["excluded"],
+        serde_json::json!(["System/runs/", "System/memory/inbox/"])
+    );
+
+    let narrowed = json(&kore(
+        &fixture,
+        &[
+            "--json",
+            "grep",
+            "--path",
+            "notes",
+            "--exclude",
+            "notes/Archive",
+            "budget",
+        ],
+    ));
+    assert_eq!(paths(&narrowed), ["notes/Acme.md:7", "notes/Ada.md:3"]);
+
+    let runs = json(&kore(
+        &fixture,
+        &["--json", "grep", "--path=System/runs", "budget"],
+    ));
+    assert_eq!(paths(&runs), ["System/runs/2026-12.md:1"]);
+    assert_eq!(
+        runs["excluded"],
+        serde_json::json!(["System/memory/inbox/"])
+    );
+
+    let first = json(&kore(&fixture, &["--json", "grep", "--limit=2", "budget"]));
+    assert_eq!(first["truncated"], true);
+    assert_eq!(first["nextCursor"], "notes/Ada.md#3");
+    let rest = json(&kore(
+        &fixture,
+        &[
+            "--json",
+            "grep",
+            "--limit=2",
+            "--cursor=notes/Ada.md#3",
+            "budget",
+        ],
+    ));
+    assert_eq!(paths(&rest), ["notes/Archive/Old.md:3"]);
+    assert_eq!(rest["truncated"], false);
+    assert!(rest.get("nextCursor").is_none());
+}
+
+#[test]
 fn route_joins_notes_through_links_either_way_but_never_a_private_one() {
     let fixture = agent_fixture();
     let output = kore(&fixture, &["--json", "route", "Ada", "Plan"]);

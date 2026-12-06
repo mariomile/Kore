@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-06 — 0.171.0
+
+- Shipped #842 sync clears stale git locks (iPhone Sync now button); #843 iPhone folder pages list every note and swipe back; #808 Kore Cloud memory run record per agent write (Worker 0.6.0); #818 title-less notes show their name as title. First Mac DMG since 0.169.0 (0.169.1 and 0.170.0 Mac builds blocked by the Developer ID .p12); Release DMG gains an `unsigned` dispatch switch for that case.
+
 ## 2026-12-05 — 0.170.0
 
 - Shipped #840 daily notes one day per page on Mac (continuous stream in Settings); #800 PDFs and HTML pages open as pages and list on the Notes page; #835 multilingual semantic search (new on-device model); #836 semantic search on iPhone; #838 nested/named daily formats and Periodic Notes; #825 save retried once. Also first Mac build with #832 (0.169.1 never got a Mac DMG). CI: #831 Windows installer, #823 certificate preflight.

@@ -42,7 +42,14 @@ on:
     branches: ['release/dmg']
   # Manual fallback: builds the version in apps/desktop/package.json and
   # creates (or reuses) its v<version> tag and release.
-  workflow_dispatch: {}
+  # `unsigned: true` skips Developer ID signing for one run, so a release can
+  # ship while the certificate secret is being fixed.
+  workflow_dispatch:
+    inputs:
+      unsigned:
+        description: Ship an unsigned (ad-hoc) DMG even when APPLE_CERTIFICATE is set
+        type: boolean
+        default: false
 
 concurrency:
   group: release-dmg
@@ -65,7 +72,7 @@ jobs:
       # `secrets` is not allowed inside step `if:` expressions — surface the
       # presence of the updater key as an env flag instead.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-      HAS_DEVELOPER_ID: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_DEVELOPER_ID: ${{ secrets.APPLE_CERTIFICATE != '' && inputs.unsigned != true }}
       # The `windows` job below attaches the installer to this same release.
       WINDOWS_INSTALL_NOTE: >-
         **Windows:** download the `-setup.exe` and run it. It is not signed

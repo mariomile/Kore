@@ -28,6 +28,9 @@ pub struct Model {
     context: ManuallyDrop<LlamaContext<'static>>,
     /// Boxed so the address the context borrows stays put when `Model` moves.
     weights: Box<LlamaModel>,
+    /// The longest input, in tokens, the context has embedded since it was
+    /// built: what its output buffer is sized for (see [`Model::trim`]).
+    grown_to: usize,
 }
 
 impl Drop for Model {
@@ -70,13 +73,6 @@ fn backend() -> Result<&'static LlamaBackend, String> {
         .as_ref()
         .map_err(Clone::clone)
 }
-
-/// Inputs longer than this rebuild the context after their embed. llama.cpp
-/// sizes the context's output buffer for logits over the whole vocabulary
-/// (262k floats, ~1 MiB per token) even for embeddings, and never shrinks it,
-/// so one long chunk would keep up to ~2 GB resident until the model unloads.
-/// A fresh context costs ~9 ms; the weights stay loaded.
-const REBUILD_AFTER_TOKENS: usize = 256;
 
 /// One embedding context over `weights`.
 fn new_context(
@@ -128,6 +124,7 @@ impl Model {
         Ok(Self {
             context: ManuallyDrop::new(context),
             weights,
+            grown_to: 0,
         })
     }
 
@@ -155,9 +152,13 @@ impl Model {
             tokens.extend(eos);
         }
         let mut batch = LlamaBatch::new(tokens.len(), 1);
+        // Every token is an output: an encode pools over all of them, and
+        // llama.cpp warns on each call that marks fewer.
         batch
-            .add_sequence(&tokens, 0, false)
+            .add_sequence(&tokens, 0, true)
             .map_err(|err| err.to_string())?;
+        // The encode sizes the output buffer for this input before it can fail.
+        self.grown_to = self.grown_to.max(tokens.len());
         self.context
             .encode(&mut batch)
             .map_err(|err| err.to_string())?;
@@ -165,24 +166,42 @@ impl Model {
             .context
             .embeddings_seq_ith(0)
             .map_err(|err| err.to_string())?;
-        let vector = truncate_and_normalize(full, MODEL.dims)?;
-        if tokens.len() > REBUILD_AFTER_TOKENS {
-            self.rebuild_context();
-        }
-        Ok(vector)
+        truncate_and_normalize(full, MODEL.dims)
     }
 
-    /// Swaps in a fresh context, releasing the output buffer a long input
-    /// grew. On failure the old context stays: it still embeds, only larger.
-    fn rebuild_context(&mut self) {
+    /// Gives back the memory the context's inputs grew, for when a host's
+    /// embedding goes quiet. Returns the tokens it had grown to, or `None`
+    /// when there was nothing to give back.
+    ///
+    /// llama.cpp sizes a context's output buffer for logits over the whole
+    /// vocabulary (262k floats, ~1 MiB per input token) even though an
+    /// embedding never reads them. It allocates and zeroes the buffer whenever
+    /// an input outgrows it and never shrinks it, so the buffer follows the
+    /// longest input the context has seen: ~0.4 GiB after a full note chunk of
+    /// prose, 2 GiB at the model's window. Only a fresh context (~9 ms, the
+    /// weights stay loaded) gives it back.
+    ///
+    /// The context is deliberately not rebuilt between embeds. Doing that
+    /// after every input over 256 tokens made a backfill allocate and zero
+    /// the buffer again for almost every chunk: 5 to 8 GB a second on a
+    /// 25k-chunk vault.
+    pub fn trim(&mut self) -> Option<usize> {
+        if self.grown_to == 0 {
+            return None;
+        }
         match backend().and_then(|backend| new_context(backend, &self.weights)) {
             Ok(fresh) => {
                 // SAFETY: the old context is dropped exactly once, here, and
                 // replaced at once, so `Drop` only ever sees the live one.
                 unsafe { ManuallyDrop::drop(&mut self.context) };
                 self.context = ManuallyDrop::new(fresh);
+                Some(std::mem::take(&mut self.grown_to))
             }
-            Err(err) => tracing::warn!(%err, "could not rebuild the embedding context"),
+            // The old context stays: it still embeds, only larger.
+            Err(err) => {
+                tracing::warn!(%err, "could not rebuild the embedding context");
+                None
+            }
         }
     }
 }
@@ -207,8 +226,18 @@ mod tests {
         assert!((norm - 1.0).abs() < 1e-4, "norm {norm}");
         assert_eq!(first, again);
         assert_ne!(first, query);
+        // The context keeps what its inputs grew until it is trimmed, and a
+        // trimmed one embeds the same.
+        assert!(model.trim().is_some());
+        assert_eq!(model.trim(), None);
+        assert_eq!(
+            model.embed_document("Notes about gardening").unwrap(),
+            first
+        );
+        // An input past the model's window is cut to it.
         let long = model.embed_document(&"word ".repeat(5000)).unwrap();
         assert_eq!(long.len(), MODEL.dims);
+        assert_eq!(model.trim(), Some(MODEL.max_tokens as usize));
         // A released model reloads cleanly (the app's idle unload).
         drop(model);
         let mut reloaded = Model::load(Path::new(&path)).unwrap();

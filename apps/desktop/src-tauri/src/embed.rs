@@ -13,6 +13,10 @@
 //! `uninitialized`: a never-loaded runtime may still need the download, which
 //! only the explicit opt-in is allowed to start, while an unloaded one is a
 //! pure file read.
+//!
+//! A loaded model also holds scratch memory sized for its longest input
+//! ([`Model::trim`]). It keeps that through a burst of embeds and gives it
+//! back after [`TRIM_AFTER_QUIET`] without one.
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::ffi::{c_int, c_uint};
@@ -92,6 +96,12 @@ enum Runtime {
 /// Idle time after which the loaded model is released.
 const IDLE_UNLOAD_AFTER: Duration = Duration::from_secs(15 * 60);
 
+/// Quiet time after which the model gives back what its last embeds grew
+/// ([`Model::trim`]): hundreds of MiB after a backfill. Long enough that a
+/// backfill, or a writing session that embeds at every pause, allocates that
+/// memory once instead of at every embed.
+const TRIM_AFTER_QUIET: Duration = Duration::from_secs(30);
+
 /// How often the idle watchdog re-checks. Coarse on purpose: releasing a
 /// minute late costs nothing, and a busy timer would.
 const IDLE_CHECK_EVERY: Duration = Duration::from_secs(60);
@@ -114,6 +124,12 @@ impl EmbedState {
         if let Ok(mut stamp) = self.last_used.lock() {
             *stamp = Some(Instant::now());
         }
+    }
+
+    /// How long ago the model was last loaded or used.
+    fn idle_for(&self) -> Option<Duration> {
+        let stamp = *self.last_used.lock().ok()?;
+        Some(stamp?.elapsed())
     }
 }
 
@@ -346,7 +362,7 @@ async fn load_model(app: &AppHandle, state: &State<'_, EmbedState>) -> AppResult
         // The idle clock starts at the load: a model loaded and never used is
         // exactly the case worth releasing.
         state.touch();
-        arm_idle_unload(app);
+        arm_idle_watchdog(app);
     }
     emit_status(app, &status);
     state.loaded.notify_waiters();
@@ -379,12 +395,13 @@ async fn fetch_and_load(app: &AppHandle, models_dir: std::path::PathBuf) -> Resu
     }
 }
 
-/// Start the watchdog that releases an idle model, unless one is running.
+/// Start the watchdog that releases an idle model, and before that what a
+/// quiet one grew, unless one is running.
 ///
 /// One thread per load, not one for the app's life: it exits as soon as it
 /// releases the model (or finds the runtime gone), and the next load arms a
 /// fresh one.
-fn arm_idle_unload(app: &AppHandle) {
+fn arm_idle_watchdog(app: &AppHandle) {
     if app
         .state::<EmbedState>()
         .idle_watchdog
@@ -404,7 +421,7 @@ fn arm_idle_unload(app: &AppHandle) {
                 },
             );
         }) {
-            IdleCheck::Waiting => continue,
+            IdleCheck::Waiting => trim_if_quiet(&state),
             IdleCheck::Released => {
                 tracing::info!("released the idle embedding model");
                 return;
@@ -446,13 +463,7 @@ fn unload_if_idle(
     if Arc::strong_count(model) > 1 {
         return IdleCheck::Waiting;
     }
-    let idle_for = state
-        .last_used
-        .lock()
-        .ok()
-        .and_then(|stamp| *stamp)
-        .map(|stamp| stamp.elapsed());
-    match idle_for {
+    match state.idle_for() {
         Some(elapsed) if elapsed >= idle_after => {
             *runtime = Runtime::Unloaded;
             // Publish and disarm before another request can start reloading.
@@ -463,6 +474,33 @@ fn unload_if_idle(
             IdleCheck::Released
         }
         _ => IdleCheck::Waiting,
+    }
+}
+
+/// Give back what the last embeds grew once embedding has been quiet for
+/// [`TRIM_AFTER_QUIET`]; the model stays loaded.
+fn trim_if_quiet(state: &EmbedState) {
+    if state.idle_for().is_none_or(|idle| idle < TRIM_AFTER_QUIET) {
+        return;
+    }
+    // Cloned out, so the runtime lock is not held while the context is
+    // rebuilt: `embed_status` takes that lock on the main thread.
+    let model = {
+        let Ok(runtime) = state.runtime.lock() else {
+            return;
+        };
+        let Runtime::Ready(model) = &*runtime else {
+            return;
+        };
+        Arc::clone(model)
+    };
+    // An embed that started meanwhile holds the model. It restarts the quiet
+    // clock on its way out, so a later tick looks again.
+    let Ok(mut model) = model.try_lock() else {
+        return;
+    };
+    if let Some(tokens) = model.trim() {
+        tracing::info!(tokens, "released the embedding context's output buffer");
     }
 }
 

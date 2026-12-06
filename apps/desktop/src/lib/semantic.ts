@@ -125,6 +125,8 @@ export async function backfillEmbeddingsVisibly(options: {
   isStale?: () => boolean
   /** The vault's folders kept out of the semantic index (`lib/semantic-exclusions`). */
   excludedFolders: readonly string[]
+  /** Set for a backfill nobody asked for: it waits while the user types or scrolls. */
+  yieldToUser?: () => Promise<void>
 }): Promise<'completed' | 'aborted' | 'failed'> {
   try {
     return await backfillEmbeddings({

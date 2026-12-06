@@ -62,9 +62,15 @@ The native runtime runs EmbeddingGemma 300M (Q8_0, truncated to 256
 dimensions) on llama.cpp, through the `kore-embed` crate (`crates/embed`).
 The loaded model owns its weights (~330 MB file) and one context; dropping it
 frees both. Apple Silicon runs it on Metal; other builds run on two CPU
-threads. llama.cpp grows the context's output buffer by ~1 MiB per input
-token and never shrinks it, so an input over 256 tokens rebuilds the context
-after its embed (~9 ms, weights kept) instead of holding up to ~2 GB.
+threads. llama.cpp sizes the context's output buffer at ~1 MiB per input
+token, allocates and zeroes it whenever an input outgrows it and never shrinks
+it; only a fresh context (~9 ms, weights kept) gives it back. So the context
+is kept through a burst of embeds and its buffer follows the burst's longest
+input: ~0.4 GB after a full note chunk of prose (about 400 tokens), 2 GB at
+the model's 2,048-token window. A backfill allocates it a few times as longer
+chunks come, not once per chunk. The context is rebuilt once embedding has
+been quiet for 30 seconds (`Model::trim`, from the idle watchdog, which looks
+once a minute).
 
 The production bounds are:
 
@@ -73,6 +79,8 @@ The production bounds are:
 | TypeScript inference request | At most 4 texts (`EMBEDDING_BATCH_SIZE`) |
 | Native inference request | At most 4 texts and 128 KiB total UTF-8 input; reject before model work |
 | Native model call | One text per call, truncated to the model's 2,048-token window |
+| Native context | Kept through a burst, with ~1 MiB of output buffer per token of its longest input; rebuilt after 30 s without an embed |
+| Background embedding | The backfill and live follow-ups wait until the keyboard and the scroll have rested for 2 s; a search and an explicit index rebuild do not wait |
 | Native queue | At most 8 admitted requests, FIFO execution; overload is an explicit error |
 | Blocking worker | One inference at a time; its admission lease survives caller cancellation until work finishes |
 | Chunk length | At most 1,500 UTF-16 code units, including long unbroken spans and tail merging |
@@ -177,6 +185,23 @@ phys_footprint ~95 MB after load, ~175 MB after embeds of any length with the
 context rebuild (2.3 GB after a 2048-token input without it), back to ~170 MB
 after dropping the model, flat across drop and reload cycles. A 200-word
 chunk embeds in ~16 ms on Metal.
+
+**Measured 2026-12-06** (0.171.0 re-embedding a 4,788-note vault, 24.7k
+chunks, M4 Pro with 24 GB and little of it free): while the backfill ran,
+`vm_stat` showed 325k to 470k zero-filled pages a second (5.3 to 7.7 GB/s,
+against 0.1 to 0.3 GB/s at rest) and the compressor up to 3.3 GB/s. Every
+chunk over 256 tokens rebuilt the context, so the next embed allocated and
+zeroed the output buffer again. The context is now kept through a burst (see
+"The embedding model"), so the footprint holds the buffer until the trim.
+
+Lab check of that change (Linux x86-64 on the CPU, a synthetic 6-layer model
+in EmbeddingGemma's architecture with its 262,144-token vocabulary; 400
+embeds, 60% of them full chunks of 330 to 450 tokens): 111.5 GiB zero-filled
+in 89.6 s before, 1.7 GiB in 21.6 s after, the same peak footprint (782
+against 775 MiB) and bit-identical vectors. With 3% of the chunks at 600 to
+900 tokens: 117.8 GiB before, 2.7 GiB after, and 14.3 GiB had the context
+been kept only up to 512 tokens. The Mac numbers after the change are still
+to be taken.
 
 ## Budgets
 

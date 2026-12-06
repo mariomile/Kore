@@ -18,6 +18,10 @@ impl Model {
     pub fn embed_document(&mut self, _text: &str) -> Result<Vec<f32>, String> {
         Err(unsupported())
     }
+
+    pub fn trim(&mut self) -> Option<usize> {
+        None
+    }
 }
 
 fn unsupported() -> String {

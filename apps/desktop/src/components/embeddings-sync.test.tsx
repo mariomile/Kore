@@ -3,8 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EmbedStatus, IndexAppliedListener } from '@kore/core'
 import { EmbeddingsSync } from './embeddings-sync'
 
+/** The one option of both embedding entry points these tests read back. */
+interface WithWait {
+  yieldToUser?: () => Promise<void>
+}
+
 const core = vi.hoisted(() => ({
-  embedNote: vi.fn(async () => ({ written: 0 })),
+  embedNote: vi.fn(async (_options: WithWait) => ({ written: 0 })),
   embedRelease: vi.fn(async () => {}),
   embedRemove: vi.fn(async () => {}),
   subscribeIndexApplied: vi.fn(),
@@ -22,7 +27,7 @@ vi.mock('@kore/core', async (importOriginal) => ({
 }))
 
 const semantic = vi.hoisted(() => ({
-  backfillEmbeddingsVisibly: vi.fn(async () => 'completed' as const),
+  backfillEmbeddingsVisibly: vi.fn(async (_options: WithWait) => 'completed' as const),
   consumeLegacySemanticOptIn: vi.fn(() => false),
 }))
 vi.mock('@/lib/semantic', () => semantic)
@@ -108,6 +113,7 @@ describe('EmbeddingsSync', () => {
         modelId: 'all-MiniLM-L6-v2',
         isStale: expect.any(Function),
         excludedFolders: exclusions.current,
+        yieldToUser: expect.any(Function),
       }),
     )
   })
@@ -134,6 +140,26 @@ describe('EmbeddingsSync', () => {
         expect.objectContaining({ excludedFolders: ['Input/Transcripts'] }),
       ),
     )
+  })
+
+  it('makes the backfill and the follow-ups wait while the user is typing', async () => {
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalled())
+    await vi.waitFor(() => expect(onApplied).not.toBeNull())
+    onApplied?.([{ kind: 'upsert', path: 'notes/a.md' }], 7)
+    await vi.waitFor(() => expect(core.embedNote).toHaveBeenCalled())
+    const yieldToUser = semantic.backfillEmbeddingsVisibly.mock.calls[0]?.[0].yieldToUser
+    expect(yieldToUser).toBeTypeOf('function')
+    expect(core.embedNote.mock.calls[0]?.[0].yieldToUser).toBe(yieldToUser)
+
+    await yieldToUser?.() // nobody is typing: the work goes through at once
+    document.body.dispatchEvent(new Event('keydown', { bubbles: true }))
+    let resolved = false
+    void yieldToUser?.().then(() => {
+      resolved = true
+    })
+    await flushQueue()
+    expect(resolved).toBe(false)
   })
 
   it('waits for a pause in edits before embedding, then embeds each note once', async () => {
@@ -241,6 +267,7 @@ describe('EmbeddingsSync', () => {
       modelId: 'all-MiniLM-L6-v2',
       isStale: expect.any(Function),
       excludedFolders: exclusions.current,
+      yieldToUser: expect.any(Function),
     })
     expect(core.embedNote).toHaveBeenCalledWith({
       path: 'notes/b.md',
@@ -248,6 +275,7 @@ describe('EmbeddingsSync', () => {
       modelId: 'all-MiniLM-L6-v2',
       isStale: expect.any(Function),
       excludedFolders: exclusions.current,
+      yieldToUser: expect.any(Function),
     })
   })
 

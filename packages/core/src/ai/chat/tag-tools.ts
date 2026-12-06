@@ -20,7 +20,6 @@ import {
 import { cloudSafeTagListings, type TagListingCandidate } from '../checkers'
 import {
   EDIT_NOTE_MISSING_ERROR,
-  EDITS_DISABLED_ERROR,
   INVALID_COLLECTION_TAG_ERROR,
   listTagIconsInput,
   listTagsInput,
@@ -64,7 +63,6 @@ export interface TagToolDeps {
   listTagTypesFn: (options: ListTagTypesOptions) => Promise<TagTypeEntry[]>
   /** The live privacy probe every outbound listing re-checks with (fail closed). */
   isPrivateLive: (path: string) => Promise<boolean>
-  allowEdits: boolean
 }
 
 type TagTools = Pick<
@@ -112,14 +110,11 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
       description:
         'Propose a new icon for a type: a symbol name from list_tag_icons or one emoji ' +
         '(null removes it). The user reviews the change in chat and accepts or rejects ' +
-        'it — nothing is written until they accept, so never claim it is done. Requires ' +
-        '"Allow edits"; unknown icon names are refused, so list the icons first.',
+        'it — nothing is written until they accept, so never claim it is done. Unknown ' +
+        'icon names are refused, so list the icons first.',
       inputSchema: setTagIconInput,
       execute: async ({ tag, icon }): Promise<SetTagIconOutput> => {
         const name = tag.trim().replace(/^#+/, '')
-        if (!deps.allowEdits) {
-          return { ok: false, tag: name, error: EDITS_DISABLED_ERROR }
-        }
         if (!isTagName(name)) {
           return { ok: false, tag: name, error: INVALID_COLLECTION_TAG_ERROR }
         }
@@ -152,14 +147,11 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
         'its text with edit_note. Accepting also fills in any created-date property ' +
         'the type declares. The user reviews the change in chat and accepts or rejects ' +
         'it — nothing is written until they accept, so never claim it is done. ' +
-        'Requires "Allow edits"; private notes are refused.',
+        'Private notes are refused.',
       inputSchema: setNoteTypeInput,
       execute: async ({ path, tag, remove }): Promise<SetNoteTypeOutput> => {
         const name = tag.trim().replace(/^#+/, '')
         const off = remove === true
-        if (!deps.allowEdits) {
-          return { ok: false, path, tag: name, error: EDITS_DISABLED_ERROR }
-        }
         if (!isTagName(name)) {
           return { ok: false, path, tag: name, error: INVALID_COLLECTION_TAG_ERROR }
         }
@@ -202,14 +194,10 @@ export function buildTagTools(deps: TagToolDeps): TagTools {
         'properties you keep, because anything left out is proposed for removal. To ' +
         'rename a property’s key, set "replaces" to the old key so the notes’ stored ' +
         'values move with it. The user reviews the change in chat and accepts or ' +
-        'rejects it — nothing is written until they accept, so never claim it is done. ' +
-        'Requires "Allow edits".',
+        'rejects it — nothing is written until they accept, so never claim it is done.',
       inputSchema: setTagSchemaInput,
       execute: async ({ tag, properties }): Promise<SetTagSchemaOutput> => {
         const name = tag.trim().replace(/^#+/, '')
-        if (!deps.allowEdits) {
-          return { ok: false, tag: name, error: EDITS_DISABLED_ERROR }
-        }
         if (!isTagName(name)) {
           return { ok: false, tag: name, error: INVALID_COLLECTION_TAG_ERROR }
         }

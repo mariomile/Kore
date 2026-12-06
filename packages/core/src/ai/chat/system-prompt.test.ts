@@ -34,16 +34,13 @@ describe('chatSystemPrompt', () => {
     expect(prompt).not.toContain('Graph overview')
   })
 
-  it('explains the propose-then-review write tools only when edits are allowed', () => {
-    const base = {
+  it('always explains the propose-then-review write tools', () => {
+    const editing = chatSystemPrompt({
       today: '2026-06-12',
       context: null,
       semanticSearchEnabled: true,
       customSystemPrompt: '',
-    }
-    expect(chatSystemPrompt(base)).not.toContain('edit_note')
-    expect(chatSystemPrompt(base)).not.toContain('set_tag_schema')
-    const editing = chatSystemPrompt({ ...base, allowEdits: true })
+    })
     expect(editing).toContain('edit_note replaces one exact passage')
     expect(editing).toContain('nothing is written until they accept')
     // The one way a schema proposal goes wrong is sending only the new

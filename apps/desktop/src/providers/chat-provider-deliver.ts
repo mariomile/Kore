@@ -16,7 +16,6 @@ import {
   resolveNoteMentions,
   saveChatMessage,
   chatProviderCanSteer,
-  chatModeAllowsEdits,
   isFileChatProvider,
   cliChatRunsKoreTools,
   streamChat,
@@ -25,7 +24,6 @@ import {
   type AiProviderConfig,
   type ChatAttachment as CoreChatAttachment,
   type ChatConversation,
-  type ChatMode,
   type ChatStreamEvent,
   type ChatTurn,
   type GraphInfo,
@@ -174,7 +172,6 @@ export interface ChatDeliverDeps {
   generationRef: RefObject<number | null>
   instructionsRef: RefObject<string>
   chatSystemPromptRef: RefObject<string>
-  chatModeRef: RefObject<ChatMode>
   /** The conversation's external-tools opt-in (see chat context). */
   chatToolsRef: RefObject<boolean>
   activeAgentProfileRef: RefObject<string | null>
@@ -209,7 +206,6 @@ export async function deliverChatTurn(
     generationRef,
     instructionsRef,
     chatSystemPromptRef,
-    chatModeRef,
     chatToolsRef,
     activeAgentProfileRef,
     memoryWriteApprovalRef,
@@ -231,7 +227,6 @@ export async function deliverChatTurn(
   const turnId = crypto.randomUUID()
   const generation = generationRef.current
   const history = turnsRef.current
-  const chatMode = chatModeRef.current
   const chatTools = chatToolsRef.current
   const agentProfile = activeAgentProfileRef.current
   const memoryWriteApproval = memoryWriteApprovalRef.current
@@ -241,17 +236,7 @@ export async function deliverChatTurn(
   // The conversation's own instructions ride after the global prompt so a
   // per-chat tone or format override wins where the two disagree.
   const conversationInstructions = instructionsRef.current.trim()
-  const modeInstruction =
-    chatMode === 'plan'
-      ? 'Plan mode: analyze the request and return a concrete plan. Do not make changes.'
-      : chatMode === 'auto'
-        ? 'Auto mode: decide whether the request needs explanation, planning, or direct changes. Make changes only when they are needed to complete the request.'
-        : ''
-  const customSystemPrompt = [
-    chatSystemPromptRef.current.trim(),
-    conversationInstructions,
-    modeInstruction,
-  ]
+  const customSystemPrompt = [chatSystemPromptRef.current.trim(), conversationInstructions]
     .filter((part) => part !== '')
     .join('\n\n')
   // Everything the settle-time save needs, captured now: a turn detached
@@ -395,9 +380,8 @@ export async function deliverChatTurn(
       // The graph overview degrades to null (prompt without the block)
       // rather than blocking the turn — a cold index shouldn't kill chat.
       // Claude Code and Codex mount the user's MCP servers next to Kore's tools when
-      // the conversation opted in (Tools toggle or Full Access).
-      const mcpAllowed =
-        cliChatRunsKoreTools(config.provider) && (chatMode === 'full-access' || chatTools)
+      // the conversation opted in (the Tools toggle).
+      const mcpAllowed = cliChatRunsKoreTools(config.provider) && chatTools
       const [apiKey, context, memoryWriteFn, mcpServers] = await Promise.all([
         aiApiKeyForConfig(config),
         loadChatGraphContext(graph.name).catch((cause: unknown) => {
@@ -427,9 +411,6 @@ export async function deliverChatTurn(
         customSystemPrompt,
         context,
         agentContext,
-        // The write tool routes through the session-safe frontmatter
-        // channel, pinned to the graph generation of this turn.
-        allowEdits: chatModeAllowsEdits(chatMode),
         toolDeps: {
           // The embedded browser is a desktop capability: the typed
           // answer here is what makes the browse tools refuse honestly

@@ -79,8 +79,6 @@ export const UNTYPED_TAG_ERROR =
   'This type has no definition yet, so it has no collection. Use list_recent_notes with the type to list its notes instead.'
 
 /** `set_note_property` refusals, read verbatim by both model and chip. */
-export const EDITS_DISABLED_ERROR =
-  'Editing is disabled — the user can turn on "Allow edits" in the chat settings.'
 export const RESERVED_PROPERTY_ERROR =
   'That key is reserved app metadata (or not a valid property key) and cannot be set.'
 export const PRIVATE_NOTE_EDIT_ERROR =

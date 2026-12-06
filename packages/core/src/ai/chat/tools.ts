@@ -170,6 +170,24 @@ function listingCandidate(
 }
 
 /**
+ * A stored frontmatter value as one Undo can write back: null when the key is
+ * unset, undefined when the value has no property shape (a date object, a
+ * map), so the change offers no Undo rather than one that would clear it.
+ */
+function propertyValue(stored: unknown): SetNotePropertyValue | undefined {
+  if (stored === undefined || stored === null) {
+    return null
+  }
+  if (typeof stored === 'string' || typeof stored === 'number' || typeof stored === 'boolean') {
+    return stored
+  }
+  if (Array.isArray(stored) && stored.every((item) => typeof item === 'string')) {
+    return stored
+  }
+  return undefined
+}
+
+/**
  * Build the chat tool set. Optional effect overrides are a test seam;
  * production callers omit them and the tools run over the shared retrieval
  * layer and the live filesystem.
@@ -333,37 +351,49 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
 
     set_note_property: tool({
       description:
-        'Propose one frontmatter property change on a note — a collection cell edit. ' +
-        'The user previews the value in chat and applies it. Private notes and ' +
-        'reserved keys are refused. Use the property `key` from ' +
-        'list_collection’s schema. Do not claim the value is saved until they apply it.',
+        'Change one frontmatter property on a note — a collection cell edit. It is ' +
+        'saved as soon as your reply ends, and the user can undo it. Private notes and ' +
+        'reserved keys are refused. Use the property `key` from list_collection’s schema.',
       inputSchema: setNotePropertyInput,
       execute: async ({ path, key, value, clear }): Promise<SetNotePropertyOutput> => {
         if (!isPropertyKey(key)) {
           return { ok: false, path, error: RESERVED_PROPERTY_ERROR }
         }
-        // The privacy hard block applies to writes too: deciding a private
-        // note's values implies having read it. Live check, failing closed.
-        if (await isPrivateLive(path)) {
-          return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
-        }
         const resolved = clear === true ? undefined : (value ?? undefined)
         if (resolved === undefined && clear !== true) {
           return { ok: false, path, error: MISSING_VALUE_ERROR }
         }
+        // The privacy hard block applies to writes too: deciding a private
+        // note's values implies having read it. Live read, failing closed.
+        let frontmatter: Record<string, unknown>
+        try {
+          const data = parseFrontmatter(splitFrontmatter(await readNoteFn(path)).raw).data
+          if (data.private) {
+            return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
+          }
+          frontmatter = data
+        } catch {
+          return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
+        }
         const proposed: SetNotePropertyValue = resolved === undefined ? null : resolved
-        return { ok: true, path, key, value: proposed }
+        const previous = propertyValue(frontmatter[key])
+        return {
+          ok: true,
+          path,
+          key,
+          value: proposed,
+          ...(previous === undefined ? {} : { previous }),
+        }
       },
     }),
 
     edit_note: tool({
       description:
-        'Propose one edit to a note’s markdown body: replace an exact passage with new ' +
-        'text, or append when oldText is empty. The user reviews the diff in chat and ' +
-        'accepts or rejects it — nothing is written until they accept, so never claim ' +
-        'the change is saved. Private notes are refused. Read ' +
-        'the note first and copy oldText verbatim; keep each edit to one passage and ' +
-        'propose several edits for several passages.',
+        'Edit a note’s markdown body: replace an exact passage with new text, or append ' +
+        'when oldText is empty. It is saved as soon as your reply ends, and the user can ' +
+        'undo it from the chat. Private notes are refused. Read the note first and copy ' +
+        'oldText verbatim; keep each edit to one passage and make several edits for ' +
+        'several passages.',
       inputSchema: editNoteInput,
       execute: async ({ path, oldText, newText }): Promise<EditNoteOutput> => {
         let source: string

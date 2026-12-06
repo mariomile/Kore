@@ -5,7 +5,7 @@ import { useApplyNoteEdit } from '@/hooks/use-apply-note-edit'
 import { useNoteRow } from '@/hooks/use-note-row'
 import { diffLines } from '@/lib/line-diff'
 import { cn } from '@/lib/utils'
-import { ChatProposalCard } from './chat-proposal-card'
+import { ChatChangeCard } from './chat-change-card'
 
 interface ChatNotePatchCardProps {
   result: Extract<NoteToolResult, { tool: 'editNote' }>
@@ -15,10 +15,11 @@ interface ChatNotePatchCardProps {
 }
 
 /**
- * The review card for one proposed note edit (the `edit_note` tool): the
- * hunk as a line diff inside the shared {@link ChatProposalCard} shell.
- * Accept lands the patch through the session-safe body channel
- * (`useApplyNoteEdit`), re-validated against the note as it is now.
+ * The card for one note edit the chat made (the `edit_note` tool): the hunk
+ * as a line diff inside the shared {@link ChatChangeCard} shell. The patch
+ * lands through the session-safe body channel (`useApplyNoteEdit`),
+ * re-validated against the note as it is now; Undo lands the reverse patch
+ * the same way, so it refuses once the text moved on.
  */
 export function ChatNotePatchCard({
   result,
@@ -32,13 +33,13 @@ export function ChatNotePatchCard({
 
   const verb =
     result.decision === 'accepted'
-      ? 'Applied edit to'
+      ? 'Edited'
       : result.decision === 'rejected'
-        ? 'Rejected edit to'
-        : 'Proposed edit to'
+        ? 'Undid the edit to'
+        : 'Edit to'
 
   return (
-    <ChatProposalCard
+    <ChatChangeCard
       toolCallId={result.toolCallId}
       decision={result.decision}
       turnStatus={turnStatus}
@@ -58,8 +59,11 @@ export function ChatNotePatchCard({
           </span>
         </>
       }
-      onAccept={() =>
+      onApply={() =>
         applyNoteEdit(result.path, { oldText: result.oldText, newText: result.newText })
+      }
+      onUndo={() =>
+        applyNoteEdit(result.path, { oldText: result.newText, newText: result.oldText })
       }
     >
       <div
@@ -85,6 +89,6 @@ export function ChatNotePatchCard({
           </div>
         ))}
       </div>
-    </ChatProposalCard>
+    </ChatChangeCard>
   )
 }

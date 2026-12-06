@@ -27,9 +27,9 @@ rejects. A writer without a listing is the failure mode, not a shortcut.
 ## What the chat AI can do today
 
 Fifteen tools, registered in
-`packages/core/src/ai/chat/tools.ts` (the tag five in `tag-tools.ts`). Read
-tools always available; write tools gated on `allowEdits` and refused on
-`private: true` notes.
+`packages/core/src/ai/chat/tools.ts` (the tag five in `tag-tools.ts`). Every
+tool is always available (there is no read-only chat mode); write tools
+propose a card the user applies and refuse `private: true` notes.
 
 **Read:** `search_notes`, `list_recent_notes`, `list_daily_notes`,
 `list_collection`, `list_tags`, `list_tag_icons`, `read_notes`, `read_assets`,

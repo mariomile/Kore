@@ -327,7 +327,7 @@ export interface StreamCliChatOptions {
   memoryWriteApproval?: boolean
   /**
    * MCP servers resolved for this run ([] = none). The caller supplies them
-   * only when the user enabled Tools or selected Full Access.
+   * only when the user turned on Tools for the conversation.
    */
   mcpServers?: ResolvedMcpServer[] | undefined
   /** Aborts the run mid-stream (the UI's stop button). */

@@ -125,14 +125,14 @@ describe('ChatToolChip memory', () => {
             action: 'remember',
             label: 'x',
             output: null,
-            error: 'Memory writes need "Allow edits"',
+            error: 'This vault has no cyber-brain memory kit',
           },
           error: null,
         }}
       />,
     )
     await expect.element(refused.getByText(/Couldn’t save to memory/)).toBeInTheDocument()
-    await expect.element(refused.getByText(/Allow edits/)).toBeInTheDocument()
+    await expect.element(refused.getByText(/no cyber-brain memory kit/)).toBeInTheDocument()
   })
 })
 

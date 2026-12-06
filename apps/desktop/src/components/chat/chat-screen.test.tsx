@@ -83,7 +83,6 @@ vi.mock('@/providers/settings-provider', async () => {
           defaultAiProviderId: settingsState.defaultId,
           chatModelSelection: selection,
           chatSystemPrompt: '',
-          chatMode: 'ask',
           activeAgentProfile: null,
           mcpServers: [],
           ownMcpVaults: [],
@@ -908,14 +907,11 @@ describe('ChatScreen', () => {
     expect(streamChat).not.toHaveBeenCalled()
   })
 
-  it('the chat mode selector starts in Ask and persists Edit', async () => {
+  it('has no chat mode selector: the assistant can always change notes', async () => {
     configureModel()
     const view = await renderChat()
-    const selector = view.getByRole('combobox', { name: 'Chat mode' })
-    await expect.element(selector).toHaveTextContent('Ask')
-    await selector.click()
-    await view.getByRole('option', { name: 'Edit' }).click()
-    expect(updatedSettings).toContainEqual({ chatMode: 'edit' })
+    await expect.element(view.getByLabelText('Chat message')).toBeVisible()
+    expect(view.getByRole('combobox', { name: 'Chat mode' }).query()).toBeNull()
   })
 
   it('promotes a ::note directive to a card that opens the note', async () => {

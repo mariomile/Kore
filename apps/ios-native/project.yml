@@ -136,3 +136,26 @@ targets:
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
           - Inter-Italic.ttf
+  # Drives the app through every screen for the overview video
+  # (bench/video/kore-native-overview.mp4). Run with xcodebuild test; see
+  # KoreNativeUITests/TourTests.swift.
+  KoreNativeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: KoreNativeUITests
+    dependencies:
+      - target: KoreNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KoreNative
+schemes:
+  KoreNative:
+    build:
+      targets:
+        KoreNative: all
+    test:
+      targets:
+        - KoreNativeUITests

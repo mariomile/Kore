@@ -16,6 +16,10 @@ pub struct NoteJson<'a> {
     pub absolute_path: String,
     pub title: &'a str,
     pub content: &'a str,
+    /// The line to read on from (`--from-line`) when a token budget cut
+    /// the content short.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_line: Option<usize>,
 }
 
 /// `path` / `today --path`: a resolved location (the file may not exist yet

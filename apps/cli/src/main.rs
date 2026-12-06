@@ -56,6 +56,12 @@ enum Command {
     Show {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
         note: String,
+        /// Read at most about this many tokens, cut on a line
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Start at this line (1-based), to read on after a cut
+        #[arg(long, default_value_t = 1)]
+        from_line: usize,
     },
     /// Read several notes at once, whole or only their frontmatter
     Read {
@@ -65,6 +71,9 @@ enum Command {
         /// Only each note's frontmatter
         #[arg(long)]
         frontmatter: bool,
+        /// Read at most about this many tokens of each note
+        #[arg(long)]
+        max_tokens: Option<usize>,
     },
     /// Resolve a note to its absolute path (for piping into editors/tools)
     Path {
@@ -553,10 +562,24 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Search { query, limit, mode } => {
             commands::search::run(&graph, cli.json, query, *limit, *mode)
         }
-        Command::Show { note } => commands::show::run(&graph, cli.json, note),
-        Command::Read { notes, frontmatter } => {
-            commands::read::run(&graph, cli.json, notes, *frontmatter)
-        }
+        Command::Show {
+            note,
+            max_tokens,
+            from_line,
+        } => commands::show::run(
+            &graph,
+            cli.json,
+            note,
+            commands::show::Window {
+                max_tokens: *max_tokens,
+                from_line: *from_line,
+            },
+        ),
+        Command::Read {
+            notes,
+            frontmatter,
+            max_tokens,
+        } => commands::read::run(&graph, cli.json, notes, *frontmatter, *max_tokens),
         Command::Path { note } => commands::path::run(&graph, cli.json, note),
         Command::Open {
             note,

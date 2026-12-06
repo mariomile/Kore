@@ -271,10 +271,15 @@ impl Fixture {
 }
 
 pub fn kore_stdin(fixture: &Fixture, args: &[&str], input: &str) -> Output {
+    kore_stdin_in(fixture.root(), args, input)
+}
+
+/// `kore_stdin` run from any folder, such as a real vault.
+pub fn kore_stdin_in(dir: &Path, args: &[&str], input: &str) -> Output {
     use std::io::Write;
     let mut child = Command::new(env!("CARGO_BIN_EXE_kore"))
         .args(args)
-        .current_dir(fixture.root())
+        .current_dir(dir)
         .env_remove("KORE_GRAPH")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

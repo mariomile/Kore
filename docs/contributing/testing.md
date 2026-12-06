@@ -92,3 +92,20 @@ The rules:
   real.
 - Platform-specific skips need a stated engine difference, not a convenience
   skip.
+
+## MCP answer eval
+
+`apps/cli/tests/eval.rs` asks a fixture vault (`apps/cli/tests/eval/vault/`)
+twenty questions over a real `kore mcp` session and scores each reply on
+recall (the notes that answer it are named) and tokens (what the reply costs
+an agent). It runs with `cargo test --workspace` and fails when recall drops
+below `apps/cli/tests/eval/budget.json`, when the replies cost more tokens
+than its ceiling, or when the memory kit's run log or transit leaks into a
+reply. Like the performance budgets, the token ceiling only goes down: lower
+it when a change makes answers leaner. To score a real vault with its own
+questions (nothing is written):
+
+```bash
+KORE_EVAL_VAULT=~/Vaults/marioverse.ai KORE_EVAL_QUESTIONS=questions.json \
+  cargo test -p kore-cli --test eval -- --ignored --nocapture
+```

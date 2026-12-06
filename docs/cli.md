@@ -226,7 +226,7 @@ fences, `""` when it has none) in place of `content`. A note that does not
 resolve, or is private, goes under `missing` and the rest are still read.
 MCP: `read_notes` (`notes`, `frontmatter_only`).
 
-### `kore show <note> [--json]`
+### `kore show <note> [--max-tokens=N] [--from-line=N] [--json]`
 
 Resolves `<note>` and prints the raw markdown. Resolution order:
 
@@ -242,6 +242,12 @@ Resolves `<note>` and prints the raw markdown. Resolution order:
 Works with or without the index — when the index is missing, titles/aliases
 are derived by scanning the files. Ambiguous matches resolve to the first path
 alphabetically and list the others on stderr.
+
+`--max-tokens` reads a long note a page at a time: the content stops at the
+line that would pass about N tokens (four characters each), and the JSON
+gains `nextLine`; `--from-line` reads on from there. `kore read
+--max-tokens` caps each note the same way. Over MCP, `read_note` returns
+8,000 tokens and `read_notes` 2,000 per note unless the agent asks for more.
 
 ```jsonc
 // kore show "Project X" --json   ("date" is null for non-dailies)

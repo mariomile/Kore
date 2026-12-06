@@ -96,14 +96,33 @@ pub(super) fn bool_arg(args: &Map<String, Value>, key: &str) -> Result<bool, Str
 }
 
 pub(super) fn limit_arg(args: &Map<String, Value>) -> Result<Option<String>, String> {
-    match args.get("limit") {
+    positive_arg(args, "limit")
+}
+
+/// A positive integer argument, as the CLI option's text.
+fn positive_arg(args: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+    match args.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(number)) => match number.as_u64() {
-            Some(limit) if limit > 0 => Ok(Some(limit.to_string())),
-            _ => Err("`limit` must be a positive integer".to_string()),
-        },
-        Some(_) => Err("`limit` must be a positive integer".to_string()),
+        Some(Value::Number(number)) if number.as_u64().is_some_and(|value| value > 0) => {
+            Ok(Some(number.to_string()))
+        }
+        Some(_) => Err(format!("`{key}` must be a positive integer")),
     }
+}
+
+/// Tokens a note read returns unless the agent asks for more: long notes
+/// come a page at a time, with `nextLine` to read on.
+const READ_TOKENS: u64 = 8_000;
+/// The same per note when several are read at once.
+const READ_MANY_TOKENS: u64 = 2_000;
+
+fn max_tokens_schema(default: u64) -> Value {
+    json!({ "type": "integer", "minimum": 1, "description": format!("Return about this many tokens at most, cut on a line (default {default}); when cut, the result has nextLine for read_note's from_line") })
+}
+
+/// `--max-tokens`, at `default` unless the agent set one.
+fn max_tokens_arg(args: &Map<String, Value>, default: u64) -> Result<String, String> {
+    Ok(positive_arg(args, "max_tokens")?.unwrap_or_else(|| default.to_string()))
 }
 
 pub(super) fn string_list(args: &Map<String, Value>, key: &str) -> Result<Vec<String>, String> {
@@ -206,19 +225,29 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "read_note",
-            description: "Read one note's full Markdown content, with its path, title and daily date.",
+            description: "Read one note's Markdown content, with its path, title and daily date. A long note comes a page at a time: when the result has `nextLine`, call again with `from_line` set to it for the rest.",
             effect: Effect::Read,
-            properties: || json!({ "note": note_schema() }),
+            properties: || json!({
+                "note": note_schema(),
+                "max_tokens": max_tokens_schema(READ_TOKENS),
+                "from_line": { "type": "integer", "minimum": 1, "description": "The line to start at (1-based), from a previous nextLine" }
+            }),
             required: &["note"],
-            build: |args| Ok(Invocation::new("show").positionals(&[required_string(args, "note")?])),
+            build: |args| {
+                Ok(Invocation::new("show")
+                    .option("max-tokens", Some(max_tokens_arg(args, READ_TOKENS)?))
+                    .option("from-line", positive_arg(args, "from_line")?)
+                    .positionals(&[required_string(args, "note")?]))
+            },
         },
         Tool {
             name: "read_notes",
-            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read.",
+            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read. Each note is cut at `max_tokens`; one with `nextLine` reads on with read_note.",
             effect: Effect::Read,
             properties: || json!({
                 "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },
-                "frontmatter_only": { "type": "boolean" }
+                "frontmatter_only": { "type": "boolean" },
+                "max_tokens": max_tokens_schema(READ_MANY_TOKENS)
             }),
             required: &["notes"],
             build: |args| {
@@ -228,6 +257,7 @@ pub(super) fn tools() -> Vec<Tool> {
                 }
                 Ok(Invocation::new("read")
                     .flag("frontmatter", bool_arg(args, "frontmatter_only")?)
+                    .option("max-tokens", Some(max_tokens_arg(args, READ_MANY_TOKENS)?))
                     .positionals(&notes))
             },
         },

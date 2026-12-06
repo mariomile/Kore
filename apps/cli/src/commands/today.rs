@@ -41,6 +41,7 @@ pub fn run(graph: &Graph, json: bool, path_only: bool) -> Result<(), CliError> {
             path: &rel_path,
             absolute_path: absolute.display().to_string(),
             title: &note.meta.title,
+            next_line: None,
             content: &note.content,
         });
     }

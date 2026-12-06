@@ -156,6 +156,11 @@ mod tests {
             "reads cached model status behind a mutex",
         ),
         (
+            "flush_windows",
+            "quit.rs",
+            "arms the flush handshake under a mutex and emits one event",
+        ),
+        (
             "forget_recent",
             "recents.rs",
             "reads and writes a small in-memory list behind a mutex",

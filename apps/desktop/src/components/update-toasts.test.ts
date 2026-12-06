@@ -27,7 +27,9 @@ function createFakeController(): {
     start: vi.fn(),
     checkNow: vi.fn(async () => {}),
     install: vi.fn(async () => {}),
+    installInBackground: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
+    dismiss: vi.fn(),
     dispose: vi.fn(),
   }
   return {
@@ -51,7 +53,7 @@ describe('attachUpdateToasts', () => {
     const { controller, setState } = createFakeController()
     attachUpdateToasts(controller)
 
-    setState({ phase: 'available', version: '1.2.3' })
+    setState({ phase: 'available', version: '1.2.3', dismissed: false })
 
     expect(toast.add).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -59,7 +61,7 @@ describe('attachUpdateToasts', () => {
         title: 'Update available',
         description: 'Kore 1.2.3 is ready to install.',
         timeout: 0,
-        data: { dismissible: false },
+        data: { dismissible: true },
         actionProps: expect.objectContaining({ children: 'Install' }),
       }),
     )
@@ -67,6 +69,9 @@ describe('attachUpdateToasts', () => {
     const options = toast.add.mock.lastCall?.[0]
     options?.actionProps?.onClick()
     expect(controller.install).toHaveBeenCalledTimes(1)
+    // Closing the prompt puts the version off for the run.
+    options?.onClose?.()
+    expect(controller.dismiss).toHaveBeenCalledTimes(1)
   })
 
   it('updates the same toast while downloading and when ready', () => {
@@ -74,8 +79,8 @@ describe('attachUpdateToasts', () => {
     attachUpdateToasts(controller)
     expect(toast.close).toHaveBeenCalledWith('kore-update')
 
-    setState({ phase: 'available', version: '1.2.3' })
-    setState({ phase: 'downloading', version: '1.2.3', percent: 42 })
+    setState({ phase: 'available', version: '1.2.3', dismissed: false })
+    setState({ phase: 'downloading', version: '1.2.3', percent: 42, silent: false })
     expect(toast.add).toHaveBeenLastCalledWith(
       expect.objectContaining({
         id: 'kore-update',
@@ -92,15 +97,43 @@ describe('attachUpdateToasts', () => {
     expect(Object.hasOwn(downloadingOptions ?? {}, 'actionProps')).toBe(true)
     expect(downloadingOptions?.actionProps).toBeUndefined()
 
-    setState({ phase: 'ready', version: '1.2.3' })
+    setState({ phase: 'ready', version: '1.2.3', dismissed: false })
     expect(toast.add).toHaveBeenLastCalledWith(
       expect.objectContaining({
         id: 'kore-update',
-        title: 'Update ready',
+        title: 'Update installed',
+        description: 'Kore 1.2.3 opens on next launch.',
         type: 'success',
-        actionProps: expect.objectContaining({ children: 'Restart' }),
+        data: { dismissible: true },
+        actionProps: expect.objectContaining({ children: 'Restart now' }),
       }),
     )
+    toast.add.mock.lastCall?.[0]?.actionProps?.onClick()
+    expect(controller.restart).toHaveBeenCalledTimes(1)
+  })
+
+  it('a background install stays out of sight until it has landed', () => {
+    const { controller, setState } = createFakeController()
+    attachUpdateToasts(controller)
+
+    setState({ phase: 'downloading', version: '1.2.3', percent: 42, silent: true })
+    expect(toast.add).not.toHaveBeenCalled()
+
+    setState({ phase: 'ready', version: '1.2.3', dismissed: false })
+    expect(toast.add).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Update installed' }),
+    )
+  })
+
+  it('a dismissed prompt closes and stays closed', () => {
+    const { controller, setState } = createFakeController()
+    attachUpdateToasts(controller)
+    toast.close.mockClear()
+
+    setState({ phase: 'ready', version: '1.2.3', dismissed: true })
+    setState({ phase: 'available', version: '1.2.4', dismissed: true })
+    expect(toast.add).not.toHaveBeenCalled()
+    expect(toast.close).toHaveBeenCalledTimes(2)
   })
 
   it('surfaces install errors but ignores check-only failures', () => {
@@ -128,7 +161,7 @@ describe('attachUpdateToasts', () => {
     const detach = attachUpdateToasts(controller)
     detach()
 
-    setState({ phase: 'available', version: '1.2.3' })
+    setState({ phase: 'available', version: '1.2.3', dismissed: false })
     expect(toast.add).not.toHaveBeenCalled()
   })
 })

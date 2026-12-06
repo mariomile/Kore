@@ -101,22 +101,14 @@ export function MobileChatComposer({
     // clears, and the card lands on the keyboard's top edge.
     <div
       ref={composerRef}
-      className="absolute inset-x-0 z-10"
+      className="absolute inset-x-0 z-10 px-3"
       style={{
         bottom: 'var(--mobile-tab-bar-height, 0px)',
-        // On the chat sheet the card rests on the sheet's foot: inset evenly
-        // and rounded concentric with the sheet's bottom corners, which
-        // follow the display's (see `.mobile-stack-sheet`).
-        padding: '0 var(--sheet-foot-inset, 0.75rem) var(--sheet-foot-inset, 0.5rem)',
+        // On the chat sheet the foot clears the display's round corners.
+        paddingBottom: 'var(--sheet-foot-inset, 0.5rem)',
       }}
     >
-      <div
-        className="border border-border bg-popover shadow-md"
-        style={{
-          borderRadius:
-            'var(--radius-2xl) var(--radius-2xl) var(--sheet-foot-radius, var(--radius-2xl)) var(--sheet-foot-radius, var(--radius-2xl))',
-        }}
-      >
+      <div className="rounded-2xl border border-border bg-popover shadow-md">
         {(turns.length === 0 || focusNotes.length > 0) && !steering ? (
           // What the question runs over. Shown before the first question,
           // and for the whole conversation once it is focused.

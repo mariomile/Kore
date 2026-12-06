@@ -72,9 +72,9 @@
  * display at 47–62pt; 60pt covers the newest, and a little too round on an
  * older one never clips. Above the keyboard the foot meets the keyboard's
  * straight edge, so the corners go square (the clamp collapses as soon as
- * `--keyboard-height` is non-zero). `--sheet-foot-radius` is what content
- * resting on the card's foot (the chat composer, inset by
- * `--sheet-foot-inset`) uses to stay concentric.
+ * `--keyboard-height` is non-zero). `--sheet-foot-inset` lifts content
+ * resting on the card's foot (the chat composer) clear of those round
+ * corners, as Craft does, and drops back to a small gap above the keyboard.
  */
 .mobile-stack-sheet {
   --sheet-top: calc(env(safe-area-inset-top) + 0.5rem);
@@ -85,11 +85,7 @@
     calc(var(--display-corner-radius) - var(--keyboard-height, 0px) * 100),
     var(--display-corner-radius)
   );
-  --sheet-foot-inset: 0.5rem;
-  --sheet-foot-radius: max(
-    var(--radius-2xl),
-    calc(var(--sheet-bottom-radius) - var(--sheet-foot-inset))
-  );
+  --sheet-foot-inset: clamp(0.5rem, calc(1.25rem - var(--keyboard-height, 0px) * 100), 1.25rem);
   /* The card sits over the tab bar, so the screen's bottom offsets that
      clear the bar collapse to the card's own edge. */
   --mobile-tab-bar-height: 0px;

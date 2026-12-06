@@ -2,7 +2,7 @@
 
 ## 2026-12-06 — 0.171.0
 
-- Shipped #842 sync clears stale git locks (iPhone Sync now button); #843 iPhone folder pages list every note and swipe back; #808 Kore Cloud memory run record per agent write (Worker 0.6.0); #818 title-less notes show their name as title. First Mac DMG since 0.169.0 (0.169.1 and 0.170.0 Mac builds blocked by the Developer ID .p12); Release DMG gains an `unsigned` dispatch switch for that case.
+- Shipped #842 sync clears stale git locks (iPhone Sync now button); #843 iPhone folder pages list every note and swipe back; #808 Kore Cloud memory run record per agent write (Worker 0.6.0); #818 title-less notes show their name as title; #826 Mac background updates; #845 one Agents list (Worker 0.6.1); #827 caret restored on Back; #829 heading fold; #828 On this day. Mac DMG needed minimumSystemVersion 11.0 (llama.cpp needs macOS 10.15+). First Mac DMG since 0.169.0 (0.169.1 and 0.170.0 Mac builds blocked by the Developer ID .p12); Release DMG gains an `unsigned` dispatch switch for that case.
 
 ## 2026-12-05 — 0.170.0
 

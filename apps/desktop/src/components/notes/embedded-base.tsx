@@ -61,7 +61,7 @@ export function EmbeddedBase({ embed }: EmbeddedBaseProps): ReactElement {
             {embed.target} doesn’t match a base in this vault.
           </p>
         ) : state.status === 'loading' ? (
-          <p className="py-3 text-sm text-text-muted">Loading base…</p>
+          <p className="py-3 text-sm text-text-muted">Loading view…</p>
         ) : state.status === 'error' ? (
           <p className="py-3 text-sm text-text-muted">Couldn’t open {embed.target}.</p>
         ) : embed.view !== null && state.result.name !== embed.view ? (

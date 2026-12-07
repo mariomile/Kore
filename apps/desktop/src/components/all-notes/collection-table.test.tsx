@@ -138,7 +138,7 @@ describe('CollectionTable', () => {
     await expect.element(view.getByText('Le Guin')).toBeInTheDocument()
     await expect
       .element(
-        view.getByTitle('Read-only because this collection has conflicting property types').first(),
+        view.getByTitle('Read-only because notes of this type disagree on this property’s kind').first(),
       )
       .toBeInTheDocument()
   })

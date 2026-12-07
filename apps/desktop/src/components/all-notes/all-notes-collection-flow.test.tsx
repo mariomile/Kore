@@ -195,7 +195,7 @@ describe('Collection flow (fake bridge, no module mocks below the hooks)', () =>
     const view = await render(<Screen />)
 
     await expect.element(view.getByRole('tab', { name: 'Table' })).toBeInTheDocument()
-    expect(view.getByRole('button', { name: 'Collection view' }).query()).toBeNull()
+    expect(view.getByRole('button', { name: 'Layout' }).query()).toBeNull()
     expect(view.getByRole('button', { name: 'Board view' }).query()).toBeNull()
 
     await view.getByRole('button', { name: 'Add a view' }).click()
@@ -516,7 +516,7 @@ describe('Collection flow (fake bridge, no module mocks below the hooks)', () =>
     await expect.element(view.getByRole('tab', { name: 'Grid' })).toBeInTheDocument()
     expect(view.getByRole('button', { name: 'Saved views' }).query()).toBeNull()
     await expect
-      .element(view.getByRole('button', { name: 'Collection options' }))
+      .element(view.getByRole('button', { name: 'View options' }))
       .toBeInTheDocument()
     expect(view.getByRole('button', { name: 'Import CSV into the collection' }).query()).toBeNull()
     expect(view.getByRole('button', { name: 'Export collection as CSV' }).query()).toBeNull()
@@ -528,7 +528,7 @@ describe('Collection flow (fake bridge, no module mocks below the hooks)', () =>
 
   it('tucks import and export behind the collection options menu', async () => {
     const view = await render(<Screen />)
-    await view.getByRole('button', { name: 'Collection options' }).click()
+    await view.getByRole('button', { name: 'View options' }).click()
     await expect.element(view.getByRole('menuitem', { name: 'Import CSV' })).toBeInTheDocument()
     await expect.element(view.getByRole('menuitem', { name: 'Export CSV' })).toBeInTheDocument()
     await view.unmount()

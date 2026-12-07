@@ -7,7 +7,12 @@ import UIKit
 // (colors.css `data-theme` and `data-accent` scopes, spacing.css
 // `data-radius`) and packages/core/src/settings/schema-appearance.ts.
 
-enum ThemeChoice: String, CaseIterable, Identifiable {
+/// A closed choice with a name for its picker.
+protocol AppearanceChoice: Identifiable, Hashable {
+    var title: String { get }
+}
+
+enum ThemeChoice: String, CaseIterable, AppearanceChoice {
     case system, light, ash, paper, dark, graphite, ink, space, midnight, codex
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
@@ -23,13 +28,13 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 }
 
 /// The preset accents, in the picker's order (the custom hex stays on the Mac).
-enum AccentChoice: String, CaseIterable, Identifiable {
+enum AccentChoice: String, CaseIterable, AppearanceChoice {
     case indigo, violet, purple, pink, rose, red, orange, amber, lime, green, emerald, teal, cyan, sky, blue, slate
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
 
-enum CornerChoice: String, CaseIterable, Identifiable {
+enum CornerChoice: String, CaseIterable, AppearanceChoice {
     case sharp, small, standard = "default", round
     var id: String { rawValue }
     var title: String { self == .standard ? "Default" : rawValue.capitalized }
@@ -45,13 +50,13 @@ enum CornerChoice: String, CaseIterable, Identifiable {
     }
 }
 
-enum FontChoice: String, CaseIterable, Identifiable {
+enum FontChoice: String, CaseIterable, AppearanceChoice {
     case sans, serif, system, mono
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
 
-enum SpacingChoice: String, CaseIterable, Identifiable {
+enum SpacingChoice: String, CaseIterable, AppearanceChoice {
     case compact, normal, relaxed
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
@@ -88,21 +93,33 @@ enum Appearance {
     }
 }
 
-/// Tells the views that a choice changed: the scheme follows at once, and
-/// `revision` rebuilds what reads the tokens (a UIColor that resolves on its
-/// own does not invalidate a SwiftUI view).
+/// Tells the views that a choice changed. A UIColor that resolves on its own
+/// does not invalidate a SwiftUI view, so a change that moves colours or
+/// shapes rebuilds the views that read the tokens: the Settings sheet at
+/// once (`sheetRevision`), the pages under it when Settings closes
+/// (`revision`), so they never jump while the sheet covers them.
 @Observable
 final class AppearanceSignal {
     static let shared = AppearanceSignal()
 
     private(set) var scheme: ColorScheme? = Appearance.theme.family
     private(set) var revision = 0
+    private(set) var sheetRevision = 0
+    private var pending = false
 
-    /// Saves the choices; `rebuild` also redraws the pages under a Settings sheet.
-    func apply(rebuild: Bool = false) {
+    /// Saves the choices; `repaintSheet` also redraws Settings in the new colours.
+    func apply(repaintSheet: Bool = false) {
         Appearance.save()
         scheme = Appearance.theme.family
-        if rebuild { revision += 1 }
+        pending = true
+        if repaintSheet { sheetRevision += 1 }
+    }
+
+    /// Settings closed: redraw the pages with what changed.
+    func commit() {
+        guard pending else { return }
+        pending = false
+        revision += 1
     }
 }
 
@@ -232,6 +249,19 @@ enum Palette {
         }
         if let value = variant(theme)[token] { return value }
         return (isDark ? dark : light)[token]!
+    }
+
+    /// The accent's swatch in a picker: its light-theme ink (`ACCENT_SWATCH_HEX`).
+    static func swatch(_ accent: AccentChoice) -> UIColor {
+        accents(accent, dark: false)?.accent ?? c(0x4F46E5)
+    }
+
+    /// A theme's page and ink, for its chip in the picker; `system` shows the device's.
+    static func preview(_ theme: ThemeChoice, _ traits: UITraitCollection) -> (page: UIColor, ink: UIColor) {
+        let isDark = (theme.family ?? (traits.userInterfaceStyle == .dark ? .dark : .light)) == .dark
+        let base = isDark ? dark : light
+        let over = variant(theme)
+        return (over[.surfaceApp] ?? base[.surfaceApp]!, over[.text] ?? base[.text]!)
     }
 
     /// `--rule`: the theme's own ink, faded.

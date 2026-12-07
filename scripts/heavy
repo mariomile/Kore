@@ -16,10 +16,6 @@ jobs=4                   # Swift compilers at once, about 2 GB each
 
 gated() { [ "$(uname)" = Darwin ] && [ -z "${CI:-}" ]; }
 
-free_memory() {
-  memory_pressure -Q | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p'
-}
-
 # Denies a tool call whose command names `$1` and not the gate. Claude Code
 # also runs a hook when it cannot split a command to apply the handler's `if`,
 # which is why the hook looks at the input again.
@@ -69,8 +65,9 @@ locked() {
     exit 1
   fi
 
+  # The percentage `memory_pressure` reports as free.
   waiting=
-  until free=$(free_memory) && [ "${free:-100}" -ge "$min_free" ]; do
+  while free=$(sysctl -n kern.memorystatus_level) && [ "$free" -lt "$min_free" ]; do
     [ -n "$waiting" ] || echo "heavy: waiting for memory, $free% is free and a heavy job starts at $min_free%" >&2
     waiting=1
     sleep 20

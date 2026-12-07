@@ -148,18 +148,69 @@ struct TaskGroup: Identifiable {
     /// The note the header opens; nil for a day or Overdue.
     let notePath: String?
     var tasks: [TaskItem]
+    /// A note group of a pinned note.
+    var pinned = false
+}
+
+/// Which groups the All view shows (the task filters drawer): the five
+/// buckets, on by default, and the completed history, off by default.
+/// Stored as a run of six 0/1 digits so one `@AppStorage` keeps it.
+struct TaskFilters: Equatable, RawRepresentable {
+    var pinned = true, current = true, overdue = true, upcoming = true, other = true
+    var archived = false
+
+    init() {}
+
+    init?(rawValue: String) {
+        let bits = Array(rawValue)
+        guard bits.count == 6, bits.allSatisfy({ $0 == "0" || $0 == "1" }) else { return nil }
+        (pinned, current, overdue, upcoming, other, archived) = (bits[0] == "1", bits[1] == "1", bits[2] == "1", bits[3] == "1", bits[4] == "1", bits[5] == "1")
+    }
+
+    var rawValue: String { [pinned, current, overdue, upcoming, other, archived].map { $0 ? "1" : "0" }.joined() }
 }
 
 extension TaskView {
-    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now) -> [TaskGroup] {
+    /// `pinned`: the paths of pinned notes, for the All view's note groups.
+    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = []) -> [TaskGroup] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
             (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
-        case .all, .done:
+        case .done:
             return Self.byNote(tasks)
+        case .all:
+            // Current, Overdue, Upcoming, then one group per note (group-tasks.ts):
+            // only a due date in the past is overdue, a task in a past daily is current.
+            var current: [(Date, TaskItem)] = [], overdue: [(Date, TaskItem)] = [], upcoming: [(Date, TaskItem)] = []
+            var undated: [TaskItem] = []
+            for task in tasks {
+                let d = dates(task)
+                guard let date = d.due ?? d.daily else { undated.append(task); continue }
+                if let due = d.due, due < today { overdue.append((date, task)) } else if date > today { upcoming.append((date, task)) } else { current.append((date, task)) }
+            }
+            func ordered(_ items: [(Date, TaskItem)]) -> [TaskItem] {
+                items.sorted { a, b in
+                    if a.0 != b.0 { return a.0 < b.0 }
+                    if a.1.priority != b.1.priority { return a.1.priority > b.1.priority }
+                    if a.1.notePath != b.1.notePath { return a.1.notePath < b.1.notePath }
+                    return a.1.offset < b.1.offset
+                }.map(\.1)
+            }
+            var groups: [TaskGroup] = []
+            for (id, title, items, on) in [("current", "Current", current, filters.current), ("overdue", "Overdue", overdue, filters.overdue), ("upcoming", "Upcoming", upcoming, filters.upcoming)] where on && !items.isEmpty {
+                groups.append(TaskGroup(id: id, title: title, notePath: nil, tasks: ordered(items)))
+            }
+            let notes = Self.byNote(undated).map { group -> TaskGroup in
+                var group = group
+                group.pinned = pinned.contains(group.id)
+                group.tasks = Self.byPriority(group.tasks)
+                return group
+            }
+            let shown = notes.filter { $0.pinned ? filters.pinned : filters.other }
+            return groups + shown.filter(\.pinned) + shown.filter { !$0.pinned }
         case .projects:
             return Self.byNote(tasks.filter { dates($0).daily == nil })
         case .inbox:

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Every open to-do in the vault, grouped by the note it lives in, newest
-/// note first. Ticking writes `[x]` into that note's file; the row stays a
-/// beat, struck through, then leaves, and a glass Undo offers it back.
+/// Every open to-do in the vault, in Kore's views. Ticking writes `[x]` into
+/// that note's file; the row stays, struck through, until Archive hides this
+/// session's completed tasks, and a glass Undo offers the tick back.
 struct TasksScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
@@ -13,7 +13,7 @@ struct TasksScreen: View {
     /// the first row). The reload after the save drops it from the list, and
     /// it goes back in at that place, so it never jumps while it plays out.
     @State private var above: [String: String?] = [:]
-    /// Left the list but still in the last load (`Self.key`): dropped once a
+    /// Archived: left the list but still in the last load (`Self.key`): dropped once a
     /// load no longer lists them, so a task opened again elsewhere shows.
     @State private var hidden: Set<String> = []
     @State private var done = 0
@@ -26,14 +26,20 @@ struct TasksScreen: View {
     @State private var undoable: TaskItem?
     @State private var query = ""
     @AppStorage("kore.tasks.view") private var view = TaskView.today
+    @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
+    @State private var counts: [TaskView: Int] = [:]
+    @State private var showFilters = false
     @State private var editing: TaskItem?
+    @State private var adding: TaskTarget?
+    /// Bumped by a delete, a bullet or a new task, for its haptic.
+    @State private var acted = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let tasks = rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) }
         List {
-            ForEach(view == .all || view == .projects || view == .inbox ? Self.stable(view.groups(tasks, layout: store.daily), order: order) : view.groups(tasks, layout: store.daily)) { group in
+            ForEach(groups(of: tasks)) { group in
                 Section {
                     ForEach(group.tasks) { task in
                         TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked, showNote: group.notePath == nil) {
@@ -62,23 +68,42 @@ struct TasksScreen: View {
                         .listRowBackground(Color(token: Tokens.surface))
                     }
                 } header: {
-                    Button {
-                        guard group.notePath != nil else { return }
-                        Perf.shared.begin("note_open")
-                        openNote(store.note(for: group.tasks[0]))
-                    } label: {
-                        HStack(spacing: Tokens.space1) {
-                            Text(group.notePath == nil ? group.title : Self.heading(group.title))
-                                .lineLimit(1)
-                                .foregroundStyle(Color(token: group.id == "overdue" ? Tokens.destructive : Tokens.textMuted))
-                            if group.notePath != nil { KoreIcon(name: "ChevronRight", size: 14) }
+                    HStack(spacing: Tokens.space1) {
+                        Button {
+                            guard group.notePath != nil else { return }
+                            Perf.shared.begin("note_open")
+                            openNote(store.note(for: group.tasks[0]))
+                        } label: {
+                            HStack(spacing: Tokens.space1) {
+                                if group.pinned { KoreIcon(name: "Pin", size: 14) }
+                                Text(group.notePath == nil ? group.title : Self.heading(group.title))
+                                    .lineLimit(1)
+                                    .foregroundStyle(Color(token: group.id == "overdue" ? Tokens.destructive : Tokens.textMuted))
+                                if group.notePath != nil { KoreIcon(name: "ChevronRight", size: 14) }
+                                Text("\(group.tasks.count)")
+                                    .font(.inter(12))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
-                        .font(.inter(13, .semibold))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 0)
+                        // Adds to today, that day or that note, like Kore's "+".
+                        if view != .done, let target = addTarget(group) {
+                            Button { add(to: target) } label: {
+                                KoreIcon(name: "Plus", size: 18)
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add a task to \(group.id == "today" || group.id == "current" ? "today" : Self.heading(group.title))")
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .font(.inter(13, .semibold))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
                     .textCase(nil)
                 }
             }
@@ -89,12 +114,20 @@ struct TasksScreen: View {
         // Kore's Tasks opens on its search pill, no big title.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: Tokens.space3) {
-                SearchPill(placeholder: "Search tasks…", text: $query)
-                    .padding(.horizontal, Tokens.space4)
+                HStack(spacing: Tokens.space2) {
+                    SearchPill(placeholder: "Search tasks…", text: $query)
+                    // This session's completed tasks, hidden at a tap.
+                    if !ticked.isEmpty {
+                        roundButton("Archive", label: "Archive \(ticked.count) completed", action: archive)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                    roundButton("Sliders", label: "Task filters", active: filters != TaskFilters()) { showFilters = true }
+                }
+                .padding(.horizontal, Tokens.space4)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Tokens.space2) {
                         ForEach(TaskView.allCases) { item in
-                            FilterChip(title: item.title, icon: item.icon, active: view == item, menu: false) {
+                            FilterChip(title: item.title, icon: item.icon, active: view == item, menu: false, count: item == .done ? nil : counts[item]) {
                                 withAnimation(.snappy) { view = item }
                             }
                         }
@@ -110,7 +143,8 @@ struct TasksScreen: View {
         .overlay {
             if (view == .done ? store.completedTasks : store.tasks) != nil, tasks.isEmpty {
                 if typed.isEmpty {
-                    EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view))
+                    EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view),
+                               action: view == .done ? nil : ("Add a task", { add(to: todayTarget) }))
                 } else {
                     EmptyState(title: "No tasks match", icon: "SearchOff", message: "No open task mentions “\(typed)”.")
                 }
@@ -124,7 +158,7 @@ struct TasksScreen: View {
             }
         }
         .sheet(item: $editing) { task in
-            TaskEditSheet(task: task) { text, due, time, priority in
+            TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked) { text, due, time, priority in
                 Task {
                     // The first time a time is set, ask to notify at it.
                     if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
@@ -133,24 +167,46 @@ struct TasksScreen: View {
             } openNote: {
                 Perf.shared.begin("note_open")
                 openNote(store.note(for: task))
+            } complete: {
+                tick(task)
+            } convert: {
+                acted += 1
+                Task { if !(await store.convertTaskToBullet(task)) { stale += 1 } }
+            } remove: {
+                acted += 1
+                Task { if !(await store.removeTask(task)) { stale += 1 } }
             }
+        }
+        .sheet(item: $adding) { target in
+            TaskEditSheet(task: nil, noteTitle: target.title, completed: false, save: { text, due, time, priority in
+                Task {
+                    if time != nil { await TaskReminders.requestIfNeeded() }
+                    if await store.addTask(words: text, due: due, time: time, priority: priority, to: target.path) { acted += 1 } else { stale += 1 }
+                }
+            }, openNote: nil, complete: nil, convert: nil, remove: nil)
+        }
+        .sheet(isPresented: $showFilters) {
+            TaskFiltersSheet(filters: $filters, bucketFilters: view == .all)
         }
         .navigationTitle("Tasks")
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .sensoryFeedback(.success, trigger: done)
         .sensoryFeedback(.warning, trigger: stale)
+        .sensoryFeedback(.impact, trigger: acted)
         // A save anywhere (an edit, a tick) can add or remove tasks.
         .task(id: store.revision) { await store.loadTasks() }
-        .task(id: TaskReload(revision: store.revision, view: view)) {
-            if view == .done { await store.loadCompletedTasks() }
+        .task(id: TaskReload(revision: store.revision, view: view, archived: filters.archived)) {
+            if view == .done || filters.archived { await store.loadCompletedTasks() }
         }
         .onAppear {
             Perf.shared.end("tasks_open")
-            order = Self.rank(store.tasks)
+            order = Self.rank(store.tasks, pinned: pinnedPaths)
+            recount()
         }
         .onChange(of: store.tasks) { _, tasks in
-            if order.isEmpty { order = Self.rank(tasks) }
+            if order.isEmpty { order = Self.rank(tasks, pinned: pinnedPaths) }
+            recount()
             hidden = hidden.filter { key in !key.hasSuffix("|open") || tasks?.contains { Self.key($0) == key } == true }
         }
         .onChange(of: store.completedTasks) { _, tasks in
@@ -161,7 +217,7 @@ struct TasksScreen: View {
     /// The list on screen: the view's tasks with the ticked ones still in
     /// the place they were ticked in, minus those that already left.
     private var rows: [TaskItem] {
-        let listed = view == .done ? store.completedTasks ?? [] : store.tasks ?? []
+        let listed = view == .done ? store.completedTasks ?? [] : (store.tasks ?? []) + (filters.archived ? store.completedTasks ?? [] : [])
         var rows = listed.filter { ticked[$0.id] == nil }
         var waiting = ticked.values.sorted { $0.id < $1.id }
         // A ticked row can sit under another ticked row: place in passes.
@@ -206,21 +262,68 @@ struct TasksScreen: View {
                 return
             }
             guard !undo else { above[task.id] = nil; return }
-            // The ring's spring and the strike's sweep play out in place.
-            try? await Task.sleep(for: .milliseconds(900))
-            // Still ticked after the pause: let it go.
-            guard ticked[task.id] != nil else { return }
-            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35)) {
-                if listed(task) { hidden.insert(Self.key(task)) }
-                ticked[task.id] = nil
-                undoable = task
-            }
-            // Rows that sat under it now sit under the row above it.
-            let anchor = above.removeValue(forKey: task.id) ?? nil
-            for (id, value) in above where value == task.id { above[id] = anchor }
+            // The row stays, struck through, until Archive; Undo waits a while.
+            withAnimation(.snappy) { undoable = task }
             try? await Task.sleep(for: .seconds(4))
             if undoable?.id == task.id { withAnimation(.snappy) { undoable = nil } }
         }
+    }
+
+    /// Hides this session's completed tasks, as Kore's Archive does.
+    private func archive() {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35)) {
+            for task in ticked.values where listed(task) { hidden.insert(Self.key(task)) }
+            ticked = [:]
+            above = [:]
+            undoable = nil
+        }
+    }
+
+    /// The groups the view shows. Those already on screen keep their place.
+    private func groups(of tasks: [TaskItem]) -> [TaskGroup] {
+        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: view == .all ? pinnedPaths : [])
+        return view == .all || view == .projects || view == .inbox ? Self.stable(shown, order: order) : shown
+    }
+
+    private var pinnedPaths: Set<String> { Set(store.notes.lazy.filter(\.pinned).map(\.path)) }
+
+    /// How many open tasks each view holds, for the chips.
+    private func recount() {
+        guard let open = store.tasks else { return }
+        counts = Dictionary(uniqueKeysWithValues: TaskView.allCases.filter { $0 != .done }.map { item in
+            (item, item == .all ? open.count : item.groups(open, layout: store.daily).reduce(0) { $0 + $1.tasks.count })
+        })
+    }
+
+    private var todayTarget: TaskTarget {
+        TaskTarget(path: store.daily.path(for: .now), title: "Today")
+    }
+
+    /// Where a group's "+" adds a task: today's daily for Today and Current,
+    /// that day's daily for a day, the note itself for a note; none for
+    /// Overdue, Upcoming, Later and Inbox, which span many notes.
+    private func addTarget(_ group: TaskGroup) -> TaskTarget? {
+        if group.id == "today" || group.id == "current" { return todayTarget }
+        if let path = group.notePath { return TaskTarget(path: path, title: Self.heading(group.title)) }
+        if let day = TaskDates.iso.date(from: group.id) { return TaskTarget(path: store.daily.path(for: day), title: Self.heading(group.id)) }
+        return nil
+    }
+
+    private func add(to target: TaskTarget) {
+        query = ""
+        adding = target
+    }
+
+    private func roundButton(_ icon: String, label: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 20)
+                .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(label)
     }
 
     private func setPriority(_ level: Int, of task: TaskItem) {
@@ -232,6 +335,8 @@ struct TasksScreen: View {
     /// Puts a task that already left back: unticks it in its file.
     private func undo(_ task: TaskItem) {
         withAnimation(.snappy) { undoable = nil }
+        // Still struck on screen: ticking again opens it.
+        if ticked[task.id] != nil { tick(task); return }
         Task {
             guard await store.toggle(task) else { stale += 1; return }
             withAnimation(.snappy) { _ = hidden.remove(Self.key(task)) }
@@ -273,9 +378,10 @@ struct TasksScreen: View {
         }
     }
 
-    static func rank(_ tasks: [TaskItem]?) -> [String: Int] {
+    static func rank(_ tasks: [TaskItem]?, pinned: Set<String>) -> [String: Int] {
         guard let tasks else { return [:] }
-        return Dictionary(TaskView.byNote(tasks).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let notes = TaskView.byNote(tasks)
+        return Dictionary((notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Groups already on screen keep their place; a note that gained its
@@ -385,9 +491,17 @@ extension TaskRow {
 /// Edit a task: its words and its day. Quick days first (Today, Tomorrow,
 /// Next week), the calendar for any other, as in Todoist and Kore.
 struct TaskEditSheet: View {
-    let task: TaskItem
+    /// The task being edited; nil for a new one.
+    let task: TaskItem?
+    let noteTitle: String
+    /// Ticked, so the action says Reopen.
+    let completed: Bool
     let save: (String, Date?, String?, Int) -> Void
-    let openNote: () -> Void
+    /// The actions of an existing task; a new one has none.
+    let openNote: (() -> Void)?
+    let complete: (() -> Void)?
+    let convert: (() -> Void)?
+    let remove: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var words: String
     @State private var due: Date?
@@ -398,15 +512,21 @@ struct TaskEditSheet: View {
     @State private var picking = false
     @FocusState private var focused: Bool
 
-    init(task: TaskItem, save: @escaping (String, Date?, String?, Int) -> Void, openNote: @escaping () -> Void) {
+    init(task: TaskItem?, noteTitle: String, completed: Bool, save: @escaping (String, Date?, String?, Int) -> Void,
+         openNote: (() -> Void)?, complete: (() -> Void)?, convert: (() -> Void)?, remove: (() -> Void)?) {
         self.task = task
+        self.noteTitle = noteTitle
+        self.completed = completed
         self.save = save
         self.openNote = openNote
-        _words = State(initialValue: TaskRepeats.removing(from: task.editableWords))
-        _repeatRule = State(initialValue: task.repeatRule)
-        _due = State(initialValue: task.due)
-        _time = State(initialValue: task.dueTime)
-        _priority = State(initialValue: task.priority)
+        self.complete = complete
+        self.convert = convert
+        self.remove = remove
+        _words = State(initialValue: task.map { TaskRepeats.removing(from: $0.editableWords) } ?? "")
+        _repeatRule = State(initialValue: task?.repeatRule)
+        _due = State(initialValue: task?.due)
+        _time = State(initialValue: task?.dueTime)
+        _priority = State(initialValue: task?.priority ?? 0)
     }
 
     var body: some View {
@@ -486,14 +606,20 @@ struct TaskEditSheet: View {
                     .tint(Color(token: Tokens.accent))
                     .transition(.opacity)
             }
+            if task != nil, !picking, !pickingTime {
+                VStack(spacing: 0) {
+                    if let complete { action(completed ? "Reopen" : "Complete", icon: completed ? "Undo" : "CheckCircle", run: complete) }
+                    if let convert { action("Convert to bullet", icon: "List", run: convert) }
+                    if let openNote { action("Open note", icon: "Note", detail: TasksScreen.heading(noteTitle), run: openNote) }
+                    if let remove { action("Delete", icon: "Trash", destructive: true, run: remove) }
+                }
+            }
             HStack(spacing: Tokens.space3) {
-                Button { dismiss(); openNote() } label: {
-                    Label { Text(TasksScreen.heading(task.noteTitle)).lineLimit(1) } icon: { KoreIcon(name: "Note", size: 18) }
+                if task == nil {
+                    Label { Text(TasksScreen.heading(noteTitle)).lineLimit(1) } icon: { KoreIcon(name: "Note", size: 18) }
                         .font(.inter(14, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
                 Spacer()
                 Button(action: commit) {
                     Text("Save")
@@ -510,7 +636,8 @@ struct TaskEditSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space5)
-        .presentationDetents(picking || pickingTime ? [.large] : [.height(260)])
+        .presentationDetents(picking || pickingTime ? [.large] : [.height(task == nil ? 260 : 470)])
+        .onAppear { if task == nil { focused = true } }
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .sensoryFeedback(.selection, trigger: due)
@@ -537,6 +664,29 @@ struct TaskEditSheet: View {
         }
     }
 
+    /// A row of the sheet's action list: runs after the sheet closes.
+    private func action(_ title: String, icon: String, detail: String? = nil, destructive: Bool = false, run: @escaping () -> Void) -> some View {
+        Button { dismiss(); run() } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20)
+                Text(title)
+                    .font(.inter(16, .medium))
+                Spacer(minLength: Tokens.space3)
+                if let detail {
+                    Text(detail)
+                        .font(.inter(14))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(Color(token: destructive ? Tokens.destructive : Tokens.text))
+            .padding(.horizontal, Tokens.space2)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle())
+    }
+
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
         FilterChip(title: title, icon: icon, active: day != nil && due == day, menu: false) {
             withAnimation(.snappy) { due = day; picking = false }
@@ -547,13 +697,87 @@ struct TaskEditSheet: View {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let words = ([text, repeatRule.flatMap(TaskRepeats.format)].compactMap { $0 }).joined(separator: " ")
-        if text != TaskRepeats.removing(from: task.editableWords) || repeatRule != task.repeatRule || due != task.due || time != task.dueTime || priority != task.priority { save(words, due, time, priority) }
+        if let task {
+            guard text != TaskRepeats.removing(from: task.editableWords) || repeatRule != task.repeatRule || due != task.due || time != task.dueTime || priority != task.priority else { return dismiss() }
+        }
+        save(words, due, time, priority)
         dismiss()
     }
 }
 
-/// Reloads the Done list after a save, and when the view switches to it.
+/// Reloads the Done list after a save, and when the view switches to it or
+/// the archive is shown.
 private struct TaskReload: Equatable {
     let revision: Int
     let view: TaskView
+    let archived: Bool
+}
+
+/// Where a new task goes: a note, or a day's daily.
+struct TaskTarget: Identifiable {
+    let path: String
+    let title: String
+    var id: String { path }
+}
+
+/// The Tasks tab's filters: Kore's five buckets (for the All view) and
+/// whether the completed history shows. Rows toggle without closing.
+struct TaskFiltersSheet: View {
+    @Binding var filters: TaskFilters
+    let bucketFilters: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Task filters")
+                .font(.inter(17, .semibold))
+                .foregroundStyle(Color(token: Tokens.text))
+                .padding(.bottom, Tokens.space2)
+            if bucketFilters {
+                row("Pinned notes", \.pinned)
+                row("Current", \.current)
+                row("Overdue", \.overdue)
+                row("Upcoming", \.upcoming)
+                row("Other notes", \.other)
+                Spacer().frame(height: Tokens.space3)
+            }
+            row("Show archived", \.archived)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space5)
+        .presentationDetents([.height(bucketFilters ? 450 : 190)])
+        .presentationBackground(Color(token: Tokens.surfaceApp))
+        .presentationCornerRadius(28)
+        .sensoryFeedback(.selection, trigger: filters)
+    }
+
+    private func row(_ title: String, _ key: WritableKeyPath<TaskFilters, Bool>) -> some View {
+        let on = filters[keyPath: key]
+        return Button {
+            withAnimation(.snappy) { filters[keyPath: key].toggle() }
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
+                        .fill(Color(token: on ? Tokens.accentFill : .clear))
+                    RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous)
+                        .strokeBorder(Color(token: on ? .clear : Tokens.rule), lineWidth: 1.5)
+                    if on {
+                        KoreIcon(name: "Check", size: 14)
+                            .foregroundStyle(Color(token: Tokens.textOnAccent))
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .frame(width: 22, height: 22)
+                Text(title)
+                    .font(.inter(16))
+                    .foregroundStyle(Color(token: Tokens.text))
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
 }

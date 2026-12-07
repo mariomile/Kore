@@ -45,8 +45,8 @@ private enum Loop {
     }
 
     /// The vault tools as JSON Schema `parameters`, without the keys only Anthropic knows.
-    static var tools: [(name: String, description: String, parameters: [String: Any])] {
-        VaultTools.definitions.compactMap { tool in
+    static func tools(_ vaultTools: VaultTools) -> [(name: String, description: String, parameters: [String: Any])] {
+        vaultTools.definitions.compactMap { tool in
             guard let name = tool["name"] as? String, let description = tool["description"] as? String,
                   var schema = tool["input_schema"] as? [String: Any] else { return nil }
             schema["additionalProperties"] = nil
@@ -148,7 +148,7 @@ struct ChatCompletionsEngine: ChatEngine {
                     messages.append(["role": turn.role, "content": parts])
                 }
             }
-            let definitions: [[String: Any]] = Loop.tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.parameters]] }
+            let definitions: [[String: Any]] = Loop.tools(tools).map { ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.parameters]] }
             for _ in 0..<Loop.maxRounds {
                 try Task.checkCancellation()
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")
@@ -206,7 +206,7 @@ struct ResponsesEngine: ChatEngine {
                 if !turn.text.isEmpty { parts.append(["type": "input_text", "text": turn.text]) }
                 input.append(["role": "user", "content": parts])
             }
-            let definitions: [[String: Any]] = Loop.tools.map { ["type": "function", "name": $0.name, "description": $0.description, "parameters": $0.parameters] }
+            let definitions: [[String: Any]] = Loop.tools(tools).map { ["type": "function", "name": $0.name, "description": $0.description, "parameters": $0.parameters] }
             for _ in 0..<Loop.maxRounds {
                 try Task.checkCancellation()
                 // A fresh token each round: a long tool loop can outlive one.
@@ -269,7 +269,7 @@ struct GeminiEngine: ChatEngine {
                 if !turn.text.isEmpty { parts.append(["text": turn.text]) }
                 return ["role": turn.role == "assistant" ? "model" : "user", "parts": parts]
             }
-            let declarations: [[String: Any]] = Loop.tools.map { ["name": $0.name, "description": $0.description, "parameters": $0.parameters] }
+            let declarations: [[String: Any]] = Loop.tools(tools).map { ["name": $0.name, "description": $0.description, "parameters": $0.parameters] }
             for _ in 0..<Loop.maxRounds {
                 try Task.checkCancellation()
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")

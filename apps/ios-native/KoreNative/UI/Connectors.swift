@@ -1,0 +1,393 @@
+import EventKit
+import SwiftUI
+
+/// Settings, Connected apps (mobile/settings-connected-group.tsx and
+/// mobile/connector-drawer.tsx): the calendar on the daily note, and the
+/// sources that bring meetings and highlights into the vault as notes.
+struct ConnectedAppsPage: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(CalendarPrefs.key) private var calendarOn = true
+    @State private var access = EKEventStore.authorizationStatus(for: .event)
+    @State private var sheet: ConnectorID?
+    private let sync = ConnectorSync.shared
+
+    var body: some View {
+        List {
+            Section {
+                Text("Bring meetings, highlights and your calendar into your notes.")
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space2, bottom: 0, trailing: Tokens.space2))
+            }
+            .listRowSeparator(.hidden)
+            Section {
+                Toggle("Show today's meetings", isOn: $calendarOn)
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+                    .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
+                if calendarOn, access != .fullAccess, access != .notDetermined {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        HStack(spacing: Tokens.space3) {
+                            KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                            Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                }
+            } header: { SectionTitle(text: "Calendar") } footer: {
+                Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+            Section {
+                ForEach(ConnectorDef.all, id: \.id) { def in
+                    Button { sheet = def.id } label: { row(def) }
+                        .accessibilityIdentifier("connector-\(def.id.rawValue)")
+                }
+            } header: { SectionTitle(text: "Meetings and highlights") } footer: {
+                Text("Meetings and highlights arrive as plain notes in your vault.").font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Connected apps")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
+        .sheet(item: $sheet) { id in ConnectorSheet(id: id) }
+    }
+
+    private func askForCalendar() {
+        guard access == .notDetermined else { return }
+        Task {
+            _ = try? await EKEventStore().requestFullAccessToEvents()
+            access = EKEventStore.authorizationStatus(for: .event)
+        }
+    }
+
+    private func row(_ def: ConnectorDef) -> some View {
+        HStack(spacing: Tokens.space3) {
+            ConnectorLogo(id: def.id, size: 32)
+            Text(def.label).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+            Spacer(minLength: Tokens.space3)
+            Text(value(def.id)).font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func value(_ id: ConnectorID) -> String {
+        guard sync.connected.contains(id) else { return "Not connected" }
+        let s = sync.current(id)
+        return s.enabled ? s.syncEvery.label : "Off"
+    }
+}
+
+/// The real logo of a source, in a round tile.
+struct ConnectorLogo: View {
+    let id: ConnectorID
+    var size: CGFloat = 32
+
+    var body: some View {
+        Image(id == .granola ? "LogoGranola" : "LogoReadwise")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Whether today's meetings show on the daily note, a device setting.
+enum CalendarPrefs {
+    static let key = "kore.calendar.enabled"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+// MARK: - One source
+
+/// The sheet for one source: connect with a key, then sync, destination,
+/// content, the daily-note link and disconnect.
+struct ConnectorSheet: View {
+    let id: ConnectorID
+    @Environment(\.dismiss) private var dismiss
+    private let sync = ConnectorSync.shared
+    private var def: ConnectorDef { ConnectorDef.of(id) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if sync.connected.contains(id) { ConnectedGroups(id: id) } else { ConnectForm(id: id) }
+            }
+            .font(.inter(15))
+            .koreList()
+            .navigationTitle(def.label)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}
+
+private struct ConnectForm: View {
+    let id: ConnectorID
+    @State private var token = ""
+    @State private var importPast = false
+    @State private var busy = false
+    @State private var error: String?
+    @Environment(\.openURL) private var openURL
+    private var def: ConnectorDef { ConnectorDef.of(id) }
+
+    var body: some View {
+        Section {
+            HStack(spacing: Tokens.space3) {
+                Text(def.tokenLabel)
+                SecureField("Paste here", text: $token)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit(connect)
+                    .accessibilityIdentifier("connector-token")
+                    .accessibilityLabel("\(def.label) \(def.tokenLabel)")
+            }
+            .frame(minHeight: 44)
+        } footer: {
+            Text(def.tokenHint ?? def.detail).font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        Section {
+            Toggle("Import past items", isOn: $importPast)
+                .tint(Color(token: Tokens.accent))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("connector-import")
+        } footer: {
+            Text("Leave off if another app already wrote them into this vault.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        Section {
+            if let error { Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive)) }
+            Button(action: connect) {
+                Text(busy ? "Checking…" : "Connect")
+                    .font(.inter(15, .semibold))
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .disabled(busy || token.trimmingCharacters(in: .whitespaces).isEmpty)
+            .listRowBackground(Color(token: Tokens.accentFill).opacity(busy || token.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1))
+            .accessibilityIdentifier("connector-connect")
+            Button { openURL(def.tokenURL) } label: {
+                Text("Get \(def.tokenNoun)")
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    private func connect() {
+        guard !busy, !token.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        busy = true
+        error = nil
+        Task {
+            do {
+                try await ConnectorSync.shared.connect(id, token: token, importPast: importPast)
+                token = ""
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+private struct ConnectedGroups: View {
+    let id: ConnectorID
+    @State private var confirmDisconnect = false
+    @State private var folderDraft: String?
+    @State private var patternDraft: String?
+    @State private var problem: String?
+    private let sync = ConnectorSync.shared
+    private var def: ConnectorDef { ConnectorDef.of(id) }
+    private var s: ConnectorSettings { sync.current(id) }
+
+    private var folder: String { s.folder ?? def.defaultFolder }
+    private var pattern: String { s.pattern ?? def.defaultPattern }
+    private var heading: String { s.dailyHeading ?? def.dailyHeading }
+
+    var body: some View {
+        Section {
+            Toggle("Sync", isOn: Binding(get: { s.enabled }, set: { on in
+                sync.update(id) { $0.enabled = on }
+                if on { sync.syncNow(id) }
+            }))
+            .tint(Color(token: Tokens.accent))
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("connector-sync")
+            Picker("Frequency", selection: Binding(get: { s.syncEvery }, set: { every in sync.update(id) { $0.syncEvery = every } })) {
+                ForEach(SyncEvery.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("connector-frequency")
+            Button { sync.syncNow(id) } label: {
+                HStack(spacing: Tokens.space3) {
+                    if sync.running.contains(id) { ProgressView() } else { KoreIcon(name: "Refresh", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
+                    Text(sync.running.contains(id) ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .disabled(!s.enabled || sync.running.contains(id))
+            .accessibilityIdentifier("connector-sync-now")
+        } footer: {
+            Text(statusText).font(.inter(13)).accessibilityIdentifier("connector-status")
+        }
+        .listRowSeparator(.hidden)
+
+        Section {
+            CommitField(label: "Folder", value: folder, placeholder: "Vault root", draft: $folderDraft) { text in
+                do {
+                    let normalized = try ConnectorPlacement.normalizeFolder(text)
+                    sync.update(id) { $0.folder = normalized == def.defaultFolder ? nil : normalized }
+                    problem = nil
+                } catch { problem = error.localizedDescription }
+            }
+            CommitField(label: "File name", value: pattern, placeholder: def.defaultPattern, draft: $patternDraft, plain: true) { text in
+                do {
+                    let normalized = try ConnectorPlacement.normalizePattern(text, for: def)
+                    sync.update(id) { $0.pattern = normalized == def.defaultPattern ? nil : normalized }
+                    problem = nil
+                } catch { problem = error.localizedDescription }
+            }
+            CommitField(label: "Tags", value: (s.tags ?? def.defaultTags).joined(separator: ", "), placeholder: def.defaultTags.joined(separator: ", "), draft: .constant(nil), plain: true) { text in
+                let parsed = ConnectorPlacement.parseTags(text)
+                sync.update(id) { $0.tags = parsed.isEmpty ? nil : parsed }
+            }
+        } header: { SectionTitle(text: "Destination") } footer: {
+            Text(ConnectorPlacement.preview(def, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
+                .font(.inter(13))
+                .accessibilityIdentifier("connector-preview")
+        }
+        .listRowSeparator(.hidden)
+
+        if !def.options.isEmpty {
+            Section {
+                ForEach(def.options, id: \.key) { option in
+                    Toggle(option.label, isOn: Binding(get: { s.options[option.key] == true }, set: { on in
+                        sync.update(id) { $0.options[option.key] = on }
+                    }))
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+                }
+            } header: { SectionTitle(text: "Content") } footer: {
+                Text(def.options.map { "\($0.label): \($0.detail)" }.joined(separator: " ")).font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+        }
+
+        Section {
+            Toggle("Link in daily note", isOn: Binding(get: { s.dailyLink }, set: { on in sync.update(id) { $0.dailyLink = on } }))
+                .tint(Color(token: Tokens.accent))
+                .frame(minHeight: 44)
+            if s.dailyLink {
+                CommitField(label: "Heading", value: heading, placeholder: def.dailyHeading, draft: .constant(nil), plain: true) { text in
+                    let stored = ConnectorPlacement.normalizeDailyHeading(text, for: def)
+                    sync.update(id) { $0.dailyHeading = stored }
+                }
+            }
+        } header: { SectionTitle(text: "Daily note") } footer: {
+            Text("Each new note gets a line under “\(heading)” in that day’s note.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+
+        if let problem {
+            Section { Text(problem).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive)) }
+                .listRowBackground(Color.clear)
+        }
+
+        Section {
+            Button(role: .destructive) { confirmDisconnect = true } label: {
+                Text("Disconnect")
+                    .foregroundStyle(Color(token: Tokens.destructive))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("connector-disconnect")
+            .confirmationDialog("Disconnect \(def.label)?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+                Button("Disconnect", role: .destructive) { sync.disconnect(id) }
+            } message: {
+                Text("Kore forgets the \(def.tokenNoun) and stops syncing. Notes already in your vault stay.")
+            }
+        } footer: {
+            Text("Kore only adds. Notes you edit are never overwritten.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    /// `connectorStatusText`: what the last run did, else when it last ran.
+    private var statusText: String {
+        if sync.running.contains(id) { return "Syncing…" }
+        switch sync.outcome[id] {
+        case let .failed(message)?: return message
+        case let .synced(created, updated)?:
+            if created == 0, updated == 0 { return "Up to date" }
+            return [created > 0 ? "\(created) new \(created == 1 ? "note" : "notes")" : nil, updated > 0 ? "\(updated) updated" : nil]
+                .compactMap { $0 }.joined(separator: ", ")
+        case nil: break
+        }
+        if let last = s.lastSyncedAt { return "Last synced \(last.formatted(date: .abbreviated, time: .shortened))" }
+        return s.enabled ? "Waiting for the first sync" : "Off"
+    }
+}
+
+/// A labelled text field in a settings list that saves when the user is done
+/// (return, or leaving the field), not on every key, so a half-typed folder
+/// is never saved. `draft` follows the typing, for a live preview.
+private struct CommitField: View {
+    let label: String
+    let value: String
+    let placeholder: String
+    @Binding var draft: String?
+    var plain = false
+    let commit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: Tokens.space3) {
+            Text(label)
+            TextField(placeholder, text: $text)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .textInputAutocapitalization(plain ? .never : .sentences)
+                .autocorrectionDisabled(plain)
+                .submitLabel(.done)
+                .focused($focused)
+                .onSubmit { done() }
+                .accessibilityIdentifier("field-\(label)")
+        }
+        .frame(minHeight: 44)
+        .onAppear { text = value }
+        .onChange(of: value) { _, new in if !focused { text = new } }
+        .onChange(of: text) { _, new in if focused { draft = new } }
+        .onChange(of: focused) { _, isFocused in if !isFocused { done() } }
+    }
+
+    private func done() {
+        commit(text)
+        draft = nil
+        if !focused { text = value }
+    }
+}

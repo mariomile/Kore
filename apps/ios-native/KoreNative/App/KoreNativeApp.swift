@@ -151,6 +151,7 @@ struct KoreNativeApp: App {
                     await store.load()
                     store.onLocalChange = { [cloud] in cloud.localChanged() }
                     cloud.resume()
+                    ConnectorSync.shared.attach(store)
                     loadRecentChats()
                     indexMeanings()
                     guard !reportedLaunch else { return }
@@ -221,6 +222,7 @@ struct KoreNativeApp: App {
                 if phase == .active {
                     cloud.resume()
                     indexMeanings()
+                    ConnectorSync.shared.pass()
                 } else if phase == .background {
                     cloud.suspend()
                 }

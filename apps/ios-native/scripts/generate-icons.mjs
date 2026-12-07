@@ -97,6 +97,10 @@ const USED = [
   'Quote',
   'Code',
   'NumberedList',
+  'Monitor',
+  'Phone',
+  'GithubMark',
+  'ICloudMark',
 ]
 
 /**
@@ -123,6 +127,11 @@ const EXTRAS = {
     '<g stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H8C6.11438 3 5.17157 3 4.58579 3.58579C4 4.17157 4 5.11438 4 7V7.95M12 3H16C17.8856 3 18.8284 3 19.4142 3.58579C20 4.17157 20 5.11438 20 7V7.95M12 3V21"/><path d="M7 21H17"/></g>',
 }
 
+/** Brand marks filled rather than stroked (simple-icons 14.0.0, CC0): iCloud Drive's tile in Settings, Sync. */
+const BRANDS = {
+  ICloudMark: '<path fill="#000" stroke="none" d="M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z"/>',
+}
+
 /** `createIcon('Name', <JSX>)` bodies from a component file, as SVG markup. */
 function bodies(file) {
   const source = readFileSync(join(icons, file), 'utf8')
@@ -145,7 +154,7 @@ function bodies(file) {
   return found
 }
 
-const all = { ...bodies('solar-icons.gen.tsx'), ...bodies('custom-icons.tsx'), ...EXTRAS }
+const all = { ...bodies('solar-icons.gen.tsx'), ...bodies('custom-icons.tsx'), ...EXTRAS, ...BRANDS }
 const missing = USED.filter((name) => !all[name])
 if (missing.length) throw new Error(`No static body for: ${missing.join(', ')}`)
 

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-07 — 0.175.0
+
+- Shipped #783 GitHub connect for anyone (Kore Sync app public, token fallback; old app slug gone, so earlier builds can't grant access); #869 Claude connector prefilled as Kore (Worker 0.6.2); #866 lag over 100 ms logged locally. First release built signed + notarized from the start (#871 Developer ID identity only).
+
 ## 2026-12-07 — 0.174.0
 
 - Shipped #855 iPhone chat alive (live thinking, 17pt, edge-to-edge sheet, focus on notes); #863 quiet one-line location in every bar; #854 Last opened sort + one shape per view; #862 AI in Kore / Other AIs settings, Approve memory writes removed.

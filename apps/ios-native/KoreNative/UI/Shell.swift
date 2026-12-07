@@ -439,3 +439,19 @@ final class KeyboardWatch {
         }
     }
 }
+
+/// Paints the window itself in the app surface. UIKit leaves it black, and
+/// any frame where the pages don't cover the screen (the keyboard sliding
+/// away, a sheet settling, a rotation) showed a black band on device.
+struct WindowBackground: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Probe() }
+    func updateUIView(_ view: UIView, context: Context) {}
+
+    private final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.backgroundColor = Tokens.surfaceApp
+            window?.rootViewController?.view.backgroundColor = Tokens.surfaceApp
+        }
+    }
+}

@@ -68,7 +68,10 @@ struct KoreNativeApp: App {
                     }
                 }
                 .animation(.snappy, value: keyboard.visible)
-                .background(Color(token: Tokens.surfaceApp))
+                // Under the keyboard too: while it slides away nothing behind
+                // the pages may show through.
+                .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
+                .background(WindowBackground())
                 .sheet(isPresented: $showPerf) {
                     NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
                         .presentationDetents([.medium, .large])

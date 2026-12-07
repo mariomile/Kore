@@ -23,6 +23,9 @@ struct TodayScreen: View {
     @State private var day = Calendar.current.startOfDay(for: .now)
     /// The pager's position, which runs ahead of `day` while a page slides.
     @State private var position = ScrollPosition(id: Calendar.current.startOfDay(for: .now))
+    /// The day the pager is heading to while it moves: the strip's circle
+    /// follows it at once, not when the page comes to rest.
+    @State private var heading: Date?
     @State private var showSettings = false
     @State private var showMonth = false
 
@@ -30,7 +33,7 @@ struct TodayScreen: View {
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, Tokens.space4)
-            WeekStrip(selected: Binding(get: { day }, set: go(to:))) { store.exists(store.daily.path(for: $0)) }
+            WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:))) { store.exists(store.daily.path(for: $0)) }
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space3)
                 .padding(.top, Tokens.space2)
@@ -48,7 +51,7 @@ struct TodayScreen: View {
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            .scrollTargetBehavior(ReportingPaging(onTarget: follow))
             .scrollPosition($position)
             .scrollIndicators(.hidden)
             .onScrollPhaseChange { _, phase in
@@ -57,6 +60,8 @@ struct TodayScreen: View {
             }
             // Opens on the day, and stays on it when the window resizes.
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.width }) { _, _ in settle(on: day) }
+            // Past halfway under the finger, the circle moves on.
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x / max(1, $0.containerSize.width) }) { _, page in follow(page) }
             .onAppear { settle(on: day) }
         }
         .background(Color(token: Tokens.surfaceApp))
@@ -79,6 +84,14 @@ struct TodayScreen: View {
         .onAppear { Perf.shared.end("today_open") }
     }
 
+    /// The pager is at (or bound for) page `page` of `pages`.
+    private func follow(_ page: CGFloat) {
+        let index = Int(page.rounded())
+        guard pages.indices.contains(index) else { return }
+        let target = pages[index]
+        if target != (heading ?? day) { heading = target }
+    }
+
     /// The day either side of the one shown, ready under the finger.
     private var pages: [Date] {
         (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: day) }
@@ -90,6 +103,7 @@ struct TodayScreen: View {
         let target = Calendar.current.startOfDay(for: target)
         guard target != day else { return }
         if !reduceMotion, pages.contains(target) {
+            heading = target
             withAnimation(.smooth(duration: 0.35)) { position.scrollTo(id: target) }
         } else {
             settle(on: target)
@@ -101,6 +115,7 @@ struct TodayScreen: View {
     private func settle(on target: Date) {
         withTransaction(Transaction(animation: nil)) {
             day = target
+            heading = nil
             position.scrollTo(id: target)
         }
     }
@@ -155,6 +170,20 @@ struct TodayScreen: View {
 
 }
 
+/// Page-by-page paging that tells where a flick will land the moment the
+/// finger lifts, so the week strip can move before the page does.
+private struct ReportingPaging: ScrollTargetBehavior {
+    let onTarget: (CGFloat) -> Void
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        PagingScrollTargetBehavior().updateTarget(&target, context: context)
+        let width = context.containerSize.width
+        guard width > 0 else { return }
+        let page = target.rect.minX / width
+        DispatchQueue.main.async { onTarget(page) }
+    }
+}
+
 /// One day's page: the day in the accent, its meetings, then the daily note.
 private struct DayPage: View {
     let day: Date
@@ -184,7 +213,7 @@ private struct DayPage: View {
             }
             .padding(.bottom, Tokens.space1)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.
@@ -266,7 +295,7 @@ struct WeekStrip: View {
         }
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy, value: selected)
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.78), value: selected)
         .gesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }

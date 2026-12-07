@@ -1,0 +1,199 @@
+import XCTest
+
+/// Drives the AI slice on a simulator: Settings, AI (a provider with the App
+/// Review demo key, a saved prompt, the system prompt, audio memo options),
+/// Ask AI on a selection in a note, and an audio memo recorded, transcribed
+/// and linked from the daily note. The demo key answers locally, so no
+/// request leaves the simulator and no real key is involved.
+///
+///     TEST_RUNNER_KORE_VAULT=<synthetic vault> TEST_RUNNER_KORE_SHOTS=<dir> TEST_RUNNER_KORE_SCHEME=light \
+///       xcodebuild test -only-testing:KoreNativeUITests/AIFlowTests …
+///
+/// The tests share one install and run in order (the provider added in the
+/// first is used by the next two, removed in the last). Never point
+/// KORE_VAULT at a real vault.
+final class AIFlowTests: XCTestCase {
+    let app = XCUIApplication()
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vaultPath: String { env["KORE_VAULT"] ?? "/nonexistent" }
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch() {
+        app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15))
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        Thread.sleep(forTimeInterval: 0.6)
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/v20-ai-\(tag)-\(scheme).png"))
+    }
+
+    private func openAIPage() {
+        app.buttons["Settings"].firstMatch.tap()
+        let ai = app.buttons["AI"].firstMatch
+        XCTAssertTrue(ai.waitForExistence(timeout: 5))
+        ai.tap()
+        XCTAssertTrue(app.navigationBars["AI"].waitForExistence(timeout: 5))
+    }
+
+    private func read(_ path: String) -> String? { try? String(contentsOfFile: "\(vaultPath)/\(path)", encoding: .utf8) }
+
+    // MARK: 1. The AI page
+
+    func test1_AIPage() {
+        launch()
+        openAIPage()
+        shot("page-empty")
+
+        // Add a provider with the demo key.
+        app.buttons["ai-add-provider"].tap()
+        let key = app.secureTextFields["ai-api-key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.tap()
+        key.typeText("sk-demo")
+        let consent = app.switches["ai-consent"]
+        XCTAssertTrue(consent.waitForExistence(timeout: 3))
+        let submit = app.buttons["ai-submit-provider"]
+        XCTAssertFalse(submit.isEnabled, "the consent gates the button")
+        app.swipeUp()
+        consent.switches.firstMatch.tap()
+        XCTAssertTrue(submit.isEnabled)
+        shot("add-provider")
+        submit.tap()
+        XCTAssertTrue(app.buttons["ai-provider-openai"].waitForExistence(timeout: 8), "the provider row appears")
+        shot("page-provider")
+
+        // The provider's own sheet: models, default, remove.
+        app.buttons["ai-provider-openai"].tap()
+        XCTAssertTrue(app.buttons["Default provider"].waitForExistence(timeout: 3))
+        shot("provider-actions")
+        app.buttons["Close"].firstMatch.tap()
+
+        // A saved prompt.
+        app.buttons["ai-add-prompt"].tap()
+        let label = app.textFields["ai-prompt-label"]
+        XCTAssertTrue(label.waitForExistence(timeout: 3))
+        label.tap()
+        label.typeText("Translate to French")
+        let body = app.textViews["ai-prompt-body"].firstMatch.exists ? app.textViews["ai-prompt-body"].firstMatch : app.textFields["ai-prompt-body"]
+        body.tap()
+        body.typeText("Translate to French.\n\n{{selectedText}}")
+        shot("add-prompt")
+        app.buttons["ai-prompt-save"].tap()
+        XCTAssertTrue(app.buttons["Translate to French"].waitForExistence(timeout: 3))
+
+        // The system prompt.
+        app.buttons["ai-system-prompt"].tap()
+        let field = app.textFields["ai-system-prompt-field"].exists ? app.textFields["ai-system-prompt-field"] : app.textViews["ai-system-prompt-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Be concise.")
+        shot("system-prompt")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["ai-system-prompt"].staticTexts["Custom"].waitForExistence(timeout: 3))
+
+        // Audio memos options.
+        app.swipeUp()
+        XCTAssertTrue(app.switches["ai-auto-format"].waitForExistence(timeout: 3))
+        shot("page-audio")
+    }
+
+    // MARK: 2. Ask AI
+
+    func test2_AskAI() {
+        launch()
+        app.buttons["Folders"].firstMatch.exists ? app.buttons["Folders"].firstMatch.tap() : app.buttons["All notes"].firstMatch.tap()
+        let note = app.staticTexts["Writing well"].firstMatch
+        if !note.waitForExistence(timeout: 5) { app.staticTexts["Knowledge"].firstMatch.tap() }
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        let text = app.textViews.firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
+        let ask = app.menuItems["Ask AI"]
+        if !ask.waitForExistence(timeout: 3) {
+            // The edit menu pages its items.
+            for _ in 0..<3 where !ask.exists { app.buttons["Show more items"].firstMatch.tap() }
+        }
+        XCTAssertTrue(ask.exists, "Ask AI is in the selection menu")
+        shot("selection-menu")
+        ask.tap()
+        let fix = app.buttons["ask-ai-prompt-built-in:fix-grammar"]
+        XCTAssertTrue(fix.waitForExistence(timeout: 5))
+        shot("ask-ai-menu")
+        fix.tap()
+        let result = app.staticTexts["ask-ai-result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        shot("ask-ai-preview")
+        XCTAssertTrue(result.label.contains("App Review demo mode"))
+        app.buttons["ask-ai-accept"].tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("ask-ai-applied")
+        XCTAssertTrue((read("Knowledge/Writing well.md") ?? "").contains("App Review demo mode"), "the answer replaced the selection and was saved")
+    }
+
+    // MARK: 3. Audio memo, with a provider
+
+    func test3_AudioMemoWithProvider() {
+        launch()
+        recordMemo(tag: "provider")
+        let day = DateFormatter()
+        day.dateFormat = "yyyy-MM-dd"
+        let daily = "daily/\(day.string(from: Date())).md"
+        let deadline = Date().addingTimeInterval(20)
+        var text = ""
+        while Date() < deadline {
+            text = read(daily) ?? ""
+            if text.contains("[[audio-memo-") { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(text.contains("## [[Audio memos]]"), "the daily note links the memo under Audio memos")
+        let memos = (try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/audio-memos")) ?? []
+        XCTAssertTrue(memos.contains { $0.hasSuffix(".m4a") }, "the recording is in the vault")
+        let notes = (try? FileManager.default.contentsOfDirectory(atPath: vaultPath)) ?? []
+        let transcript = notes.first { $0.hasPrefix("audio-memo-") && $0.hasSuffix(".md") }
+        XCTAssertNotNil(transcript, "a transcript note carries the memo's name")
+        if let transcript {
+            let note = read(transcript) ?? ""
+            XCTAssertTrue(note.contains("aliases: [audio-memo-"))
+            XCTAssertTrue(note.contains("demo transcription"))
+        }
+        shot("memo-done")
+    }
+
+    // MARK: 4. Audio memo without one: on the iPhone
+
+    func test4_AudioMemoOnDevice() {
+        launch()
+        openAIPage()
+        app.buttons["ai-provider-openai"].tap()
+        let remove = app.buttons["ai-remove-provider"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        remove.tap()
+        XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 2), "the provider is gone")
+        shot("page-after-remove")
+        app.buttons["Close"].firstMatch.tap()
+        recordMemo(tag: "on-device")
+        Thread.sleep(forTimeInterval: 6)
+        shot("memo-on-device-status")
+    }
+
+    /// Opens the capture sheet, records for a moment and stops.
+    private func recordMemo(tag: String) {
+        app.buttons["New"].firstMatch.tap()
+        let voice = app.buttons["Voice"].firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        voice.tap()
+        XCTAssertTrue(app.otherElements["audio-memo-waveform"].waitForExistence(timeout: 5) || app.otherElements["audio-memo-clock"].exists || app.staticTexts["audio-memo-clock"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2.5)
+        shot("recording-\(tag)")
+        app.buttons["audio-memo-stop"].tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        shot("transcribing-\(tag)")
+    }
+}

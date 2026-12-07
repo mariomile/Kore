@@ -100,7 +100,10 @@ final class FormatBar: UIView {
         self.onAction = onAction
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 60))
         autoresizingMask = .flexibleWidth
-        backgroundColor = .clear
+        // Opaque in the page colour: the keyboard's own backdrop (black in
+        // dark mode) otherwise shows as a band around the bar while the
+        // keyboard slides in or out.
+        backgroundColor = Tokens.surfaceApp
 
         let glass = UIVisualEffectView(effect: UIGlassEffect())
         glass.cornerConfiguration = .capsule()

@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
-import ImageIO
 import UniformTypeIdentifiers
 import WidgetKit
 
-/// The share sheet's "Kore Native": a link, some text or photos go into
-/// today's daily note in the vault the app reads (the App Group), the way
-/// the Kore iPhone app files them: links under the daily's `## [[Links]]`
-/// section, text and photos at the end of the day. A line typed in the
-/// sheet rides along. One tap saves; the sheet closes itself.
+/// The share sheet's "Kore Native": a link, some text, photos or files go
+/// into the vault the app reads (the App Group), where the user picks: today's
+/// daily note, a note from the vault, or a new note. As the Kore iPhone app
+/// files them, links go under the daily's `## [[Links]]` section and text,
+/// photos and files at the end; files are stored in `attachments/`. A line
+/// typed in the sheet rides along. One tap saves; the sheet closes itself.
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private let model = ShareModel()
@@ -39,16 +39,7 @@ final class ShareModel {
     enum Content {
         case link(URL, title: String)
         case text(String)
-        case photos([Photo])
-    }
-
-    /// A shared photo: its original bytes, the file extension its type
-    /// names (a HEIC stays .heic), and a small thumbnail for the sheet,
-    /// decoded once off the main thread.
-    struct Photo {
-        let data: Data
-        let ext: String
-        let thumbnail: UIImage?
+        case files([SharedFile])
     }
 
     enum Status: Equatable { case loading, ready, saving, saved, failed(String) }
@@ -56,38 +47,80 @@ final class ShareModel {
     var content: Content?
     var thought = ""
     var status = Status.loading
+    /// Files shared beyond `SharedFile.maxFiles`.
+    var filesLeftOut = 0
+
+    // Where it goes.
+    var destination = ShareDestination.daily
+    var picking = false
+    var query = ""
+    var newTitle = ""
+    private(set) var notes: [NoteSummary] = []
     @ObservationIgnored weak var context: NSExtensionContext?
 
     nonisolated static let linksHeading = "## [[Links]]"
-    private static let maxPhotos = 5
+
+    /// Text always lands in today's note; a link or files let the user pick.
+    var choosesDestination: Bool {
+        switch content {
+        case .link, .files: true
+        default: false
+        }
+    }
+
+    /// Today's daily files a link under its Links section.
+    var landsUnderLinks: Bool {
+        if case .link = content { return true }
+        return false
+    }
+
+    /// The vault's notes matching the search, most recent first; the latest
+    /// few when it is empty.
+    var matches: [NoteSummary] {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        let found = words.isEmpty ? notes : notes.filter { $0.matches(words) }
+        return Array(found.prefix(6))
+    }
+
+    func choose(_ next: ShareDestination) {
+        destination = next
+        picking = false
+        if next == .new, newTitle.isEmpty { newTitle = suggestedTitle }
+    }
+
+    /// A new note's first name: the page's title or the first file's name.
+    private var suggestedTitle: String {
+        switch content {
+        case .link(_, let title): return Self.oneLine(title)
+        case .files(let files): return files.first.map { ($0.name as NSString).deletingPathExtension } ?? ""
+        default: return ""
+        }
+    }
 
     // MARK: Reading what was shared
 
     func load() async {
+        let vault = Vault.resolve()
+        let list = Task.detached(priority: .userInitiated) { vault.listNotes().notes.sorted { $0.modified > $1.modified } }
         let items = context?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         // Safari names the page in the item's title or content text.
         let pageTitle = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }
             .map(Self.oneLine).first { !$0.isEmpty }
 
-        var photos: [Photo] = []
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-            if photos.count == Self.maxPhotos { break }
-            guard let data = await Self.data(provider, UTType.image.identifier) else { continue }
-            let ext = provider.registeredTypeIdentifiers.lazy.compactMap { UTType($0) }
-                .first { $0.conforms(to: .image) }?.preferredFilenameExtension ?? "jpg"
-            let thumbnail = await Task.detached(priority: .userInitiated) { Self.thumbnail(data) }.value
-            photos.append(Photo(data: data, ext: ext, thumbnail: thumbnail))
+        // Photos and files, unless the share is really a web page that
+        // carries a preview image: a link is what the user meant then.
+        let isWebPage = providers.contains { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) && !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        let fileProviders = isWebPage ? [] : providers.filter(SharedFile.isFile)
+        var files: [SharedFile] = []
+        for provider in fileProviders.prefix(SharedFile.maxFiles) {
+            if let file = await SharedFile.load(provider), file.bytes <= SharedFile.maxBytes { files.append(file) }
         }
-        if !photos.isEmpty {
-            content = .photos(photos)
+        filesLeftOut = max(0, fileProviders.count - SharedFile.maxFiles)
+        if !files.isEmpty {
+            content = .files(files)
         } else if let url = await Self.firstURL(providers) {
-            if url.isFileURL {
-                // A shared file (a PDF): it goes into the vault's attachments.
-                content = .link(url, title: url.lastPathComponent)
-            } else {
-                content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
-            }
+            content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
         } else if let text = await Self.firstText(providers) {
             // A bare link shared as text (many apps do) is still a link.
             if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.hasPrefix("http") == true {
@@ -96,12 +129,19 @@ final class ShareModel {
                 content = .text(text)
             }
         }
-        status = content == nil ? .failed("Kore can't save this kind of item.") : .ready
+        notes = await list.value
+        destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
+        if destination == .new { newTitle = suggestedTitle }
+        if content != nil {
+            status = .ready
+        } else {
+            status = .failed(fileProviders.isEmpty ? "Kore can't save this kind of item." : "Kore can't save files over 100 MB.")
+        }
     }
 
     private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await object(URL.self, from: provider) { return url }
+            if let url = await object(URL.self, from: provider), !url.isFileURL { return url }
         }
         return nil
     }
@@ -139,16 +179,6 @@ final class ShareModel {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    nonisolated private static func thumbnail(_ data: Data) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 288,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(UIImage.init(cgImage:))
-    }
-
     private static func data(_ provider: NSItemProvider, _ type: String) async -> Data? {
         await withCheckedContinuation { done in
             _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
@@ -161,16 +191,17 @@ final class ShareModel {
         guard status == .ready, let content else { return }
         status = .saving
         let thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
+        let destination = destination
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let vault = Vault.resolve()
         Task.detached(priority: .userInitiated) {
             let outcome: Status
             do {
-                let path = try Self.write(content, thought: thought, in: vault)
-                VaultChangeSignal.post(path)
+                for path in try Self.write(content, thought: thought, to: destination, newTitle: title, in: vault) { VaultChangeSignal.post(path) }
                 WidgetCenter.shared.reloadAllTimelines()
                 outcome = .saved
             } catch {
-                outcome = .failed("Couldn't save to today's note. \(error.localizedDescription)")
+                outcome = .failed("Couldn't save. \(error.localizedDescription)")
             }
             await MainActor.run { self.finish(outcome) }
         }
@@ -179,55 +210,72 @@ final class ShareModel {
     private func finish(_ outcome: Status) {
         status = outcome
         guard outcome == .saved else { return }
+        if choosesDestination { destination.remember() }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.close() }
     }
 
     func close() {
+        SharedFile.discardAll()
         context?.completeRequest(returningItems: [], completionHandler: nil)
     }
 
-    /// Writes the share into today's daily note; returns its path.
-    nonisolated private static func write(_ content: Content, thought: String, in vault: Vault) throws -> String {
-        let path = vault.todayPath()
+    /// Writes the share where it goes; returns the paths it changed.
+    nonisolated private static func write(_ content: Content, thought: String, to destination: ShareDestination, newTitle: String, in vault: Vault) throws -> [String] {
+        let today = vault.todayPath()
+        let path: String
+        switch destination {
+        case .daily: path = today
+        case .note(let notePath, _): path = notePath
+        case .new: path = try vault.createLinkedNote(titled: newTitle.isEmpty ? "Untitled" : newTitle)
+        }
         let url = vault.url(for: path)
         var text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let note = thought.isEmpty ? "" : " · " + thought
         switch content {
         case .link(let link, let title):
-            let line: String
-            let scoped = link.isFileURL && link.startAccessingSecurityScopedResource()
-            defer { if scoped { link.stopAccessingSecurityScopedResource() } }
-            if link.isFileURL, let data = try? Data(contentsOf: link) {
-                let name = try vault.saveAttachment(data, named: link.lastPathComponent)
-                line = "- [[\(name)]]" + note
-            } else {
-                let label = oneLine(title).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
-                // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
-                let address = link.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-                line = "- [\(label)](\(address))" + note
-            }
-            text = Vault.appending(line, underHeading: linksHeading, in: text)
+            let label = oneLine(title).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+            // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
+            let address = link.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+            let line = "- [\(label)](\(address))" + note
+            text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
         case .text(let words):
             let lines = words.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
-            let block = (["- " + lines[0] + note] + lines.dropFirst().map { "  " + $0 }).joined(separator: "\n")
-            text = append(block, to: text)
-        case .photos(let photos):
+            text = append((["- " + lines[0] + note] + lines.dropFirst().map { "  " + $0 }).joined(separator: "\n"), to: text)
+        case .files(let files):
             let format = DateFormatter()
             format.locale = Locale(identifier: "en_US_POSIX")
             format.dateFormat = "yyyy-MM-dd HHmmss"
             let stamp = format.string(from: .now)
-            var embeds: [String] = []
-            for (i, photo) in photos.enumerated() {
-                let name = try vault.saveAttachment(photo.data, named: "Photo \(stamp)\(photos.count > 1 ? "-\(i + 1)" : "").\(photo.ext)")
-                embeds.append("![[\(name)]]")
+            let photos = files.filter(\.isImage).count
+            var photo = 0
+            var lines: [String] = []
+            for file in files {
+                let data = try Data(contentsOf: file.url, options: .mappedIfSafe)
+                if file.isImage {
+                    photo += 1
+                    let name = try vault.saveAttachment(data, named: "Photo \(stamp)\(photos > 1 ? "-\(photo)" : "").\(file.ext)")
+                    lines.append("![[\(name)]]")
+                } else {
+                    lines.append("- [[\(try vault.saveAttachment(data, named: file.name))]]" + note)
+                }
             }
-            if !thought.isEmpty { embeds.insert(thought, at: 0) }
-            text = append(embeds.joined(separator: "\n"), to: text)
+            if !thought.isEmpty, photos > 0 { lines.insert(thought, at: 0) }
+            text = append(lines.joined(separator: "\n"), to: text)
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url, atomically: true, encoding: .utf8)
-        return path
+        var changed = [path]
+        if destination == .new {
+            // Today gets a link to the note it now has.
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let dailyURL = vault.url(for: today)
+            let daily = (try? String(contentsOf: dailyURL, encoding: .utf8)) ?? ""
+            try FileManager.default.createDirectory(at: dailyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Vault.appending("- [[\(stem)]]", underHeading: linksHeading, in: daily).write(to: dailyURL, atomically: true, encoding: .utf8)
+            changed.append(today)
+        }
+        return changed
     }
 
     nonisolated private static func append(_ block: String, to text: String) -> String {
@@ -238,39 +286,48 @@ final class ShareModel {
     }
 }
 
-/// The sheet: what is being saved, a line to add, Save.
+/// The sheet: what is being saved, a line to add, where it goes, Save.
 struct ShareCard: View {
     let model: ShareModel
     @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space4) {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
             HStack {
                 Button("Cancel") { model.close() }
                     .font(.inter(16))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .frame(minHeight: 44)
+                    .accessibilityIdentifier("share-cancel")
                 Spacer()
-                Text("Add to Today")
+                Text("Save to Kore")
                     .font(.inter(17, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
                 Spacer()
                 saveButton
             }
-            preview
-            TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
-                .font(.inter(16))
-                .lineLimit(1...4)
-                .focused($typing)
-                .padding(.horizontal, Tokens.space4)
-                .padding(.vertical, Tokens.space3)
-                .frame(minHeight: 48)
-                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-                .disabled(model.status != .ready)
-            Text(footnote)
-                .font(.inter(13))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-            Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Tokens.space3) {
+                    preview
+                    TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
+                        .font(.inter(16))
+                        .lineLimit(1...4)
+                        .focused($typing)
+                        .padding(.horizontal, Tokens.space4)
+                        .padding(.vertical, Tokens.space3)
+                        .frame(minHeight: 48)
+                        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+                        .disabled(model.status != .ready)
+                        .accessibilityIdentifier("share-thought")
+                    if model.choosesDestination, model.status != .loading { ShareWhere(model: model) }
+                    Text(footnote)
+                        .font(.inter(13))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .padding(.horizontal, Tokens.space2)
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
         }
         .padding(Tokens.space4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -299,27 +356,17 @@ struct ShareCard: View {
         .disabled(model.status != .ready)
         .animation(.snappy, value: model.status)
         .accessibilityLabel(model.status == .saved ? "Saved" : "Save")
+        .accessibilityIdentifier("share-save")
     }
 
     @ViewBuilder private var preview: some View {
         switch model.content {
         case .link(let url, let title):
-            row(icon: url.isFileURL ? "Paperclip" : "Link", title: title, detail: url.isFileURL ? "File" : url.host() ?? url.absoluteString)
+            row(icon: "Link", title: title, detail: url.host() ?? url.absoluteString)
         case .text(let words):
             row(icon: "Note", title: words, detail: nil)
-        case .photos(let photos):
-            ScrollView(.horizontal) {
-                HStack(spacing: Tokens.space2) {
-                    ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
-                        if let image = photo.thumbnail {
-                            Image(uiImage: image).resizable().scaledToFill()
-                                .frame(width: 96, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
-                        }
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
+        case .files(let files):
+            FilesPreview(files: files, leftOut: model.filesLeftOut)
         case nil:
             if case .failed(let why) = model.status {
                 row(icon: "Info", title: why, detail: nil)
@@ -344,14 +391,20 @@ struct ShareCard: View {
 
     private var footnote: String {
         if case .failed(let why) = model.status, model.content != nil { return why }
-        if model.status == .saved { return "Saved to today's note." }
+        if model.status == .saved { return "Saved." }
+        let place: String
+        switch model.destination {
+        case .daily: place = "today's note"
+        case .note(_, let title): place = title
+        case .new: place = "a new note"
+        }
         switch model.content {
-        case .link(let url, _):
-            return url.isFileURL ? "The file goes into attachments, linked from today's note." : "The link goes under Links in today's note."
-        case .photos:
-            return "The photos go at the end of today's note."
-        default:
-            return "It goes at the end of today's note."
+        case .link where model.destination == .daily: return "The link goes under Links in today's note."
+        case .link: return "The link goes at the end of \(place)."
+        case .files(let files):
+            let attachments = files.allSatisfy(\.isImage) ? "The photos go" : "The files go"
+            return "\(attachments) into attachments, linked from \(place)."
+        default: return "It goes at the end of today's note."
         }
     }
 }

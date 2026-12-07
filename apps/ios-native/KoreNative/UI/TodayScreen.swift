@@ -65,6 +65,7 @@ struct TodayScreen: View {
             .onAppear { settle(on: day) }
         }
         .background(Color(token: Tokens.surfaceApp))
+        .pullToSearch()
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .koreFeedback(.selection, trigger: day)

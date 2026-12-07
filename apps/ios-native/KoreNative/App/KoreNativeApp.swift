@@ -17,6 +17,8 @@ struct KoreNativeApp: App {
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
     @State private var showSyncSettings = false
+    /// Global search, opened by pulling down from the top of a root screen.
+    @State private var showSearch = false
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var recentChats: [(id: UUID, title: String)] = []
@@ -107,6 +109,13 @@ struct KoreNativeApp: App {
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
                 .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
+                .fullScreenCover(isPresented: $showSearch) {
+                    GlobalSearchSheet { note in
+                        showSearch = false
+                        openNote(at: note.path)
+                    }
+                    .environment(store)
+                }
                 .sheet(item: $pairLink) { link in
                     NavigationStack { CloudSettingsView(link: link.url) }
                 }
@@ -249,6 +258,7 @@ struct KoreNativeApp: App {
             root().background(SwipeBack().frame(width: 0, height: 0))
         }
             .environment(\.openNote, OpenNoteAction { path.wrappedValue.append($0) })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { showSearch = true })
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)

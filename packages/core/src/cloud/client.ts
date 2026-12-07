@@ -1,4 +1,5 @@
 import type { Fetch } from './cloudflare'
+import type { CloudPlan, SyncStorage } from './storage-plan'
 
 /** An agent approved on Kore Cloud's consent page. */
 export interface KoreCloudAgent {
@@ -31,10 +32,10 @@ export interface KoreCloudDevice {
   lastSeenAt: string
 }
 
-/** What `GET /devices` answers: the devices and the database's size. */
+/** What `GET /devices` answers: the devices and the database's size, split and cap. */
 export interface KoreCloudDevices {
   devices: KoreCloudDevice[]
-  storage: { usedBytes: number; limitBytes: number } | null
+  storage: SyncStorage | null
 }
 
 /** One entry of Kore Cloud's change feed; `source: null` is a deletion. */
@@ -192,6 +193,14 @@ export class KoreCloud implements CloudSyncApi {
   /** The devices that sync this vault, and how much of the database it uses. */
   async devices(): Promise<KoreCloudDevices> {
     return await this.#request<KoreCloudDevices>('/devices')
+  }
+
+  /** Tells Kore Cloud the user's Cloudflare plan (owner key only), which sets the space cap. */
+  async setPlan(plan: CloudPlan): Promise<void> {
+    await this.#request<{ plan: CloudPlan }>('/storage/plan', {
+      method: 'PUT',
+      body: JSON.stringify({ plan }),
+    })
   }
 
   /** The agents approved on the consent page, newest first. */

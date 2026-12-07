@@ -7,7 +7,6 @@ import {
   type SyncDevice,
   type SyncOverviewStatus,
   type SyncPrimary,
-  type SyncStorage,
 } from '@kore/core'
 import {
   AlertTriangle,
@@ -265,67 +264,6 @@ export function SyncDeviceList({
           Add iPhone
         </button>
       ) : null}
-    </div>
-  )
-}
-
-const bytes = new Intl.NumberFormat(undefined, {
-  style: 'unit',
-  unit: 'megabyte',
-  maximumFractionDigits: 0,
-})
-
-/** From here the meter turns amber and says the database is nearly full. */
-const NEAR_FULL = 0.8
-
-/** Cloudflare counts in binary megabytes: its 500 MB cap is 500 × 1024². */
-const MEGABYTE = 1024 * 1024
-
-/** Midnight UTC, when Cloudflare's daily limits reset, in this device's clock. */
-function dailyResetTime(now: number): string {
-  const midnight = new Date(now)
-  midnight.setUTCHours(24, 0, 0, 0)
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(midnight)
-}
-
-/**
- * How much of Kore Cloud's free database the vault uses, as a bar and in
- * megabytes, amber near the cap, and what a daily limit means (a pause until
- * the reset, nothing lost, nothing charged).
- */
-export function SyncStorageMeter({ storage }: { storage: SyncStorage }): ReactElement {
-  const [now] = useState(Date.now)
-  const share = storage.limitBytes > 0 ? Math.min(1, storage.usedBytes / storage.limitBytes) : 0
-  const nearFull = share >= NEAR_FULL
-  const mb = (value: number): string => bytes.format(Math.max(1, Math.round(value / MEGABYTE)))
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-text">Space used</span>
-        <span className={cn('text-xs tabular-nums', nearFull ? 'text-warning' : 'text-text-muted')}>
-          {mb(storage.usedBytes)} of {mb(storage.limitBytes)}
-        </span>
-      </div>
-      <div
-        role="meter"
-        aria-label="Space used"
-        aria-valuemin={0}
-        aria-valuemax={storage.limitBytes}
-        aria-valuenow={storage.usedBytes}
-        className="h-1.5 overflow-hidden rounded-full bg-surface-active"
-      >
-        <div
-          className={cn('h-full rounded-full', nearFull ? 'bg-warning' : 'bg-accent')}
-          style={{ width: `${Math.max(share * 100, 2)}%` }}
-        />
-      </div>
-      <p className="text-xs text-pretty text-text-muted">
-        {nearFull
-          ? `Almost full. The free plan holds ${mb(storage.limitBytes)}. `
-          : 'Free on your Cloudflare. '}
-        On a busy day Cloudflare can pause sync until {dailyResetTime(now)}. Nothing is lost or
-        charged, and sync picks up again by itself.
-      </p>
     </div>
   )
 }

@@ -3,8 +3,8 @@ import {
   SyncDeviceList,
   SyncMethodTiles,
   SyncStatusHero,
-  SyncStorageMeter,
 } from '@/components/settings/sync-overview'
+import { SyncStorageMeter } from '@/components/settings/sync-storage-meter'
 import { SettingsGroup } from '@/mobile/settings-list'
 import { useSyncControls } from '@/providers/sync-controls'
 

@@ -34,12 +34,22 @@ class FakeStatement {
     return { results: [], changes: info.changes }
   }
 
-  async all(): Promise<{ results: unknown[]; success: true; meta: { changes: number } }> {
+  async all(): Promise<{
+    results: unknown[]
+    success: true
+    meta: { changes: number; size_after: number }
+  }> {
     const { results, changes } = this.#execute()
-    return { results, success: true, meta: { changes } }
+    return { results, success: true, meta: { changes, size_after: this.#sizeAfter() } }
   }
 
-  async run(): Promise<{ results: unknown[]; success: true; meta: { changes: number } }> {
+  /** The database file's size, as D1 reports it on every result. */
+  #sizeAfter(): number {
+    const pages = this.#db.pragma('page_count', { simple: true }) as number
+    return pages * (this.#db.pragma('page_size', { simple: true }) as number)
+  }
+
+  async run(): ReturnType<FakeStatement['all']> {
     return await this.all()
   }
 

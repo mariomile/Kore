@@ -10,9 +10,7 @@
  */
 
 import { digest } from './consent'
-
-/** Free-plan cap for one D1 database; the Settings storage line compares against it. */
-const D1_FREE_LIMIT_BYTES = 500 * 1024 * 1024
+import { readStorage } from './storage'
 
 /** How long a pairing code works after the Mac shows it. */
 export const PAIRING_MINUTES = 10
@@ -196,7 +194,7 @@ export function isDeviceKind(value: unknown): value is DeviceKind {
  * `/devices`: `POST /devices/pair` (owner) shows a pairing code; `POST
  * /devices/claim` trades one for a device key; `POST /devices` (owner)
  * registers the owner's own Mac; `GET /devices` lists them with the
- * database's size; `DELETE /devices/<id>` (owner) revokes one.
+ * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` (owner) revokes one.
  */
 export async function handleDevices(
   request: Request,
@@ -246,12 +244,7 @@ export async function handleDevices(
     if (!owner && (await devices.authenticate(key)) === null) {
       return unauthorized()
     }
-    const size = await db.prepare('SELECT 1').run()
-    const usedBytes = (size.meta as { size_after?: number }).size_after ?? null
-    return Response.json({
-      devices: await devices.list(),
-      storage: usedBytes === null ? null : { usedBytes, limitBytes: D1_FREE_LIMIT_BYTES },
-    })
+    return Response.json({ devices: await devices.list(), storage: await readStorage(db) })
   }
   const id = url.pathname.slice('/devices/'.length)
   if (

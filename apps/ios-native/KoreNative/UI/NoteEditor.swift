@@ -218,6 +218,7 @@ struct NoteEditor: UIViewRepresentable {
         view.alwaysBounceVertical = true
         view.autocorrectionType = EditorPrefs.autocorrect ? .default : .no
         view.spellCheckingType = EditorPrefs.spellCheck ? .default : .no
+        view.useSmoothCaret(EditorPrefs.smoothCaret)
         view.smartDashesType = .no
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
@@ -331,8 +332,9 @@ struct NoteEditor: UIViewRepresentable {
 
         func load() {
             guard let view = textView else { return }
-            let text = (try? vault.read(path)) ?? ""
-            base = text
+            let stored = (try? vault.read(path)) ?? ""
+            base = stored
+            let text = Self.seeded(stored)
             let storage = view.textStorage
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
@@ -344,6 +346,9 @@ struct NoteEditor: UIViewRepresentable {
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
+            } else if text != stored {
+                // The seeded bullet: the caret waits inside it.
+                view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
             }
             // First frame on screen: the next runloop turn, after layout and commit.
             DispatchQueue.main.async {
@@ -394,7 +399,7 @@ struct NoteEditor: UIViewRepresentable {
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
                 let caret = view.selectedRange
-                if view.textStorage.string == self.base {
+                if Self.unseeded(view.textStorage.string) == self.base {
                     self.load()
                     view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
                 } else {
@@ -409,7 +414,7 @@ struct NoteEditor: UIViewRepresentable {
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
             let mine = view.textStorage.string
-            let merged = NoteMerge.merge(base: base, ours: mine, theirs: disk, newer: .ours) ?? mine
+            let merged = NoteMerge.merge(base: base, ours: Self.unseeded(mine), theirs: disk, newer: .ours) ?? mine
             base = disk
             guard merged != mine else { return }
             let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
@@ -965,6 +970,17 @@ struct NoteEditor: UIViewRepresentable {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: range.location, length: 0))
             let current = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
+            // Return at the end of a heading starts a bullet (Bullet after a heading).
+            let rest = text.substring(with: NSRange(location: range.location, length: NSMaxRange(line) - range.location))
+            if EditorPrefs.bulletAfterHeading, range.length == 0,
+               rest.trimmingCharacters(in: .newlines).isEmpty,
+               current.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
+                view.textStorage.replaceCharacters(in: range, with: "\n- ")
+                view.selectedRange = NSRange(location: range.location + 3, length: 0)
+                textViewDidChange(view)
+                revealCaret(in: view)
+                return true
+            }
             let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
             for (kind, pattern) in patterns.enumerated() {
                 guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
@@ -1231,6 +1247,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The caret's line shows its Markdown; when the caret changes line,
         /// the old line goes clean and the new one opens up.
         func textViewDidChangeSelection(_ textView: UITextView) {
+            (textView as? NoteTextView)?.updateCaret()
             guard textView.isFirstResponder else { return }
             // The caret never rests inside a hidden list marker.
             let selection = textView.selectedRange
@@ -1384,6 +1401,24 @@ struct NoteEditor: UIViewRepresentable {
 
         // MARK: Save
 
+        /// An empty body opens on one empty bullet when Start with a bullet
+        /// is on (`default-bullet.ts`). A new titled note (`# `) keeps its heading.
+        static func seeded(_ stored: String) -> String {
+            guard EditorPrefs.startWithBullet, stored != "# " else { return stored }
+            let (yaml, body) = NoteText.splitFrontmatter(stored)
+            guard body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return stored }
+            let head = yaml == nil ? "" : String(stored[..<body.startIndex])
+            return head + "- "
+        }
+
+        /// What is saved: a body that is only an empty bullet reads as empty,
+        /// so an untouched note (or a day not yet written) stays empty.
+        static func unseeded(_ shown: String) -> String {
+            let (yaml, body) = NoteText.splitFrontmatter(shown)
+            guard body.range(of: #"^\s*[-*+]\s*$"#, options: .regularExpression) != nil else { return shown }
+            return yaml == nil ? "" : String(shown[..<body.startIndex])
+        }
+
         private func scheduleSave() {
             pendingSave?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.flush() }
@@ -1394,7 +1429,9 @@ struct NoteEditor: UIViewRepresentable {
         func flush() {
             pendingSave?.cancel()
             pendingSave = nil
-            guard !retired, let text = textView?.textStorage.string, text != base else { return }
+            guard !retired, let shown = textView?.textStorage.string else { return }
+            let text = Self.unseeded(shown)
+            guard text != base else { return }
             refreshProperties(text)
             let base = self.base
             self.base = text

@@ -150,4 +150,26 @@ enum EditorPrefs {
         get { UserDefaults.standard.object(forKey: "editor.spellCheck") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "editor.spellCheck") }
     }
+
+    /// An empty note opens on one empty bullet, caret inside, as old Reflect
+    /// did (`editorDefaultBullet`, on by default). The bullet is never saved
+    /// on its own: the note stays empty until something is typed.
+    static var startWithBullet: Bool {
+        get { UserDefaults.standard.object(forKey: "editor.defaultBullet") == nil || UserDefaults.standard.bool(forKey: "editor.defaultBullet") }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.defaultBullet") }
+    }
+
+    /// Return at the end of a heading starts a bullet on the next line
+    /// (`editorBulletAfterHeading`, on by default).
+    static var bulletAfterHeading: Bool {
+        get { UserDefaults.standard.object(forKey: "editor.bulletAfterHeading") == nil || UserDefaults.standard.bool(forKey: "editor.bulletAfterHeading") }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.bulletAfterHeading") }
+    }
+
+    /// The caret glides between positions instead of jumping
+    /// (`editorSmoothCaretAnimation`, on by default). Display only.
+    static var smoothCaret: Bool {
+        get { UserDefaults.standard.object(forKey: "editor.smoothCaret") == nil || UserDefaults.standard.bool(forKey: "editor.smoothCaret") }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.smoothCaret") }
+    }
 }

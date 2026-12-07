@@ -181,6 +181,75 @@ final class NoteTextView: UITextView {
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeOutline()
+        updateCaret()
+    }
+
+    // MARK: Smooth caret
+
+    /// The gliding caret (Settings, Writing): set when the note opens with
+    /// Smooth caret animation on. The system caret is then drawn zero wide.
+    private(set) var smoothCaret: SmoothCaretView?
+
+    func useSmoothCaret(_ on: Bool) {
+        guard on != (smoothCaret != nil) else { return }
+        if on {
+            let caret = SmoothCaretView()
+            addSubview(caret)
+            smoothCaret = caret
+        } else {
+            smoothCaret?.removeFromSuperview()
+            smoothCaret = nil
+        }
+        updateCaret()
+    }
+
+    /// UIKit's own caret view, masked out while the gliding one draws.
+    private weak var systemCaret: UIView?
+
+    /// Finds UIKit's caret in this view's tree (its class names it a cursor)
+    /// and masks it. Nil when this iOS draws it some other way: the editor
+    /// then keeps the system caret rather than showing two.
+    private func maskSystemCaret() -> Bool {
+        if let systemCaret, systemCaret.window != nil, systemCaret !== smoothCaret { return true }
+        func find(_ view: UIView) -> UIView? {
+            for sub in view.subviews where sub !== smoothCaret {
+                if String(describing: type(of: sub)).contains("Cursor") { return sub }
+                if let found = find(sub) { return found }
+            }
+            return nil
+        }
+        guard let found = find(self) else { return false }
+        let empty = CALayer()
+        found.layer.mask = empty
+        systemCaret = found
+        return true
+    }
+
+    /// Puts the gliding caret on the selection's caret, or hides it when
+    /// there is a range or no focus.
+    func updateCaret() {
+        guard let caret = smoothCaret else { return }
+        guard isFirstResponder, selectedRange.length == 0, let position = selectedTextRange?.start else {
+            caret.hide()
+            return
+        }
+        guard maskSystemCaret() else { caret.hide(); return }
+        let rect = caretRect(for: position)
+        guard rect.height > 0, rect.minX.isFinite, rect.minY.isFinite else { caret.hide(); return }
+        bringSubviewToFront(caret)
+        caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        updateCaret()
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        updateCaret()
+        return resigned
     }
 
     /// The bottom of the last line (an empty last line included), in this

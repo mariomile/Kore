@@ -190,6 +190,10 @@ struct NoteEditor: UIViewRepresentable {
             return c.paste(in: view)
         }
         c.layout.host = view
+        let rail = OutlineRail()
+        rail.onJump = { [weak view] in view?.reveal($0) }
+        rail.current = { [weak view] in view?.currentSection() }
+        view.outline = rail
         view.textLayoutManager?.delegate = c.layout
 
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
@@ -292,6 +296,7 @@ struct NoteEditor: UIViewRepresentable {
             storage.endEditing()
             placeholder?.isHidden = !text.isEmpty
             refreshProperties(text)
+            refreshOutline()
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -753,6 +758,8 @@ struct NoteEditor: UIViewRepresentable {
             }
             guard !offsets.isEmpty else { return }
             styler.restyleLines(view.textStorage, at: Array(offsets))
+            // Pictures change the page's height: the headings moved.
+            (view as? NoteTextView)?.outlineChanged()
         }
 
         @objc func previewArrived() { restyleEmbeds() }
@@ -889,6 +896,7 @@ struct NoteEditor: UIViewRepresentable {
             styler.restyleAll(view.textStorage)
             view.textStorage.endEditing()
             textViewDidChange(view)
+            refreshOutline()
         }
 
         /// Return in a list item starts the next item; return on an empty item ends the list.
@@ -1180,7 +1188,16 @@ struct NoteEditor: UIViewRepresentable {
             moveCaret(to: textView.selectedRange.location, in: textView)
         }
 
+        /// The outline rail's headings, read again when nobody is typing
+        /// (the rail is away while the keyboard is up).
+        func refreshOutline() {
+            guard let view = textView as? NoteTextView, let rail = view.outline else { return }
+            rail.show(OutlineRail.headings(in: view.textStorage.string))
+            view.outlineChanged()
+        }
+
         func textViewDidEndEditing(_ textView: UITextView) {
+            refreshOutline()
             hideSlash()
             guard let old = styler.caret else { return }
             styler.caret = nil

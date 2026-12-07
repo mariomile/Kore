@@ -319,7 +319,7 @@ struct TaskRow: View {
                         .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
                         .lineLimit(3)
-                    if task.due != nil || showNote || task.priority > 0 {
+                    if task.due != nil || showNote || task.priority > 0 || task.repeatRule != nil {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
                                 KoreIcon(name: "Flag", size: 14)
@@ -329,6 +329,10 @@ struct TaskRow: View {
                             if let due = task.due {
                                 Label { Text(Self.dueLabel(due)) } icon: { KoreIcon(name: "Calendar", size: 14) }
                                     .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Tokens.accent))
+                            }
+                            if let rule = task.repeatRule {
+                                Label { Text(TaskRepeats.label(rule)) } icon: { KoreIcon(name: "Refresh", size: 14) }
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
                             }
                             if showNote {
                                 Text(TasksScreen.heading(task.noteTitle))
@@ -354,7 +358,7 @@ struct TaskRow: View {
 extension TaskRow {
     /// The task's words without its priority and due stamp (they show on their own).
     static func words(_ task: TaskItem) -> String {
-        TaskText.plain(task.editableWords)
+        TaskText.plain(TaskRepeats.removing(from: task.editableWords))
     }
 
     static func priorityName(_ level: Int) -> String {
@@ -384,6 +388,7 @@ struct TaskEditSheet: View {
     @State private var words: String
     @State private var due: Date?
     @State private var priority: Int
+    @State private var repeatRule: TaskRepeat?
     @State private var picking = false
     @FocusState private var focused: Bool
 
@@ -391,7 +396,8 @@ struct TaskEditSheet: View {
         self.task = task
         self.save = save
         self.openNote = openNote
-        _words = State(initialValue: task.editableWords)
+        _words = State(initialValue: TaskRepeats.removing(from: task.editableWords))
+        _repeatRule = State(initialValue: task.repeatRule)
         _due = State(initialValue: task.due)
         _priority = State(initialValue: task.priority)
     }
@@ -436,6 +442,16 @@ struct TaskEditSheet: View {
                         withAnimation(.snappy) { priority = priority == 2 ? 0 : 2 }
                     }
                     .accessibilityLabel("High priority")
+                    Menu {
+                        Button { setRepeat(nil) } label: { Label("Never", image: "Close") }
+                        ForEach(Self.repeats, id: \.unit) { rule in
+                            Button { setRepeat(rule) } label: { Label(TaskRepeats.label(rule), image: "Refresh") }
+                        }
+                    } label: {
+                        FilterChipLabel(title: repeatRule.map(TaskRepeats.label) ?? "Repeat", icon: "Refresh", active: repeatRule != nil, menu: true)
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Repeat")
                 }
             }
             if picking {
@@ -474,6 +490,14 @@ struct TaskEditSheet: View {
         .presentationCornerRadius(28)
         .sensoryFeedback(.selection, trigger: due)
         .sensoryFeedback(.selection, trigger: priority)
+        .sensoryFeedback(.selection, trigger: repeatRule)
+    }
+
+    /// The repeats the menu offers, by their unit.
+    private static let repeats = [TaskRepeat(every: 1, unit: .day), TaskRepeat(every: 1, unit: .week), TaskRepeat(every: 1, unit: .month), TaskRepeat(every: 1, unit: .year)]
+
+    private func setRepeat(_ rule: TaskRepeat?) {
+        withAnimation(.snappy) { repeatRule = rule }
     }
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
@@ -485,7 +509,8 @@ struct TaskEditSheet: View {
     private func commit() {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        if text != task.editableWords || due != task.due || priority != task.priority { save(text, due, priority) }
+        let words = ([text, repeatRule.flatMap(TaskRepeats.format)].compactMap { $0 }).joined(separator: " ")
+        if text != TaskRepeats.removing(from: task.editableWords) || repeatRule != task.repeatRule || due != task.due || priority != task.priority { save(words, due, priority) }
         dismiss()
     }
 }

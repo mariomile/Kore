@@ -39,10 +39,14 @@ enum TaskView: String, CaseIterable, Identifiable {
 }
 
 enum TaskDates {
-    private static let stamp = try! NSRegularExpression(pattern: #"\[\[(\d{4}-\d{2}-\d{2})\]\](?:[ \t]*@\d{1,2}:\d{2})?"#)
+    private static let link = try! NSRegularExpression(pattern: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#)
+    private static let timePrefix = try! NSRegularExpression(pattern: #"^[ \t]*@(\d{1,2}):(\d{2})(?!\d)"#)
     private static let day = try! NSRegularExpression(pattern: #"(\d{4}-\d{2}-\d{2})"#)
     /// What may follow a due stamp on its line: a time, tags, links, a block id.
     private static let tail = try! NSRegularExpression(pattern: #"^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]|\^[A-Za-z0-9-]+))*[ \t\r]*$"#)
+    /// What may precede a due stamp written first: the line start or the
+    /// task's marker, then an optional `!` or `!!`.
+    private static let lead = try! NSRegularExpression(pattern: #"(?:^|\[[ xX]\])[ \t]*(?:!{1,2}[ \t]+)?$"#)
 
     static let iso: DateFormatter = {
         let f = DateFormatter()
@@ -52,18 +56,60 @@ enum TaskDates {
         return f
     }()
 
-    /// The due date in a task's text (after its `[ ]`), when the date link is
-    /// in stamp position: last on the line (give or take stamps) or first.
-    static func due(_ raw: String) -> Date? {
-        let ns = raw as NSString
-        for match in stamp.matches(in: raw, range: NSRange(location: 0, length: ns.length)).reversed() {
-            let after = ns.substring(from: NSMaxRange(match.range))
-            let before = ns.substring(to: match.range.location)
-            let atEnd = tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil
-            let atStart = before.replacingOccurrences(of: #"^\[[ xX]\][ \t]*(!{1,2}[ \t]+)?"#, with: "", options: .regularExpression).isEmpty
-            if atEnd || atStart { return iso.date(from: ns.substring(with: match.range(at: 1))) }
+    /// A task's due stamp: `[[2026-11-09]]`, then an optional `@15:00`.
+    struct DueStamp: Equatable {
+        let date: String
+        /// Normalized `HH:MM`; nil when absent or impossible.
+        let time: String?
+        /// The date link alone, and the link with its time, in the text.
+        let link: NSRange
+        let full: NSRange
+    }
+
+    /// `@HH:MM` at the start of `text` (task-due.ts `matchDueTimePrefix`):
+    /// the hour padded to two digits; an impossible hour or minute is none.
+    static func timePrefixMatch(_ text: String) -> (time: String, length: Int)? {
+        let ns = text as NSString
+        guard let m = timePrefix.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              let hour = Int(ns.substring(with: m.range(at: 1))), let minute = Int(ns.substring(with: m.range(at: 2))),
+              hour <= 23, minute <= 59 else { return nil }
+        return (String(format: "%02d:%02d", hour, minute), m.range.length)
+    }
+
+    /// The first valid `[[YYYY-MM-DD]]` in due-stamp position on the text's
+    /// line (task-due.ts `dueDateLinkInContent`): it carries a time, ends the
+    /// line (give or take stamps), or opens it. A date mentioned mid-sentence
+    /// is not a due date.
+    static func dueStamp(_ text: String) -> DueStamp? {
+        let ns = text as NSString
+        for match in link.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let dateText = ns.substring(with: match.range(at: 1))
+            // A day that is not on the calendar (`2026-02-31`) is no due date.
+            guard let parsed = iso.date(from: dateText), iso.string(from: parsed) == dateText else { continue }
+            let breakBefore = ns.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: match.range.location))
+            let lineStart = breakBefore.location == NSNotFound ? 0 : breakBefore.upperBound
+            let newline = ns.range(of: "\n", range: NSRange(location: match.range.upperBound, length: ns.length - match.range.upperBound))
+            let lineEnd = newline.location == NSNotFound ? ns.length : newline.location
+            let after = ns.substring(with: NSRange(location: match.range.upperBound, length: lineEnd - match.range.upperBound))
+            let before = ns.substring(with: NSRange(location: lineStart, length: match.range.location - lineStart))
+            let time = timePrefixMatch(after)
+            let isDue = time != nil
+                || tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil
+                || lead.firstMatch(in: before, range: NSRange(location: 0, length: (before as NSString).length)) != nil
+            guard isDue else { continue }
+            return DueStamp(
+                date: dateText,
+                time: time?.time,
+                link: match.range,
+                full: NSRange(location: match.range.location, length: match.range.length + (time?.length ?? 0))
+            )
         }
         return nil
+    }
+
+    /// The due date in a task's text (after its `[ ]`).
+    static func due(_ raw: String) -> Date? {
+        dueStamp(raw).flatMap { iso.date(from: $0.date) }
     }
 
     /// The date a daily note stands for, from its file name.
@@ -76,20 +122,21 @@ enum TaskDates {
         return date
     }
 
-    /// `[[date]]` set (or removed, with nil) at the end of the task line at
-    /// `task.offset`, replacing a due stamp already there.
-    static func settingDue(_ date: Date?, in line: String) -> String {
-        let ns = line as NSString
+    /// `[[date]]` and `@HH:MM` set (or removed, with nil) at the end of the
+    /// task line, replacing the due stamp already there.
+    static func settingDue(_ date: Date?, time: String? = nil, in line: String) -> String {
         var out = line
-        for match in stamp.matches(in: line, range: NSRange(location: 0, length: ns.length)).reversed() {
-            let after = ns.substring(from: NSMaxRange(match.range))
-            if tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil {
-                out = (out as NSString).replacingCharacters(in: match.range, with: "")
-                break
-            }
+        if let stamp = dueStamp(line) {
+            let ns = line as NSString
+            var from = stamp.full.location
+            while from > 0, [" ", "\t"].contains(ns.substring(with: NSRange(location: from - 1, length: 1))) { from -= 1 }
+            out = ns.replacingCharacters(in: NSRange(location: from, length: stamp.full.upperBound - from), with: "")
         }
         out = out.replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
-        if let date { out += " [[\(iso.string(from: date))]]" }
+        if let date {
+            out += " [[\(iso.string(from: date))]]"
+            if let time { out += " @\(time)" }
+        }
         return out
     }
 }

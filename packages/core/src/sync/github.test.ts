@@ -391,7 +391,7 @@ describe('newSyncTokenUrl', () => {
 
 describe('githubAppInstallUrl', () => {
   it("points at Kore's own GitHub App, not an upstream one", () => {
-    expect(githubAppInstallUrl()).toBe('https://github.com/apps/kore-vault-mario/installations/new')
+    expect(githubAppInstallUrl()).toBe('https://github.com/apps/kore-sync/installations/new')
   })
 })
 

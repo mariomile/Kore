@@ -328,12 +328,32 @@ struct NoteEditor: UIViewRepresentable {
                 self.textViewDidChange(view)
             }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
-                guard let self, let changed = note.object as? String, changed == self.path,
-                      let view = self.textView, view.textStorage.string == self.base else { return }
+                guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
                 let caret = view.selectedRange
-                self.load()
-                view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+                if view.textStorage.string == self.base {
+                    self.load()
+                    view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+                } else {
+                    self.mergeFromDisk(caret: caret.location)
+                }
             }
+        }
+
+        /// The file changed under typing not saved yet (a task added from
+        /// New, a Shortcut): both land, merged line by line as sync merges,
+        /// instead of the next save sending this page to a conflict copy.
+        private func mergeFromDisk(caret: Int) {
+            guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
+            let mine = view.textStorage.string
+            let merged = NoteMerge.merge(base: base, ours: mine, theirs: disk, newer: .ours) ?? mine
+            base = disk
+            guard merged != mine else { return }
+            let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
+            let shift = (merged as NSString).length - (mine as NSString).length
+            styler.needsFullRestyle = true
+            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: merged)
+            view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
+            textViewDidChange(view)
         }
 
         // MARK: Typing

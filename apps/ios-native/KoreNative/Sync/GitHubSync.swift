@@ -427,7 +427,8 @@ final class GitHubConnectWizard {
         self.user = user
         if case .app = GitHubAuth.saved { isAppSignIn = true } else { isAppSignIn = false }
         step = .finish
-        await connect(allowPublic: false)
+        // Its own task: the sign-in step's task is cancelled the moment the step changes.
+        Task { await connect(allowPublic: false) }
     }
 
     /// Forgets the saved token and returns to the sign-in step to paste another.
@@ -486,6 +487,8 @@ final class GitHubConnectWizard {
                     poll(ref)
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
             finish = .idle
             self.error = error.localizedDescription

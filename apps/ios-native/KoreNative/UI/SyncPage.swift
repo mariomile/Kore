@@ -31,6 +31,7 @@ struct SyncPage: View {
             List {
                 Section { hero }
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
                 Section {
                     tiles { method in
@@ -38,6 +39,7 @@ struct SyncPage: View {
                     }
                 } header: { SectionTitle(text: "Sync with") }
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets())
                 if let fleet {
                     Section {
@@ -618,6 +620,7 @@ struct ConnectGitHubSheet: View {
                     Text(description).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
                 switch wizard.step {
                 case .repo: repoStep
@@ -690,6 +693,7 @@ struct ConnectGitHubSheet: View {
             }
             Section { primary("Continue") { wizard.continueFromRepo() } }
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         }
     }
 
@@ -762,12 +766,14 @@ struct ConnectGitHubSheet: View {
                 secondary("Cancel") { wizard.cancelDeviceFlow() }
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else if !usePat && !wizard.startWithToken {
             Section {
                 primary("Sign in with GitHub") { wizard.startDeviceFlow() }
                 quietLink("Use a personal access token instead") { usePat = true }
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else {
             tokenSteps
         }
@@ -814,6 +820,7 @@ struct ConnectGitHubSheet: View {
             quietLink("Sign in with GitHub instead") { usePat = false; wizard.startWithToken = false }
         }
         .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private func tokenStep(_ n: Int, _ title: String, _ hint: String, button: String, action: @escaping () -> Void) -> some View {
@@ -855,6 +862,7 @@ struct ConnectGitHubSheet: View {
                     .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
         switch wizard.finish {
         case .publicConfirm(let repo):
@@ -872,6 +880,7 @@ struct ConnectGitHubSheet: View {
                 secondary("Choose another repo") { wizard.backToRepo() }
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         case .createGuide(let repo):
             Section {
                 Text("Create \(Text(repo.fullName).fontWeight(.semibold)) on GitHub. Kore will connect it as soon as it exists.")
@@ -892,6 +901,7 @@ struct ConnectGitHubSheet: View {
                 secondary("Change repository") { wizard.backToRepo() }
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         case .grantAccess(let repo):
             Section {
                 if wizard.isAppSignIn {
@@ -914,6 +924,7 @@ struct ConnectGitHubSheet: View {
                 secondary("Change repository") { wizard.backToRepo() }
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         case .connecting:
             Section {
                 HStack(spacing: Tokens.space2) { ProgressView(); Text("Connecting…").foregroundStyle(Color(token: Tokens.textSecondary)) }

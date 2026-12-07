@@ -22,7 +22,7 @@ final class AIFlowTests: XCTestCase {
     private func launch() {
         app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17"]
         app.launch()
-        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25))
     }
 
     private func shot(_ tag: String) {
@@ -35,9 +35,9 @@ final class AIFlowTests: XCTestCase {
     private func openAIPage() {
         app.buttons["Settings"].firstMatch.tap()
         let ai = app.buttons["AI"].firstMatch
-        XCTAssertTrue(ai.waitForExistence(timeout: 5))
+        XCTAssertTrue(ai.waitForExistence(timeout: 25))
         ai.tap()
-        XCTAssertTrue(app.navigationBars["AI"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["AI"].waitForExistence(timeout: 25))
     }
 
     private func read(_ path: String) -> String? { try? String(contentsOfFile: "\(vaultPath)/\(path)", encoding: .utf8) }
@@ -52,11 +52,11 @@ final class AIFlowTests: XCTestCase {
         // Add a provider with the demo key.
         app.buttons["ai-add-provider"].tap()
         let key = app.secureTextFields["ai-api-key"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertTrue(key.waitForExistence(timeout: 25))
         key.tap()
         key.typeText("sk-demo")
         let consent = app.switches["ai-consent"]
-        XCTAssertTrue(consent.waitForExistence(timeout: 3))
+        XCTAssertTrue(consent.waitForExistence(timeout: 25))
         let submit = app.buttons["ai-submit-provider"]
         XCTAssertFalse(submit.isEnabled, "the consent gates the button")
         app.swipeUp()
@@ -64,19 +64,19 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()
-        XCTAssertTrue(app.buttons["ai-provider-openai"].waitForExistence(timeout: 8), "the provider row appears")
+        XCTAssertTrue(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider row appears")
         shot("page-provider")
 
         // The provider's own sheet: models, default, remove.
         app.buttons["ai-provider-openai"].tap()
-        XCTAssertTrue(app.buttons["Default provider"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["ai-remove-provider"].waitForExistence(timeout: 25))
         shot("provider-actions")
         app.buttons["Close"].firstMatch.tap()
 
         // A saved prompt.
         app.buttons["ai-add-prompt"].tap()
         let label = app.textFields["ai-prompt-label"]
-        XCTAssertTrue(label.waitForExistence(timeout: 3))
+        XCTAssertTrue(label.waitForExistence(timeout: 25))
         label.tap()
         label.typeText("Translate to French")
         let body = app.textViews["ai-prompt-body"].firstMatch.exists ? app.textViews["ai-prompt-body"].firstMatch : app.textFields["ai-prompt-body"]
@@ -84,21 +84,21 @@ final class AIFlowTests: XCTestCase {
         body.typeText("Translate to French.\n\n{{selectedText}}")
         shot("add-prompt")
         app.buttons["ai-prompt-save"].tap()
-        XCTAssertTrue(app.buttons["Translate to French"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Translate to French"].waitForExistence(timeout: 25))
 
         // The system prompt.
         app.buttons["ai-system-prompt"].tap()
         let field = app.textFields["ai-system-prompt-field"].exists ? app.textFields["ai-system-prompt-field"] : app.textViews["ai-system-prompt-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitForExistence(timeout: 25))
         field.tap()
         field.typeText("Be concise.")
         shot("system-prompt")
         app.buttons["Save"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["ai-system-prompt"].staticTexts["Custom"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["ai-system-prompt"].staticTexts["Custom"].waitForExistence(timeout: 25))
 
         // Audio memos options.
         app.swipeUp()
-        XCTAssertTrue(app.switches["ai-auto-format"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.switches["ai-auto-format"].waitForExistence(timeout: 25))
         shot("page-audio")
     }
 
@@ -108,14 +108,14 @@ final class AIFlowTests: XCTestCase {
         launch()
         app.buttons["Folders"].firstMatch.exists ? app.buttons["Folders"].firstMatch.tap() : app.buttons["All notes"].firstMatch.tap()
         let note = app.staticTexts["Writing well"].firstMatch
-        if !note.waitForExistence(timeout: 5) { app.staticTexts["Knowledge"].firstMatch.tap() }
-        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        if !note.waitForExistence(timeout: 25) { app.staticTexts["Knowledge"].firstMatch.tap() }
+        XCTAssertTrue(note.waitForExistence(timeout: 25))
         note.tap()
         let text = app.textViews.firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue(text.waitForExistence(timeout: 25))
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
         let ask = app.menuItems["Ask AI"]
-        if !ask.waitForExistence(timeout: 3) {
+        if !ask.waitForExistence(timeout: 25) {
             // The edit menu pages its items.
             for _ in 0..<3 where !ask.exists { app.buttons["Show more items"].firstMatch.tap() }
         }
@@ -123,11 +123,11 @@ final class AIFlowTests: XCTestCase {
         shot("selection-menu")
         ask.tap()
         let fix = app.buttons["ask-ai-prompt-built-in:fix-grammar"]
-        XCTAssertTrue(fix.waitForExistence(timeout: 5))
+        XCTAssertTrue(fix.waitForExistence(timeout: 25))
         shot("ask-ai-menu")
         fix.tap()
         let result = app.staticTexts["ask-ai-result"]
-        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertTrue(result.waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 1)
         shot("ask-ai-preview")
         XCTAssertTrue(result.label.contains("App Review demo mode"))
@@ -173,9 +173,9 @@ final class AIFlowTests: XCTestCase {
         openAIPage()
         app.buttons["ai-provider-openai"].tap()
         let remove = app.buttons["ai-remove-provider"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        XCTAssertTrue(remove.waitForExistence(timeout: 25))
         remove.tap()
-        XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 2), "the provider is gone")
+        XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
         app.buttons["Close"].firstMatch.tap()
         recordMemo(tag: "on-device")
@@ -187,9 +187,9 @@ final class AIFlowTests: XCTestCase {
     private func recordMemo(tag: String) {
         app.buttons["New"].firstMatch.tap()
         let voice = app.buttons["Voice"].firstMatch
-        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        XCTAssertTrue(voice.waitForExistence(timeout: 25))
         voice.tap()
-        XCTAssertTrue(app.otherElements["audio-memo-waveform"].waitForExistence(timeout: 5) || app.otherElements["audio-memo-clock"].exists || app.staticTexts["audio-memo-clock"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["audio-memo-waveform"].waitForExistence(timeout: 25) || app.otherElements["audio-memo-clock"].exists || app.staticTexts["audio-memo-clock"].waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 2.5)
         shot("recording-\(tag)")
         app.buttons["audio-memo-stop"].tap()

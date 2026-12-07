@@ -294,3 +294,20 @@ extension Tokens {
     /// A paragraph's line-height multiple, opened or tightened by Line spacing.
     static func lineHeight(_ multiple: CGFloat) -> CGFloat { multiple * Appearance.spacing.scale }
 }
+
+/// Rebuilds a view hosted inside UIKit (the editor's header and footer) when
+/// the appearance changes: those hosts outlive the SwiftUI rebuild that
+/// repaints the pages, so they would keep the old accent and corners.
+private struct AppearanceRepaint: ViewModifier {
+    @State private var signal = AppearanceSignal.shared
+
+    func body(content: Content) -> some View {
+        content.id(signal.revision)
+    }
+}
+
+extension View {
+    func repaintsWithAppearance() -> some View {
+        modifier(AppearanceRepaint())
+    }
+}

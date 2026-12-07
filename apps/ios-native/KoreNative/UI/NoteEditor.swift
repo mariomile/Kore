@@ -185,6 +185,10 @@ struct NoteEditor: UIViewRepresentable {
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
+        view.onPaste = { [weak c, weak view] in
+            guard let c, let view else { return false }
+            return c.paste(in: view)
+        }
         c.layout.host = view
         view.textLayoutManager?.delegate = c.layout
 
@@ -829,6 +833,34 @@ struct NoteEditor: UIViewRepresentable {
             imageInsertAt = nil
             view.selectedRange = NSRange(location: min(at, view.textStorage.length), length: 0)
             embedImage(data, extension: ext, in: view)
+        }
+
+        /// Paste as Tauri pastes: a picture is saved to the vault's
+        /// attachments and embedded; a web address over selected words
+        /// links them (`[words](url)`). Anything else pastes as text, so a
+        /// lone address stays bare (and draws as a link card on its own line).
+        func paste(in view: UITextView) -> Bool {
+            let board = UIPasteboard.general
+            if board.hasImages {
+                if let png = board.data(forPasteboardType: UTType.png.identifier) {
+                    embedImage(png, extension: "png", in: view)
+                } else if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
+                    embedImage(jpeg, extension: "jpg", in: view)
+                } else {
+                    return false
+                }
+                return true
+            }
+            let selection = view.selectedRange
+            guard selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
+            let words = (view.textStorage.string as NSString).substring(with: selection)
+            guard !words.contains("\n"), !words.contains("]") else { return false }
+            let link = "[\(words)](\(address))"
+            view.textStorage.replaceCharacters(in: selection, with: link)
+            view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
+            textViewDidChange(view)
+            return true
         }
 
         /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)

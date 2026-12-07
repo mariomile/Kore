@@ -127,6 +127,19 @@ final class NoteTextView: UITextView {
     /// so embedded pictures fit again.
     var onTextWidth: ((CGFloat) -> Void)?
     private var textWidth: CGFloat?
+    /// Paste: true when the editor handled it (a picture, a link over a
+    /// selection); otherwise the system pastes the text.
+    var onPaste: (() -> Bool)?
+
+    override func paste(_ sender: Any?) {
+        if onPaste?() != true { super.paste(sender) }
+    }
+
+    /// A picture alone on the pasteboard can be pasted too.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

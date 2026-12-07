@@ -6,7 +6,7 @@ import Foundation
 /// model. It names the synthetic vault's notes (`ci/make-vault.py`) as ones
 /// it wrote, which fills Made with AI.
 struct DemoEngine: ChatEngine {
-    static var on: Bool { UserDefaults.standard.bool(forKey: "KoreDemoChat") }
+    static var on: Bool { UserDefaults.standard.bool(forKey: "KoreDemoChat") || toolsOn }
 
     private static let answer = """
     Here's your day. You have **three open tasks**: send the Atlas brief to the team, book the dentist, and go through [[Project Atlas]] with Ada.
@@ -20,10 +20,46 @@ struct DemoEngine: ChatEngine {
 
     private static let wrote = ["Projects/Project Atlas.md", "Projects/Garden.md", "Knowledge/Writing well.md", "Inbox/Recipes.md", "Inbox/Ideas for the weekend.md", "People/Ada Lovelace.md"]
 
+    /// Harness only, `-KoreDemoTools YES`: runs the memory and collection tools
+    /// for real over the open vault, as a model would call them, so a
+    /// screenshot shows them working with no key.
+    static var toolsOn: Bool { UserDefaults.standard.bool(forKey: "KoreDemoTools") }
+
+    private static let toolCalls: [(String, [String: Any])] = [
+        ("remember", ["text": "Ada leads design on Project Atlas", "source": "chat with Mario", "target": "People/Ada Lovelace.md"]),
+        ("open_loop", ["title": "Send the Atlas brief to the team", "due": "2027-03-05"]),
+        ("record_decision", ["title": "Launch on Friday", "description": "When Project Atlas launches", "decision": "Friday, after the QA pass"]),
+        ("set_note_property", ["path": "Books/Dune.md", "key": "status", "value": "done"]),
+        ("list_collection", ["tag": "book", "sortBy": "rating", "direction": "desc"]),
+        ("log_episode", ["title": "Planned the Atlas launch", "summary": "Moved the launch to Friday and queued the brief.", "facts": ["Launch is Friday -> Projects/Project Atlas.md"], "next": ["Send the brief"]]),
+    ]
+
+    private func runTools(_ tools: VaultTools, _ continuation: AsyncThrowingStream<ChatEvent, Error>.Continuation) async {
+        var lines: [String] = []
+        for (name, input) in Self.toolCalls {
+            try? await Task.sleep(for: .milliseconds(500))
+            do {
+                let output = try tools.run(name, input: input)
+                continuation.yield(.activity(output.activity))
+                output.wrote.forEach { continuation.yield(.wrote($0)) }
+                lines.append("- **\(name)**: \(output.text.components(separatedBy: "\n").first ?? "")")
+            } catch {
+                continuation.yield(.activity(ToolActivity(tool: name, summary: error.localizedDescription, failed: true)))
+                lines.append("- **\(name)**: \(error.localizedDescription)")
+            }
+        }
+        continuation.yield(.text("I ran the memory and collection tools on this vault:\n\n" + lines.joined(separator: "\n")))
+    }
+
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    if Self.toolsOn {
+                        await runTools(tools, continuation)
+                        continuation.finish()
+                        return
+                    }
                     try await Task.sleep(for: .seconds(2.4))
                     var chunk = ""
                     for (i, word) in Self.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated() {

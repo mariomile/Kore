@@ -22,7 +22,13 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "list_recent_notes", "list_daily_notes": "History"
         case "list_tags": "Hash"
         case "list_tasks", "complete_task": "CheckCircle"
-        case "add_to_today", "append_to_note", "edit_note", "create_note": "Pencil"
+        case "add_to_today", "append_to_note", "edit_note", "create_note", "set_note_property": "Pencil"
+        case "list_collection": "LayoutGrid"
+        case "read_assets": "Image"
+        case "open_web_page", "read_web_page": "Globe"
+        case "remember", "record_decision", "log_episode": "Notebook"
+        case "forget": "Archive"
+        case "open_loop", "update_loop", "close_loop": "Flag"
         default: "Sparkles"
         }
     }
@@ -156,7 +162,7 @@ enum ChatSettings {
     }
 
     /// Kore's chat brief: answer from the vault, cite notes as [[links]].
-    static func systemPrompt(today: String, onDevice: Bool) -> String {
+    static func systemPrompt(today: String, onDevice: Bool, memory: Bool = false) -> String {
         var prompt = """
         You are Kore, the assistant inside the user's notes app. Their notes are a vault of Markdown files. \
         Today is \(today).
@@ -167,6 +173,9 @@ enum ChatSettings {
         complete a task. Do it when asked, then say in one line what you changed.
         Write short, plain answers in the user's language. Use Markdown lists only for parallel items.
         """
+        if memory {
+            prompt += "\nThis vault keeps a memory (cyber-brain). Keep what will matter later with remember, open_loop and record_decision as it comes up, and end a session that read or changed the vault with one log_episode."
+        }
         if !onDevice {
             prompt += "\nSome notes are private and stay on the device: tools leave them out, so don't guess what they say."
         }

@@ -21,7 +21,7 @@ struct VaultTools: Sendable {
 
     // MARK: Definitions (Anthropic tool schemas)
 
-    static let definitions: [[String: Any]] = [
+    static let baseDefinitions: [[String: Any]] = [
         tool("search_notes", "Full-text search across the user's notes. Returns the best matches with their path, title and a preview. Search before answering anything about the user's own work, people or plans.",
              ["query": str("Words to look for."), "limit": int("How many results, 1 to 20. Default 8.")], required: ["query"]),
         tool("read_notes", "Read whole notes. Pass paths from search results, or note titles.",
@@ -45,12 +45,12 @@ struct VaultTools: Sendable {
              ["text": str("The task's text."), "path": str("The note holding it, optional.")], required: ["text"]),
     ]
 
-    private static func tool(_ name: String, _ description: String, _ properties: [String: Any], required: [String]) -> [String: Any] {
+    static func tool(_ name: String, _ description: String, _ properties: [String: Any], required: [String]) -> [String: Any] {
         ["name": name, "description": description, "eager_input_streaming": true,
          "input_schema": ["type": "object", "properties": properties, "required": required, "additionalProperties": false]]
     }
-    private static func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
-    private static func int(_ d: String) -> [String: Any] { ["type": "integer", "description": d] }
+    static func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
+    static func int(_ d: String) -> [String: Any] { ["type": "integer", "description": d] }
 
     // MARK: Dispatch
 
@@ -95,7 +95,7 @@ struct VaultTools: Sendable {
         case "create_note":
             return try create(title: try string("title"), body: input["body"] as? String ?? "", folder: input["folder"] as? String ?? "")
         case "complete_task": return try completeTask(try string("text"), in: input["path"] as? String)
-        default: throw ToolError.unknown(name)
+        default: return try runMore(name, input: input)
         }
     }
 
@@ -237,7 +237,7 @@ struct VaultTools: Sendable {
             ?? notes.first { (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == key }?.path
     }
 
-    private func writable(_ ref: String) throws -> String {
+    func writable(_ ref: String) throws -> String {
         guard let path = resolve(ref) else { throw ToolError.notFound(ref) }
         if hidden(path) { throw ToolError.privateNote(title(path)) }
         return path
@@ -247,13 +247,13 @@ struct VaultTools: Sendable {
 
     /// True when a cloud model must not see this note: `private: true`, or a
     /// file that can't be read now (an iCloud placeholder), which fails closed.
-    private func hidden(_ path: String) -> Bool {
+    func hidden(_ path: String) -> Bool {
         guard !allowPrivate else { return false }
         guard let text = try? vault.read(path) else { return true }
         return NoteText.isPrivate(text)
     }
 
-    private func title(_ path: String) -> String {
+    func title(_ path: String) -> String {
         ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 }

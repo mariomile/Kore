@@ -1,8 +1,13 @@
 import { Schema, type Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { EditorState } from '@prosekit/pm/state'
-import type { DecorationSet } from '@prosekit/pm/view'
+import type { DecorationSet, EditorView } from '@prosekit/pm/view'
 import { describe, expect, it } from 'vitest'
-import { createInlineTitlePlugin, hasTitleLine } from './inline-title-plugin'
+import {
+  createInlineTitlePlugin,
+  hasTitleLine,
+  refreshInlineTitle,
+  titleLineText,
+} from './inline-title-plugin'
 
 const schema = new Schema({
   nodes: {
@@ -44,8 +49,9 @@ describe('hasTitleLine', () => {
 describe('createInlineTitlePlugin', () => {
   // The state never reads the element; the view mounts it (node tests have no DOM).
   const mount = {} as HTMLElement
-  const plugin = createInlineTitlePlugin({ mount })
-  const decorations = (state: EditorState): DecorationSet => plugin.getState(state)!
+  const name: { current: string | null } = { current: null }
+  const plugin = createInlineTitlePlugin({ mount, name })
+  const decorations = (state: EditorState): DecorationSet => plugin.getState(state)!.decorations
 
   it('places the title only while the note has no title line, and keeps it across edits', () => {
     let state = EditorState.create({ doc: doc(p('body')), plugins: [plugin] })
@@ -78,5 +84,35 @@ describe('createInlineTitlePlugin', () => {
   it('draws nothing over a note that already has its title', () => {
     const state = EditorState.create({ doc: doc(h(1, 'Title'), p('body')), plugins: [plugin] })
     expect(decorations(state).find()).toEqual([])
+  })
+
+  it('also draws the name above a title line that says something else', () => {
+    // A CV named `CV Cohere.md` that opens with `# Mario Miletta`.
+    let state = EditorState.create({ doc: doc(h(1, 'Mario Miletta'), p('cv')), plugins: [plugin] })
+    expect(titleLineText(state.doc)).toBe('Mario Miletta')
+    const view = {
+      get state() {
+        return state
+      },
+      dispatch: (tr: Parameters<EditorView['dispatch']>[0]) => {
+        state = state.apply(tr)
+      },
+    } as unknown as EditorView
+    name.current = 'CV Cohere'
+    refreshInlineTitle(view)
+    expect(
+      decorations(state)
+        .find()
+        .map((d) => d.from),
+    ).toEqual([0])
+    // Retitling stays put until the name changes: no flash per keystroke.
+    state = state.apply(state.tr.insertText('X', 2))
+    expect(decorations(state).find()).toHaveLength(1)
+    name.current = 'MXario Miletta'
+    refreshInlineTitle(view)
+    expect(decorations(state).find()).toEqual([])
+    // A swapped-in document is judged afresh.
+    state = state.apply(state.tr.replaceWith(0, state.doc.content.size, [h(1, 'Other'), p()]))
+    expect(decorations(state).find()).toHaveLength(1)
   })
 })

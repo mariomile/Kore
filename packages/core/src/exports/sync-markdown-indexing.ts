@@ -586,6 +586,7 @@ export {
   folderTreeAffectedBy,
   folderDisplayName,
   noteFolderCrumbs,
+  sameNameFolderHints,
   folderParentCrumbs,
   foldCrumbs,
   type FolderCrumb,

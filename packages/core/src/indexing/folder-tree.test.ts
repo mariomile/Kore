@@ -6,6 +6,7 @@ import {
   folderTreeAffectedBy,
   hasOwnFolders,
   noteFolderCrumbs,
+  sameNameFolderHints,
   folderParentCrumbs,
   foldCrumbs,
 } from './folder-tree'
@@ -110,6 +111,20 @@ describe('folderTreeAffectedBy', () => {
   it('refreshes when a held note has lost its index row', async () => {
     indexWithTitles([])
     expect(await folderTreeAffectedBy(tree, [{ path: 'inbox.md', kind: 'upsert' }])).toBe(true)
+  })
+})
+
+describe('sameNameFolderHints', () => {
+  it('names the folder only of notes that share a name with another', () => {
+    const hints = sameNameFolderHints([
+      { path: 'Captoo/Meetings.md', title: 'Meetings' },
+      { path: 'DeepAgent/meetings.md', title: 'meetings' },
+      { path: 'Captoo/Roadmap.md', title: 'Roadmap' },
+    ])
+    expect([...hints]).toEqual([
+      ['Captoo/Meetings.md', 'Captoo'],
+      ['DeepAgent/meetings.md', 'DeepAgent'],
+    ])
   })
 })
 

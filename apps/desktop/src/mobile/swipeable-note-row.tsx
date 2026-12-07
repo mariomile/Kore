@@ -43,6 +43,8 @@ export function noteRowTitle(row: NoteRowModel): string {
 
 interface SwipeableNoteRowProps {
   row: NoteRowModel
+  /** The note's folder, shown only when another row shares its name. */
+  folderHint?: string | null
   revealed: boolean
   onReveal: () => void
   onClose: () => void
@@ -61,6 +63,7 @@ interface SwipeableNoteRowProps {
  */
 export function SwipeableNoteRow({
   row,
+  folderHint = null,
   revealed,
   onReveal,
   onClose,
@@ -153,6 +156,9 @@ export function SwipeableNoteRow({
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
             <HighlightedText segments={row.titleSegments} />
           </span>
+          {folderHint !== null ? (
+            <span className="max-w-28 shrink-0 truncate text-xs text-text-muted">{folderHint}</span>
+          ) : null}
           <span className="shrink-0 text-xs text-text-muted">
             {formatRecencyLabel(row.mtime, settings)}
           </span>

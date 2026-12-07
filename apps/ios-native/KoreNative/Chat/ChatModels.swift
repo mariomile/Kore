@@ -52,45 +52,39 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var messages: [ChatMessage] = []
 }
 
-/// The models the chat can use. Apple's runs on the iPhone: free, offline,
-/// and the only one allowed to read `private: true` notes.
-enum ChatModelChoice: String, Codable, CaseIterable, Identifiable, Sendable {
-    case apple
-    case opus = "claude-opus-5-5"
-    case sonnet = "claude-sonnet-5-5"
-    case haiku = "claude-haiku-5-5"
+/// The model a chat uses: Apple's, which runs on the iPhone (free, offline,
+/// and the only one allowed to read `private: true` notes), or one model of a
+/// provider the user added (Settings, AI).
+struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
+    /// The `AIProviderConfig.id`; nil for the on-device model.
+    var providerID: String?
+    var model: String
 
-    var id: String { rawValue }
+    static let apple = ChatModelChoice(providerID: nil, model: "apple")
+
+    var id: String { (providerID ?? "apple") + "/" + model }
+    var onDevice: Bool { providerID == nil }
+    var config: AIProviderConfig? { providerID.flatMap { AIStore.shared.provider($0) } }
 
     var name: String {
-        switch self {
-        case .apple: "Apple Intelligence"
-        case .opus: "Claude Opus 5.5"
-        case .sonnet: "Claude Sonnet 5.5"
-        case .haiku: "Claude Haiku 5.5"
-        }
+        guard let config else { return "Apple Intelligence" }
+        return AICatalog.modelLabel(config.provider, model)
     }
 
     var short: String {
-        switch self {
-        case .apple: "On device"
-        case .opus: "Opus 5.5"
-        case .sonnet: "Sonnet 5.5"
-        case .haiku: "Haiku 5.5"
-        }
+        guard let config else { return "On device" }
+        let label = AICatalog.modelLabel(config.provider, model)
+        return label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
     }
 
     var detail: String {
-        switch self {
-        case .apple: "Free, private, works offline. Reads private notes."
-        case .opus: "Anthropic's most capable model. Best for hard questions."
-        case .sonnet: "Fast and smart, for everyday questions."
-        case .haiku: "The quickest answers."
-        }
+        guard let config else { return "Free, private, works offline. Reads private notes." }
+        return config.label
     }
 
-    var icon: String { self == .apple ? "Lock" : "Cloud" }
-    var onDevice: Bool { self == .apple }
+    var icon: String { onDevice ? "Lock" : "Cloud" }
+    /// The provider's own mark; nil for on-device and custom endpoints.
+    var logo: String? { config?.info.logo }
 }
 
 /// How hard a cloud model thinks before it answers (`output_config.effort`).
@@ -113,7 +107,7 @@ enum ChatError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noKey: "Add your Anthropic API key in Settings to use Claude."
+        case .noKey: "Add an AI provider in Settings to use a cloud model."
         case .http(let code, let message): message.isEmpty ? "The request failed (\(code))." : message
         case .refused: "Claude declined to answer this one."
         case .appleUnavailable(let why): why
@@ -129,13 +123,20 @@ protocol ChatEngine: Sendable {
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error>
 }
 
-/// The chat's settings, kept in UserDefaults (the key itself is in the Keychain).
+/// The chat's settings, kept in UserDefaults (the keys are in the Keychain).
 enum ChatSettings {
     private static let defaults = UserDefaults.standard
 
+    /// The model the chat opens with: the saved one while its provider still
+    /// exists, else the default provider's model, else Apple's.
     static var model: ChatModelChoice {
-        get { defaults.string(forKey: "chat.model").flatMap(ChatModelChoice.init) ?? (Keychain.anthropicKey == nil ? .apple : .opus) }
-        set { defaults.set(newValue.rawValue, forKey: "chat.model") }
+        get {
+            if let saved = defaults.data(forKey: "chat.model").flatMap({ try? JSONDecoder().decode(ChatModelChoice.self, from: $0) }),
+               saved.onDevice || saved.config != nil { return saved }
+            if let provider = AIStore.shared.defaultProvider { return ChatModelChoice(providerID: provider.id, model: provider.model) }
+            return .apple
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "chat.model") }
     }
 
     static var effort: ChatEffort {

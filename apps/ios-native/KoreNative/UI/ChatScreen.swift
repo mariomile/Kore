@@ -839,7 +839,7 @@ private struct ChatDrawer: View {
         .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 28, topTrailingRadius: 28, style: .continuous))
         .shadow(color: .black.opacity(0.12), radius: 24, x: 8)
         .sheet(isPresented: $showSettings) {
-            NavigationStack { ChatSettingsView() }
+            NavigationStack { AIPage() }
         }
         .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
@@ -895,72 +895,98 @@ private struct ChatDrawer: View {
 private struct ModelPicker: View {
     @Bindable var chat: ChatController
     @Environment(\.dismiss) private var dismiss
-    @State private var hasKey = Keychain.anthropicKey != nil
-    @State private var key = ""
+    @State private var store = AIStore.shared
+    @State private var addingProvider = false
+
+    private var showsEffort: Bool { chat.model.config?.provider == .anthropic }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space4) {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
             Text("Model")
                 .font(.inter(20, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space5)
-            VStack(spacing: Tokens.space1) {
-                ForEach(ChatModelChoice.allCases) { choice in
-                    let locked = !choice.onDevice && !hasKey
-                    Button {
-                        guard !locked else { return }
-                        chat.model = choice
-                    } label: {
-                        HStack(spacing: Tokens.space3) {
-                            KoreIcon(name: choice.icon, size: 22)
-                                .foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(choice.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                Text(choice.detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
-                            }
-                            Spacer(minLength: 0)
-                            if chat.model == choice {
-                                KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent))
-                            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Tokens.space1) {
+                    row(.apple)
+                    ForEach(store.providers) { config in
+                        HStack(spacing: Tokens.space2) {
+                            ProviderMark(logo: config.info.logo, size: 16)
+                            Text(config.label).font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(minHeight: 60)
-                        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous)
-                            .fill(Color(token: chat.model == choice ? Tokens.surfaceActive : Tokens.surface)))
-                        .opacity(locked ? 0.45 : 1)
+                        .padding(.top, Tokens.space3)
+                        .padding(.leading, Tokens.space2)
+                        ForEach(models(config)) { option in
+                            row(ChatModelChoice(providerID: config.id, model: option.id))
+                        }
                     }
-                    .buttonStyle(RowPressStyle())
+                    if store.providers.isEmpty {
+                        Button { addingProvider = true } label: {
+                            HStack(spacing: Tokens.space3) {
+                                KoreIcon(name: "Plus", size: 22).foregroundStyle(Color(token: Tokens.accent))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Add an AI provider").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                    Text("Use Claude, GPT, Gemini and more with your own key.")
+                                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, Tokens.space4)
+                            .frame(minHeight: 60)
+                            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+                        }
+                        .buttonStyle(RowPressStyle())
+                    }
                 }
             }
-            if !hasKey {
-                HStack(spacing: Tokens.space2) {
-                    SecureField("Anthropic API key, for Claude", text: $key)
-                        .font(.inter(15))
-                        .textContentType(.password)
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(height: 44)
-                        .background(Capsule().fill(Color(token: Tokens.surface)))
-                    Button("Save") {
-                        Keychain.anthropicKey = key
-                        hasKey = Keychain.anthropicKey != nil
-                        if hasKey { chat.model = .opus }
-                        key = ""
-                    }
-                    .font(.inter(15, .semibold))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            } else if !chat.model.onDevice {
-                EffortSlider(effort: $chat.effort)
-            }
-            Spacer(minLength: 0)
+            .scrollIndicators(.hidden)
+            if showsEffort { EffortSlider(effort: $chat.effort) }
         }
         .padding(.horizontal, Tokens.space4)
-        .presentationDetents([.height(hasKey && !chat.model.onDevice ? 520 : 470)])
+        .presentationDetents([.height(showsEffort ? 620 : 560), .large])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .animation(.snappy, value: chat.model)
+        .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
+    }
+
+    /// The models of an entry: its own default first, then what its key can call.
+    private func models(_ config: AIProviderConfig) -> [AIModelOption] {
+        var list = store.models(for: config)
+        if !list.contains(where: { $0.id == config.model }) {
+            list.insert(AIModelOption(id: config.model, label: AICatalog.modelLabel(config.provider, config.model), contextWindow: 0), at: 0)
+        }
+        return list
+    }
+
+    private func row(_ choice: ChatModelChoice) -> some View {
+        Button {
+            chat.model = choice
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                if choice.onDevice {
+                    KoreIcon(name: "Lock", size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
+                } else {
+                    ProviderMark(logo: choice.logo, size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                    if choice.onDevice {
+                        Text(choice.detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if chat.model == choice {
+                    KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent))
+                }
+            }
+            .padding(.horizontal, Tokens.space4)
+            .frame(minHeight: choice.onDevice ? 60 : 48)
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous)
+                .fill(Color(token: chat.model == choice ? Tokens.surfaceActive : Tokens.surface)))
+        }
+        .buttonStyle(RowPressStyle())
+        .accessibilityIdentifier("model-\(choice.id)")
     }
 }
 
@@ -1058,79 +1084,5 @@ struct NotePicker: View {
             }
         }
         .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Settings → AI
-
-/// The chat's settings: the default model, the Anthropic key (Keychain),
-/// and the user's own instructions.
-struct ChatSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var model = ChatSettings.model
-    @State private var hasKey = Keychain.anthropicKey != nil
-    @State private var key = ""
-    @State private var instructions = ChatSettings.customInstructions
-    @State private var name = ChatSettings.name
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(ChatModelChoice.allCases) { choice in
-                    Button {
-                        model = choice
-                        ChatSettings.model = choice
-                    } label: {
-                        HStack(spacing: Tokens.space3) {
-                            KoreIcon(name: choice.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                            Text(choice.name).foregroundStyle(Color(token: Tokens.text))
-                            Spacer()
-                            if model == choice { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .disabled(!choice.onDevice && !hasKey)
-                }
-            } header: { SectionTitle(text: "Default model") } footer: {
-                Text(AppleEngine.unavailableReason ?? "Apple's model runs on this iPhone and is the only one that reads private notes.")
-                    .font(.inter(13))
-            }
-            Section {
-                if hasKey {
-                    LabeledContent("Anthropic", value: "Key saved")
-                    Button("Remove key", role: .destructive) {
-                        Keychain.anthropicKey = nil
-                        hasKey = false
-                        if !model.onDevice { model = .apple; ChatSettings.model = .apple }
-                    }
-                } else {
-                    SecureField("sk-ant-…", text: $key).textContentType(.password)
-                    Button("Save key") {
-                        Keychain.anthropicKey = key
-                        hasKey = Keychain.anthropicKey != nil
-                        key = ""
-                    }
-                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            } header: { SectionTitle(text: "Claude") } footer: {
-                Text("The key stays in this iPhone's Keychain. Private notes never reach Claude.").font(.inter(13))
-            }
-            Section {
-                TextField("Your first name", text: $name)
-                    .textContentType(.givenName)
-                    .onChange(of: name) { _, value in ChatSettings.name = value }
-                    .frame(minHeight: 44)
-            } header: { SectionTitle(text: "What should Kore call you?") }
-            Section {
-                TextField("For example: answer in Italian", text: $instructions, axis: .vertical)
-                    .lineLimit(3...8)
-                    .onChange(of: instructions) { _, value in ChatSettings.customInstructions = value }
-            } header: { SectionTitle(text: "Your instructions") }
-        }
-        .font(.inter(15))
-        .listRowSeparator(.hidden)
-        .koreList()
-        .navigationTitle("AI")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

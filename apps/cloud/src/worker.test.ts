@@ -207,6 +207,16 @@ describe('Kore Cloud Worker', () => {
     const info = (await (await fetchWorker('/info')).json()) as { version: string }
     expect(info.version).toBe(WORKER_VERSION)
   })
+
+  it('serves the Kore icon publicly, for favicon fetchers', async () => {
+    for (const path of ['/icon.png', '/favicon.ico']) {
+      const response = await fetchWorker(path)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/png')
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      expect([...bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47])
+    }
+  })
 })
 
 describe('client registration', () => {

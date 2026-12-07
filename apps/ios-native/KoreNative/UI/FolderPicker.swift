@@ -4,6 +4,8 @@ import SwiftUI
 /// folder by name. Used by Move to… on the note page and on list rows.
 struct FolderPicker: View {
     let current: String
+    /// Moving a folder: it and the folders inside it are not places to go.
+    var excluding: String? = nil
     let pick: (String) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -55,7 +57,7 @@ struct FolderPicker: View {
     }
 
     private var filtered: [String] {
-        let all = folders ?? []
+        let all = (folders ?? []).filter { folder in excluding.map { folder != $0 && !folder.hasPrefix($0 + "/") } ?? true }
         return query.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(query) }
     }
 

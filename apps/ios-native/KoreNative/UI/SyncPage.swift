@@ -1,0 +1,942 @@
+import SwiftUI
+import VisionKit
+
+/// Settings, Sync (mobile/settings-sync-overview.tsx and
+/// settings-github-sync-group.tsx): the state of sync in a line, the "Sync
+/// with" choice, the devices and the space in Kore Cloud, then the two ways to
+/// carry the vault, each with its own controls: Kore Cloud (pair, sync now,
+/// disconnect) and GitHub (connect, status, delete files anyway, disconnect).
+struct SyncPage: View {
+    /// A pairing link that opened the app (`korenative://pair?…`): joins at once.
+    var link: String? = nil
+
+    @Environment(KoreCloudSync.self) private var cloud
+    @Environment(GitHubSync.self) private var github
+
+    @State private var fleet: CloudDevices?
+    @State private var typed = ""
+    @State private var connecting = false
+    @State private var error: String?
+    @State private var scanning = false
+    @State private var connectingGitHub = false
+    @State private var confirmCloudDisconnect = false
+    @State private var confirmCloudDeletions = false
+    @State private var confirmGitHubDeletions = false
+    @State private var confirmGitHubDisconnect = false
+
+    private static let cloudAnchor = "kore-cloud", githubAnchor = "github"
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List {
+                Section { hero }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                Section {
+                    tiles { method in
+                        withAnimation { proxy.scrollTo(method == .github ? Self.githubAnchor : Self.cloudAnchor, anchor: .top) }
+                    }
+                } header: { SectionTitle(text: "Sync with") }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+                if let fleet {
+                    Section {
+                        ForEach(fleet.devices) { device in deviceRow(device) }
+                        if let storage = fleet.storage { SpaceMeter(storage: storage) }
+                    } header: { SectionTitle(text: "Devices") } footer: {
+                        Text("Add an iPhone from Kore on your Mac.").font(.inter(13))
+                    }
+                }
+                Section {
+                    if cloud.connected { cloudConnected } else { cloudNotConnected }
+                } header: { SectionTitle(text: "Kore Cloud") } footer: { cloudFooter }
+                    .id(Self.cloudAnchor)
+                    .listRowSeparator(.hidden)
+                Section {
+                    githubRows
+                } header: { SectionTitle(text: "GitHub") } footer: { githubFooter }
+                    .id(Self.githubAnchor)
+                    .listRowSeparator(.hidden)
+            }
+            .listSectionSeparator(.hidden)
+            .listRowSeparator(.hidden)
+            .font(.inter(15))
+            .koreList()
+        }
+        .navigationTitle("Sync")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $scanning) {
+            CodeScanner { found in
+                scanning = false
+                Task { await connect(found) }
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $connectingGitHub) {
+            ConnectGitHubSheet(github: github, resume: github.linkedRepo) { connectingGitHub = false }
+        }
+        .task {
+            if let link, !cloud.connected { await connect(link) }
+        }
+        // The devices and the space: again after each sync (it moves them) and
+        // every thirty seconds while the page is open.
+        .task(id: cloud.status) {
+            guard cloud.connected else { fleet = nil; return }
+            while !Task.isCancelled {
+                fleet = try? await cloud.devices()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    // MARK: Which way carries the vault
+
+    fileprivate enum Method { case koreCloud, github, icloud }
+
+    /// Kore Cloud when this vault has it, else GitHub, else nothing (`choosePrimary`;
+    /// an iCloud Drive vault is not something this app opens).
+    private var primary: Method? {
+        if cloud.connected { return .koreCloud }
+        return github.connected ? .github : nil
+    }
+
+    private func name(_ method: Method) -> String {
+        switch method {
+        case .koreCloud: "Kore Cloud"
+        case .github: "GitHub"
+        case .icloud: "iCloud Drive"
+        }
+    }
+
+    private var overview: SyncOverview? {
+        switch primary {
+        case .koreCloud: SyncOverview(cloud.status)
+        case .github: SyncOverview(github.status, lastSyncedAt: github.lastSyncedAt)
+        default: nil
+        }
+    }
+
+    // MARK: Hero
+
+    private var hero: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { _ in
+            let state = primary == nil ? SyncOverview.Tone.off : (overview?.tone ?? .on)
+            HStack(alignment: .top, spacing: Tokens.space3 + 2) {
+                ZStack {
+                    Circle().fill(state.wash)
+                    SpinningIcon(name: state.icon, size: 22, spins: state == .syncing).foregroundStyle(state.ink)
+                }
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headline).font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                        .accessibilityIdentifier("sync-headline")
+                    Text(detail)
+                        .font(.inter(14))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("sync-detail")
+                    if overview?.pausedDeletion != nil {
+                        Button(role: .destructive) { confirmCloudDeletions = true } label: {
+                            Text("Delete them anyway").font(.inter(14, .semibold)).frame(minHeight: 44).padding(.horizontal, Tokens.space2)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(Color(token: Tokens.destructive))
+                        .padding(.top, Tokens.space2)
+                        .confirmationDialog("Delete these notes?", isPresented: $confirmCloudDeletions, titleVisibility: .visible) {
+                            Button("Delete", role: .destructive) { cloud.confirmDeletions() }
+                        } message: {
+                            Text("Deleted notes go to the vault's trash, where you can still get them back.")
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var headline: String {
+        guard primary != nil else { return "Sync is off" }
+        return overview?.headline ?? "Sync is on"
+    }
+
+    /// The words under the headline: what carries the vault, and the state's detail.
+    private var detail: String {
+        guard let primary else { return "Your notes stay on this device. Pick a way to sync below." }
+        let method = name(primary)
+        guard let overview else { return "With \(method)" }
+        if let held = overview.pausedDeletion {
+            return "Kore stopped before deleting \(held.deleted.formatted()) of \(held.tracked.formatted()) notes. Nothing has been deleted."
+        }
+        if let message = overview.message { return message }
+        guard let last = overview.lastChangeAt else { return "With \(method)" }
+        return "With \(method) · last change \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    // MARK: Sync with
+
+    private func tiles(pick: @escaping (Method) -> Void) -> some View {
+        HStack(alignment: .top, spacing: Tokens.space2) {
+            tile(.koreCloud, note: "Instant", icon: "Cloud", pick: pick)
+            tile(.github, note: "Your own repo", icon: "GithubMark", pick: pick)
+            tile(.icloud, note: "Apple only", icon: "ICloudMark", pick: pick)
+        }
+        .padding(.bottom, Tokens.space2)
+    }
+
+    /// One way to carry the vault, logo first. The active one carries the
+    /// accent and a check; another jumps to its controls. iCloud Drive is
+    /// shown, not pressable: this app does not open an iCloud vault.
+    private func tile(_ method: Method, note: String, icon: String, pick: @escaping (Method) -> Void) -> some View {
+        let active = primary == method
+        let enabled = method != .icloud
+        return Button { pick(method) } label: {
+            VStack(alignment: .leading, spacing: Tokens.space2 + 2) {
+                ZStack {
+                    Circle().fill(Color(token: active ? Tokens.accentFill : Tokens.surfaceActive))
+                    KoreIcon(name: icon, size: 20)
+                        .foregroundStyle(Color(token: active ? Tokens.textOnAccent : Tokens.text))
+                }
+                .frame(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name(method)).font(.inter(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(active ? "On" : note)
+                        .font(.inter(12))
+                        .foregroundStyle(active ? Color(token: Tokens.accentSoftText).opacity(0.8) : Color(token: Tokens.textMuted))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .foregroundStyle(Color(token: active ? Tokens.accentSoftText : enabled ? Tokens.text : Tokens.textMuted))
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+            .padding(Tokens.space3)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
+                .fill(Color(token: active ? Tokens.accentSoft : Tokens.surface)))
+            .overlay(alignment: .topTrailing) {
+                if active {
+                    KoreIcon(name: "Check", size: 16).foregroundStyle(Color(token: Tokens.accent)).padding(Tokens.space3)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!enabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name(method)), \(active ? "on" : note)")
+        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+    }
+
+    // MARK: Devices
+
+    private func deviceRow(_ device: CloudDevice) -> some View {
+        HStack(spacing: Tokens.space3) {
+            ZStack {
+                Circle().fill(Color(token: Tokens.surfaceActive))
+                KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
+            }
+            .frame(width: 36, height: 36)
+            Text(device.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+            Spacer(minLength: Tokens.space2)
+            Text(device.id == cloud.access?.deviceId ? "This device" : "Seen \(device.lastSeen?.formatted(.relative(presentation: .named)) ?? "a while ago")")
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Kore Cloud
+
+    @ViewBuilder private var cloudConnected: some View {
+        if let access = cloud.access {
+            LabeledContent("Kore Cloud", value: access.host).frame(minHeight: 44)
+            LabeledContent("This iPhone", value: access.deviceName).frame(minHeight: 44)
+        }
+        LabeledContent("Notes in sync", value: "\(cloud.notesInSync)").frame(minHeight: 44)
+        actionRow("Sync now", icon: "Refresh") { cloud.syncSoon() }
+            .disabled(cloud.status == .syncing)
+        Button(role: .destructive) { confirmCloudDisconnect = true } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: "CloudOff", size: 20)
+                Text("Disconnect this iPhone")
+                Spacer()
+            }
+            .foregroundStyle(Color(token: Tokens.destructive))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .confirmationDialog("Disconnect this iPhone?", isPresented: $confirmCloudDisconnect, titleVisibility: .visible) {
+            Button("Disconnect", role: .destructive) { cloud.disconnect() }
+        } message: {
+            Text("Your notes stay on this iPhone. Sync stops until you connect it again from your Mac.")
+        }
+    }
+
+    @ViewBuilder private var cloudNotConnected: some View {
+        if DataScannerViewController.isSupported {
+            actionRow("Scan the code on your Mac", icon: "Locate") { scanning = true }
+        }
+        actionRow("Paste link", icon: "Link") {
+            Task { await connect(UIPasteboard.general.string ?? "") }
+        }
+        TextField("kore://pair?…", text: $typed)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+            .submitLabel(.go)
+            .onSubmit { Task { await connect(typed) } }
+            .frame(minHeight: 44)
+    }
+
+    @ViewBuilder private var cloudFooter: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            if connecting {
+                HStack(spacing: Tokens.space2) { ProgressView(); Text("Connecting…") }
+            } else if let error {
+                Text(error).foregroundStyle(Color(token: Tokens.destructive))
+            }
+            if cloud.connected {
+                Text("Private notes, hidden folders and attachments stay on this iPhone.")
+            } else {
+                Text("On your Mac: Settings, Sync, Add iPhone. The code works once, for ten minutes. Private notes never leave this iPhone.")
+            }
+        }
+        .font(.inter(13))
+    }
+
+    private func connect(_ link: String) async {
+        error = nil
+        connecting = true
+        defer { connecting = false }
+        do {
+            try await cloud.connect(link: link)
+            typed = ""
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: GitHub
+
+    private var githubLine: SyncStatusLine? {
+        SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
+    }
+
+    @ViewBuilder private var githubRows: some View {
+        if let repo = github.repo ?? github.linkedRepo {
+            LabeledContent("Repository", value: repo.fullName).frame(minHeight: 44)
+        }
+        if let line = githubLine {
+            LabeledContent("Status", value: line.label).frame(minHeight: 44)
+        }
+        if github.canConnect {
+            actionRow("Connect GitHub", icon: "GithubMark") { connectingGitHub = true }
+        }
+        if github.pausedDeletion != nil {
+            Button(role: .destructive) { confirmGitHubDeletions = true } label: {
+                destructiveLabel("Delete files anyway", icon: "Trash")
+            }
+            .confirmationDialog("Delete these files?", isPresented: $confirmGitHubDeletions, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { github.confirmDeletions() }
+            } message: {
+                Text("Notes deleted here go to the vault's trash. Files deleted in GitHub stay in its history.")
+            }
+        }
+        if github.repo != nil {
+            actionRow("Sync now", icon: "Refresh") { github.syncSoon() }
+                .disabled(github.status == .syncing)
+        }
+        if github.repo != nil || github.linkedRepo != nil {
+            Button(role: .destructive) { confirmGitHubDisconnect = true } label: {
+                destructiveLabel("Disconnect GitHub", icon: "CloudOff")
+            }
+            .confirmationDialog("Disconnect GitHub?", isPresented: $confirmGitHubDisconnect, titleVisibility: .visible) {
+                Button("Disconnect", role: .destructive) { github.disconnect() }
+            } message: {
+                Text("Your notes stay on this iPhone. Sync with the repository stops, and Kore forgets the GitHub sign-in.")
+            }
+        }
+    }
+
+    @ViewBuilder private var githubFooter: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            if github.canConnect, github.linkedRepo == nil, !github.connected {
+                Text("Sync notes with Kore on your other devices.")
+            } else if let detail = githubLine?.detail {
+                Text(detail)
+            }
+            if !github.tooLarge.isEmpty {
+                Text("\(github.tooLarge.count) \(github.tooLarge.count == 1 ? "file is" : "files are") over 25 MB and stay\(github.tooLarge.count == 1 ? "s" : "") on this iPhone.")
+            }
+        }
+        .font(.inter(13))
+    }
+
+    private func destructiveLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: Tokens.space3) {
+            KoreIcon(name: icon, size: 20)
+            Text(title)
+            Spacer()
+        }
+        .foregroundStyle(Color(token: Tokens.destructive))
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func actionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                Text(title).foregroundStyle(Color(token: Tokens.text))
+                Spacer()
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+// MARK: - State of sync, in the words of the page
+
+/// One line of state, the same whatever carries the vault (`SyncOverviewStatus`).
+private struct SyncOverview {
+    enum Tone {
+        case inSync, syncing, offline, paused, error, on, off
+
+        var icon: String {
+            switch self {
+            case .inSync: "CheckCircle"
+            case .syncing: "Refresh"
+            case .offline: "CloudOff"
+            case .paused, .error: "AlertTriangle"
+            case .on: "Cloud"
+            case .off: "CloudOff"
+            }
+        }
+
+        var ink: Color {
+            switch self {
+            case .inSync: Color(token: Tokens.success)
+            case .syncing: Color(token: Tokens.accent)
+            case .paused: Color(token: Tokens.warning)
+            case .error: Color(token: Tokens.destructive)
+            case .offline, .on, .off: Color(token: Tokens.textSecondary)
+            }
+        }
+
+        var wash: Color {
+            switch self {
+            case .inSync: Color(token: Tokens.success).opacity(0.14)
+            case .syncing: Color(token: Tokens.accentSoft)
+            case .paused: Color(token: Tokens.warning).opacity(0.14)
+            case .error: Color(token: Tokens.destructive).opacity(0.14)
+            case .offline, .on, .off: Color(token: Tokens.surfaceActive)
+            }
+        }
+    }
+
+    let tone: Tone
+    var lastChangeAt: Date?
+    var message: String?
+    var pausedDeletion: (deleted: Int, tracked: Int)?
+
+    var headline: String {
+        switch tone {
+        case .inSync: "Everything is in sync"
+        case .syncing: "Syncing…"
+        case .offline: "Offline for now"
+        case .paused: "Sync is paused"
+        case .error: "Sync needs a look"
+        case .on: "Sync is on"
+        case .off: "Sync is off"
+        }
+    }
+
+    /// Kore Cloud's state. Nil before its first cycle: nothing is claimed.
+    init?(_ status: KoreCloudSync.Status) {
+        switch status {
+        case .off: return nil
+        case .syncing: self.init(tone: .syncing)
+        case .synced(let date): self.init(tone: .inSync, lastChangeAt: date)
+        case .offline(let message): self.init(tone: .offline, message: message)
+        case .failed(let message): self.init(tone: .error, message: message)
+        case .paused(let held):
+            switch held {
+            case .incoming(let deleted, let tracked), .outgoing(let deleted, let tracked):
+                self.init(tone: .paused, pausedDeletion: (deleted, tracked))
+            }
+        }
+    }
+
+    /// GitHub's state. A pause says its own words: the way out is in the GitHub group.
+    init?(_ status: GitHubSync.Status, lastSyncedAt: Date?) {
+        switch status {
+        case .idle:
+            guard let lastSyncedAt else { return nil }
+            self.init(tone: .inSync, lastChangeAt: lastSyncedAt)
+        case .syncing: self.init(tone: .syncing, lastChangeAt: lastSyncedAt)
+        case .offline(let message): self.init(tone: .offline, message: message)
+        case .failed(_, let message): self.init(tone: .error, message: message)
+        case .paused(let held):
+            switch held {
+            case .incoming(let deleted, let tracked):
+                self.init(tone: .paused, message: "Sync paused: changes from another device would delete \(deleted.formatted()) of \(tracked.formatted()) files here. Nothing has been deleted.")
+            case .outgoing(let deleted, let tracked):
+                self.init(tone: .paused, message: "Sync paused: this iPhone would delete \(deleted.formatted()) of \(tracked.formatted()) files on your other devices. Nothing has been uploaded.")
+            }
+        }
+    }
+
+    private init(tone: Tone, lastChangeAt: Date? = nil, message: String? = nil, pausedDeletion: (deleted: Int, tracked: Int)? = nil) {
+        self.tone = tone
+        self.lastChangeAt = lastChangeAt
+        self.message = message
+        self.pausedDeletion = pausedDeletion
+    }
+}
+
+/// A Kore icon that turns while something is moving, and holds still when
+/// the person asked for less motion.
+private struct SpinningIcon: View {
+    let name: String
+    let size: CGFloat
+    let spins: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion || !spins)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+            KoreIcon(name: name, size: size)
+                .rotationEffect(.degrees(spins && !reduceMotion ? turn * 360 : 0))
+        }
+    }
+}
+
+/// How much of Kore Cloud's free database the vault uses, as a bar and in
+/// megabytes, amber near the cap (settings-sync-overview, `SyncStorageMeter`).
+private struct SpaceMeter: View {
+    let storage: CloudDevices.Storage
+
+    /// From here the bar turns amber and says the space is nearly full.
+    private static let nearFull = 0.8
+    /// Cloudflare counts in binary megabytes: its 500 MB cap is 500 x 1024^2.
+    private static let megabyte = 1024.0 * 1024
+
+    private var share: Double { storage.limitBytes > 0 ? min(1, Double(storage.usedBytes) / Double(storage.limitBytes)) : 0 }
+    private var isNearFull: Bool { share >= Self.nearFull }
+
+    private func mb(_ bytes: Int) -> String { "\(max(1, Int((Double(bytes) / Self.megabyte).rounded()))) MB" }
+
+    private var resetTime: String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = utc.nextDate(after: .now, matching: DateComponents(hour: 0), matchingPolicy: .nextTime) ?? .now
+        return midnight.formatted(date: .omitted, time: .shortened)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Space used").foregroundStyle(Color(token: Tokens.text))
+                Spacer()
+                Text("\(mb(storage.usedBytes)) of \(mb(storage.limitBytes))")
+                    .font(.inter(13))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: isNearFull ? Tokens.warning : Tokens.textMuted))
+            }
+            GeometryReader { box in
+                Capsule().fill(Color(token: Tokens.surfaceActive))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(Color(token: isNearFull ? Tokens.warning : Tokens.accent))
+                            .frame(width: max(box.size.width * share, box.size.width * 0.02))
+                    }
+            }
+            .frame(height: 6)
+            Text("\(isNearFull ? "Almost full. The free plan holds \(mb(storage.limitBytes)). " : "Free on your Cloudflare. ")On a busy day Cloudflare can pause sync until \(resetTime). Nothing is lost or charged, and sync picks up again by itself.")
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .padding(.vertical, Tokens.space2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The camera, looking for the Mac's pairing QR code.
+private struct CodeScanner: UIViewControllerRepresentable {
+    let onFound: (String) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .fast,
+                                                isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        try? scanner.startScanning()
+        return scanner
+    }
+
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFound: onFound) }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let onFound: (String) -> Void
+        private var done = false
+        init(onFound: @escaping (String) -> Void) { self.onFound = onFound }
+
+        func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            for item in items {
+                guard !done, case .barcode(let code) = item, let payload = code.payloadStringValue,
+                      CloudClient.parsePairingLink(payload) != nil else { continue }
+                done = true
+                scanner.stopScanning()
+                onFound(payload)
+            }
+        }
+    }
+}
+
+// MARK: - Connect GitHub
+
+/// The "Connect GitHub" sheet (mobile/connect-github-drawer.tsx): pick the
+/// repository, sign in, connect. Each open starts a fresh run.
+struct ConnectGitHubSheet: View {
+    @State private var wizard: GitHubConnectWizard
+    @State private var usePat: Bool
+    @State private var copied = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+
+    init(github: GitHubSync, resume: GitHubRepoRef?, onDone: @escaping () -> Void) {
+        _wizard = State(initialValue: GitHubConnectWizard(github: github, resume: resume, onDone: onDone))
+        _usePat = State(initialValue: false)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(description).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                switch wizard.step {
+                case .repo: repoStep
+                case .auth: authStep
+                case .finish: finishStep
+                }
+                if wizard.step != .finish, let error = wizard.error {
+                    Section { errorText(error) }
+                }
+            }
+            .listRowSeparatorTint(.clear)
+            .listRowSeparator(.hidden)
+            .font(.inter(15))
+            .koreList()
+            .navigationTitle("Connect GitHub")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+            .task(id: wizard.step) {
+                if wizard.step == .auth { usePat = usePat || wizard.startWithToken; await wizard.probeSignIn() }
+            }
+        }
+        .presentationDetents([.large])
+        .onDisappear { wizard.cancel() }
+    }
+
+    private var description: String {
+        switch wizard.step {
+        case .repo: "Sync this vault to a private GitHub repository and with Kore on your other devices."
+        case .auth: "Sign in so Kore can push your changes."
+        case .finish: "Connecting your repository…"
+        }
+    }
+
+    private func errorText(_ message: String) -> some View {
+        Text(message).foregroundStyle(Color(token: Tokens.destructive)).font(.inter(14))
+            .accessibilityIdentifier("connect-error")
+    }
+
+    // MARK: Repository
+
+    private var repoStep: some View {
+        Group {
+            Section {
+                choice("Create a new private repository", selected: wizard.mode == .create) { wizard.mode = .create }
+                if wizard.mode == .create {
+                    TextField("Repository name", text: $wizard.repoName)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit { wizard.continueFromRepo() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("repo-name")
+                }
+                choice("Use an existing repository", selected: wizard.mode == .existing) { wizard.mode = .existing }
+                if wizard.mode == .existing {
+                    TextField("owner/name", text: $wizard.existingRepo)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.go)
+                        .onSubmit { wizard.continueFromRepo() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("repo-existing")
+                }
+            }
+            Section { primary("Continue") { wizard.continueFromRepo() } }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space3) {
+                Text(title).foregroundStyle(Color(token: Tokens.text))
+                Spacer()
+                if selected { KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent)) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func primary(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.inter(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color(token: Tokens.accentFill))
+        .disabled(!enabled)
+    }
+
+    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.inter(15, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.glass)
+    }
+
+    private func quietLink(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.inter(13)).underline().foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Sign in
+
+    @ViewBuilder private var authStep: some View {
+        if let code = wizard.code {
+            Section {
+                VStack(spacing: Tokens.space3) {
+                    Text(copied ? "Code copied. Paste it on the GitHub page:" : "GitHub will ask for this one-time code:")
+                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(code.userCode)
+                        .font(.system(size: 28, weight: .medium, design: .monospaced))
+                        .tracking(4)
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("device-code")
+                    HStack(spacing: Tokens.space2) {
+                        ProgressView()
+                        Text("Waiting for GitHub…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Tokens.space2)
+            }
+            Section {
+                // The code goes to the clipboard before the browser opens: GitHub's
+                // page asks for it at once, and the app is out of sight by then.
+                primary("Copy code and open GitHub") {
+                    UIPasteboard.general.string = code.userCode
+                    copied = true
+                    if let url = URL(string: code.verificationURI) { openURL(url) }
+                }
+                secondary("Cancel") { wizard.cancelDeviceFlow() }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        } else if !usePat && !wizard.startWithToken {
+            Section {
+                primary("Sign in with GitHub") { wizard.startDeviceFlow() }
+                quietLink("Use a personal access token instead") { usePat = true }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        } else {
+            tokenSteps
+        }
+    }
+
+    @ViewBuilder private var tokenSteps: some View {
+        let target = wizard.tokenTarget
+        let repoLabel = target.name
+        if target.createFirst, let name = repoLabel {
+            tokenStep(1, "Create \(name) on GitHub", "Do this first: a token can only include repositories that already exist.", button: "Create repository") {
+                if let url = GitHubEndpoints.newRepoURL(name) { openURL(url) }
+            }
+        }
+        let next = target.createFirst && repoLabel != nil ? 2 : 1
+        tokenStep(next, "Create a token",
+                  "On GitHub, under Repository access, choose Only select repositories, then \(repoLabel ?? "your sync repository"). Everything else is already filled in. It lasts a year.",
+                  button: "Create token") {
+            if let url = GitHubEndpoints.newTokenURL(owner: target.owner, name: target.name) { openURL(url) }
+        }
+        Section {
+            VStack(alignment: .leading, spacing: Tokens.space2) {
+                HStack(alignment: .top, spacing: Tokens.space3) {
+                    badge(next + 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Paste it here").font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        Text("It stays in this iPhone's Keychain, never in your vault.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+                SecureField("", text: $wizard.token, prompt: Text("github_pat_…").foregroundStyle(Color(token: Tokens.textMuted)))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit { Task { await wizard.saveToken() } }
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, Tokens.space3)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                    .accessibilityIdentifier("github-token")
+            }
+            .padding(.vertical, Tokens.space1)
+        }
+        Section {
+            primary(wizard.pending ? "Checking…" : "Save token", enabled: !wizard.pending) { Task { await wizard.saveToken() } }
+            quietLink("Sign in with GitHub instead") { usePat = false; wizard.startWithToken = false }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func tokenStep(_ n: Int, _ title: String, _ hint: String, button: String, action: @escaping () -> Void) -> some View {
+        Section {
+            HStack(alignment: .top, spacing: Tokens.space3) {
+                badge(n)
+                VStack(alignment: .leading, spacing: Tokens.space2) {
+                    Text(title).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
+                    Text(hint).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Button(action: action) {
+                        HStack(spacing: Tokens.space2) {
+                            KoreIcon(name: "ExternalLink", size: 16)
+                            Text(button).font(.inter(14, .medium))
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color(token: Tokens.accent))
+                }
+            }
+            .padding(.vertical, Tokens.space1)
+        }
+    }
+
+    private func badge(_ n: Int) -> some View {
+        Text("\(n)")
+            .font(.inter(11, .semibold))
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+    }
+
+    // MARK: Connect
+
+    @ViewBuilder private var finishStep: some View {
+        if let user = wizard.user {
+            Section {
+                Text("Signed in as \(Text(user.login).fontWeight(.semibold).foregroundStyle(Color(token: Tokens.text)))")
+                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+        switch wizard.finish {
+        case .publicConfirm(let repo):
+            Section {
+                Text("\(repo.fullName) is public. Anyone on the internet can read everything in this vault, including notes marked private.")
+                    .foregroundStyle(Color(token: Tokens.destructive))
+            }
+            Section {
+                Button(role: .destructive) { Task { await wizard.confirmPublic() } } label: {
+                    Text("Sync to a public repo").font(.inter(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.glass)
+                .tint(Color(token: Tokens.destructive))
+                .disabled(wizard.pending)
+                secondary("Choose another repo") { wizard.backToRepo() }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        case .createGuide(let repo):
+            Section {
+                Text("Create \(Text(repo.fullName).fontWeight(.semibold)) on GitHub. Kore will connect it as soon as it exists.")
+                    .foregroundStyle(Color(token: Tokens.text))
+                Text("Waiting for the repository…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text(wizard.isAppSignIn
+                     ? "If it doesn't connect, grant the Kore app access to just this repository."
+                     : "If it doesn't connect, add it to your token's repository access.")
+                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            Section {
+                primary("Create on GitHub…") { if let url = GitHubEndpoints.newRepoURL(repo.name) { openURL(url) } }
+                if wizard.isAppSignIn {
+                    secondary("Grant the Kore app access") { openURL(GitHubEndpoints.installURL) }
+                } else {
+                    secondary("Edit the token") { openURL(GitHubEndpoints.tokensURL) }
+                }
+                secondary("Change repository") { wizard.backToRepo() }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        case .grantAccess(let repo):
+            Section {
+                if wizard.isAppSignIn {
+                    Text("Give Kore access to \(Text(repo.fullName).fontWeight(.semibold)) so it can sync here.").foregroundStyle(Color(token: Tokens.text))
+                    Text("On GitHub, choose Only select repositories. Kore only needs this one.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                } else {
+                    Text("Your saved token can't see \(Text(repo.fullName).fontWeight(.semibold)).").foregroundStyle(Color(token: Tokens.text))
+                    Text("Add the repository to the token on GitHub (open the token, then Repository access), or paste a different token. Check the name too.")
+                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                Text("Waiting for access…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            Section {
+                if wizard.isAppSignIn {
+                    primary("Grant access on GitHub…") { openURL(GitHubEndpoints.installURL) }
+                } else {
+                    primary("Edit token on GitHub…") { openURL(GitHubEndpoints.tokensURL) }
+                    secondary("Use a different token") { usePat = true; wizard.switchToken() }
+                }
+                secondary("Change repository") { wizard.backToRepo() }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        case .connecting:
+            Section {
+                HStack(spacing: Tokens.space2) { ProgressView(); Text("Connecting…").foregroundStyle(Color(token: Tokens.textSecondary)) }
+            }
+        case .idle:
+            EmptyView()
+        }
+        if wizard.finish == .idle || wizard.finish == .connecting, !wizard.pending, let error = wizard.error {
+            Section { errorText(error) }
+            if wizard.finish == .idle {
+                Section { secondary("Change repository") { wizard.backToRepo() } }.listRowBackground(Color.clear)
+            }
+        }
+    }
+}

@@ -39,6 +39,19 @@ struct KoreNativeApp: App {
     private var store: VaultStore { session.store }
     /// Kore Cloud sync, idle until this iPhone is connected.
     private var cloud: KoreCloudSync { session.cloud }
+    private var github: GitHubSync { session.github }
+
+    /// The page fades into the app surface under the bar.
+    private var barFade: some View {
+        LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
+                               .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
+                               .init(color: Color(token: Tokens.surfaceApp), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: KoreTabBar.clearance + Tokens.space6)
+            .ignoresSafeArea(edges: .bottom)
+            .opacity(bar.hidden ? 0 : 1)
+            .allowsHitTesting(false)
+    }
 
     init() {
         VaultChangeSignal.observe(Self.applyOutsideChanges)
@@ -91,16 +104,7 @@ struct KoreNativeApp: App {
                                         // under the bar (the editor is UIKit
                                         // and gets no scroll edge effect), so
                                         // a line never reads through the glass.
-                                        .background(alignment: .bottom) {
-                                            LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
-                                                                  .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
-                                                                  .init(color: Color(token: Tokens.surfaceApp), location: 1)],
-                                                           startPoint: .top, endPoint: .bottom)
-                                                .frame(height: KoreTabBar.clearance + Tokens.space6)
-                                                .ignoresSafeArea(edges: .bottom)
-                                                .opacity(bar.hidden ? 0 : 1)
-                                                .allowsHitTesting(false)
-                                        }
+                                        .background(alignment: .bottom) { barFade }
                                 }
                             }
                     }
@@ -142,6 +146,7 @@ struct KoreNativeApp: App {
                     }, conversation: chatToOpen)
                     .environment(store)
                     .environment(cloud)
+                    .environment(github)
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
                 .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
@@ -153,12 +158,13 @@ struct KoreNativeApp: App {
                     .environment(store)
                 }
                 .sheet(item: $pairLink) { link in
-                    NavigationStack { CloudSettingsView(link: link.url) }
+                    NavigationStack { SyncPage(link: link.url) }
                 }
                 .tint(Color(token: Tokens.accent))
                 .environment(store)
                 .environment(cloud)
                 .environment(session)
+                .environment(github)
                 // First run, a wait for iCloud, or an iCloud that is gone.
                 .overlay {
                     if session.phase != .ready { VaultGate().environment(session) }
@@ -167,10 +173,11 @@ struct KoreNativeApp: App {
                 .task(id: session.generation) {
                     guard session.phase == .ready else { return }
                     await store.load()
-                    store.onLocalChange = { [cloud] in cloud.localChanged() }
+                    store.onLocalChange = { [cloud, github] in cloud.localChanged(); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
                     ConnectorSync.shared.attach(store)
+                    github.resume()
                     loadRecentChats()
                     indexMeanings()
                     guard !reportedLaunch else { return }
@@ -240,6 +247,7 @@ struct KoreNativeApp: App {
                 guard store.loaded else { return }
                 if phase == .active {
                     cloud.resume()
+                    github.resume()
                     session.sceneActive()
                     indexMeanings()
                     ConnectorSync.shared.pass()
@@ -247,6 +255,7 @@ struct KoreNativeApp: App {
                     Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                 } else if phase == .background {
                     cloud.suspend()
+                    github.suspend()
                     session.sceneBackground()
                 }
             }

@@ -6,11 +6,14 @@ import SwiftUI
 /// name; a tap opens Settings, Sync, where the detail lives.
 struct SyncStatusPill: View {
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(GitHubSync.self) private var github
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: () -> Void
 
     private var line: SyncStatusLine? {
-        SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected).flatMap { $0.quiet ? nil : $0 }
+        let cloudLine = SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected)
+        let githubLine = SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
+        return [cloudLine, githubLine].compactMap { $0 }.first { !$0.quiet }
     }
 
     var body: some View {

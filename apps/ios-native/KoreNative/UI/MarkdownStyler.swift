@@ -175,7 +175,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         if let m = Self.task.firstMatch(in: lineText, range: local) {
-            let depth = Self.depth(of: m.range(at: 1).length)
+            let depth = Self.depth(lineText, m.range(at: 1))
             let done = (lineText as NSString).substring(with: m.range(at: 3)).lowercased() == "x"
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
             // The marker stays drawn on the caret's line too: the text never jumps.
@@ -194,15 +194,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let m = Self.bullet.firstMatch(in: lineText, range: local) {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(of: m.range(at: 1).length), gutter: 22), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gutter: 22), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             return
         }
 
         if let m = Self.ordered.firstMatch(in: lineText, range: local) {
+            let lead = m.range(at: 1)
             s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize, .medium)], range: at(m.range))
-            s.addAttribute(.paragraphStyle, value: hanging(prefix: String(lineText.prefix(m.range.length))), range: line)
+            // Nesting shows as indent, never as the raw tab or spaces.
+            if lead.length > 0 { s.addAttributes(Self.hidden, range: at(lead)) }
+            let number = (lineText as NSString).substring(with: NSRange(location: lead.length, length: m.range.length - lead.length))
+            s.addAttribute(.paragraphStyle, value: hanging(prefix: number, depth: Self.depth(lineText, lead)), range: line)
             styleInline(s, lineText, line, active: active)
             return
         }
@@ -239,8 +243,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    /// Two spaces or a tab per nesting level, as Obsidian writes lists.
-    private static func depth(of indent: Int) -> Int { indent / 2 }
+    /// Two spaces or a tab per nesting level, as Kore and Obsidian write lists.
+    static func depth(_ lineText: String, _ indent: NSRange) -> Int {
+        (lineText as NSString).substring(with: indent).reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2
+    }
 
     /// List items with a drawn marker: the gutter holds the checkbox or dot.
     private func listIndent(depth: Int, gutter: CGFloat) -> NSParagraphStyle {
@@ -253,10 +259,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// While editing a list line, it wraps under its text, not under the marker.
-    private func hanging(prefix: String) -> NSParagraphStyle {
+    private func hanging(prefix: String, depth: Int = 0) -> NSParagraphStyle {
         let width = (prefix as NSString).size(withAttributes: [.font: body]).width
         let p = NSMutableParagraphStyle()
-        p.headIndent = width
+        p.firstLineHeadIndent = CGFloat(depth) * 22
+        p.headIndent = p.firstLineHeadIndent + width
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 4
         return p

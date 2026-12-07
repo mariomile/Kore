@@ -18,6 +18,7 @@ struct NoteEditorScreen: View {
     @State private var moving = false
     @State private var confirmDelete = false
     @State private var fileError: String?
+    @State private var addingTag = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -27,6 +28,11 @@ struct NoteEditorScreen: View {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
                     Perf.shared.begin("note_open")
                     openNote(target)
+                }
+            }
+            .sheet(isPresented: $addingTag) {
+                AddTagSheet(carried: carriedTags) { tag in
+                    NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
                 }
             }
             .task {
@@ -44,7 +50,7 @@ struct NoteEditorScreen: View {
         NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, openNote: { target in
             Perf.shared.begin("note_open")
             openNote(target)
-        }, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, onSaved: { text, outcome in
+        }, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -83,6 +89,7 @@ struct NoteEditorScreen: View {
                         renaming = true
                     } label: { Label("Rename", image: "Pencil") }
                     Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
+                    Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
                     Button {
                         NotificationCenter.default.post(name: .koreEditProperties, object: note.path)
                     } label: { Label("Properties", image: "Sliders") }
@@ -94,6 +101,12 @@ struct NoteEditorScreen: View {
                 }
                 .accessibilityLabel("Note actions")
             }
+    }
+
+    /// The tags in the note's frontmatter now, so Add tag never offers them.
+    private var carriedTags: [String] {
+        let text = (try? store.vault.read(note.path)) ?? ""
+        return NoteProperty.parse(text).first { $0.key == "tags" }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
     }
 
     private var pinned: Bool { store.notes.first { $0.path == note.path }?.pinned ?? note.pinned }
@@ -132,9 +145,14 @@ struct NoteEditor: UIViewRepresentable {
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
     var suggest: (String) -> [NoteSummary] = { _ in [] }
+    /// Tags to offer while typing `#query`.
+    var suggestTags: (String) -> [String] = { _ in [] }
+    /// The toolbar's `#`: opens the note's tag picker where there is one
+    /// (a note page), else types a `#` (the daily note), as on Tauri.
+    var onTag: (() -> Void)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -167,7 +185,7 @@ struct NoteEditor: UIViewRepresentable {
         tap.delegate = c
         view.addGestureRecognizer(tap)
 
-        let bar = FormatBar { [weak c] action in c?.apply(action) } onPick: { [weak c] note in c?.complete(with: note) }
+        let bar = FormatBar { [weak c] action in c?.apply(action) }
         view.inputAccessoryView = bar
         c.bar = bar
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
@@ -211,6 +229,8 @@ struct NoteEditor: UIViewRepresentable {
         let onSaved: (String, Vault.SaveOutcome) -> Void
         let onOpenLink: (String) -> Void
         let suggest: (String) -> [NoteSummary]
+        let suggestTags: (String) -> [String]
+        let onTag: (() -> Void)?
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
@@ -239,11 +259,13 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.path = path
             self.vault = vault
             self.onOpenLink = onOpenLink
             self.suggest = suggest
+            self.suggestTags = suggestTags
+            self.onTag = onTag
             self.onSaved = onSaved
         }
 
@@ -293,6 +315,17 @@ struct NoteEditor: UIViewRepresentable {
             NotificationCenter.default.addObserver(forName: .koreEditProperties, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path else { return }
                 self.editProperties()
+            }
+            NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
+                guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String,
+                      let view = self.textView, let next = NoteText.addingTag(view.textStorage.string, tag: tag) else { return }
+                let caret = view.selectedRange.location
+                let grown = (next as NSString).length - view.textStorage.length
+                self.styler.needsFullRestyle = true
+                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: next)
+                view.selectedRange = NSRange(location: min(caret + grown, view.textStorage.length), length: 0)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                self.textViewDidChange(view)
             }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path,
@@ -366,11 +399,45 @@ struct NoteEditor: UIViewRepresentable {
             return (NSRange(location: caret.location - length, length: length), query)
         }
 
+        /// The `#query` being typed before the caret: its range (after the
+        /// `#`, up to the caret) and its text.
+        private func tagQuery(in view: UITextView) -> (range: NSRange, text: String)? {
+            let caret = view.selectedRange
+            guard caret.length == 0, view.isFirstResponder else { return nil }
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, caret.location)
+            guard caret.location >= line.location else { return nil }
+            let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location))
+            guard let m = before.range(of: #"(?<![\w#/])#[\p{L}\p{N}_/-]{0,40}$"#, options: .regularExpression) else { return nil }
+            let query = String(before[m].dropFirst())
+            let length = (query as NSString).length
+            return (NSRange(location: caret.location - length, length: length), query)
+        }
+
         private func updateSuggestions(in view: UITextView) {
             updateSlash(in: view)
             guard let bar else { return }
-            guard let query = linkQuery(in: view) else { bar.show(suggestions: []); return }
-            bar.show(suggestions: suggest(query.text).filter { $0.path != path })
+            if let query = linkQuery(in: view) {
+                bar.show(suggest(query.text).filter { $0.path != path }.map { note in
+                    .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)") { [weak self] in self?.complete(with: note) }
+                })
+            } else if let query = tagQuery(in: view) {
+                bar.show(suggestTags(query.text).filter { $0.caseInsensitiveCompare(query.text) != .orderedSame }.map { tag in
+                    .init(id: "#" + tag, title: tag, icon: "Hash", label: "Tag \(tag)") { [weak self] in self?.completeTag(tag) }
+                })
+            } else {
+                bar.show([])
+            }
+        }
+
+        /// Puts the picked tag in place of the query, with a space after it.
+        func completeTag(_ tag: String) {
+            guard let view = textView, let query = tagQuery(in: view) else { return }
+            view.textStorage.replaceCharacters(in: query.range, with: tag + " ")
+            view.selectedRange = NSRange(location: query.range.location + (tag as NSString).length + 1, length: 0)
+            UISelectionFeedbackGenerator().selectionChanged()
+            bar?.show([])
+            textViewDidChange(view)
         }
 
         /// Puts the picked note's link in place of the query: `[[Name]]`,
@@ -385,7 +452,7 @@ struct NoteEditor: UIViewRepresentable {
             view.textStorage.replaceCharacters(in: query.range, with: insert)
             view.selectedRange = NSRange(location: query.range.location + (name as NSString).length + 2, length: 0)
             UISelectionFeedbackGenerator().selectionChanged()
-            bar?.show(suggestions: [])
+            bar?.show([])
             textViewDidChange(view)
         }
 
@@ -693,7 +760,9 @@ struct NoteEditor: UIViewRepresentable {
             case .list: cycleList(in: view)
             case .task: cycleTask(in: view)
             case .link: insertTrigger("[[", in: view)
-            case .tag: insertTrigger("#", in: view)
+            case .tag:
+                if let onTag { onTag(); return }
+                insertTrigger("#", in: view)
             case .outdent: shiftIndent(by: -1, in: view)
             case .indent: shiftIndent(by: 1, in: view)
             case .moveUp: moveBlock(up: true, in: view)
@@ -751,15 +820,15 @@ struct NoteEditor: UIViewRepresentable {
             setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
         }
 
-        /// The vault's own indent step: a tab unless its lists use spaces.
+        /// The note's own indent step: a tab when its lists nest with tabs
+        /// (Obsidian), four spaces when they only use four, else two spaces,
+        /// what Kore's editor writes.
         private func indentUnit(_ text: NSString) -> String {
             let s = text as String
-            if s.range(of: #"\n {2,4}([-*+]|\d+\.) "#, options: .regularExpression) != nil,
-               s.range(of: #"\n\t+([-*+]|\d+\.) "#, options: .regularExpression) == nil {
-                return s.range(of: #"\n {4}([-*+]|\d+\.) "#, options: .regularExpression) != nil
-                    && s.range(of: #"\n {2}([-*+]|\d+\.) "#, options: .regularExpression) == nil ? "    " : "  "
-            }
-            return "\t"
+            if s.range(of: #"(^|\n)\t+([-*+]|\d+\.) "#, options: .regularExpression) != nil { return "\t" }
+            if s.range(of: #"(^|\n) {4}([-*+]|\d+\.) "#, options: .regularExpression) != nil,
+               s.range(of: #"(^|\n) {2}([-*+]|\d+\.) "#, options: .regularExpression) == nil { return "    " }
+            return "  "
         }
 
         private static func width(_ indent: Substring) -> Int {
@@ -800,7 +869,7 @@ struct NoteEditor: UIViewRepresentable {
                 var new = l
                 if step > 0 { new = unit + l }
                 else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
-                else { new = String(l.dropFirst(min(unit == "\t" ? 4 : unit.count, l.prefix { $0 == " " }.count))) }
+                else { new = String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count))) }
                 if i == 0 { caretDelta = (new as NSString).length - (l as NSString).length }
                 lines[i] = new
             }
@@ -829,66 +898,66 @@ struct NoteEditor: UIViewRepresentable {
             styler.needsFullRestyle = true
         }
 
+        private static let listPattern = #"^\s*([-*+]( \[[ xX]\])?|\d+\.) "#
+
+        /// The block next to the caret's one that it swaps with: the closest
+        /// line above or below at the same depth and of the same kind (list
+        /// item or not), with its children. A blank line, a shallower line or
+        /// a different kind ends the run, so an item never leaves its list.
         private func siblingBlock(of line: NSRange, up: Bool, in text: NSString) -> NSRange? {
-            let width = Self.width(text.substring(with: line).prefix { $0 == " " || $0 == "\t" })
-            let mine = block(at: line, in: text)
+            let mineText = text.substring(with: line)
+            let width = Self.width(mineText.prefix { $0 == " " || $0 == "\t" })
+            let isList = mineText.range(of: Self.listPattern, options: .regularExpression) != nil
+            let matches = { (t: String) -> Bool? in
+                // nil: keep walking (a child of the sibling); true/false: found or stop.
+                if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+                let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
+                if w > width { return nil }
+                return w == width && (t.range(of: Self.listPattern, options: .regularExpression) != nil) == isList
+            }
             if up {
                 var cursor = line.location
                 while cursor > 0 {
                     let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
-                    let t = text.substring(with: prev)
-                    let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
-                    if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && w < width { return nil }
-                    if w == width || t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        return NSRange(location: prev.location, length: line.location - prev.location)
-                    }
                     cursor = prev.location
+                    guard let found = matches(text.substring(with: prev)) else { continue }
+                    return found ? NSRange(location: prev.location, length: line.location - prev.location) : nil
                 }
                 return nil
             }
-            let start = NSMaxRange(mine)
+            let start = NSMaxRange(block(at: line, in: text))
             guard start < text.length else { return nil }
             let next = text.lineRange(for: NSRange(location: start, length: 0))
-            let t = text.substring(with: next)
-            let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
-            if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && w < width { return nil }
-            return t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? next : block(at: next, in: text)
+            return matches(text.substring(with: next)) == true ? block(at: next, in: text) : nil
         }
 
         func updateCapabilities(in view: UITextView) {
             guard let bar else { return }
             let text = view.textStorage.string as NSString
             let line = caretLine(text, view.selectedRange.location)
-            guard line.length > 0 else { bar.update(.init(outdent: false, indent: true, moveUp: false, moveDown: false)); return }
-            let lead = text.substring(with: line).prefix { $0 == " " || $0 == "\t" }
-            bar.update(.init(outdent: !lead.isEmpty, indent: true,
+            guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
+            let lineText = text.substring(with: line)
+            let lead = lineText.prefix { $0 == " " || $0 == "\t" }
+            bar.update(.init(outdent: !lead.isEmpty, indent: canIndent(line, lineText, in: text),
                              moveUp: siblingBlock(of: line, up: true, in: text) != nil,
                              moveDown: siblingBlock(of: line, up: false, in: text) != nil))
         }
 
-        private func toggleLinePrefix(_ prefix: String, in view: UITextView) {
-            let text = view.textStorage.string as NSString
-            let caret = view.selectedRange
-            let line = text.lineRange(for: NSRange(location: caret.location, length: 0))
-            let current = text.substring(with: line)
-            let length = (prefix as NSString).length
-            if current.hasPrefix(prefix) {
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: length), with: "")
-                view.selectedRange = NSRange(location: max(line.location, caret.location - length), length: 0)
-            } else {
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: 0), with: prefix)
-                view.selectedRange = NSRange(location: caret.location + length, length: caret.length)
+        /// A list item nests under the item above it: indent needs one at
+        /// the same depth or deeper, as Tauri's sink-list-item.
+        private func canIndent(_ line: NSRange, _ lineText: String, in text: NSString) -> Bool {
+            let list = Self.listPattern
+            guard lineText.range(of: list, options: .regularExpression) != nil, line.location > 0 else { return false }
+            let width = Self.width(lineText.prefix { $0 == " " || $0 == "\t" })
+            var cursor = line.location
+            while cursor > 0 {
+                let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
+                let t = text.substring(with: prev)
+                cursor = prev.location
+                if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                return t.range(of: list, options: .regularExpression) != nil && Self.width(t.prefix { $0 == " " || $0 == "\t" }) >= width
             }
-            textViewDidChange(view)
-        }
-
-        private func wrapSelection(_ open: String, _ close: String, in view: UITextView) {
-            let range = view.selectedRange
-            let selected = (view.textStorage.string as NSString).substring(with: range)
-            view.textStorage.replaceCharacters(in: range, with: open + selected + close)
-            let openLength = (open as NSString).length
-            view.selectedRange = NSRange(location: range.location + openLength, length: range.length)
-            textViewDidChange(view)
+            return false
         }
 
         // MARK: Caret line

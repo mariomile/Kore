@@ -21,6 +21,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var blocks = Blocks(frontmatter: nil, fences: [])
 
+    /// Where embedded pictures come from; nil draws embeds as their syntax.
+    var images: EditorImages?
+    /// The text's width, which pictures fit into.
+    var contentWidth: CGFloat = 320
+
     private let body = Tokens.inter(Tokens.bodySize)
     private static let hidden: [NSAttributedString.Key: Any] = [
         .font: UIFont.systemFont(ofSize: 0.01),
@@ -82,7 +87,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             restyleAll(textStorage)
         } else {
             blocks.shift(at: editedRange.location, by: delta)
-            style(textStorage, in: lines)
+            // A card's lines draw as one piece: an edit in it restyles it whole.
+            style(textStorage, in: EditorSyntax.xCard(text, lines).map { NSUnionRange($0.item, lines) } ?? lines)
         }
     }
 
@@ -126,12 +132,52 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 }
             } else if blocks.fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
+            } else if let card = EditorSyntax.xCard(text, line) {
+                styleCardLine(storage, text, content, line, card, active: active)
             } else if content.length == 0 {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
             } else {
                 styleLine(storage, text, content, active: active)
             }
             location = NSMaxRange(line)
+        }
+    }
+
+    /// A line of an X post card: no bullet, the byline's links quiet beside
+    /// the name, the post's words as plain text (not a quote), all inside
+    /// the card's padding.
+    private func styleCardLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ card: (item: NSRange, first: Bool, last: Bool), active: Bool) {
+        let p = NSMutableParagraphStyle()
+        p.firstLineHeadIndent = Tokens.space4
+        p.headIndent = Tokens.space4
+        p.lineHeightMultiple = 1.15
+        p.paragraphSpacing = 2
+        if card.first { p.paragraphSpacingBefore = Tokens.space4 }
+        if card.last { p.paragraphSpacing = Tokens.space4 }
+        if content.length == 0 {
+            p.minimumLineHeight = 8
+            p.maximumLineHeight = 8
+        }
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last), range: line)
+        guard content.length > 0 else { return }
+        let lineText = text.substring(with: content)
+        if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
+            marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
+        }
+        styleInline(s, lineText, content, active: active, inCard: true)
+        guard card.first else { return }
+        // The byline: the name in ink, the handle, day and pill quiet.
+        let local = NSRange(location: 0, length: content.length)
+        let labels = Self.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
+            + Self.wiki.matches(in: lineText, range: local).map { m in
+                m.range(at: 2).location == NSNotFound ? m.range(at: 1) : NSRange(location: m.range(at: 2).location + 1, length: m.range(at: 2).length - 1)
+            }
+        for label in labels {
+            let r = NSRange(location: content.location + label.location, length: label.length)
+            // Leave what is hidden (the avatar's embed) hidden.
+            guard r.length > 0, (s.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? UIColor) != .clear else { continue }
+            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize - 2)], range: r)
         }
     }
 
@@ -279,7 +325,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
-    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) {
+    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false) {
         let local = NSRange(location: 0, length: line.length)
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ends = { (r: NSRange, n: Int) in
@@ -320,11 +366,61 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in Self.tag.matches(in: lineText, range: local) {
             s.addAttribute(.foregroundColor, value: Tokens.accentSoftText, range: at(m.range))
         }
-        // Image embeds are not drawn yet: show their syntax small and quiet
-        // instead of a half-hidden link with a stray "!".
-        for m in Self.image.matches(in: lineText, range: local) {
+        styleEmbeds(s, lineText, line, active: active, inCard: inCard)
+    }
+
+    /// Picture embeds. One standing for its own line (or unsized) draws
+    /// above the line, in room its paragraph style keeps there; a sized one
+    /// inside a sentence (`![|40](face.jpg) **Name**`) draws in the line, in
+    /// room kept by the kerning of its hidden syntax. Away from the caret the
+    /// syntax takes no room; on the caret's line it shows small and quiet, as
+    /// does an embed with no picture to draw.
+    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
+        let local = NSRange(location: 0, length: line.length)
+        let matches = Self.image.matches(in: lineText, range: local)
+        guard !matches.isEmpty else { return }
+        let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
+        let ns = lineText as NSString
+        // Words beside the embeds, list and quote markers aside.
+        var rest = lineText
+        for m in matches.reversed() { rest = (rest as NSString).replacingCharacters(in: m.range, with: "") }
+        let alone = rest.replacingOccurrences(of: #"^[\s>]*([-*+] (\[[ xX]\] )?|\d+\. )?"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces).isEmpty
+        let round = EditorSyntax.isXByline(lineText)
+        let room = contentWidth - indent(s, line) - (inCard ? Tokens.space4 : 0)
+        var blocks: [EmbedImage] = [], inline: [InlineImage] = []
+        for m in matches {
+            s.removeAttribute(.koreLink, range: at(m.range))
+            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
+                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
+                // A byline's face: a round tile its width square, as X draws it.
+                if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
+                if alone || embed.width == nil {
+                    blocks.append(EmbedImage(source: embed.source, size: size))
+                    if !active { s.addAttributes(Self.hidden, range: at(m.range)); continue }
+                } else if !active {
+                    s.addAttributes(Self.hidden, range: at(m.range))
+                    // The hidden syntax's last character carries the picture's room.
+                    s.addAttribute(.kern, value: size.width + Tokens.space2, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
+                    inline.append(InlineImage(source: embed.source, size: size, index: m.range.location, round: round))
+                    continue
+                }
+            }
             s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
         }
+        guard !blocks.isEmpty || !inline.isEmpty else { return }
+        let p = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph).mutableCopy() as! NSMutableParagraphStyle
+        if !blocks.isEmpty { p.paragraphSpacingBefore += blocks.reduce(Tokens.space1) { $0 + $1.size.height + Tokens.space2 } }
+        // A picture taller than the line reaches above and below it.
+        let extra = max(0, (inline.map(\.size.height).max() ?? 0) - body.lineHeight * 1.15) / 2
+        p.paragraphSpacingBefore += extra
+        p.paragraphSpacing += extra
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreImages, value: EmbedImages(blocks, inline: inline, indent: p.firstLineHeadIndent), range: line)
+    }
+
+    private func indent(_ s: NSTextStorage, _ line: NSRange) -> CGFloat {
+        (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
     }
 
     private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\([^)\n]+\)|!\[\[[^\]\n]+\]\]"#)
@@ -394,6 +490,43 @@ extension NSAttributedString.Key {
     static let koreMarker = NSAttributedString.Key("app.kore.marker")
     /// On a `[[wiki link]]`: its target as written (before `|` and any `#heading`).
     static let koreLink = NSAttributedString.Key("app.kore.link")
+    /// On a paragraph holding picture embeds: the pictures drawn above it.
+    static let koreImages = NSAttributedString.Key("app.kore.images")
+    /// On each line of an X post card: which part of the card it is.
+    static let koreCard = NSAttributedString.Key("app.kore.card")
+}
+
+/// A picture drawn inside its line, where its hidden syntax starts.
+struct InlineImage {
+    let source: String
+    let size: CGSize
+    /// The embed's first character, from the start of its paragraph.
+    let index: Int
+    /// A face in an X byline: a round tile.
+    let round: Bool
+}
+
+final class EmbedImages: NSObject {
+    let blocks: [EmbedImage]
+    let inline: [InlineImage]
+    /// The paragraph's indent, where the pictures above it start.
+    let indent: CGFloat
+
+    init(_ blocks: [EmbedImage], inline: [InlineImage], indent: CGFloat) {
+        self.blocks = blocks
+        self.inline = inline
+        self.indent = indent
+    }
+}
+
+final class CardPart: NSObject {
+    let first: Bool
+    let last: Bool
+
+    init(first: Bool, last: Bool) {
+        self.first = first
+        self.last = last
+    }
 }
 
 final class ListMarker: NSObject {
@@ -418,13 +551,19 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
         in textElement: NSTextElement
     ) -> NSTextLayoutFragment {
         let range = textElement.elementRange
-        if let paragraph = textElement as? NSTextParagraph,
-           paragraph.attributedString.length > 0,
-           let marker = paragraph.attributedString.attribute(.koreMarker, at: 0, effectiveRange: nil) as? ListMarker {
-            let fragment = MarkerFragment(textElement: textElement, range: range)
-            fragment.marker = marker
-            fragment.host = host
-            return fragment
+        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
+            let first = paragraph.attributedString.attributes(at: 0, effectiveRange: nil)
+            let marker = first[.koreMarker] as? ListMarker
+            let images = first[.koreImages] as? EmbedImages
+            let card = first[.koreCard] as? CardPart
+            if marker != nil || images != nil || card != nil {
+                let fragment = MarkerFragment(textElement: textElement, range: range)
+                fragment.marker = marker
+                fragment.images = images
+                fragment.card = card
+                fragment.host = host
+                return fragment
+            }
         }
         return NSTextLayoutFragment(textElement: textElement, range: range)
     }
@@ -433,21 +572,68 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
 /// A list paragraph that draws its checkbox or bullet dot in the gutter left
 /// of the text, centred on the first line's cap height, and a done task's
 /// strike. Just after a tick the box springs and the strike sweeps across.
+/// A paragraph with picture embeds draws the pictures in the room its
+/// paragraph style keeps above the line.
 final class MarkerFragment: NSTextLayoutFragment {
     var marker: ListMarker?
+    var images: EmbedImages?
+    var card: CardPart?
     weak var host: UITextView?
 
     private static let box: CGFloat = 20
 
+    /// The text's width (the card spans it).
+    private var textWidth: CGFloat {
+        guard let host else { return layoutFragmentFrame.width }
+        return host.textContainer.size.width - 2 * host.textContainer.lineFragmentPadding
+    }
+
     /// The gutter sits left of the text, outside the glyph bounds TextKit
     /// would otherwise clip the drawing to; a springing box reaches a little
-    /// above and below the line.
+    /// above and below the line. Pictures and cards reach across the text.
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
+        var bounds = super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
+        bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
+        if card != nil { bounds = bounds.union(CGRect(x: 0, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        return bounds
+    }
+
+    /// Each picture's frame from this fragment's top-left: the ones above
+    /// the line stacked in the room kept there, the ones in the line where
+    /// their syntax starts, centred on that line.
+    var imageFrames: [(source: String, rect: CGRect, round: Bool)] {
+        guard let images else { return [] }
+        var y = Tokens.space1
+        var frames = images.blocks.map { embed in
+            defer { y += embed.size.height + Tokens.space2 }
+            return (embed.source, CGRect(origin: CGPoint(x: images.indent, y: y), size: embed.size), false)
+        }
+        for image in images.inline {
+            guard let line = textLineFragments.first(where: { NSLocationInRange(image.index, $0.characterRange) }) ?? textLineFragments.last else { continue }
+            let bounds = line.typographicBounds
+            let x = bounds.minX + line.locationForCharacter(at: image.index).x
+            frames.append((image.source, CGRect(x: x, y: bounds.midY - image.size.height / 2, width: image.size.width, height: image.size.height), image.round))
+        }
+        return frames
+    }
+
+    /// The picture under `point` (in this fragment's own coordinates).
+    func imageSource(at point: CGPoint) -> String? {
+        imageFrames.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }?.source
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
+        if let card {
+            UIGraphicsPushContext(context)
+            drawCard(card, at: point)
+            UIGraphicsPopContext()
+        }
         super.draw(at: point, in: context)
+        if images != nil {
+            UIGraphicsPushContext(context)
+            drawImages(at: point)
+            UIGraphicsPopContext()
+        }
         guard let marker, let line = textLineFragments.first else { return }
         let traits = host?.traitCollection ?? UITraitCollection.current
         let bounds = line.typographicBounds
@@ -477,6 +663,40 @@ final class MarkerFragment: NSTextLayoutFragment {
             let d: CGFloat = 6
             context.setFillColor(Tokens.textMuted.resolvedColor(with: traits).cgColor)
             context.fillEllipse(in: CGRect(x: textX - 14 - d / 2, y: centerY - d / 2, width: d, height: d))
+        }
+    }
+
+    /// This line's slice of the X post's soft card: rounded at its first
+    /// and last line, one surface tone up from the page.
+    private func drawCard(_ card: CardPart, at point: CGPoint) {
+        let traits = host?.traitCollection ?? UITraitCollection.current
+        let rect = CGRect(x: point.x, y: point.y, width: textWidth, height: layoutFragmentFrame.height)
+        var corners: UIRectCorner = []
+        if card.first { corners.formUnion([.topLeft, .topRight]) }
+        if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
+        Tokens.surfaceHover.resolvedColor(with: traits).setFill()
+        UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: Tokens.radiusXl, height: Tokens.radiusXl)).fill()
+    }
+
+    /// Each picture on a rounded card; a quiet card while its pixels decode.
+    private func drawImages(at point: CGPoint) {
+        let store = (host as? NoteTextView)?.images
+        let traits = host?.traitCollection ?? UITraitCollection.current
+        for (source, rect, round) in imageFrames {
+            let frame = rect.offsetBy(dx: point.x, dy: point.y)
+            let card = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: min(Tokens.radiusXl, frame.height / 4))
+            if let image = store?.image(source, width: frame.width) {
+                UIGraphicsGetCurrentContext()?.saveGState()
+                card.addClip()
+                // Filled, not squeezed: a face cropped to its tile.
+                let scale = max(frame.width / image.size.width, frame.height / image.size.height)
+                let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                image.draw(in: CGRect(x: frame.midX - drawn.width / 2, y: frame.midY - drawn.height / 2, width: drawn.width, height: drawn.height))
+                UIGraphicsGetCurrentContext()?.restoreGState()
+            } else {
+                Tokens.surfaceActive.resolvedColor(with: traits).setFill()
+                card.fill()
+            }
         }
     }
 

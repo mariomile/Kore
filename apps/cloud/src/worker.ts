@@ -4,6 +4,7 @@ import { accessKeyMatches, bearer, consentPage, handleAuthorize } from './consen
 import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
+import { handleStoragePlan } from './storage'
 import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
@@ -256,6 +257,12 @@ export default {
       await storeFor(env)
       const key = bearer(request)
       return await handleDevices(request, env.DB, key, await isOwner(key, env))
+    }
+    if (url.pathname === '/storage/plan') {
+      await storeFor(env)
+      return (await isOwner(bearer(request), env))
+        ? await handleStoragePlan(request, env.DB)
+        : Response.json({ error: 'unauthorized' }, { status: 401 })
     }
     const key = bearer(request)
     if (

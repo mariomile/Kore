@@ -22,6 +22,7 @@ export {
   loadKoreCloudAccessForVault,
   pairKoreCloud,
   refreshKoreCloudWorker,
+  refreshKoreCloudPlan,
   sameVaultRoot,
   vaultRootKey,
   type KoreCloudAccess,
@@ -64,6 +65,8 @@ export {
   type SyncOverviewStatus,
   type SyncPrimary,
   type SyncStorage,
+  type SyncStorageParts,
+  type CloudPlan,
   type SyncedNote,
   type UploadReport as KoreCloudUploadReport,
 } from './cloud'

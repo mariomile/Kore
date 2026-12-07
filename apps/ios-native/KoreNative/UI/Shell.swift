@@ -442,10 +442,22 @@ final class KeyboardWatch {
         for name in begin {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = true })
         }
+        // The bar comes back once the keyboard is fully down: brought back on
+        // end of editing it rode the sliding keyboard and then dropped.
         for name in end {
-            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = false })
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, !self.keyboardUp else { return }
+                self.visible = false
+            })
         }
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardUp = true })
+        tokens.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keyboardUp = false
+            self?.visible = false
+        })
     }
+
+    @ObservationIgnored private var keyboardUp = false
 }
 
 /// Paints the window itself in the app surface. UIKit leaves it black, and
@@ -478,6 +490,11 @@ struct SwipeBack: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             guard let nav = navigationController else { return }
+            // UIKit paints the stack's own views in the system background
+            // (pure black in dark mode); it shows wherever the SwiftUI page
+            // does not reach yet, such as while the keyboard slides away.
+            nav.view.backgroundColor = Tokens.surfaceApp
+            for page in nav.viewControllers { page.view.backgroundColor = Tokens.surfaceApp }
             for gesture in [nav.interactivePopGestureRecognizer, nav.interactiveContentPopGestureRecognizer].compactMap({ $0 }) {
                 gesture.isEnabled = true
                 gesture.delegate = self

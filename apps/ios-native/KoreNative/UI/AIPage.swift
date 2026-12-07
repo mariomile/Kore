@@ -43,18 +43,21 @@ struct AIPage: View {
 
     var body: some View {
         List {
-            models
-            prompts
-            audioMemos
+            Group {
+                models
+                prompts
+                audioMemos
+            }
+            .listRowSeparator(.hidden)
             Section {
                 TextField("Your first name", text: $name)
                     .textContentType(.givenName)
                     .onChange(of: name) { _, value in ChatSettings.name = value }
                     .frame(minHeight: 44)
             } header: { SectionTitle(text: "What should Kore call you?") }
+            .listRowSeparator(.hidden)
         }
         .font(.inter(15))
-        .listRowSeparator(.hidden)
         .koreList()
         .navigationTitle("AI")
         .navigationBarTitleDisplayMode(.inline)
@@ -505,6 +508,7 @@ private struct ProviderActionsSheet: View {
                         }
                     }
                 } header: { SectionTitle(text: "Default model") }
+                .listRowSeparator(.hidden)
                 Section {
                     Button {
                         store.makeDefault(config.id)
@@ -529,8 +533,8 @@ private struct ProviderActionsSheet: View {
                     .disabled(removing)
                     .accessibilityIdentifier("ai-remove-provider")
                 }
+                .listRowSeparator(.hidden)
             }
-            .listRowSeparator(.hidden)
             .koreList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

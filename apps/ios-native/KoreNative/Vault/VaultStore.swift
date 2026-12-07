@@ -253,6 +253,45 @@ final class VaultStore {
         return await Task.detached(priority: .userInitiated) { vault.folders() }.value
     }
 
+    /// Renames or moves a folder: every note row under it follows, and the
+    /// notes whose `[[Folder/…]]` links were rewritten refresh.
+    func moveFolder(_ folder: String, to destination: String) async throws {
+        let vault = self.vault
+        let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
+        let prefix = folder + "/"
+        var moved: [NoteSummary] = []
+        notes = notes.map { note in
+            guard note.path.hasPrefix(prefix) else { return note }
+            let path = destination + "/" + note.path.dropFirst(prefix.count)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned)
+            moved.append(next)
+            return next
+        }
+        revision += 1
+        onLocalChange?()
+        let gone = prefix
+        Task.detached(priority: .background) {
+            for note in moved {
+                await NoteSearchIndex.remove(gone + note.path.dropFirst(destination.count + 1))
+                await NoteSearchIndex.update(note)
+            }
+        }
+        relinked.forEach(noteChangedOnDisk)
+    }
+
+    /// Moves a folder and the notes in it to the vault's trash.
+    func trashFolder(_ folder: String) async throws {
+        let vault = self.vault
+        _ = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        let prefix = folder + "/"
+        let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
+        notes.removeAll { $0.path.hasPrefix(prefix) }
+        revision += 1
+        onLocalChange?()
+        Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// A file moved: the old row goes, the new one comes in at the top.
     private func replace(_ old: String, with new: String) {
         notes.removeAll { $0.path == old }

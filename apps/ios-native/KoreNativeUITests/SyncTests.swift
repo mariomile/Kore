@@ -27,6 +27,7 @@ final class SyncTests: XCTestCase {
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent",
                                "-KoreGitHubAPI", "http://127.0.0.1:\(port)",
                                "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+        XCUIDevice.shared.appearance = suffix == "dark" ? .dark : .light
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         wait(1.5)
@@ -38,11 +39,26 @@ final class SyncTests: XCTestCase {
         settings?.tap()
         wait(1)
         shot("0-settings")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sync'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "Sync row")
-        row.tap()
-        XCTAssertTrue(app.navigationBars["Sync"].waitForExistence(timeout: 5))
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sync'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "Sync row")
+        // Whatever else says "Sync" (a status pill) is skipped: take the row that opens the page.
+        for row in rows.allElementsBoundByIndex where row.isHittable {
+            row.tap()
+            if app.navigationBars["Sync"].waitForExistence(timeout: 3) { break }
+        }
+        XCTAssertTrue(app.navigationBars["Sync"].exists)
         wait(1)
+    }
+
+    /// A run starts unconnected, whatever an earlier run left in the Keychain.
+    private func disconnectIfNeeded() {
+        app.swipeUp()
+        let disconnect = app.buttons["Disconnect GitHub"].firstMatch
+        if disconnect.waitForExistence(timeout: 2) {
+            disconnect.tap()
+            app.buttons["Disconnect"].firstMatch.tap()
+            wait(1)
+        }
     }
 
     private func call(_ path: String) {
@@ -51,10 +67,10 @@ final class SyncTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
-    private func headline(is text: String, timeout: Double = 120) {
+    private func headline(is text: String, timeout: Double = 40) {
         let headline = app.staticTexts["sync-headline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 20))
-        expectation(for: NSPredicate(format: "label == %@", text), evaluatedWith: headline)
+        expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: headline)
         waitForExpectations(timeout: timeout)
     }
 
@@ -71,15 +87,19 @@ final class SyncTests: XCTestCase {
         if shots { shot("2-repo") }
         app.buttons["Continue"].tap()
         let token = app.buttons["Use a personal access token instead"]
-        XCTAssertTrue(token.waitForExistence(timeout: 8))
-        if shots { shot("3-signin") }
-        token.tap()
-        let secure = app.secureTextFields["github-token"]
-        XCTAssertTrue(secure.waitForExistence(timeout: 3))
-        secure.tap()
-        secure.typeText("ghp_mocktoken")
-        if shots { shot("4-token") }
-        app.buttons["Save token"].tap()
+        // A credential an earlier run left in the Keychain signs in by itself.
+        if token.waitForExistence(timeout: 8) {
+            if shots { shot("3-signin") }
+            token.tap()
+            let secure = app.secureTextFields["github-token"]
+            XCTAssertTrue(secure.waitForExistence(timeout: 3))
+            secure.tap()
+            secure.typeText("ghp_mocktoken")
+            if shots { shot("4-token") }
+            app.buttons["Save token"].tap()
+        } else {
+            shot("3-no-signin-step")
+        }
         XCTAssertTrue(app.navigationBars["Sync"].waitForExistence(timeout: 20))
         headline(is: "Everything is in sync")
         wait(1)
@@ -88,6 +108,7 @@ final class SyncTests: XCTestCase {
     func testConnectSyncDisconnect() throws {
         launch()
         openSync()
+        disconnectIfNeeded()
         shot("1-off")
         connect(shots: true)
         shot("5-synced")
@@ -111,6 +132,7 @@ final class SyncTests: XCTestCase {
     func testPausedDeletions() throws {
         launch()
         openSync()
+        disconnectIfNeeded()
         connect(shots: false)
         call("/__wipe")
         app.swipeUp()

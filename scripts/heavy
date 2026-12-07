@@ -1,0 +1,102 @@
+#!/bin/sh
+# scripts/heavy <command> [arguments]
+#
+# The gate for heavy jobs (a compile, a full check, a simulator run) on a Mac
+# someone is working on: one at a time across every checkout and agent on the
+# machine, below the priority of that person's apps. Why, and the rules around
+# it: AGENTS.md, "Heavy jobs on a Mac". Off a Mac, in CI and inside another
+# heavy job it runs the command unchanged.
+#
+# `heavy --hook <words>` is the PreToolUse hook in .claude/settings.json: it
+# sends Claude Code here when it runs a heavy command bare.
+
+lock=/tmp/heavy-job.lock # one for the whole machine, so every project can share it
+min_free=40              # % of memory: under it the Mac is already swapping
+jobs=4                   # Swift compilers at once, about 2 GB each
+
+gated() { [ "$(uname)" = Darwin ] && [ -z "${CI:-}" ]; }
+
+free_memory() {
+  memory_pressure -Q | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p'
+}
+
+# Denies a tool call whose command names `$1` and not the gate. Claude Code
+# also runs a hook when it cannot split a command to apply the handler's `if`,
+# which is why the hook looks at the input again.
+hook() {
+  gated && [ -n "$1" ] || return 0
+  case $(cat) in
+  *scripts/heavy*) ;;
+  *"$1"*)
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
+      'On a Mac this is a heavy job, and heavy jobs go through one gate for the whole machine. Run the same command as: scripts/heavy <command> (path from the repo root; it replaces taskpolicy and nice). See AGENTS.md, Heavy jobs on a Mac.'
+    ;;
+  esac
+}
+
+# Takes the lock and comes back as `--locked`. lockf holds the lock itself and
+# closes it for the job, so nothing the job leaves running keeps the gate shut.
+enter() {
+  if ! gated || [ -n "${HEAVY_JOB:-}" ]; then
+    exec "$@"
+  fi
+  if [ "$1" = xcodebuild ]; then
+    # What xcodebuild is asked, it answers without building.
+    case " $* " in
+    *" -version "* | *" -list "* | *" -showsdks "* | *" -showBuildSettings "* | *" -showdestinations "*)
+      exec "$@"
+      ;;
+    esac
+  fi
+  if ! lockf -s -t 0 -k "$lock" true; then
+    echo "heavy: waiting for the heavy job that runs on this Mac ($(cat "$lock"))" >&2
+  fi
+  exec lockf -k "$lock" "$0" --locked "$@"
+}
+
+# Runs the job, holding the lock.
+locked() {
+  printf 'pid %s since %s: %.100s\n' "$$" "$(date +%H:%M)" "$*" >"$lock"
+
+  # Each booted simulator holds 1 to 2 GB whether or not anything uses it.
+  booted=$(xcrun simctl list devices booted 2>/dev/null | grep -F '(Booted)')
+  if [ "$(printf '%s' "$booted" | grep -c .)" -gt 1 ]; then
+    {
+      echo "heavy: refused, a heavy job runs with one simulator and these are booted:"
+      echo "$booted"
+      echo "Shut down the ones you booted (xcrun simctl shutdown <udid>) and use the one that stays."
+    } >&2
+    exit 1
+  fi
+
+  waiting=
+  until free=$(free_memory) && [ "${free:-100}" -ge "$min_free" ]; do
+    [ -n "$waiting" ] || echo "heavy: waiting for memory, $free% is free and a heavy job starts at $min_free%" >&2
+    waiting=1
+    sleep 20
+  done
+
+  if [ "$1" = xcodebuild ]; then
+    # Only the forms that build take the flag.
+    case " $* " in
+    *" -jobs "*) ;;
+    *" -scheme "* | *" -target "* | *" -xctestrun "*) set -- "$@" -jobs "$jobs" ;;
+    esac
+  fi
+  export HEAVY_JOB=1
+  # Utility: any thread of the person's apps runs before the job's.
+  exec taskpolicy -c utility "$@"
+}
+
+case ${1:-} in
+'')
+  echo "usage: scripts/heavy <command> [arguments]" >&2
+  exit 64
+  ;;
+--hook) hook "${2:-}" ;;
+--locked)
+  shift
+  locked "$@"
+  ;;
+*) enter "$@" ;;
+esac

@@ -5,6 +5,7 @@ struct KoreNativeApp: App {
     @State private var store: VaultStore
     /// Kore Cloud sync, idle until this iPhone is connected.
     @State private var cloud: KoreCloudSync
+    @State private var github: GitHubSync
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
     @State private var allPath: [NoteSummary] = []
@@ -35,6 +36,7 @@ struct KoreNativeApp: App {
         let store = VaultStore()
         _store = State(initialValue: store)
         _cloud = State(initialValue: KoreCloudSync(store: store))
+        _github = State(initialValue: GitHubSync(store: store))
         VaultChangeSignal.observe(Self.applyOutsideChanges)
     }
 
@@ -103,19 +105,22 @@ struct KoreNativeApp: App {
                     }, conversation: chatToOpen)
                     .environment(store)
                     .environment(cloud)
+                    .environment(github)
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
                 .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
                 .sheet(item: $pairLink) { link in
-                    NavigationStack { CloudSettingsView(link: link.url) }
+                    NavigationStack { SyncPage(link: link.url) }
                 }
                 .tint(Color(token: Tokens.accent))
                 .environment(store)
                 .environment(cloud)
+                .environment(github)
                 .task {
                     await store.load()
-                    store.onLocalChange = { [cloud] in cloud.localChanged() }
+                    store.onLocalChange = { [cloud, github] in cloud.localChanged(); github.localChanged() }
                     cloud.resume()
+                    github.resume()
                     loadRecentChats()
                     indexMeanings()
                     guard !reportedLaunch else { return }
@@ -159,9 +164,11 @@ struct KoreNativeApp: App {
                 guard store.loaded else { return }
                 if phase == .active {
                     cloud.resume()
+                    github.resume()
                     indexMeanings()
                 } else if phase == .background {
                     cloud.suspend()
+                    github.suspend()
                 }
             }
             .onChange(of: store.loaded) { _, loaded in

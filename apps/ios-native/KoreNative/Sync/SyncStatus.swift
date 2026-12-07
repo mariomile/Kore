@@ -45,6 +45,24 @@ struct SyncStatusLine: Equatable {
         }
     }
 
+    /// GitHub's cycle in the same words (`mobileSyncStatus`).
+    init?(_ status: GitHubSync.Status, step: SyncStep?, connected: Bool, lastSyncedAt: Date?) {
+        guard connected else { return nil }
+        switch status {
+        case .idle:
+            guard let lastSyncedAt else { return nil }
+            self.init(.synced, "Synced", "Updated \(lastSyncedAt.formatted(.relative(presentation: .named)))")
+        case .syncing:
+            self.init(.syncing, "Syncing", step?.detail)
+        case .paused:
+            self.init(.review, "Needs review", "Nothing has been deleted.")
+        case .failed(_, let message):
+            self.init(.error, "Needs attention", message)
+        case .offline(let message):
+            self.init(.offline, "Offline", message)
+        }
+    }
+
     private init(_ kind: Kind, _ label: String, _ detail: String?) {
         self.kind = kind
         self.label = label

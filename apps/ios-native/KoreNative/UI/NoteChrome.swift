@@ -2,65 +2,145 @@ import Observation
 import SwiftUI
 import UIKit
 
-// The note page around the text, as on Kore's note page: where the note
-// lives and its properties above the title, the notes that link to it below
-// the last line. Both scroll with the text, inside the editor's own scroll view.
+// The note page around the text, as on Kore's note page: the cover and icon,
+// where the note lives, its tags and properties above the title, the notes
+// that link to it below the last line. Both scroll with the text, inside the
+// editor's own scroll view.
 
-/// What the header shows, kept current by the editor as the text changes.
-@Observable
-final class NoteChromeModel {
-    var properties: [NoteProperty] = []
-    var backlinks: [Backlink]?
-}
-
-/// Folder path and property pills, above the title.
+/// Cover and icon, folder path, tag chips and property pills, above the title.
 struct NoteHeader: View {
     let folder: String
     let model: NoteChromeModel
-    let editProperties: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            if !folder.isEmpty {
-                // Kore's breadcrumb: on one line, never wrapping.
-                HStack(spacing: Tokens.space1) {
-                    KoreIcon(name: "Folder", size: 14)
-                    Text(folder.replacingOccurrences(of: "/", with: " / "))
-                        .lineLimit(1)
-                        .truncationMode(.head)
+        if let week = model.week {
+            WeekHeader(week: week, model: model)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                let appearance = model.appearance
+                if let cover = appearance.cover {
+                    NoteCoverView(source: cover, position: appearance.coverY, vault: model.vault)
+                        .padding(.bottom, Tokens.space3)
                 }
-                .font(.inter(13, .medium))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .accessibilityLabel("In \(folder)")
-            }
-            if !model.properties.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Tokens.space2) {
-                        ForEach(model.properties) { property in
-                            Button(action: editProperties) { pill(property) }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Edit properties")
-                        }
+                VStack(alignment: .leading, spacing: Tokens.space2) {
+                    if let glyph = appearance.glyph {
+                        Text(glyph)
+                            .font(.system(size: 48))
+                            .accessibilityHidden(true)
                     }
+                    if !folder.isEmpty { breadcrumb }
+                    chips
+                    pills
                 }
-                .scrollClipDisabled()
+                .padding(.horizontal, Tokens.space5)
             }
+            .padding(.top, Tokens.space1)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, Tokens.space5)
-        .padding(.top, Tokens.space1)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func pill(_ property: NoteProperty) -> some View {
+    /// Kore's breadcrumb: on one line, never wrapping.
+    private var breadcrumb: some View {
         HStack(spacing: Tokens.space1) {
-            if property.key == "private" {
-                KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
-                Text("Private").foregroundStyle(Color(token: Tokens.text))
-            } else {
-                Text(property.key).foregroundStyle(Color(token: Tokens.textMuted))
-                if !property.value.isEmpty {
-                    Text(property.value).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+            KoreIcon(name: "Folder", size: 14)
+            Text(folder.replacingOccurrences(of: "/", with: " / "))
+                .lineLimit(1)
+                .truncationMode(.head)
+        }
+        .font(.inter(13, .medium))
+        .foregroundStyle(Color(token: Tokens.textMuted))
+        .accessibilityLabel("In \(folder)")
+    }
+
+    /// The note's tags, a tap shows All notes filtered by that tag; the icon
+    /// of a tag's type leads the chip.
+    @ViewBuilder private var chips: some View {
+        let tags = model.tags
+        if !tags.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Tokens.space2) {
+                    ForEach(tags, id: \.self) { tag in
+                        Button {
+                            NotificationCenter.default.post(name: .koreOpenTag, object: tag)
+                        } label: {
+                            HStack(spacing: Tokens.space1) {
+                                Text(model.icon(of: tag) ?? "#")
+                                Text(tag).lineLimit(1)
+                            }
+                            .font(.inter(13, .medium))
+                            .foregroundStyle(Color(token: Tokens.accentSoftText))
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(minHeight: 32)
+                            .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+                            .frame(minHeight: 44)
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityLabel("Tag \(tag)")
+                        .accessibilityHint("Shows the notes with this tag")
+                    }
                 }
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    /// The filled properties, a tap edits one; a checkbox flips right here.
+    @ViewBuilder private var pills: some View {
+        let shown = model.fields.filter { !$0.isEmpty || $0.kind == .checkbox }
+        if !shown.isEmpty || model.isPrivate {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Tokens.space2) {
+                    if model.isPrivate {
+                        HStack(spacing: Tokens.space1) {
+                            KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
+                            Text("Private").foregroundStyle(Color(token: Tokens.text))
+                        }
+                        .font(.inter(13, .medium))
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                        .frame(minHeight: 44)
+                    }
+                    ForEach(shown) { field in
+                        Button { tap(field) } label: { pill(field) }
+                            .buttonStyle(PressScaleStyle())
+                            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edit property")
+                    }
+                    if !shown.isEmpty {
+                        Button { model.present(.properties(nil)) } label: {
+                            KoreIcon(name: "Plus", size: 16)
+                                .foregroundStyle(Color(token: Tokens.textSecondary))
+                                .frame(width: 32, height: 32)
+                                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityLabel("Add a property")
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    private func tap(_ field: NoteField) {
+        if field.kind == .checkbox {
+            Haptics.impact(.light)
+            model.set(field.key, .bool(!(field.value == .bool(true))))
+        } else {
+            model.present(.properties(field.key))
+        }
+    }
+
+    private func pill(_ field: NoteField) -> some View {
+        HStack(spacing: Tokens.space1) {
+            if field.kind == .checkbox {
+                KoreIcon(name: field.value == .bool(true) ? "CheckCircle" : "Circle", size: 14)
+                    .foregroundStyle(Color(token: field.value == .bool(true) ? Tokens.accent : Tokens.textMuted))
+                Text(field.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+            } else {
+                Text(field.name).foregroundStyle(Color(token: Tokens.textMuted))
+                Text(field.display).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
             }
         }
         .font(.inter(13, .medium))
@@ -68,49 +148,6 @@ struct NoteHeader: View {
         .frame(minHeight: 32)
         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
         .frame(minHeight: 44) // the touch target; the pill draws smaller
-    }
-}
-
-/// "Linked from": the notes that link here, under the last line.
-struct BacklinksFooter: View {
-    let model: NoteChromeModel
-    let open: (NoteSummary) -> Void
-
-    var body: some View {
-        if let links = model.backlinks, !links.isEmpty {
-            VStack(alignment: .leading, spacing: Tokens.space2) {
-                HStack(spacing: Tokens.space1) {
-                    KoreIcon(name: "WikiLink", size: 16)
-                    Text(links.count == 1 ? "1 note links here" : "\(links.count) notes link here")
-                }
-                .font(.inter(13, .semibold))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .padding(.horizontal, Tokens.space2)
-                ForEach(links) { link in
-                    Button { open(link.note) } label: {
-                        VStack(alignment: .leading, spacing: Tokens.space1) {
-                            Text(link.note.displayTitle)
-                                .font(.inter(15, .semibold))
-                                .foregroundStyle(Color(token: Tokens.text))
-                                .lineLimit(1)
-                            if !link.context.isEmpty {
-                                Text(link.context)
-                                    .font(.inter(14))
-                                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                                    .lineLimit(2)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .padding(Tokens.space3)
-                        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowPressStyle())
-                }
-            }
-            .padding(.horizontal, Tokens.space3)
-            .padding(.top, Tokens.space6)
-        }
     }
 }
 

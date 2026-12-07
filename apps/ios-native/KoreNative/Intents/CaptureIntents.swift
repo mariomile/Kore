@@ -8,8 +8,6 @@ extension Notification.Name {
     static let koreNoteChangedOnDisk = Notification.Name("koreNoteChangedOnDisk")
     /// Posted with a path before a rename, move or delete takes its file.
     static let koreRetireEditor = Notification.Name("koreRetireEditor")
-    /// The note menu's Properties: the editor showing that path opens its frontmatter.
-    static let koreEditProperties = Notification.Name("koreEditProperties")
     /// object: the note path; userInfo["tag"]: the tag to add to its `tags:`.
     static let koreAddTag = Notification.Name("koreAddTag")
 }

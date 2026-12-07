@@ -19,10 +19,12 @@ struct NoteEditorScreen: View {
     @State private var confirmDelete = false
     @State private var fileError: String?
     @State private var addingTag = false
+    @State private var chrome = NoteChromeModel()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         page
+            .modifier(NoteChromeSheets(model: chrome, note: note))
             .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, fileError: $fileError, run: fileAction))
             .sheet(isPresented: $showBacklinks) {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
@@ -35,6 +37,7 @@ struct NoteEditorScreen: View {
                     NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
                 }
             }
+            .onAppear { configureChrome() }
             .task {
                 let found = await store.backlinks(to: note)
                 withAnimation(.snappy) { backlinks = found }
@@ -47,10 +50,7 @@ struct NoteEditorScreen: View {
     }
 
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, openNote: { target in
-            Perf.shared.begin("note_open")
-            openNote(target)
-        }, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -90,9 +90,8 @@ struct NoteEditorScreen: View {
                     } label: { Label("Rename", image: "Pencil") }
                     Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
                     Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
-                    Button {
-                        NotificationCenter.default.post(name: .koreEditProperties, object: note.path)
-                    } label: { Label("Properties", image: "Sliders") }
+                    Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
+                    NoteChromeMenuItems(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }
@@ -107,6 +106,27 @@ struct NoteEditorScreen: View {
     private var carriedTags: [String] {
         let text = (try? store.vault.read(note.path)) ?? ""
         return NoteProperty.parse(text).first { $0.key == "tags" }?.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
+    }
+
+    /// What the page's header, footer and sheets need to reach the vault and the stack.
+    private func configureChrome() {
+        chrome.path = note.path
+        chrome.title = note.title
+        chrome.vault = store.vault
+        let store = self.store, open = openNote
+        chrome.openNote = { target in
+            Perf.shared.begin("note_open")
+            open(target)
+        }
+        chrome.openSource = { source in
+            if let day = store.dailyDate(of: source.path) {
+                NotificationCenter.default.post(name: .koreOpenDay, object: day)
+            } else {
+                Perf.shared.begin("note_open")
+                open(source)
+            }
+        }
+        chrome.reloadSchemas(force: true)
     }
 
     private var pinned: Bool { store.notes.first { $0.path == note.path }?.pinned ?? note.pinned }
@@ -140,7 +160,10 @@ struct NoteEditor: UIViewRepresentable {
     /// from"); nil for a bare editor such as the daily note.
     var folder: String? = nil
     var backlinks: [Backlink]? = nil
-    var openNote: (NoteSummary) -> Void = { _ in }
+    /// The header and footer's model: the page owns it to open sheets and edit the text through it.
+    var chrome = NoteChromeModel()
+    /// A footer of backlinks without a header (a day in Daily).
+    var withBacklinks = false
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -152,7 +175,7 @@ struct NoteEditor: UIViewRepresentable {
     var onTag: (() -> Void)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -162,13 +185,17 @@ struct NoteEditor: UIViewRepresentable {
         view.tintColor = Tokens.accent
         view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
         view.textContainerInset = view.baseInsets
-        if let folder {
-            let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome) { [weak c] in c?.editProperties() })
-            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome, open: openNote))
-            for host in [header, footer] as [UIViewController] { host.view.backgroundColor = .clear }
-            c.hosts = [header, footer]
-            view.header = header.view
+        if folder != nil || withBacklinks {
+            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome))
+            footer.view.backgroundColor = .clear
+            c.hosts = [footer]
             view.footer = footer.view
+            if let folder {
+                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome))
+                header.view.backgroundColor = .clear
+                c.hosts.append(header)
+                view.header = header.view
+            }
         }
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
@@ -212,7 +239,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        guard folder != nil, context.coordinator.chrome.backlinks != backlinks else { return }
+        guard folder != nil || withBacklinks, context.coordinator.chrome.backlinks != backlinks else { return }
         context.coordinator.chrome.backlinks = backlinks
         // The footer redraws on the next turn; then it can be measured.
         DispatchQueue.main.async { view.setNeedsLayout() }
@@ -235,7 +262,7 @@ struct NoteEditor: UIViewRepresentable {
         let styler = MarkdownStyler()
         let layout = EditorLayout()
         /// What the page's header and footer show.
-        let chrome = NoteChromeModel()
+        let chrome: NoteChromeModel
         /// The header's and footer's hosting controllers, kept alive here.
         var hosts: [UIViewController] = []
         weak var textView: UITextView?
@@ -259,9 +286,10 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.path = path
             self.vault = vault
+            self.chrome = chrome
             self.onOpenLink = onOpenLink
             self.suggest = suggest
             self.suggestTags = suggestTags
@@ -312,21 +340,13 @@ struct NoteEditor: UIViewRepresentable {
                 self.io.sync {}
                 self.retired = true
             }
-            NotificationCenter.default.addObserver(forName: .koreEditProperties, object: nil, queue: .main) { [weak self] note in
-                guard let self, note.object as? String == self.path else { return }
-                self.editProperties()
-            }
             NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
-                guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String,
-                      let view = self.textView, let next = NoteText.addingTag(view.textStorage.string, tag: tag) else { return }
-                let caret = view.selectedRange.location
-                let grown = (next as NSString).length - view.textStorage.length
-                self.styler.needsFullRestyle = true
-                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: next)
-                view.selectedRange = NSRange(location: min(caret + grown, view.textStorage.length), length: 0)
+                guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
+                self.transformText { NoteText.addingTag($0, tag: tag) }
                 Haptics.notify(.success)
-                self.textViewDidChange(view)
             }
+            // The header, the property sheets and the note menu change the text through here.
+            chrome.edit = { [weak self] change in self?.transformText(change) }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
                 let caret = view.selectedRange
@@ -750,25 +770,23 @@ struct NoteEditor: UIViewRepresentable {
 
         private func refreshProperties(_ text: String) {
             guard !hosts.isEmpty else { return }
-            let properties = NoteProperty.parse(text)
-            guard properties != chrome.properties else { return }
-            chrome.properties = properties
+            let body = NoteText.splitFrontmatter(text).1
+            let head = String(text[..<body.startIndex])
+            guard head != chrome.head else { return }
+            chrome.head = head
             DispatchQueue.main.async { [weak self] in self?.textView?.setNeedsLayout() }
         }
 
-        /// Opens the frontmatter for typing (it shows in full with the caret
-        /// in it), adding an empty one to a note without properties.
-        func editProperties() {
-            guard let view = textView else { return }
-            if !view.textStorage.string.hasPrefix("---\n") {
-                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "---\n\n---\n")
-                styler.needsFullRestyle = true
-                textViewDidChange(view)
-            }
-            view.selectedRange = NSRange(location: 4, length: 0)
-            view.becomeFirstResponder()
-            moveCaret(to: 4, in: view)
-            view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: true)
+        /// Replaces the text with what `change` makes of it (nil keeps it), the
+        /// caret where it was, and saves like typing.
+        func transformText(_ change: (String) -> String?) {
+            guard let view = textView, let next = change(view.textStorage.string), next != view.textStorage.string else { return }
+            let caret = view.selectedRange.location
+            let grown = (next as NSString).length - view.textStorage.length
+            styler.needsFullRestyle = true
+            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: next)
+            view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
+            textViewDidChange(view)
         }
 
         // MARK: Format bar

@@ -30,6 +30,7 @@ struct KoreNativeApp: App {
     @State private var keyboard = KeyboardWatch()
     /// The tab bar slides away while you scroll down a page.
     @State private var bar = BarVisibility.shared
+    @State private var blocks = BlockSelectionModel.shared
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
@@ -76,7 +77,11 @@ struct KoreNativeApp: App {
                         stacks
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
                             .safeAreaBar(edge: .bottom, spacing: 0) {
-                                if !keyboard.visible {
+                                // Selected blocks: their action bar takes the tab bar's place.
+                                if blocks.active {
+                                    BlockActionBar()
+                                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                                } else if !keyboard.visible {
                                     tabBar(vertical: false, chatZoom: chatZoom)
                                         .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
                                         .opacity(bar.hidden ? 0 : 1)
@@ -101,7 +106,7 @@ struct KoreNativeApp: App {
                 }
                 // Sync has something to say: a pill above the tab bar.
                 .overlay(alignment: .bottom) {
-                    if !keyboard.visible {
+                    if !keyboard.visible, !blocks.active {
                         SyncStatusPill { showSyncSettings = true }
                             .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }

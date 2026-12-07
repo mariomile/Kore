@@ -182,5 +182,14 @@ schemes:
         KoreNative: all
     test:
       targets:
-        - KoreNativeTests
         - KoreNativeUITests
+  # Unit tests use @testable, which only a Debug build allows; the main
+  # scheme's UI tests run against the Release build.
+  KoreNativeUnit:
+    build:
+      targets:
+        KoreNative: all
+    test:
+      config: Debug
+      targets:
+        - KoreNativeTests

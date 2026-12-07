@@ -611,6 +611,6 @@ final class IdIndex: @unchecked Sendable {
     }
 }
 
-extension String {
+private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }

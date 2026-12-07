@@ -4,7 +4,7 @@ import Foundation
 /// crates/note-policy (frontmatter split, `title:` field, first H1) and the TS
 /// list preview. A real port would call those crates through UniFFI instead.
 enum NoteText {
-    struct Summary { let title: String; let preview: String; var pinned = false }
+    struct Summary { let title: String; let preview: String; var pinned = false; var aliases: [String] = [] }
 
     static func summarize(_ text: String, fileName: String) -> Summary {
         let (frontmatter, body) = splitFrontmatter(text)
@@ -25,7 +25,7 @@ enum NoteText {
             }
             if title != nil, !preview.isEmpty { break }
         }
-        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false)
+        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false, aliases: frontmatter.map { aliases($0, text) } ?? [])
     }
 
     /// `---\n...\n---\n` at the very top, as frontmatter.ts splits it.
@@ -46,6 +46,14 @@ enum NoteText {
             return ["true", "yes", "on", "1"].contains(value) || (Double(value).map { $0.isFinite && $0 != 0 } ?? false)
         }
         return false
+    }
+
+    /// The other names a note answers to in `[[links]]`: `aliases:` (or
+    /// `alias:`), a list or a comma string, as Obsidian and Kore read it.
+    private static func aliases(_ yaml: String, _ text: String) -> [String] {
+        guard yaml.contains("alias") else { return [] }
+        return NoteProperty.parse(text).first { ["aliases", "alias"].contains($0.key.lowercased()) }?.value
+            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? []
     }
 
     /// `private: true` in the frontmatter: the note never leaves the device,

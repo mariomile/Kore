@@ -219,6 +219,11 @@ const partSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('steer'), text: z.string() }),
   z.object({
+    kind: z.literal('thinking'),
+    text: z.string(),
+    durationMs: z.number().nullable(),
+  }),
+  z.object({
     kind: z.literal('step'),
     step: z.object({
       id: z.string(),

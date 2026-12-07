@@ -1,5 +1,6 @@
 import { createContext, use } from 'react'
 import type {
+  ChatFocusNote,
   AiProviderConfig,
   ChatModelOption,
   ChatModelSelection,
@@ -116,6 +117,16 @@ export interface ChatContextValue {
   instructions: string
   /** Replace the conversation's instructions (the composer's popover). */
   setInstructions: (text: string) => void
+  /**
+   * The notes THIS conversation is focused on: each rides every message as
+   * if mentioned (its current content, private notes refused). Empty means
+   * the whole vault, which the model searches on its own. Session state like
+   * {@link ChatContextValue.instructions}: cleared by New chat and by
+   * opening a past conversation.
+   */
+  focusNotes: ChatFocusNote[]
+  /** Replace the conversation's focus (the composer's note picker). */
+  setFocusNotes: (notes: ChatFocusNote[]) => void
   /**
    * Whether THIS conversation may use the configured MCP servers in
    * read-only chat (edit mode always may). Session state like

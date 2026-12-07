@@ -20,6 +20,8 @@ interface FolderRowProps {
   detail?: string | undefined
   /** The current folder: highlighted and checked. */
   checked?: boolean
+  /** What the check says to assistive tech (a picked note, not a folder). */
+  checkedLabel?: string
   /** What sits at the row's end when it isn't checked (a chevron that drills in). */
   trailing?: ReactElement
   onPress: () => void
@@ -36,6 +38,7 @@ export function FolderRow({
   name,
   detail,
   checked = false,
+  checkedLabel = 'Current folder',
   trailing,
   onPress,
   tree,
@@ -64,7 +67,7 @@ export function FolderRow({
           ) : null}
         </span>
         {checked ? (
-          <Check aria-label="Current folder" className="size-4 shrink-0 text-accent" />
+          <Check aria-label={checkedLabel} className="size-4 shrink-0 text-accent" />
         ) : (
           trailing
         )}

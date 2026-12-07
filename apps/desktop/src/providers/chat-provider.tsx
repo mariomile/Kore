@@ -19,6 +19,7 @@ import {
   settleNoteEdit as settleNoteEditParts,
   type AiProviderConfig,
   type ChatConversation,
+  type ChatFocusNote,
   type ChatModelSelection,
   type ChatTurn,
   type GraphInfo,
@@ -89,6 +90,9 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   // by New chat and by opening a past conversation, so tools are re-armed
   // only by an explicit user action each time.
   const [chatTools, setChatTools] = useState(false)
+  // The notes THIS conversation is focused on; session state like
+  // `instructions`, so a restored conversation starts on the whole vault.
+  const [focusNotes, setFocusNotes] = useState<ChatFocusNote[]>([])
   // Messages composed while a turn streams, waiting to ride after it. Ref
   // and state move together through `setQueue`: the auto-drain fires from a
   // stream's `finally`, which can run before React has re-rendered state.
@@ -134,6 +138,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   const ownMcpRef = useRef(ownMcp)
   const instructionsRef = useRef(instructions)
   const chatToolsRef = useRef(chatTools)
+  const focusNotesRef = useRef(focusNotes)
   useEffect(() => {
     turnsRef.current = turns
     attachmentsRef.current = attachments
@@ -147,6 +152,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     ownMcpRef.current = ownMcp
     instructionsRef.current = instructions
     chatToolsRef.current = chatTools
+    focusNotesRef.current = focusNotes
   })
 
   // The in-flight send, tracked synchronously — the no-concurrent-sends
@@ -223,6 +229,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
           conversationIdRef,
           generationRef,
           instructionsRef,
+          focusNotesRef,
           chatSystemPromptRef,
           chatToolsRef,
           activeAgentProfileRef,
@@ -388,6 +395,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     setTurns([])
     setAttachments([])
     setInstructions('')
+    setFocusNotes([])
     setChatTools(false)
     setQueue([])
     const nextConversationId = crypto.randomUUID()
@@ -406,6 +414,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       const session = sessionRef.current
       setAttachments([])
       setInstructions('')
+      setFocusNotes([])
       setChatTools(false)
       setQueue([])
       try {
@@ -569,6 +578,8 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       newChat,
       instructions,
       setInstructions,
+      focusNotes,
+      setFocusNotes,
       chatTools,
       setChatTools,
       activeConversationId: conversationId,
@@ -597,6 +608,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       bindNoteEditDecision,
       newChat,
       instructions,
+      focusNotes,
       chatTools,
       conversationId,
       openConversation,

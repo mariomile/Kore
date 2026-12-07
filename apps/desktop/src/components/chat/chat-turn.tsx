@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
-import type { AssistantPart, ChatTurn as ChatTurnModel } from '@kore/core'
+import { isToolPending, type AssistantPart, type ChatTurn as ChatTurnModel } from '@kore/core'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
-import { Marker, MarkerContent } from '@/components/ui/marker'
 import { Message, MessageContent, MessageFooter, MessageGroup } from '@/components/ui/message'
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
 import { assistantReplyMarkdown } from '@/lib/chat-copy'
@@ -9,6 +8,7 @@ import { ChatAgentSteps } from './chat-agent-steps'
 import { ChatAssistantPart } from './chat-assistant-part'
 import { ChatCopyButton } from './chat-copy-button'
 import { ChatSaveNoteButton } from './chat-save-note-button'
+import { ChatWorkingIndicator } from './chat-thinking'
 import { ChatUserAttachments } from './chat-user-attachments'
 
 type StepPart = Extract<AssistantPart, { kind: 'step' }>
@@ -31,6 +31,23 @@ function renderBlocks(parts: readonly AssistantPart[]): RenderBlock[] {
     }
   }
   return blocks
+}
+
+/**
+ * Whether a streaming turn already shows motion of its own: reply text
+ * arriving, a live thinking line, or a tool still running with its
+ * spinner. Otherwise the turn adds a live "Thinking" line at its foot.
+ */
+function visiblyMoving(parts: readonly AssistantPart[]): boolean {
+  const last = parts.at(-1)
+  if (last?.kind === 'text' || (last?.kind === 'thinking' && last.durationMs === null)) {
+    return true
+  }
+  return parts.some(
+    (part) =>
+      (part.kind === 'tool' && isToolPending(part)) ||
+      (part.kind === 'step' && part.outcome === null),
+  )
 }
 
 interface ChatTurnProps {
@@ -73,12 +90,6 @@ export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
 
       <Message align="start">
         <MessageContent className="group/assistant-response w-fit max-w-full gap-2">
-          {turn.parts.every((part) => part.kind === 'context' || part.kind === 'steer') &&
-          turn.status === 'streaming' ? (
-            <Marker className="animate-pulse text-sm text-text-muted">
-              <MarkerContent>Thinking…</MarkerContent>
-            </Marker>
-          ) : null}
           {renderBlocks(turn.parts).map((block) =>
             block.kind === 'steps' ? (
               <ChatAgentSteps key={block.index} steps={block.steps} turnStatus={turn.status} />
@@ -91,6 +102,9 @@ export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
               />
             ),
           )}
+          {turn.status === 'streaming' && !visiblyMoving(turn.parts) ? (
+            <ChatWorkingIndicator />
+          ) : null}
           {replyMarkdown !== null ? (
             /* Hover-revealed on fine pointers; a touch screen has no hover,
                so coarse pointers get the actions always visible. */

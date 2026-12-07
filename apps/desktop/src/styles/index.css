@@ -869,6 +869,58 @@ html:root {
   font-size: var(--chat-font-size, var(--text-sm));
 }
 
+/* A chat status that is still happening ("Thinking", a tool running): the
+   muted label carries a soft highlight sweeping across it, so the wait reads
+   as work in progress, not a frozen line. Reduced motion keeps it still. */
+.kore-chat-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--text-muted) 0%,
+    var(--text-muted) 35%,
+    var(--text) 50%,
+    var(--text-muted) 65%,
+    var(--text-muted) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: kore-chat-shimmer 1.8s linear infinite;
+}
+.kore-chat-shimmer * {
+  color: transparent;
+}
+@keyframes kore-chat-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kore-chat-shimmer,
+  .kore-chat-shimmer * {
+    animation: none;
+    color: var(--text-muted);
+    background: none;
+  }
+}
+
+/* The model's reasoning summary, opened under "Thought for 12s": the reply's
+   reading size one step down, so it reads as an aside to the answer. */
+.kore-chat-thinking-text {
+  font-size: calc(var(--chat-font-size, var(--text-sm)) - 1px);
+  line-height: 1.5;
+}
+.kore-chat-thinking-text .kore-editor {
+  color: inherit;
+  line-height: inherit;
+}
+:root[data-mobile-platform='ios'] .kore-chat-thinking-text {
+  font-size: calc(var(--chat-font-size) - 2px);
+}
+
 /* Editor typeface (Settings → Editor → "Font"). Same contract as the text
    size above: `EditorFontFamilyEffect` mirrors the setting onto
    `[data-editor-font-family]`, and the `:root` fallback keeps the app's sans
@@ -1977,6 +2029,31 @@ html[data-sidebar-resizing] aside {
 }
 :root[data-mobile-platform='ios'] .kore-note-surface {
   line-height: 1.5;
+}
+
+/* The chat reads at the same iOS body size (Claude, ChatGPT and Messages sit
+   at 17pt; Mario, 2026-12-06: "il testo della chat è troppo piccolo"). The
+   chat's default step (medium) lands on it. Its activity lines (thinking,
+   tools) sit two points under the reply, as the native chat apps do. */
+:root[data-mobile-platform='ios'],
+:root[data-mobile-platform='ios'][data-chat-text-size='medium'] {
+  --chat-font-size: 17px;
+}
+:root[data-mobile-platform='ios'][data-chat-text-size='small'] {
+  --chat-font-size: 15px;
+}
+:root[data-mobile-platform='ios'][data-chat-text-size='large'] {
+  --chat-font-size: 19px;
+}
+:root[data-mobile-platform='ios'] .kore-chat-message {
+  line-height: 1.5;
+}
+:root[data-mobile-platform='ios'] .kore-chat-activity {
+  font-size: calc(var(--chat-font-size) - 2px);
+}
+:root[data-mobile-platform='ios'] .kore-chat-activity svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 /* iPhone icons draw at one weight in points whatever their size, the way SF

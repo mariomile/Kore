@@ -51,7 +51,7 @@ struct NoteEditorScreen: View {
     }
 
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -143,6 +143,8 @@ struct NoteEditorScreen: View {
                 open(source)
             }
         }
+        let adding = $addingTag
+        chrome.addTag = { adding.wrappedValue = true }
         chrome.reloadSchemas(force: true)
     }
 
@@ -190,9 +192,12 @@ struct NoteEditor: UIViewRepresentable {
     /// The toolbar's `#`: opens the note's tag picker where there is one
     /// (a note page), else types a `#` (the daily note), as on Tauri.
     var onTag: (() -> Void)? = nil
+    /// What a note with no file yet starts from (a periodic note's template);
+    /// shown, never written until the note is edited.
+    var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, seed: seed, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -311,6 +316,8 @@ struct NoteEditor: UIViewRepresentable {
         private var slashMenu: SlashMenu?
         private var slash: (range: NSRange, query: String)?
         private var slashClosed: Int?
+        /// The templates `/query` can pick, read when the menu opens.
+        private var slashTemplates: [NoteTemplates.Entry]?
         /// Where "Image from Photos" puts the embed once a photo is picked.
         private var imageInsertAt: Int?
         /// The keyboard's frame on screen, so the menu never opens under it.
@@ -324,7 +331,12 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        /// The template text shown on a note that has no file yet.
+        private let seedProvider: (() -> String?)?
+        private var seedText: String?
+
+        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+            self.seedProvider = seed
             self.path = path
             self.vault = vault
             self.chrome = chrome
@@ -339,7 +351,8 @@ struct NoteEditor: UIViewRepresentable {
             guard let view = textView else { return }
             let stored = (try? vault.read(path)) ?? ""
             base = stored
-            let text = Self.seeded(stored)
+            seedText = stored.isEmpty ? seedProvider?() : nil
+            let text = seedText ?? Self.seeded(stored)
             let storage = view.textStorage
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
@@ -351,7 +364,7 @@ struct NoteEditor: UIViewRepresentable {
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
-            } else if text != stored {
+            } else if text != stored, seedText == nil {
                 // The seeded bullet: the caret waits inside it.
                 view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
             }
@@ -404,7 +417,7 @@ struct NoteEditor: UIViewRepresentable {
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
                 let caret = view.selectedRange
-                if Self.unseeded(view.textStorage.string) == self.base {
+                if saved(view.textStorage.string) == self.base {
                     self.load()
                     view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
                 } else {
@@ -419,7 +432,7 @@ struct NoteEditor: UIViewRepresentable {
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
             let mine = view.textStorage.string
-            let merged = NoteMerge.merge(base: base, ours: Self.unseeded(mine), theirs: disk, newer: .ours) ?? mine
+            let merged = NoteMerge.merge(base: base, ours: saved(mine), theirs: disk, newer: .ours) ?? mine
             base = disk
             guard merged != mine else { return }
             let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
@@ -574,7 +587,8 @@ struct NoteEditor: UIViewRepresentable {
             let found = view.isFirstResponder ? slashQuery(in: view) : nil
             if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
             guard let found, found.range.location != slashClosed else { hideSlash(); return }
-            let commands = SlashMenu.Command.allCases.filter { $0.matches(found.query) }
+            if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: vault) }
+            let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) }).filter { $0.matches(found.query) }
             guard !commands.isEmpty else { hideSlash(); return }
             slash = found
             let menu: SlashMenu
@@ -641,6 +655,7 @@ struct NoteEditor: UIViewRepresentable {
 
         func hideSlash() {
             slash = nil
+            slashTemplates = nil
             guard let menu = slashMenu else { return }
             slashMenu = nil
             (textView as? NoteTextView)?.overlay = nil
@@ -692,8 +707,22 @@ struct NoteEditor: UIViewRepresentable {
                 view.selectedRange.length = 8
             case .page:
                 insertPage(in: view)
+            case .template(let path, _):
+                insertTemplate(path, in: view)
             }
             textViewDidChange(view)
+        }
+
+        /// `/template`: the template's body at the caret with its placeholders
+        /// expanded, its properties merged into the note's.
+        private func insertTemplate(_ path: String, in view: UITextView) {
+            guard let source = try? vault.read(path) else { Haptics.notify(.error); return }
+            let values = NoteTemplates.values(title: chrome.title, root: vault.root)
+            let result = NoteTemplates.inserting(source, into: view.textStorage.string, at: view.selectedRange.location, values: values)
+            styler.needsFullRestyle = true
+            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: result.text)
+            view.selectedRange = NSRange(location: min(result.caret, view.textStorage.length), length: 0)
+            revealCaret(in: view)
         }
 
         /// Makes the caret's line a heading, list item or quote, in place of
@@ -1464,6 +1493,11 @@ struct NoteEditor: UIViewRepresentable {
 
         /// What is saved: a body that is only an empty bullet reads as empty,
         /// so an untouched note (or a day not yet written) stays empty.
+        /// What is saved of `shown`: an untouched template seed is not.
+        private func saved(_ shown: String) -> String {
+            shown == seedText ? "" : Self.unseeded(shown)
+        }
+
         static func unseeded(_ shown: String) -> String {
             let (yaml, body) = NoteText.splitFrontmatter(shown)
             guard body.range(of: #"^\s*[-*+]\s*$"#, options: .regularExpression) != nil else { return shown }
@@ -1481,8 +1515,10 @@ struct NoteEditor: UIViewRepresentable {
             pendingSave?.cancel()
             pendingSave = nil
             guard !retired, let shown = textView?.textStorage.string else { return }
-            let text = Self.unseeded(shown)
+            let text = saved(shown)
             guard text != base else { return }
+            // The note has a file from here on: the seed is its text, not a stand-in.
+            seedText = nil
             refreshProperties(text)
             let base = self.base
             self.base = text

@@ -239,6 +239,14 @@ final class NoteChromeModel {
         return true
     }
 
+    /// Opens the note's Add tag sheet (the page sets it).
+    @ObservationIgnored var addTag: () -> Void = {}
+
+    func removeTag(_ tag: String) {
+        edit { NoteText.removingTag($0, tag: tag) }
+        Haptics.impact(.light)
+    }
+
     func togglePrivate() {
         let next: FrontmatterValue? = isPrivate ? nil : .bool(true)
         edit { NoteText.settingProperty($0, key: "private", value: next) }

@@ -39,7 +39,12 @@ describe('agent tools', () => {
 
   it('names files after titles in an Obsidian-style layout and suffixes collisions', async () => {
     setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, newNoteFolder: 'Inbox', noteFileNames: 'title' })
-    await store.write({ path: 'Inbox/Plan.md', source: '# Something else\n', baseVersion: 0 })
+    // Named by its `title:`, so only the file name collides (an H1 alone no longer renames it).
+    await store.write({
+      path: 'Inbox/Plan.md',
+      source: '---\ntitle: Something else\n---\n# Something else\n',
+      baseVersion: 0,
+    })
     const created = await call('create_note', { title: 'Plan' })
     expect(created.value).toMatchObject({ path: 'Inbox/Plan 2.md' })
   })

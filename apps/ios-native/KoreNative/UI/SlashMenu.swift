@@ -6,11 +6,11 @@ import UIKit
 /// deleting the slash or Esc closes it.
 final class SlashMenu: UIView {
     enum Command: Equatable {
-        case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, date, image
+        case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, page, date, now, image, table, divider
         /// An Obsidian callout of one kind (`> [!NOTE]`).
         case callout(String)
 
-        static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .date, .image]
+        static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider]
             + EditorSyntax.calloutKinds.map { .callout($0) }
 
         var title: String {
@@ -27,6 +27,10 @@ final class SlashMenu: UIView {
             case .link: "Link to note"
             case .date: "Today's date"
             case .image: "Image from Photos"
+            case .page: "Page"
+            case .now: "Current time"
+            case .table: "Table"
+            case .divider: "Divider"
             }
         }
 
@@ -41,6 +45,10 @@ final class SlashMenu: UIView {
             case .link: "WikiLink"
             case .date: "Calendar"
             case .image: "Image"
+            case .page: "NotePlus"
+            case .now: "History"
+            case .table: "LayoutGrid"
+            case .divider: "MoreHorizontal"
             case .callout(let kind): MarkdownStyler.calloutIcons[kind] ?? "Quote"
             }
         }
@@ -57,7 +65,10 @@ final class SlashMenu: UIView {
             case .quote: ">"
             case .code: "```"
             case .link: "[["
-            case .date, .image: ""
+            case .date, .image, .now: ""
+            case .page: "[["
+            case .table: "|"
+            case .divider: "---"
             case .callout: "> [!"
             }
         }
@@ -76,6 +87,10 @@ final class SlashMenu: UIView {
             case .link: ["wiki", "note"]
             case .date: ["today", "daily"]
             case .image: ["photo", "picture"]
+            case .page: ["new", "subpage", "note"]
+            case .now: ["time", "clock", "now"]
+            case .table: ["grid", "columns"]
+            case .divider: ["rule", "separator", "line", "hr"]
             case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
             }
         }

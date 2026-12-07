@@ -67,6 +67,17 @@ describe('resolveNoteMentions', () => {
     expect(mentions[0]?.error).toContain('No note')
   })
 
+  it('adds the focused notes the text did not mention, typed mentions first', async () => {
+    const mentions = await resolveNoteMentions('When does [[Atlas]] ship?', deps, [
+      { path: 'notes/atlas.md', title: 'Atlas' },
+      { path: 'notes/diary.md', title: 'Diary' },
+    ])
+    expect(mentions.map((mention) => mention.path)).toEqual(['notes/atlas.md', 'notes/diary.md'])
+    // A focused private note goes through the same gate as a typed one.
+    expect(mentions[1]?.content).toBeNull()
+    expect(mentions[1]?.error).toContain('private')
+  })
+
   it('degrades a throwing read to a structured miss', async () => {
     const mentions = await resolveNoteMentions('[[Atlas]]', {
       resolveTargetFn: deps.resolveTargetFn,

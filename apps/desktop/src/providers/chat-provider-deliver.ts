@@ -14,6 +14,7 @@ import {
   resolveMcpServers,
   mentionContextBlock,
   resolveNoteMentions,
+  type ChatFocusNote,
   saveChatMessage,
   chatProviderCanSteer,
   isFileChatProvider,
@@ -171,6 +172,8 @@ export interface ChatDeliverDeps {
   /** The open index generation — pins attachment file writes and reads. */
   generationRef: RefObject<number | null>
   instructionsRef: RefObject<string>
+  /** The notes the conversation is focused on; each rides as a mention. */
+  focusNotesRef: RefObject<ChatFocusNote[]>
   chatSystemPromptRef: RefObject<string>
   /** The conversation's external-tools opt-in (see chat context). */
   chatToolsRef: RefObject<boolean>
@@ -204,6 +207,7 @@ export async function deliverChatTurn(
     conversationIdRef,
     generationRef,
     instructionsRef,
+    focusNotesRef,
     chatSystemPromptRef,
     chatToolsRef,
     activeAgentProfileRef,
@@ -230,6 +234,7 @@ export async function deliverChatTurn(
   const mcpServerSettings = mcpServersRef.current
   const ownMcpVault = ownMcpRef.current
   const semanticSearchEnabled = semanticSearchEnabledRef.current
+  const focusNotes = focusNotesRef.current
   // The conversation's own instructions ride after the global prompt so a
   // per-chat tone or format override wins where the two disagree.
   const conversationInstructions = instructionsRef.current.trim()
@@ -320,7 +325,7 @@ export async function deliverChatTurn(
     // keep the text as typed. Nothing else is attached automatically: the
     // model searches and reads the vault through its own tools, so what it
     // shows as read is what it chose to read.
-    const mentions = await resolveNoteMentions(trimmed)
+    const mentions = await resolveNoteMentions(trimmed, {}, focusNotes)
     const mentionBlock = mentionContextBlock(mentions)
     if (mentionBlock !== '') {
       const notes = mentions.flatMap((mention) =>

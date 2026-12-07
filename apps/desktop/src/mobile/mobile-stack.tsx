@@ -393,11 +393,15 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {layers.map((layer) => {
         const { className, style } = presentLayer(layer.role, layer.route, transition, swipe.state)
         const hidden = layer.role !== 'current'
-        const frame = isSheet(layer.route) ? 'mobile-stack-sheet' : 'absolute inset-0'
+        // The sheet is a raised surface over the dimmed screen, one step up
+        // the ramp from the page, the way Craft lifts its chat sheet.
+        const frame = isSheet(layer.route)
+          ? 'mobile-stack-sheet bg-surface'
+          : 'absolute inset-0 bg-background'
         return (
           <div
             key={layer.key}
-            className={`mobile-stack-layer ${frame} bg-background ${className ?? ''}`}
+            className={`mobile-stack-layer ${frame} ${className ?? ''}`}
             style={style}
             aria-hidden={hidden || undefined}
             inert={hidden}

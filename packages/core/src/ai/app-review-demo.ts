@@ -21,6 +21,14 @@ export function stubTranscriptBody(): string {
   )
 }
 
+/**
+ * The reasoning summary the demo streams before its reply, so a reviewer
+ * sees the live thinking line a real reasoning model shows.
+ */
+export const DEMO_THINKING_TEXT =
+  '**Reading the question**\n\nThis is the demo key, so there are no notes to search. ' +
+  'I will explain what a real key does instead.'
+
 /** The canned reply every LLM surface streams in demo mode. */
 export const DEMO_REPLY_TEXT =
   "This is Kore's App Review demo mode. This reply was generated locally and nothing left the device. " +
@@ -60,6 +68,15 @@ export function createDemoModel(): LanguageModelV3 {
           chunkDelayInMs: 10,
           chunks: [
             { type: 'stream-start', warnings: [] },
+            { type: 'reasoning-start', id: 'demo-thinking' },
+            ...DEMO_THINKING_TEXT.split(/(?<=\s)/).map(
+              (delta): LanguageModelV3StreamPart => ({
+                type: 'reasoning-delta',
+                id: 'demo-thinking',
+                delta,
+              }),
+            ),
+            { type: 'reasoning-end', id: 'demo-thinking' },
             { type: 'text-start', id: 'demo-reply' },
             ...DEMO_REPLY_TEXT.split(/(?<=\s)/).map(
               (delta): LanguageModelV3StreamPart => ({

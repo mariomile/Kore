@@ -147,6 +147,7 @@ struct NoteListScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .background(Color(token: Tokens.surfaceApp))
+        .pullToSearch()
         .overlay {
             if let empty = emptyState(notes, files: shownFiles) {
                 empty.padding(.top, 120)

@@ -127,6 +127,12 @@ struct NoteListScreen: View {
             IntentInbox.shared.search = nil
             query = words
         }
+        .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
+            guard let opened = note.object as? String else { return }
+            reset()
+            folder = nil
+            tag = opened
+        }
         .task(id: tag) {
             guard let tag else { tagged = nil; return }
             tagged = Set(await store.notes(tagged: tag).map(\.path))

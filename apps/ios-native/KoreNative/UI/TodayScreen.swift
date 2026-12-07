@@ -121,7 +121,7 @@ struct TodayScreen: View {
     }
 
     private var header: some View {
-        let week = Calendar(identifier: .iso8601).component(.weekOfYear, from: day)
+        let week = IsoWeek(date: heading ?? day).week
         let onToday = Calendar.current.isDateInToday(day)
         return ZStack {
             Button { showMonth = true } label: {
@@ -149,21 +149,38 @@ struct TodayScreen: View {
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Settings")
                 Spacer()
-                // The week, Kore's W pill; away from today it brings you back.
-                Button { go(to: .now) } label: {
-                    Text(onToday ? "W\(week)" : "Today")
-                        .font(.inter(15, .semibold))
-                        .foregroundStyle(Color(token: onToday ? Tokens.text : Tokens.accent))
-                        .contentTransition(.opacity)
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(minWidth: 44, minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                HStack(spacing: Tokens.space2) {
+                    // Away from today, a pill brings you back.
+                    if !onToday {
+                        Button { go(to: .now) } label: {
+                            Text("Today")
+                                .font(.inter(15, .semibold))
+                                .foregroundStyle(Color(token: Tokens.accent))
+                                .padding(.horizontal, Tokens.space3)
+                                .frame(minWidth: 44, minHeight: 36)
+                                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                    // The week, Kore's W pill: opens the weekly note of the week under the strip.
+                    Button { openNote(IsoWeek(date: heading ?? day).summary) } label: {
+                        Text("W\(week)")
+                            .font(.inter(15, .semibold))
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .contentTransition(.numericText())
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(minWidth: 44, minHeight: 36)
+                            .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Open week \(week)")
                 }
-                .buttonStyle(PressScaleStyle())
-                .disabled(onToday)
-                .accessibilityLabel(onToday ? "Week \(week)" : "Back to today")
+                .animation(.snappy, value: onToday)
             }
         }
     }
@@ -190,6 +207,8 @@ private struct DayPage: View {
     /// Each page reads its own day: one shared reader showed whichever of
     /// the three built pages asked last, so today often showed none.
     @State private var calendar = DayCalendar()
+    @State private var chrome = NoteChromeModel()
+    @State private var backlinks: [Backlink]?
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
 
@@ -213,7 +232,7 @@ private struct DayPage: View {
             }
             .padding(.bottom, Tokens.space1)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.
@@ -222,6 +241,23 @@ private struct DayPage: View {
         // Here, not on the strip: with no events yet the strip draws
         // nothing, and its own task never ran to find any.
         .task(id: day) { calendar.show(day) }
+        // The notes that link to this day sit under it, as on Kore's day slide.
+        .task(id: path) {
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            chrome.path = path
+            chrome.title = stem
+            chrome.vault = store.vault
+            chrome.openSource = { source in
+                if let linked = store.dailyDate(of: source.path) {
+                    NotificationCenter.default.post(name: .koreOpenDay, object: linked)
+                } else {
+                    openNote(source)
+                }
+            }
+            backlinks = nil
+            let found = await store.backlinks(to: NoteSummary(path: path, title: stem, preview: "", modified: day, folder: (path as NSString).deletingLastPathComponent))
+            withAnimation(.snappy) { backlinks = found }
+        }
     }
 }
 

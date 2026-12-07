@@ -4,7 +4,7 @@ import { getVaultLayout } from '../graph/vault-layout'
 import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
 import { activateKoreCloud, updateKoreCloudWorker, type Activated } from './activate'
 import { KoreCloud, type DeviceKind } from './client'
-import type { Fetch } from './cloudflare'
+import { Cloudflare, accountPlan, type Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
 import type { PairingInvite } from './pairing'
 import type { LocalNote } from './upload'
@@ -289,6 +289,23 @@ export async function refreshKoreCloudWorker(options: {
     return 'needs-token'
   }
   return 'updated'
+}
+
+/**
+ * On the Mac that set Kore Cloud up: read the account's Workers plan from
+ * Cloudflare with the kept token and tell the Worker, so the space meter's
+ * cap (500 MB free, 10 GB paid) follows an upgrade on every device. Does
+ * nothing without a kept token or when Cloudflare does not say.
+ */
+export async function refreshKoreCloudPlan(options: { fetch: Fetch }): Promise<void> {
+  const stored = await loadKoreCloud()
+  if (stored?.token === undefined || stored.token === '') {
+    return
+  }
+  const plan = await accountPlan(new Cloudflare(stored.token, options.fetch), stored.accountId)
+  if (plan !== null) {
+    await koreCloudClient(stored, options.fetch).setPlan(plan)
+  }
 }
 
 /** The saved Kore Cloud as a client: agents, revoking one, pairing, sync. */

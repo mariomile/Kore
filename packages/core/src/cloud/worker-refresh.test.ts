@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
-import { KORE_CLOUD_SECRET, refreshKoreCloudWorker, type StoredKoreCloud } from './app'
+import {
+  KORE_CLOUD_SECRET,
+  refreshKoreCloudPlan,
+  refreshKoreCloudWorker,
+  type StoredKoreCloud,
+} from './app'
 import type { Fetch } from './cloudflare'
 import { WORKER_VERSION, isOlderVersion } from './worker-version'
 
@@ -75,5 +80,71 @@ describe('refreshKoreCloudWorker', () => {
     keep(null)
     const loadBundle = vi.fn(async () => '')
     expect(await refreshKoreCloudWorker({ fetch: workerAt('0.1.0'), loadBundle })).toBe('current')
+  })
+})
+
+describe('refreshKoreCloudPlan', () => {
+  /** Cloudflare answering the subscriptions call, and the Worker recording what it is told. */
+  function cloudflare(answer: Response): { fetch: Fetch; plans: unknown[] } {
+    const plans: unknown[] = []
+    const fetch: Fetch = async (input, init) => {
+      if (input.startsWith('https://api.cloudflare.com/')) {
+        expect(input).toContain('/accounts/acc/subscriptions')
+        return answer.clone()
+      }
+      expect(input).toBe(`${stored.url}/storage/plan`)
+      plans.push(JSON.parse(String(init?.body)))
+      return Response.json({ plan: 'x' })
+    }
+    return { fetch, plans }
+  }
+
+  it('tells the Worker about an active Workers Paid subscription', async () => {
+    keep({ ...stored, token: 'cf-token' })
+    const { fetch, plans } = cloudflare(
+      Response.json({
+        success: true,
+        result: [
+          { state: 'Paid', rate_plan: { id: 'workers_paid' } },
+          { state: 'Paid', rate_plan: { id: 'pro' } },
+        ],
+      }),
+    )
+    await refreshKoreCloudPlan({ fetch })
+    expect(plans).toEqual([{ plan: 'paid' }])
+  })
+
+  it('says free when Workers Paid was cancelled', async () => {
+    keep({ ...stored, token: 'cf-token' })
+    const { fetch, plans } = cloudflare(
+      Response.json({
+        success: true,
+        result: [{ state: 'Cancelled', rate_plan: { id: 'workers_paid' } }],
+      }),
+    )
+    await refreshKoreCloudPlan({ fetch })
+    expect(plans).toEqual([{ plan: 'free' }])
+  })
+
+  it('leaves the plan alone when the token cannot read billing', async () => {
+    keep({ ...stored, token: 'cf-token' })
+    const { fetch, plans } = cloudflare(
+      Response.json(
+        {
+          success: false,
+          errors: [{ code: 9109, message: 'Unauthorized to access requested resource' }],
+        },
+        { status: 403 },
+      ),
+    )
+    await refreshKoreCloudPlan({ fetch })
+    expect(plans).toEqual([])
+  })
+
+  it('does nothing without a kept token', async () => {
+    keep(stored)
+    const fetch = vi.fn<Fetch>()
+    await refreshKoreCloudPlan({ fetch })
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

@@ -3,13 +3,8 @@ import type { SyncPrimary } from '@kore/core'
 import { useSyncControls } from '@/providers/sync-controls'
 import { SettingsSection } from './section'
 import { settingsSectionDomId } from './sections'
-import {
-  AddDeviceDialog,
-  SyncDeviceList,
-  SyncMethodTiles,
-  SyncStatusHero,
-  SyncStorageMeter,
-} from './sync-overview'
+import { AddDeviceDialog, SyncDeviceList, SyncMethodTiles, SyncStatusHero } from './sync-overview'
+import { SyncStorageMeter } from './sync-storage-meter'
 
 /** How often the device list is asked for again while the pairing code shows. */
 const PAIRING_REFRESH_MS = 3_000

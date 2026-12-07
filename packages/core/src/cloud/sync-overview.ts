@@ -1,6 +1,7 @@
 import type { CloudSyncStatus } from './sync-engine'
 import type { SyncStatus } from '../sync/engine'
 import type { DeviceKind, KoreCloudDevice } from './client'
+import type { SyncStorage } from './storage-plan'
 
 /**
  * What Settings → Sync shows, whatever carries the vault between devices
@@ -33,11 +34,7 @@ export interface SyncDevice {
   isThisDevice: boolean
 }
 
-export interface SyncStorage {
-  usedBytes: number
-  /** The plan's cap for one database (500 MB on Cloudflare's free plan). */
-  limitBytes: number
-}
+export type { CloudPlan, SyncStorage, SyncStorageParts } from './storage-plan'
 
 export interface SyncBackups {
   /** Kore Cloud copying every note to a GitHub repo; null until set up. */

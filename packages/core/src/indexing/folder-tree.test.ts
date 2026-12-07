@@ -168,8 +168,10 @@ describe('filterFolderTree', () => {
     { path: 'Active/Projects/Kore/Roadmap.md', title: 'Roadmap' },
     { path: 'Inbox/Idea.md', title: 'Idea' },
   ])
-  const names = (folder: { name: string; folders: readonly { name: string; folders: readonly unknown[] }[] }): string[] =>
-    folder.folders.map((child) => child.name)
+  const names = (folder: {
+    name: string
+    folders: readonly { name: string; folders: readonly unknown[] }[]
+  }): string[] => folder.folders.map((child) => child.name)
 
   it('returns the tree untouched for a blank query', () => {
     expect(filterFolderTree(tree, '  ')).toEqual({ tree, expand: [] })

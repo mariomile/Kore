@@ -31,9 +31,15 @@ const deleteConversation = vi.hoisted(() => vi.fn(async () => {}))
 const newChat = vi.hoisted(() => vi.fn(() => 'chat-new'))
 const getTagTree = vi.hoisted(() => vi.fn<() => Promise<TagTreeNode[]>>(async () => []))
 const listTagTypes = vi.hoisted(() =>
-  vi.fn<() => Promise<{ tagKey: string; notePath: string; type: { properties: []; folder?: string; icon?: string } }[]>>(
-    async () => [],
-  ),
+  vi.fn<
+    () => Promise<
+      {
+        tagKey: string
+        notePath: string
+        type: { properties: []; folder?: string; icon?: string }
+      }[]
+    >
+  >(async () => []),
 )
 const getFolderTree = vi.hoisted(() =>
   vi.fn<() => Promise<FolderTreeFolder>>(async () => ({

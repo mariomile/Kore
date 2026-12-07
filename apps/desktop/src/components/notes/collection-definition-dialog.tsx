@@ -271,9 +271,7 @@ export function CollectionDefinitionDialog({
         }
       >
         <DialogHeader>
-          <DialogTitle>
-            {definition === undefined ? 'Create view' : 'Configure view'}
-          </DialogTitle>
+          <DialogTitle>{definition === undefined ? 'Create view' : 'Configure view'}</DialogTitle>
           <DialogDescription>
             Reuse one selection of original notes. Types are alternatives; a relation, when set,
             must also match.

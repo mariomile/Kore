@@ -515,9 +515,7 @@ describe('Collection flow (fake bridge, no module mocks below the hooks)', () =>
       .toBeInTheDocument()
     await expect.element(view.getByRole('tab', { name: 'Grid' })).toBeInTheDocument()
     expect(view.getByRole('button', { name: 'Saved views' }).query()).toBeNull()
-    await expect
-      .element(view.getByRole('button', { name: 'View options' }))
-      .toBeInTheDocument()
+    await expect.element(view.getByRole('button', { name: 'View options' })).toBeInTheDocument()
     expect(view.getByRole('button', { name: 'Import CSV into the collection' }).query()).toBeNull()
     expect(view.getByRole('button', { name: 'Export collection as CSV' }).query()).toBeNull()
     expect(view.getByRole('button', { name: 'Columns' }).query()).toBeNull()

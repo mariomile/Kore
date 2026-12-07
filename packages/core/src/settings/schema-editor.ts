@@ -215,13 +215,13 @@ export const sidebarSectionsSchema = z
  */
 function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly T[]): T[] {
   const result = [...ordered]
-  defaults.forEach((id, index) => {
+  for (const [index, id] of defaults.entries()) {
     if (result.includes(id)) {
-      return
+      continue
     }
     const next = defaults.slice(index + 1).find((later) => result.includes(later))
     result.splice(next === undefined ? result.length : result.indexOf(next), 0, id)
-  })
+  }
   return result
 }
 

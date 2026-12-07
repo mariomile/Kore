@@ -188,43 +188,13 @@ struct CaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var task = ""
     @State private var writingTask = false
-    @State private var dictation = Dictation()
     @State private var recording = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space4) {
             if recording {
-                VStack(alignment: .leading, spacing: Tokens.space3) {
-                    Text(dictation.denied ? "Allow the microphone and speech recognition for Kore Native in Settings." : dictation.text.isEmpty ? "Listening…" : dictation.text)
-                        .font(.inter(17))
-                        .foregroundStyle(Color(token: dictation.text.isEmpty ? Tokens.textMuted : Tokens.text))
-                        .lineLimit(4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack {
-                        Button("Cancel") { dictation.stop(); dismiss() }
-                            .font(.inter(15, .medium))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .frame(minHeight: 44)
-                        Spacer()
-                        Button(action: saveMemo) {
-                            HStack(spacing: Tokens.space2) {
-                                Circle().fill(Color(token: Tokens.textOnAccent))
-                                    .frame(width: 8, height: 8)
-                                    .scaleEffect(1 + CGFloat(dictation.level))
-                                    .animation(.easeOut(duration: 0.12), value: dictation.level)
-                                Text("Add to today").font(.inter(15, .semibold))
-                            }
-                            .foregroundStyle(Color(token: Tokens.textOnAccent))
-                            .padding(.horizontal, Tokens.space5)
-                            .frame(height: 44)
-                            .background(Capsule().fill(Color(token: Tokens.accentFill)))
-                        }
-                        .buttonStyle(PressScaleStyle())
-                    }
-                }
-                .padding(Tokens.space4)
-                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+                AudioMemoPanel(vault: store.vault) { dismiss() }
             } else if writingTask {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Circle", size: 22)
@@ -246,7 +216,6 @@ struct CaptureSheet: View {
                     tile("Note", icon: "NotePlus") { dismiss(); note() }
                     tile("Voice", icon: "Microphone") {
                         withAnimation(.snappy) { recording = true }
-                        Task { await dictation.start() }
                     }
                 }
             }
@@ -260,8 +229,7 @@ struct CaptureSheet: View {
                 writingTask = true
             }
         }
-        .presentationDetents([.height(recording ? 200 : writingTask ? 112 : 128)])
-        .onDisappear { dictation.stop() }
+        .presentationDetents([.height(recording ? 250 : writingTask ? 112 : 128)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }
@@ -280,23 +248,6 @@ struct CaptureSheet: View {
             .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
-    }
-
-    /// A voice memo: the words go to today's note as a line of their own.
-    private func saveMemo() {
-        Task { await save(memo: dictation.finish()) }
-    }
-
-    private func save(memo: String) {
-        let text = memo.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { dismiss(); return }
-        let path = store.daily.path(for: .now)
-        let time = Date.now.formatted(date: .omitted, time: .shortened)
-        if (try? store.vault.append("- \(time) \(text)", to: path)) != nil {
-            wrote(path)
-            Haptics.notify(.success)
-        }
-        dismiss()
     }
 
     /// Tells this process at once (the Daily page reloads, Tasks recounts),

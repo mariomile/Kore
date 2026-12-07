@@ -5,14 +5,9 @@ import Security
 /// Naming), readable only while the iPhone is unlocked and never synced.
 enum Keychain {
     private static let service = "kore"
-    private static let anthropicAccount = "anthropic-api-key"
 
-    static var anthropicKey: String? {
-        get { read(anthropicAccount) }
-        set { setString(newValue?.trimmingCharacters(in: .whitespacesAndNewlines), anthropicAccount) }
-    }
-
-    /// Any other secret Kore keeps on this iPhone (the Kore Cloud device key).
+    /// Any secret Kore keeps on this iPhone: provider keys, the ChatGPT
+    /// session, the Kore Cloud device key.
     static func string(_ account: String) -> String? { read(account) }
 
     static func setString(_ value: String?, _ account: String) {

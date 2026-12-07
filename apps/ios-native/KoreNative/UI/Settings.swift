@@ -45,7 +45,7 @@ enum SettingsPage: Hashable, Identifiable {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, graph, agents, memory, appearance, calendar, editor, ai, connectors, about
+    case status, graph, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
 
     var title: String {
         switch self {
@@ -57,6 +57,8 @@ enum SettingsSection: CaseIterable {
         case .calendar: "Calendar"
         case .editor: "Editor"
         case .ai: "AI"
+        case .prompts: "AI prompts"
+        case .audio: "Audio memos"
         case .connectors: "Connectors"
         case .about: "About"
         }
@@ -70,7 +72,7 @@ enum SettingsSection: CaseIterable {
         case .appearance: .appearance
         case .calendar, .connectors: .connected
         case .editor: .writing
-        case .ai: .ai
+        case .ai, .prompts, .audio: .ai
         case .about: .about
         }
     }
@@ -85,6 +87,8 @@ enum SettingsSection: CaseIterable {
         case .calendar: "calendar events access open settings"
         case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders"
         case .ai: "ai provider model system prompt api key"
+        case .prompts: "ai prompts custom prompt add prompt"
+        case .audio: "audio memo transcription auto format model"
         case .connectors: "integrations connectors connected apps readwise granola highlights meetings import sync daily token key"
         case .about: "about notes version privacy policy"
         }
@@ -232,7 +236,7 @@ struct SettingsSheet: View {
         case .sync: CloudSettingsView()
         case .agents: AgentsPage()
         case .connected: ConnectedAppsPage()
-        case .ai: ChatSettingsView()
+        case .ai: AIPage()
         case .appearance: AppearancePage()
         case .writing: WritingPage()
         case .about: AboutPage()

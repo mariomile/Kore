@@ -17,8 +17,8 @@ interface TagPageTitleProps {
 export function TagPageTitle({ tag, icon }: TagPageTitleProps): ReactElement {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <TagIcon icon={icon} className="size-6 text-text-muted" emojiClassName="text-2xl" />
-      <h1 className="app-page-title min-w-0 truncate text-text">{tagDisplayName(tag)}</h1>
+      <TagIcon icon={icon} className="size-4 text-text-muted" emojiClassName="text-base" />
+      <h1 className="app-bar-title min-w-0 truncate text-text">{tagDisplayName(tag)}</h1>
     </div>
   )
 }

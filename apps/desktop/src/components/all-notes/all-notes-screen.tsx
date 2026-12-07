@@ -589,16 +589,16 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
         onRequestTrash={openTrashConfirm}
         onDone={selection.clear}
       />
-      <header className="flex flex-none flex-wrap items-center justify-between gap-3 py-5 pl-12 pr-7">
+      <header className="flex h-14 flex-none items-center justify-between gap-3 pl-12 pr-7">
         {folderPath !== null ? (
-          <FolderPathTitle folder={folderPath} />
+          <FolderPathTitle folder={folderPath} className="flex-1" />
         ) : tag === null ? (
-          <h1 className="app-page-title text-text">{inbox ? 'Inbox' : 'Notes'}</h1>
+          <h1 className="app-bar-title text-text">{inbox ? 'Inbox' : 'Notes'}</h1>
         ) : (
           <TagPageTitle tag={tag} icon={tagType?.icon} />
         )}
         {tag === null ? (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-none items-center gap-2">
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (

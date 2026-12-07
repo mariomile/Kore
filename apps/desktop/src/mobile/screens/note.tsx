@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { isTemplatePath, isUntitledNotePath, weekFromWeeklyPath, weeklyNoteTitle } from '@kore/core'
+import { NoteFolderBreadcrumb } from '@/components/note-folder-breadcrumb'
 import { NotePane } from '@/components/note-pane'
 import { NoteOutlineRail } from '@/components/notes/note-outline-rail'
 import { NoteTagPickerDrawer } from '@/components/notes/note-type-picker'
@@ -123,6 +124,9 @@ export function MobileNote({ path }: { path: string }): ReactElement {
         ref={barRef}
         title={titleInBar ? barTitle : ''}
         accessibleTitle={untitled ? 'New note' : 'Edit note'}
+        location={
+          <NoteFolderBreadcrumb path={path} nearest={2} className="mb-0 ml-0 text-[13px]" />
+        }
         onBack={() => (canBack ? back() : navigate({ kind: 'today' }))}
         trailing={
           <NoteActionsMenu
@@ -153,6 +157,7 @@ export function MobileNote({ path }: { path: string }): ReactElement {
           lazy
           autoFocus={untitled}
           showBacklinks={false}
+          showBreadcrumb={false}
           // The daily surface gets its top inset from the date header; a
           // plain note has no chrome between the header bar and the body,
           // so the pane carries the vertical breathing room itself.

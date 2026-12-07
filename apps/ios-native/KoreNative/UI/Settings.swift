@@ -337,6 +337,9 @@ private struct ConnectedAppsPage: View {
 
 /// Writing: how the note text behaves, and how Notes opens.
 private struct WritingPage: View {
+    @State private var smoothCaret = EditorPrefs.smoothCaret
+    @State private var startWithBullet = EditorPrefs.startWithBullet
+    @State private var bulletAfterHeading = EditorPrefs.bulletAfterHeading
     @State private var autocorrect = EditorPrefs.autocorrect
     @State private var spellCheck = EditorPrefs.spellCheck
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
@@ -344,6 +347,15 @@ private struct WritingPage: View {
     var body: some View {
         List {
             Section {
+                Toggle("Smooth caret animation", isOn: $smoothCaret)
+                    .onChange(of: smoothCaret) { _, on in EditorPrefs.smoothCaret = on }
+                    .frame(minHeight: 44)
+                Toggle("Start with a bullet", isOn: $startWithBullet)
+                    .onChange(of: startWithBullet) { _, on in EditorPrefs.startWithBullet = on }
+                    .frame(minHeight: 44)
+                Toggle("Bullet after a heading", isOn: $bulletAfterHeading)
+                    .onChange(of: bulletAfterHeading) { _, on in EditorPrefs.bulletAfterHeading = on }
+                    .frame(minHeight: 44)
                 Toggle("Autocorrect", isOn: $autocorrect)
                     .onChange(of: autocorrect) { _, on in EditorPrefs.autocorrect = on }
                     .frame(minHeight: 44)

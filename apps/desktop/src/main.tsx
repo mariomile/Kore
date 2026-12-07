@@ -5,6 +5,7 @@ import { queryClient } from '@/lib/query-client'
 import { registerAppCommands } from '@/lib/commands/app-commands'
 import { installLogForwarding } from '@/lib/log-forwarding'
 import { markLaunch } from '@/lib/launch-timing'
+import { installResponsivenessLog } from '@/lib/responsiveness-log'
 import { installLinkPreviewStore } from '@/lib/link-preview-store'
 import { installNativeMenu } from '@/lib/native-menu/menu'
 import { installTauriBridge } from '@/lib/tauri-bridge'
@@ -23,6 +24,7 @@ import '@/styles/index.css'
 
 installTauriBridge()
 installLogForwarding()
+installResponsivenessLog()
 installLinkPreviewStore()
 markLaunch('script')
 if (isQuickCaptureWindow()) {

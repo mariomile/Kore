@@ -89,6 +89,7 @@ const USED = [
   'Star',
   'Home',
   'Sun',
+  'Notebook',
   'Refresh',
   'CloudOff',
   'Locate',

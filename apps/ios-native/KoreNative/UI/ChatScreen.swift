@@ -32,6 +32,8 @@ struct ChatScreen: View {
     @State private var shooting = false
     @State private var showMadeWithAI = false
     @State private var toast: String?
+    @State private var showAllPrompts = false
+    @State private var addingProvider = false
     @FocusState private var composing: Bool
 
     var body: some View {
@@ -200,28 +202,70 @@ struct ChatScreen: View {
         .onTapGesture { composing = false }
     }
 
+    /// The empty transcript's lists, as Kore's (mobile/chat-suggestions.tsx):
+    /// questions a tap sends, then the saved prompts that stand on their own,
+    /// which a tap puts in the composer to finish.
     private var suggestions: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Tokens.space2) {
-                ForEach(Self.starters, id: \.self) { line in
-                    Button { send(line) } label: {
-                        Text(line)
-                            .font(.inter(14, .medium))
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .glassEffect(.regular.interactive(), in: .capsule)
+        let prompts = AIStore.shared.prompts.filter { !$0.body.contains("{{") }
+        let shown = showAllPrompts ? prompts : Array(prompts.prefix(3))
+        return VStack(alignment: .leading, spacing: Tokens.space1) {
+            if AIStore.shared.providers.isEmpty {
+                suggestionRow("Add an AI provider", icon: "Plus") { addingProvider = true }
+                    .padding(.bottom, Tokens.space3)
+            }
+            SectionTitle(text: "Suggestions").padding(.horizontal, Tokens.space3)
+            ForEach(Self.starters, id: \.text) { starter in
+                suggestionRow(starter.text, icon: starter.icon) {
+                    Haptics.impact(.light)
+                    send(starter.text)
                 }
             }
-            .padding(.horizontal, Tokens.space4)
+            if !prompts.isEmpty {
+                SectionTitle(text: "Your prompts").padding(.horizontal, Tokens.space3).padding(.top, Tokens.space4)
+                ForEach(shown) { prompt in
+                    suggestionRow(prompt.label, icon: "Sparkles") {
+                        Haptics.impact(.light)
+                        draft = prompt.body
+                        composing = true
+                    }
+                }
+                if prompts.count > 3, !showAllPrompts {
+                    Button { withAnimation(.snappy) { showAllPrompts = true } } label: {
+                        Text("Show \(prompts.count - 3) more")
+                            .font(.inter(14, .medium))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Tokens.space2)
         .padding(.bottom, Tokens.space3)
+        .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
     }
 
-    private static let starters = ["What's on today?", "Summarize my week", "What are my open tasks?", "What did I write about recently?"]
+    private func suggestionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                Text(title).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Tokens.space3)
+            .frame(minHeight: 48)
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+        }
+        .buttonStyle(RowPressStyle())
+    }
+
+    private static let starters: [(text: String, icon: String)] = [
+        ("Summarize my week", "CalendarDays"),
+        ("What should I focus on today?", "Sun"),
+        ("Which follow-ups am I missing?", "Flag"),
+    ]
 
     private static func greetingLine(name: String) -> String {
         let hello = switch Calendar.current.component(.hour, from: .now) {
@@ -260,8 +304,36 @@ struct ChatScreen: View {
 
     // MARK: Composer
 
+    /// A typed message while a reply streams redirects it (Kore's steering).
+    private var steering: Bool {
+        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && chat.attachedImages.isEmpty
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
+            if chat.isEmpty, !steering {
+                // What the question runs over: a label, not a control.
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: "Notebook", size: 16)
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(token: Tokens.surface)))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("All notes").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                        Text(store.vault.root.lastPathComponent).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.vertical, Tokens.space1)
+                .padding(.leading, Tokens.space1)
+                .padding(.trailing, Tokens.space3)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Context: all notes in \(store.vault.root.lastPathComponent)")
+            }
+            if steering {
+                Text("Steering, sent to the current reply").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+            }
             if !chat.attachedImages.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: Tokens.space2) {
@@ -468,9 +540,12 @@ struct ChatScreen: View {
     private var sendButton: some View {
         let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty
         return Button {
-            if chat.streaming { chat.stop() } else { send(draft) }
+            if steering {
+                chat.stop()
+                send(draft)
+            } else if chat.streaming { chat.stop() } else { send(draft) }
         } label: {
-            KoreIcon(name: chat.streaming ? "Stop" : "ArrowUp", size: 22)
+            KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
                 .id(chat.streaming)
                 .transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -484,7 +559,7 @@ struct ChatScreen: View {
         .animation(.snappy, value: canSend)
         .animation(.spring(duration: 0.3, bounce: 0.3), value: chat.streaming)
         .disabled(!chat.streaming && !canSend)
-        .accessibilityLabel(chat.streaming ? "Stop" : "Send")
+        .accessibilityLabel(steering ? "Steer" : chat.streaming ? "Stop" : "Send")
     }
 
     // MARK: Actions

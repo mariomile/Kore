@@ -148,6 +148,21 @@ targets:
   # Drives the app through every screen for the overview video
   # (bench/video/kore-native-overview.mp4). Run with xcodebuild test; see
   # KoreNativeUITests/TourTests.swift.
+  # Request building and response handling for every AI provider, the audio
+  # memo text pieces and the Ask AI edits, against sample payloads.
+  KoreNativeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KoreNativeTests
+    dependencies:
+      - target: KoreNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kore Native.app/Kore Native"
+        BUNDLE_LOADER: "$(TEST_HOST)"
   KoreNativeUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -167,4 +182,5 @@ schemes:
         KoreNative: all
     test:
       targets:
+        - KoreNativeTests
         - KoreNativeUITests

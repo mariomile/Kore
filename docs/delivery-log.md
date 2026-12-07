@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.174.0 (2026-12-07): #855 iPhone chat alive; #863 quiet location line; #854 Last opened sort; #862 AI settings split.
 - 0.173.0 (2026-12-06): #861 + #856 Mac lag fixes; #860 chat edits with Undo; #858 folder tree picker; #824 fast Mac launch.
 - 0.172.0 (2026-12-06): #857 chat edits on iPhone; #853 Granola sync errors; #848 HTML previews; #851 cyber-brain 0.6; #849 #852 MCP reads.
 - 0.171.0 (2026-12-06): #842 sync lock cleanup; #843 iPhone folder pages; #808 Kore Cloud memory run records; #818 title-less notes titled by name; #826 background updates; #845 Agents list; #827 caret on Back; #829 heading fold; #828 On this day; #830 focus mode; #839 daily setup; #846 CLI grep/MCP commits.

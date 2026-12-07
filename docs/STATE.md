@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-07 — 0.174.0
+
+- Shipped #855 iPhone chat alive (live thinking, 17pt, edge-to-edge sheet, focus on notes); #863 quiet one-line location in every bar; #854 Last opened sort + one shape per view; #862 AI in Kore / Other AIs settings, Approve memory writes removed.
+
 ## 2026-12-06 — 0.173.0
 
 - Shipped the Mac lag fixes #861 (embedding no longer floods memory, yields to typing/scrolling) and #856 (short day no longer scrolls); #860 chat edits land with Undo; #858 searchable folder tree for type folder and Move to; #824 Mac fast launch skips the loading mark.

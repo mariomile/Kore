@@ -141,7 +141,7 @@ struct KoreTabBar: View {
         }
         .padding(vertical ? .vertical : .horizontal, Tokens.space4)
         .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
-        .sensoryFeedback(.selection, trigger: tab)
+        .koreFeedback(.selection, trigger: tab)
     }
 
     private func select(_ item: AppTab) {
@@ -294,7 +294,7 @@ struct CaptureSheet: View {
         let time = Date.now.formatted(date: .omitted, time: .shortened)
         if (try? store.vault.append("- \(time) \(text)", to: path)) != nil {
             wrote(path)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notify(.success)
         }
         dismiss()
     }
@@ -314,7 +314,7 @@ struct CaptureSheet: View {
         let path = store.daily.path(for: .now)
         if (try? store.vault.append("- [ ] " + text, to: path)) != nil {
             wrote(path)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notify(.success)
         }
         dismiss()
     }
@@ -341,7 +341,7 @@ struct SettingsSheet: View {
         switch cloud.status {
         case .synced, .off: "On"
         case .syncing: "Syncing"
-        case .offline: "Offline"
+        case .offline, .failed: "Offline"
         case .paused: "Paused"
         }
     }
@@ -452,12 +452,19 @@ final class KeyboardWatch {
 /// any frame where the pages don't cover the screen (the keyboard sliding
 /// away, a sheet settling, a rotation) showed a black band on device.
 struct WindowBackground: UIViewRepresentable {
+    /// Bumped when the theme changes, so the window is painted again.
+    var revision = 0
+
     func makeUIView(context: Context) -> UIView { Probe() }
-    func updateUIView(_ view: UIView, context: Context) {}
+    func updateUIView(_ view: UIView, context: Context) { (view as? Probe)?.paint() }
 
     private final class Probe: UIView {
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            paint()
+        }
+
+        func paint() {
             window?.backgroundColor = Tokens.surfaceApp
             window?.rootViewController?.view.backgroundColor = Tokens.surfaceApp
         }

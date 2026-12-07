@@ -141,9 +141,9 @@ struct DayEventsStrip: View {
             let result = await Task.detached(priority: .userInitiated) {
                 try? vault.addMeeting(on: day, title: title, attendees: people, time: time)
             }.value
-            guard let result else { UINotificationFeedbackGenerator().notificationOccurred(.error); return }
+            guard let result else { Haptics.notify(.error); return }
             result.wrote.forEach(noteChanged)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notify(.success)
             added(result.note)
         }
     }

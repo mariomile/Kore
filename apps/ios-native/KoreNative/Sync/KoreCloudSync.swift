@@ -14,13 +14,18 @@ final class KoreCloudSync {
         case off
         case syncing
         case synced(Date)
+        /// Not reachable: no network, or the Worker did not answer.
         case offline(String)
+        /// Kore Cloud answered with an error.
+        case failed(String)
         case paused(CloudSyncEngine.Paused)
     }
 
     private(set) var access = CloudAccess.saved
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
+    /// What the running cycle is on, while one runs.
+    private(set) var step: SyncStep?
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
@@ -94,6 +99,12 @@ final class KoreCloudSync {
         }
     }
 
+    /// The devices and space of this Kore Cloud, for Settings, Sync.
+    func devices() async throws -> CloudDevices {
+        guard let access else { throw CloudError.http(401, "") }
+        return try await CloudClient(access: access).devices()
+    }
+
     /// The user's yes to a paused mass deletion.
     func confirmDeletions() {
         confirmNext = true
@@ -107,13 +118,18 @@ final class KoreCloudSync {
         if case .paused = status {} else { status = .syncing }
         let outcome: Status
         do {
-            let paused = try await engine.sync(confirmDeletions: confirm)
+            let paused = try await engine.sync(confirmDeletions: confirm) { [weak self] step in
+                Task { @MainActor in self?.step = step }
+            }
             outcome = paused.map(Status.paused) ?? .synced(Date())
+        } catch let error as CloudError {
+            if case .unreachable = error { outcome = .offline(error.localizedDescription) } else { outcome = .failed(error.localizedDescription) }
         } catch {
-            outcome = .offline(error.localizedDescription)
+            outcome = .failed(error.localizedDescription)
         }
         // Disconnected meanwhile: this run's answer no longer applies.
         guard self.engine === engine else { return }
+        step = nil
         status = outcome
         notesInSync = await engine.trackedCount
         await show(engine.takeDiskChanges())

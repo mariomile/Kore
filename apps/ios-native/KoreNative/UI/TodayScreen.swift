@@ -67,7 +67,7 @@ struct TodayScreen: View {
         .background(Color(token: Tokens.surfaceApp))
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
-        .sensoryFeedback(.selection, trigger: day)
+        .koreFeedback(.selection, trigger: day)
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .sheet(isPresented: $showMonth) {
             MonthPicker(day: Binding(get: { day }, set: go(to:)))

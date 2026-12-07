@@ -274,8 +274,8 @@ struct NoteListScreen: View {
             }
             .padding(.horizontal, Tokens.space4)
         }
-        .sensoryFeedback(.selection, trigger: pinnedOnly)
-        .sensoryFeedback(.selection, trigger: dailyOnly)
+        .koreFeedback(.selection, trigger: pinnedOnly)
+        .koreFeedback(.selection, trigger: dailyOnly)
     }
 
     // MARK: Sections
@@ -555,7 +555,7 @@ struct LayoutToggle: View {
         }
         .padding(2)
         .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-        .sensoryFeedback(.selection, trigger: layout)
+        .koreFeedback(.selection, trigger: layout)
     }
 
     private func option(_ value: NoteListScreen.Layout, icon: String, label: String) -> some View {

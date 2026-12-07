@@ -9,7 +9,7 @@ struct OpenNoteAction {
     /// Opens a tapped `[[link]]`; a warning tap when no note matches.
     @MainActor func callAsFunction(link: String, in store: VaultStore) {
         guard let note = store.resolve(link) else {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            Haptics.notify(.warning)
             return
         }
         Perf.shared.begin("note_open")

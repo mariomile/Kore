@@ -72,7 +72,7 @@ final class ChatController {
     private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
-        let system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice)
+        let system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil)
         if DemoEngine.on {
             engine = DemoEngine()
         } else if model.onDevice {

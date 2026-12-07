@@ -6,7 +6,7 @@ import UIKit
 enum Haptics {
     static func selection() {
         guard Appearance.haptics else { return }
-        Haptics.selection()
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {

@@ -159,6 +159,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let p = NSMutableParagraphStyle()
         p.firstLineHeadIndent = Tokens.space4
         p.headIndent = Tokens.space4
+        p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
         if card.first { p.paragraphSpacingBefore = Tokens.space4 }
@@ -810,13 +811,19 @@ final class MarkerFragment: NSTextLayoutFragment {
         return host.textContainer.size.width - 2 * host.textContainer.lineFragmentPadding
     }
 
+    /// The text column's left edge in this fragment's coordinates, which
+    /// start wherever TextKit placed the fragment.
+    private var columnLeft: CGFloat {
+        -layoutFragmentFrame.minX + (host?.textContainer.lineFragmentPadding ?? 0)
+    }
+
     /// The gutter sits left of the text, outside the glyph bounds TextKit
     /// would otherwise clip the drawing to; a springing box reaches a little
     /// above and below the line. Pictures and cards reach across the text.
     override var renderingSurfaceBounds: CGRect {
         var bounds = super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
-        if card != nil { bounds = bounds.union(CGRect(x: 0, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        if card != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         if let linkCard { bounds = bounds.union(linkCard.frame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         return bounds
@@ -830,7 +837,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         var y = Tokens.space1
         var frames = images.blocks.map { embed in
             defer { y += embed.size.height + Tokens.space2 }
-            return (embed.source, CGRect(origin: CGPoint(x: images.indent, y: y), size: embed.size), false)
+            return (embed.source, CGRect(origin: CGPoint(x: columnLeft + images.indent, y: y), size: embed.size), false)
         }
         for image in images.inline {
             guard let line = textLineFragments.first(where: { NSLocationInRange(image.index, $0.characterRange) }) ?? textLineFragments.last else { continue }
@@ -933,7 +940,8 @@ final class MarkerFragment: NSTextLayoutFragment {
     /// page, or a wash of a callout's ink with its icon on the first line.
     private func drawCard(_ card: CardPart, at point: CGPoint) {
         let traits = host?.traitCollection ?? UITraitCollection.current
-        let rect = CGRect(x: point.x, y: point.y, width: textWidth, height: layoutFragmentFrame.height)
+        // From the text column's left edge, whatever this fragment's own indent.
+        let rect = CGRect(x: point.x + columnLeft, y: point.y, width: textWidth, height: layoutFragmentFrame.height)
         var corners: UIRectCorner = []
         if card.first { corners.formUnion([.topLeft, .topRight]) }
         if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
@@ -944,7 +952,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let bounds = line.typographicBounds
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
         let size = MarkdownStyler.calloutIconSize
-        let x = point.x + bounds.minX + Tokens.space4
+        let x = point.x + columnLeft + Tokens.space4
         if let name = card.icon {
             let centerY = baseline - Tokens.inter(Tokens.bodySize).capHeight / 2
             UIImage.kore(name, size: size)?.withTintColor(tone, renderingMode: .alwaysOriginal)

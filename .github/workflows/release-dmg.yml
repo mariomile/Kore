@@ -183,7 +183,7 @@ jobs:
           printf '%s' "$clean_certificate" | base64 --decode > "$p12_path"
           security create-keychain -p preflight "$check_keychain"
           security unlock-keychain -p preflight "$check_keychain"
-          if ! security import "$p12_path" -P "$CERTIFICATE_PASSWORD" -k "$check_keychain" > /dev/null; then
+          if ! security import "$p12_path" -P "$CERTIFICATE_PASSWORD" -A -k "$check_keychain" > /dev/null; then
             echo "::error::APPLE_CERTIFICATE could not be imported: check that APPLE_CERTIFICATE_PASSWORD is the password the .p12 was exported with."
             exit 1
           fi
@@ -191,6 +191,26 @@ jobs:
             echo "::error::APPLE_CERTIFICATE holds no 'Developer ID Application' certificate, only a key. Re-export it from Keychain Access > My Certificates by right-clicking the certificate row, not the private key under it."
             exit 1
           fi
+          # Keep only the Developer ID identity. The bundler signs with the
+          # alphabetically first identity in the .p12, so an export that also
+          # carries "Apple Development" (what `security export -t identities`
+          # produces) would be signed with that one and rejected by notarization.
+          security find-identity -p codesigning "$check_keychain" \
+            | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\([^"]*\)".*$/\1 \2/p' | sort -u \
+            | while read -r hash name; do
+                case "$name" in
+                  'Developer ID Application:'*) ;;
+                  *) echo "Dropping signing identity: $name"; security delete-identity -Z "$hash" "$check_keychain" ;;
+                esac
+              done
+          identities=$(security find-identity -p codesigning "$check_keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) .*/\1/p' | sort -u | wc -l)
+          if [ "$identities" -ne 1 ]; then
+            echo "::error::Expected exactly one signing identity (Developer ID Application) after cleanup, found $identities."
+            exit 1
+          fi
+          security export -k "$check_keychain" -t identities -f pkcs12 -P "$CERTIFICATE_PASSWORD" -o "$p12_path"
+          clean_certificate=$(base64 -i "$p12_path" | tr -d '\n\r ')
+          echo "::add-mask::$clean_certificate"
           security delete-keychain "$check_keychain"
           rm -f "$p12_path"
           {

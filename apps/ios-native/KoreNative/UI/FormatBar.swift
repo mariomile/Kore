@@ -5,31 +5,50 @@ import UIKit
 /// way Apple's own apps place controls on glass. While a `[[link` is being
 /// typed the same capsule turns into note suggestions, like QuickType.
 final class FormatBar: UIView {
+    /// The same tools, in the same order, as the Tauri iPhone keyboard
+    /// toolbar (apps/desktop/src/mobile/formatting-toolbar.tsx).
     enum Action: CaseIterable {
-        case task, bullet, heading, bold, link, dismiss
+        case slash, list, task, link, tag, outdent, indent, moveUp, moveDown, image, dismiss
 
-        /// The Kore icon, as the Tauri iPhone toolbar draws it.
         var icon: String {
             switch self {
+            case .slash: "Slash"
+            case .list: "List"
             case .task: "Checklist"
-            case .bullet: "List"
-            case .heading: "Heading"
-            case .bold: "Bold"
             case .link: "WikiLink"
+            case .tag: "Hash"
+            case .outdent: "IndentDecrease"
+            case .indent: "IndentIncrease"
+            case .moveUp: "ArrowUp"
+            case .moveDown: "ArrowDown"
+            case .image: "Image"
             case .dismiss: "ChevronDown"
             }
         }
 
         var label: String {
             switch self {
-            case .task: "To-do"
-            case .bullet: "Bulleted list"
-            case .heading: "Heading"
-            case .bold: "Bold"
-            case .link: "Link to a note"
+            case .slash: "Slash command"
+            case .list: "Cycle list style"
+            case .task: "Checklist"
+            case .link: "Link note"
+            case .tag: "Add tag"
+            case .outdent: "Outdent"
+            case .indent: "Indent"
+            case .moveUp: "Move up"
+            case .moveDown: "Move down"
+            case .image: "Insert image"
             case .dismiss: "Hide keyboard"
             }
         }
+
+        /// Repeats while held, like a key.
+        var repeats: Bool { [.outdent, .indent, .moveUp, .moveDown].contains(self) }
+    }
+
+    /// Which of the line tools can act on the caret's line now.
+    struct Capabilities: Equatable {
+        var outdent = false, indent = true, moveUp = false, moveDown = false
     }
 
     private let onAction: (Action) -> Void
@@ -38,6 +57,36 @@ final class FormatBar: UIView {
     private let suggestionsScroll = UIScrollView()
     private let suggestions = UIStackView()
     private var shown: [NoteSummary] = []
+    private var buttons: [Action: UIButton] = [:]
+    private var repeatTimer: Timer?
+    private var capabilities = Capabilities()
+
+    /// Dims the line tools that can't act on the caret's line.
+    func update(_ new: Capabilities) {
+        guard new != capabilities else { return }
+        capabilities = new
+        buttons[.outdent]?.isEnabled = new.outdent
+        buttons[.indent]?.isEnabled = new.indent
+        buttons[.moveUp]?.isEnabled = new.moveUp
+        buttons[.moveDown]?.isEnabled = new.moveDown
+    }
+
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        guard let button = g.view as? UIButton, let action = buttons.first(where: { $0.value === button })?.key else { return }
+        switch g.state {
+        case .began:
+            repeatTimer?.invalidate()
+            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak self, weak button] _ in
+                guard let self, let button, button.isEnabled else { self?.repeatTimer?.invalidate(); return }
+                UISelectionFeedbackGenerator().selectionChanged()
+                self.onAction(action)
+            }
+        case .ended, .cancelled, .failed:
+            repeatTimer?.invalidate()
+            repeatTimer = nil
+        default: break
+        }
+    }
 
     init(onAction: @escaping (Action) -> Void, onPick: @escaping (NoteSummary) -> Void) {
         self.onAction = onAction
@@ -51,12 +100,24 @@ final class FormatBar: UIView {
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)
 
+        let tools = UIStackView()
+        tools.axis = .horizontal
+        tools.alignment = .center
+        tools.spacing = 0
+        tools.translatesAutoresizingMaskIntoConstraints = false
+        let toolsScroll = UIScrollView()
+        toolsScroll.showsHorizontalScrollIndicator = false
+        toolsScroll.alwaysBounceHorizontal = true
+        toolsScroll.translatesAutoresizingMaskIntoConstraints = false
+        toolsScroll.addSubview(tools)
+
         let stack = actions
         stack.axis = .horizontal
-        stack.distribution = .equalSpacing
         stack.alignment = .center
+        stack.spacing = Tokens.space1
         stack.translatesAutoresizingMaskIntoConstraints = false
         glass.contentView.addSubview(stack)
+        stack.addArrangedSubview(toolsScroll)
 
         for action in Action.allCases {
             var config = UIButton.Configuration.plain()
@@ -66,10 +127,20 @@ final class FormatBar: UIView {
                 UISelectionFeedbackGenerator().selectionChanged()
                 self?.onAction(action)
             })
+            button.configurationUpdateHandler = { b in
+                b.configuration?.baseForegroundColor = !b.isEnabled ? Tokens.textMuted.withAlphaComponent(0.45)
+                    : action == .dismiss ? Tokens.textSecondary : Tokens.text
+            }
             button.accessibilityLabel = action.label
             button.widthAnchor.constraint(equalToConstant: 44).isActive = true
             button.heightAnchor.constraint(equalToConstant: 44).isActive = true
-            stack.addArrangedSubview(button)
+            if action.repeats {
+                let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+                hold.minimumPressDuration = 0.35
+                button.addGestureRecognizer(hold)
+            }
+            buttons[action] = button
+            if action == .dismiss { stack.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
         }
 
         NSLayoutConstraint.activate([
@@ -77,10 +148,21 @@ final class FormatBar: UIView {
             glass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Tokens.space3),
             glass.topAnchor.constraint(equalTo: topAnchor, constant: Tokens.space1),
             glass.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Tokens.space2),
-            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: Tokens.space2),
-            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -Tokens.space2),
+            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: Tokens.space1),
+            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -Tokens.space1),
             stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
+            toolsScroll.heightAnchor.constraint(equalToConstant: 44),
+            tools.leadingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.leadingAnchor),
+            tools.trailingAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.trailingAnchor),
+            tools.topAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.topAnchor),
+            tools.bottomAnchor.constraint(equalTo: toolsScroll.contentLayoutGuide.bottomAnchor),
+            tools.heightAnchor.constraint(equalTo: toolsScroll.frameLayoutGuide.heightAnchor),
         ])
+        // Fills the width when it fits, scrolls when it doesn't (small phones, large text).
+        let fill = tools.widthAnchor.constraint(greaterThanOrEqualTo: toolsScroll.frameLayoutGuide.widthAnchor)
+        fill.priority = .defaultHigh
+        fill.isActive = true
+        tools.distribution = .equalSpacing
 
         suggestions.axis = .horizontal
         suggestions.spacing = Tokens.space1

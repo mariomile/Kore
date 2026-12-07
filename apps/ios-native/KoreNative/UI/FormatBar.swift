@@ -2,8 +2,8 @@ import UIKit
 
 /// The keyboard's accessory: one Liquid Glass capsule of formatting actions
 /// (iOS 26 `UIGlassEffect`), floating above the keyboard with a margin, the
-/// way Apple's own apps place controls on glass. While a `[[link` is being
-/// typed the same capsule turns into note suggestions, like QuickType.
+/// way Apple's own apps place controls on glass. While a `[[link` or a
+/// `#tag` is being typed the same capsule turns into suggestions, like QuickType.
 final class FormatBar: UIView {
     /// The same tools, in the same order, as the Tauri iPhone keyboard
     /// toolbar (apps/desktop/src/mobile/formatting-toolbar.tsx).
@@ -46,17 +46,25 @@ final class FormatBar: UIView {
         var repeats: Bool { [.outdent, .indent, .moveUp, .moveDown].contains(self) }
     }
 
+    /// One suggestion chip: a note for `[[`, a tag for `#`.
+    struct Suggestion {
+        let id: String
+        let title: String
+        let icon: String
+        let label: String
+        let pick: () -> Void
+    }
+
     /// Which of the line tools can act on the caret's line now.
     struct Capabilities: Equatable {
         var outdent = false, indent = true, moveUp = false, moveDown = false
     }
 
     private let onAction: (Action) -> Void
-    private let onPick: (NoteSummary) -> Void
     private let actions = UIStackView()
     private let suggestionsScroll = UIScrollView()
     private let suggestions = UIStackView()
-    private var shown: [NoteSummary] = []
+    private var shown: [String] = []
     private var buttons: [Action: UIButton] = [:]
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
@@ -88,9 +96,8 @@ final class FormatBar: UIView {
         }
     }
 
-    init(onAction: @escaping (Action) -> Void, onPick: @escaping (NoteSummary) -> Void) {
+    init(onAction: @escaping (Action) -> Void) {
         self.onAction = onAction
-        self.onPick = onPick
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 60))
         autoresizingMask = .flexibleWidth
         backgroundColor = .clear
@@ -185,30 +192,30 @@ final class FormatBar: UIView {
         ])
     }
 
-    /// Note suggestions in place of the actions; an empty list brings the
+    /// Suggestions in place of the actions; an empty list brings the
     /// actions back. Crossfades, so the capsule never jumps.
-    func show(suggestions notes: [NoteSummary]) {
-        guard notes.map(\.id) != shown.map(\.id) else { return }
-        shown = notes
+    func show(_ items: [Suggestion]) {
+        guard items.map(\.id) != shown else { return }
+        shown = items.map(\.id)
         suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for note in notes {
+        for item in items {
             var config = UIButton.Configuration.plain()
-            config.attributedTitle = AttributedString(note.title, attributes: AttributeContainer([.font: Tokens.inter(15, .medium), .foregroundColor: Tokens.text]))
-            config.image = UIImage.kore("Note", size: 16)
+            config.attributedTitle = AttributedString(item.title, attributes: AttributeContainer([.font: Tokens.inter(15, .medium), .foregroundColor: Tokens.text]))
+            config.image = UIImage.kore(item.icon, size: 16)
             config.imagePadding = Tokens.space1 + 2
             config.baseForegroundColor = Tokens.textMuted
             config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Tokens.space3, bottom: 0, trailing: Tokens.space3)
             config.background.backgroundColor = Tokens.surfaceActive
             config.cornerStyle = .capsule
-            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.onPick(note) })
+            let button = UIButton(configuration: config, primaryAction: UIAction { _ in item.pick() })
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.heightAnchor.constraint(equalToConstant: 36).isActive = true
             button.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
-            button.accessibilityLabel = "Link to \(note.title)"
+            button.accessibilityLabel = item.label
             suggestions.addArrangedSubview(button)
         }
         suggestionsScroll.contentOffset = .zero
-        let showing = !notes.isEmpty
+        let showing = !items.isEmpty
         if showing { suggestionsScroll.isHidden = false }
         UIView.animate(withDuration: 0.15, animations: {
             self.suggestionsScroll.alpha = showing ? 1 : 0

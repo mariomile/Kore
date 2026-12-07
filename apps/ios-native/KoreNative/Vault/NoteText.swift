@@ -73,6 +73,42 @@ enum NoteText {
         return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
     }
 
+    /// `text` with `tag` added to frontmatter `tags:`, or nil when the note
+    /// already carries it (there or as a body `#tag`), as core's `addNoteTag`:
+    /// a block list grows in place, an inline `[a, b]` list grows inline, a
+    /// `tags: a, b` string becomes a list, a note without one gets one.
+    static func addingTag(_ text: String, tag raw: String) -> String? {
+        let tag = raw.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        guard !tag.isEmpty else { return nil }
+        let (yaml, body) = splitFrontmatter(text)
+        let carried = NoteProperty.parse(text).first { $0.key == "tags" }?.value
+            .split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " #")).lowercased() } ?? []
+        let bodyTag = body.range(of: #"(?<![\w#/])#\#(NSRegularExpression.escapedPattern(for: tag))(?![\p{L}\p{N}_/-])"#, options: [.regularExpression, .caseInsensitive]) != nil
+        guard !carried.contains(tag.lowercased()), !bodyTag else { return nil }
+        guard let yaml else { return "---\ntags:\n  - \(tag)\n---\n" + text }
+        var lines = yaml.components(separatedBy: "\n")
+        if let i = lines.firstIndex(where: { $0.hasPrefix("tags:") }) {
+            let value = lines[i].dropFirst(5).trimmingCharacters(in: .whitespaces)
+            if value.hasPrefix("[") {
+                let inner = value.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+                lines[i] = "tags: [" + (inner.isEmpty ? tag : inner + ", " + tag) + "]"
+            } else if value.isEmpty {
+                var last = i
+                while last + 1 < lines.count, lines[last + 1].trimmingCharacters(in: .whitespaces).hasPrefix("- ") { last += 1 }
+                let indent = last > i ? String(lines[last].prefix { $0 == " " }) : "  "
+                lines.insert(indent + "- " + tag, at: last + 1)
+            } else {
+                let existing = value.split(whereSeparator: { $0 == "," || $0 == " " }).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"'#")) }.filter { !$0.isEmpty }
+                lines[i] = "tags:"
+                lines.insert(contentsOf: (existing + [tag]).map { "  - " + $0 }, at: i + 1)
+            }
+        } else {
+            if lines.last?.isEmpty == true { lines.removeLast() }
+            lines += ["tags:", "  - " + tag]
+        }
+        return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
+    }
+
     private static func frontmatterTitle(_ yaml: String) -> String? {
         for line in yaml.split(separator: "\n") where line.hasPrefix("title:") {
             let value = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
@@ -94,5 +130,42 @@ enum NoteText {
         s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"[*_`~]"#, with: "", options: .regularExpression)
         return s
+    }
+}
+
+/// A note's frontmatter as the page shows it: `key: value` pairs in order.
+struct NoteProperty: Identifiable, Hashable {
+    let key: String
+    let value: String
+    var id: String { key }
+
+    /// Top-level properties of `text`; `- item` lists join with commas.
+    /// `pinned` is left out: the pin shows it.
+    static func parse(_ text: String) -> [NoteProperty] {
+        guard let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { return [] }
+        var found: [(String, [String])] = []
+        for line in yaml.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+            if line.first == " " || line.first == "\t" || trimmed.hasPrefix("- ") {
+                guard !found.isEmpty, trimmed.hasPrefix("- ") else { continue }
+                found[found.count - 1].1.append(clean(String(trimmed.dropFirst(2))))
+                continue
+            }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = clean(String(line[line.index(after: colon)...]))
+            found.append((key, value.isEmpty ? [] : [value]))
+        }
+        return found
+            .filter { $0.0 != "pinned" }
+            .map { NoteProperty(key: $0.0, value: $0.1.joined(separator: ", ")) }
+    }
+
+    private static func clean(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            .split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }
+            .joined(separator: ", ")
     }
 }

@@ -6,43 +6,6 @@ import UIKit
 // lives and its properties above the title, the notes that link to it below
 // the last line. Both scroll with the text, inside the editor's own scroll view.
 
-/// A note's frontmatter as the page shows it: `key: value` pairs in order.
-struct NoteProperty: Identifiable, Hashable {
-    let key: String
-    let value: String
-    var id: String { key }
-
-    /// Top-level properties of `text`; `- item` lists join with commas.
-    /// `pinned` is left out: the pin shows it.
-    static func parse(_ text: String) -> [NoteProperty] {
-        guard let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { return [] }
-        var found: [(String, [String])] = []
-        for line in yaml.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
-            if line.first == " " || line.first == "\t" || trimmed.hasPrefix("- ") {
-                guard !found.isEmpty, trimmed.hasPrefix("- ") else { continue }
-                found[found.count - 1].1.append(clean(String(trimmed.dropFirst(2))))
-                continue
-            }
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            let value = clean(String(line[line.index(after: colon)...]))
-            found.append((key, value.isEmpty ? [] : [value]))
-        }
-        return found
-            .filter { $0.0 != "pinned" }
-            .map { NoteProperty(key: $0.0, value: $0.1.joined(separator: ", ")) }
-    }
-
-    private static func clean(_ raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespaces)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-            .split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }
-            .joined(separator: ", ")
-    }
-}
-
 /// What the header shows, kept current by the editor as the text changes.
 @Observable
 final class NoteChromeModel {

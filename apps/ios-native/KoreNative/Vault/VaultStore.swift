@@ -152,6 +152,28 @@ final class VaultStore {
         return found
     }
 
+    /// Every tag, most used first, for `#query` suggestions: loaded once,
+    /// then grown by the tags typed or added in this app.
+    @ObservationIgnored private var tagNames: [String]?
+
+    func tagSuggestions(for query: String, limit: Int = 8) -> [String] {
+        if tagNames == nil {
+            tagNames = []
+            Task { tagNames = (await tags() ?? []).map(\.tag) }
+        }
+        let q = query.lowercased()
+        let names = tagNames ?? []
+        let starts = names.filter { $0.lowercased().hasPrefix(q) }
+        let contains = q.isEmpty ? [] : names.filter { !$0.lowercased().hasPrefix(q) && $0.lowercased().contains(q) }
+        return Array((starts + contains).prefix(limit))
+    }
+
+    func rememberTag(_ tag: String) {
+        guard var names = tagNames, !names.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) else { return }
+        names.insert(tag, at: 0)
+        tagNames = names
+    }
+
     func notes(tagged tag: String) async -> [NoteSummary] {
         let vault = self.vault
         return await Task.detached(priority: .userInitiated) { vault.notes(tagged: tag) }.value

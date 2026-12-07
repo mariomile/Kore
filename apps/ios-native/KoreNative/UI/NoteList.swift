@@ -715,6 +715,8 @@ struct FilterPicker: View {
     let selected: String?
     /// The row that clears the filter.
     var allLabel = "All notes"
+    /// Offers "Create #query" when nothing matches it exactly (Add tag).
+    var create: ((String) -> Void)? = nil
     let pick: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
@@ -729,11 +731,17 @@ struct FilterPicker: View {
                 ForEach(shown) { item in
                     row(label: item.value, icon: icon, count: item.count, chosen: item.value == selected) { choose(item.value) }
                 }
+                if let create, let fresh = freshValue {
+                    row(label: "Create #\(fresh)", icon: "Plus", count: nil, chosen: false, accent: true) {
+                        create(fresh)
+                        dismiss()
+                    }
+                }
             }
             .koreList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find")
+            .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: create == nil ? "Find" : "Search or create tag")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Label("Done", image: "Close") }
@@ -744,19 +752,26 @@ struct FilterPicker: View {
         .presentationDetents([.medium, .large])
     }
 
+    /// The typed value as a new tag, when no item is it already.
+    private var freshValue: String? {
+        let value = filter.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).replacingOccurrences(of: " ", with: "-")
+        guard !value.isEmpty, !items.contains(where: { $0.value.caseInsensitiveCompare(value) == .orderedSame }) else { return nil }
+        return value
+    }
+
     private func choose(_ value: String?) {
         pick(value)
         dismiss()
     }
 
-    private func row(label: String, icon: String, count: Int?, chosen: Bool, action: @escaping () -> Void) -> some View {
+    private func row(label: String, icon: String, count: Int?, chosen: Bool, accent: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: icon, size: 20)
-                    .foregroundStyle(Color(token: chosen ? Tokens.accent : Tokens.textSecondary))
+                    .foregroundStyle(Color(token: chosen || accent ? Tokens.accent : Tokens.textSecondary))
                 Text(label)
                     .font(.inter(16, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
+                    .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
                     .lineLimit(1)
                     .truncationMode(.head)
                 Spacer(minLength: Tokens.space2)
@@ -790,6 +805,28 @@ struct TagPicker: View {
                 else if tags?.isEmpty == true { EmptyState(title: "No tags yet", icon: "Hash", message: "Add #tags to your notes to filter by them.") }
             }
             .task { tags = await store.tags() ?? [] }
+    }
+}
+
+/// The note's "Add tag": every tag it does not carry yet, or a new one.
+/// The tag goes to the note's frontmatter `tags:`, as Tauri's tag drawer.
+struct AddTagSheet: View {
+    let carried: [String]
+    let choose: (String) -> Void
+    @Environment(VaultStore.self) private var store
+    @State private var tags: [TagCount]?
+
+    var body: some View {
+        let offered = (tags ?? []).filter { tag in !carried.contains { $0.caseInsensitiveCompare(tag.tag) == .orderedSame } }
+        FilterPicker(title: "Add tag", icon: "Hash", items: offered.map { .init(value: $0.tag, count: $0.count) }, selected: nil, create: add) { value in
+            if let value { add(value) }
+        }
+        .task { tags = await store.tags() ?? [] }
+    }
+
+    private func add(_ tag: String) {
+        store.rememberTag(tag)
+        choose(tag)
     }
 }
 

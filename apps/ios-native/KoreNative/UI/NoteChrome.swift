@@ -178,6 +178,34 @@ final class NoteTextView: UITextView {
         return super.canPerformAction(action, withSender: sender)
     }
 
+    /// Scrolls only as far as a rect needs to be seen, in the page really
+    /// left above the keyboard. UIKit asked to see the caret's line down to
+    /// the end of the room below the text (its tail and the footer), which
+    /// on a short page with the keyboard up scrolled every line out of view.
+    override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+        var visible = bounds.height - adjustedContentInset.top
+        if let keyboard = Self.keyboard.frame, window != nil {
+            visible -= max(0, bounds.maxY - convert(keyboard, from: nil).minY)
+        }
+        var target = rect.insetBy(dx: 0, dy: -Tokens.space2)
+        // UIKit asks for the caret's line down to the end of the bottom
+        // inset; only the text is worth bringing into view.
+        if let end = laidOutTextEnd(top: textContainerInset.top).map({ $0 + Tokens.space4 }), target.maxY > end {
+            target.size.height = max(0, end - target.minY)
+        }
+        let windowTop = contentOffset.y + adjustedContentInset.top
+        var y = contentOffset.y
+        if target.maxY > windowTop + visible { y += target.maxY - (windowTop + visible) }
+        // A rect taller than the page shows its top.
+        if target.minY < y + adjustedContentInset.top { y = target.minY - adjustedContentInset.top }
+        let most = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        y = min(max(-adjustedContentInset.top, y), most)
+        if abs(y - contentOffset.y) > 0.5 { setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: animated) }
+    }
+
+    /// Where the keyboard sits on screen, nil while it is down.
+    private static let keyboard = KeyboardFrame()
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width
@@ -194,14 +222,40 @@ final class NoteTextView: UITextView {
         }
         if let footer {
             let height = footer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            insets.bottom += height
-            // Where the text ends now: the content less the room below it.
-            let textEnd = max(contentSize.height - textContainerInset.bottom, insets.top)
+            // Where the text ends now, from the laid-out lines: the content
+            // size lags an edit, and the footer must never sit over a new
+            // last line.
+            let textEnd = max(laidOutTextEnd(top: insets.top).map { $0 + Tokens.space4 } ?? contentSize.height, insets.top)
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: height)
+            insets.bottom += height
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeOutline()
     }
+
+    /// The bottom of the last line (an empty last line included), in this
+    /// view's coordinates.
+    private func laidOutTextEnd(top: CGFloat) -> CGFloat? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        var end: CGFloat?
+        layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            end = fragment.layoutFragmentFrame.maxY
+            return false
+        }
+        return end.map { $0 + top }
+    }
+
+    /// Scrolls just enough that the caret's line, with a little room around
+    /// it, sits in the visible page. Edits that replace the text themselves
+    /// (a list carried on with Return, a removed marker) skip UIKit's own
+    /// caret scrolling, which also measures before the new line is laid out.
+    func revealCaret() {
+        setNeedsLayout()
+        layoutIfNeeded()
+        guard let end = selectedTextRange?.end else { return }
+        scrollRectToVisible(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
+    }
+
 
     // MARK: Outline rail
 
@@ -319,3 +373,21 @@ final class NoteTextView: UITextView {
 
     @objc private func escapePressed() { _ = onEscape?() }
 }
+
+
+/// The keyboard's frame on screen, kept from its notifications.
+final class KeyboardFrame {
+    private(set) var frame: CGRect?
+    private var tokens: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            self?.frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        })
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.frame = nil
+        })
+    }
+}
+

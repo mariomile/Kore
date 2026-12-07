@@ -407,6 +407,7 @@ struct NoteEditor: UIViewRepresentable {
                 textView.textStorage.replaceCharacters(in: marker, with: "")
                 textView.selectedRange = NSRange(location: marker.location, length: 0)
                 textViewDidChange(textView)
+                revealCaret(in: textView)
                 return false
             }
             return true
@@ -756,6 +757,15 @@ struct NoteEditor: UIViewRepresentable {
             let at = view.selectedRange.location
             view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: string)
             view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
+            revealCaret(in: view)
+        }
+
+        /// Keeps the caret's line in view now and once UIKit has finished its
+        /// own adjustments for this edit.
+        private func revealCaret(in view: UITextView) {
+            guard let view = view as? NoteTextView else { return }
+            view.revealCaret()
+            DispatchQueue.main.async { [weak view] in view?.revealCaret() }
         }
 
         // MARK: Pictures
@@ -947,6 +957,7 @@ struct NoteEditor: UIViewRepresentable {
                     view.selectedRange = NSRange(location: range.location + 1 + (next as NSString).length, length: 0)
                 }
                 textViewDidChange(view)
+                revealCaret(in: view)
                 return true
             }
             return false

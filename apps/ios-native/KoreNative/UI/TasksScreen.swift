@@ -101,7 +101,7 @@ struct TasksScreen: View {
                     }
                     .padding(.horizontal, Tokens.space4)
                 }
-                .sensoryFeedback(.selection, trigger: view)
+                .koreFeedback(.selection, trigger: view)
             }
             .padding(.top, Tokens.space2)
             .padding(.bottom, Tokens.space2)
@@ -134,8 +134,8 @@ struct TasksScreen: View {
         .navigationTitle("Tasks")
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
-        .sensoryFeedback(.success, trigger: done)
-        .sensoryFeedback(.warning, trigger: stale)
+        .koreFeedback(.success, trigger: done)
+        .koreFeedback(.warning, trigger: stale)
         // A save anywhere (an edit, a tick) can add or remove tasks.
         .task(id: store.revision) { await store.loadTasks() }
         .task(id: TaskReload(revision: store.revision, view: view)) {
@@ -472,8 +472,8 @@ struct TaskEditSheet: View {
         .presentationDetents(picking ? [.large] : [.height(260)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
-        .sensoryFeedback(.selection, trigger: due)
-        .sensoryFeedback(.selection, trigger: priority)
+        .koreFeedback(.selection, trigger: due)
+        .koreFeedback(.selection, trigger: priority)
     }
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {

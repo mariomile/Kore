@@ -117,7 +117,7 @@ struct NoteEditorScreen: View {
         Task {
             do {
                 let moved = try await run()
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.notify(.success)
                 dismiss()
                 try? await Task.sleep(for: .milliseconds(350))
                 openNote(moved)
@@ -194,7 +194,7 @@ struct NoteEditor: UIViewRepresentable {
         if let placeholder {
             let label = UILabel()
             label.text = placeholder
-            label.font = Tokens.inter(Tokens.bodySize)
+            label.font = Tokens.prose(Tokens.bodySize)
             label.textColor = Tokens.textMuted
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
@@ -324,7 +324,7 @@ struct NoteEditor: UIViewRepresentable {
                 self.styler.needsFullRestyle = true
                 view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: next)
                 view.selectedRange = NSRange(location: min(caret + grown, view.textStorage.length), length: 0)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.notify(.success)
                 self.textViewDidChange(view)
             }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
@@ -455,7 +455,7 @@ struct NoteEditor: UIViewRepresentable {
             guard let view = textView, let query = tagQuery(in: view) else { return }
             view.textStorage.replaceCharacters(in: query.range, with: tag + " ")
             view.selectedRange = NSRange(location: query.range.location + (tag as NSString).length + 1, length: 0)
-            UISelectionFeedbackGenerator().selectionChanged()
+            Haptics.selection()
             bar?.show([])
             textViewDidChange(view)
         }
@@ -471,7 +471,7 @@ struct NoteEditor: UIViewRepresentable {
             let insert = closed ? name : name + "]]"
             view.textStorage.replaceCharacters(in: query.range, with: insert)
             view.selectedRange = NSRange(location: query.range.location + (name as NSString).length + 2, length: 0)
-            UISelectionFeedbackGenerator().selectionChanged()
+            Haptics.selection()
             bar?.show([])
             textViewDidChange(view)
         }
@@ -699,7 +699,7 @@ struct NoteEditor: UIViewRepresentable {
             guard let name = try? vault.saveAttachment(data, named: "Photo \(stamp).jpg") else { return }
             view.selectedRange = NSRange(location: min(at, view.textStorage.length), length: 0)
             insert("![[\(name)]]", caretAfter: nil, in: view)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notify(.success)
             textViewDidChange(view)
         }
 
@@ -1086,9 +1086,9 @@ struct NoteEditor: UIViewRepresentable {
             view.textStorage.replaceCharacters(in: box, with: checked ? " " : "x")
             (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
             if checked {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Haptics.impact(.light)
             } else {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.notify(.success)
             }
             scheduleSave()
         }
@@ -1155,7 +1155,7 @@ private struct NoteFileActions: ViewModifier {
                     NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
                     Task {
                         _ = try? await store.trash(note)
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        Haptics.notify(.success)
                         dismiss()
                     }
                 }

@@ -15,6 +15,7 @@ struct CloudSettingsView: View {
     @State private var scanning = false
     @State private var confirmDisconnect = false
     @State private var confirmDelete = false
+    @State private var fleet: CloudDevices?
 
     var body: some View {
         List {
@@ -33,6 +34,11 @@ struct CloudSettingsView: View {
         }
         .task {
             if let link, !cloud.connected { await connect(link) }
+        }
+        // The devices and the space, again after each sync (it moves them).
+        .task(id: cloud.status) {
+            guard cloud.connected else { fleet = nil; return }
+            fleet = try? await cloud.devices()
         }
     }
 
@@ -102,6 +108,15 @@ struct CloudSettingsView: View {
             Text("Private notes, hidden folders and attachments stay on this iPhone.").font(.inter(13))
         }
         .listRowSeparator(.hidden)
+        if let fleet {
+            Section {
+                ForEach(fleet.devices) { device in deviceRow(device) }
+                if let storage = fleet.storage { SpaceMeter(storage: storage) }
+            } header: { SectionTitle(text: "Devices") } footer: {
+                Text("Add an iPhone from Kore on your Mac.").font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+        }
         Section {
             Button(role: .destructive) { confirmDisconnect = true } label: {
                 HStack(spacing: Tokens.space3) {
@@ -145,13 +160,39 @@ struct CloudSettingsView: View {
     }
 
     private func describe(_ status: KoreCloudSync.Status) -> (String, String, String?, Color) {
-        switch status {
-        case .off: ("Cloud", "Starting", nil, Color(token: Tokens.textSecondary))
-        case .syncing: ("Refresh", "Syncing", nil, Color(token: Tokens.textSecondary))
-        case .synced(let date): ("Check", "In sync", "Updated \(date.formatted(.relative(presentation: .named)))", Color(token: Tokens.accent))
-        case .offline(let message): ("CloudOff", "Not syncing", message, Color(token: Tokens.textSecondary))
-        case .paused: ("AlertTriangle", "Paused", "Nothing has been deleted.", Color(token: Tokens.destructive))
+        guard let line = SyncStatusLine(status, step: cloud.step, connected: true) else {
+            return ("Cloud", "Starting", nil, Color(token: Tokens.textSecondary))
         }
+        let tone: Color = switch line.kind {
+        case .synced: Color(token: Tokens.accent)
+        case .syncing: Color(token: Tokens.textSecondary)
+        case .offline, .review: Color(token: Tokens.warning)
+        case .error: Color(token: Tokens.destructive)
+        }
+        let icon = switch line.kind {
+        case .synced: "Check"
+        case .syncing: "Refresh"
+        case .offline: "CloudOff"
+        case .review, .error: "AlertTriangle"
+        }
+        return (icon, line.label, line.detail, tone)
+    }
+
+    private func deviceRow(_ device: CloudDevice) -> some View {
+        HStack(spacing: Tokens.space3) {
+            ZStack {
+                Circle().fill(Color(token: Tokens.surfaceActive))
+                KoreIcon(name: device.kind == "mac" ? "PanelLeft" : "Note", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
+            }
+            .frame(width: 36, height: 36)
+            Text(device.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+            Spacer(minLength: Tokens.space2)
+            Text(device.id == cloud.access?.deviceId ? "This device" : "Seen \(device.lastSeen?.formatted(.relative(presentation: .named)) ?? "a while ago")")
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 
     private func pausedRow(_ held: CloudSyncEngine.Paused) -> some View {
@@ -202,6 +243,56 @@ struct CloudSettingsView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// How much of Kore Cloud's free database the vault uses, as a bar and in
+/// megabytes, amber near the cap (settings-sync-overview, `SyncStorageMeter`).
+private struct SpaceMeter: View {
+    let storage: CloudDevices.Storage
+
+    /// From here the bar turns amber and says the space is nearly full.
+    private static let nearFull = 0.8
+    /// Cloudflare counts in binary megabytes: its 500 MB cap is 500 x 1024^2.
+    private static let megabyte = 1024.0 * 1024
+
+    private var share: Double { storage.limitBytes > 0 ? min(1, Double(storage.usedBytes) / Double(storage.limitBytes)) : 0 }
+    private var isNearFull: Bool { share >= Self.nearFull }
+
+    private func mb(_ bytes: Int) -> String { "\(max(1, Int((Double(bytes) / Self.megabyte).rounded()))) MB" }
+
+    private var resetTime: String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = utc.nextDate(after: .now, matching: DateComponents(hour: 0), matchingPolicy: .nextTime) ?? .now
+        return midnight.formatted(date: .omitted, time: .shortened)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Space used").foregroundStyle(Color(token: Tokens.text))
+                Spacer()
+                Text("\(mb(storage.usedBytes)) of \(mb(storage.limitBytes))")
+                    .font(.inter(13))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: isNearFull ? Tokens.warning : Tokens.textMuted))
+            }
+            GeometryReader { box in
+                Capsule().fill(Color(token: Tokens.surfaceActive))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(Color(token: isNearFull ? Tokens.warning : Tokens.accent))
+                            .frame(width: max(box.size.width * share, box.size.width * 0.02))
+                    }
+            }
+            .frame(height: 6)
+            Text("\(isNearFull ? "Almost full. The free plan holds \(mb(storage.limitBytes)). " : "Free on your Cloudflare. ")On a busy day Cloudflare can pause sync until \(resetTime). Nothing is lost or charged, and sync picks up again by itself.")
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .padding(.vertical, Tokens.space2)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -81,6 +81,29 @@ struct CloudPushResult: Decodable, Sendable {
     let paused: Paused?
 }
 
+/// A device that syncs with this Kore Cloud (`GET /devices`, apps/cloud/src/devices.ts).
+struct CloudDevice: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    /// `mac`, `iphone` or `ipad`.
+    let kind: String
+    let lastSeenAt: String
+
+    var lastSeen: Date? {
+        let plain = ISO8601DateFormatter()
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: lastSeenAt) ?? plain.date(from: lastSeenAt)
+    }
+}
+
+/// What `GET /devices` answers: the devices and the database's size.
+struct CloudDevices: Decodable, Sendable {
+    struct Storage: Decodable, Sendable { let usedBytes: Int; let limitBytes: Int }
+    let devices: [CloudDevice]
+    let storage: Storage?
+}
+
 enum CloudError: LocalizedError {
     case unreachable(String), expiredCode, http(Int, String), badLink
 
@@ -113,6 +136,11 @@ struct CloudClient: Sendable {
     /// Writes after `since`, oldest first.
     func changes(since: Int, limit: Int = 200) async throws -> CloudChangePage {
         try await request("/sync/changes?since=\(since)&limit=\(limit)")
+    }
+
+    /// The devices that sync here and the space used (a device key may read it).
+    func devices() async throws -> CloudDevices {
+        try await request("/devices")
     }
 
     /// Compare-and-swap writes; `confirmDeletions` is the user's yes to a held mass deletion.

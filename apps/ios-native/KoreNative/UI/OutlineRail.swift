@@ -165,11 +165,15 @@ struct OutlineSheet: View {
                     .buttonStyle(.plain)
                     .listRowBackground(Color(token: index == now ? Tokens.surfaceHover : Tokens.surface))
                     .listRowSeparator(.hidden)
+                    // Rows as tall as a touch, not the system's roomy default:
+                    // a long note's sections fit on the half sheet.
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space4))
                     .accessibilityAddTraits(index == now ? .isSelected : [])
                     .id(index)
                 }
             }
             .koreList()
+            .environment(\.defaultMinListRowHeight, 44)
             .onAppear { if let now { reader.scrollTo(now, anchor: .center) } }
             }
             .overlay {

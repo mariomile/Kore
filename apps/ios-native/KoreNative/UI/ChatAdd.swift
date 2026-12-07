@@ -362,9 +362,7 @@ struct MadeWithAIView: View {
                 .font(.inter(15, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(2)
-            Text(note.preview)
-                .font(.inter(13))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
+            MetaLine(line: note.preview, size: 13)
                 .lineLimit(5)
             Spacer(minLength: 0)
             HStack(spacing: Tokens.space1) {

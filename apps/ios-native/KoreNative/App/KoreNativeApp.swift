@@ -28,6 +28,8 @@ struct KoreNativeApp: App {
     @State private var toToday = 0
     @State private var inbox = IntentInbox.shared
     @State private var keyboard = KeyboardWatch()
+    /// The tab bar slides away while you scroll down a page.
+    @State private var bar = BarVisibility.shared
     /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
     @State private var appearance = AppearanceSignal.shared
 
@@ -67,10 +69,33 @@ struct KoreNativeApp: App {
                             stacks
                         }
                     } else {
+                        // A bar, not an inset: the pages run on under it
+                        // behind the system's soft scroll edge, so the last
+                        // lines read through it and nothing jumps when it
+                        // slides away while you scroll down.
                         stacks
                             .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
-                            .safeAreaInset(edge: .bottom, spacing: 0) {
-                                if !keyboard.visible { tabBar(vertical: false, chatZoom: chatZoom) }
+                            .safeAreaBar(edge: .bottom, spacing: 0) {
+                                if !keyboard.visible {
+                                    tabBar(vertical: false, chatZoom: chatZoom)
+                                        .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
+                                        .opacity(bar.hidden ? 0 : 1)
+                                        .allowsHitTesting(!bar.hidden)
+                                        // The page fades into the app surface
+                                        // under the bar (the editor is UIKit
+                                        // and gets no scroll edge effect), so
+                                        // a line never reads through the glass.
+                                        .background(alignment: .bottom) {
+                                            LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
+                                                                  .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
+                                                                  .init(color: Color(token: Tokens.surfaceApp), location: 1)],
+                                                           startPoint: .top, endPoint: .bottom)
+                                                .frame(height: KoreTabBar.clearance + Tokens.space6)
+                                                .ignoresSafeArea(edges: .bottom)
+                                                .opacity(bar.hidden ? 0 : 1)
+                                                .allowsHitTesting(false)
+                                        }
+                                }
                             }
                     }
                 }
@@ -78,7 +103,7 @@ struct KoreNativeApp: App {
                 .overlay(alignment: .bottom) {
                     if !keyboard.visible {
                         SyncStatusPill { showSyncSettings = true }
-                            .padding(.bottom, KoreTabBar.clearance + Tokens.space2)
+                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
                 .id(appearance.revision)
@@ -200,6 +225,11 @@ struct KoreNativeApp: App {
                     cloud.suspend()
                 }
             }
+            // A new screen or tab always starts with the bar in place.
+            .onChange(of: tab) { bar.show() }
+            .onChange(of: allPath.count) { bar.show() }
+            .onChange(of: dailyPath.count) { bar.show() }
+            .onChange(of: tasksPath.count) { bar.show() }
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 if inbox.newNote { openNewNote() }
@@ -339,6 +369,8 @@ struct KoreNativeApp: App {
             }
         case "capture":
             inbox.captureTask = true
+        case "new":
+            inbox.newNote = true
         case "perf":
             showPerf = true
         case "report":

@@ -1,0 +1,116 @@
+import XCTest
+
+/// Screenshots of the note page and the tab bar for a review pass
+/// (bench/screenshots/v19-*). Each test opens a screen on a synthetic vault
+/// and writes `$KORE_SHOTS/<tag>-<light|dark>.png`; set the simulator's
+/// appearance before the run.
+///
+///     KORE_VAULT=<synthetic vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/PageTests
+///
+/// The vault needs `Projects/Atlas Launch Plan.md` (properties, outline,
+/// table, picture, tasks with metadata) and `Knowledge/Reading list.md`
+/// (long enough to scroll), as bench/make-page-vault.py writes them.
+final class PageTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+
+    override func setUp() {
+        continueAfterFailure = true
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        p(1.2)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    private func drag(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat, velocity: XCUIGestureVelocity = .default, hold: Double = 0.3) {
+        pt(x1, y1).press(forDuration: 0.05, thenDragTo: pt(x2, y2), withVelocity: velocity, thenHoldForDuration: hold)
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
+    }
+
+    /// Opens a note through the app's link, answering the system's "Open in" prompt.
+    private func open(_ path: String) {
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
+        app.open(URL(string: "korenative://open?path=\(encoded)")!)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        p(1.8)
+    }
+
+    private var tabBarShown: Bool {
+        let daily = app.buttons["Daily"].firstMatch
+        return daily.exists && daily.isHittable
+    }
+
+    func testNotePage() {
+        open("Projects/Atlas Launch Plan.md")
+        shot("v19-note-top")
+        app.buttons["Outline"].firstMatch.tap()
+        p(1.2)
+        shot("v19-outline")
+        // Jump to the tasks from the outline: their metadata reads as chips.
+        let tasks = app.buttons.matching(NSPredicate(format: "label == 'Tasks'")).firstMatch
+        if tasks.exists { tasks.tap(); p(1.4); shot("v19-outline-jump") } else { pt(201, 120).tap(); p(0.6) }
+        for _ in 0..<2 { drag(200, 640, 200, 260, velocity: .fast); p(0.6) }
+        shot("v19-note-middle")
+        for _ in 0..<6 { drag(200, 700, 200, 150, velocity: .fast); p(0.5) }
+        p(1)
+        shot("v19-note-end")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Linked from'")).firstMatch.tap()
+        p(1.2)
+        shot("v19-backlinks-sheet")
+    }
+
+    func testTabBarHides() {
+        open("Knowledge/Reading list.md")
+        XCTAssertTrue(tabBarShown, "the bar starts in place")
+        drag(200, 650, 200, 300, hold: 0.4)
+        p(0.6)
+        shot("v19-tabbar-hidden")
+        XCTAssertFalse(tabBarShown, "scrolling down slides the bar away")
+        drag(200, 300, 200, 520, hold: 0.4)
+        p(0.6)
+        shot("v19-tabbar-back")
+        XCTAssertTrue(tabBarShown, "scrolling up brings it back")
+        for _ in 0..<12 { drag(200, 720, 200, 120, velocity: .fast, hold: 0.05) }
+        p(1.5)
+        shot("v19-tabbar-end")
+        XCTAssertTrue(tabBarShown, "at the end the bar is back")
+    }
+
+    func testListsAndDaily() {
+        shot("v19-daily")
+        drag(200, 650, 200, 300, hold: 0.4)
+        p(0.6)
+        shot("v19-daily-scrolled")
+        app.buttons["Daily"].firstMatch.tap()
+        app.buttons["All notes"].firstMatch.tap()
+        p(1.2)
+        shot("v19-notes")
+        drag(200, 650, 200, 350, hold: 0.4)
+        p(0.6)
+        shot("v19-notes-scrolled")
+        // Long press a note: its preview reads chips too.
+        drag(200, 350, 200, 650, hold: 0.4)
+        p(0.8)
+        let plan = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Atlas Launch Plan'")).firstMatch
+        if plan.exists {
+            plan.press(forDuration: 1.0)
+            p(1.4)
+            shot("v19-note-preview")
+        }
+    }
+}

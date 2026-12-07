@@ -273,9 +273,18 @@ struct NotePreview: View {
                 .font(.inter(22, .bold))
                 .kerning(-0.02 * 22)
                 .foregroundStyle(Color(token: Tokens.text))
-            Text(Self.readable(body, title: note.title))
-                .lineSpacing(4)
-                .lineLimit(16)
+            VStack(alignment: .leading, spacing: Tokens.space1) {
+                ForEach(Array(Self.lines(body, title: note.title).enumerated()), id: \.offset) { _, line in
+                    if line.heading {
+                        Text(TaskText.plain(line.text))
+                            .font(.inter(15, .semibold))
+                            .foregroundStyle(Color(token: Tokens.text))
+                    } else {
+                        MetaLine(line: line.text, size: 15)
+                    }
+                }
+            }
+            .lineSpacing(4)
         }
         .padding(Tokens.space5)
         // Hugs a short note instead of a fixed card with an empty half.
@@ -283,30 +292,34 @@ struct NotePreview: View {
         .background(Color(token: Tokens.surface))
     }
 
-    /// Markdown marks off, the title line dropped (it is already above).
-    /// Headings keep their weight and full ink so the page has a shape.
-    private static func readable(_ markdown: String, title: String) -> AttributedString {
+    /// The lines under the title (it is already above), at most 16, each as
+    /// written: headings keep their weight, the rest draw their task
+    /// metadata as chips.
+    private static func lines(_ markdown: String, title: String) -> [(text: String, heading: Bool)] {
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> (text: String, heading: Bool) in
-                var s = String(line)
+            .compactMap { line -> (text: String, heading: Bool)? in
+                let s = String(line)
+                let bare = s.trimmingCharacters(in: .whitespaces)
                 for prefix in ["### ", "## ", "# "] where s.hasPrefix(prefix) {
-                    return (TaskText.plain(String(s.dropFirst(prefix.count))), true)
+                    return (String(s.dropFirst(prefix.count)), true)
                 }
-                for prefix in ["- [ ] ", "- [x] ", "- ", "> "] where s.hasPrefix(prefix) {
-                    s = (prefix.hasPrefix("- [") ? (prefix == "- [x] " ? "✓ " : "○ ") : prefix == "- " ? "• " : "") + s.dropFirst(prefix.count)
-                    break
+                // A callout's head reads as its title, a picture as nothing.
+                if let m = EditorSyntax.calloutHead.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) {
+                    let title = (s as NSString).substring(with: m.range(at: 3))
+                    return (title.isEmpty ? (s as NSString).substring(with: m.range(at: 1)).capitalized : title, true)
                 }
-                return (TaskText.plain(s), false)
+                if bare.hasPrefix("![") && (bare.hasSuffix("]]") || bare.hasSuffix(")")) { return nil }
+                // A table reads row by row, its cells apart; the rule under the head goes.
+                if bare.hasPrefix("|") {
+                    let cells = bare.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    if cells.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) { return nil }
+                    return (cells.joined(separator: "  ·  "), false)
+                }
+                return (s, false)
             }
             .drop(while: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty || $0.text == title })
-        var out = AttributedString()
-        for (i, line) in lines.enumerated() {
-            var part = AttributedString((i == 0 ? "" : "\n") + line.text)
-            part.font = .inter(15, line.heading ? .semibold : .regular)
-            part.foregroundColor = Color(token: line.heading ? Tokens.text : Tokens.textSecondary)
-            out += part
-        }
-        return out
+            .filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        return Array(lines.prefix(16))
     }
 }
 

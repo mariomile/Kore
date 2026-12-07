@@ -146,6 +146,7 @@ struct NoteListScreen: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
+        .hidesTabBarOnScroll()
         .background(Color(token: Tokens.surfaceApp))
         .pullToSearch()
         .overlay {
@@ -917,10 +918,15 @@ struct NoteRow: View {
                     .monospacedDigit()
             }
             if !note.preview.isEmpty {
-                Text(marked(note.preview))
-                    .font(.inter(14))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .lineLimit(1)
+                if highlight.isEmpty {
+                    MetaLine(line: note.preview)
+                        .lineLimit(1)
+                } else {
+                    Text(marked(note.preview))
+                        .font(.inter(14))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .lineLimit(1)
+                }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -963,10 +969,8 @@ struct NoteCard: View {
                         .foregroundStyle(Color(token: Tokens.textMuted))
                 }
             }
-            Text(note.preview)
-                .font(.inter(14))
+            MetaLine(line: note.preview, color: Color(token: Tokens.text))
                 .lineSpacing(4)
-                .foregroundStyle(Color(token: Tokens.text))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // The last lines fade out instead of cutting off on a word.

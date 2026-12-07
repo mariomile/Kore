@@ -109,6 +109,7 @@ struct TasksScreen: View {
             }
         }
         .koreList()
+        .hidesTabBarOnScroll()
         .pullToSearch()
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)

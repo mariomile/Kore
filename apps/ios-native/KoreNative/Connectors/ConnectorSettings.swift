@@ -133,10 +133,26 @@ enum ConnectorSettingsStore {
     private static func secret(_ id: ConnectorID) -> String { "connector:\(id.rawValue)" }
 
     static func token(_ id: ConnectorID) -> String? {
-        Keychain.string(secret(id)).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        #if DEBUG
+        if usesFixtures { return UserDefaults.standard.string(forKey: key(id, "fixtureToken")).flatMap { $0.isEmpty ? nil : $0 } }
+        #endif
+        return Keychain.string(secret(id)).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
     }
 
-    static func setToken(_ token: String?, _ id: ConnectorID) { Keychain.setString(token, secret(id)) }
+    /// Keeps the credential in the Keychain; false when the Keychain refused it.
+    @discardableResult
+    static func setToken(_ token: String?, _ id: ConnectorID) -> Bool {
+        #if DEBUG
+        // A build driven by recorded replies has no real keys and, unsigned, no Keychain.
+        if usesFixtures { UserDefaults.standard.set(token, forKey: key(id, "fixtureToken")); return true }
+        #endif
+        Keychain.setString(token, secret(id))
+        return token == nil || self.token(id) == token
+    }
+
+    #if DEBUG
+    private static var usesFixtures: Bool { !(UserDefaults.standard.string(forKey: "KoreConnectorFixtures") ?? "").isEmpty }
+    #endif
 
     // MARK: Schedule (schedule.ts)
 

@@ -72,7 +72,9 @@ final class ConnectorSync {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ConnectorError(kind: .auth, message: "Paste your \(def.tokenNoun) first") }
         try await def.verify(trimmed, Self.transport)
-        ConnectorSettingsStore.setToken(trimmed, id)
+        guard ConnectorSettingsStore.setToken(trimmed, id) else {
+            throw ConnectorError(kind: .io, message: "Kore couldn’t keep the \(def.tokenNoun) in this iPhone’s Keychain")
+        }
         connected.insert(id)
         outcome[id] = nil
         update(id) {

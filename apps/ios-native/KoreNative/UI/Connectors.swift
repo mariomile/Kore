@@ -179,15 +179,22 @@ private struct ConnectForm: View {
         }
         .listRowSeparator(.hidden)
         Section {
-            if let error { Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive)) }
+            if let error {
+                Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                    .listRowBackground(Color.clear)
+            }
+            let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
             Button(action: connect) {
                 Text(busy ? "Checking…" : "Connect")
                     .font(.inter(15, .semibold))
                     .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
             }
-            .disabled(busy || token.trimmingCharacters(in: .whitespaces).isEmpty)
-            .listRowBackground(Color(token: Tokens.accentFill).opacity(busy || token.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1))
+            .buttonStyle(PressScaleStyle())
+            .disabled(!ready)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: 0, bottom: Tokens.space2, trailing: 0))
             .accessibilityIdentifier("connector-connect")
             Button { openURL(def.tokenURL) } label: {
                 Text("Get \(def.tokenNoun)")
@@ -195,6 +202,7 @@ private struct ConnectForm: View {
                     .foregroundStyle(Color(token: Tokens.accent))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .listRowBackground(Color.clear)
         }
         .listRowSeparator(.hidden)
     }

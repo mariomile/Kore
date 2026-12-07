@@ -186,12 +186,12 @@ struct NoteEditor: UIViewRepresentable {
         view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
         view.textContainerInset = view.baseInsets
         if folder != nil || withBacklinks {
-            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome))
+            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome).repaintsWithAppearance())
             footer.view.backgroundColor = .clear
             c.hosts = [footer]
             view.footer = footer.view
             if let folder {
-                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome))
+                let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
                 c.hosts.append(header)
                 view.header = header.view

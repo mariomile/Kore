@@ -1,5 +1,13 @@
 # Kore working state
 
+## 2026-12-07 — Kore Native parity pass (branch claude/project-thread-kx32n2, not on master)
+
+- Moved: keyboard toolbar with every Tauri tool, native swipe back, theme-coloured window (no black band on keyboard close), week strip follows the pager, phone-added tasks survive Mac edits. Merged parallel slices for settings (all pages, themes and accents repaint live), tasks (filters, archive, recurring `@repeat` spawns the next, due times), chrome (note header with icon, tag chips, properties, grouped backlinks, daily backlinks) and search (pull-down global sheet, `#tag` filtering, pinned on top). Every haptic goes through `Haptics` and respects the Settings switch.
+- Verified in the simulator on a synthetic vault: each feature above by hand, with screenshots in `apps/ios-native/bench/screenshots/v18-*`. Dark swipe back was recorded frame by frame and shows no black band. The device archive builds as 0.1.0 (2). It has not been uploaded to TestFlight.
+- In flight: an editor slice (inline pictures with a lightbox, X post cards with round avatars, link cards, `+ [ ]` recurring tasks, tappable #tags) on the `agent-aa69f301e1becc0a2` worktree, not merged yet. The audit lives in `apps/ios-native/bench/parity.md`.
+- Still missing vs Tauri: chat providers, memory, agents, audio, widgets parity, templates, collections, block actions.
+- Gotchas: an `.id()` on the whole Settings NavigationStack pops to root on every theme tap, so put it on the list and the destination instead. Views hosted inside the UITextView (header, backlinks footer) need `.repaintsWithAppearance()`. `simctl spawn defaults write` does not change the app's theme while it runs, so switch themes through the UI.
+
 ## 2026-12-06 — Kore Native experiment (branch claude/project-thread-8mb9ds, not on master)
 
 - Overview video of the SwiftUI iPhone app: `apps/ios-native/bench/video/kore-native-overview.mp4` (4:55, captions in Italian, synthetic vault, demo chat). Walked by the new `KoreNativeUITests` XCUITest target (`TourTests.swift`). Verified by a still grid of the final cut.

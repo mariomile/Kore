@@ -163,6 +163,53 @@ final class NoteTextView: UITextView {
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: height)
         }
         if textContainerInset != insets { textContainerInset = insets }
+        placeOutline()
+    }
+
+    // MARK: Outline rail
+
+    /// The headings' jump list at the right edge (three sections or more).
+    var outline: OutlineRail? { didSet { oldValue?.removeFromSuperview(); outline.map(addSubview); headingTops = nil } }
+    /// Where each heading's line starts down the page, worked out once per
+    /// set of headings (on the first scroll that needs it).
+    private var headingTops: [CGFloat]?
+
+    func outlineChanged() {
+        headingTops = nil
+        setNeedsLayout()
+    }
+
+    /// Pinned at the middle of the visible page as it scrolls; away while
+    /// the keyboard is up, so it never sits over the line being typed.
+    private func placeOutline() {
+        guard let outline else { return }
+        outline.isHidden = outline.entries.count < 3 || isFirstResponder
+        guard !outline.isHidden else { return }
+        let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        let height = outline.height(within: visible * 0.6)
+        outline.frame = CGRect(x: bounds.width - OutlineRail.width, y: contentOffset.y + adjustedContentInset.top + (visible - height) / 2, width: OutlineRail.width, height: height)
+        bringSubviewToFront(outline)
+        outline.highlight(currentSection())
+    }
+
+    /// The section on screen: the last heading above the top third of the page.
+    func currentSection() -> Int? {
+        guard let outline else { return nil }
+        if headingTops == nil {
+            headingTops = outline.entries.map { entry in
+                position(from: beginningOfDocument, offset: entry.location).map { caretRect(for: $0).minY } ?? 0
+            }
+        }
+        let line = contentOffset.y + adjustedContentInset.top + (bounds.height - adjustedContentInset.top) / 3
+        return headingTops?.lastIndex { $0 <= line }
+    }
+
+    /// Scrolls so the heading at `location` sits near the top of the page.
+    func reveal(_ location: Int) {
+        guard let start = position(from: beginningOfDocument, offset: location) else { return }
+        let top = caretRect(for: start).minY - adjustedContentInset.top - Tokens.space4
+        let most = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+        setContentOffset(CGPoint(x: contentOffset.x, y: min(max(-adjustedContentInset.top, top), most)), animated: true)
     }
 
     // MARK: Task ticks

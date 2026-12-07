@@ -77,8 +77,9 @@ final class ChatController {
             engine = DemoEngine()
         } else if model.onDevice {
             engine = AppleEngine(system: system)
-        } else if let key = Keychain.anthropicKey {
-            engine = AnthropicEngine(model: model.rawValue, effort: effort, system: system, key: key)
+        } else if var config = model.config, let key = AIStore.shared.apiKey(for: config) ?? (config.provider == .chatgpt ? "" : nil) {
+            config.model = model.model
+            engine = ProviderEngine.make(config, key: key, system: system, effort: effort)
         } else {
             current.messages.append(ChatMessage(role: .assistant, text: "", error: ChatError.noKey.localizedDescription))
             return

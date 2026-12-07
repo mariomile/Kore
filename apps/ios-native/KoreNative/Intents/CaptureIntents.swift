@@ -83,4 +83,6 @@ final class IntentInbox {
     var search: String?
     /// A tag (without `#`) tapped in a note: All notes filtered by it.
     var tag: String?
+    /// A day a note's date link or chip points at: that day in Daily.
+    var day: Date?
 }

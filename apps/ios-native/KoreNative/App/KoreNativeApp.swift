@@ -129,6 +129,14 @@ struct KoreNativeApp: App {
                     tab = .all
                     allPath = []
                 }
+                // A date link or chip tapped in a note: that day in Daily.
+                .onChange(of: inbox.day) { _, day in
+                    guard let day else { return }
+                    inbox.day = nil
+                    tab = .daily
+                    dailyPath = []
+                    dayJump = DayJump(day: day)
+                }
                 // A #tag tapped in a note, as Tauri's use-tag-navigation.
                 .onChange(of: inbox.tag) { _, tag in
                     guard tag != nil else { return }

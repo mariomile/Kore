@@ -59,7 +59,7 @@ struct AnthropicEngine: ChatEngine {
         }
         for _ in 0..<Self.maxRounds {
             try Task.checkCancellation()
-            let turn = try await stream(messages, out)
+            let turn = try await stream(messages, tools: tools, out)
             messages.append(["role": "assistant", "content": turn.content])
             switch turn.stopReason {
             case "tool_use":
@@ -102,7 +102,7 @@ struct AnthropicEngine: ChatEngine {
 
     /// One streamed request. Text deltas reach the screen as they arrive;
     /// every block is rebuilt whole so the next request can send it back.
-    private func stream(_ messages: [[String: Any]], _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> Turn {
+    private func stream(_ messages: [[String: Any]], tools: VaultTools, _ out: AsyncThrowingStream<ChatEvent, Error>.Continuation) async throws -> Turn {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 600
@@ -116,7 +116,7 @@ struct AnthropicEngine: ChatEngine {
             "system": system,
             "thinking": ["type": "adaptive"],
             "output_config": ["effort": effort.rawValue],
-            "tools": VaultTools.definitions,
+            "tools": tools.definitions,
             "messages": messages,
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)

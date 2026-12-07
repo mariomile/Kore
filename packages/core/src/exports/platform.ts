@@ -231,6 +231,7 @@ export {
   hideQuickCapture,
   windowBootstrap,
   closeNoteWindows,
+  revealMainWindow,
   createGraph,
   exportWrite,
   hapticFeedback,
@@ -405,8 +406,6 @@ export {
   defaultAiProviderIdSchema,
   chatModelSelectionSchema,
   chatSystemPromptSchema,
-  chatModeSchema,
-  chatModeAllowsEdits,
   CHAT_SYSTEM_PROMPT_MAX_LENGTH,
   normalizeChatSystemPrompt,
   aiPromptModeSchema,
@@ -467,7 +466,6 @@ export {
   type OpenAiCompatibleProviderConfig,
   type ClaudeCliProviderConfig,
   type CodexCliProviderConfig,
-  type ChatMode,
   type AiPrompt,
   type AiPromptMode,
   type ConnectorSettings,
@@ -597,6 +595,7 @@ export {
 export {
   connectorRunSettings,
   isConnectorSyncDue,
+  isQuietConnectorFailure,
   type ConnectorRunSettings,
 } from '../connectors/schedule'
 export {

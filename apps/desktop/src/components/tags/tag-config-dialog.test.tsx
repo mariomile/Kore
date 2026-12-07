@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import type { ComponentProps, ReactElement } from 'react'
+import type { FolderTreeFolder } from '@kore/core'
 import type { TagDefinitionState } from '@/lib/tags/tag-type-write'
 import { ChatContext, type ChatContextValue } from '@/providers/chat-context'
 import { RouterProvider, useRouter } from '@/routing/router'
@@ -72,7 +73,22 @@ vi.mock('@kore/core', async (importOriginal) => ({
   listTagParentCandidates: async () => parentCandidates.current,
   listNoteTags: async () => noteTagsRows.current,
   listTagOccurrences: async () => [],
+  tagMemberFolders: async () => [{ path: 'Work/Clients', count: 12 }],
 }))
+vi.mock('@/hooks/use-folder-tree', () => {
+  const folder = (path: string, folders: FolderTreeFolder[] = []): FolderTreeFolder => ({
+    path,
+    name: path.split('/').at(-1) ?? '',
+    folders,
+    notes: [],
+    noteCount: 0,
+  })
+  const tree = folder('', [
+    folder('Active', [folder('Active/Projects')]),
+    folder('Work', [folder('Work/Clients')]),
+  ])
+  return { useFolderTree: () => tree }
+})
 vi.mock('@/lib/note-frontmatter', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/note-frontmatter')>()),
   commitNoteFrontmatter,
@@ -174,8 +190,8 @@ describe('TagConfigDialog', () => {
     const view = await render(<Dialog tag="project" onClose={vi.fn()} />)
 
     await expect
-      .element(view.getByRole('combobox', { name: 'Folder for new notes' }))
-      .toHaveTextContent('Active/Projects')
+      .element(view.getByRole('button', { name: 'Folder for new notes' }))
+      .toHaveTextContent('Projects')
     await expect
       .element(view.getByText('New notes go here, each in its own folder'))
       .toBeInTheDocument()
@@ -189,6 +205,31 @@ describe('TagConfigDialog', () => {
     expect(saveTagType).toHaveBeenCalledWith('project', [], 7, {
       template: null,
       folder: 'Active/Projects/{title}',
+      icon: null,
+      parents: [],
+    })
+  })
+
+  it('picks the folder from a searchable tree, its notes’ folder suggested first', async () => {
+    definition.current = { ...definition.current, path: 'tags/client.md', exists: true }
+    const view = await render(<Dialog tag="client" onClose={vi.fn()} />)
+
+    await view.getByRole('button', { name: 'Folder for new notes' }).click()
+    const list = view.getByRole('listbox')
+    await expect
+      .element(list.getByRole('option', { name: /Clients.*12 notes · Work/ }))
+      .toBeVisible()
+    // The tree shows the top level; the disclosure opens a folder.
+    await expect.element(list.getByRole('option', { name: /^Projects/ })).not.toBeInTheDocument()
+    await view.getByRole('button', { name: 'Show folders in Active' }).click()
+    await list.getByRole('option', { name: /^Projects/ }).click()
+    await expect
+      .element(view.getByRole('button', { name: 'Folder for new notes' }))
+      .toHaveTextContent('Projects')
+    await view.getByRole('button', { name: 'Save' }).click()
+    expect(saveTagType).toHaveBeenCalledWith('client', [], 7, {
+      template: null,
+      folder: 'Active/Projects',
       icon: null,
       parents: [],
     })

@@ -1,4 +1,4 @@
-import { Fragment, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { Fragment, type MouseEvent, type ReactElement } from 'react'
 import {
   CalendarDays,
   Globe,
@@ -16,27 +16,21 @@ import { openExternalUrl } from '@/editor/open-external-link'
 import {
   isTagName,
   isToolPending,
-  formatPropertyPreview,
   type AssistantPart,
   type ChatTurn,
   type NoteHitSummary,
   type MemoryToolName,
-  type NoteToolCall,
-  type NoteToolResult,
 } from '@kore/core'
-import { Button } from '@/components/ui/button'
-import { useCommitNoteProperty } from '@/lib/tags/use-commit-note-property'
-import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
-import { Spinner } from '@/components/ui/spinner'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { isModEvent } from '@meowdown/core'
-import { cn } from '@/lib/utils'
 import { ChatNotePatchCard } from './chat-note-patch-card'
+import { ChipFrame } from './chat-chip-frame'
 import { ChatNoteTypeCard } from './chat-note-type-card'
 import { ChatTagIconCard } from './chat-tag-icon-card'
 import { ChatTagSchemaCard } from './chat-tag-schema-card'
+import { SetPropertyChip } from './chat-property-chip'
 
 interface ChatToolChipProps {
   part: Extract<AssistantPart, { kind: 'tool' }>
@@ -86,31 +80,6 @@ function PageLink({ url, label }: { url: string; label: string }): ReactElement 
     >
       {label}
     </button>
-  )
-}
-
-interface ChipFrameProps {
-  pending: boolean
-  icon: ReactElement
-  children: ReactNode
-  /** When true, the label can wrap so an Apply button isn't clipped. */
-  wrap?: boolean | undefined
-}
-
-/** The shared marker shell: a spinner while pending, the tool's icon after. */
-function ChipFrame({ pending, icon, children, wrap = false }: ChipFrameProps): ReactElement {
-  return (
-    <Marker className="kore-chat-activity text-xs text-text-muted">
-      <MarkerIcon>{pending ? <Spinner /> : icon}</MarkerIcon>
-      <MarkerContent
-        className={cn(
-          wrap ? 'flex flex-wrap items-center gap-1' : 'truncate',
-          pending && 'kore-chat-shimmer',
-        )}
-      >
-        {children}
-      </MarkerContent>
-    </Marker>
   )
 }
 
@@ -168,75 +137,6 @@ function NoteLinks({ notes, onOpen }: NoteLinksProps): ReactElement | null {
  * shows the failure instead of pretending the note was used. This is the only
  * UI that knows tool names — new tools extend `tools.ts` and this switch.
  */
-
-interface SetPropertyChipProps {
-  call: Extract<NoteToolCall, { tool: 'setProperty' }>
-  result: Extract<NoteToolResult, { tool: 'setProperty' }> | null
-  error: string | null | undefined
-  pending: boolean
-  onOpen: (path: string, event: MouseEvent<HTMLButtonElement>) => void
-}
-
-function SetPropertyChip({
-  call,
-  result,
-  error,
-  pending,
-  onOpen,
-}: SetPropertyChipProps): ReactElement {
-  const commitProperty = useCommitNoteProperty()
-  const [applied, setApplied] = useState(false)
-  const failed = error ?? null
-  // Legacy persisted chips omit `value` (the tool used to write immediately).
-  // `null` is a real proposal (clear); `undefined` is "no preview to apply".
-  const proposed = result?.value
-  const hasProposal = result !== null && proposed !== undefined
-  const canApply = !pending && failed === null && hasProposal && !applied
-
-  function apply(): void {
-    commitProperty(call.path, call.key, proposed === null ? undefined : proposed)
-    setApplied(true)
-  }
-
-  return (
-    <ChipFrame pending={pending} icon={<Pencil aria-hidden className="size-3.5" />} wrap>
-      {applied ? 'Applied' : 'Proposed'} {call.key}
-      {proposed !== undefined && failed === null
-        ? ` → ${formatPropertyPreview(proposed)}`
-        : ''} on{' '}
-      {failed === null ? (
-        <button
-          type="button"
-          onClick={(event) => onOpen(call.path, event)}
-          className="underline-offset-2 hover:text-text hover:underline"
-        >
-          {call.path}
-        </button>
-      ) : (
-        <span>
-          {call.path} — {failed}
-        </span>
-      )}
-      {canApply ? (
-        <>
-          {' '}
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={(event) => {
-              event.stopPropagation()
-              apply()
-            }}
-          >
-            Apply
-          </Button>
-        </>
-      ) : null}
-    </ChipFrame>
-  )
-}
-
 export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): ReactElement {
   const navigateNoteLink = useNoteLinkNavigation()
   const openNote = (path: string, event: MouseEvent<HTMLButtonElement>): void => {
@@ -298,13 +198,14 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
         result={result}
         error={result?.error ?? part.error}
         pending={pending}
+        turnStatus={turnStatus}
         onOpen={openNote}
       />
     )
   }
 
-  // edit_note: a settled proposal is the review card; a pending call or a
-  // refusal stays a compact chip, since there is nothing to accept.
+  // edit_note: a settled change is its card; a pending call or a
+  // refusal stays a compact chip, since nothing landed.
   if (call.tool === 'editNote') {
     const result = part.result?.tool === 'editNote' ? part.result : null
     const failed = result?.error ?? part.error ?? null
@@ -313,7 +214,7 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
     }
     return (
       <ChipFrame pending={pending} icon={<Pencil aria-hidden className="size-3.5" />} wrap>
-        {failed === null ? 'Proposing an edit to' : 'Couldn’t propose an edit to'}{' '}
+        {failed === null ? 'Editing' : 'Couldn’t edit'}{' '}
         <button
           type="button"
           onClick={(event) => openNote(call.path, event)}
@@ -346,8 +247,8 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
     )
   }
 
-  // set_tag_icon: a settled proposal is the review card; a pending call or a
-  // refusal stays a compact chip, since there is nothing to accept.
+  // set_tag_icon: a settled change is its card; a pending call or a
+  // refusal stays a compact chip, since nothing landed.
   if (call.tool === 'setTagIcon') {
     const result = part.result?.tool === 'setTagIcon' ? part.result : null
     const failed = result?.error ?? part.error ?? null
@@ -356,15 +257,15 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
     }
     return (
       <ChipFrame pending={pending} icon={<Hash aria-hidden className="size-3.5" />} wrap>
-        {failed === null ? 'Proposing an icon for' : 'Couldn’t propose an icon for'}{' '}
+        {failed === null ? 'Setting an icon for' : 'Couldn’t set an icon for'}{' '}
         <TagRouteButton tag={call.tag} />
         {failed !== null ? <span> — {failed}</span> : null}
       </ChipFrame>
     )
   }
 
-  // set_tag_schema: a settled proposal is the review card; a pending call or
-  // a refusal stays a compact chip, since there is nothing to accept.
+  // set_tag_schema: a settled change is its card; a pending call or
+  // a refusal stays a compact chip, since nothing landed.
   if (call.tool === 'setTagSchema') {
     const result = part.result?.tool === 'setTagSchema' ? part.result : null
     const failed = result?.error ?? part.error ?? null
@@ -373,15 +274,15 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
     }
     return (
       <ChipFrame pending={pending} icon={<Hash aria-hidden className="size-3.5" />} wrap>
-        {failed === null ? 'Proposing properties for' : 'Couldn’t propose properties for'}{' '}
+        {failed === null ? 'Setting properties for' : 'Couldn’t set properties for'}{' '}
         <TagRouteButton tag={call.tag} />
         {failed !== null ? <span> — {failed}</span> : null}
       </ChipFrame>
     )
   }
 
-  // set_note_type: a settled proposal is the review card; a pending call or
-  // a refusal stays a compact chip, since there is nothing to accept.
+  // set_note_type: a settled change is its card; a pending call or
+  // a refusal stays a compact chip, since nothing landed.
   if (call.tool === 'setNoteType') {
     const result = part.result?.tool === 'setNoteType' ? part.result : null
     const failed = result?.error ?? part.error ?? null
@@ -390,7 +291,7 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
     }
     return (
       <ChipFrame pending={pending} icon={<Hash aria-hidden className="size-3.5" />} wrap>
-        {failed === null ? 'Proposing' : 'Couldn’t propose'} <TagRouteButton tag={call.tag} /> on{' '}
+        {failed === null ? 'Setting' : 'Couldn’t set'} <TagRouteButton tag={call.tag} /> on{' '}
         <button
           type="button"
           onClick={(event) => openNote(call.path, event)}

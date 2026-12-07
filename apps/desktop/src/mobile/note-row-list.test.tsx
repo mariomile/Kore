@@ -6,7 +6,9 @@ import { SwipeableNoteRow, type NoteRowModel } from './swipeable-note-row'
 import { act } from '@/test-utils/act'
 
 vi.mock('@/providers/settings-provider', () => ({
-  useSettings: () => ({ settings: { dateFormat: 'mdy', timeFormat: '12h' } }),
+  useSettings: () => ({
+    settings: { dateFormat: 'mdy', timeFormat: '12h', allNotesSort: 'updated-desc' },
+  }),
 }))
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
@@ -115,6 +117,47 @@ describe('NoteRowList', () => {
     await vi.waitFor(() => expect(match.element().tagName).toBe('MARK'))
     await expect.element(match).toHaveClass('bg-primary/15')
     await expect.element(view.getByRole('button')).toHaveTextContent('Tim MacCaw')
+  })
+
+  it('lists loose files among the notes by date, as rows', async () => {
+    const deck = {
+      path: 'Decks/deck.pdf',
+      name: 'deck.pdf',
+      extension: 'pdf',
+      kind: 'pdf' as const,
+      size: 2048,
+      modifiedMs: new Date(2020, 0, 2).getTime(),
+    }
+    const onOpenFile = vi.fn()
+    const view = await render(
+      <NoteRowList
+        rows={[
+          row({
+            path: 'notes/new.md',
+            titleSegments: [{ text: 'Newer', highlighted: false }],
+            mtime: new Date(2020, 0, 3).getTime(),
+          }),
+          row(),
+        ]}
+        files={[deck]}
+        onOpen={() => {}}
+        onOpenFile={onOpenFile}
+        onDeleted={() => {}}
+      />,
+    )
+    await expect.element(view.getByRole('button', { name: /deck/ })).toBeInTheDocument()
+    const labels = view
+      .getByRole('button')
+      .elements()
+      .map((element) => element.textContent ?? '')
+    expect(labels.findIndex((text) => text.includes('Newer'))).toBeLessThan(
+      labels.findIndex((text) => text.includes('deck')),
+    )
+    expect(labels.findIndex((text) => text.includes('deck'))).toBeLessThan(
+      labels.findIndex((text) => text.includes('Alpha')),
+    )
+    await view.getByRole('button', { name: /deck/ }).click()
+    expect(onOpenFile).toHaveBeenCalledWith('Decks/deck.pdf')
   })
 
   it('tracks a leftward touch and reveals move, pin and delete actions', async () => {

@@ -69,8 +69,6 @@ export interface StreamChatOptions {
   context: CloudSafe<CloudGraphContext> | null
   /** The active agent's soul + memories for the system prompt. */
   agentContext?: AgentPromptContext | null
-  /** The user's "Allow edits" chat setting — gates `set_note_property` and `edit_note`. */
-  allowEdits?: boolean | undefined
   /** Effect overrides for the note tools (the desktop's write channel). */
   toolDeps?: NoteToolDeps | undefined
   /** Aborts the provider call mid-stream (the UI's stop button). */
@@ -78,7 +76,7 @@ export interface StreamChatOptions {
   /** Mid-turn steering — see {@link ChatSteering}. */
   steering?: ChatSteering | undefined
   /**
-   * The user's MCP servers for this turn (the Tools toggle or Full Access).
+   * The user's MCP servers for this turn (the Tools toggle).
    * Only an engine that can mount them uses them (Claude Code, Codex); the API-key
    * loop has no MCP client.
    */
@@ -143,7 +141,6 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<Ch
       semanticSearchEnabled: options.semanticSearchEnabled,
       customSystemPrompt: options.customSystemPrompt,
       agentContext: turnAgentContext(options.agentContext, options.toolDeps),
-      allowEdits: options.allowEdits,
     }),
   })
   const turn: ChatTurnOptions = {
@@ -153,7 +150,6 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<Ch
     customSystemPrompt: options.customSystemPrompt,
     context: options.context,
     agentContext: options.agentContext ?? null,
-    allowEdits: options.allowEdits,
     toolDeps: options.toolDeps,
     signal: options.signal,
     steering: options.steering,
@@ -212,8 +208,6 @@ export interface ChatTurnOptions {
   context: CloudSafe<CloudGraphContext> | null
   /** The active agent's soul + memories for the system prompt. */
   agentContext?: AgentPromptContext | null
-  /** The user's "Allow edits" chat setting — gates `set_note_property` and `edit_note`. */
-  allowEdits?: boolean | undefined
   /** Aborts the provider call mid-stream (the UI's stop button). */
   signal?: AbortSignal | undefined
   /** Effect overrides for the note tools (desktop write channel, tests). */
@@ -362,7 +356,6 @@ export function chatTurnSetup(options: ChatTurnOptions): ChatTurnSetup {
   const tools = buildNoteTools({
     ...options.toolDeps,
     semanticSearchEnabled: options.semanticSearchEnabled,
-    allowEdits: options.allowEdits,
   })
   return {
     tools,
@@ -373,7 +366,6 @@ export function chatTurnSetup(options: ChatTurnOptions): ChatTurnSetup {
       semanticSearchEnabled: options.semanticSearchEnabled,
       customSystemPrompt: options.customSystemPrompt,
       agentContext: turnAgentContext(options.agentContext, options.toolDeps),
-      allowEdits: options.allowEdits,
     }),
   }
 }

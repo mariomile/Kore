@@ -41,6 +41,8 @@ export {
   birthPathForTitle,
   homePathForTaggedInboxNote,
   typeFoldersForNote,
+  tagMemberFolders,
+  type TagMemberFolder,
   slugPathForTitle,
   templateSlugPathForTitle,
   titleFilePathForRetitle,
@@ -230,6 +232,7 @@ export {
   sortNoteList,
   type AllNotesSortDirection,
   type AllNotesSortField,
+  type OpenedAtByPath,
   type SortableNoteRow,
 } from './note-list-sort'
 export {
@@ -361,13 +364,7 @@ export {
 } from './filtered-search'
 export { firstImageAssets } from './asset-refs'
 export { looseFiles, looseFilesAffectedBy, type LooseFile, type LooseFileKind } from './loose-files'
-export {
-  filterLooseFiles,
-  looseFileTitle,
-  mergeFolderItems,
-  sortLooseFiles,
-  type FolderItem,
-} from './folder-items'
+export { filterLooseFiles, looseFileTitle, mergeFolderItems, type FolderItem } from './folder-items'
 export {
   FILE_KIND_FILTERS,
   fileKindLabel,

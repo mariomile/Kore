@@ -8,16 +8,7 @@ import {
   type ReactElement,
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Archive,
-  CalendarClock,
-  Checklist,
-  Flag,
-  List,
-  Plus,
-  Search,
-  SearchOff,
-} from '@/components/icons'
+import { Archive, CalendarClock, Checklist, Flag, List, Plus, SearchOff } from '@/components/icons'
 import {
   countTasksByView,
   countTaskTags,
@@ -32,8 +23,7 @@ import {
 } from '@kore/core'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { PageHeader } from '@/components/ui/page-header'
-import { Input } from '@/components/ui/input'
+import { TaskSearch } from '@/components/tasks/task-search'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useRecentlyCompleted } from '@/lib/tasks/recently-completed'
@@ -392,8 +382,10 @@ export function TasksScreen(): ReactElement {
       aria-label="Tasks"
       className="flex h-full min-h-0 flex-col outline-none"
     >
-      <PageHeader title="Tasks" className="pb-3" />
-      <div className="flex flex-none flex-wrap items-center gap-x-1 gap-y-2 pr-7 pb-3 pl-12">
+      {/* One bar: title, views and controls share a row (Mario, 2026-12-06).
+          It only wraps for the transient selection actions or a narrow pane. */}
+      <header className="flex min-h-14 flex-none flex-wrap items-center gap-x-1 gap-y-2 py-2.5 pr-7 pl-12">
+        <h1 className="app-bar-title mr-3 text-text">Tasks</h1>
         <TaskViewTabs
           view={view}
           counts={counts}
@@ -463,19 +455,7 @@ export function TasksScreen(): ReactElement {
             <TaskToolbarCountBadge count={recentlyCompleted.length} />
           </Button>
         ) : null}
-        <div className="window-drag-control relative mx-2 w-40 min-w-24 shrink">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-muted"
-          />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search or #tag…"
-            aria-label="Search tasks"
-            className="h-7 rounded-full border-none bg-surface-hover pl-8 text-[13px] font-medium shadow-none dark:bg-surface-hover"
-          />
-        </div>
+        <TaskSearch value={query} onChange={setQuery} />
         <TaskLayoutToggle layout={layout} onLayoutChange={setLayout} />
         <span className="w-1" />
         <TaskFiltersMenu
@@ -497,7 +477,7 @@ export function TasksScreen(): ReactElement {
         >
           <Plus aria-hidden className="size-3.5" />
         </button>
-      </div>
+      </header>
       <div
         ref={setScrollElement}
         onScroll={onScroll}

@@ -36,6 +36,11 @@ export interface NoteRowModel {
   propertyLine?: string
 }
 
+/** A row's title as plain text, what the sort reads. */
+export function noteRowTitle(row: NoteRowModel): string {
+  return row.titleSegments.map((segment) => segment.text).join('')
+}
+
 interface SwipeableNoteRowProps {
   row: NoteRowModel
   revealed: boolean

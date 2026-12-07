@@ -81,6 +81,14 @@ const toolCallSchema = z.discriminatedUnion('tool', [
   }),
 ])
 
+const propertyValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()),
+  z.null(),
+])
+
 const toolResultSchema = z.discriminatedUnion('tool', [
   z.object({
     tool: z.literal('search'),
@@ -147,7 +155,10 @@ const toolResultSchema = z.discriminatedUnion('tool', [
     path: z.string(),
     key: z.string(),
     error: z.string().nullable(),
-    value: z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+    value: propertyValueSchema,
+    previous: propertyValueSchema.optional(),
+    // Transcripts saved before property changes took a decision read as pending.
+    decision: z.enum(['pending', 'accepted', 'rejected']).default('pending'),
   }),
   z.object({
     tool: z.literal('editNote'),
@@ -263,8 +274,10 @@ function upgradeLegacyReadPart(part: unknown): unknown {
     const { path, title, error, ...rest } = rawResult
     upgraded['result'] = { ...rest, notes: [{ path, title: title ?? null, error: error ?? null }] }
   }
+  // A property chip from before proposals: the tool had already written it,
+  // so it reads as landed (there is nothing to apply, and no value to undo to).
   if (isRecord(rawResult) && rawResult['tool'] === 'setProperty' && !('value' in rawResult)) {
-    upgraded['result'] = { ...rawResult, value: null }
+    upgraded['result'] = { ...rawResult, value: null, decision: 'accepted' }
   }
   return upgraded
 }

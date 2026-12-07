@@ -106,12 +106,10 @@ describe('settingsSchema', () => {
       defaultAiProviderId: null,
       chatModelSelection: null,
       chatSystemPrompt: '',
-      chatMode: 'ask',
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {
@@ -195,9 +193,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.defaultAiProviderId).toBeNull()
     expect(DEFAULT_SETTINGS.chatModelSelection).toBeNull()
     expect(DEFAULT_SETTINGS.chatSystemPrompt).toBe('')
-    expect(DEFAULT_SETTINGS.chatMode).toBe('ask')
     expect(DEFAULT_SETTINGS.activeAgentProfile).toBeNull()
-    expect(DEFAULT_SETTINGS.memoryWriteApproval).toBe(false)
     expect(DEFAULT_SETTINGS.aiPrompts).toEqual([])
   })
 
@@ -317,6 +313,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ allNotesSort: 'updated-asc' }).allNotesSort).toBe('updated-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-asc' }).allNotesSort).toBe('title-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-desc' }).allNotesSort).toBe('title-desc')
+    expect(settingsSchema.parse({ allNotesSort: 'opened-desc' }).allNotesSort).toBe('opened-desc')
     expect(settingsSchema.parse({ backlinksSort: 'mentions-asc' }).backlinksSort).toBe(
       'mentions-asc',
     )
@@ -564,12 +561,10 @@ describe('settingsSchema', () => {
       defaultAiProviderId: null,
       chatModelSelection: null,
       chatSystemPrompt: '',
-      chatMode: 'ask',
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {
@@ -841,18 +836,6 @@ describe('settingsSchema', () => {
         settingsSchema.parse({ chatModelSelection: { configId: '', modelId: 'gpt-5.5' } })
           .chatModelSelection,
       ).toBeNull()
-    })
-  })
-
-  describe('chatMode', () => {
-    it('accepts every supported mode', () => {
-      for (const chatMode of ['ask', 'edit', 'full-access', 'auto', 'plan'] as const) {
-        expect(settingsSchema.parse({ chatMode }).chatMode).toBe(chatMode)
-      }
-    })
-
-    it('falls back to Ask for an invalid mode', () => {
-      expect(settingsSchema.parse({ chatMode: 'unrestricted' }).chatMode).toBe('ask')
     })
   })
 

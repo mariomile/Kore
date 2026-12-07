@@ -1128,14 +1128,15 @@ html:root {
    tag-only line from a sentence that mentions a tag, and a class on the
    ProseMirror node is stripped on the next view flush. */
 
-/* Screen titles (Notes, the tag page) sit one step under the note subject —
-   a page heading, not a document's. One class so the next screen doesn't
-   invent a fourth headline size. */
-.app-page-title {
-  font-size: 1.625rem;
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: var(--tracking-tight, -0.02em);
+/* Screen titles (Notes, a folder, a tag, Tasks) are bar titles: the size of
+   the controls beside them, on one row, so only the note subject is big
+   (Mario, 2026-12-06: big titles "prendono troppo spazio"). One class so the
+   next screen doesn't invent its own headline size. */
+.app-bar-title {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* The quiet round icon button all header chrome shares (Craft register,

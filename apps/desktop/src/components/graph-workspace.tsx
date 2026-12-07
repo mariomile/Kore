@@ -26,7 +26,9 @@ import { WorkspaceLayoutProvider } from '@/providers/workspace-layout-provider'
 import { SidebarProvider } from '@/providers/sidebar-provider'
 import { CloudSyncProvider } from '@/providers/cloud-sync-provider'
 import { SyncProvider } from '@/providers/sync-provider'
-import { RouterProvider } from '@/routing/router'
+import { RouterProvider, useRouter } from '@/routing/router'
+import { useRecordNoteOpens } from '@/lib/note-opens'
+import { useGraph } from '@/providers/graph-provider'
 
 interface GraphWorkspaceProps {
   graph: GraphInfo
@@ -159,7 +161,10 @@ function ActivePaneRouter({ children }: { children: ReactNode }): ReactElement {
  */
 function ActivePaneChrome({ children }: { children: ReactNode }): ReactElement {
   const { activePane } = usePanes()
+  const { graph } = useGraph()
+  const { route } = useRouter()
   useWorkspaceStatePublisher()
+  useRecordNoteOpens(graph?.root ?? null, route)
   return (
     <FocusedDailyProvider store={activePane.focusedDaily}>
       <OpenTabsProvider paneId={activePane.id}>{children}</OpenTabsProvider>

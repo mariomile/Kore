@@ -11,7 +11,6 @@ import {
 } from '@kore/core'
 import { ChevronLeft, Folder, MoreHorizontal } from '@/components/icons'
 import { useFolderLooseFiles } from '@/components/all-notes/folder-files'
-import { FolderFilesSection } from '@/components/all-notes/folder-files-section'
 import { FolderSubfolders } from '@/components/all-notes/folder-subfolders'
 import { MOBILE_CARD_SECTION_CLASS } from '@/components/all-notes/grid-card-classes'
 import { useFolderIncludesSubfolders } from '@/components/all-notes/use-folder-includes-subfolders'
@@ -36,11 +35,9 @@ import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
-
-/** How many file rows the page shows above its notes before "Show all". */
-const FOLDER_FILE_ROWS = 3
 
 /** A folder page row: the list entry as the Notes tab's rows draw it. */
 function rowForEntry(entry: NoteListEntry): NoteRowModel {
@@ -99,13 +96,16 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
     enabled,
   })
   const sort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(sort)
   const rows = useMemo(
     () =>
       entries === undefined
         ? entries
         : // `listNotes` already orders pinned first, then newest.
-          (sort === 'updated-desc' ? entries : sortNoteList(entries, sort)).map(rowForEntry),
-    [entries, sort],
+          (sort === 'updated-desc' ? entries : sortNoteList(entries, sort, openedAt)).map(
+            rowForEntry,
+          ),
+    [entries, sort, openedAt],
   )
   const removeDeletedRow = (path: string): void => {
     // No invalidate: the index can still hold the row until the delete's
@@ -126,6 +126,11 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
   const name = atTop ? 'Folders' : folderDisplayName(folder)
   const openNote = (path: string): void => navigate(routeForPath(path))
 
+  const openFolderFile = (path: string): void => void openFile(path)
+  const hasSubfolders = (node?.folders.length ?? 0) > 0
+  // The folder's files are documents like its notes: they sit among them in
+  // the page's sort, rows in the list and cards in the grid.
+  const hasDocuments = rows !== undefined && (rows.length > 0 || files.length > 0)
   const leading = (
     <div>
       {grid ? (
@@ -133,18 +138,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
       ) : (
         <FolderRows folder={node} />
       )}
-      {/* The folder's notes come first: its files keep a few rows above
-          them, all of them when there are no notes. */}
-      <FolderFilesSection
-        key={folder}
-        files={files}
-        onOpen={(path) => void openFile(path)}
-        lines={rows === undefined || rows.length > 0 ? FOLDER_FILE_ROWS : null}
-        className="px-4 pb-1 pt-3"
-      />
-      {rows !== undefined &&
-      rows.length > 0 &&
-      ((node?.folders.length ?? 0) > 0 || files.length > 0) ? (
+      {hasSubfolders && hasDocuments ? (
         <h2 className="px-4 pt-3 text-[13px] font-medium text-text-muted">Notes</h2>
       ) : null}
     </div>
@@ -154,14 +148,14 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-3"
+        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-1.5"
         style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
       >
         <div className="flex h-11 items-center">
           <Button
             variant="ghost"
             size="icon"
-            className="-ml-2 size-11 shrink-0"
+            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
             aria-label="Back"
             onClick={() =>
               canBack ? back() : navigate({ kind: 'allNotes', filter: { kind: 'all' } })
@@ -169,7 +163,19 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           >
             <ChevronLeft />
           </Button>
-          <div className="flex-1" />
+          <FolderPathTitle
+            folder={folder}
+            name={name}
+            nearest={1}
+            className="flex-1 pr-1 pl-2 text-[17px]"
+            trailing={
+              rows !== undefined && !atTop ? (
+                <span className="shrink-0 text-[13px] font-normal tracking-normal tabular-nums text-text-muted">
+                  {rows.length}
+                </span>
+              ) : null
+            }
+          />
           <LayoutToggle
             view={settings.allNotesView === 'grid' ? 'grid' : 'list'}
             onChange={(view) => {
@@ -190,18 +196,6 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
             <MoreHorizontal />
           </Button>
         </div>
-        <FolderPathTitle
-          folder={folder}
-          name={name}
-          className="pt-1"
-          trailing={
-            rows !== undefined && !atTop ? (
-              <span className="shrink-0 text-[15px] font-normal tracking-normal tabular-nums text-text-muted">
-                {rows.length}
-              </span>
-            ) : null
-          }
-        />
       </header>
 
       {enabled && rows === undefined ? (
@@ -212,7 +206,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
         >
           <Spinner className="size-5 text-text-muted" />
         </div>
-      ) : rows === undefined || rows.length === 0 ? (
+      ) : !hasDocuments ? (
         <div
           className="min-h-0 flex-1 overflow-y-auto"
           style={{
@@ -221,7 +215,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           }}
         >
           {leading}
-          {(node?.folders.length ?? 0) === 0 && files.length === 0 ? (
+          {hasSubfolders ? null : (
             <div className="flex flex-col items-center gap-3 px-6 pt-24 text-center text-text-muted">
               <Folder className="size-6" />
               <p className="text-sm">This folder is empty</p>
@@ -232,12 +226,25 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
                 New note
               </Button>
             </div>
-          ) : null}
+          )}
         </div>
       ) : grid ? (
-        <NoteCardGrid rows={rows} onOpen={openNote} leading={leading} />
+        <NoteCardGrid
+          rows={rows}
+          onOpen={openNote}
+          leading={leading}
+          files={files}
+          onOpenFile={openFolderFile}
+        />
       ) : (
-        <NoteRowList rows={rows} onOpen={openNote} onDeleted={removeDeletedRow} leading={leading} />
+        <NoteRowList
+          rows={rows}
+          onOpen={openNote}
+          onDeleted={removeDeletedRow}
+          leading={leading}
+          files={files}
+          onOpenFile={openFolderFile}
+        />
       )}
 
       <FolderActionsDrawer

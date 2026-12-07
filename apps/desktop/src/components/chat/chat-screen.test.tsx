@@ -83,7 +83,6 @@ vi.mock('@/providers/settings-provider', async () => {
           defaultAiProviderId: settingsState.defaultId,
           chatModelSelection: selection,
           chatSystemPrompt: '',
-          chatMode: 'ask',
           activeAgentProfile: null,
           mcpServers: [],
           ownMcpVaults: [],
@@ -136,6 +135,8 @@ vi.mock('@/editor/markdown-preview', () => ({
   },
 }))
 vi.mock('@/lib/provider-fetch', () => ({ providerFetch: vi.fn() }))
+const applyTagIcon = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock('@/hooks/use-apply-tag-icon', () => ({ useApplyTagIcon: () => applyTagIcon }))
 
 const GRAPH: GraphInfo = { root: '/graphs/test', name: 'test-graph', generation: 1 }
 
@@ -328,7 +329,7 @@ describe('ChatScreen', () => {
     expect(options?.messages.at(-1)).toEqual({ role: 'user', content: 'when does atlas ship?' })
   })
 
-  it('renders a proposed tag icon as a review card once the turn settles', async () => {
+  it('sets a tag icon by itself once the turn settles, one Undo away', async () => {
     configureModel()
     scriptTurn([
       { type: 'tool-call', call: { tool: 'tags', toolCallId: 'tool-1' } },
@@ -349,10 +350,10 @@ describe('ChatScreen', () => {
           decision: 'pending',
         },
       },
-      { type: 'text-delta', text: 'Proposed the buildings symbol for #company — accept to apply.' },
+      { type: 'text-delta', text: 'Gave #company the buildings symbol.' },
       {
         type: 'complete',
-        messages: [{ role: 'assistant', content: 'Proposed the buildings symbol for #company.' }],
+        messages: [{ role: 'assistant', content: 'Gave #company the buildings symbol.' }],
       },
     ])
     const view = await renderChat()
@@ -366,11 +367,16 @@ describe('ChatScreen', () => {
     await expect
       .element(view.getByText(/Looked up the app’s icons · 217 icons/))
       .toBeInTheDocument()
-    const card = view.getByRole('group', { name: 'Proposed an icon for Company' })
+    const card = view.getByRole('group', { name: 'Changed the icon of Company' })
     await expect.element(card).toBeVisible()
     await expect.element(card.getByText('buildings')).toBeVisible()
-    await expect.element(card.getByRole('button', { name: 'Accept' })).toBeVisible()
-    await expect.element(card.getByRole('button', { name: 'Reject' })).toBeVisible()
+    await expect.element(card.getByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(applyTagIcon).toHaveBeenCalledOnce()
+    expect(applyTagIcon).toHaveBeenCalledWith({
+      tag: 'company',
+      icon: 'icon:buildings',
+      previousIcon: null,
+    })
   })
 
   it('copies a settled reply as the markdown the model wrote', async () => {
@@ -908,14 +914,11 @@ describe('ChatScreen', () => {
     expect(streamChat).not.toHaveBeenCalled()
   })
 
-  it('the chat mode selector starts in Ask and persists Edit', async () => {
+  it('has no chat mode selector: the assistant can always change notes', async () => {
     configureModel()
     const view = await renderChat()
-    const selector = view.getByRole('combobox', { name: 'Chat mode' })
-    await expect.element(selector).toHaveTextContent('Ask')
-    await selector.click()
-    await view.getByRole('option', { name: 'Edit' }).click()
-    expect(updatedSettings).toContainEqual({ chatMode: 'edit' })
+    await expect.element(view.getByLabelText('Chat message')).toBeVisible()
+    expect(view.getByRole('combobox', { name: 'Chat mode' }).query()).toBeNull()
   })
 
   it('promotes a ::note directive to a card that opens the note', async () => {

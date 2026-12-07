@@ -18,7 +18,6 @@ import {
   INVALID_TAG_ERROR,
   MAX_DAILY_NOTE_DAYS,
   UNTYPED_TAG_ERROR,
-  EDITS_DISABLED_ERROR,
   EDIT_NOTE_MISSING_ERROR,
   EDIT_TEXT_NOT_FOUND_ERROR,
   RESERVED_PROPERTY_ERROR,
@@ -875,25 +874,14 @@ describe('set_note_property', () => {
     return output
   }
 
-  it('refuses when edits are disabled', async () => {
-    const tools = buildNoteTools({})
-    const output = await runSetProperty(tools, {
-      path: 'notes/a.md',
-      key: 'status',
-      value: 'done',
-    })
-    expect(output).toEqual({ ok: false, path: 'notes/a.md', error: EDITS_DISABLED_ERROR })
-  })
-
   it('refuses reserved or invalid keys', async () => {
-    const tools = buildNoteTools({ allowEdits: true })
+    const tools = buildNoteTools()
     const output = await runSetProperty(tools, { path: 'notes/a.md', key: 'private', value: true })
     expect(output).toEqual({ ok: false, path: 'notes/a.md', error: RESERVED_PROPERTY_ERROR })
   })
 
   it('refuses private notes on the live frontmatter, failing closed', async () => {
     const tools = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => '---\nprivate: true\n---\n# Diary\n',
     })
     const output = await runSetProperty(tools, {
@@ -904,16 +892,16 @@ describe('set_note_property', () => {
     expect(output).toEqual({ ok: false, path: PRIVATE_PATH, error: PRIVATE_NOTE_EDIT_ERROR })
   })
 
-  it('proposes the typed value without writing, and clears as null', async () => {
+  it('reports the typed value and the one it replaces without writing, and clears as null', async () => {
     const tools = buildNoteTools({
-      allowEdits: true,
-      readNoteFn: async () => 'a public body\n',
+      readNoteFn: async () => '---\nrating: 3\n---\na public body\n',
     })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating', value: 4.5 })).toEqual({
       ok: true,
       path: 'notes/a.md',
       key: 'rating',
       value: 4.5,
+      previous: 3,
     })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating', clear: true })).toEqual(
       {
@@ -921,8 +909,17 @@ describe('set_note_property', () => {
         path: 'notes/a.md',
         key: 'rating',
         value: null,
+        previous: 3,
       },
     )
+    const unset = buildNoteTools({ readNoteFn: async () => 'no frontmatter\n' })
+    expect(await runSetProperty(unset, { path: 'notes/a.md', key: 'rating', value: 4 })).toEqual({
+      ok: true,
+      path: 'notes/a.md',
+      key: 'rating',
+      value: 4,
+      previous: null,
+    })
     expect(await runSetProperty(tools, { path: 'notes/a.md', key: 'rating' })).toEqual({
       ok: false,
       path: 'notes/a.md',
@@ -937,14 +934,14 @@ describe('set_note_property', () => {
     expect(formatPropertyPreview(['sci-fi', 'novel'])).toBe('sci-fi, novel')
   })
 
-  it('maps a successful proposal onto the chip result, including a clear', () => {
+  it('maps a successful change onto a pending chip result with its previous value', () => {
     expect(
       noteToolResult({
         type: 'tool-result',
         toolCallId: 'c1',
         toolName: 'set_note_property',
         input: { path: 'notes/a.md', key: 'rating', value: 4.5 },
-        output: { ok: true, path: 'notes/a.md', key: 'rating', value: 4.5 },
+        output: { ok: true, path: 'notes/a.md', key: 'rating', value: 4.5, previous: 3 },
       } as never),
     ).toEqual({
       tool: 'setProperty',
@@ -953,6 +950,8 @@ describe('set_note_property', () => {
       key: 'rating',
       error: null,
       value: 4.5,
+      previous: 3,
+      decision: 'pending',
     })
     expect(
       noteToolResult({
@@ -960,7 +959,7 @@ describe('set_note_property', () => {
         toolCallId: 'c2',
         toolName: 'set_note_property',
         input: { path: 'notes/a.md', key: 'rating', clear: true },
-        output: { ok: true, path: 'notes/a.md', key: 'rating', value: null },
+        output: { ok: true, path: 'notes/a.md', key: 'rating', value: null, previous: 3 },
       } as never),
     ).toEqual({
       tool: 'setProperty',
@@ -969,6 +968,8 @@ describe('set_note_property', () => {
       key: 'rating',
       error: null,
       value: null,
+      previous: 3,
+      decision: 'pending',
     })
   })
 
@@ -988,6 +989,7 @@ describe('set_note_property', () => {
       key: 'private',
       error: RESERVED_PROPERTY_ERROR,
       value: null,
+      decision: 'pending',
     })
   })
 })
@@ -1009,23 +1011,8 @@ describe('edit_note', () => {
     return output
   }
 
-  it('refuses when edits are disabled, without reading the note', async () => {
-    let reads = 0
-    const tools = buildNoteTools({
-      readNoteFn: async () => {
-        reads += 1
-        return '# A\n'
-      },
-    })
-    expect(
-      await runEditNote(tools, { path: 'notes/a.md', oldText: '# A', newText: '# B' }),
-    ).toEqual({ ok: false, path: 'notes/a.md', error: EDITS_DISABLED_ERROR })
-    expect(reads).toBe(0)
-  })
-
   it('refuses a private note on its live frontmatter, leaking nothing of it', async () => {
     const tools = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => `---\nprivate: true\n---\n# Diary\n\n${PRIVATE_BODY}\n`,
     })
     const output = await runEditNote(tools, {
@@ -1038,7 +1025,6 @@ describe('edit_note', () => {
 
   it('reports a missing note and a passage that does not match', async () => {
     const missing = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => {
         throw { kind: 'notFound', message: 'no such note' }
       },
@@ -1046,14 +1032,14 @@ describe('edit_note', () => {
     expect(
       await runEditNote(missing, { path: 'notes/gone.md', oldText: 'a', newText: 'b' }),
     ).toEqual({ ok: false, path: 'notes/gone.md', error: EDIT_NOTE_MISSING_ERROR })
-    const tools = buildNoteTools({ allowEdits: true, readNoteFn: async () => '# A\n' })
+    const tools = buildNoteTools({ readNoteFn: async () => '# A\n' })
     expect(
       await runEditNote(tools, { path: 'notes/a.md', oldText: '# Z', newText: '# B' }),
     ).toEqual({ ok: false, path: 'notes/a.md', error: EDIT_TEXT_NOT_FOUND_ERROR })
   })
 
   it('proposes the hunk without writing, and maps it onto a pending review card', async () => {
-    const tools = buildNoteTools({ allowEdits: true, readNoteFn: async () => '# A\n\n- one\n' })
+    const tools = buildNoteTools({ readNoteFn: async () => '# A\n\n- one\n' })
     const output = await runEditNote(tools, {
       path: 'notes/a.md',
       oldText: '- one',
@@ -1173,7 +1159,7 @@ describe('tag tools', () => {
   })
 
   it('exposes the icon catalog, which is what set_tag_icon validates against', async () => {
-    const tools = buildNoteTools({ allowEdits: true, readNoteFn: async () => DEFINITION })
+    const tools = buildNoteTools({ readNoteFn: async () => DEFINITION })
     const execute = tools.list_tag_icons.execute
     if (!execute) {
       throw new Error('list_tag_icons has no execute')
@@ -1192,7 +1178,7 @@ describe('tag tools', () => {
   })
 
   it('proposes a catalog icon against the live definition without writing', async () => {
-    const tools = buildNoteTools({ allowEdits: true, readNoteFn: async () => DEFINITION })
+    const tools = buildNoteTools({ readNoteFn: async () => DEFINITION })
     expect(await runSetTagIcon(tools, { tag: 'Company', icon: 'buildings' })).toEqual({
       ok: true,
       tag: 'Company',
@@ -1212,7 +1198,6 @@ describe('tag tools', () => {
     })
     // A tag with no definition yet: the accept creates it.
     const fresh = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => {
         throw { kind: 'notFound', message: 'no such note' }
       },
@@ -1226,28 +1211,14 @@ describe('tag tools', () => {
     })
   })
 
-  it('refuses disabled edits, junk tags, private definitions, and unmarked notes', async () => {
-    let reads = 0
-    const disabled = buildNoteTools({
-      readNoteFn: async () => {
-        reads += 1
-        return DEFINITION
-      },
-    })
-    expect(await runSetTagIcon(disabled, { tag: 'company', icon: 'buildings' })).toEqual({
-      ok: false,
-      tag: 'company',
-      error: EDITS_DISABLED_ERROR,
-    })
-    expect(reads).toBe(0)
-    const tools = buildNoteTools({ allowEdits: true, readNoteFn: async () => DEFINITION })
+  it('refuses junk tags, private definitions, and unmarked notes', async () => {
+    const tools = buildNoteTools({ readNoteFn: async () => DEFINITION })
     expect(await runSetTagIcon(tools, { tag: 'not a tag', icon: 'buildings' })).toEqual({
       ok: false,
       tag: 'not a tag',
       error: INVALID_COLLECTION_TAG_ERROR,
     })
     const privateTools = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => `---\nkore: tag\nprivate: true\n---\n${PRIVATE_BODY}\n`,
     })
     expect(await runSetTagIcon(privateTools, { tag: 'diary', icon: 'lock' })).toEqual({
@@ -1255,7 +1226,7 @@ describe('tag tools', () => {
       tag: 'diary',
       error: PRIVATE_NOTE_EDIT_ERROR,
     })
-    const unmarked = buildNoteTools({ allowEdits: true, readNoteFn: async () => '# Company\n' })
+    const unmarked = buildNoteTools({ readNoteFn: async () => '# Company\n' })
     expect(await runSetTagIcon(unmarked, { tag: 'company', icon: 'buildings' })).toEqual({
       ok: false,
       tag: 'company',
@@ -1357,7 +1328,7 @@ describe('set_tag_schema', () => {
   }
 
   function bookTools(): NoteTools {
-    return buildNoteTools({ allowEdits: true, readNoteFn: async () => BOOK })
+    return buildNoteTools({ readNoteFn: async () => BOOK })
   }
 
   it('proposes the whole schema against the live definition without writing', async () => {
@@ -1450,7 +1421,6 @@ describe('set_tag_schema', () => {
 
   it('never authors a computed property, and carries an existing one over unchanged', async () => {
     const withRollup = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () =>
         [
           '---',
@@ -1528,28 +1498,14 @@ describe('set_tag_schema', () => {
     ).toMatchObject({ ok: true, properties: [STATUS, AUTHOR] })
   })
 
-  it('refuses disabled edits, junk tags, private definitions, and unmarked notes', async () => {
-    let reads = 0
-    const disabled = buildNoteTools({
-      readNoteFn: async () => {
-        reads += 1
-        return BOOK
-      },
-    })
+  it('refuses junk tags, private definitions, and unmarked notes', async () => {
     const properties = [{ name: 'Author', key: 'author', type: 'text' as const }]
-    expect(await runSetTagSchema(disabled, { tag: 'book', properties })).toEqual({
-      ok: false,
-      tag: 'book',
-      error: EDITS_DISABLED_ERROR,
-    })
-    expect(reads).toBe(0)
     expect(await runSetTagSchema(bookTools(), { tag: 'not a tag', properties })).toEqual({
       ok: false,
       tag: 'not a tag',
       error: INVALID_COLLECTION_TAG_ERROR,
     })
     const privateTools = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => `---\nkore: tag\nprivate: true\n---\n${PRIVATE_BODY}\n`,
     })
     expect(await runSetTagSchema(privateTools, { tag: 'diary', properties })).toEqual({
@@ -1557,7 +1513,7 @@ describe('set_tag_schema', () => {
       tag: 'diary',
       error: PRIVATE_NOTE_EDIT_ERROR,
     })
-    const unmarked = buildNoteTools({ allowEdits: true, readNoteFn: async () => '# Book\n' })
+    const unmarked = buildNoteTools({ readNoteFn: async () => '# Book\n' })
     expect(await runSetTagSchema(unmarked, { tag: 'book', properties })).toEqual({
       ok: false,
       tag: 'book',
@@ -1567,7 +1523,6 @@ describe('set_tag_schema', () => {
 
   it('proposes the first schema of a tag with no definition note yet', async () => {
     const fresh = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => {
         throw { kind: 'notFound', message: 'no such note' }
       },
@@ -1664,13 +1619,12 @@ describe('set_note_type', () => {
 
   /** A tool set over one note's source, with edits allowed. */
   function toolsOver(source: string): NoteTools {
-    return buildNoteTools({ allowEdits: true, readNoteFn: async () => source })
+    return buildNoteTools({ readNoteFn: async () => source })
   }
 
   it('proposes a tag for a note that does not carry it, writing nothing', async () => {
     let reads = 0
     const tools = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => {
         reads += 1
         return '# The Dispossessed\n'
@@ -1722,14 +1676,7 @@ describe('set_note_type', () => {
     })
   })
 
-  it('refuses without "Allow edits", for a junk tag, a private note and a missing note', async () => {
-    const disabled = buildNoteTools({ readNoteFn: async () => '# The Dispossessed\n' })
-    expect(await runSetNoteType(disabled, { path: BOOK, tag: 'book' })).toEqual({
-      ok: false,
-      path: BOOK,
-      tag: 'book',
-      error: EDITS_DISABLED_ERROR,
-    })
+  it('refuses a junk tag, a private note and a missing note', async () => {
     expect(await runSetNoteType(toolsOver('# x\n'), { path: BOOK, tag: '*' })).toEqual({
       ok: false,
       path: BOOK,
@@ -1746,7 +1693,6 @@ describe('set_note_type', () => {
     })
     expect(JSON.stringify(refusal)).not.toContain(PRIVATE_TITLE)
     const missing = buildNoteTools({
-      allowEdits: true,
       readNoteFn: async () => {
         throw { kind: 'notFound', message: 'no such note' }
       },

@@ -75,4 +75,35 @@ final class SystemTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(memos().count, before + 1, "the memo is filed under audio-memos")
     }
+
+    // MARK: Share sheet
+
+    /// Shares a photo from Photos (add one first: `xcrun simctl addmedia <udid> <image>`).
+    func test3_SharePhoto() {
+        launch()
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        let first = photos.images.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        first.tap()
+        let share = photos.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 8))
+        share.tap()
+        shot("share-photos-sheet")
+        let kore = photos.cells["Kore Native"].firstMatch
+        if !kore.waitForExistence(timeout: 5) {
+            photos.swipeLeft()
+            shot("share-photos-more")
+        }
+        XCTAssertTrue(kore.waitForExistence(timeout: 5) || photos.buttons["Kore Native"].exists, "Kore Native in the share sheet")
+        (kore.exists ? kore : photos.buttons["Kore Native"].firstMatch).tap()
+        XCTAssertTrue(photos.buttons["share-save"].waitForExistence(timeout: 10), "the Kore share card")
+        shot("share-card")
+        photos.buttons["share-where-note"].tap()
+        shot("share-pick-note")
+        photos.buttons["share-where-new"].tap()
+        shot("share-new-note")
+        photos.buttons["share-save"].tap()
+        Thread.sleep(forTimeInterval: 2)
+    }
 }

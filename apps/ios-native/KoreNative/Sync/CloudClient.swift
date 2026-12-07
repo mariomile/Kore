@@ -104,6 +104,14 @@ struct CloudDevices: Decodable, Sendable {
     let storage: Storage?
 }
 
+/// An agent approved on Kore Cloud's consent page (`GET /agents`).
+struct CloudAgent: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    /// Where it signed in from (`claude.ai`, `chatgpt.com`); absent on older Workers.
+    let host: String?
+}
+
 enum CloudError: LocalizedError {
     case unreachable(String), expiredCode, http(Int, String), badLink
 
@@ -141,6 +149,13 @@ struct CloudClient: Sendable {
     /// The devices that sync here and the space used (a device key may read it).
     func devices() async throws -> CloudDevices {
         try await request("/devices")
+    }
+
+    /// The agents that connected to this Kore Cloud.
+    func agents() async throws -> [CloudAgent] {
+        struct Answer: Decodable { let agents: [CloudAgent] }
+        let answer: Answer = try await request("/agents")
+        return answer.agents
     }
 
     /// Compare-and-swap writes; `confirmDeletions` is the user's yes to a held mass deletion.

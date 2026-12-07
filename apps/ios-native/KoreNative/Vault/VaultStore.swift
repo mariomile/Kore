@@ -15,6 +15,9 @@ final class VaultStore {
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
     @ObservationIgnored let vaultID: String
     @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
+
+    /// Reads the daily folder and format again, after Settings changed them.
+    func reloadDaily() { daily = DailyLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
     /// Called after every change to the vault made in this app (Kore Cloud

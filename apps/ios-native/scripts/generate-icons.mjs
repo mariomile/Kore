@@ -104,6 +104,10 @@ const USED = [
   'NumberedList',
   'HardDrive',
   'GithubMark',
+  'ArrowRight',
+  'Monitor',
+  'Phone',
+  'SunDim',
 ]
 
 /**

@@ -3,6 +3,16 @@ import CryptoKit
 import Foundation
 import NaturalLanguage
 
+/// The Search settings' switch (`semanticSearchEnabled`): on by default, as
+/// the model is Apple's own and nothing is downloaded.
+enum SemanticPrefs {
+    static let key = "search.semantic"
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+}
+
 /// Search by meaning, on the iPhone: every note's title and opening lines as
 /// a vector from Apple's own language model (NaturalLanguage's contextual
 /// embedding for Latin-script languages, so Italian and English notes sit
@@ -11,6 +21,9 @@ import NaturalLanguage
 /// Application Support, so a launch only embeds what changed.
 actor SemanticIndex {
     static let shared = SemanticIndex()
+
+    /// What the Search settings row shows: still embedding, and how many notes are ready.
+    func status() -> (building: Bool, notes: Int) { (building, vectors.count) }
 
     private enum Model {
         case contextual(NLContextualEmbedding)
@@ -47,6 +60,7 @@ actor SemanticIndex {
     /// and forgets the ones gone. Slow the first time (a vault of thousands
     /// takes minutes in the background); later launches touch only changes.
     func update(_ notes: [NoteSummary], root: URL) async {
+        guard SemanticPrefs.enabled else { return }
         guard !building else { pending = (notes, root); return }
         building = true
         defer { building = false }
@@ -88,7 +102,7 @@ actor SemanticIndex {
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
-        guard !vectors.isEmpty, let model = await prepare(), let q = Self.embed(query, model) else { return [] }
+        guard SemanticPrefs.enabled, !vectors.isEmpty, let model = await prepare(), let q = Self.embed(query, model) else { return [] }
         var scored: [(path: String, score: Float)] = []
         scored.reserveCapacity(vectors.count)
         for (path, v) in vectors where v.count == q.count {

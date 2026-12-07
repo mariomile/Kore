@@ -77,13 +77,13 @@ final class AgentsTests: XCTestCase {
         search.tap()
         search.typeText("memory")
         p(0.8)
-        XCTAssertTrue(app.staticTexts["Memory"].firstMatch.exists, "search finds Memory")
+        XCTAssertTrue(app.staticTexts["What they know about you"].firstMatch.exists, "search finds Memory")
         shot("search")
         search.buttons["Clear text"].tap()
         p(0.6)
 
-        tapRow("Agents")
-        XCTAssertTrue(app.navigationBars["Agents"].waitForExistence(timeout: 4))
+        tapRow("Other AIs")
+        XCTAssertTrue(app.navigationBars["Other AIs"].waitForExistence(timeout: 4))
         for name in ["Claude", "ChatGPT", "Grok"] { XCTAssertTrue(app.staticTexts[name].exists, name) }
         shot("agents")
 

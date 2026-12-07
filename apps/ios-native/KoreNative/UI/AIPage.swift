@@ -43,8 +43,10 @@ struct AIPage: View {
 
     var body: some View {
         List {
+            PageIntro(page: .ai)
             Group {
                 models
+                howItWorks
                 prompts
                 audioMemos
             }
@@ -59,7 +61,7 @@ struct AIPage: View {
         }
         .font(.inter(15))
         .koreList()
-        .navigationTitle("AI")
+        .navigationTitle("AI in Kore")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding) { AddProviderSheet() }
         .sheet(item: $managing) { config in ProviderActionsSheet(config: config) }
@@ -89,12 +91,22 @@ struct AIPage: View {
                 row(icon: "Plus", label: "Add AI provider", tint: Tokens.accent)
             }
             .accessibilityIdentifier("ai-add-provider")
+        } header: { SectionTitle(text: "Who answers") } footer: {
+            Text("Keys stay in this device’s keychain and are never synced.").font(.inter(13))
+        }
+    }
+
+    // MARK: How it works
+
+    @ViewBuilder private var howItWorks: some View {
+        Section {
+            LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: 44)
             Button { editingSystemPrompt = true } label: {
-                row(icon: "Pencil", label: "System prompt", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
+                row(icon: "Pencil", label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
             }
             .accessibilityIdentifier("ai-system-prompt")
-        } header: { SectionTitle(text: "Models") } footer: {
-            Text("Keys stay in this device’s keychain and are never synced.").font(.inter(13))
+        } header: { SectionTitle(text: "How it works") } footer: {
+            Text("The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits.").font(.inter(13))
         }
     }
 
@@ -111,7 +123,7 @@ struct AIPage: View {
                 row(icon: "Plus", label: "Add prompt", tint: Tokens.accent)
             }
             .accessibilityIdentifier("ai-add-prompt")
-        } header: { SectionTitle(text: "AI prompts") } footer: {
+        } header: { SectionTitle(text: "Prompts") } footer: {
             Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.inter(13))
         }
     }
@@ -129,7 +141,7 @@ struct AIPage: View {
             ForEach(transcribers, id: \.self) { provider in
                 ChipsRow(label: "\(AICatalog.info(provider).label) model", value: store.transcriptionModel(provider), options: modelOptions(provider)) { store.setTranscriptionModel(provider, $0) }
             }
-        } header: { SectionTitle(text: "Audio memos") } footer: {
+        } header: { SectionTitle(text: "Voice memos") } footer: {
             Text(transcribers.isEmpty
                  ? "Uses AI to add punctuation, paragraphs, and light Markdown once an AI provider is set. Without one, memos are transcribed on this iPhone and the audio never leaves it."
                  : "Uses AI to add punctuation, paragraphs, and light Markdown.")

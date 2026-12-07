@@ -221,32 +221,68 @@ extension TaskView {
 }
 
 extension Vault {
-    /// Rewrites one task line with new words and due date, found the way a
-    /// tick finds it: by offset while that line still holds the task, else
-    /// the one task with the same words; anything else is stale.
-    func updateTask(_ task: TaskItem, text: String, due: Date?, priority: Int) throws -> String {
-        let source = try read(task.notePath)
+    /// Where a task sits in `source` now: by offset while that line still
+    /// holds it, else the one task with the same line; anything else is stale.
+    private func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
-        let offset: Int
-        if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) {
-            offset = task.offset
-        } else {
-            let matches = found.filter { $0.raw == task.raw }
-            guard matches.count == 1 else { throw TaskError.stale }
-            offset = matches[0].offset
-        }
+        if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
+        let matches = found.filter { $0.raw == task.raw }
+        guard matches.count == 1 else { throw TaskError.stale }
+        return matches[0].offset
+    }
+
+    /// One task line from its parts: words, `!` priority, due date and time.
+    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int) -> String {
+        var text = words.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        if priority > 0 { text = String(repeating: "!", count: min(priority, 2)) + " " + text }
+        return TaskDates.settingDue(due, time: due == nil ? nil : time, in: marker + " " + text)
+    }
+
+    /// Rewrites one task line with new words, due date and time, and
+    /// priority, found the way a tick finds it.
+    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
         let ns = source as NSString
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        var words = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
-        if priority > 0 { words = String(repeating: "!", count: min(priority, 2)) + " " + words }
-        let rebuilt = TaskDates.settingDue(due, in: lead + box + " " + words)
+        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
         _ = try save(next, to: task.notePath, base: source)
         return next
+    }
+
+    /// The task's line made a plain bullet: the marker goes, the words stay
+    /// (task-edit.ts `taskLineToBullet`).
+    func convertTaskToBullet(_ task: TaskItem) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
+        let ns = source as NSString
+        var end = offset + 3
+        while end < ns.length, [" ", "\t"].contains(ns.substring(with: NSRange(location: end, length: 1))) { end += 1 }
+        let next = ns.replacingCharacters(in: NSRange(location: offset, length: end - offset), with: "")
+        _ = try save(next, to: task.notePath, base: source)
+        return next
+    }
+
+    /// The task's whole line removed, its newline with it (task-edit.ts
+    /// `removeTaskLine`); lines under it stay.
+    func removeTask(_ task: TaskItem) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
+        let ns = source as NSString
+        let next = ns.replacingCharacters(in: ns.lineRange(for: NSRange(location: offset, length: 0)), with: "")
+        _ = try save(next, to: task.notePath, base: source)
+        return next
+    }
+
+    /// Adds a new open task as the last line of `path`, creating the note
+    /// (a day's daily) when there is none.
+    func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
     }
 }
 
@@ -266,4 +302,11 @@ extension TaskItem {
     }
 
     var due: Date? { TaskDates.due(raw) }
+
+    /// What the task says, as plain text: without its priority, due stamp,
+    /// repeat token, or Markdown.
+    var words: String { TaskText.plain(TaskRepeats.removing(from: editableWords)) }
+
+    /// The due time, `HH:MM`, written after the due date as `@15:00`.
+    var dueTime: String? { TaskDates.dueStamp(raw)?.time }
 }

@@ -89,22 +89,38 @@ final class VaultStore {
     func loadTasks() async {
         Perf.shared.begin("tasks_load")
         let vault = self.vault, fresh = written
-        tasks = await Task.detached(priority: .userInitiated) { vault.openTasks(fresh: fresh) }.value
+        let loaded = await Task.detached(priority: .userInitiated) { vault.openTasks(fresh: fresh) }.value
+        tasks = loaded
         Perf.shared.end("tasks_load")
+        await TaskReminders.reschedule(loaded)
     }
 
     /// Ticks the task in its file. False when the line moved or vanished
     /// under us (the list then reloads from disk).
     func toggle(_ task: TaskItem) async -> Bool {
         let vault = self.vault
-        let result = await Task.detached(priority: .userInitiated) { () -> String? in try? vault.toggleTask(task) }.value
-        guard let text = result else {
+        return await write(task) { _ = try vault.toggleTask(task) }
+    }
+
+    /// Runs a change to a task's note off the main thread. False when the
+    /// line moved under us (the list then reloads from disk). Told to the
+    /// open editor and every list as any write made here is.
+    private func write(_ task: TaskItem, _ change: @escaping @Sendable () throws -> Void) async -> Bool {
+        let ok = await Task.detached(priority: .userInitiated) { (try? change()) != nil }.value
+        guard ok else {
             written.insert(task.notePath)
             await loadTasks()
             return false
         }
-        didSave(path: task.notePath, text: text)
+        wrote(task.notePath)
         return true
+    }
+
+    /// A write made here to `path`: the open editor and the lists pick it up
+    /// the way they pick up a Shortcut's write.
+    private func wrote(_ path: String) {
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        noteChanged(path)
     }
 
     /// Ticked tasks for the Done view; nil until first asked for.
@@ -115,16 +131,29 @@ final class VaultStore {
         completedTasks = await Task.detached(priority: .userInitiated) { vault.completedTasks() }.value
     }
 
-    /// New words, due date or priority for a task. False when the line moved under us.
-    func updateTask(_ task: TaskItem, text: String, due: Date?, priority: Int) async -> Bool {
+    /// New words, due date and time, or priority for a task. False when the line moved under us.
+    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) async -> Bool {
         let vault = self.vault
-        guard let next = await Task.detached(priority: .userInitiated, operation: { try? vault.updateTask(task, text: text, due: due, priority: priority) }).value else {
-            written.insert(task.notePath)
-            await loadTasks()
-            return false
-        }
-        didSave(path: task.notePath, text: next)
-        return true
+        return await write(task) { _ = try vault.updateTask(task, text: text, due: due, time: time, priority: priority) }
+    }
+
+    /// The task's line made a plain bullet.
+    func convertTaskToBullet(_ task: TaskItem) async -> Bool {
+        let vault = self.vault
+        return await write(task) { _ = try vault.convertTaskToBullet(task) }
+    }
+
+    func removeTask(_ task: TaskItem) async -> Bool {
+        let vault = self.vault
+        return await write(task) { _ = try vault.removeTask(task) }
+    }
+
+    /// A new task at the end of `path`.
+    func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) async -> Bool {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.addTask(words: words, due: due, time: time, priority: priority, to: path)) != nil }.value
+        if ok { wrote(path) }
+        return ok
     }
 
     /// The row for a task's note, also for daily notes the list leaves out.

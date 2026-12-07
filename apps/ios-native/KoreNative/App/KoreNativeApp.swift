@@ -32,6 +32,7 @@ struct KoreNativeApp: App {
         _store = State(initialValue: store)
         _cloud = State(initialValue: KoreCloudSync(store: store))
         VaultChangeSignal.observe(Self.applyOutsideChanges)
+        TaskReminders.install()
     }
 
     struct PairLink: Identifiable { let url: String; var id: String { url } }

@@ -496,8 +496,10 @@ struct SwipeBack: UIViewControllerRepresentable {
             // Both swipes win over the page's own drags. The full-page one
             // fails at once on a vertical or leftward drag, so scrolling
             // the text and paging the days start without a delay.
+            // Taps are left alone, so a tap still places the caret at once.
             guard let nav = navigationController else { return false }
-            return gesture === nav.interactivePopGestureRecognizer || gesture === nav.interactiveContentPopGestureRecognizer
+            if gesture === nav.interactivePopGestureRecognizer { return true }
+            return gesture === nav.interactiveContentPopGestureRecognizer && other is UIPanGestureRecognizer
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {

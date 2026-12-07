@@ -72,6 +72,7 @@ targets:
         excludes: [VaultStore.swift]
       - path: KoreNative/Intents
       - KoreNative/UI/Theme.swift
+      - KoreNative/UI/Appearance.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources
     settings:
@@ -105,6 +106,7 @@ targets:
       - path: KoreNative/Vault
         excludes: [VaultStore.swift]
       - KoreNative/UI/Theme.swift
+      - KoreNative/UI/Appearance.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources/Fonts
       - KoreNative/Resources/Icons.xcassets

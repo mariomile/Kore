@@ -7,24 +7,30 @@ import UIKit
 enum Tokens {
     // MARK: Colours
 
-    static let surface = dynamic(light: rgb(0xFFFFFF), dark: rgb(0x17171B))
-    static let surfaceApp = dynamic(light: rgb(0xF7F7F8), dark: rgb(0x101013))
-    static let surfaceHover = dynamic(light: ink(0.045), dark: glow(0.045))
-    static let surfaceActive = dynamic(light: ink(0.06), dark: glow(0.07))
+    private static func themed(_ token: ColorToken) -> UIColor {
+        UIColor { Palette.color(token, $0) }
+    }
 
-    static let text = dynamic(light: rgb(0x17181C), dark: rgb(0xEDEDF0))
-    static let textSecondary = dynamic(light: rgb(0x6B6F76), dark: rgb(0x9FA1A7))
-    static let textMuted = dynamic(light: rgb(0x8A8E96), dark: rgb(0x66686F))
+    static let surface = themed(.surface)
+    static let surfaceApp = themed(.surfaceApp)
+    static let surfaceHover = themed(.surfaceHover)
+    static let surfaceActive = themed(.surfaceActive)
 
-    static let accent = dynamic(light: rgb(0x4F46E5), dark: rgb(0x7B7EF4))
+    static let text = themed(.text)
+    static let textSecondary = themed(.textSecondary)
+    static let textMuted = themed(.textMuted)
+
+    static let accent = themed(.accent)
     /// `--accent-fill`: a solid accent block with a label on it.
-    static let accentFill = dynamic(light: rgb(0x4F46E5), dark: rgb(0x5E5CE6))
+    static let accentFill = themed(.accentFill)
     /// `--text-on-brand`.
-    static let textOnAccent = UIColor.white
-    static let accentSoft = dynamic(light: rgb(0xE0E7FF), dark: UIColor(red: 123 / 255, green: 126 / 255, blue: 244 / 255, alpha: 0.16))
-    static let accentSoftText = dynamic(light: rgb(0x4338CA), dark: rgb(0xA5A8F8))
+    static let textOnAccent = themed(.textOnAccent)
+    static let accentSoft = themed(.accentSoft)
+    static let accentSoftText = themed(.accentSoftText)
     /// `--destructive` (`--danger`): only the delete action carries it.
     static let destructive = dynamic(light: rgb(0xC42020), dark: rgb(0xF87171))
+    /// `--warning`: offline, needs review, a nearly full space.
+    static let warning = dynamic(light: rgb(0x9A4A0A), dark: rgb(0xFBBF24))
     static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))
     /// The accent glow (`--indigo-400`, `--purple-light`, `--indigo-600`,
     /// `--purple-glow`, `--indigo-300`): the chat's thinking light, the same
@@ -34,7 +40,7 @@ enum Tokens {
     /// an opacity step.
     static let scrim = UIColor.black
     /// `--rule`: the theme's ink at 16%.
-    static let rule = dynamic(light: ink(0.16), dark: UIColor(red: 237 / 255, green: 237 / 255, blue: 240 / 255, alpha: 0.16))
+    static let rule = UIColor { Palette.rule($0) }
 
     // MARK: Type (Inter, the design system's only family)
 
@@ -78,9 +84,10 @@ enum Tokens {
     static let space4: CGFloat = 16
     static let space5: CGFloat = 20
     static let space6: CGFloat = 24
-    static let radiusLg: CGFloat = 8
-    static let radiusXl: CGFloat = 12
-    static let radius2xl: CGFloat = 16
+    /// `--radius` (Settings, Appearance, Corners) and its ramp.
+    static var radiusLg: CGFloat { Appearance.corners.radius }
+    static var radiusXl: CGFloat { Appearance.corners.radius + 4 }
+    static var radius2xl: CGFloat { Appearance.corners.radius + 8 }
 
     // MARK: Helpers
 
@@ -93,22 +100,12 @@ enum Tokens {
         )
     }
 
-    /// The light theme's translucent ink, rgba(18, 19, 23, a).
-    private static func ink(_ alpha: CGFloat) -> UIColor {
-        UIColor(red: 18 / 255, green: 19 / 255, blue: 23 / 255, alpha: alpha)
-    }
-
-    /// The dark theme's translucent light, rgba(255, 255, 255, a).
-    private static func glow(_ alpha: CGFloat) -> UIColor {
-        UIColor(white: 1, alpha: alpha)
-    }
-
     private static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
         UIColor { $0.userInterfaceStyle == .dark ? dark : light }
     }
 }
 
-private extension Tokens.Weight {
+extension Tokens.Weight {
     var system: UIFont.Weight {
         switch self {
         case .regular: .regular

@@ -1,0 +1,58 @@
+import SwiftUI
+
+/// The sync indicator (mobile/sync-status-pill.tsx): a small round glass
+/// button above the tab bar that appears only while sync has something to
+/// say, and nothing in the quiet "Synced" state. The label is its accessible
+/// name; a tap opens Settings, Sync, where the detail lives.
+struct SyncStatusPill: View {
+    @Environment(KoreCloudSync.self) private var cloud
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let open: () -> Void
+
+    private var line: SyncStatusLine? {
+        SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected).flatMap { $0.quiet ? nil : $0 }
+    }
+
+    var body: some View {
+        ZStack {
+            if let line {
+                Button(action: open) {
+                    glyph(line.kind)
+                        .frame(width: 34, height: 34)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(line.label)
+                .accessibilityHint("Opens sync settings")
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: line?.kind)
+    }
+
+    /// One glyph per state, told apart by shape first and colour second: the
+    /// arrows turn while notes move, the cloud is crossed out while there is
+    /// no connection, the triangle is amber for a note to review, red when
+    /// sync failed.
+    @ViewBuilder private func glyph(_ kind: SyncStatusLine.Kind) -> some View {
+        switch kind {
+        case .syncing:
+            TimelineView(.animation(paused: reduceMotion)) { context in
+                let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+                KoreIcon(name: "Refresh", size: 18)
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .rotationEffect(.degrees(reduceMotion ? 0 : turn * 360))
+            }
+        case .offline:
+            KoreIcon(name: "CloudOff", size: 18).foregroundStyle(Color(token: Tokens.warning))
+        case .review:
+            KoreIcon(name: "AlertTriangle", size: 18).foregroundStyle(Color(token: Tokens.warning))
+        case .error:
+            KoreIcon(name: "AlertTriangle", size: 18).foregroundStyle(Color(token: Tokens.destructive))
+        case .synced:
+            EmptyView()
+        }
+    }
+}

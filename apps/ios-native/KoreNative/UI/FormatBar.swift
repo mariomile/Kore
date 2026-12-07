@@ -86,7 +86,7 @@ final class FormatBar: UIView {
             repeatTimer?.invalidate()
             repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak self, weak button] _ in
                 guard let self, let button, button.isEnabled else { self?.repeatTimer?.invalidate(); return }
-                UISelectionFeedbackGenerator().selectionChanged()
+                Haptics.selection()
                 self.onAction(action)
             }
         case .ended, .cancelled, .failed:
@@ -134,7 +134,7 @@ final class FormatBar: UIView {
             config.image = UIImage.kore(action.icon, size: 22)
             config.baseForegroundColor = action == .dismiss ? Tokens.textSecondary : Tokens.text
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-                UISelectionFeedbackGenerator().selectionChanged()
+                Haptics.selection()
                 self?.onAction(action)
             })
             button.configurationUpdateHandler = { b in

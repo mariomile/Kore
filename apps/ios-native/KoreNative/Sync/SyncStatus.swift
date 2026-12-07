@@ -1,0 +1,53 @@
+import Foundation
+
+/// What a sync cycle is doing right now, in the notes' own words
+/// (apps/desktop/src/mobile/sync-status.ts `STEP_DETAIL`).
+enum SyncStep: Sendable {
+    case downloading, uploading
+
+    var detail: String {
+        switch self {
+        case .downloading: "Downloading changes"
+        case .uploading: "Uploading your changes"
+        }
+    }
+}
+
+/// The plain-language status the pill and Settings show
+/// (sync-status.ts `mobileSyncStatus`): never git words, just what the
+/// notes are doing.
+struct SyncStatusLine: Equatable {
+    enum Kind { case synced, syncing, review, error, offline }
+
+    let kind: Kind
+    let label: String
+    let detail: String?
+
+    /// `Synced` is the resting state: the floating pill hides, Settings still says it.
+    var quiet: Bool { kind == .synced }
+
+    /// `nil` before this iPhone has a Kore Cloud to speak of or has synced once.
+    init?(_ status: KoreCloudSync.Status, step: SyncStep?, connected: Bool) {
+        guard connected else { return nil }
+        switch status {
+        case .off:
+            return nil
+        case .syncing:
+            self.init(.syncing, "Syncing", step?.detail)
+        case .synced(let date):
+            self.init(.synced, "Synced", "Updated \(date.formatted(.relative(presentation: .named)))")
+        case .paused:
+            self.init(.review, "Needs review", "Nothing has been deleted.")
+        case .failed(let message):
+            self.init(.error, "Needs attention", message)
+        case .offline(let message):
+            self.init(.offline, "Offline", message)
+        }
+    }
+
+    private init(_ kind: Kind, _ label: String, _ detail: String?) {
+        self.kind = kind
+        self.label = label
+        self.detail = detail
+    }
+}

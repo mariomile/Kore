@@ -72,7 +72,7 @@ struct AddMenu: View {
             }
         }
         .task { await library.load() }
-        .sensoryFeedback(.selection, trigger: chat.attachedImages.count)
+        .koreFeedback(.selection, trigger: chat.attachedImages.count)
     }
 
     private var strip: some View {

@@ -991,6 +991,7 @@ struct FilterPicker: View {
     let pick: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
+    @FocusState private var searching: Bool
 
     var body: some View {
         NavigationStack {
@@ -1013,6 +1014,9 @@ struct FilterPicker: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .always), prompt: create == nil ? "Find" : "Search or create tag")
+            .searchFocused($searching)
+            // Add tag is for typing: the field takes the keyboard at once.
+            .onAppear { if create != nil { searching = true } }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Label("Done", image: "Close") }

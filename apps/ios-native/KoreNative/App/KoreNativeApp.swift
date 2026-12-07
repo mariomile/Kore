@@ -2,9 +2,9 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
-    @State private var store: VaultStore
-    /// Kore Cloud sync, idle until this iPhone is connected.
-    @State private var cloud: KoreCloudSync
+    /// Which vault is open (switching, first run, iCloud). Its store and
+    /// Kore Cloud sync are replaced when another vault opens.
+    @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
     @State private var allPath: [NoteSummary] = []
@@ -35,10 +35,11 @@ struct KoreNativeApp: App {
 
     @Environment(\.scenePhase) private var scenePhase
 
+    private var store: VaultStore { session.store }
+    /// Kore Cloud sync, idle until this iPhone is connected.
+    private var cloud: KoreCloudSync { session.cloud }
+
     init() {
-        let store = VaultStore()
-        _store = State(initialValue: store)
-        _cloud = State(initialValue: KoreCloudSync(store: store))
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
     }
@@ -107,6 +108,8 @@ struct KoreNativeApp: App {
                     }
                 }
                 .id(appearance.revision)
+                // Another vault: every screen and sheet is rebuilt on it.
+                .id(session.generation)
                 .animation(.snappy, value: keyboard.visible)
                 // Under the keyboard too: while it slides away nothing behind
                 // the pages may show through.
@@ -147,10 +150,18 @@ struct KoreNativeApp: App {
                 .tint(Color(token: Tokens.accent))
                 .environment(store)
                 .environment(cloud)
-                .task {
+                .environment(session)
+                // First run, a wait for iCloud, or an iCloud that is gone.
+                .overlay {
+                    if session.phase != .ready { VaultGate().environment(session) }
+                }
+                .animation(.smooth, value: session.phase)
+                .task(id: session.generation) {
+                    guard session.phase == .ready else { return }
                     await store.load()
                     store.onLocalChange = { [cloud] in cloud.localChanged() }
                     cloud.resume()
+                    session.icloud?.start()
                     loadRecentChats()
                     indexMeanings()
                     guard !reportedLaunch else { return }
@@ -220,10 +231,20 @@ struct KoreNativeApp: App {
                 guard store.loaded else { return }
                 if phase == .active {
                     cloud.resume()
+                    session.sceneActive()
                     indexMeanings()
                 } else if phase == .background {
                     cloud.suspend()
+                    session.sceneBackground()
                 }
+            }
+            // Another vault opened: back to Daily, nothing of the old one left open.
+            .onChange(of: session.generation) { old, _ in
+                guard old > 0 else { return }
+                tab = .daily
+                allPath = []
+                dailyPath = []
+                tasksPath = []
             }
             // A new screen or tab always starts with the bar in place.
             .onChange(of: tab) { bar.show() }

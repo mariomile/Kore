@@ -1,0 +1,233 @@
+import XCTest
+
+/// Vaults: first run, iCloud Drive, switching, new vault, GitHub, delete
+/// (bench/screenshots/v20-vault-*). The tests need a fresh install, so run
+/// them one at a time with the app uninstalled in between:
+///
+///     xcrun simctl uninstall <udid> app.kore.native.proto
+///     TEST_RUNNER_KORE_ICLOUD=<dir with vault folders> TEST_RUNNER_KORE_SHOTS=<dir> \
+///       TEST_RUNNER_KORE_GITHUB=http://127.0.0.1:8123 \
+///       xcodebuild test-without-building -only-testing:KoreNativeUITests/VaultTests/testICloudFirstRun …
+///
+/// `KORE_ICLOUD` stands in for the iCloud container's `Documents/` (a folder
+/// of vault folders); `KORE_GITHUB` is a stand-in for api.github.com.
+final class VaultTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var scheme: String { env["KORE_SCHEME"] ?? "light" }
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ extra: [String] = []) {
+        var args = ["-list.openOnFolders", "NO", "-editor.textSize", "17"]
+        if let icloud = env["KORE_ICLOUD"] { args += ["-KoreICloudRoot", icloud] }
+        if let github = env["KORE_GITHUB"] { args += ["-KoreGitHubAPI", github] }
+        app.launchArguments = args + extra
+        app.launch()
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/v20-vault-\(tag)-\(scheme).png"))
+    }
+
+    private func wait(_ element: XCUIElement, _ what: String, _ seconds: Double = 15) {
+        if !element.waitForExistence(timeout: seconds) { shot("failed-\(what.prefix(20))") }
+        XCTAssertTrue(element.exists, "expected \(what)")
+    }
+
+    private var daily: XCUIElement { app.buttons["Daily"].firstMatch }
+
+    private func text(containing words: String) -> XCUIElement {
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    private func openSettings() {
+        wait(app.buttons["Settings"].firstMatch, "the gear")
+        app.buttons["Settings"].firstMatch.tap()
+        p(1)
+    }
+
+    private func closeSettings() {
+        app.buttons["Close"].firstMatch.tap()
+        p(1)
+    }
+
+    /// The Vault page, through the card on Settings.
+    private func openVaultPage() {
+        openSettings()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS ' · '")).firstMatch
+        wait(card, "the vault card")
+        card.tap()
+        wait(app.navigationBars["Vault"], "the Vault page")
+        p(0.8)
+    }
+
+    private func openSwitcher() {
+        app.buttons["vault-row"].firstMatch.tap()
+        wait(app.navigationBars["Vaults"], "the Vaults screen")
+        p(1.2)
+    }
+
+    private func type(_ words: String, in field: XCUIElement, replacing: Bool = false) {
+        field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 4) { field.tap() }
+        p(0.5)
+        if replacing, let current = field.value as? String, !current.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        field.typeText(words)
+    }
+
+    // MARK: First run on iCloud, switching, remembered across launches
+
+    func testICloudFirstRun() {
+        launch()
+        wait(text(containing: "Start with iCloud sync"), "onboarding")
+        wait(app.buttons["Continue with Atlas"], "the iCloud vault Atlas")
+        wait(app.buttons["Continue with Zeta"], "the iCloud vault Zeta")
+        p(1)
+        shot("onboarding")
+
+        app.buttons["Continue with Atlas"].tap()
+        wait(daily, "the app on Atlas")
+        p(2)
+        shot("daily")
+
+        openSettings()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Atlas' AND label CONTAINS 'iCloud Drive'")).firstMatch
+        wait(card, "the card: Atlas, notes, iCloud Drive")
+        shot("settings-card")
+
+        card.tap()
+        wait(app.navigationBars["Vault"], "the Vault page")
+        p(1)
+        shot("vault-page")
+        wait(app.staticTexts["icloud-status"].firstMatch.exists ? app.staticTexts["icloud-status"].firstMatch : text(containing: "Downloading 1 note"), "the pending note from iCloud")
+
+        openSwitcher()
+        XCTAssertTrue(app.buttons["Atlas"].firstMatch.exists, "Atlas listed")
+        XCTAssertTrue(app.buttons["Zeta"].firstMatch.exists, "Zeta listed")
+        shot("switcher")
+
+        // A new vault on this device.
+        app.buttons["new-device-vault"].firstMatch.tap()
+        let name = app.textFields["Name"]
+        wait(name, "the name field")
+        type("Scratch", in: name)
+        p(0.6)
+        shot("new-vault")
+        app.buttons["Create"].firstMatch.tap()
+        wait(daily, "the app on Scratch")
+        p(2)
+        openSettings()
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Scratch' AND label CONTAINS 'This device'")).firstMatch, "the card: Scratch, This device")
+        shot("settings-card-scratch")
+        closeSettings()
+        shot("daily-scratch")
+
+        // Back to Zeta through the switcher: the store reloads cleanly.
+        openVaultPage()
+        openSwitcher()
+        shot("switcher-scratch")
+        app.buttons["Zeta"].firstMatch.tap()
+        wait(daily, "the app on Zeta")
+        p(2)
+        openSettings()
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS '1 notes'")).firstMatch, "the card: Zeta, 1 notes")
+        closeSettings()
+
+        // Remembered across launches.
+        app.terminate()
+        launch()
+        wait(daily, "the app, with no first run")
+        XCTAssertFalse(text(containing: "Start with iCloud sync").exists, "no onboarding on the second launch")
+        p(2)
+        openSettings()
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Zeta' AND label CONTAINS 'iCloud Drive'")).firstMatch, "Zeta remembered, in iCloud Drive")
+        shot("settings-card-relaunch")
+    }
+
+    // MARK: The launch argument skips first run
+
+    func testLaunchPathSkipsOnboarding() throws {
+        let vault = try XCTUnwrap(env["KORE_VAULT"], "KORE_VAULT")
+        launch(["-KoreVaultPath", vault])
+        wait(daily, "the app on the launch-path vault")
+        XCTAssertFalse(text(containing: "Start with iCloud sync").exists)
+        openVaultPage()
+        shot("vault-page-path")
+        openSwitcher()
+        shot("switcher-path")
+    }
+
+    // MARK: This device only, then delete
+
+    func testDeviceOnlyThenDelete() {
+        launch()
+        wait(text(containing: "Start with iCloud sync"), "onboarding")
+        app.buttons["Or, use this device only"].tap()
+        wait(daily, "the app on this device")
+        p(2)
+        openVaultPage()
+        shot("vault-page-device")
+        app.buttons["delete-vault"].firstMatch.tap()
+        let field = app.textFields["Vault name"]
+        wait(field, "the confirm field")
+        XCTAssertFalse(app.buttons["confirm-delete-vault"].firstMatch.isEnabled, "delete waits for the name")
+        type("Vault", in: field)
+        p(0.5)
+        shot("delete")
+        app.buttons["confirm-delete-vault"].firstMatch.tap()
+        wait(text(containing: "Start with iCloud sync"), "first run again after the delete")
+        p(1)
+        shot("onboarding-after-delete")
+    }
+
+    // MARK: Open a vault from GitHub
+
+    func testOpenFromGitHub() {
+        launch()
+        wait(text(containing: "Start with iCloud sync"), "onboarding")
+        app.buttons["Open a vault from GitHub"].tap()
+        let repo = app.textFields["Repository"]
+        wait(repo, "the repository field")
+
+        // A wrong token says so.
+        type("kore/atlas", in: repo)
+        type("nope", in: app.secureTextFields["Token"])
+        p(0.5)
+        shot("github")
+        app.buttons["Open"].firstMatch.tap()
+        wait(text(containing: "didn’t accept that token"), "the token error")
+        shot("github-error")
+
+        // A public repository asks first.
+        repo.tap()
+        repo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
+        repo.typeText("open/notes")
+        let token = app.secureTextFields["Token"]
+        token.tap()
+        token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        token.typeText("good-token")
+        app.buttons["Open"].firstMatch.tap()
+        wait(app.buttons["Open anyway"], "the public repository question")
+        shot("github-public")
+
+        // The private repository opens.
+        repo.tap()
+        repo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
+        repo.typeText("kore/atlas")
+        app.buttons["Open"].firstMatch.tap()
+        wait(daily, "the app on the downloaded vault", 30)
+        p(2)
+        openSettings()
+        wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'This device'")).firstMatch, "the card: atlas, This device")
+        shot("github-opened")
+    }
+}

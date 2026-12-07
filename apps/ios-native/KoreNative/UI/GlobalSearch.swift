@@ -1,0 +1,176 @@
+import SwiftUI
+
+/// Opens the global search sheet: pulling down from the top of a root screen
+/// (Spotlight's gesture, Kore's mobile/pull-to-search.tsx) does. Absent while
+/// the keyboard is up, as Kore's is off while typing.
+struct OpenSearchAction {
+    let run: () -> Void
+    func callAsFunction() { run() }
+}
+
+extension EnvironmentValues {
+    @Entry var openSearch: OpenSearchAction? = nil
+}
+
+extension View {
+    /// Pull down from the top of this screen to open global search.
+    func pullToSearch() -> some View { modifier(PullToSearch()) }
+}
+
+/// A vertical pull that starts with the screen's scroller at its top, drawn
+/// as a "Search" capsule that drops in and fills with the accent once
+/// letting go would open search, with a snap as it arms. It watches the
+/// touch beside the scroll views, never taking it from them, so scrolling
+/// and the Daily day pager (a mostly sideways drag) are untouched.
+private struct PullToSearch: ViewModifier {
+    /// How far (pt) a pull must travel before letting go opens search.
+    private static let threshold: CGFloat = 72
+
+    @Environment(\.openSearch) private var openSearch
+    @State private var progress: CGFloat = 0
+    @State private var armed = false
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(PullPan(isEnabled: openSearch != nil, changed: { distance in
+                progress = min(1, max(0, distance / Self.threshold))
+                armed = progress >= 1
+            }, ended: {
+                let open = armed
+                progress = 0
+                armed = false
+                if open { openSearch?() }
+            }))
+            .overlay(alignment: .top) {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: "Search", size: 18)
+                    Text("Search").font(.inter(15, .medium))
+                }
+                .foregroundStyle(Color(token: armed ? Tokens.textOnAccent : Tokens.textSecondary))
+                .padding(.horizontal, Tokens.space5)
+                .frame(height: 44)
+                .glassEffect(armed ? .regular.tint(Color(token: Tokens.accentFill)) : .regular, in: .capsule)
+                .padding(.top, Tokens.space2)
+                .offset(y: (progress - 1) * 60)
+                .opacity(min(1, progress * 4))
+                .animation(.easeOut(duration: 0.15), value: armed)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .koreFeedback(.impact(weight: .medium), trigger: armed) { _, now in now }
+    }
+}
+
+/// The downward pan behind pull to search. It begins only for a mostly
+/// vertical, downward drag whose nearest vertical scroller is at its top,
+/// runs alongside the scroll views and cancels nothing.
+private struct PullPan: UIGestureRecognizerRepresentable {
+    var isEnabled: Bool
+    let changed: (CGFloat) -> Void
+    let ended: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
+            let v = pan.velocity(in: root)
+            guard v.y > 0, v.y > abs(v.x) else { return false }
+            // The scroller under the finger, or none (a header): at its top.
+            var view = root.hitTest(pan.location(in: root), with: nil)
+            while let node = view, node !== root {
+                if let scroll = node as? UIScrollView, scroll.contentSize.height > scroll.bounds.height || scroll.alwaysBounceVertical {
+                    return scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 16
+                }
+                view = node.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.cancelsTouchesInView = false
+        pan.maximumNumberOfTouches = 1
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .changed: changed(recognizer.translation(in: recognizer.view).y)
+        case .ended, .cancelled, .failed: ended()
+        default: break
+        }
+    }
+}
+
+/// Global search, a full-screen sheet over whatever is showing: the field
+/// focused, the same ranked results and operators as All notes' search, and
+/// the notes changed last (pinned on top) while the field is empty. Opening
+/// a result closes the sheet and the note opens; Cancel leaves the screen
+/// underneath as it was (mobile/global-search-sheet.tsx).
+struct GlobalSearchSheet: View {
+    let open: (NoteSummary) -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [NoteSummary]?
+    @FocusState private var focused: Bool
+    @Namespace private var zoom
+
+    var body: some View {
+        let typed = searchText.trimmingCharacters(in: .whitespaces)
+        let notes = typed.isEmpty ? store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } : (results ?? [])
+        VStack(spacing: 0) {
+            HStack(spacing: Tokens.space2) {
+                SearchPill(placeholder: "Search anything…", text: $query, focused: $focused)
+                Button("Cancel") { dismiss() }
+                    .font(.inter(16, .medium))
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, Tokens.space4)
+            .padding(.top, Tokens.space2)
+            .padding(.bottom, Tokens.space3)
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(notes) { note in
+                        NoteRowButton(note: note, zoom: zoom, open: open) { NoteRow(note: note, highlight: typed) }
+                    }
+                }
+                .padding(.horizontal, Tokens.space2)
+                .padding(.bottom, Tokens.space4)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .overlay {
+                if store.loaded, notes.isEmpty, !typed.isEmpty, results != nil {
+                    EmptyState(title: "No matches", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
+                } else if store.loaded, notes.isEmpty, typed.isEmpty {
+                    EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
+                }
+            }
+        }
+        .background(Color(token: Tokens.surfaceApp))
+        .onAppear { focused = true }
+        .task(id: typed) {
+            store.cancelSearch()
+            guard !typed.isEmpty else { results = nil; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            let found = await store.lookup(typed).notes
+            guard !Task.isCancelled else { return }
+            results = found
+        }
+    }
+
+    /// The words searched: a `#tag` still being typed is held out.
+    private var searchText: String { ParsedSearchQuery.pendingTag(in: query)?.rest ?? query }
+}

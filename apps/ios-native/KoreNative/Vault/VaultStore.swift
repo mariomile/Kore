@@ -55,7 +55,8 @@ final class VaultStore {
         index?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchResults = nil; return }
-        guard let index = self.index, q.count >= 3 else {
+        // Operators (`#tag`, `path:`, quotes…) always go through the index.
+        guard index != nil && q.count >= 3 || ParsedSearchQuery.parse(q).filtered else {
             searchIsRanked = false
             searchResults = filtered(q)
             return
@@ -64,13 +65,34 @@ final class VaultStore {
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             Perf.shared.begin("search")
-            let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
+            let found = await lookup(q)
             guard !Task.isCancelled else { return }
-            searchIsRanked = found != nil
-            searchResults = found ?? filtered(q)
+            searchIsRanked = found.ranked
+            searchResults = found.notes
             Perf.shared.end("search")
         }
     }
+
+    /// One search, without touching `searchResults`: the All notes list and
+    /// the global search sheet each run their own. Ranked from the index;
+    /// the plain in-memory filter when there is none.
+    func lookup(_ query: String) async -> (notes: [NoteSummary], ranked: Bool) {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let parsed = ParsedSearchQuery.parse(q)
+        if parsed.filtered {
+            if let index {
+                let found = await Task.detached(priority: .userInitiated) { index.filtered(parsed) }.value
+                if let found { return (found, true) }
+            }
+            return (await filteredWithoutIndex(parsed), false)
+        }
+        guard let index, q.count >= 3 else { return (filtered(q), false) }
+        let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
+        return (found ?? filtered(q), found != nil)
+    }
+
+    /// Stops the query running in the index (a new keystroke made it stale).
+    func cancelSearch() { index?.cancel() }
 
     func filtered(_ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -258,6 +280,45 @@ final class VaultStore {
     func folders() async -> [String] {
         let vault = self.vault
         return await Task.detached(priority: .userInitiated) { vault.folders() }.value
+    }
+
+    /// Renames or moves a folder: every note row under it follows, and the
+    /// notes whose `[[Folder/…]]` links were rewritten refresh.
+    func moveFolder(_ folder: String, to destination: String) async throws {
+        let vault = self.vault
+        let relinked = try await Task.detached(priority: .userInitiated) { try vault.moveFolder(folder, to: destination) }.value
+        let prefix = folder + "/"
+        var moved: [NoteSummary] = []
+        notes = notes.map { note in
+            guard note.path.hasPrefix(prefix) else { return note }
+            let path = destination + "/" + note.path.dropFirst(prefix.count)
+            let next = NoteSummary(path: path, title: note.title, preview: note.preview, modified: note.modified, folder: (path as NSString).deletingLastPathComponent, pinned: note.pinned)
+            moved.append(next)
+            return next
+        }
+        revision += 1
+        onLocalChange?()
+        let gone = prefix
+        Task.detached(priority: .background) {
+            for note in moved {
+                await NoteSearchIndex.remove(gone + note.path.dropFirst(destination.count + 1))
+                await NoteSearchIndex.update(note)
+            }
+        }
+        relinked.forEach(noteChangedOnDisk)
+    }
+
+    /// Moves a folder and the notes in it to the vault's trash.
+    func trashFolder(_ folder: String) async throws {
+        let vault = self.vault
+        _ = try await Task.detached(priority: .userInitiated) { try vault.trashFolder(folder) }.value
+        let prefix = folder + "/"
+        let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
+        notes.removeAll { $0.path.hasPrefix(prefix) }
+        revision += 1
+        onLocalChange?()
+        Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// A file moved: the old row goes, the new one comes in at the top.

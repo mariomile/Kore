@@ -8,7 +8,7 @@ import SQLite3
 /// between keystrokes, and serialized, so `cancel()` can stop the query in
 /// flight (`sqlite3_interrupt`) and the next one runs right after it.
 final class SearchIndex: @unchecked Sendable {
-    private let db: OpaquePointer
+    let db: OpaquePointer
 
     /// Nil without an index: the caller falls back to filtering the list.
     init?(root: URL) {

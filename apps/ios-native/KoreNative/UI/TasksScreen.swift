@@ -109,6 +109,7 @@ struct TasksScreen: View {
             }
         }
         .koreList()
+        .pullToSearch()
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
         // Kore's Tasks opens on its search pill, no big title.

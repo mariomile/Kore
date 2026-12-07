@@ -621,6 +621,7 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The card stays by its slash while the page scrolls.
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            scrollView.reportToTabBar()
             // Past the title (below the header) the bar shows it.
             let past = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > (textView?.textContainerInset.top ?? 0) + 40
             if chrome.pastTitle != past { chrome.pastTitle = past }

@@ -103,9 +103,7 @@ private struct BacklinkGroup: View {
             if open {
                 VStack(alignment: .leading, spacing: Tokens.space2) {
                     ForEach(Array((lines ?? [link.context]).enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.inter(14))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                        MetaLine(line: line)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Tokens.space3)
                             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
@@ -128,7 +126,7 @@ private struct BacklinkGroup: View {
 
 extension Vault {
     /// Every line of `source` with a `[[link]]` to the note (by file name or
-    /// title), as plain words, at most `limit`.
+    /// title), as written, at most `limit`.
     func linkLines(in source: String, stem: String, title: String, limit: Int = 12) -> [String] {
         guard let text = try? read(source) else { return [] }
         let names = Set([stem, title].filter { !$0.isEmpty }).map(NSRegularExpression.escapedPattern(for:))
@@ -138,12 +136,8 @@ extension Vault {
         for raw in body.split(separator: "\n", omittingEmptySubsequences: true) {
             let line = String(raw)
             guard pattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil else { continue }
-            var plain = line.trimmingCharacters(in: .whitespaces)
-            for prefix in ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "> ", "### ", "## ", "# "] where plain.hasPrefix(prefix) {
-                plain.removeFirst(prefix.count)
-                break
-            }
-            lines.append(String(TaskText.plain(plain).prefix(240)))
+            // Raw: `MetaLine` reads its task marker and metadata as chips.
+            lines.append(String(line.trimmingCharacters(in: .whitespaces).prefix(240)))
             if lines.count == limit { break }
         }
         return lines

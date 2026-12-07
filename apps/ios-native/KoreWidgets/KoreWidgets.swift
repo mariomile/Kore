@@ -178,10 +178,17 @@ struct TaskButton: View {
 
 /// Control Center, the Lock Screen or the Action button: straight to a new
 /// task for today. Controls draw only SF Symbols, so these use the system's.
+///
+/// The buttons open a `korenative://` link through the system's
+/// `OpenURLIntent` rather than one of our own intents: WidgetKit builds a
+/// control's template by asking the system for the intent's metadata, and
+/// for an app intent that lookup fails while the app is being reinstalled
+/// (every run from Xcode), which WidgetKit answers with a fatal error
+/// ("Can't create CHSIntentReference"). The system intent is always known.
 struct AddToTodayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: TodayWidgetKind.addToToday) {
-            ControlWidgetButton(action: OpenCaptureIntent()) {
+            ControlWidgetButton(action: OpenURLIntent(KoreLink.capture)) {
                 Label("Add to Today", systemImage: "checklist")
             }
         }
@@ -193,11 +200,16 @@ struct AddToTodayControl: ControlWidget {
 struct NewNoteControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: TodayWidgetKind.newNote) {
-            ControlWidgetButton(action: NewNoteIntent()) {
+            ControlWidgetButton(action: OpenURLIntent(KoreLink.newNote)) {
                 Label("New Note", systemImage: "square.and.pencil")
             }
         }
         .displayName("New Note")
         .description("Opens Kore on a new note.")
     }
+}
+
+private enum KoreLink {
+    static let capture = URL(string: "korenative://capture")!
+    static let newNote = URL(string: "korenative://new")!
 }

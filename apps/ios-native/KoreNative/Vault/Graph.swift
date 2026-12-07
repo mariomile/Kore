@@ -161,12 +161,8 @@ extension Vault {
             }
         }
         guard let line else { return "" }
-        var text = ns.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-        for prefix in ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "> ", "### ", "## ", "# "] where text.hasPrefix(prefix) {
-            text.removeFirst(prefix.count)
-            break
-        }
-        return String(TaskText.plain(text).prefix(240))
+        // As written: the snippet draws its task marker and metadata as chips.
+        return String(ns.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
     }
 
     // MARK: Tags

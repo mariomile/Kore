@@ -24,9 +24,7 @@ struct BacklinksSheet: View {
                                     .foregroundStyle(Color(token: Tokens.text))
                                     .lineLimit(1)
                                 if !link.context.isEmpty {
-                                    Text(link.context)
-                                        .font(.inter(14))
-                                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                                    MetaLine(line: link.context)
                                         .lineLimit(3)
                                 }
                                 Text(link.note.modified.formatted(.relative(presentation: .named)))

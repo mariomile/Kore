@@ -539,7 +539,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 chips.append(chip)
             }
         }
-        if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips), range: line) }
+        if !active { chips += metaChips(s, lineText, line) }
+        if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
         for m in EditorSyntax.bareURL.matches(in: lineText, range: local) {
             let url = (lineText as NSString).substring(with: m.range)
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
@@ -557,6 +558,46 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         styleEmbeds(s, lineText, line, active: active, inCard: inCard)
     }
+
+    /// A task's metadata away from the caret reads as chips, as in the task
+    /// rows and the snippets (`MetaText`): a bare date, `@16:30`,
+    /// `@repeat(weekly)`, and a task's leading `!!` / `!`. The caret on the
+    /// line shows the syntax again to edit it.
+    private func metaChips(_ s: NSTextStorage, _ lineText: String, _ line: NSRange) -> [DateChip] {
+        let ns = lineText as NSString
+        let local = NSRange(location: 0, length: ns.length)
+        var chips: [DateChip] = []
+        func chip(_ range: NSRange, _ label: String, icon: String? = nil, tone: DateChip.Tone = .accent) {
+            let made = DateChip(label: label, index: range.location, icon: icon, tone: tone)
+            let at = NSRange(location: line.location + range.location, length: range.length)
+            s.addAttributes(Self.hidden, range: at)
+            s.addAttribute(.kern, value: made.width + Tokens.space1, range: NSRange(location: NSMaxRange(at) - 1, length: 1))
+            chips.append(made)
+        }
+        // Inside a link, code or a URL a date or `@` is part of that.
+        let taken = (Self.wiki.matches(in: lineText, range: local) + Self.code.matches(in: lineText, range: local)
+            + Self.link.matches(in: lineText, range: local) + EditorSyntax.bareURL.matches(in: lineText, range: local)).map(\.range)
+        let free = { (r: NSRange) in !taken.contains { NSIntersectionRange($0, r).length > 0 } }
+        for m in Self.bareDate.matches(in: lineText, range: local) where free(m.range) {
+            if let label = EditorSyntax.dateChipLabel(ns.substring(with: m.range)) { chip(m.range, label) }
+        }
+        for m in Self.time.matches(in: lineText, range: local) where free(m.range) {
+            chip(m.range, ns.substring(with: m.range(at: 1)), icon: "AlarmClock")
+        }
+        for m in Self.repeatRule.matches(in: lineText, range: local) where free(m.range) {
+            if let rule = TaskRepeats.parse(ns.substring(with: m.range)) { chip(m.range, TaskRepeats.label(rule), icon: "Refresh", tone: .neutral) }
+        }
+        if let m = Self.priority.firstMatch(in: lineText, range: local) {
+            let marks = m.range(at: 1)
+            chip(marks, marks.length == 2 ? "High" : "Medium", icon: "Flag", tone: marks.length == 2 ? .high : .neutral)
+        }
+        return chips
+    }
+
+    private static let bareDate = try! NSRegularExpression(pattern: #"(?<![\w./:@#\[-])\d{4}-\d{2}-\d{2}(?![\w/:@\]-]|\.\w)"#)
+    private static let time = try! NSRegularExpression(pattern: #"(?<![\w@])@(\d{1,2}:\d{2})(?!\d)"#)
+    private static let repeatRule = try! NSRegularExpression(pattern: #"@repeat\(\s*[^()\s]+\s*\)"#, options: .caseInsensitive)
+    private static let priority = try! NSRegularExpression(pattern: #"^\s*[-*+] \[[ xX]\] (!{1,2})(?= )"#)
 
     /// Picture embeds. One standing for its own line (or unsized) draws
     /// above the line, in room its paragraph style keeps there; a sized one
@@ -695,15 +736,33 @@ extension NSAttributedString.Key {
 
 /// A date link drawn as a pill where its hidden syntax starts.
 struct DateChip {
+    /// A date or a time is the accent's soft pill; a repeat or a medium
+    /// priority a quiet one; a high priority carries the destructive ink.
+    enum Tone { case accent, neutral, high }
+
     let label: String
     /// The link's first character, from the start of its paragraph.
     let index: Int
+    var icon: String? = nil
+    var tone: Tone = .accent
 
     static let font = Tokens.inter(Tokens.bodySize - 2, .medium)
     static let height: CGFloat = 24
+    static let iconSize: CGFloat = 13
+    static let iconGap: CGFloat = 3
 
     var width: CGFloat {
         ceil((label as NSString).size(withAttributes: [.font: Self.font]).width) + 2 * Tokens.space2
+            + (icon == nil ? 0 : Self.iconSize + Self.iconGap)
+    }
+
+    var fill: UIColor { tone == .accent ? Tokens.accentSoft : Tokens.surfaceActive }
+    var ink: UIColor {
+        switch tone {
+        case .accent: Tokens.accentSoftText
+        case .neutral: Tokens.textSecondary
+        case .high: Tokens.destructive
+        }
     }
 }
 
@@ -863,14 +922,14 @@ final class MarkerFragment: NSTextLayoutFragment {
 
     /// Each date chip's frame from this fragment's top-left, where its
     /// link starts, centred on the line's capitals.
-    private var chipFrames: [(label: String, rect: CGRect)] {
+    private var chipFrames: [(chip: DateChip, rect: CGRect)] {
         guard let chips else { return [] }
         return chips.chips.compactMap { chip in
             guard let line = textLineFragments.first(where: { NSLocationInRange(chip.index, $0.characterRange) }) ?? textLineFragments.last else { return nil }
             let bounds = line.typographicBounds
             let x = bounds.minX + line.locationForCharacter(at: chip.index).x
             let centerY = bounds.minY + line.glyphOrigin.y - Tokens.inter(Tokens.bodySize).capHeight / 2
-            return (chip.label, CGRect(x: x, y: centerY - DateChip.height / 2, width: chip.width, height: DateChip.height))
+            return (chip, CGRect(x: x, y: centerY - DateChip.height / 2, width: chip.width, height: DateChip.height))
         }
     }
 
@@ -901,13 +960,20 @@ final class MarkerFragment: NSTextLayoutFragment {
             // A soft accent pill, as the Mac's date chip.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (label, rect) in chipFrames {
+            for (chip, rect) in chipFrames {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
-                Tokens.accentSoft.resolvedColor(with: traits).setFill()
+                chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).fill()
-                let text = NSAttributedString(string: label, attributes: [.font: DateChip.font, .foregroundColor: Tokens.accentSoftText.resolvedColor(with: traits)])
+                let ink = chip.ink.resolvedColor(with: traits)
+                let text = NSAttributedString(string: chip.label, attributes: [.font: DateChip.font, .foregroundColor: ink])
                 let size = text.size()
-                text.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+                var x = frame.midX - size.width / 2
+                if let icon = chip.icon, let image = UIImage.kore(icon, size: DateChip.iconSize) {
+                    x = frame.minX + Tokens.space2
+                    image.withTintColor(ink, renderingMode: .alwaysOriginal).draw(in: CGRect(x: x, y: frame.midY - DateChip.iconSize / 2, width: DateChip.iconSize, height: DateChip.iconSize))
+                    x += DateChip.iconSize + DateChip.iconGap
+                }
+                text.draw(at: CGPoint(x: x, y: frame.midY - size.height / 2))
             }
             UIGraphicsPopContext()
         }

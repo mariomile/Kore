@@ -22,6 +22,7 @@ const out = join(here, '../KoreNative/Resources/Icons.xcassets')
 /** The glyphs the native app uses. Add a name here, then re-run. */
 const USED = [
   'Slash',
+  'AlarmClock',
   'IndentDecrease',
   'IndentIncrease',
   'ArrowDown',

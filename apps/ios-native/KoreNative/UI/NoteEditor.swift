@@ -249,6 +249,9 @@ struct NoteEditor: UIViewRepresentable {
         c.bar = bar
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
+        let selector = BlockSelector(view: view, editor: c)
+        selector.needsFocus = folder == nil
+        c.blockSelector = selector
 
         if let placeholder {
             let label = UILabel()
@@ -301,6 +304,8 @@ struct NoteEditor: UIViewRepresentable {
         weak var textView: UITextView?
         weak var placeholder: UILabel?
         var blockDrag: BlockDrag?
+        /// Swipe-selected blocks and the action bar's commands.
+        var blockSelector: BlockSelector?
         /// The slash menu while it is open, the `/query` it answers, and the
         /// slash Esc closed (it stays closed until that slash is gone).
         private var slashMenu: SlashMenu?
@@ -1314,6 +1319,8 @@ struct NoteEditor: UIViewRepresentable {
         /// own tap, so ticking a box never opens the keyboard or the Markdown.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
+            // While blocks are selected every tap adds or drops one.
+            if blockSelector?.active == true { return true }
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
                 || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
@@ -1367,6 +1374,10 @@ struct NoteEditor: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let view = textView else { return }
             let point = g.location(in: view)
+            if let selector = blockSelector, selector.active {
+                selector.toggle(at: point)
+                return
+            }
             if let source = image(at: point, in: view) {
                 openLightbox(source, from: view)
                 return
@@ -1446,6 +1457,77 @@ struct NoteEditor: UIViewRepresentable {
                 }
             }
         }
+    }
+}
+
+// MARK: - Block selection
+
+extension NoteEditor.Coordinator: BlockEditing {
+    func blockRange(at location: Int) -> NSRange {
+        guard let view = textView else { return NSRange(location: location, length: 0) }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return NSRange(location: 0, length: 0) }
+        return block(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text)
+    }
+
+    func canMoveBlock(at location: Int, up: Bool) -> Bool {
+        guard let view = textView else { return false }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return false }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        return siblingBlock(of: line, up: up, in: text) != nil
+    }
+
+    func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {
+        guard let view = textView else { return location }
+        view.selectedRange = NSRange(location: location, length: 0)
+        apply(action)
+        let text = view.textStorage.string as NSString
+        return text.lineRange(for: NSRange(location: min(view.selectedRange.location, max(0, text.length - 1)), length: 0)).location
+    }
+
+    func blocksEdited() {
+        guard let view = textView else { return }
+        styler.needsFullRestyle = true
+        textViewDidChange(view)
+        refreshOutline()
+    }
+
+    func notes(matching query: String) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let all = vault.listNotes().notes.filter { $0.path != path }
+        let found = q.isEmpty ? all.sorted { $0.modified > $1.modified } : all.filter { $0.matches(q) }
+        return Array(found.prefix(60))
+    }
+
+    /// Cuts the branch here and adds it to the end of `note`; links to its
+    /// block ids (`[[This#^id]]`) follow it to the new note (move-branch.ts).
+    func moveBranch(_ range: NSRange, to note: NoteSummary) {
+        guard let view = textView else { return }
+        var moved = (view.textStorage.string as NSString).substring(with: range)
+        if !moved.hasSuffix("\n") { moved += "\n" }
+        do {
+            let target = try vault.read(note.path)
+            let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
+            _ = try vault.save(joined, to: note.path, base: target)
+        } catch {
+            Haptics.notify(.error)
+            return
+        }
+        view.textStorage.replaceCharacters(in: range, with: "")
+        blocksEdited()
+        flush()
+        let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }
+        guard !ids.isEmpty else { Haptics.notify(.success); return }
+        let from = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let to = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        for other in vault.listNotes().notes {
+            guard let text = try? vault.read(other.path) else { continue }
+            var next = text
+            for id in ids { next = next.replacingOccurrences(of: "[[\(from)#^\(id)", with: "[[\(to)#^\(id)") }
+            if next != text { _ = try? vault.save(next, to: other.path, base: text) }
+        }
+        Haptics.notify(.success)
     }
 }
 

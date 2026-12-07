@@ -54,6 +54,98 @@ enum EditorSyntax {
         return ns.substring(with: m.range(at: 2))
     }
 
+    // MARK: Callouts
+
+    /// Obsidian's callout kinds, in the slash menu's order (core's CALLOUT_KINDS).
+    static let calloutKinds = ["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote"]
+    static let calloutAliases = [
+        "summary": "abstract", "tldr": "abstract", "hint": "tip", "important": "tip", "check": "success", "done": "success",
+        "help": "question", "faq": "question", "caution": "warning", "attention": "warning", "fail": "failure",
+        "missing": "failure", "error": "danger", "cite": "quote",
+    ]
+    /// `> [!kind]- Title`: the kind, the fold sign, the title.
+    static let calloutHead = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]?\[!([A-Za-z-]+)\]([+-]?)[ \t]*(.*)$"#)
+
+    /// A written kind as Obsidian reads it: aliases fold in, an unknown kind is a note.
+    static func calloutKind(_ raw: String) -> String {
+        let kind = raw.lowercased()
+        return calloutKinds.contains(kind) ? kind : calloutAliases[kind] ?? "note"
+    }
+
+    /// The callout holding `line`: its run of `>` lines whose first one
+    /// names a kind, and where `line` sits in it.
+    static func callout(_ text: NSString, _ line: NSRange) -> (block: NSRange, kind: String, first: Bool, last: Bool)? {
+        guard let run = run(text, line, where: { $0.range(of: #"^[ \t]*>"#, options: .regularExpression) != nil }) else { return nil }
+        let head = text.substring(with: run.first)
+        guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
+        let kind = calloutKind((head as NSString).substring(with: m.range(at: 1)))
+        return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), kind, line.location == run.first.location, line.location >= run.last.location)
+    }
+
+    // MARK: Tables
+
+    private static let tableSeparator = try! NSRegularExpression(pattern: #"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"#)
+
+    /// The GFM table holding `line`: a run of `|` rows whose second row is
+    /// the `|---|` separator, and which row `line` is.
+    static func table(_ text: NSString, _ line: NSRange) -> (block: NSRange, rows: [NSRange], row: Int)? {
+        guard let run = run(text, line, where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("|") }) else { return nil }
+        var rows: [NSRange] = [], cursor = run.first.location
+        while cursor <= run.last.location {
+            let r = text.lineRange(for: NSRange(location: cursor, length: 0))
+            rows.append(r)
+            cursor = NSMaxRange(r)
+        }
+        guard rows.count >= 2 else { return nil }
+        let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)
+        guard tableSeparator.firstMatch(in: second, range: NSRange(location: 0, length: (second as NSString).length)) != nil,
+              let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
+        return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), rows, row)
+    }
+
+    /// A table row's cells, between its pipes (an escaped `\|` stays in
+    /// its cell), from the start of the row; the pipes' offsets too.
+    static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) {
+        let ns = row as NSString
+        var pipes: [Int] = []
+        var i = 0
+        while i < ns.length {
+            let c = ns.character(at: i)
+            if c == 92 { i += 2; continue } // backslash escapes the next character
+            if c == 124 { pipes.append(i) }
+            i += 1
+        }
+        var cells: [NSRange] = []
+        for (a, b) in zip(pipes, pipes.dropFirst()) { cells.append(NSRange(location: a + 1, length: b - a - 1)) }
+        // A row may leave off its closing pipe.
+        if let last = pipes.last {
+            let tail = ns.substring(from: last + 1).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty { cells.append(NSRange(location: last + 1, length: ns.length - last - 1)) }
+        }
+        return (cells, pipes)
+    }
+
+    /// The lines around `line` (it included) that `isPart` accepts.
+    private static func run(_ text: NSString, _ line: NSRange, where isPart: (String) -> Bool) -> (first: NSRange, last: NSRange)? {
+        guard text.length > 0 else { return nil }
+        let own = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
+        guard isPart(text.substring(with: own)) else { return nil }
+        var first = own, last = own, steps = 0
+        while first.location > 0, steps < 400 {
+            let previous = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
+            guard isPart(text.substring(with: previous)) else { break }
+            first = previous
+            steps += 1
+        }
+        while NSMaxRange(last) < text.length, steps < 800 {
+            let next = text.lineRange(for: NSRange(location: NSMaxRange(last), length: 0))
+            guard isPart(text.substring(with: next)) else { break }
+            last = next
+            steps += 1
+        }
+        return (first, last)
+    }
+
     // MARK: X post cards
 
     /// The byline of a post saved from X (`placed-capture.ts`): a top-level

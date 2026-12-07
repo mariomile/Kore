@@ -87,8 +87,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             restyleAll(textStorage)
         } else {
             blocks.shift(at: editedRange.location, by: delta)
-            // A card's lines draw as one piece: an edit in it restyles it whole.
-            style(textStorage, in: EditorSyntax.xCard(text, lines).map { NSUnionRange($0.item, lines) } ?? lines)
+            // A card's lines draw as one piece: an edit in it restyles it
+            // whole (a callout's kind, a table's column widths).
+            var range = lines
+            if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
+            if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
+            if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }
+            style(textStorage, in: range)
         }
     }
 
@@ -134,6 +139,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
             } else if let card = EditorSyntax.xCard(text, line) {
                 styleCardLine(storage, text, content, line, card, active: active)
+            } else if let callout = EditorSyntax.callout(text, line) {
+                styleCalloutLine(storage, text, content, line, callout, active: active)
+            } else if let table = EditorSyntax.table(text, line) {
+                styleTableLine(storage, text, content, line, table, active: active)
             } else if content.length == 0 {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
             } else {
@@ -179,6 +188,147 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             guard r.length > 0, (s.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? UIColor) != .clear else { continue }
             s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize - 2)], range: r)
         }
+    }
+
+    // MARK: Callouts and tables
+
+    static let calloutIconSize: CGFloat = 18
+
+    /// The kind's ink: only the accent and the status inks carry colour.
+    static func calloutTone(_ kind: String) -> UIColor {
+        switch kind {
+        case "success": Tokens.success
+        case "warning", "failure", "danger", "bug": Tokens.destructive
+        case "quote": Tokens.textSecondary
+        default: Tokens.accent
+        }
+    }
+
+    static let calloutIcons = [
+        "note": "Pencil", "abstract": "Notes", "info": "Info", "todo": "CheckCircle", "tip": "Sparkles", "success": "Check",
+        "question": "Chat", "warning": "AlertTriangle", "failure": "Close", "danger": "AlertTriangle", "bug": "Flag",
+        "example": "List", "quote": "Quote",
+    ]
+
+    /// A line of an Obsidian callout (`> [!note] Title`): the whole callout
+    /// one soft card tinted by its kind (no side bar), the title line led by
+    /// the kind's icon in its ink, the body plain text. A callout with no
+    /// title shows the kind's name, as Obsidian does.
+    private func styleCalloutLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ callout: (block: NSRange, kind: String, first: Bool, last: Bool), active: Bool) {
+        let tone = Self.calloutTone(callout.kind)
+        let p = NSMutableParagraphStyle()
+        p.firstLineHeadIndent = Tokens.space4 + (callout.first ? Self.calloutIconSize + Tokens.space2 : 0)
+        p.headIndent = Tokens.space4
+        p.tailIndent = -Tokens.space4
+        p.lineHeightMultiple = 1.15
+        p.paragraphSpacing = 2
+        if callout.first { p.paragraphSpacingBefore = Tokens.space3 }
+        if callout.last { p.paragraphSpacing = Tokens.space3 }
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        let lineText = text.substring(with: content)
+        let local = NSRange(location: 0, length: content.length)
+        var label: String?
+        if callout.first, let m = EditorSyntax.calloutHead.firstMatch(in: lineText, range: local) {
+            let title = m.range(at: 3)
+            let syntax = NSRange(location: content.location, length: title.location)
+            styleInline(s, lineText, content, active: active)
+            if title.length > 0 {
+                marker(s, syntax, active: active)
+                s.addAttributes([.foregroundColor: tone, .font: Tokens.inter(Tokens.bodySize, .semibold)], range: NSRange(location: content.location + title.location, length: title.length))
+            } else if active {
+                s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: syntax)
+            } else {
+                // The syntax keeps its room, unseen, so the line keeps its
+                // height; the kind's name is drawn over it.
+                s.addAttribute(.foregroundColor, value: UIColor.clear, range: syntax)
+                label = callout.kind.prefix(1).uppercased() + callout.kind.dropFirst()
+            }
+        } else {
+            if let m = lineText.range(of: #"^[ \t]*> ?"#, options: .regularExpression) {
+                marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
+            }
+            styleInline(s, lineText, content, active: active)
+        }
+        let part = CardPart(first: callout.first, last: callout.last, tone: tone, icon: callout.first ? Self.calloutIcons[callout.kind] : nil, label: label)
+        s.addAttribute(.koreCard, value: part, range: line)
+    }
+
+    /// A row of a GFM table: the table one soft card, its columns lined up
+    /// (pipes hidden, each cell padded to its column's width), the header
+    /// row semibold, the `|---|` row folded away. On the caret's line the
+    /// row shows its Markdown; a table wider than the page keeps its pipes.
+    private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+        let p = NSMutableParagraphStyle()
+        p.firstLineHeadIndent = Tokens.space3
+        p.headIndent = Tokens.space3
+        p.tailIndent = -Tokens.space3
+        p.lineHeightMultiple = 1.15
+        p.paragraphSpacing = 2
+        if table.row == 0 { p.paragraphSpacingBefore = Tokens.space2 }
+        if table.row == table.rows.count - 1 { p.paragraphSpacing = Tokens.space2 }
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.row == table.rows.count - 1), range: line)
+        let lineText = text.substring(with: content)
+        let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
+        let (cells, pipes) = EditorSyntax.tableCells(lineText)
+        if table.row == 1 {
+            if active {
+                s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: content)
+            } else {
+                s.addAttributes(Self.hidden, range: line)
+                s.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
+            }
+            return
+        }
+        if table.row == 0 { s.addAttribute(.font, value: Tokens.inter(Tokens.bodySize, .semibold), range: content) }
+        styleInline(s, lineText, content, active: active)
+        let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
+        guard !active else { muted(); return }
+
+        // Every column as wide as its widest cell, as the words show.
+        let gap = Tokens.space4
+        var widths: [CGFloat] = []
+        for (index, row) in table.rows.enumerated() where index != 1 {
+            let rowText = text.substring(with: row).trimmingCharacters(in: .newlines)
+            for (column, cell) in EditorSyntax.tableCells(rowText).cells.enumerated() {
+                let width = Self.cellWidth((rowText as NSString).substring(with: cell), header: index == 0)
+                if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
+            }
+        }
+        let total = widths.reduce(0, +) + gap * CGFloat(max(0, widths.count - 1))
+        guard total <= contentWidth - 2 * Tokens.space3 else { muted(); return }
+        if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
+            s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
+        }
+        for pipe in pipes { s.addAttributes(Self.hidden, range: at(NSRange(location: pipe, length: 1))) }
+        let ns = lineText as NSString
+        for (column, cell) in cells.enumerated() {
+            let raw = ns.substring(with: cell)
+            // The cell's own spaces take no room; the padding does it.
+            let leading = raw.prefix { $0 == " " || $0 == "\t" }.utf16.count
+            let trailing = String(raw.reversed()).prefix { $0 == " " || $0 == "\t" }.utf16.count
+            if leading > 0 { s.addAttributes(Self.hidden, range: at(NSRange(location: cell.location, length: min(leading, cell.length)))) }
+            if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
+            // The last cell needs no padding: nothing lines up after it.
+            guard column < cells.count - 1, column < widths.count else { continue }
+            let pad = widths[column] - Self.cellWidth(raw, header: table.row == 0) + gap
+            // The padding rides on the hidden pipe that closes the cell.
+            let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
+            s.addAttribute(.kern, value: max(0, pad), range: at(NSRange(location: closer, length: 1)))
+        }
+    }
+
+    /// A cell's width as it reads: its Markdown syntax left out.
+    private static func cellWidth(_ raw: String, header: Bool) -> CGFloat {
+        var shown = raw.trimmingCharacters(in: .whitespaces)
+        shown = shown.replacingOccurrences(of: #"\[\[[^\]|]+\|([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        shown = shown.replacingOccurrences(of: #"\*\*|__|~~|`|\\"#, with: "", options: .regularExpression)
+        let size = Tokens.bodySize
+        return ceil((shown as NSString).size(withAttributes: [
+            .font: Tokens.inter(size, header ? .semibold : .regular), .kern: Tokens.trackingSnug * size,
+        ]).width)
     }
 
     private func isActive(_ line: NSRange) -> Bool {
@@ -549,10 +699,19 @@ final class EmbedImages: NSObject {
 final class CardPart: NSObject {
     let first: Bool
     let last: Bool
+    /// A callout's ink: the card is a wash of it. Nil: the plain surface step.
+    let tone: UIColor?
+    /// A callout's icon, drawn at the start of its first line.
+    let icon: String?
+    /// A callout's name, drawn after the icon when it has no title.
+    let label: String?
 
-    init(first: Bool, last: Bool) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil) {
         self.first = first
         self.last = last
+        self.tone = tone
+        self.icon = icon
+        self.label = label
     }
 }
 
@@ -708,16 +867,33 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
     }
 
-    /// This line's slice of the X post's soft card: rounded at its first
-    /// and last line, one surface tone up from the page.
+    /// This line's slice of a soft card (an X post, a table, a callout):
+    /// rounded at its first and last line, one surface tone up from the
+    /// page, or a wash of a callout's ink with its icon on the first line.
     private func drawCard(_ card: CardPart, at point: CGPoint) {
         let traits = host?.traitCollection ?? UITraitCollection.current
         let rect = CGRect(x: point.x, y: point.y, width: textWidth, height: layoutFragmentFrame.height)
         var corners: UIRectCorner = []
         if card.first { corners.formUnion([.topLeft, .topRight]) }
         if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
-        Tokens.surfaceHover.resolvedColor(with: traits).setFill()
+        let tone = card.tone?.resolvedColor(with: traits)
+        (tone?.withAlphaComponent(0.1) ?? Tokens.surfaceHover.resolvedColor(with: traits)).setFill()
         UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: Tokens.radiusXl, height: Tokens.radiusXl)).fill()
+        guard let tone, card.icon != nil || card.label != nil, let line = textLineFragments.first else { return }
+        let bounds = line.typographicBounds
+        let baseline = point.y + bounds.minY + line.glyphOrigin.y
+        let size = MarkdownStyler.calloutIconSize
+        let x = point.x + bounds.minX + Tokens.space4
+        if let name = card.icon {
+            let centerY = baseline - Tokens.inter(Tokens.bodySize).capHeight / 2
+            UIImage.kore(name, size: size)?.withTintColor(tone, renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: x, y: centerY - size / 2, width: size, height: size))
+        }
+        if let label = card.label {
+            let font = Tokens.inter(Tokens.bodySize, .semibold)
+            NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: tone])
+                .draw(at: CGPoint(x: x + size + Tokens.space2, y: baseline - font.ascender))
+        }
     }
 
     /// Each picture on a rounded card; a quiet card while its pixels decode.

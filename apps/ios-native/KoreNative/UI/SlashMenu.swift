@@ -5,11 +5,17 @@ import UIKit
 /// hold. The card narrows as you type after the slash and a tap picks a row;
 /// deleting the slash or Esc closes it.
 final class SlashMenu: UIView {
-    enum Command: CaseIterable {
+    enum Command: Equatable {
         case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, date, image
+        /// An Obsidian callout of one kind (`> [!NOTE]`).
+        case callout(String)
+
+        static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .date, .image]
+            + EditorSyntax.calloutKinds.map { .callout($0) }
 
         var title: String {
             switch self {
+            case .callout(let kind): "Callout: " + kind.prefix(1).uppercased() + kind.dropFirst()
             case .heading1: "Heading 1"
             case .heading2: "Heading 2"
             case .heading3: "Heading 3"
@@ -35,6 +41,7 @@ final class SlashMenu: UIView {
             case .link: "WikiLink"
             case .date: "Calendar"
             case .image: "Image"
+            case .callout(let kind): MarkdownStyler.calloutIcons[kind] ?? "Quote"
             }
         }
 
@@ -51,6 +58,7 @@ final class SlashMenu: UIView {
             case .code: "```"
             case .link: "[["
             case .date, .image: ""
+            case .callout: "> [!"
             }
         }
 
@@ -68,12 +76,15 @@ final class SlashMenu: UIView {
             case .link: ["wiki", "note"]
             case .date: ["today", "daily"]
             case .image: ["photo", "picture"]
+            case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
             }
         }
 
         /// Matches when a word of the title or a keyword starts with the query.
+        /// The thirteen callouts wait for a query, so the bare `/` list stays short.
         func matches(_ query: String) -> Bool {
             let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+            if case .callout = self, q.isEmpty { return false }
             guard !q.isEmpty else { return true }
             let title = title.lowercased()
             if title.hasPrefix(q) { return true }

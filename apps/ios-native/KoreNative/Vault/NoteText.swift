@@ -117,6 +117,26 @@ enum NoteText {
         return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
     }
 
+    /// `text` without `tag`: out of frontmatter `tags:` (the key goes when it
+    /// empties) and every `#tag` in the body, as core's `removeNoteTag`; nil
+    /// when the note did not carry it.
+    static func removingTag(_ text: String, tag raw: String) -> String? {
+        let tag = raw.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        guard !tag.isEmpty else { return nil }
+        var result = text
+        let clean = { (s: String) in s.trimmingCharacters(in: CharacterSet(charactersIn: "# \"'")).lowercased() }
+        if let tags = frontmatterValues(result).first(where: { $0.key == "tags" })?.value.items, tags.contains(where: { clean($0) == tag.lowercased() }) {
+            let rest = tags.filter { clean($0) != tag.lowercased() }
+            result = settingProperty(result, key: "tags", value: rest.isEmpty ? nil : .list(rest))
+        }
+        let (yaml, body) = splitFrontmatter(result)
+        let head = yaml == nil ? "" : String(result[..<body.startIndex])
+        let pattern = #" ?(?<![\w#/])#\#(NSRegularExpression.escapedPattern(for: tag))(?![\p{L}\p{N}_/-])"#
+        let stripped = String(body).replacingOccurrences(of: pattern, with: "", options: [.regularExpression, .caseInsensitive])
+        result = head + stripped
+        return result == text ? nil : result
+    }
+
     private static func frontmatterTitle(_ yaml: String) -> String? {
         for line in yaml.split(separator: "\n") where line.hasPrefix("title:") {
             let value = line.dropFirst(6).trimmingCharacters(in: .whitespaces)

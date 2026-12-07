@@ -71,7 +71,7 @@ struct TodayScreen: View {
         .koreFeedback(.selection, trigger: day)
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .sheet(isPresented: $showMonth) {
-            MonthPicker(day: Binding(get: { day }, set: go(to:)))
+            MonthPicker(day: Binding(get: { day }, set: go(to:)), shown: heading ?? day)
         }
         .onChange(of: day) {
             // The page typed on is now beside the screen: its keyboard goes.
@@ -233,7 +233,7 @@ private struct DayPage: View {
             }
             .padding(.bottom, Tokens.space1)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.
@@ -262,22 +262,89 @@ private struct DayPage: View {
     }
 }
 
-/// The month title's picker: Apple's calendar in Kore's accent.
-private struct MonthPicker: View {
+/// The month title's picker, as Kore's month drawer
+/// (mobile/month-picker-drawer.tsx): a year pager over the twelve months.
+/// Browsing years goes nowhere; tapping a month does.
+struct MonthPicker: View {
     @Binding var day: Date
+    /// The month the strip shows now: the year the sheet opens on.
+    let shown: Date
     @Environment(\.dismiss) private var dismiss
+    @State private var year: Int
+
+    init(day: Binding<Date>, shown: Date) {
+        _day = day
+        self.shown = shown
+        _year = State(initialValue: Calendar.current.component(.year, from: shown))
+    }
+
+    /// Where a picked month lands: the selection's own month keeps the
+    /// selection, today's month goes to today, any other opens on its first day
+    /// (Kore's `monthPickTarget`).
+    static func target(year: Int, month: Int, selected: Date, today: Date = .now) -> Date {
+        let calendar = Calendar.current
+        for anchor in [selected, today] {
+            let c = calendar.dateComponents([.year, .month], from: anchor)
+            if c.year == year, c.month == month { return calendar.startOfDay(for: anchor) }
+        }
+        return calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? selected
+    }
 
     var body: some View {
-        DatePicker("Day", selection: Binding(get: { day }, set: { picked in
-            day = Calendar.current.startOfDay(for: picked)
-            dismiss()
-        }), displayedComponents: .date)
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .tint(Color(token: Tokens.accent))
-            .padding(Tokens.space4)
-            .presentationDetents([.medium])
-            .presentationBackground(Color(token: Tokens.surfaceApp))
+        let calendar = Calendar.current
+        let selected = calendar.dateComponents([.year, .month], from: day)
+        let today = calendar.dateComponents([.year, .month], from: .now)
+        VStack(spacing: Tokens.space3) {
+            HStack {
+                step("ChevronLeft", label: "Previous year", by: -1)
+                Spacer()
+                Text(String(year))
+                    .font(.inter(17, .semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(Color(token: Tokens.text))
+                Spacer()
+                step("ChevronRight", label: "Next year", by: 1)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Tokens.space2), count: 3), spacing: Tokens.space2) {
+                ForEach(1...12, id: \.self) { month in
+                    let isSelected = selected.year == year && selected.month == month
+                    let isThisMonth = today.year == year && today.month == month
+                    Button {
+                        Haptics.selection()
+                        day = Self.target(year: year, month: month, selected: day)
+                        dismiss()
+                    } label: {
+                        Text(calendar.shortMonthSymbols[month - 1])
+                            .font(.inter(16, isSelected || isThisMonth ? .semibold : .regular))
+                            .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isThisMonth ? Tokens.accent : Tokens.text))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Capsule().fill(Color(token: isSelected ? Tokens.accentFill : Tokens.surfaceHover)))
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel(calendar.monthSymbols[month - 1] + " \(year)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+        .padding(Tokens.space4)
+        .presentationDetents([.height(340)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color(token: Tokens.surfaceApp))
+    }
+
+    private func step(_ icon: String, label: String, by delta: Int) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.snappy) { year += delta }
+        } label: {
+            KoreIcon(name: icon, size: 18)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(label)
     }
 }
 

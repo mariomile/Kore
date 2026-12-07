@@ -53,35 +53,52 @@ struct NoteHeader: View {
     }
 
     /// The note's tags, a tap shows All notes filtered by that tag; the icon
-    /// of a tag's type leads the chip.
+    /// of a tag's type leads the chip, a long press removes it, and the last
+    /// chip adds one (Kore's Tags row, `note-type-field.tsx`).
     @ViewBuilder private var chips: some View {
         let tags = model.tags
-        if !tags.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Tokens.space2) {
-                    ForEach(tags, id: \.self) { tag in
-                        Button {
-                            NotificationCenter.default.post(name: .koreOpenTag, object: tag)
-                        } label: {
-                            HStack(spacing: Tokens.space1) {
-                                Text(model.icon(of: tag) ?? "#")
-                                Text(tag).lineLimit(1)
-                            }
-                            .font(.inter(13, .medium))
-                            .foregroundStyle(Color(token: Tokens.accentSoftText))
-                            .padding(.horizontal, Tokens.space3)
-                            .frame(minHeight: 32)
-                            .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-                            .frame(minHeight: 44)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Tokens.space2) {
+                ForEach(tags, id: \.self) { tag in
+                    Button {
+                        NotificationCenter.default.post(name: .koreOpenTag, object: tag)
+                    } label: {
+                        HStack(spacing: Tokens.space1) {
+                            Text(model.icon(of: tag) ?? "#")
+                            Text(tag).lineLimit(1)
                         }
-                        .buttonStyle(PressScaleStyle())
-                        .accessibilityLabel("Tag \(tag)")
-                        .accessibilityHint("Shows the notes with this tag")
+                        .font(.inter(13, .medium))
+                        .foregroundStyle(Color(token: Tokens.accentSoftText))
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+                        .frame(minHeight: 44)
                     }
+                    .buttonStyle(PressScaleStyle())
+                    .contextMenu {
+                        Button(role: .destructive) { model.removeTag(tag) } label: { Label("Remove tag", image: "Close") }
+                    }
+                    .accessibilityLabel("Tag \(tag)")
+                    .accessibilityHint("Shows the notes with this tag")
+                    .accessibilityAction(named: "Remove tag") { model.removeTag(tag) }
                 }
+                Button { model.addTag() } label: {
+                    HStack(spacing: Tokens.space1) {
+                        KoreIcon(name: "Hash", size: 14)
+                        if tags.isEmpty { Text("Add tag") }
+                    }
+                    .font(.inter(13, .medium))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .padding(.horizontal, Tokens.space3)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Add tag")
             }
-            .scrollClipDisabled()
         }
+        .scrollClipDisabled()
     }
 
     /// The note's properties as rows, with the private mark above them.

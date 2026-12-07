@@ -1,0 +1,106 @@
+import XCTest
+
+/// Embedded content on the note page (bench/screenshots/v21-embeds-*): embedded
+/// notes, sub-page blocks and zoom, mermaid, HTML and iframe cards, YouTube and
+/// the Embed slash items. Each test writes its own notes into the synthetic
+/// vault, opens one and writes `$KORE_SHOTS/v21-embeds-<tag>-<light|dark>.png`.
+final class EmbedTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "" }
+
+    override func setUp() {
+        continueAfterFailure = true
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+    }
+
+    private func write(_ name: String, _ text: String) {
+        try? text.write(toFile: vault + "/" + name, atomically: true, encoding: .utf8)
+    }
+
+    private func start(with name: String, _ text: String) {
+        write("Embed Target.md", "---\ntags: [demo]\n---\n# Embed Target\n\nThe intro of the target note, a few words to quote.\n\n## Decisions\n\nWe ship on Friday and keep the scope small. ^ship\n\n- First decision\n- Second decision\n\n## Open questions\n\nWho owns the rollout?\n")
+        write(name, text)
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        p(1.2)
+        open(name)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/v21-embeds-\(tag)-\(scheme).png"))
+    }
+
+    private func open(_ path: String) {
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
+        app.open(URL(string: "korenative://open?path=\(encoded)")!)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        p(2.0)
+    }
+
+    func testEmbeddedNotes() {
+        start(with: "Embeds.md", "# Embeds\n\nWhole note:\n\n![[Embed Target]]\n\nOne heading:\n\n![[Embed Target#Decisions]]\n\nOne block:\n\n![[Embed Target#^ship]]\n\nMissing:\n\n![[Nowhere]]\n")
+        shot("notes")
+        pt(200, 230).tap()
+        p(1.5)
+        shot("notes-opened")
+    }
+
+    func testDiagramsAndFrames() {
+        start(with: "Diagrams.md", "# Diagrams\n\n```mermaid\ngraph TD\n  A[Idea] --> B{Worth it?}\n  B -->|yes| C[Build]\n  B -->|no| D[Drop]\n```\n\nAfter the diagram.\n\n```embed\n<div style=\"padding:16px;font-family:-apple-system\"><h3>Hello widget</h3><p>Raw HTML in a card.</p></div>\n```\n\n<iframe src=\"https://example.com\" title=\"Example\" height=\"240\"></iframe>\n\nThe end.\n")
+        p(1.5)
+        shot("diagrams")
+        // The Show buttons are drawn in the cards; the framed page's first, as the HTML card grows when shown.
+        pt(338, 724).tap()
+        p(1.5)
+        pt(338, 624).tap()
+        p(2.5)
+        shot("diagrams-shown")
+    }
+
+    func testVideoAndLinks() {
+        start(with: "Videos.md", "# Videos\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n```embed\nhttps://example.com\nlayout: compact\n```\n\nText below.\n")
+        p(3.0)
+        shot("video")
+    }
+
+    func testPagesZoomAndActions() {
+        start(with: "Pages.md", "# Pages\n\n- Plain idea\n- Launch plan ^page-abc123\n  - Write the copy\n  - Ship it\n- Another idea\n  - child of another\n")
+        shot("pages")
+        pt(300, 245).press(forDuration: 0.02, thenDragTo: pt(150, 245), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(1.0)
+        shot("pages-selected")
+        let zoomOrOpen = app.buttons["Open"].firstMatch
+        XCTAssertTrue(zoomOrOpen.waitForExistence(timeout: 3), "a page block offers Open")
+        XCTAssertTrue(app.buttons["Ask AI"].firstMatch.exists, "Ask AI is in the bar")
+        zoomOrOpen.tap()
+        p(1.5)
+        shot("pages-zoomed")
+        let back = app.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "zooming shows the Back pill")
+        back.tap()
+        p(1.0)
+        shot("pages-back")
+    }
+
+    func testSlashEmbeds() {
+        start(with: "Slash.md", "# Slash\n\n")
+        app.textViews.firstMatch.tap()
+        p(0.8)
+        app.typeText("/embed")
+        p(1.2)
+        shot("slash")
+        XCTAssertTrue(app.buttons["Embed a link"].firstMatch.exists || app.staticTexts["Embed a link"].firstMatch.exists, "slash lists Embed a link")
+    }
+}

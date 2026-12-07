@@ -151,7 +151,7 @@ final class WebCard: UIView, WKNavigationDelegate, WKScriptMessageHandler {
     /// Kore's tokens as Pele's variables, for the appearance in force.
     private static func variables(_ traits: UITraitCollection) -> String {
         [
-            "--pele-bg": "transparent", "--pele-fg": hex(Tokens.text, traits), "--pele-muted": hex(Tokens.textMuted, traits),
+            "--pele-bg": hex(Tokens.surface, traits), "--pele-fg": hex(Tokens.text, traits), "--pele-muted": hex(Tokens.textMuted, traits),
             "--pele-line": hex(Tokens.textMuted, traits), "--pele-surface": hex(Tokens.surfaceActive, traits),
             "--pele-surface-alt": hex(Tokens.surface, traits), "--pele-border": hex(Tokens.rule, traits),
             "--pele-accent": hex(Tokens.accent, traits), "--pele-font": "-apple-system, system-ui, sans-serif",

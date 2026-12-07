@@ -7,7 +7,7 @@ import UIKit
 // that link to it below the last line. Both scroll with the text, inside the
 // editor's own scroll view.
 
-/// Cover and icon, folder path, tag chips and property pills, above the title.
+/// Cover and icon, folder path, tag chips and property rows, above the title.
 struct NoteHeader: View {
     let folder: String
     let model: NoteChromeModel
@@ -84,70 +84,20 @@ struct NoteHeader: View {
         }
     }
 
-    /// The filled properties, a tap edits one; a checkbox flips right here.
+    /// The note's properties as rows, with the private mark above them.
     @ViewBuilder private var pills: some View {
-        let shown = model.fields.filter { !$0.isEmpty || $0.kind == .checkbox }
-        if !shown.isEmpty || model.isPrivate {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Tokens.space2) {
-                    if model.isPrivate {
-                        HStack(spacing: Tokens.space1) {
-                            KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
-                            Text("Private").foregroundStyle(Color(token: Tokens.text))
-                        }
-                        .font(.inter(13, .medium))
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(minHeight: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                        .frame(minHeight: 44)
-                    }
-                    ForEach(shown) { field in
-                        Button { tap(field) } label: { pill(field) }
-                            .buttonStyle(PressScaleStyle())
-                            .accessibilityHint(field.kind == .checkbox ? "Toggles" : "Edit property")
-                    }
-                    if !shown.isEmpty {
-                        Button { model.present(.properties(nil)) } label: {
-                            KoreIcon(name: "Plus", size: 16)
-                                .foregroundStyle(Color(token: Tokens.textSecondary))
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(Color(token: Tokens.surfaceHover)))
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .accessibilityLabel("Add a property")
-                    }
-                }
+        if model.isPrivate {
+            HStack(spacing: Tokens.space1) {
+                KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
+                Text("Private").foregroundStyle(Color(token: Tokens.text))
             }
-            .scrollClipDisabled()
+            .font(.inter(13, .medium))
+            .padding(.horizontal, Tokens.space3)
+            .frame(minHeight: 32)
+            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+            .frame(minHeight: 44)
         }
-    }
-
-    private func tap(_ field: NoteField) {
-        if field.kind == .checkbox {
-            Haptics.impact(.light)
-            model.set(field.key, .bool(!(field.value == .bool(true))))
-        } else {
-            model.present(.properties(field.key))
-        }
-    }
-
-    private func pill(_ field: NoteField) -> some View {
-        HStack(spacing: Tokens.space1) {
-            if field.kind == .checkbox {
-                KoreIcon(name: field.value == .bool(true) ? "CheckCircle" : "Circle", size: 14)
-                    .foregroundStyle(Color(token: field.value == .bool(true) ? Tokens.accent : Tokens.textMuted))
-                Text(field.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-            } else {
-                Text(field.name).foregroundStyle(Color(token: Tokens.textMuted))
-                Text(field.display).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-            }
-        }
-        .font(.inter(13, .medium))
-        .padding(.horizontal, Tokens.space3)
-        .frame(minHeight: 32)
-        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-        .frame(minHeight: 44) // the touch target; the pill draws smaller
+        NoteFieldList(model: model)
     }
 }
 

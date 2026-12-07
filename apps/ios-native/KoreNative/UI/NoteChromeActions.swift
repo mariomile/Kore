@@ -13,6 +13,12 @@ struct NoteChromeSheets: ViewModifier {
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case let .properties(focus): PropertiesSheet(model: model, focus: focus)
+                case .addProperty:
+                    AddPropertySheet(model: model) { key in
+                        // The new field's editor, once this sheet is down.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.sheet = .properties(key) }
+                    }
+                case .outline: OutlineSheet(model: model)
                 case .icon: NoteAppearanceSheet(part: .icon, model: model)
                 case .cover: NoteAppearanceSheet(part: .cover, model: model)
                 }

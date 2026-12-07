@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// Tauri's note outline rail on the iPhone: a quiet stack of dashes at the
@@ -47,10 +48,10 @@ final class OutlineRail: UIButton {
         dashes = entries.map { entry in
             let dash = UIView()
             dash.isUserInteractionEnabled = false
-            dash.layer.cornerRadius = 1
+            dash.layer.cornerRadius = 1.5
             // A phone's margin is narrow: short dashes, a step shorter per level.
             let depth = CGFloat(min(entry.level - shallowest, 3))
-            dash.bounds.size = CGSize(width: 14 - depth * 3, height: 2)
+            dash.bounds.size = CGSize(width: 16 - depth * 3, height: 3)
             addSubview(dash)
             return dash
         }
@@ -61,14 +62,14 @@ final class OutlineRail: UIButton {
 
     /// The height its dashes need, at most `limit`.
     func height(within limit: CGFloat) -> CGFloat {
-        min(CGFloat(entries.count) * (2 + Self.gap) + 2 * Tokens.space3, limit)
+        min(CGFloat(entries.count) * (3 + Self.gap) + 2 * Tokens.space3, limit)
     }
 
     /// Darkens the dash of the section on screen.
     func highlight(_ index: Int?) {
         lit = index
         for (i, dash) in dashes.enumerated() {
-            dash.backgroundColor = i == index ? Tokens.textMuted : Tokens.rule
+            dash.backgroundColor = i == index ? Tokens.accent : Tokens.textMuted
         }
     }
 
@@ -76,9 +77,9 @@ final class OutlineRail: UIButton {
         super.layoutSubviews()
         var y = Tokens.space3
         for dash in dashes {
-            dash.isHidden = y + 2 > bounds.height - Tokens.space3
+            dash.isHidden = y + 3 > bounds.height - Tokens.space3
             dash.frame.origin = CGPoint(x: bounds.width - Tokens.space1 - dash.bounds.width, y: y)
-            y += 2 + Self.gap
+            y += 3 + Self.gap
         }
     }
 
@@ -126,5 +127,68 @@ final class OutlineRail: UIButton {
             entries.append(Entry(level: level, text: String(raw[m.upperBound...]).trimmingCharacters(in: .whitespaces), location: line.location))
         }
         return entries
+    }
+}
+
+/// The note's outline from the bar: every section heading, indented by
+/// level, the one on screen marked; a tap scrolls the page to it.
+struct OutlineSheet: View {
+    let model: NoteChromeModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let entries = model.headings()
+        let now = model.currentSection()
+        let shallowest = entries.map(\.level).min() ?? 1
+        NavigationStack {
+            ScrollViewReader { reader in
+            List {
+                ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                    let depth = min(entry.level - shallowest, 3)
+                    Button {
+                        Haptics.selection()
+                        dismiss()
+                        // Scroll once the sheet is on its way down.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.jump(entry.location) }
+                    } label: {
+                        HStack(spacing: Tokens.space2) {
+                            Text(entry.text.isEmpty ? "Untitled heading" : entry.text)
+                                .font(.inter(depth == 0 ? 16 : 15, depth == 0 ? .semibold : .regular))
+                                .foregroundStyle(Color(token: index == now ? Tokens.accent : depth == 0 ? Tokens.text : Tokens.textSecondary))
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, CGFloat(depth) * Tokens.space4)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color(token: index == now ? Tokens.surfaceHover : Tokens.surface))
+                    .listRowSeparator(.hidden)
+                    .accessibilityAddTraits(index == now ? .isSelected : [])
+                    .id(index)
+                }
+            }
+            .koreList()
+            .onAppear { if let now { reader.scrollTo(now, anchor: .center) } }
+            }
+            .overlay {
+                if entries.isEmpty {
+                    EmptyState(title: "No sections", icon: "List", message: "Headings you write show here.")
+                        .allowsHitTesting(false)
+                }
+            }
+            .navigationTitle("Outline")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color(token: Tokens.surfaceApp))
     }
 }

@@ -15,7 +15,30 @@ struct NoteField: Identifiable, Equatable {
     /// The tag a relation's picker is limited to.
     let target: String?
     var value: FrontmatterValue?
+    /// Declared by one of the note's tags: its name and kind belong to the
+    /// tag, so the note can clear its value but not rename or drop it.
+    var typed = false
     var id: String { key }
+
+    /// One glyph per kind, as Kore's `PROPERTY_TYPE_ICONS`.
+    var icon: String {
+        switch kind {
+        case .text: "Pencil"
+        case .number: "Hash"
+        case .checkbox: "CheckCircle"
+        case .date: "Calendar"
+        case .select: "SortVertical"
+        case .multiselect: "List"
+        case .rating: "Star"
+        case .relation, .relations: "WikiLink"
+        }
+    }
+
+    /// The frontmatter key for a name ("Read on" is `read-on`), as core's `propertyKeyForName`.
+    static func key(for name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
+    }
 
     /// Keys the page keeps for itself (core's `RESERVED_FRONTMATTER_KEYS`).
     static let reserved: Set<String> = ["id", "title", "aliases", "private", "pinned", "gist", "ignoredContacts", "lore", "properties", "template", "cover", "cover_y", "icon", "kore", "koreCollection", "tags", "up"]
@@ -28,7 +51,7 @@ struct NoteField: Identifiable, Equatable {
         var fields: [NoteField] = []
         for property in schemas.flatMap(\.properties) where !fields.contains(where: { $0.key == property.key }) {
             guard let kind = kind(of: property.type) else { continue }
-            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key]))
+            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true))
         }
         for (key, value) in values where !reserved.contains(key) && !fields.contains(where: { $0.key == key }) {
             fields.append(NoteField(key: key, name: key, kind: inferred(value), options: [], target: nil, value: value))
@@ -128,11 +151,17 @@ struct NoteAppearance: Equatable {
 enum ChromeSheet: Identifiable, Equatable {
     /// The property list; a key pushes that field's editor at once.
     case properties(String?)
+    /// A new property's name and kind.
+    case addProperty
+    /// The note's sections, to jump to one.
+    case outline
     case icon, cover
 
     var id: String {
         switch self {
         case let .properties(key): "properties-\(key ?? "")"
+        case .addProperty: "add-property"
+        case .outline: "outline"
         case .icon: "icon"
         case .cover: "cover"
         }
@@ -157,8 +186,18 @@ final class NoteChromeModel {
     private(set) var values: [(key: String, value: FrontmatterValue)] = []
     private(set) var schemas: [TagSchema] = []
     var backlinks: [Backlink]?
+    /// The page has scrolled past the title: the bar shows it instead.
+    var pastTitle = false
+    /// The note has sections to jump between: the bar offers its outline.
+    var hasOutline = false
 
     @ObservationIgnored var vault: Vault?
+    /// The note's section headings as the text has them now.
+    @ObservationIgnored var headings: () -> [OutlineRail.Entry] = { [] }
+    /// The section on screen, an index into `headings()`.
+    @ObservationIgnored var currentSection: () -> Int? = { nil }
+    /// Scrolls the page to the heading starting at this offset.
+    @ObservationIgnored var jump: (Int) -> Void = { _ in }
     /// Opens a note on the stack the page is on.
     @ObservationIgnored var openNote: (NoteSummary) -> Void = { _ in }
     /// Opens the note a backlink comes from: a daily note shows in Daily at its date.
@@ -189,6 +228,15 @@ final class NoteChromeModel {
 
     func set(_ key: String, _ value: FrontmatterValue?) {
         edit { NoteText.settingProperty($0, key: key, value: value) }
+    }
+
+    /// Renames a loose property's key; false when the name is taken or empty.
+    @discardableResult
+    func rename(_ key: String, to name: String) -> Bool {
+        let next = NoteField.key(for: name)
+        guard !next.isEmpty, next != key, !NoteField.reserved.contains(next), !values.contains(where: { $0.key == next }) else { return next == key }
+        edit { NoteText.renamingProperty($0, from: key, to: next) }
+        return true
     }
 
     func togglePrivate() {

@@ -87,6 +87,16 @@ extension NoteText {
         return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
     }
 
+    /// Renames `key` in the frontmatter, its value and place kept.
+    static func renamingProperty(_ text: String, from old: String, to new: String) -> String? {
+        let (yaml, body) = splitFrontmatter(text)
+        guard let yaml else { return nil }
+        var lines = String(yaml).components(separatedBy: "\n")
+        guard let i = lines.firstIndex(where: { $0.hasPrefix(old + ":") }) else { return nil }
+        lines[i] = new + lines[i].dropFirst(old.count)
+        return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
+    }
+
     /// A string as a YAML scalar: plain when it reads back as that string,
     /// double-quoted when a plain one would be read as something else.
     static func quoted(_ s: String) -> String {

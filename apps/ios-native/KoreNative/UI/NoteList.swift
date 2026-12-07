@@ -127,6 +127,14 @@ struct NoteListScreen: View {
             IntentInbox.shared.search = nil
             query = words
         }
+        // A #tag tapped in a note: every note carrying it.
+        .task(id: IntentInbox.shared.tag) {
+            guard let tapped = IntentInbox.shared.tag else { return }
+            IntentInbox.shared.tag = nil
+            reset()
+            query = ""
+            tag = tapped
+        }
         .task(id: tag) {
             guard let tag else { tagged = nil; return }
             tagged = Set(await store.notes(tagged: tag).map(\.path))

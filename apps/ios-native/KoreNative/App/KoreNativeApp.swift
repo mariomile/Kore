@@ -129,6 +129,12 @@ struct KoreNativeApp: App {
                     tab = .all
                     allPath = []
                 }
+                // A #tag tapped in a note, as Tauri's use-tag-navigation.
+                .onChange(of: inbox.tag) { _, tag in
+                    guard tag != nil else { return }
+                    tab = .all
+                    allPath = []
+                }
                 // A "New Note" Shortcut opened the app: land on a fresh note.
                 .onChange(of: inbox.newNote) { _, pending in
                     guard pending, store.loaded else { return }

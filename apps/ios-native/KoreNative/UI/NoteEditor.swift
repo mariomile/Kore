@@ -183,6 +183,7 @@ struct NoteEditor: UIViewRepresentable {
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
+        NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         c.layout.host = view
         view.textLayoutManager?.delegate = c.layout
@@ -673,22 +674,27 @@ struct NoteEditor: UIViewRepresentable {
 
         // MARK: Pictures
 
-        /// A picture's size or pixels arrived: lay out the lines with embeds again.
+        /// A picture's size or pixels, or a link's preview, arrived: lay out
+        /// the lines with embeds and web links again.
         func restyleEmbeds() {
             guard let view = textView else { return }
             let text = view.textStorage.string as NSString
-            var offsets: [Int] = []
-            var search = NSRange(location: 0, length: text.length)
-            while true {
-                let found = text.range(of: "![", options: [], range: search)
-                guard found.location != NSNotFound else { break }
-                offsets.append(found.location)
-                let next = NSMaxRange(text.lineRange(for: found))
-                search = NSRange(location: next, length: text.length - next)
+            var offsets: Set<Int> = []
+            for needle in ["![", "://"] {
+                var search = NSRange(location: 0, length: text.length)
+                while true {
+                    let found = text.range(of: needle, options: [], range: search)
+                    guard found.location != NSNotFound else { break }
+                    offsets.insert(text.lineRange(for: found).location)
+                    let next = NSMaxRange(text.lineRange(for: found))
+                    search = NSRange(location: next, length: text.length - next)
+                }
             }
             guard !offsets.isEmpty else { return }
-            styler.restyleLines(view.textStorage, at: offsets)
+            styler.restyleLines(view.textStorage, at: Array(offsets))
         }
+
+        @objc func previewArrived() { restyleEmbeds() }
 
         func textWidthChanged(_ width: CGFloat) {
             guard abs(width - styler.contentWidth) > 0.5 else { return }
@@ -698,11 +704,28 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The picture drawn under `point`, by its source as written.
         private func image(at point: CGPoint, in view: UITextView) -> String? {
+            fragment(at: point, in: view).flatMap { $0.fragment.imageSource(at: $0.point) }
+        }
+
+        /// The page of the link card drawn under `point`.
+        private func linkCard(at point: CGPoint, in view: UITextView) -> String? {
+            fragment(at: point, in: view).flatMap { $0.fragment.linkCardURL(at: $0.point) }
+        }
+
+        /// The drawn paragraph under `point`, and the point in its own coordinates.
+        private func fragment(at point: CGPoint, in view: UITextView) -> (fragment: MarkerFragment, point: CGPoint)? {
             guard let layout = view.textLayoutManager else { return nil }
             let inContainer = CGPoint(x: point.x - view.textContainerInset.left, y: point.y - view.textContainerInset.top)
             guard let fragment = layout.textLayoutFragment(for: inContainer) as? MarkerFragment else { return nil }
             let frame = fragment.layoutFragmentFrame
-            return fragment.imageSource(at: CGPoint(x: inContainer.x - frame.minX, y: inContainer.y - frame.minY))
+            return (fragment, CGPoint(x: inContainer.x - frame.minX, y: inContainer.y - frame.minY))
+        }
+
+        /// A web link opens in the browser; nothing else leaves the app this way.
+        private func openExternally(_ address: String) {
+            guard let url = URL(string: address), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+            flush()
+            UIApplication.shared.open(url)
         }
 
         private func openLightbox(_ source: String, from view: UITextView) {
@@ -784,7 +807,7 @@ struct NoteEditor: UIViewRepresentable {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: range.location, length: 0))
             let current = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
-            let patterns = [#"^(\s*)([-*]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
+            let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
             for (kind, pattern) in patterns.enumerated() {
                 guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
                 let marker = String(current[m])
@@ -796,7 +819,8 @@ struct NoteEditor: UIViewRepresentable {
                     let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
                     let next: String
                     switch kind {
-                    case 0: next = indent + "- [ ] "
+                    // The same bullet: a recurring `+ [ ]` task continues as one.
+                    case 0: next = indent + (marker.contains("+") ? "+" : "-") + " [ ] "
                     case 1: next = marker
                     default:
                         let n = Int(marker.filter(\.isNumber)) ?? 0
@@ -1093,17 +1117,19 @@ struct NoteEditor: UIViewRepresentable {
             guard let view = textView else { return false }
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
+                || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
         }
 
-        /// The `[[link]]` target under `point`. On the line being edited a tap
-        /// places the caret instead, so the link stays editable.
-        private func link(at point: CGPoint, in view: UITextView) -> String? {
+        /// The `[[link]]` target (or, by `key`, the web address) under `point`.
+        /// On the line being edited a tap places the caret instead, so the
+        /// link stays editable.
+        private func link(at point: CGPoint, in view: UITextView, key: NSAttributedString.Key = .koreLink) -> String? {
             guard let position = view.closestPosition(to: point) else { return nil }
             let offset = view.offset(from: view.beginningOfDocument, to: position)
             let storage = view.textStorage
             for candidate in [offset, offset - 1] where candidate >= 0 && candidate < storage.length {
                 var range = NSRange()
-                guard let target = storage.attribute(.koreLink, at: candidate, effectiveRange: &range) as? String,
+                guard let target = storage.attribute(key, at: candidate, effectiveRange: &range) as? String,
                       let start = view.position(from: view.beginningOfDocument, offset: range.location),
                       let end = view.position(from: start, offset: range.length),
                       let textRange = view.textRange(from: start, to: end) else { continue }
@@ -1131,7 +1157,7 @@ struct NoteEditor: UIViewRepresentable {
             guard text.length > 0 else { return nil }
             let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
             let lineText = text.substring(with: line)
-            guard let m = lineText.range(of: #"^\s*[-*] \[[ xX]\] "#, options: .regularExpression) else { return nil }
+            guard let m = lineText.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) else { return nil }
             let markerEnd = line.location + (String(lineText[m]) as NSString).length
             guard let textStart = view.position(from: view.beginningOfDocument, offset: markerEnd) else { return nil }
             guard point.x < view.caretRect(for: textStart).minX + 2 else { return nil }
@@ -1148,6 +1174,10 @@ struct NoteEditor: UIViewRepresentable {
             if let target = link(at: point, in: view) {
                 flush()
                 onOpenLink(target)
+                return
+            }
+            if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {
+                openExternally(address)
                 return
             }
             guard let box = checkbox(at: point, in: view) else { return }

@@ -200,6 +200,15 @@ struct NoteListScreen: View {
             folder = nil
             tags = [opened]
         }
+        // A #tag tapped in a note: every note carrying it.
+        .task(id: IntentInbox.shared.tag) {
+            guard let tapped = IntentInbox.shared.tag else { return }
+            IntentInbox.shared.tag = nil
+            reset()
+            query = ""
+            folder = nil
+            tags = [tapped]
+        }
         .task(id: tags) {
             guard !tags.isEmpty else { tagged = nil; return }
             var carrying: Set<String>?

@@ -335,10 +335,12 @@ final class VaultStore {
         guard !q.isEmpty else { return Array(notes.prefix(limit)) }
         var starts: [NoteSummary] = [], contains: [NoteSummary] = []
         for note in notes {
-            if note.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil {
+            let starting = { (name: String) in name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil }
+            if starting(note.title) || note.aliases.contains(where: starting) {
                 starts.append(note)
                 if starts.count == limit { break }
-            } else if contains.count < limit, note.title.localizedStandardContains(q) || note.path.localizedStandardContains(q) {
+            } else if contains.count < limit, note.title.localizedStandardContains(q) || note.path.localizedStandardContains(q)
+                        || note.aliases.contains(where: { $0.localizedStandardContains(q) }) {
                 contains.append(note)
             }
         }
@@ -348,6 +350,15 @@ final class VaultStore {
     func newNote(in folder: String = "") -> NoteSummary? {
         guard let path = try? vault.createNote(in: folder) else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
+        notes.insert(note, at: 0)
+        onLocalChange?()
+        return note
+    }
+
+    /// The note a `[[link]]` names when there is none yet, at Tauri's path.
+    func createLinkedNote(_ title: String) -> NoteSummary? {
+        guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
+        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         onLocalChange?()
         return note
@@ -372,6 +383,7 @@ final class VaultStore {
         note.title = summary.title
         note.preview = summary.preview
         note.pinned = summary.pinned
+        note.aliases = summary.aliases
         note.modified = Date()
         notes.insert(note, at: 0)
         Task.detached(priority: .background) { await NoteSearchIndex.update(note) }

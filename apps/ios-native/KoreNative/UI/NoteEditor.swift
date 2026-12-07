@@ -1,5 +1,6 @@
 import AppIntents
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
 
@@ -205,7 +206,21 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.styler.images = c.images
+        c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
+        view.images = c.images
+        c.images.onChange = { [weak c] in c?.restyleEmbeds() }
+        NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
+        view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
+        view.onPaste = { [weak c, weak view] in
+            guard let c, let view else { return false }
+            return c.paste(in: view)
+        }
         c.layout.host = view
+        let rail = OutlineRail()
+        rail.onJump = { [weak view] in view?.reveal($0) }
+        rail.current = { [weak view] in view?.currentSection() }
+        view.outline = rail
         view.textLayoutManager?.delegate = c.layout
 
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
@@ -261,6 +276,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
+        lazy var images = EditorImages(vault: vault, folder: (path as NSString).deletingLastPathComponent)
         /// What the page's header and footer show.
         let chrome: NoteChromeModel
         /// The header's and footer's hosting controllers, kept alive here.
@@ -308,6 +324,7 @@ struct NoteEditor: UIViewRepresentable {
             storage.endEditing()
             placeholder?.isHidden = !text.isEmpty
             refreshProperties(text)
+            refreshOutline()
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -618,6 +635,21 @@ struct NoteEditor: UIViewRepresentable {
             case .image:
                 imageInsertAt = at
                 pickImage(from: view)
+            case .callout(let kind):
+                // Tauri's formatCalloutBlock, the caret on its body line.
+                let block = "> [!\(kind.uppercased())]\n> "
+                insertBlock(block, caret: (block as NSString).length, in: view)
+            case .now:
+                insert(Self.clock.string(from: Date()) + " ", caretAfter: nil, in: view)
+            case .divider:
+                // A blank line under text first: `---` right below a line would make it a heading.
+                insertBlock("---\n", caret: 4, gap: true, in: view)
+            case .table:
+                let block = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"
+                insertBlock(block, caret: 2, gap: true, in: view)
+                view.selectedRange.length = 8
+            case .page:
+                insertPage(in: view)
             }
             textViewDidChange(view)
         }
@@ -659,29 +691,134 @@ struct NoteEditor: UIViewRepresentable {
             return (Int(above[m].trimmingCharacters(in: .whitespaces)) ?? 0) + 1
         }
 
-        /// A fenced block with the caret inside it: on this line when the line
-        /// is empty, else on the lines below.
+        /// A fenced block with the caret inside it.
         private func insertCodeBlock(in view: UITextView) {
+            styler.needsFullRestyle = true
+            insertBlock("```\n\n```", caret: 4, in: view)
+        }
+
+        /// A block of lines with the caret `caret` characters into it: on
+        /// this line when the line is empty, else on the lines below. With
+        /// `gap`, a blank line keeps it apart from text right above it.
+        private func insertBlock(_ block: String, caret: Int, gap: Bool = false, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, view.selectedRange.location)
+            let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
+            if content.isEmpty {
+                let above = line.location > 0 ? text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0))) : ""
+                let lead = gap && !above.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\n" : ""
+                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: lead + block)
+                view.selectedRange = NSRange(location: line.location + (lead as NSString).length + caret, length: 0)
+            } else {
+                let lead = gap ? "\n\n" : "\n"
+                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: lead + block)
+                view.selectedRange = NSRange(location: end + (lead as NSString).length + caret, length: 0)
+            }
+        }
+
+        private static let clock: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "HH:mm"
+            return f
+        }()
+
+        /// `/page`: a new note linked from here, named by the words before
+        /// the slash on this line (else "Untitled"), made where Tauri makes
+        /// linked notes. The words become the link.
+        private func insertPage(in view: UITextView) {
             let text = view.textStorage.string as NSString
             let caret = view.selectedRange.location
             let line = caretLine(text, caret)
-            let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            styler.needsFullRestyle = true
-            if content.isEmpty {
-                let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: "```\n\n```")
-                view.selectedRange = NSRange(location: line.location + 4, length: 0)
-            } else {
-                let end = text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
-                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: "\n```\n\n```")
-                view.selectedRange = NSRange(location: end + 5, length: 0)
+            let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
+            let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
+                .map { (String(before[$0]) as NSString).length } ?? 0
+            let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
+            let title = words.isEmpty ? "Untitled" : words
+            guard let path = try? vault.createLinkedNote(titled: title) else {
+                Haptics.notify(.error)
+                return
             }
+            // The list learns of the note as of any note written beside the editor.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            // A name already taken got a numbered file: the link names the file.
+            let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
+            let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
+            let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
+            view.textStorage.replaceCharacters(in: replaced, with: link)
+            view.selectedRange = NSRange(location: replaced.location + (link as NSString).length, length: 0)
+            Haptics.notify(.success)
         }
 
         private func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
             let at = view.selectedRange.location
             view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: string)
             view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
+        }
+
+        // MARK: Pictures
+
+        /// A picture's size or pixels, or a link's preview, arrived: lay out
+        /// the lines with embeds and web links again.
+        func restyleEmbeds() {
+            guard let view = textView else { return }
+            let text = view.textStorage.string as NSString
+            var offsets: Set<Int> = []
+            for needle in ["![", "://"] {
+                var search = NSRange(location: 0, length: text.length)
+                while true {
+                    let found = text.range(of: needle, options: [], range: search)
+                    guard found.location != NSNotFound else { break }
+                    offsets.insert(text.lineRange(for: found).location)
+                    let next = NSMaxRange(text.lineRange(for: found))
+                    search = NSRange(location: next, length: text.length - next)
+                }
+            }
+            guard !offsets.isEmpty else { return }
+            styler.restyleLines(view.textStorage, at: Array(offsets))
+            // Pictures change the page's height: the headings moved.
+            (view as? NoteTextView)?.outlineChanged()
+        }
+
+        @objc func previewArrived() { restyleEmbeds() }
+
+        func textWidthChanged(_ width: CGFloat) {
+            guard abs(width - styler.contentWidth) > 0.5 else { return }
+            styler.contentWidth = width
+            DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
+        }
+
+        /// The picture drawn under `point`, by its source as written.
+        private func image(at point: CGPoint, in view: UITextView) -> String? {
+            fragment(at: point, in: view).flatMap { $0.fragment.imageSource(at: $0.point) }
+        }
+
+        /// The page of the link card drawn under `point`.
+        private func linkCard(at point: CGPoint, in view: UITextView) -> String? {
+            fragment(at: point, in: view).flatMap { $0.fragment.linkCardURL(at: $0.point) }
+        }
+
+        /// The drawn paragraph under `point`, and the point in its own coordinates.
+        private func fragment(at point: CGPoint, in view: UITextView) -> (fragment: MarkerFragment, point: CGPoint)? {
+            guard let layout = view.textLayoutManager else { return nil }
+            let inContainer = CGPoint(x: point.x - view.textContainerInset.left, y: point.y - view.textContainerInset.top)
+            guard let fragment = layout.textLayoutFragment(for: inContainer) as? MarkerFragment else { return nil }
+            let frame = fragment.layoutFragmentFrame
+            return (fragment, CGPoint(x: inContainer.x - frame.minX, y: inContainer.y - frame.minY))
+        }
+
+        /// A web link opens in the browser; nothing else leaves the app this way.
+        private func openExternally(_ address: String) {
+            guard let url = URL(string: address), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+            flush()
+            UIApplication.shared.open(url)
+        }
+
+        private func openLightbox(_ source: String, from view: UITextView) {
+            guard let image = images.fullImage(source) else { return }
+            ImageLightbox.present(image, from: view)
         }
 
         private func pickImage(from view: UITextView) {
@@ -695,30 +832,77 @@ struct NoteEditor: UIViewRepresentable {
             top?.present(picker, animated: true)
         }
 
-        /// The picked photo goes into `attachments/` and its embed where the
-        /// slash was.
+        /// The picked photo goes into the vault's attachments and its embed
+        /// where the slash or the caret was.
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
             guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
                 imageInsertAt = nil
                 return
             }
+            // A PNG (a screenshot) stays a PNG; photos (HEIC) become JPEG,
+            // which every Kore surface and Obsidian can show.
+            if provider.hasItemConformingToTypeIdentifier(UTType.png.identifier) {
+                provider.loadDataRepresentation(forTypeIdentifier: UTType.png.identifier) { [weak self] data, _ in
+                    guard let data else { return }
+                    DispatchQueue.main.async { self?.insertImage(data, extension: "png") }
+                }
+                return
+            }
             provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
                 guard let data = (object as? UIImage)?.jpegData(compressionQuality: 0.85) else { return }
-                DispatchQueue.main.async { self?.insertImage(data) }
+                DispatchQueue.main.async { self?.insertImage(data, extension: "jpg") }
             }
         }
 
-        private func insertImage(_ data: Data) {
+        private func insertImage(_ data: Data, extension ext: String) {
             guard let view = textView, let at = imageInsertAt else { return }
             imageInsertAt = nil
-            let format = DateFormatter()
-            format.locale = Locale(identifier: "en_US_POSIX")
-            format.dateFormat = "yyyy-MM-dd HHmmss"
-            let stamp = format.string(from: Date())
-            guard let name = try? vault.saveAttachment(data, named: "Photo \(stamp).jpg") else { return }
             view.selectedRange = NSRange(location: min(at, view.textStorage.length), length: 0)
-            insert("![[\(name)]]", caretAfter: nil, in: view)
+            embedImage(data, extension: ext, in: view)
+        }
+
+        /// Paste as Tauri pastes: a picture is saved to the vault's
+        /// attachments and embedded; a web address over selected words
+        /// links them (`[words](url)`). Anything else pastes as text, so a
+        /// lone address stays bare (and draws as a link card on its own line).
+        func paste(in view: UITextView) -> Bool {
+            let board = UIPasteboard.general
+            if board.hasImages {
+                if let png = board.data(forPasteboardType: UTType.png.identifier) {
+                    embedImage(png, extension: "png", in: view)
+                } else if let jpeg = board.image?.jpegData(compressionQuality: 0.85) {
+                    embedImage(jpeg, extension: "jpg", in: view)
+                } else {
+                    return false
+                }
+                return true
+            }
+            let selection = view.selectedRange
+            guard selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
+            let words = (view.textStorage.string as NSString).substring(with: selection)
+            guard !words.contains("\n"), !words.contains("]") else { return false }
+            let link = "[\(words)](\(address))"
+            view.textStorage.replaceCharacters(in: selection, with: link)
+            view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
+            textViewDidChange(view)
+            return true
+        }
+
+        /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
+        /// and puts `![](path)` on a line of its own at the caret.
+        func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
+            guard let path = try? vault.saveAsset(data, extension: ext) else {
+                Haptics.notify(.error)
+                return
+            }
+            let text = view.textStorage.string as NSString
+            let at = view.selectedRange.location
+            let before = at > 0 ? text.character(at: at - 1) : 10
+            let after = at < text.length ? text.character(at: at) : 10
+            let embed = "![](\(path.replacingOccurrences(of: " ", with: "%20")))"
+            insert((before == 10 ? "" : "\n") + embed + (after == 10 ? "" : "\n"), caretAfter: nil, in: view)
             Haptics.notify(.success)
             textViewDidChange(view)
         }
@@ -732,6 +916,7 @@ struct NoteEditor: UIViewRepresentable {
             styler.restyleAll(view.textStorage)
             view.textStorage.endEditing()
             textViewDidChange(view)
+            refreshOutline()
         }
 
         /// Return in a list item starts the next item; return on an empty item ends the list.
@@ -739,7 +924,7 @@ struct NoteEditor: UIViewRepresentable {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: range.location, length: 0))
             let current = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
-            let patterns = [#"^(\s*)([-*]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
+            let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
             for (kind, pattern) in patterns.enumerated() {
                 guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
                 let marker = String(current[m])
@@ -751,7 +936,8 @@ struct NoteEditor: UIViewRepresentable {
                     let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
                     let next: String
                     switch kind {
-                    case 0: next = indent + "- [ ] "
+                    // The same bullet: a recurring `+ [ ]` task continues as one.
+                    case 0: next = indent + (marker.contains("+") ? "+" : "-") + " [ ] "
                     case 1: next = marker
                     default:
                         let n = Int(marker.filter(\.isNumber)) ?? 0
@@ -1020,7 +1206,16 @@ struct NoteEditor: UIViewRepresentable {
             moveCaret(to: textView.selectedRange.location, in: textView)
         }
 
+        /// The outline rail's headings, read again when nobody is typing
+        /// (the rail is away while the keyboard is up).
+        func refreshOutline() {
+            guard let view = textView as? NoteTextView, let rail = view.outline else { return }
+            rail.show(OutlineRail.headings(in: view.textStorage.string))
+            view.outlineChanged()
+        }
+
         func textViewDidEndEditing(_ textView: UITextView) {
+            refreshOutline()
             hideSlash()
             guard let old = styler.caret else { return }
             styler.caret = nil
@@ -1045,18 +1240,21 @@ struct NoteEditor: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
             let point = g.location(in: view)
-            return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil
+            return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
+                || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
+                || link(at: point, in: view, key: .koreTag) != nil
         }
 
-        /// The `[[link]]` target under `point`. On the line being edited a tap
-        /// places the caret instead, so the link stays editable.
-        private func link(at point: CGPoint, in view: UITextView) -> String? {
+        /// The `[[link]]` target (or, by `key`, the web address) under `point`.
+        /// On the line being edited a tap places the caret instead, so the
+        /// link stays editable.
+        private func link(at point: CGPoint, in view: UITextView, key: NSAttributedString.Key = .koreLink) -> String? {
             guard let position = view.closestPosition(to: point) else { return nil }
             let offset = view.offset(from: view.beginningOfDocument, to: position)
             let storage = view.textStorage
             for candidate in [offset, offset - 1] where candidate >= 0 && candidate < storage.length {
                 var range = NSRange()
-                guard let target = storage.attribute(.koreLink, at: candidate, effectiveRange: &range) as? String,
+                guard let target = storage.attribute(key, at: candidate, effectiveRange: &range) as? String,
                       let start = view.position(from: view.beginningOfDocument, offset: range.location),
                       let end = view.position(from: start, offset: range.length),
                       let textRange = view.textRange(from: start, to: end) else { continue }
@@ -1084,7 +1282,7 @@ struct NoteEditor: UIViewRepresentable {
             guard text.length > 0 else { return nil }
             let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
             let lineText = text.substring(with: line)
-            guard let m = lineText.range(of: #"^\s*[-*] \[[ xX]\] "#, options: .regularExpression) else { return nil }
+            guard let m = lineText.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) else { return nil }
             let markerEnd = line.location + (String(lineText[m]) as NSString).length
             guard let textStart = view.position(from: view.beginningOfDocument, offset: markerEnd) else { return nil }
             guard point.x < view.caretRect(for: textStart).minX + 2 else { return nil }
@@ -1094,9 +1292,23 @@ struct NoteEditor: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let view = textView else { return }
             let point = g.location(in: view)
+            if let source = image(at: point, in: view) {
+                openLightbox(source, from: view)
+                return
+            }
             if let target = link(at: point, in: view) {
                 flush()
                 onOpenLink(target)
+                return
+            }
+            if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {
+                openExternally(address)
+                return
+            }
+            if let tag = link(at: point, in: view, key: .koreTag) {
+                flush()
+                Haptics.selection()
+                IntentInbox.shared.tag = tag
                 return
             }
             guard let box = checkbox(at: point, in: view) else { return }

@@ -1,0 +1,268 @@
+import ImageIO
+import UIKit
+
+/// The pictures a note's `![[x.png]]` and `![](path)` embeds show, by the
+/// source as written. Sizes come from the file's header (cheap, so layout
+/// can reserve the room at once); pixels are decoded off the main thread at
+/// the width they draw at, and web images are fetched. When something new
+/// arrives, `onChange` asks the editor to lay the embeds out again.
+final class EditorImages {
+    private let vault: Vault
+    /// The note's folder: a relative embed is looked for there first.
+    private let folder: String
+    /// Main thread: an image's size or pixels just became known.
+    var onChange: (() -> Void)?
+
+    private var sizes: [String: CGSize] = [:]
+    private var missing: Set<String> = []
+    private var loading: Set<String> = []
+    private let pixels = NSCache<NSString, UIImage>()
+    private static let queue = DispatchQueue(label: "app.kore.native.images", qos: .userInitiated, attributes: .concurrent)
+
+    init(vault: Vault, folder: String) {
+        self.vault = vault
+        self.folder = folder
+        // A file found once the vault's names are listed: show it.
+        NotificationCenter.default.addObserver(forName: AttachmentNames.built, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.missing.isEmpty else { return }
+            self.missing.removeAll()
+            self.onChange?()
+        }
+    }
+
+    static func isWeb(_ source: String) -> Bool {
+        source.lowercased().hasPrefix("http://") || source.lowercased().hasPrefix("https://")
+    }
+
+    /// The file an embed points at (nil for the web or a missing file).
+    func fileURL(_ source: String) -> URL? {
+        let decoded = source.removingPercentEncoding ?? source
+        if !folder.isEmpty, !decoded.hasPrefix("/"), !decoded.contains(".."), !Self.isWeb(source) {
+            let beside = vault.url(for: folder + "/" + decoded)
+            if FileManager.default.fileExists(atPath: beside.path) { return beside }
+        }
+        return vault.attachmentURL(source)
+    }
+
+    /// The image's size in pixels; nil while unknown (a web image loading)
+    /// or when there is no such image.
+    func size(_ source: String) -> CGSize? {
+        if let size = sizes[source] { return size }
+        if missing.contains(source) { return nil }
+        if Self.isWeb(source) { fetch(source); return nil }
+        guard let url = fileURL(source),
+              let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+              var width = props[kCGImagePropertyPixelWidth] as? CGFloat,
+              var height = props[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0 else {
+            missing.insert(source)
+            return nil
+        }
+        // EXIF orientations 5 to 8 turn the picture a quarter.
+        if let orientation = props[kCGImagePropertyOrientation] as? Int, orientation >= 5 { swap(&width, &height) }
+        let size = CGSize(width: width, height: height)
+        sizes[source] = size
+        return size
+    }
+
+    /// The pixels to draw at `width` points, or nil while they decode (the
+    /// decode starts here; `onChange` follows).
+    func image(_ source: String, width: CGFloat) -> UIImage? {
+        let key = source as NSString
+        if let image = pixels.object(forKey: key) { return image }
+        if Self.isWeb(source) {
+            if !missing.contains(source) { fetch(source) }
+            return nil
+        }
+        guard !loading.contains(source), let url = fileURL(source) else { return nil }
+        loading.insert(source)
+        let maxPixels = width * UIScreen.main.scale * 1.5
+        Self.queue.async { [weak self] in
+            let image = Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: maxPixels)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading.remove(source)
+                if let image { self.pixels.setObject(image, forKey: key) } else { self.missing.insert(source) }
+                self.onChange?()
+            }
+        }
+        return nil
+    }
+
+    /// The whole picture, for the lightbox.
+    func fullImage(_ source: String) -> UIImage? {
+        if Self.isWeb(source) { return pixels.object(forKey: source as NSString) }
+        guard let url = fileURL(source) else { return nil }
+        return Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: 4096)
+    }
+
+    private func fetch(_ source: String) {
+        guard !loading.contains(source), let url = URL(string: source) else { return }
+        loading.insert(source)
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading.remove(source)
+                if let image {
+                    self.pixels.setObject(image, forKey: source as NSString)
+                    self.sizes[source] = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+                } else {
+                    self.missing.insert(source)
+                }
+                self.onChange?()
+            }
+        }.resume()
+    }
+
+    private static func decode(_ source: CGImageSource?, maxPixels: CGFloat) -> UIImage? {
+        guard let source else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(maxPixels)),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+}
+
+/// One embed as the editor lays it out: its source and the size it draws at.
+struct EmbedImage {
+    let source: String
+    let size: CGSize
+
+    /// As a web page shows an image: `width` points wide (its own size or
+    /// the one the embed names), never taller than `maxHeight`; `height` when the
+    /// embed names one (`|40x30`).
+    static func fitted(_ pixels: CGSize, width: CGFloat, height: CGFloat? = nil, maxHeight: CGFloat = 420) -> CGSize {
+        var w = width
+        var h = height ?? w * pixels.height / pixels.width
+        if h > maxHeight { h = maxHeight; w = h * pixels.width / pixels.height }
+        return CGSize(width: max(1, w.rounded()), height: max(1, h.rounded()))
+    }
+}
+
+/// A tapped picture full screen over a dark scrim: pinch or double-tap to
+/// zoom, drag down to put it away (the page shows through as it goes), as
+/// Tauri's image lightbox.
+final class ImageLightbox: UIViewController, UIScrollViewDelegate {
+    private let image: UIImage
+    private let scroll = UIScrollView()
+    private let imageView = UIImageView()
+    private let close = UIButton(type: .system)
+
+    init(image: UIImage) {
+        self.image = image
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Shows `image` over whatever `view`'s window presents now.
+    static func present(_ image: UIImage, from view: UIView) {
+        var top = view.window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        Haptics.impact(.light)
+        top?.present(ImageLightbox(image: image), animated: true)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Tokens.scrim.withAlphaComponent(0.92)
+        scroll.delegate = self
+        scroll.minimumZoomScale = 1
+        scroll.maximumZoomScale = 4
+        scroll.showsVerticalScrollIndicator = false
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.frame = view.bounds
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scroll)
+        imageView.image = image
+        imageView.contentMode = .scaleAspectFit
+        imageView.isUserInteractionEnabled = true
+        imageView.accessibilityLabel = "Image"
+        imageView.isAccessibilityElement = true
+        scroll.addSubview(imageView)
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(zoomToggle(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scroll.addGestureRecognizer(doubleTap)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+        pan.delegate = self
+        scroll.addGestureRecognizer(pan)
+
+        // A round glass button, as the app's other floating controls.
+        var config = UIButton.Configuration.glass()
+        config.image = UIImage.kore("Close", size: 22)
+        config.cornerStyle = .capsule
+        close.configuration = config
+        close.tintColor = Tokens.textOnAccent
+        close.accessibilityLabel = "Close"
+        close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+        close.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(close)
+        NSLayoutConstraint.activate([
+            close.widthAnchor.constraint(equalToConstant: 44),
+            close.heightAnchor.constraint(equalToConstant: 44),
+            close.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Tokens.space4),
+            close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Tokens.space2),
+        ])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard scroll.zoomScale == 1 else { return }
+        imageView.frame = scroll.bounds
+        scroll.contentSize = scroll.bounds.size
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    @objc private func zoomToggle(_ g: UITapGestureRecognizer) {
+        if scroll.zoomScale > 1 {
+            scroll.setZoomScale(1, animated: true)
+        } else {
+            let point = g.location(in: imageView)
+            let size = CGSize(width: scroll.bounds.width / 2.5, height: scroll.bounds.height / 2.5)
+            scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
+        }
+    }
+
+    /// Drag down (at rest, not zoomed): the picture follows the finger and
+    /// the scrim thins; let go far or fast enough and it is put away.
+    @objc private func dragged(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: view)
+        let progress = min(1, max(0, t.y / 300))
+        switch g.state {
+        case .changed:
+            imageView.transform = CGAffineTransform(translationX: t.x * 0.5, y: max(0, t.y)).scaledBy(x: 1 - progress * 0.2, y: 1 - progress * 0.2)
+            view.backgroundColor = Tokens.scrim.withAlphaComponent(0.92 * (1 - progress))
+            close.alpha = 1 - progress
+        case .ended, .cancelled:
+            if t.y > 120 || g.velocity(in: view).y > 900 {
+                dismiss(animated: true)
+            } else {
+                UIView.animate(springDuration: 0.35, bounce: 0.2) {
+                    self.imageView.transform = .identity
+                    self.view.backgroundColor = Tokens.scrim.withAlphaComponent(0.92)
+                    self.close.alpha = 1
+                }
+            }
+        default: break
+        }
+    }
+}
+
+extension ImageLightbox: UIGestureRecognizerDelegate {
+    /// The drag-to-dismiss only starts at rest and downwards.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let pan = g as? UIPanGestureRecognizer else { return true }
+        let v = pan.velocity(in: view)
+        return scroll.zoomScale <= 1 && v.y > abs(v.x)
+    }
+}

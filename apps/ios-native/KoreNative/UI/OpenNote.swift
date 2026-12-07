@@ -6,17 +6,17 @@ struct OpenNoteAction {
     let push: (NoteSummary) -> Void
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
-    /// Opens a tapped `[[link]]`. A date with no note opens that day in
-    /// Daily; any other name with no note becomes one, as Tauri does.
+    /// Opens a tapped `[[link]]`. A date (a chip) opens that day in Daily;
+    /// a name with no note becomes one, as Tauri does.
     @MainActor func callAsFunction(link: String, in store: VaultStore) {
-        if let note = store.resolve(link) {
-            Perf.shared.begin("note_open")
-            push(note)
-            return
-        }
         let target = VaultStore.linkTarget(link)
         if target.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, let day = TaskDates.iso.date(from: target) {
             IntentInbox.shared.day = day
+            return
+        }
+        if let note = store.resolve(link) {
+            Perf.shared.begin("note_open")
+            push(note)
             return
         }
         guard !target.isEmpty, let note = store.createLinkedNote(target) else {

@@ -512,6 +512,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
+        var chips: [DateChip] = []
         for m in Self.wiki.matches(in: lineText, range: local) {
             let target = (lineText as NSString).substring(with: m.range(at: 1))
             s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
@@ -520,8 +521,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if m.range(at: 2).location != NSNotFound {
                 let targetAndPipe = NSRange(location: m.range(at: 1).location, length: m.range(at: 1).length + 1)
                 marker(s, at(targetAndPipe), active: active)
+            } else if !active, let label = EditorSyntax.dateChipLabel(target) {
+                // `[[2026-11-16]]` reads as a chip: the link hides and keeps
+                // the chip's room on its last character.
+                let chip = DateChip(label: label, index: m.range.location)
+                s.addAttributes(Self.hidden, range: at(m.range))
+                s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
+                chips.append(chip)
             }
         }
+        if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips), range: line) }
         for m in EditorSyntax.bareURL.matches(in: lineText, range: local) {
             let url = (lineText as NSString).substring(with: m.range)
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
@@ -671,6 +680,27 @@ extension NSAttributedString.Key {
     static let koreURL = NSAttributedString.Key("app.kore.url")
     /// On a `#tag`: the tag without its `#`.
     static let koreTag = NSAttributedString.Key("app.kore.tag")
+    /// On a paragraph with `[[YYYY-MM-DD]]` links: the chips drawn for them.
+    static let koreChips = NSAttributedString.Key("app.kore.chips")
+}
+
+/// A date link drawn as a pill where its hidden syntax starts.
+struct DateChip {
+    let label: String
+    /// The link's first character, from the start of its paragraph.
+    let index: Int
+
+    static let font = Tokens.inter(Tokens.bodySize - 2, .medium)
+    static let height: CGFloat = 24
+
+    var width: CGFloat {
+        ceil((label as NSString).size(withAttributes: [.font: Self.font]).width) + 2 * Tokens.space2
+    }
+}
+
+final class DateChips: NSObject {
+    let chips: [DateChip]
+    init(_ chips: [DateChip]) { self.chips = chips }
 }
 
 /// A picture drawn inside its line, where its hidden syntax starts.
@@ -743,12 +773,14 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let images = first[.koreImages] as? EmbedImages
             let card = first[.koreCard] as? CardPart
             let linkCard = first[.koreLinkCard] as? LinkCard
-            if marker != nil || images != nil || card != nil || linkCard != nil {
+            let chips = first[.koreChips] as? DateChips
+            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
                 fragment.card = card
                 fragment.linkCard = linkCard
+                fragment.chips = chips
                 fragment.host = host
                 return fragment
             }
@@ -767,6 +799,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var images: EmbedImages?
     var card: CardPart?
     var linkCard: LinkCard?
+    var chips: DateChips?
     weak var host: UITextView?
 
     private static let box: CGFloat = 20
@@ -785,6 +818,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
         if card != nil { bounds = bounds.union(CGRect(x: 0, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         if let linkCard { bounds = bounds.union(linkCard.frame) }
+        bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         return bounds
     }
 
@@ -812,6 +846,19 @@ final class MarkerFragment: NSTextLayoutFragment {
         imageFrames.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }?.source
     }
 
+    /// Each date chip's frame from this fragment's top-left, where its
+    /// link starts, centred on the line's capitals.
+    private var chipFrames: [(label: String, rect: CGRect)] {
+        guard let chips else { return [] }
+        return chips.chips.compactMap { chip in
+            guard let line = textLineFragments.first(where: { NSLocationInRange(chip.index, $0.characterRange) }) ?? textLineFragments.last else { return nil }
+            let bounds = line.typographicBounds
+            let x = bounds.minX + line.locationForCharacter(at: chip.index).x
+            let centerY = bounds.minY + line.glyphOrigin.y - Tokens.inter(Tokens.bodySize).capHeight / 2
+            return (chip.label, CGRect(x: x, y: centerY - DateChip.height / 2, width: chip.width, height: DateChip.height))
+        }
+    }
+
     /// The page of the link card under `point` (in this fragment's own coordinates).
     func linkCardURL(at point: CGPoint) -> String? {
         guard let linkCard, linkCard.frame.contains(point) else { return nil }
@@ -833,6 +880,20 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let linkCard {
             UIGraphicsPushContext(context)
             linkCard.draw(at: point, images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
+            UIGraphicsPopContext()
+        }
+        if chips != nil {
+            // A soft accent pill, as the Mac's date chip.
+            let traits = host?.traitCollection ?? UITraitCollection.current
+            UIGraphicsPushContext(context)
+            for (label, rect) in chipFrames {
+                let frame = rect.offsetBy(dx: point.x, dy: point.y)
+                Tokens.accentSoft.resolvedColor(with: traits).setFill()
+                UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).fill()
+                let text = NSAttributedString(string: label, attributes: [.font: DateChip.font, .foregroundColor: Tokens.accentSoftText.resolvedColor(with: traits)])
+                let size = text.size()
+                text.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+            }
             UIGraphicsPopContext()
         }
         guard let marker, let line = textLineFragments.first else { return }

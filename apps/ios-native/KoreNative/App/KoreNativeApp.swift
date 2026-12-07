@@ -218,7 +218,9 @@ struct KoreNativeApp: App {
 
     /// One tab's navigation stack: on screen only while its tab is, alive always.
     private func stack(_ item: AppTab, path: Binding<[NoteSummary]>, @ViewBuilder root: () -> some View) -> some View {
-        NavigationStack(path: path) { root() }
+        NavigationStack(path: path) {
+            root().background(SwipeBack().frame(width: 0, height: 0))
+        }
             .environment(\.openNote, OpenNoteAction { path.wrappedValue.append($0) })
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)

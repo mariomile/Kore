@@ -463,3 +463,45 @@ struct WindowBackground: UIViewRepresentable {
         }
     }
 }
+
+/// Gives a NavigationStack back the native swipe back: from the edge and,
+/// on iOS 26 and later, from anywhere on the page. Our roots hide the
+/// navigation bar, and with a hidden bar anywhere in the stack UIKit's own
+/// gesture delegate refuses to start, so pushed pages had no swipe back on
+/// device. This delegate allows it whenever there is a page to go back to,
+/// and makes the page's own drags (the text view, the day pager) wait for it.
+struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Host { Host() }
+    func updateUIViewController(_ host: Host, context: Context) {}
+
+    final class Host: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let nav = navigationController else { return }
+            for gesture in [nav.interactivePopGestureRecognizer, nav.interactiveContentPopGestureRecognizer].compactMap({ $0 }) {
+                gesture.isEnabled = true
+                gesture.delegate = self
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil else { return false }
+            guard let pan = gesture as? UIPanGestureRecognizer, gesture !== nav.interactivePopGestureRecognizer else { return true }
+            // The full-page swipe: only a rightward, mostly horizontal drag.
+            let v = pan.velocity(in: pan.view)
+            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Both swipes win over the page's own drags. The full-page one
+            // fails at once on a vertical or leftward drag, so scrolling
+            // the text and paging the days start without a delay.
+            guard let nav = navigationController else { return false }
+            return gesture === nav.interactivePopGestureRecognizer || gesture === nav.interactiveContentPopGestureRecognizer
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            false
+        }
+    }
+}

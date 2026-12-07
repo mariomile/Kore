@@ -20,28 +20,24 @@ import { cn } from '@/lib/utils'
 import { CardPreviewSlot } from '@/components/all-notes/card-preview-slot'
 import { GRID_CARD_SURFACE_CLASS } from '@/components/all-notes/grid-card-classes'
 import { HighlightedText } from '@/mobile/highlighted-text'
-import type { NoteRowModel } from '@/mobile/swipeable-note-row'
+import { noteRowTitle, type NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useSettings } from '@/providers/settings-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 
 interface NoteCardGridProps {
   rows: NoteRowModel[]
   onOpen: (path: string) => void
   /** Content that scrolls above the cards (a folder page's title and cards). */
   leading?: ReactNode
-  /**
-   * The loose files a File type filter lists, as cards in the page's sort,
-   * as the Mac grid does.
-   */
+  /** Loose files dealt among the notes as cards, in the page's sort, as the Mac grid does. */
   files?: readonly LooseFile[]
   /** Opens a loose file; required with `files`. */
   onOpenFile?: (path: string) => void
+  /** The rows are search results in relevance order: keep it, files after. */
+  ranked?: boolean
 }
 
 const NO_FILES: readonly LooseFile[] = []
-
-function rowTitle(row: NoteRowModel): string {
-  return row.titleSegments.map((segment) => segment.text).join('')
-}
 
 /** How many cards mount at once; scrolling near the end reveals the next batch. */
 const GRID_CHUNK = 120
@@ -64,14 +60,17 @@ export function NoteCardGrid({
   leading,
   files = NO_FILES,
   onOpenFile,
+  ranked = false,
 }: NoteCardGridProps): ReactElement {
   const { settings } = useSettings()
+  const openedAt = useNoteOpensFor(settings.allNotesSort)
   const [visibleCount, setVisibleCount] = useState(GRID_CHUNK)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   // Files and notes share one order: the page's sort.
   const items = useMemo(
-    () => mergeFolderItems(rows, files, settings.allNotesSort, rowTitle),
-    [rows, files, settings.allNotesSort],
+    () =>
+      mergeFolderItems(rows, files, ranked ? null : settings.allNotesSort, noteRowTitle, openedAt),
+    [rows, files, ranked, settings.allNotesSort, openedAt],
   )
   const hasMore = items.length > visibleCount
   const mountedItems = items.slice(0, visibleCount)

@@ -18,6 +18,8 @@ import { PullToSearchIndicator, usePullToSearch } from '@/mobile/pull-to-search'
 import { useWakeToToday } from '@/mobile/use-wake-to-today'
 import { routesEqual, type Route } from '@/routing/route'
 import { useRouter } from '@/routing/router'
+import { useRecordNoteOpens } from '@/lib/note-opens'
+import { useGraph } from '@/providers/graph-provider'
 
 type DailyRoute = Extract<Route, { kind: 'today' }> | Extract<Route, { kind: 'daily' }>
 
@@ -44,6 +46,8 @@ function pullToSearchRoute(route: Route): boolean {
  */
 export function MobileShell(): ReactElement {
   const { route, navigate, entryId } = useRouter()
+  const { graph } = useGraph()
+  useRecordNoteOpens(graph?.root ?? null, route)
   const audioMemo = useMobileAudioMemo()
   const [allQuery, setAllQuery] = useState('')
   const [allFilters, setAllFilters] = useState<AllNotesFilters>(EMPTY_ALL_NOTES_FILTERS)

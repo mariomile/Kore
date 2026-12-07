@@ -19,7 +19,7 @@ beforeEach(() => {
 describe('AiChatSection', () => {
   it('persists a dirty prompt when keyboard navigation unmounts Settings before blur', async () => {
     const view = await render(<AiChatSection />)
-    const textarea = view.getByRole('textbox', { name: 'System prompt' })
+    const textarea = view.getByRole('textbox', { name: 'Instructions' })
 
     await textarea.fill('  Keep answers short.  ')
     expect(settings.update).not.toHaveBeenCalled()

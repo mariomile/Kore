@@ -72,7 +72,6 @@ export function cursorCliSystemPrompt(options: {
   graphName: string
   customSystemPrompt: string
   agentContext?: AgentPromptContext | null | undefined
-  memoryWriteApproval?: boolean | undefined
 }): string {
   const custom = options.customSystemPrompt.trim()
   return [
@@ -81,7 +80,6 @@ export function cursorCliSystemPrompt(options: {
     'Tasks in notes are round checkboxes: `+ [ ]` open, `+ [x]` done; a leading ! (medium) or !! (high) marks priority, and a [[YYYY-MM-DD]] wiki link at the end of an item is its due date (a date link mid-sentence, like a source citation, is only a link). Square `- [ ]` checkboxes are plain checklists, not tasks.',
     ...agentContextPromptLines(options.agentContext ?? null, {
       canEdit: false,
-      writeApproval: options.memoryWriteApproval === true,
     }),
     '',
     'Grounding rules:',
@@ -256,7 +254,6 @@ export async function* streamCursorCliChat(
     graphName: options.graphName,
     customSystemPrompt: options.customSystemPrompt,
     agentContext: options.agentContext,
-    memoryWriteApproval: options.memoryWriteApproval,
   })
   const state: CursorCliParseState = { lastText: '' }
   const stream = streamAgentCliTurn({

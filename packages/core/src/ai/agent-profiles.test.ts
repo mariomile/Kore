@@ -11,9 +11,7 @@ const {
   createAgentProfile,
   listAgentProfiles,
   loadAgentContext,
-  parsePendingMemory,
   withMemoryTools,
-  withoutPendingProposal,
 } = await import('./agent-profiles')
 
 const SOUL = '---\nprovider: codex-cli\nmodel: gpt-5\n---\n# Riley\n\nSpeak plainly.\n'
@@ -204,9 +202,7 @@ describe('agentContextPromptLines', () => {
         tools: true,
       },
     }
-    const withTools = agentContextPromptLines(kit, { canEdit: true, writeApproval: true }).join(
-      '\n',
-    )
+    const withTools = agentContextPromptLines(kit, { canEdit: true }).join('\n')
     expect(withTools).toContain(
       'remember, forget, open_loop, update_loop, close_loop, record_decision',
     )
@@ -240,17 +236,6 @@ describe('agentContextPromptLines', () => {
     expect(lines).not.toContain('pending.md')
   })
 
-  it('write approval reroutes user and shared facts through pending proposals', () => {
-    const lines = agentContextPromptLines(context, { canEdit: true, writeApproval: true }).join(
-      '\n',
-    )
-    expect(lines).toContain('agents/memory/pending.md')
-    expect(lines).toContain(
-      'do NOT edit agents/user.md, agents/memory/facts.md, or anything under agents/skills/ directly',
-    )
-    expect(lines).toContain('are exempt')
-  })
-
   it('read-only upkeep suggests instead of saving', () => {
     const lines = agentContextPromptLines(null, { canEdit: false }).join('\n')
     expect(lines).toContain('cannot edit notes in this mode')
@@ -276,50 +261,5 @@ describe('createAgentProfile', () => {
     expect(soulCall?.[1]).toContain('provider: claude-cli')
     expect(soulCall?.[1]).toContain('# Riley!')
     expect(createNoteIfAbsent.mock.calls[2]?.[0]).toBe('agents/riley-2/memory.md')
-  })
-})
-
-describe('pending memory proposals', () => {
-  const source = [
-    '# Pending',
-    '',
-    '## 2026-08-20 riley → agents/user.md',
-    '- Prefers commit messages in English',
-    '',
-    '## 2026-08-20 coach → agents/memory/facts.md',
-    '- [likely] The team ships on Fridays — coach, 2026-08-20',
-    '',
-  ].join('\n')
-
-  it('parses proposal sections with their targets and bodies', () => {
-    const proposals = parsePendingMemory(source)
-    expect(proposals).toHaveLength(2)
-    expect(proposals[0]).toMatchObject({
-      target: 'agents/user.md',
-      body: '- Prefers commit messages in English',
-    })
-    expect(proposals[1]?.target).toBe('agents/memory/facts.md')
-  })
-
-  it('removes exactly one section by its heading', () => {
-    const first = parsePendingMemory(source)[0]
-    const rest = withoutPendingProposal(source, first?.heading ?? '')
-    expect(rest).not.toContain('Prefers commit messages')
-    expect(rest).toContain('The team ships on Fridays')
-    expect(parsePendingMemory(rest)).toHaveLength(1)
-  })
-
-  it('removes only the first of two identically-headed proposals', () => {
-    const heading = '## 2026-08-20 assistant → agents/user.md'
-    const doubled = `${heading}\n\n- fact one\n\n${heading}\n\n- fact two\n`
-    const rest = withoutPendingProposal(doubled, heading)
-    expect(rest).not.toContain('fact one')
-    expect(rest).toContain('fact two')
-    expect(parsePendingMemory(rest)).toHaveLength(1)
-  })
-
-  it('tolerates junk and empty proposals', () => {
-    expect(parsePendingMemory('no headings here')).toEqual([])
-    expect(parsePendingMemory('## 2026-08-20 riley → agents/user.md\n\n')).toEqual([])
   })
 })

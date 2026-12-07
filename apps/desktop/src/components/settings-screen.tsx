@@ -4,11 +4,14 @@ import { Button } from '@/components/ui/button'
 import { settingsGroupOf, settingsRoute, type SettingsRouteGroup } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { useCloseSettings } from '@/routing/use-close-settings'
-import { AgentsScreen } from './agents/agents-screen'
+import { AgentKnowledgeSection } from './agents/agent-knowledge-section'
+import { AiAutomationsSection } from './agents/ai-automations-section'
+import { AiPersonalitiesSection } from './agents/ai-personalities-section'
 import { AboutSection } from './settings/about-section'
 import { AgentsAdvancedSection } from './settings/agents-advanced-section'
 import { AgentsSection } from './settings/agents-section'
 import { AiChatSection } from './settings/ai-chat-section'
+import { settingsGroupHero } from './settings/ai-direction-hero'
 import { AiPromptsSection } from './settings/ai-prompts-section'
 import { AiProvidersSection } from './settings/ai-providers-section'
 import { AllNotesSection } from './settings/all-notes-section'
@@ -55,7 +58,9 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   'ai-prompts': AiPromptsSection,
   'audio-memos': AudioMemosSection,
   mcp: McpSection,
-  'agent-workspace': AgentsScreen,
+  'ai-personalities': AiPersonalitiesSection,
+  'ai-automations': AiAutomationsSection,
+  'agent-knowledge': AgentKnowledgeSection,
   agents: AgentsSection,
   'agents-advanced': AgentsAdvancedSection,
   'sync-overview': SyncOverviewSection,
@@ -99,6 +104,7 @@ export function SettingsScreen({
   const activeGroup = groups.find((group) => group.id === requestedGroup) ?? groups[0]
   const activeGroupId = activeGroup?.id ?? 'sync'
   const closeSettings = useCloseSettings()
+  const hero = activeGroup === undefined ? null : settingsGroupHero(activeGroup.id)
 
   useEffect(() => {
     if (!closeOnEscape) {
@@ -149,6 +155,7 @@ export function SettingsScreen({
               <p className="mt-1.5 max-w-xl text-sm text-pretty text-text-secondary">
                 {activeGroup.description}
               </p>
+              {hero === null ? null : <div className="mt-4">{hero}</div>}
             </header>
             <GroupBody key={activeGroup.id} group={activeGroup} />
           </div>

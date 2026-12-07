@@ -288,7 +288,8 @@ export function AgentRoutinesRunner(): null {
             startedMs,
             {
               error: 'No edit-capable CLI provider is configured for the woken run.',
-              description: 'It needs a Claude Code or Codex provider configured in Settings → AI.',
+              description:
+                'It needs a Claude Code or Codex provider configured in Settings → AI in Kore.',
               verb: 'skipped',
             },
             promptSuffix,
@@ -355,7 +356,6 @@ export function AgentRoutinesRunner(): null {
           allowEdits: true,
           agentContext: context,
           mcpServers,
-          memoryWriteApproval: settingsRef.current.memoryWriteApproval,
           signal: controller.signal,
         })
         let failure: string | null = null
@@ -408,7 +408,7 @@ export function AgentRoutinesRunner(): null {
             title: `Routine “${routine.name}” completed`,
             ...(ledger.length > 0
               ? {
-                  description: `${ledger.length} note${ledger.length === 1 ? '' : 's'} edited — see Settings → Agents → Automations.`,
+                  description: `${ledger.length} note${ledger.length === 1 ? '' : 's'} edited — see Settings → AI in Kore → Automations.`,
                 }
               : {}),
           })

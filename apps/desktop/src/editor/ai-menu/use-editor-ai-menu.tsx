@@ -189,7 +189,7 @@ export function useEditorAiMenu({
       const apiKey = await aiApiKeyForConfig(config).catch(() => null)
       if (runRef.current !== run) return
       if (apiKey === null) {
-        fail('No API key found for this provider — re-add it in Settings → AI providers.')
+        fail('No API key found for this provider — re-add it in Settings → AI in Kore.')
         return
       }
 

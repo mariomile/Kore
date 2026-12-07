@@ -53,6 +53,8 @@ import { useSettings } from '@/providers/settings-provider'
 import { settingsRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { SETTINGS_GROUPS, type SettingsGroupId } from '@/components/settings/sections'
+import { settingsGroupHero } from '@/components/settings/ai-direction-hero'
+import { useOpenAboutYou } from '@/components/agents/agent-knowledge-section'
 
 function aiProviderValue(provider: AiProviderConfig, defaultProviderId: string | null): string {
   const credential =
@@ -129,6 +131,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const [managedProvider, setManagedProvider] = useState<AiProviderConfig | null>(null)
   const [manageOpen, setManageOpen] = useState(false)
 
+  const openAboutYou = useOpenAboutYou()
   const bridgeReady = useBridgeReady()
   const { data: notes } = useQuery({
     queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'mobile-note-count'],
@@ -228,9 +231,10 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
               onValueChange={setSettingsQuery}
             />
           ) : (
-            <p className="-mb-2 px-1 text-[15px] text-pretty text-text-secondary">
-              {page.description}
-            </p>
+            <div className="-mb-2 flex flex-col gap-3 px-1">
+              <p className="text-[15px] text-pretty text-text-secondary">{page.description}</p>
+              {settingsGroupHero(page.id)}
+            </div>
           )}
 
           {page === null && !searching ? (
@@ -263,9 +267,10 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
 
           {showMemory ? (
             <SettingsGroup
-              header="Memory"
-              footer="What agents learn about you, kept as notes in your vault."
+              header="What they know about you"
+              footer="Kept as notes in your vault. Your AIs read them and keep them current."
             >
+              <SettingsNavRow label="About you" onPress={openAboutYou} />
               <SettingsNavRow label="Memory" onPress={() => navigate({ kind: 'memory' })} />
             </SettingsGroup>
           ) : null}
@@ -302,7 +307,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
 
           {showAi ? (
             <SettingsGroup
-              header="Models"
+              header="Who answers"
               footer="Keys stay in this device’s keychain and are never synced."
             >
               {providers.map((provider) => (
@@ -317,8 +322,17 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
                 />
               ))}
               <SettingsActionRow label="Add AI provider" onPress={() => setAddProviderOpen(true)} />
+            </SettingsGroup>
+          ) : null}
+
+          {showAi ? (
+            <SettingsGroup
+              header="How it works"
+              footer="The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits."
+            >
+              <SettingsValueRow label="Changes notes for you" value="Always on" />
               <SettingsNavRow
-                label="System prompt"
+                label="Instructions"
                 value={
                   normalizeChatSystemPrompt(settings.chatSystemPrompt) === '' ? 'Default' : 'Custom'
                 }
@@ -329,7 +343,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
 
           {showPrompts ? (
             <SettingsGroup
-              header="AI prompts"
+              header="Prompts"
               footer="Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced."
             >
               {prompts.map((prompt) => (
@@ -354,7 +368,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
 
           {showAudio ? (
             <SettingsGroup
-              header="Audio memos"
+              header="Voice memos"
               footer={
                 transcriptionProviders.length === 0
                   ? 'Uses AI to add punctuation, paragraphs, and light Markdown once an AI provider is set. Without one, memos are transcribed on this iPhone and the audio never leaves it.'

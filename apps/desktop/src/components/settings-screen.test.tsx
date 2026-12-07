@@ -154,23 +154,29 @@ describe('SettingsScreen', () => {
   it('uses the local sidebar to switch between settings pages', async () => {
     await renderScreen()
     await expect.element(page.getByRole('heading', { name: 'Sync', exact: true })).toBeVisible()
-    expect(page.getByRole('region', { name: 'AI providers' }).query()).toBeNull()
+    expect(page.getByRole('region', { name: 'Who answers' }).query()).toBeNull()
 
-    await page.getByRole('button', { name: 'AI', exact: true }).click()
+    await page.getByRole('button', { name: 'AI in Kore', exact: true }).click()
 
-    await expect.element(page.getByRole('heading', { name: 'AI', exact: true })).toBeVisible()
-    await expect.element(page.getByRole('region', { name: 'AI providers' })).toBeVisible()
+    await expect
+      .element(page.getByRole('heading', { name: 'AI in Kore', exact: true }))
+      .toBeVisible()
+    await expect.element(page.getByRole('region', { name: 'Who answers' })).toBeVisible()
     expect(page.getByRole('region', { name: 'Appearance' }).query()).toBeNull()
   })
 
-  it('opens the Agents page from the settings navigator', async () => {
-    await renderScreen('Agents')
-    await expect.element(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'New agent' })).toBeVisible()
-    await expect.element(page.getByRole('heading', { name: 'About you' })).toBeVisible()
+  it('opens the Other AIs page from the settings navigator', async () => {
+    await renderScreen('Other AIs')
+    await expect
+      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .toBeVisible()
+    await expect
+      .element(page.getByRole('region', { name: 'What they know about you' }))
+      .toBeVisible()
+    await expect.element(page.getByRole('button', { name: /About you/ })).toBeVisible()
   })
 
-  it('opens Settings on the Agents page when the route names that group', async () => {
+  it('opens Settings on the Other AIs page when the route names that group', async () => {
     await render(
       <QueryClientProvider client={queryClient}>
         <SettingsProvider>
@@ -187,8 +193,10 @@ describe('SettingsScreen', () => {
       </QueryClientProvider>,
     )
 
-    await expect.element(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'New agent' })).toBeVisible()
+    await expect
+      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .toBeVisible()
+    await expect.element(page.getByRole('button', { name: /About you/ })).toBeVisible()
   })
 
   it('closes to today when nothing is behind the page', async () => {
@@ -240,8 +248,10 @@ describe('SettingsScreen', () => {
       </QueryClientProvider>,
     )
 
-    await page.getByRole('button', { name: 'Agents', exact: true }).click()
-    await expect.element(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Other AIs', exact: true }).click()
+    await expect
+      .element(page.getByRole('heading', { name: 'Other AIs', exact: true }))
+      .toBeVisible()
     await page.getByRole('button', { name: 'Close settings' }).click()
     await expect.element(page.getByTestId('route')).toHaveTextContent('today')
   })
@@ -254,7 +264,7 @@ describe('SettingsScreen', () => {
   })
 
   it('persists the default-on transcription auto-format preference', async () => {
-    await renderScreen('AI')
+    await renderScreen('AI in Kore')
     const toggle = page.getByRole('switch', {
       name: /transcription auto-format/i,
     })
@@ -273,7 +283,7 @@ describe('SettingsScreen', () => {
 
   it('reflects a persisted transcription auto-format opt-out', async () => {
     stored = { transcriptionFormat: false }
-    await renderScreen('AI')
+    await renderScreen('AI in Kore')
 
     const toggle = page.getByRole('switch', {
       name: /transcription auto-format/i,
@@ -285,7 +295,7 @@ describe('SettingsScreen', () => {
     stored = {
       aiProviders: [{ id: 'p1', provider: 'openai', label: 'OpenAI', model: 'gpt-5.6-sol' }],
     }
-    await renderScreen('AI')
+    await renderScreen('AI in Kore')
 
     const picker = page.getByRole('combobox', {
       name: /openai transcription model/i,
@@ -306,7 +316,7 @@ describe('SettingsScreen', () => {
   })
 
   it('points at AI providers when none can transcribe', async () => {
-    await renderScreen('AI')
+    await renderScreen('AI in Kore')
     await expect
       .element(page.getByText(/add an openai or google provider under ai providers/i))
       .toBeVisible()
@@ -871,8 +881,8 @@ describe('SettingsScreen', () => {
 
   it('reflects and persists the AI chat system prompt', async () => {
     stored = { chatSystemPrompt: 'Answer as a careful research partner.' }
-    await renderScreen('AI')
-    const textarea = page.getByRole('textbox', { name: 'System prompt' })
+    await renderScreen('AI in Kore')
+    const textarea = page.getByRole('textbox', { name: 'Instructions' })
     await expect.element(textarea).toHaveValue('Answer as a careful research partner.')
 
     await textarea.fill('  Challenge my assumptions.\nKeep the recommendation short.  ')
@@ -887,8 +897,8 @@ describe('SettingsScreen', () => {
 
   it('restores the default AI chat prompt', async () => {
     stored = { chatSystemPrompt: 'Always answer in haiku.' }
-    await renderScreen('AI')
-    const section = page.getByRole('region', { name: 'AI chat' })
+    await renderScreen('AI in Kore')
+    const section = page.getByRole('region', { name: 'How it works' })
     await expect.element(section.getByRole('textbox')).toHaveValue('Always answer in haiku.')
 
     await section.getByRole('button', { name: 'Use default' }).click()
@@ -897,8 +907,8 @@ describe('SettingsScreen', () => {
   })
 
   it('keeps long AI prompts scrollable within the viewport', async () => {
-    await renderScreen('AI')
-    const section = page.getByRole('region', { name: 'AI prompts' })
+    await renderScreen('AI in Kore')
+    const section = page.getByRole('region', { name: 'Prompts', exact: true })
 
     await section.getByRole('button', { name: /add prompt/i }).click()
     const dialog = page.getByRole('dialog', { name: /add prompt/i })
@@ -913,8 +923,8 @@ describe('SettingsScreen', () => {
   })
 
   it('adding an AI prompt persists the full document', async () => {
-    await renderScreen('AI')
-    const section = page.getByRole('region', { name: 'AI prompts' })
+    await renderScreen('AI in Kore')
+    const section = page.getByRole('region', { name: 'Prompts', exact: true })
 
     await section.getByRole('button', { name: /add prompt/i }).click()
     const dialog = page.getByRole('dialog', { name: /add prompt/i })
@@ -955,8 +965,8 @@ describe('SettingsScreen', () => {
         },
       ],
     }
-    await renderScreen('AI')
-    const section = page.getByRole('region', { name: 'AI prompts' })
+    await renderScreen('AI in Kore')
+    const section = page.getByRole('region', { name: 'Prompts', exact: true })
     const remove = section.getByRole('button', {
       name: /remove translate to french/i,
     })
@@ -977,8 +987,8 @@ describe('SettingsScreen', () => {
         },
       ],
     }
-    await renderScreen('AI')
-    const section = page.getByRole('region', { name: 'AI prompts' })
+    await renderScreen('AI in Kore')
+    const section = page.getByRole('region', { name: 'Prompts', exact: true })
     const edit = section.getByRole('button', {
       name: /edit translate to french/i,
     })

@@ -92,6 +92,7 @@ const USED = [
   'Refresh',
   'CloudOff',
   'Locate',
+  'Play',
   'AlertTriangle',
   'Book',
   'FolderPlus',

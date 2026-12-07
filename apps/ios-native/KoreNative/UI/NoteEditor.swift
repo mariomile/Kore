@@ -689,13 +689,181 @@ struct NoteEditor: UIViewRepresentable {
         func apply(_ action: FormatBar.Action) {
             guard let view = textView else { return }
             switch action {
-            case .task: toggleLinePrefix("- [ ] ", in: view)
-            case .bullet: toggleLinePrefix("- ", in: view)
-            case .heading: toggleLinePrefix("## ", in: view)
-            case .bold: wrapSelection("**", "**", in: view)
-            case .link: wrapSelection("[[", "]]", in: view)
-            case .dismiss: view.resignFirstResponder()
+            case .slash: insertTrigger("/", in: view)
+            case .list: cycleList(in: view)
+            case .task: cycleTask(in: view)
+            case .link: insertTrigger("[[", in: view)
+            case .tag: insertTrigger("#", in: view)
+            case .outdent: shiftIndent(by: -1, in: view)
+            case .indent: shiftIndent(by: 1, in: view)
+            case .moveUp: moveBlock(up: true, in: view)
+            case .moveDown: moveBlock(up: false, in: view)
+            case .image:
+                imageInsertAt = view.selectedRange.location
+                pickImage(from: view)
+                return
+            case .dismiss: view.resignFirstResponder(); return
             }
+            textViewDidChange(view)
+            updateCapabilities(in: view)
+        }
+
+        /// Types a trigger at the caret, with a space before it when it would
+        /// otherwise stick to a word (the slash menu and tags need one).
+        private func insertTrigger(_ trigger: String, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let at = view.selectedRange.location
+            let before = at > 0 ? text.substring(with: NSRange(location: at - 1, length: 1)) : "\n"
+            let needsSpace = trigger != "[[" && !(before == " " || before == "\n" || before == "\t")
+            insert((needsSpace ? " " : "") + trigger + (trigger == "[[" ? "]]" : ""), caretAfter: (needsSpace ? 1 : 0) + (trigger as NSString).length, in: view)
+        }
+
+        /// The caret line's indent, its block marker and the rest of its text.
+        private func lineParts(_ view: UITextView) -> (line: NSRange, indent: String, marker: String, body: String) {
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, view.selectedRange.location)
+            var lineText = line.length > 0 ? text.substring(with: line) : ""
+            if lineText.hasSuffix("\n") { lineText.removeLast() }
+            let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
+            let rest = String(lineText.dropFirst(indent.count))
+            var marker = ""
+            if let m = rest.range(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, options: .regularExpression) {
+                marker = String(rest[m])
+            }
+            return (line, indent, marker, String(rest.dropFirst(marker.count)))
+        }
+
+        /// Plain, then bullet, then numbered, then plain again.
+        private func cycleList(in view: UITextView) {
+            let marker = lineParts(view).marker
+            if marker.range(of: #"^[-*+] $"#, options: .regularExpression) != nil {
+                setBlockPrefix("\(nextNumber(in: view)). ", in: view)
+            } else if marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil {
+                setBlockPrefix("", in: view)
+            } else {
+                setBlockPrefix("- ", in: view)
+            }
+        }
+
+        /// A to-do, and back to the text it was.
+        private func cycleTask(in view: UITextView) {
+            let marker = lineParts(view).marker
+            setBlockPrefix(marker.contains("[") ? "" : "- [ ] ", in: view)
+        }
+
+        /// The vault's own indent step: a tab unless its lists use spaces.
+        private func indentUnit(_ text: NSString) -> String {
+            let s = text as String
+            if s.range(of: #"\n {2,4}([-*+]|\d+\.) "#, options: .regularExpression) != nil,
+               s.range(of: #"\n\t+([-*+]|\d+\.) "#, options: .regularExpression) == nil {
+                return s.range(of: #"\n {4}([-*+]|\d+\.) "#, options: .regularExpression) != nil
+                    && s.range(of: #"\n {2}([-*+]|\d+\.) "#, options: .regularExpression) == nil ? "    " : "  "
+            }
+            return "\t"
+        }
+
+        private static func width(_ indent: Substring) -> Int {
+            indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        }
+
+        /// The caret's block: its line and the deeper lines under it.
+        private func block(at line: NSRange, in text: NSString) -> NSRange {
+            let first = text.substring(with: line)
+            let width = Self.width(first.prefix { $0 == " " || $0 == "\t" })
+            var end = NSMaxRange(line)
+            while end < text.length {
+                let next = text.lineRange(for: NSRange(location: end, length: 0))
+                let t = text.substring(with: next)
+                let blank = t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                guard !blank, Self.width(t.prefix { $0 == " " || $0 == "\t" }) > width else { break }
+                end = NSMaxRange(next)
+            }
+            return NSRange(location: line.location, length: end - line.location)
+        }
+
+        /// Indents or outdents the caret's block, children included.
+        private func shiftIndent(by step: Int, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange.location
+            let line = caretLine(text, caret)
+            guard line.length > 0 else {
+                if step > 0 { insert(indentUnit(text), caretAfter: nil, in: view) }
+                return
+            }
+            let range = block(at: line, in: text)
+            let unit = indentUnit(text)
+            var lines = text.substring(with: range).components(separatedBy: "\n")
+            let trailing = lines.last == ""
+            if trailing { lines.removeLast() }
+            var caretDelta = 0
+            for (i, l) in lines.enumerated() {
+                var new = l
+                if step > 0 { new = unit + l }
+                else if l.hasPrefix("\t") { new = String(l.dropFirst()) }
+                else { new = String(l.dropFirst(min(unit == "\t" ? 4 : unit.count, l.prefix { $0 == " " }.count))) }
+                if i == 0 { caretDelta = (new as NSString).length - (l as NSString).length }
+                lines[i] = new
+            }
+            let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
+            view.textStorage.replaceCharacters(in: range, with: joined)
+            view.selectedRange = NSRange(location: max(line.location, caret + caretDelta), length: 0)
+        }
+
+        /// Swaps the caret's block with the sibling block above or below.
+        private func moveBlock(up: Bool, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange.location
+            let line = caretLine(text, caret)
+            guard line.length > 0, let sibling = siblingBlock(of: line, up: up, in: text) else { return }
+            let mine = block(at: line, in: text)
+            var a = text.substring(with: up ? sibling : mine)
+            var b = text.substring(with: up ? mine : sibling)
+            // The last line of the note may have no newline.
+            if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
+            let whole = NSUnionRange(sibling, mine)
+            view.textStorage.replaceCharacters(in: whole, with: b + a)
+            let offsetInBlock = caret - mine.location
+            let newStart = up ? sibling.location : whole.location + (b as NSString).length
+            view.selectedRange = NSRange(location: newStart + offsetInBlock, length: 0)
+            view.scrollRangeToVisible(view.selectedRange)
+            styler.needsFullRestyle = true
+        }
+
+        private func siblingBlock(of line: NSRange, up: Bool, in text: NSString) -> NSRange? {
+            let width = Self.width(text.substring(with: line).prefix { $0 == " " || $0 == "\t" })
+            let mine = block(at: line, in: text)
+            if up {
+                var cursor = line.location
+                while cursor > 0 {
+                    let prev = text.lineRange(for: NSRange(location: cursor - 1, length: 0))
+                    let t = text.substring(with: prev)
+                    let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
+                    if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && w < width { return nil }
+                    if w == width || t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        return NSRange(location: prev.location, length: line.location - prev.location)
+                    }
+                    cursor = prev.location
+                }
+                return nil
+            }
+            let start = NSMaxRange(mine)
+            guard start < text.length else { return nil }
+            let next = text.lineRange(for: NSRange(location: start, length: 0))
+            let t = text.substring(with: next)
+            let w = Self.width(t.prefix { $0 == " " || $0 == "\t" })
+            if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && w < width { return nil }
+            return t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? next : block(at: next, in: text)
+        }
+
+        func updateCapabilities(in view: UITextView) {
+            guard let bar else { return }
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, view.selectedRange.location)
+            guard line.length > 0 else { bar.update(.init(outdent: false, indent: true, moveUp: false, moveDown: false)); return }
+            let lead = text.substring(with: line).prefix { $0 == " " || $0 == "\t" }
+            bar.update(.init(outdent: !lead.isEmpty, indent: true,
+                             moveUp: siblingBlock(of: line, up: true, in: text) != nil,
+                             moveDown: siblingBlock(of: line, up: false, in: text) != nil))
         }
 
         private func toggleLinePrefix(_ prefix: String, in view: UITextView) {
@@ -738,6 +906,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             moveCaret(to: textView.selectedRange.location, in: textView)
             updateSuggestions(in: textView)
+            updateCapabilities(in: textView)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {

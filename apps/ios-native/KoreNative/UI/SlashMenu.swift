@@ -6,11 +6,11 @@ import UIKit
 /// deleting the slash or Esc closes it.
 final class SlashMenu: UIView {
     enum Command: Equatable {
-        case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, page, date, now, image, table, divider
+        case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, page, date, now, image, table, divider, embedLink, embedHTML
         /// An Obsidian callout of one kind (`> [!NOTE]`).
         case callout(String)
 
-        static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider]
+        static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider, .embedLink, .embedHTML]
             + EditorSyntax.calloutKinds.map { .callout($0) }
 
         var title: String {
@@ -31,6 +31,8 @@ final class SlashMenu: UIView {
             case .now: "Current time"
             case .table: "Table"
             case .divider: "Divider"
+            case .embedLink: "Embed a link"
+            case .embedHTML: "Embed HTML"
             }
         }
 
@@ -49,6 +51,8 @@ final class SlashMenu: UIView {
             case .now: "History"
             case .table: "LayoutGrid"
             case .divider: "MoreHorizontal"
+            case .embedLink: "Globe"
+            case .embedHTML: "Layers"
             case .callout(let kind): MarkdownStyler.calloutIcons[kind] ?? "Quote"
             }
         }
@@ -69,6 +73,7 @@ final class SlashMenu: UIView {
             case .page: "[["
             case .table: "|"
             case .divider: "---"
+            case .embedLink, .embedHTML: "```"
             case .callout: "> [!"
             }
         }
@@ -91,6 +96,8 @@ final class SlashMenu: UIView {
             case .now: ["time", "clock", "now"]
             case .table: ["grid", "columns"]
             case .divider: ["rule", "separator", "line", "hr"]
+            case .embedLink: ["embed", "link", "url", "video", "youtube", "preview", "bookmark"]
+            case .embedHTML: ["embed", "html", "iframe", "widget", "raw"]
             case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
             }
         }

@@ -19,7 +19,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// edit rebuilds the block cache.
     var needsFullRestyle = false
 
-    private var blocks = Blocks(frontmatter: nil, fences: [])
+    private var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
+
+    /// What the embeds draw from (an embedded note's words, shown frames, card heights).
+    var embeds = EmbedServices()
+    /// The block the page is zoomed into: only its lines show (a view state,
+    /// the Markdown never changes). Moves with edits.
+    private(set) var zoom: NSRange?
 
     /// Where embedded pictures come from; nil draws embeds as their syntax.
     var images: EditorImages?
@@ -82,7 +88,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let touched = text.substring(with: lines)
         let inFrontmatter = blocks.frontmatter.map { lines.location < NSMaxRange($0) } ?? false
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
-        if needsFullRestyle || touched.contains("```") || inFrontmatter || opensFrontmatter {
+        let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
+        if let zoomed = zoom { zoom = Blocks.moved(zoomed, at: editedRange.location, by: delta) }
+        if needsFullRestyle || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage)
         } else {
@@ -109,10 +117,34 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         guard text.length > 0 else { return }
         storage.beginEditing()
         for offset in Set(offsets) {
-            let line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+            var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+            // A fence or a page reads as one piece: all of it again.
+            if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
             style(storage, in: line)
         }
         storage.endEditing()
+    }
+
+    /// Restyles every paragraph that holds a card (a note arrived, a height was measured).
+    func restyleBlocks(_ storage: NSTextStorage) {
+        var starts: [Int] = []
+        storage.enumerateAttribute(.koreBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            if value != nil { starts.append(range.location) }
+        }
+        restyleLines(storage, at: starts)
+    }
+
+    /// Zooms into `range` (nil: back out) and restyles the whole note.
+    func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
+        zoom = range
+        storage.beginEditing()
+        restyleAll(storage)
+        storage.endEditing()
+    }
+
+    /// The lines of the card (a fence, a page) holding `offset`.
+    func widgetRange(at offset: Int) -> NSRange? {
+        blocks.widgets.first { NSLocationInRange(offset, $0.range) }?.range
     }
 
     // MARK: Paragraphs
@@ -127,7 +159,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let line = text.lineRange(for: NSRange(location: location, length: 0))
             let content = Self.trimmedLine(text, line)
             let active = isActive(content)
-            if let fm = blocks.frontmatter, NSIntersectionRange(fm, line).length > 0 {
+            if let zoom, !NSLocationInRange(line.location, zoom) {
+                storage.addAttributes(Self.hidden, range: line)
+                storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
+            } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
+                // A card stands for this fence or page.
+            } else if let fm = blocks.frontmatter, NSIntersectionRange(fm, line).length > 0 {
                 let caretInside = caret.map { NSLocationInRange($0, fm) || $0 == NSMaxRange(fm) } ?? false
                 if caretInside {
                     storage.addAttributes([.font: Tokens.mono(13), .foregroundColor: Tokens.textMuted], range: line)
@@ -147,6 +184,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if !active { storage.addAttribute(.paragraphStyle, value: blankParagraph, range: line) }
             } else {
                 styleLine(storage, text, content, active: active)
+                hidePageId(storage, text, content, active: active)
             }
             location = NSMaxRange(line)
         }
@@ -427,6 +465,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
+        if styleEmbedLine(s, lineText, line, active: active) { return }
         styleInline(s, lineText, line, active: active)
         styleLinkCard(s, lineText, line, active: active)
     }
@@ -655,27 +694,151 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\([^)\n]+\)|!\[\[[^\]\n]+\]\]"#)
 
+    // MARK: Cards
+
+    /// Room above the paragraph for the card, and the card on the paragraph
+    /// (the fragment draws it there).
+    private func attach(_ block: EmbedBlock, _ s: NSTextStorage, _ line: NSRange, collapsed: Bool) {
+        let base = collapsed ? collapsedParagraph : ((s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle) ?? paragraph)
+        let p = base.mutableCopy() as! NSMutableParagraphStyle
+        p.paragraphSpacingBefore += block.size.height + Tokens.space1 + Tokens.space2
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreBlock, value: block, range: line)
+    }
+
+    private func collapse(_ s: NSTextStorage, _ line: NSRange) {
+        s.addAttributes(Self.hidden, range: line)
+        s.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
+    }
+
+    /// A line of a fence or a page that stands as a card: the card on its
+    /// first line, every line folded away until the caret goes in (a page
+    /// reads as its list while zoomed into it). False when the lines read as
+    /// ordinary text.
+    private func styleWidget(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ widget: Widget) -> Bool {
+        let caretInside = caret.map { NSLocationInRange($0, widget.range) || $0 == NSMaxRange(widget.range) } ?? false
+        let first = line.location == widget.range.location
+        var block: EmbedBlock?
+        var linkCard: LinkCard?
+        switch widget.kind {
+        case .page:
+            if caretInside { return false }
+            if let zoom, NSLocationInRange(zoom.location, widget.range) { return false }
+            if first {
+                let lines = text.substring(with: widget.range).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                block = EmbedBlock(.page(title: EmbedSyntax.pageTitle(lines.first ?? ""), preview: EmbedSyntax.pagePreview(Array(lines.dropFirst()))), width: contentWidth)
+            }
+        case .mermaid(let source):
+            let key = "m:\(source.hashValue)"
+            if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
+        case .embed(.url(let url, let layout)):
+            // The page's card; until its preview arrives the fence reads as code.
+            guard let preview = LinkPreviews.shared.preview(url) else { return false }
+            if first { linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout) }
+        case .embed(.html(let html)):
+            let key = "h:\(html.hashValue)"
+            if first {
+                block = embeds.isShown(key)
+                    ? EmbedBlock(.web(WebSpec(key: key, source: .html(html), height: 320)), width: contentWidth)
+                    : EmbedBlock(.placeholder(icon: "Layers", title: "HTML embed", caption: "Runs in a sandboxed frame. Nothing loads until you show it.", key: key), width: contentWidth)
+            }
+        }
+        if caretInside {
+            s.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
+        } else {
+            collapse(s, line)
+        }
+        if let block { attach(block, s, line, collapsed: !caretInside) }
+        if let linkCard {
+            let base = caretInside ? ((s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle) ?? paragraph) : collapsedParagraph
+            let p = base.mutableCopy() as! NSMutableParagraphStyle
+            p.paragraphSpacingBefore += linkCard.size.height + Tokens.space1 + Tokens.space2
+            s.addAttribute(.paragraphStyle, value: p, range: line)
+            s.addAttribute(.koreLinkCard, value: linkCard, range: line)
+        }
+        return true
+    }
+
+    /// A paragraph that is one embedded note, one attached file or one
+    /// pasted iframe draws as that card; its syntax shows only on the
+    /// caret's line.
+    private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
+        let block: EmbedBlock
+        if let embed = EmbedSyntax.noteEmbed(lineText) {
+            block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
+        } else if let file = EmbedSyntax.fileEmbed(lineText) {
+            block = EmbedBlock(.file((file as NSString).lastPathComponent), width: contentWidth)
+        } else if let frame = EmbedSyntax.iframe(lineText) {
+            let key = "i:\(frame.url)"
+            let host = URL(string: frame.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? frame.url
+            if embeds.isShown(key) {
+                block = EmbedBlock(.web(WebSpec(key: key, source: .page(frame.url), height: frame.height ?? (contentWidth * 9 / 16).rounded())), width: contentWidth)
+            } else {
+                block = EmbedBlock(.placeholder(icon: "Globe", title: frame.title ?? host, caption: "Embedded page. Nothing loads until you open it.", key: key), width: contentWidth)
+            }
+        } else {
+            return false
+        }
+        if active {
+            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(13), .kern: 0], range: line)
+        } else {
+            s.addAttributes(Self.hidden, range: line)
+        }
+        attach(block, s, line, collapsed: false)
+        return true
+    }
+
+    /// A page item's `^page-xxxxxx` stays out of sight, as every block id in Kore.
+    private func hidePageId(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, active: Bool) {
+        guard content.length > 0 else { return }
+        let lineText = text.substring(with: content)
+        guard EmbedSyntax.pageId(lineText) != nil, let r = lineText.range(of: #"\s\^page-[A-Za-z0-9-]+\s*$"#, options: .regularExpression) else { return }
+        let tail = NSRange(r, in: lineText)
+        let range = NSRange(location: content.location + tail.location, length: tail.length)
+        if active {
+            s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: range)
+        } else {
+            s.addAttributes(Self.hidden, range: range)
+        }
+    }
+
     // MARK: Multi-line blocks
+
+    /// A fence or a list item that draws as a card: its lines and what it is.
+    struct Widget {
+        enum Kind {
+            case mermaid(String)
+            case embed(EmbedSyntax.Embed)
+            case page
+        }
+        var range: NSRange
+        var kind: Kind
+    }
 
     private struct Blocks {
         var frontmatter: NSRange?
         var fences: [NSRange]
+        var widgets: [Widget]
+
+        /// `r` after an edit of `delta` characters at `location`.
+        static func moved(_ r: NSRange, at location: Int, by delta: Int) -> NSRange {
+            if delta == 0 { return r }
+            if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
+            if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
+            return r
+        }
 
         /// Moves the cached ranges with an edit of `delta` characters at `location`.
         mutating func shift(at location: Int, by delta: Int) {
             guard delta != 0 else { return }
-            func moved(_ r: NSRange) -> NSRange {
-                if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
-                if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
-                return r
-            }
-            frontmatter = frontmatter.map(moved)
-            fences = fences.map(moved)
+            frontmatter = frontmatter.map { Self.moved($0, at: location, by: delta) }
+            fences = fences.map { Self.moved($0, at: location, by: delta) }
+            for i in widgets.indices { widgets[i].range = Self.moved(widgets[i].range, at: location, by: delta) }
         }
     }
 
     private static func blockRanges(_ text: NSString) -> Blocks {
-        var blocks = Blocks(frontmatter: nil, fences: [])
+        var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
         var location = 0
         var fenceStart: Int?
         var lineIndex = 0
@@ -690,17 +853,54 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 inFrontmatter = false
             } else if !inFrontmatter, content.hasPrefix("```") {
                 if let start = fenceStart {
-                    blocks.fences.append(NSRange(location: start, length: NSMaxRange(line) - start))
+                    let fence = NSRange(location: start, length: NSMaxRange(line) - start)
+                    blocks.fences.append(fence)
                     fenceStart = nil
+                    if let widget = fenceWidget(text, fence, closer: line) { blocks.widgets.append(widget) }
                 } else {
                     fenceStart = line.location
                 }
+            } else if !inFrontmatter, fenceStart == nil, let id = EmbedSyntax.pageId(content), !id.isEmpty {
+                blocks.widgets.append(Widget(range: pageRange(text, from: line), kind: .page))
             }
             location = NSMaxRange(line)
             lineIndex += 1
         }
         if let start = fenceStart { blocks.fences.append(NSRange(location: start, length: text.length - start)) }
         return blocks
+    }
+
+    /// A closed ` ```mermaid ` or well-formed ` ```embed ` fence is a card.
+    private static func fenceWidget(_ text: NSString, _ fence: NSRange, closer: NSRange) -> Widget? {
+        let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
+        guard opener.location != closer.location else { return nil }
+        let head = text.substring(with: trimmedLine(text, opener))
+        let body = text.substring(with: NSRange(location: NSMaxRange(opener), length: closer.location - NSMaxRange(opener)))
+        if EmbedSyntax.isMermaidFence(head) { return Widget(range: fence, kind: .mermaid(body)) }
+        if head.trimmingCharacters(in: .whitespaces) == "```embed", let embed = EmbedSyntax.embedFence(body) {
+            return Widget(range: fence, kind: .embed(embed))
+        }
+        return nil
+    }
+
+    /// A page item and the deeper lines under it.
+    private static func pageRange(_ text: NSString, from item: NSRange) -> NSRange {
+        func indent(_ line: NSRange) -> Int {
+            depthWidth(text.substring(with: line))
+        }
+        let base = indent(item)
+        var end = NSMaxRange(item)
+        while end < text.length {
+            let next = text.lineRange(for: NSRange(location: end, length: 0))
+            let content = text.substring(with: trimmedLine(text, next))
+            guard !content.trimmingCharacters(in: .whitespaces).isEmpty, indent(next) > base else { break }
+            end = NSMaxRange(next)
+        }
+        return NSRange(location: item.location, length: end - item.location)
+    }
+
+    private static func depthWidth(_ line: String) -> Int {
+        line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
     }
 
     private static func trimmedLine(_ text: NSString, _ line: NSRange) -> NSRange {
@@ -726,6 +926,8 @@ extension NSAttributedString.Key {
     static let koreCard = NSAttributedString.Key("app.kore.card")
     /// On a paragraph that is one web link: the card drawn above it.
     static let koreLinkCard = NSAttributedString.Key("app.kore.linkCard")
+    /// On a paragraph that draws as an `EmbedBlock` (an embedded note, a page, a diagram).
+    static let koreBlock = NSAttributedString.Key("app.kore.block")
     /// On a web link's text: the address a tap opens outside Kore.
     static let koreURL = NSAttributedString.Key("app.kore.url")
     /// On a `#tag`: the tag without its `#`.
@@ -842,12 +1044,14 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let card = first[.koreCard] as? CardPart
             let linkCard = first[.koreLinkCard] as? LinkCard
             let chips = first[.koreChips] as? DateChips
-            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil {
+            let block = first[.koreBlock] as? EmbedBlock
+            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
                 fragment.card = card
                 fragment.linkCard = linkCard
+                fragment.block = block
                 fragment.chips = chips
                 fragment.host = host
                 return fragment
@@ -867,6 +1071,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var images: EmbedImages?
     var card: CardPart?
     var linkCard: LinkCard?
+    var block: EmbedBlock?
     var chips: DateChips?
     weak var host: UITextView?
 
@@ -892,6 +1097,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
         if card != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         if let linkCard { bounds = bounds.union(linkCard.frame) }
+        if let blockFrame { bounds = bounds.union(blockFrame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         return bounds
     }
@@ -933,6 +1139,17 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// The card's frame from this fragment's top-left, at the text column.
+    var blockFrame: CGRect? {
+        block.map { CGRect(x: columnLeft, y: Tokens.space1, width: $0.size.width, height: $0.size.height) }
+    }
+
+    /// What a tap on the card under `point` (in this fragment's own coordinates) does.
+    func blockTap(at point: CGPoint) -> EmbedBlock.Tap? {
+        guard let block, let frame = blockFrame, frame.contains(point) else { return nil }
+        return block.tap
+    }
+
     /// The page of the link card under `point` (in this fragment's own coordinates).
     func linkCardURL(at point: CGPoint) -> String? {
         guard let linkCard, linkCard.frame.contains(point) else { return nil }
@@ -954,6 +1171,11 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let linkCard {
             UIGraphicsPushContext(context)
             linkCard.draw(at: point, images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
+            UIGraphicsPopContext()
+        }
+        if let block, let frame = blockFrame {
+            UIGraphicsPushContext(context)
+            block.draw(at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
         if chips != nil {

@@ -1,0 +1,334 @@
+import QuickLook
+import UIKit
+import UniformTypeIdentifiers
+
+/// The editor's embeds: what the cards need from the vault, what a tap on a
+/// card does, sub pages and the zoom into a block, the long-press preview of
+/// a wiki link, and files dropped into the note.
+extension NoteEditor.Coordinator: UIDropInteractionDelegate {
+    func setUpEmbeds(in view: NoteTextView) {
+        let services = styler.embeds
+        services.note = { [weak self] embed in self?.noteContent(embed) ?? .init(title: embed.target) }
+        services.isShown = { [weak self] key in self?.shown.contains(key) ?? false }
+        services.height = { WebEmbeds.heights[$0] }
+        let web = WebEmbeds()
+        web.host = view
+        web.onHeight = { [weak self] _, _ in self?.restyleEmbeds() }
+        view.webEmbeds = web
+        self.web = web
+        NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] _ in self?.noteCache = [:] }
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        hold.minimumPressDuration = 0.4
+        hold.delegate = self
+        view.addGestureRecognizer(hold)
+        view.addInteraction(UIDropInteraction(delegate: self))
+    }
+
+    // MARK: Embedded notes
+
+    /// The words of `![[Note#Heading]]`, as core's `loadTransclusion`.
+    func noteContent(_ embed: EmbedSyntax.NoteEmbed) -> EmbedBlock.NoteContent {
+        let key = embed.target + "#" + (embed.heading ?? "")
+        if let cached = noteCache[key] { return cached }
+        let content = readNote(embed)
+        noteCache[key] = content
+        return content
+    }
+
+    private func readNote(_ embed: EmbedSyntax.NoteEmbed) -> EmbedBlock.NoteContent {
+        guard let note = resolve(embed.target) else {
+            return .init(title: embed.target, message: "[[\(embed.target)]] doesn’t match a note in this vault.")
+        }
+        if note.path == path { return .init(title: note.title, message: "This note can’t embed itself.", path: note.path) }
+        guard let source = try? vault.read(note.path) else { return .init(title: note.title, message: "This note can’t be read.", path: note.path) }
+        guard let markdown = EmbedSyntax.transclusion(source, heading: embed.heading) else {
+            return .init(title: note.title, message: "No \(embed.heading?.hasPrefix("^") == true ? "block" : "heading") “\(embed.heading?.trimmingCharacters(in: CharacterSet(charactersIn: "^")) ?? "")” in \(note.title).", path: note.path)
+        }
+        return .init(title: note.title, markdown: markdown, path: note.path)
+    }
+
+    // MARK: Taps
+
+    func blockTap(at point: CGPoint, in view: UITextView) -> (tap: EmbedBlock.Tap, offset: Int)? {
+        guard let layout = view.textLayoutManager, let content = layout.textContentManager else { return nil }
+        let inContainer = CGPoint(x: point.x - view.textContainerInset.left, y: point.y - view.textContainerInset.top)
+        guard let fragment = layout.textLayoutFragment(for: inContainer) as? MarkerFragment else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        guard let tap = fragment.blockTap(at: CGPoint(x: inContainer.x - frame.minX, y: inContainer.y - frame.minY)) else { return nil }
+        return (tap, content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location))
+    }
+
+    func openBlock(_ tap: EmbedBlock.Tap, at offset: Int, in view: UITextView) {
+        switch tap {
+        case .note(let target, let heading):
+            flush()
+            Haptics.selection()
+            onOpenLink(heading.map { target + "#" + $0 } ?? target)
+        case .file(let name):
+            guard let url = vault.attachmentURL(name) else { Haptics.notify(.warning); return }
+            FilePreview.show(url, from: view)
+        case .page:
+            guard let range = styler.widgetRange(at: offset) else { return }
+            Haptics.impact(.light)
+            zoom(into: range)
+        case .show(let key):
+            Haptics.selection()
+            shown.insert(key)
+            restyleEmbeds()
+        }
+    }
+
+    // MARK: Sub pages
+
+    /// `/page`: the caret's block becomes a page (a bullet ending in a hidden
+    /// `^page-…`), or a page goes back to a block (D/editor/page-block-commands.ts).
+    func togglePage(in view: UITextView) {
+        let text = view.textStorage.string as NSString
+        let line = text.lineRange(for: NSRange(location: min(view.selectedRange.location, text.length), length: 0))
+        var lineText = text.substring(with: line)
+        let newline = lineText.hasSuffix("\n")
+        if newline { lineText.removeLast() }
+        if EmbedSyntax.pageId(lineText) != nil {
+            let plainText = lineText.replacingOccurrences(of: #"\s*\^page-[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
+            view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (lineText as NSString).length), with: plainText)
+            view.selectedRange = NSRange(location: line.location + (plainText as NSString).length, length: 0)
+            return
+        }
+        if EmbedSyntax.blockId(lineText) != nil {
+            Haptics.notify(.error)
+            return
+        }
+        let indent = String(lineText.prefix { $0 == " " || $0 == "\t" })
+        let words = lineText.dropFirst(indent.count)
+            .replacingOccurrences(of: #"^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        let head = indent + "- " + words
+        let item = head + (words.isEmpty ? "" : " ") + "^" + EmbedSyntax.newPageId()
+        styler.needsFullRestyle = true
+        view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (lineText as NSString).length), with: item)
+        view.selectedRange = NSRange(location: line.location + (head as NSString).length, length: 0)
+        Haptics.notify(.success)
+    }
+
+    // MARK: Zoom
+
+    /// The lines a zoom into the block at `location` shows: a heading's
+    /// section, a list item with what is nested under it, else the line.
+    func zoomRange(at location: Int) -> NSRange? {
+        guard let view = textView else { return nil }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return nil }
+        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+        let head = text.substring(with: line)
+        var end = NSMaxRange(line)
+        if let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) {
+            let level = head[hashes].count
+            while end < text.length {
+                let next = text.lineRange(for: NSRange(location: end, length: 0))
+                let nextText = text.substring(with: next)
+                if let h = nextText.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), nextText[h].count <= level { break }
+                end = NSMaxRange(next)
+            }
+        } else if head.range(of: #"^\s*([-*+]|\d+\.) "#, options: .regularExpression) != nil {
+            let width = { (s: String) in s.prefix { $0 == " " || $0 == "\t" }.count }
+            while end < text.length {
+                let next = text.lineRange(for: NSRange(location: end, length: 0))
+                let nextText = text.substring(with: next)
+                guard !nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, width(nextText) > width(head) else { break }
+                end = NSMaxRange(next)
+            }
+        }
+        return NSRange(location: line.location, length: end - line.location)
+    }
+
+    func zoomBlock(at location: Int) {
+        guard let range = zoomRange(at: location) else { return }
+        zoom(into: range)
+    }
+
+    func zoom(into range: NSRange) {
+        guard let view = textView as? NoteTextView else { return }
+        view.endEditing(true)
+        if zoomOffset == nil { zoomOffset = view.contentOffset }
+        styler.setZoom(range, in: view.textStorage)
+        let text = view.textStorage.string as NSString
+        let head = text.substring(with: text.lineRange(for: NSRange(location: range.location, length: 0))).trimmingCharacters(in: .whitespacesAndNewlines)
+        var title = EmbedSyntax.pageTitle(head)
+        if let m = title.range(of: #"^#{1,6} "#, options: .regularExpression) { title = String(title[m.upperBound...]) }
+        var config = UIButton.Configuration.glass()
+        config.image = UIImage.kore("ChevronLeft", size: 18)
+        config.title = title.isEmpty ? "Back" : String(title.prefix(28))
+        config.imagePadding = Tokens.space1
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = Tokens.text
+        let bar = UIButton(configuration: config)
+        bar.accessibilityLabel = "Back out of the zoom"
+        bar.addAction(UIAction { [weak self] _ in self?.zoomOut() }, for: .touchUpInside)
+        view.zoomBar = bar
+        view.webEmbeds?.textChanged()
+        view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: false)
+        view.setNeedsLayout()
+    }
+
+    func zoomOut() {
+        guard let view = textView as? NoteTextView else { return }
+        styler.setZoom(nil, in: view.textStorage)
+        view.zoomBar = nil
+        view.webEmbeds?.textChanged()
+        if let offset = zoomOffset { view.setContentOffset(offset, animated: false) }
+        zoomOffset = nil
+        Haptics.selection()
+        view.setNeedsLayout()
+    }
+
+    /// Ask AI on whole blocks: their text, as a selection.
+    func askAI(blocks starts: [Int]) {
+        guard let view = textView, !starts.isEmpty else { return }
+        let ranges = starts.sorted().map { blockRange(at: $0) }
+        let union = ranges.dropFirst().reduce(ranges[0]) { NSUnionRange($0, $1) }
+        let text = view.textStorage.string as NSString
+        guard NSMaxRange(union) <= text.length, AskAI.available(text: text as String) else { Haptics.notify(.warning); return }
+        askAI(text.substring(with: union), range: union, in: view)
+    }
+
+    // MARK: Wiki link preview
+
+    @objc func longPressed(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let view = textView, let target = link(at: g.location(in: view), in: view),
+              let note = resolve(target), let source = try? vault.read(note.path) else { return }
+        let markdown = EmbedSyntax.transclusion(source, heading: nil) ?? ""
+        guard let window = view.window, let hit = view.closestPosition(to: g.location(in: view)) else { return }
+        Haptics.impact(.medium)
+        let anchor = view.convert(view.caretRect(for: hit), to: window)
+        WikiLinkPreview.show(title: note.title, markdown: markdown, near: anchor, in: window) { [weak self] in
+            self?.flush()
+            self?.onOpenLink(target)
+        }
+    }
+
+    // MARK: Dropped files
+
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+        session.items.contains { item in
+            let p = item.itemProvider
+            if p.canLoadObject(ofClass: UIImage.self) { return true }
+            return p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        }
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+        UIDropProposal(operation: .copy)
+    }
+
+    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+        guard let view = textView else { return }
+        let spot = session.location(in: view)
+        if let position = view.closestPosition(to: spot) { view.selectedRange = NSRange(location: view.offset(from: view.beginningOfDocument, to: position), length: 0) }
+        for item in session.items {
+            let provider = item.itemProvider
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                _ = provider.loadObject(ofClass: URL.self) { [weak self] url, _ in
+                    guard let url, url.isFileURL, let data = try? Data(contentsOf: url) else { return }
+                    DispatchQueue.main.async { self?.dropFile(data, named: url.lastPathComponent) }
+                }
+            } else if provider.canLoadObject(ofClass: UIImage.self) {
+                _ = provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+                    guard let image = object as? UIImage, let data = image.pngData() else { return }
+                    DispatchQueue.main.async { if let view = self?.textView { self?.embedImage(data, extension: "png", in: view) } }
+                }
+            }
+        }
+    }
+
+    /// A dropped picture goes to the attachment folder; any other file to
+    /// `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
+    private func dropFile(_ data: Data, named name: String) {
+        guard let view = textView else { return }
+        let ext = (name as NSString).pathExtension.lowercased()
+        if EditorSyntax.imageExtensions.contains(ext) {
+            embedImage(data, extension: ext, in: view)
+            return
+        }
+        guard let saved = try? vault.saveAttachment(data, named: name) else { Haptics.notify(.error); return }
+        let text = view.textStorage.string as NSString
+        let at = min(view.selectedRange.location, text.length)
+        let before = at > 0 ? text.character(at: at - 1) : 10
+        let embed = (before == 10 ? "" : "\n") + "![[\(saved)]]\n"
+        view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: embed)
+        view.selectedRange = NSRange(location: at + (embed as NSString).length, length: 0)
+        Haptics.notify(.success)
+        textViewDidChange(view)
+    }
+}
+
+/// Opens a vault file in Quick Look.
+final class FilePreview: NSObject, QLPreviewControllerDataSource {
+    private static var current: FilePreview?
+    private let url: URL
+
+    private init(_ url: URL) { self.url = url }
+
+    static func show(_ url: URL, from view: UIView) {
+        var top = view.window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        let previewer = FilePreview(url)
+        current = previewer
+        let controller = QLPreviewController()
+        controller.dataSource = previewer
+        top?.present(controller, animated: true)
+    }
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
+}
+
+/// The card a long press on a `[[wiki link]]` opens: the note's title and
+/// its first lines on glass beside the link; a tap opens the note, a tap
+/// anywhere else puts it away.
+enum WikiLinkPreview {
+    static func show(title: String, markdown: String, near anchor: CGRect, in window: UIWindow, open: @escaping () -> Void) {
+        let backdrop = UIControl(frame: window.bounds)
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let glass = UIVisualEffectView(effect: UIGlassEffect())
+        glass.cornerConfiguration = .uniformCorners(radius: .fixed(22))
+        let width = min(window.bounds.width - 2 * Tokens.space4, 340)
+        let heading = UILabel()
+        heading.text = title
+        heading.font = Tokens.inter(16, .semibold)
+        heading.textColor = Tokens.text
+        let body = UILabel()
+        body.numberOfLines = 9
+        body.lineBreakMode = .byTruncatingTail
+        body.attributedText = EmbedBlock.excerpt(markdown.isEmpty ? "Empty note" : markdown)
+        let stack = UIStackView(arrangedSubviews: [heading, body])
+        stack.axis = .vertical
+        stack.spacing = Tokens.space2
+        stack.layoutMargins = UIEdgeInsets(top: Tokens.space4, left: Tokens.space4, bottom: Tokens.space4, right: Tokens.space4)
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.frame.size.width = width
+        let height = stack.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingExpandedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        glass.contentView.addSubview(stack)
+        stack.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        let below = anchor.maxY + Tokens.space2 + height < window.bounds.height - window.safeAreaInsets.bottom - Tokens.space4
+        let y = below ? anchor.maxY + Tokens.space2 : max(window.safeAreaInsets.top + Tokens.space2, anchor.minY - Tokens.space2 - height)
+        glass.frame = CGRect(x: (window.bounds.width - width) / 2, y: y, width: width, height: height)
+        glass.accessibilityLabel = "Preview of \(title)"
+        glass.isAccessibilityElement = false
+        backdrop.addSubview(glass)
+        window.addSubview(backdrop)
+        glass.alpha = 0
+        glass.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        UIView.animate(springDuration: 0.3, bounce: 0.15) {
+            glass.alpha = 1
+            glass.transform = .identity
+        }
+        func dismiss() { UIView.animate(withDuration: 0.15, animations: { backdrop.alpha = 0 }, completion: { _ in backdrop.removeFromSuperview() }) }
+        backdrop.addAction(UIAction { _ in dismiss() }, for: .touchUpInside)
+        let hit = UIButton(frame: glass.bounds)
+        hit.addAction(UIAction { _ in
+            dismiss()
+            open()
+        }, for: .touchUpInside)
+        glass.contentView.addSubview(hit)
+    }
+}

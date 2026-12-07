@@ -13,6 +13,21 @@ export function agentSetupMessage(connectorUrl: string): string {
 }
 
 /**
+ * Claude's install link: it opens Claude's Add custom connector dialog with
+ * the name and link filled in, so the connector is called Kore instead of a
+ * name Claude makes up from the Worker's hostname. The user still presses
+ * Add. Format: https://claude.com/docs/connectors/building/directory-vs-custom
+ */
+export function claudeConnectorInstallUrl(connectorUrl: string): string {
+  const query = new URLSearchParams({
+    modal: 'add-custom-connector',
+    connectorName: 'Kore',
+    connectorUrl,
+  })
+  return `https://claude.ai/customize/connectors?${query.toString()}`
+}
+
+/**
  * An MCP config for apps that take a file instead of a link: the remote
  * server with the owner key as its bearer header, which Kore Cloud accepts
  * in place of the OAuth sign-in.

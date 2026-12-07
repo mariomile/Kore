@@ -1,16 +1,27 @@
 import type { ReactElement, ReactNode } from 'react'
 import { siClaude, siCursor } from 'simple-icons'
-import type { KoreCloudAgent } from '@kore/core'
+import { claudeConnectorInstallUrl, type KoreCloudAgent } from '@kore/core'
 import { Check, Terminal } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { BrandMark, GROK_PATH, OPENAI_PATH } from './provider-brands'
 
-/** How Kore gets into an agent: a custom connector on its own page, or a message to it. */
+/**
+ * How Kore gets into an agent: an install link that opens its connector
+ * dialog with Kore filled in, a custom connector on its own page (the user
+ * pastes the link), or a message to it.
+ */
 export type AddKoreBy =
   | {
       kind: 'connector'
       /** The page where its custom connectors are added. */
       url: string
+      /** What to press there, in that app's words. */
+      howTo: string
+    }
+  | {
+      kind: 'install'
+      /** Its connector dialog with Kore's name and this link filled in. */
+      url: (connectorUrl: string) => string
       /** What to press there, in that app's words. */
       howTo: string
     }
@@ -38,9 +49,9 @@ export const CLOUD_AGENTS: readonly CloudAgentDestination[] = [
     where: 'Web, desktop and iPhone',
     path: siClaude.path,
     addBy: {
-      kind: 'connector',
-      url: 'https://claude.ai/customize/connectors',
-      howTo: 'In Claude, open Connectors, choose Add custom connector and paste the link.',
+      kind: 'install',
+      url: claudeConnectorInstallUrl,
+      howTo: 'Claude opens Add custom connector with Kore filled in: press Add.',
     },
     hosts: ['claude.ai', 'claude.com'],
     matches: /claude/i,

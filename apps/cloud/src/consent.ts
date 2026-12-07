@@ -58,6 +58,7 @@ export function consentPage(inner: string, status = 200): Response {
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kore</title>
+<link rel="icon" href="/icon.png">
 <style>
 :root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--bg:#fff;--btn:#1d1d1f;--btnfg:#fff}
 @media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--line:#424245;--bg:#1c1c1e;--btn:#f5f5f7;--btnfg:#1d1d1f}}

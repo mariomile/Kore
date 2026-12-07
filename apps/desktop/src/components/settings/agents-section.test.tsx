@@ -128,6 +128,20 @@ describe('AgentsSection', () => {
       .toBeVisible()
   })
 
+  it('opens Claude with Kore already filled in as the connector', async () => {
+    installBridge(true)
+    await renderSection()
+    await row('Claude').getByRole('button', { name: 'Add' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
+    await expect.element(dialog.getByRole('button', { name: 'Copy link' })).not.toBeInTheDocument()
+    await dialog.getByRole('button', { name: 'Open Claude' }).click()
+    const url = new URL(opened.at(-1) ?? '')
+    expect(`${url.origin}${url.pathname}`).toBe('https://claude.ai/customize/connectors')
+    expect(url.searchParams.get('modal')).toBe('add-custom-connector')
+    expect(url.searchParams.get('connectorName')).toBe('Kore')
+    expect(url.searchParams.get('connectorUrl')).toBe(`${WORKER}/mcp`)
+  })
+
   it('adds Kore to Instinct with a message to send it', async () => {
     installBridge(true)
     await renderSection()

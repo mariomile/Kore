@@ -5,6 +5,7 @@ import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
 import { LIVE_INSTANCE, liveKey } from './live'
+import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
@@ -131,6 +132,9 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
           }
           if (url.pathname === '/agents' || url.pathname.startsWith('/agents/')) {
             return await handleAgents(request, env)
+          }
+          if (url.pathname === '/icon.png' || url.pathname === '/favicon.ico') {
+            return iconResponse()
           }
           if (url.pathname === '/') {
             return consentPage(

@@ -106,45 +106,36 @@ function AgentSteps({
 }): ReactElement {
   const [error, setError] = useState<string | null>(null)
   const { addBy } = agent
-  const add: StepSpec[] =
-    addBy.kind === 'connector'
-      ? [
-          {
-            text: 'Copy your Kore link.',
-            action: (
-              <CopyButton
-                variant="default"
-                text={connectorUrl}
-                label="Copy link"
-                onError={setError}
-              />
-            ),
-          },
-          {
-            text: addBy.howTo,
-            action: (
-              <Button size="xs" variant="outline" onClick={() => openUrlSync(addBy.url)}>
-                Open {agent.name}
-                <ExternalLink aria-hidden data-icon="inline-end" />
-              </Button>
-            ),
-          },
+  const open = (url: string, primary: boolean): ReactElement => (
+    <Button size="xs" variant={primary ? 'default' : 'outline'} onClick={() => openUrlSync(url)}>
+      Open {agent.name}
+      <ExternalLink aria-hidden data-icon="inline-end" />
+    </Button>
+  )
+  const copy = (text: string, label: string): ReactElement => (
+    <CopyButton variant="default" text={text} label={label} onError={setError} />
+  )
+  const addSteps = (): StepSpec[] => {
+    switch (addBy.kind) {
+      case 'install':
+        // The app's own link carries Kore's name and link: one press.
+        return [{ text: addBy.howTo, action: open(addBy.url(connectorUrl), true) }]
+      case 'connector':
+        return [
+          { text: 'Copy your Kore link.', action: copy(connectorUrl, 'Copy link') },
+          { text: addBy.howTo, action: open(addBy.url, false) },
         ]
-      : [
+      case 'message':
+        return [
           {
             text: `Copy this message and send it to ${agent.name}.`,
-            action: (
-              <CopyButton
-                variant="default"
-                text={agentSetupMessage(connectorUrl)}
-                label="Copy message"
-                onError={setError}
-              />
-            ),
+            action: copy(agentSetupMessage(connectorUrl), 'Copy message'),
           },
         ]
+    }
+  }
   const steps: StepSpec[] = [
-    ...add,
+    ...addSteps(),
     {
       text: `Kore opens a page: choose what ${agent.name} may do and paste your key.`,
       action: <CopyButton text={ownerKey} label="Copy key" onError={setError} />,
@@ -153,7 +144,7 @@ function AgentSteps({
   return (
     <div className="flex flex-col gap-3">
       <Steps steps={steps} />
-      {addBy.kind === 'connector' ? (
+      {addBy.kind !== 'message' ? (
         <div className="flex items-center gap-3 px-3.5">
           <span className="min-w-0 flex-1 text-xs text-text-muted">
             Optional: paste these instructions into {agent.name} so every chat checks your notes

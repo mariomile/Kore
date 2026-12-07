@@ -54,6 +54,39 @@ enum EditorSyntax {
         return ns.substring(with: m.range(at: 2))
     }
 
+    // MARK: Date chips
+
+    /// What a `[[YYYY-MM-DD]]` chip reads: Today, Tomorrow, Yesterday, the
+    /// weekday for the days ahead this week, else Tauri's `Mon, Nov 16`
+    /// (the year in place of the weekday away from this year). Nil when the
+    /// target is not a date.
+    static func dateChipLabel(_ target: String, today: Date = Date()) -> String? {
+        guard target.utf16.count == 10, let day = dayFormat("yyyy-MM-dd").date(from: target) else { return nil }
+        let calendar = Calendar.current
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: day)).day ?? 0
+        switch offset {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case -1: return "Yesterday"
+        case 2...6: return dayFormat("EEEE").string(from: day)
+        default:
+            let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
+            return dayFormat(thisYear ? "EEE, MMM d" : "MMM d, yyyy").string(from: day)
+        }
+    }
+
+    /// One formatter per pattern: chips are drawn on every restyle.
+    private static var formatters: [String: DateFormatter] = [:]
+    private static func dayFormat(_ pattern: String) -> DateFormatter {
+        if let f = formatters[pattern] { return f }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = pattern
+        f.isLenient = false
+        formatters[pattern] = f
+        return f
+    }
+
     // MARK: Callouts
 
     /// Obsidian's callout kinds, in the slash menu's order (core's CALLOUT_KINDS).

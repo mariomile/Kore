@@ -137,6 +137,18 @@ struct KoreNativeApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .koreNoteChangedOnDisk)) { note in
                     if let path = note.object as? String { store.noteChangedOnDisk(path) }
                 }
+                // A backlink from a daily note, a day of a weekly note: Daily at that date.
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
+                    guard let day = note.object as? Date else { return }
+                    tab = .daily
+                    dailyPath = []
+                    dayJump = DayJump(day: day)
+                }
+                // A tag chip: All notes, filtered by it (the list reads the same ping).
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { _ in
+                    tab = .all
+                    allPath = []
+                }
             }
 
             // Pings miss a suspended app: catch up on what the widget did.

@@ -15,6 +15,8 @@ struct KoreNativeApp: App {
     @State private var showPerf = false
     @State private var showCapture = false
     @State private var showChat = false
+    /// Global search, opened by pulling down from the top of a root screen.
+    @State private var showSearch = false
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var recentChats: [(id: UUID, title: String)] = []
@@ -91,6 +93,13 @@ struct KoreNativeApp: App {
                     .environment(store)
                     .environment(cloud)
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
+                }
+                .fullScreenCover(isPresented: $showSearch) {
+                    GlobalSearchSheet { note in
+                        showSearch = false
+                        openNote(at: note.path)
+                    }
+                    .environment(store)
                 }
                 .sheet(item: $pairLink) { link in
                     NavigationStack { CloudSettingsView(link: link.url) }
@@ -222,6 +231,7 @@ struct KoreNativeApp: App {
             root().background(SwipeBack().frame(width: 0, height: 0))
         }
             .environment(\.openNote, OpenNoteAction { path.wrappedValue.append($0) })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { showSearch = true })
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)

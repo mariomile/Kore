@@ -10,6 +10,7 @@
  */
 
 import { digest } from './consent'
+import { FileStore, filesUsage } from './files'
 import { readStorage } from './storage'
 
 /** How long a pairing code works after the Mac shows it. */
@@ -201,6 +202,8 @@ export async function handleDevices(
   db: D1Database,
   key: string | null,
   owner: boolean,
+  /** True when R2 is bound, so the attachments' storage is reported too. */
+  filesOn = false,
 ): Promise<Response> {
   const url = new URL(request.url)
   const devices = new DeviceRegistry(db)
@@ -244,7 +247,11 @@ export async function handleDevices(
     if (!owner && (await devices.authenticate(key)) === null) {
       return unauthorized()
     }
-    return Response.json({ devices: await devices.list(), storage: await readStorage(db) })
+    return Response.json({
+      devices: await devices.list(),
+      storage: await readStorage(db),
+      files: filesOn ? await filesUsage(new FileStore(db)) : null,
+    })
   }
   const id = url.pathname.slice('/devices/'.length)
   if (

@@ -41,6 +41,21 @@ function workerAt(version: string | null): Fetch {
       : Response.json({ name: 'kore', version })
 }
 
+/** A current Worker without files, and Cloudflare answering whether R2 is available. */
+function filesOffWorker(r2: boolean): Fetch {
+  return async (input) => {
+    if (input.includes('/r2/buckets')) {
+      return r2
+        ? Response.json({ success: true, result: { buckets: [{ name: 'kore-files' }] } })
+        : Response.json({ success: false, errors: [{ message: 'enable R2' }] }, { status: 403 })
+    }
+    if (input.endsWith('/info')) {
+      return Response.json({ name: 'kore', version: WORKER_VERSION, files: false })
+    }
+    throw new Error(`unexpected ${input}`)
+  }
+}
+
 describe('isOlderVersion', () => {
   it('compares dotted versions part by part', () => {
     expect(isOlderVersion('0.3.0', '0.4.1')).toBe(true)
@@ -74,6 +89,28 @@ describe('refreshKoreCloudWorker', () => {
     keep({ ...stored, token: 'cf-token' })
     const loadBundle = vi.fn(async () => 'export default {}')
     expect(await refreshKoreCloudWorker({ fetch: workerAt(null), loadBundle })).toBe('unreachable')
+  })
+
+  it('leaves a Worker without files alone while R2 is not available', async () => {
+    keep({ ...stored, token: 'cf-token' })
+    const loadBundle = vi.fn(async () => 'export default {}')
+    expect(await refreshKoreCloudWorker({ fetch: filesOffWorker(false), loadBundle })).toBe(
+      'current',
+    )
+    expect(loadBundle).not.toHaveBeenCalled()
+  })
+
+  it('installs the Worker again once R2 is available, to bind the bucket', async () => {
+    keep({ ...stored, token: 'cf-token' })
+    const loadBundle = vi.fn(async () => {
+      throw new Error('bundle loaded')
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // The load is the sign the update started; the stand-in fails it on purpose.
+    expect(await refreshKoreCloudWorker({ fetch: filesOffWorker(true), loadBundle })).toBe(
+      'needs-token',
+    )
+    expect(loadBundle).toHaveBeenCalledOnce()
   })
 
   it('does nothing without Kore Cloud', async () => {

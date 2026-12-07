@@ -6,6 +6,7 @@ import { activateKoreCloud, updateKoreCloudWorker, type Activated } from './acti
 import { KoreCloud, type DeviceKind } from './client'
 import { Cloudflare, accountPlan, type Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
+import { ensureBucket } from './provision'
 import type { PairingInvite } from './pairing'
 import type { LocalNote } from './upload'
 import { WORKER_VERSION, isOlderVersion } from './worker-version'
@@ -253,8 +254,10 @@ export type WorkerRefresh = 'current' | 'updated' | 'needs-token' | 'unreachable
 
 /**
  * On the Mac that set Kore Cloud up: install the app's newer Worker when the
- * running one is older, with the token kept at activation. The bundle is
- * loaded only when an update is due (it is a large module).
+ * running one is older, with the token kept at activation. A current Worker
+ * running without attachments is installed again once R2 becomes available
+ * (turned on in the account, token given R2 access), which binds the
+ * bucket. The bundle is loaded only when an update is due (a large module).
  */
 export async function refreshKoreCloudWorker(options: {
   fetch: Fetch
@@ -269,11 +272,19 @@ export async function refreshKoreCloudWorker(options: {
   if (info === null) {
     return 'unreachable'
   }
-  if (!isOlderVersion(info.version, WORKER_VERSION)) {
+  const older = isOlderVersion(info.version, WORKER_VERSION)
+  const filesOff = info.files === false
+  if (!older && !filesOff) {
     return 'current'
   }
   if (stored.token === undefined || stored.token === '') {
-    return 'needs-token'
+    return older ? 'needs-token' : 'current'
+  }
+  if (!older) {
+    const cf = new Cloudflare(stored.token, options.fetch)
+    if ((await ensureBucket(cf, stored.accountId)) === null) {
+      return 'current'
+    }
   }
   try {
     await updateKoreCloudWorker({

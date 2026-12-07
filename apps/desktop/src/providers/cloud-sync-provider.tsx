@@ -109,7 +109,8 @@ export function CloudSyncProvider({
         access: found,
         generation: graph.generation,
         fetch: providerFetch,
-        state,
+        state: state.notes,
+        fileState: state.files,
         isActive: windowInUse,
         onStatus: (next) => {
           if (!cancelled) {

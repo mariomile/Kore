@@ -1,9 +1,28 @@
 import { isAppError } from '../errors'
-import { deleteNote, listFiles, readNote, writeNote } from '../graph/commands'
+import { writeAssetStreamed } from '../graph/assets'
+import {
+  deleteNote,
+  listAttachments,
+  listFiles,
+  readAsset,
+  readAssetBinary,
+  readNote,
+  writeAsset,
+  writeNote,
+} from '../graph/commands'
 import { subscribeFileChanges } from '../indexing/file-changes'
+import { hasBinaryIpc } from '../ipc/bridge'
+import { base64ToBytes, bytesToBase64 } from '../lib/base64'
 import type { KoreCloudAccess } from './app'
 import { KoreCloud } from './client'
 import type { Fetch } from './cloudflare'
+import { isSyncedFilePath } from './file-rules'
+import {
+  createFileSync,
+  type CloudFileDisk,
+  type CloudFileState,
+  type FileSync,
+} from './file-sync-engine'
 import { openLiveChannel } from './live-channel'
 import { isNotePath } from './note-rules'
 import {
@@ -36,6 +55,8 @@ export interface VaultCloudSyncOptions {
   generation: number
   fetch: Fetch
   state: CloudSyncState
+  /** What attachment sync remembers (see `file-sync-engine.ts`). */
+  fileState: CloudFileState
   /** True while the user is in the app (focused, visible). */
   isActive: () => boolean
   onStatus: (status: CloudSyncStatus) => void
@@ -79,20 +100,100 @@ function vaultFiles(generation: number, mtimes: Map<string, number>): CloudSyncF
   }
 }
 
+/** The file engine's disk side for one vault session; stats come from listings and the watcher. */
+function vaultAttachments(
+  generation: number,
+  stats: Map<string, { modifiedMs: number; size: number }>,
+): CloudFileDisk {
+  return {
+    async list() {
+      const files = (await listAttachments(generation)).filter(
+        (file) => file.placeholder !== true && isSyncedFilePath(file.path),
+      )
+      for (const file of files) {
+        stats.set(file.path, { modifiedMs: file.modifiedMs, size: file.size })
+      }
+      return files.map(({ path, modifiedMs, size }) => ({ path, modifiedMs, size }))
+    },
+    stat: (path) => stats.get(path) ?? null,
+    async read(path) {
+      try {
+        return hasBinaryIpc()
+          ? await readAssetBinary(path, generation)
+          : base64ToBytes(await readAsset(path, generation))
+      } catch (cause) {
+        if (isAppError(cause) && cause.kind === 'notFound') {
+          return null
+        }
+        throw cause
+      }
+    },
+    async write(path, bytes) {
+      if (stats.has(path)) {
+        // The replaced bytes go to the trash; the streamed write never overwrites.
+        await deleteNote(path, generation)
+      }
+      if (hasBinaryIpc()) {
+        await writeAssetStreamed(path, new Blob([bytes]), generation)
+      } else {
+        await writeAsset(path, bytesToBase64(bytes), generation)
+      }
+      stats.set(path, { modifiedMs: 0, size: bytes.length })
+    },
+    async remove(path) {
+      await deleteNote(path, generation)
+      stats.delete(path)
+    },
+  }
+}
+
+/** One status for both engines: a pause or an outage in either shows. */
+function combinedStatus(notes: CloudSyncStatus, files: CloudSyncStatus): CloudSyncStatus {
+  for (const state of ['paused', 'offline', 'syncing'] as const) {
+    if (notes.state === state) {
+      return notes
+    }
+    if (files.state === state) {
+      return files
+    }
+  }
+  return notes
+}
+
 /** Start syncing the open vault; resolves once the watcher is subscribed. */
 export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promise<VaultCloudSync> {
   const mtimes = new Map<string, number>()
+  const stats = new Map<string, { modifiedMs: number; size: number }>()
+  const cloud = new KoreCloud(options.access.url, options.access.key, options.fetch)
+  let noteStatus: CloudSyncStatus = { state: 'syncing' }
+  let fileStatus: CloudSyncStatus = { state: 'idle', syncedAt: null }
+  const report = () => options.onStatus(combinedStatus(noteStatus, fileStatus))
   const engine: CloudSync = createCloudSync({
-    cloud: new KoreCloud(options.access.url, options.access.key, options.fetch),
+    cloud,
     files: vaultFiles(options.generation, mtimes),
     state: options.state,
     role: options.access.role,
-    onStatus: options.onStatus,
+    onStatus: (status) => {
+      noteStatus = status
+      report()
+    },
+  })
+  // Its own queue: a large upload never holds a note back.
+  const fileEngine: FileSync = createFileSync({
+    cloud,
+    disk: vaultAttachments(options.generation, stats),
+    state: options.fileState,
+    role: options.access.role,
+    onStatus: (status) => {
+      fileStatus = status
+      report()
+    },
   })
   let stopped = false
   let live = false
   let pulling: Promise<void> | null = null
   let pullAgain = false
+  let filePulling = false
   let pushTimer: ReturnType<typeof setTimeout> | undefined
   let pollTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -101,6 +202,13 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     if (pulling !== null) {
       pullAgain = true
       return
+    }
+    if (!filePulling) {
+      // Downloads can outlast many polls: one file pull at a time is enough.
+      filePulling = true
+      void fileEngine.pull().finally(() => {
+        filePulling = false
+      })
     }
     pulling = engine.pull().finally(() => {
       pulling = null
@@ -130,16 +238,31 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
     for (const change of changes) {
       if (change.kind === 'remove') {
         mtimes.delete(change.path)
+        stats.delete(change.path)
       } else if (change.modifiedMs !== undefined) {
         mtimes.set(change.path, change.modifiedMs)
+        if (isSyncedFilePath(change.path)) {
+          stats.set(change.path, {
+            modifiedMs: change.modifiedMs,
+            size: stats.get(change.path)?.size ?? 0,
+          })
+        }
       }
       paths.push(change.path)
     }
     engine.localChanged(paths)
+    fileEngine.localChanged(paths)
     clearTimeout(pushTimer)
-    pushTimer = setTimeout(() => void engine.flush(), PUSH_DELAY_MS)
+    pushTimer = setTimeout(() => {
+      void engine.flush()
+      void fileEngine.flush()
+    }, PUSH_DELAY_MS)
   })
-  void engine.reconcile().finally(schedulePoll)
+  // Notes first: attachments start once the notes are in.
+  void engine
+    .reconcile()
+    .finally(schedulePoll)
+    .then(() => fileEngine.reconcile())
   const closeLive = openLiveChannel({
     url: options.access.url,
     key: options.access.key,
@@ -150,7 +273,9 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   })
 
   return {
-    confirmDeletions: () => engine.confirmDeletions(),
+    confirmDeletions: async () => {
+      await Promise.all([engine.confirmDeletions(), fileEngine.confirmDeletions()])
+    },
     stop() {
       stopped = true
       clearTimeout(pushTimer)
@@ -158,6 +283,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       closeLive()
       unlisten()
       engine.stop()
+      fileEngine.stop()
     },
   }
 }

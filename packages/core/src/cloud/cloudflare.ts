@@ -13,6 +13,8 @@ export const TOKEN_PERMISSIONS = [
   { key: 'workers_scripts', type: 'edit' },
   { key: 'd1', type: 'edit' },
   { key: 'workers_kv_storage', type: 'edit' },
+  // Attachments: the bucket setup creates. Optional: notes sync without it.
+  { key: 'workers_r2', type: 'edit' },
   { key: 'account_settings', type: 'read' },
   // Only to read the plan, which sets Kore Cloud's space cap (`accountPlan`).
   { key: 'billing', type: 'read' },

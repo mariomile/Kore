@@ -81,4 +81,6 @@ final class IntentInbox {
     var openPath: String?
     /// Words to search for on the All notes tab.
     var search: String?
+    /// A tag (without `#`) tapped in a note: All notes filtered by it.
+    var tag: String?
 }

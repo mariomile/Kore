@@ -1118,6 +1118,7 @@ struct NoteEditor: UIViewRepresentable {
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
                 || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
+                || link(at: point, in: view, key: .koreTag) != nil
         }
 
         /// The `[[link]]` target (or, by `key`, the web address) under `point`.
@@ -1178,6 +1179,12 @@ struct NoteEditor: UIViewRepresentable {
             }
             if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {
                 openExternally(address)
+                return
+            }
+            if let tag = link(at: point, in: view, key: .koreTag) {
+                flush()
+                UISelectionFeedbackGenerator().selectionChanged()
+                IntentInbox.shared.tag = tag
                 return
             }
             guard let box = checkbox(at: point, in: view) else { return }

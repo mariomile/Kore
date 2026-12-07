@@ -384,7 +384,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
         }
         for m in Self.tag.matches(in: lineText, range: local) {
-            s.addAttribute(.foregroundColor, value: Tokens.accentSoftText, range: at(m.range))
+            let name = (lineText as NSString).substring(with: NSRange(location: m.range.location + 1, length: m.range.length - 1))
+            s.addAttributes([.foregroundColor: Tokens.accentSoftText, .koreTag: name], range: at(m.range))
         }
         styleEmbeds(s, lineText, line, active: active, inCard: inCard)
     }
@@ -518,6 +519,8 @@ extension NSAttributedString.Key {
     static let koreLinkCard = NSAttributedString.Key("app.kore.linkCard")
     /// On a web link's text: the address a tap opens outside Kore.
     static let koreURL = NSAttributedString.Key("app.kore.url")
+    /// On a `#tag`: the tag without its `#`.
+    static let koreTag = NSAttributedString.Key("app.kore.tag")
 }
 
 /// A picture drawn inside its line, where its hidden syntax starts.

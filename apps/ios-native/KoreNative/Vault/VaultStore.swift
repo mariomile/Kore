@@ -55,7 +55,8 @@ final class VaultStore {
         index?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchResults = nil; return }
-        guard let index = self.index, q.count >= 3 else {
+        // Operators (`#tag`, `path:`, quotes…) always go through the index.
+        guard index != nil && q.count >= 3 || ParsedSearchQuery.parse(q).filtered else {
             searchIsRanked = false
             searchResults = filtered(q)
             return
@@ -64,13 +65,34 @@ final class VaultStore {
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             Perf.shared.begin("search")
-            let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
+            let found = await lookup(q)
             guard !Task.isCancelled else { return }
-            searchIsRanked = found != nil
-            searchResults = found ?? filtered(q)
+            searchIsRanked = found.ranked
+            searchResults = found.notes
             Perf.shared.end("search")
         }
     }
+
+    /// One search, without touching `searchResults`: the All notes list and
+    /// the global search sheet each run their own. Ranked from the index;
+    /// the plain in-memory filter when there is none.
+    func lookup(_ query: String) async -> (notes: [NoteSummary], ranked: Bool) {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let parsed = ParsedSearchQuery.parse(q)
+        if parsed.filtered {
+            if let index {
+                let found = await Task.detached(priority: .userInitiated) { index.filtered(parsed) }.value
+                if let found { return (found, true) }
+            }
+            return (await filteredWithoutIndex(parsed), false)
+        }
+        guard let index, q.count >= 3 else { return (filtered(q), false) }
+        let found = await Task.detached(priority: .userInitiated) { index.search(q) }.value
+        return (found ?? filtered(q), found != nil)
+    }
+
+    /// Stops the query running in the index (a new keystroke made it stale).
+    func cancelSearch() { index?.cancel() }
 
     func filtered(_ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)

@@ -1,0 +1,225 @@
+import Foundation
+
+/// The Markdown shapes the editor draws as more than styled text, read from
+/// the raw note (the file itself never changes). Foundation only, so the
+/// rules can be checked outside the app.
+enum EditorSyntax {
+    // MARK: Picture embeds
+
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "avif"]
+
+    /// The picture an embed names and the size Obsidian's syntax asks for:
+    /// `![[photo.png|300]]`, `![alt|40](face.jpg)`, `![|40x30](<a b.png> "t")`.
+    /// Nil for a note embed (`![[Note]]`).
+    static func imageEmbed(_ embed: String) -> (source: String, width: CGFloat?, height: CGFloat?)? {
+        var source: String, label: String
+        if embed.hasPrefix("![[") {
+            let parts = embed.dropFirst(3).dropLast(2).split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            source = (parts.first?.split(separator: "#", maxSplits: 1).first).map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+            label = parts.count > 1 ? String(parts[1]) : ""
+            guard imageExtensions.contains((source as NSString).pathExtension.lowercased()) else { return nil }
+        } else {
+            guard let open = embed.range(of: "](") else { return nil }
+            label = String(embed[embed.index(embed.startIndex, offsetBy: 2)..<open.lowerBound])
+            source = String(embed[open.upperBound...].dropLast()).trimmingCharacters(in: .whitespaces)
+            if source.hasPrefix("<"), let close = source.firstIndex(of: ">") {
+                source = String(source[source.index(after: source.startIndex)..<close])
+            } else if let space = source.firstIndex(of: " ") {
+                source = String(source[..<space])
+            }
+        }
+        guard !source.isEmpty else { return nil }
+        // The size is the label's last `|` part: `40` or `40x30`.
+        let size = label.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+        guard size.range(of: #"^\d+(x\d+)?$"#, options: .regularExpression) != nil else { return (source, nil, nil) }
+        let numbers = size.split(separator: "x").compactMap { Double($0) }.map { CGFloat($0) }
+        return (source, numbers.first, numbers.count > 1 ? numbers[1] : nil)
+    }
+
+    // MARK: Web links
+
+    /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
+    /// without the sentence's closing punctuation.
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'"]"#)
+
+    /// The page a paragraph draws as a card, as Tauri's link cards: the
+    /// paragraph is one http(s) URL, bare or as `[url](url)`.
+    static func cardURL(_ line: String) -> String? {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        if text.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil { return text }
+        let ns = text as NSString
+        guard let m = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
+            .firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              ns.substring(with: m.range(at: 1)) == ns.substring(with: m.range(at: 2)) else { return nil }
+        return ns.substring(with: m.range(at: 2))
+    }
+
+    // MARK: Date chips
+
+    /// What a `[[YYYY-MM-DD]]` chip reads: Today, Tomorrow, Yesterday, the
+    /// weekday for the days ahead this week, else Tauri's `Mon, Nov 16`
+    /// (the year in place of the weekday away from this year). Nil when the
+    /// target is not a date.
+    static func dateChipLabel(_ target: String, today: Date = Date()) -> String? {
+        guard target.utf16.count == 10, let day = dayFormat("yyyy-MM-dd").date(from: target) else { return nil }
+        let calendar = Calendar.current
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: day)).day ?? 0
+        switch offset {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case -1: return "Yesterday"
+        case 2...6: return dayFormat("EEEE").string(from: day)
+        default:
+            let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
+            return dayFormat(thisYear ? "EEE, MMM d" : "MMM d, yyyy").string(from: day)
+        }
+    }
+
+    /// One formatter per pattern: chips are drawn on every restyle.
+    private static var formatters: [String: DateFormatter] = [:]
+    private static func dayFormat(_ pattern: String) -> DateFormatter {
+        if let f = formatters[pattern] { return f }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = pattern
+        f.isLenient = false
+        formatters[pattern] = f
+        return f
+    }
+
+    // MARK: Callouts
+
+    /// Obsidian's callout kinds, in the slash menu's order (core's CALLOUT_KINDS).
+    static let calloutKinds = ["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote"]
+    static let calloutAliases = [
+        "summary": "abstract", "tldr": "abstract", "hint": "tip", "important": "tip", "check": "success", "done": "success",
+        "help": "question", "faq": "question", "caution": "warning", "attention": "warning", "fail": "failure",
+        "missing": "failure", "error": "danger", "cite": "quote",
+    ]
+    /// `> [!kind]- Title`: the kind, the fold sign, the title.
+    static let calloutHead = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]?\[!([A-Za-z-]+)\]([+-]?)[ \t]*(.*)$"#)
+
+    /// A written kind as Obsidian reads it: aliases fold in, an unknown kind is a note.
+    static func calloutKind(_ raw: String) -> String {
+        let kind = raw.lowercased()
+        return calloutKinds.contains(kind) ? kind : calloutAliases[kind] ?? "note"
+    }
+
+    /// The callout holding `line`: its run of `>` lines whose first one
+    /// names a kind, and where `line` sits in it.
+    static func callout(_ text: NSString, _ line: NSRange) -> (block: NSRange, kind: String, first: Bool, last: Bool)? {
+        guard let run = run(text, line, where: { $0.range(of: #"^[ \t]*>"#, options: .regularExpression) != nil }) else { return nil }
+        let head = text.substring(with: run.first)
+        guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
+        let kind = calloutKind((head as NSString).substring(with: m.range(at: 1)))
+        return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), kind, line.location == run.first.location, line.location >= run.last.location)
+    }
+
+    // MARK: Tables
+
+    private static let tableSeparator = try! NSRegularExpression(pattern: #"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"#)
+
+    /// The GFM table holding `line`: a run of `|` rows whose second row is
+    /// the `|---|` separator, and which row `line` is.
+    static func table(_ text: NSString, _ line: NSRange) -> (block: NSRange, rows: [NSRange], row: Int)? {
+        guard let run = run(text, line, where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("|") }) else { return nil }
+        var rows: [NSRange] = [], cursor = run.first.location
+        while cursor <= run.last.location {
+            let r = text.lineRange(for: NSRange(location: cursor, length: 0))
+            rows.append(r)
+            cursor = NSMaxRange(r)
+        }
+        guard rows.count >= 2 else { return nil }
+        let second = text.substring(with: rows[1]).trimmingCharacters(in: .newlines)
+        guard tableSeparator.firstMatch(in: second, range: NSRange(location: 0, length: (second as NSString).length)) != nil,
+              let row = rows.firstIndex(where: { $0.location == line.location }) else { return nil }
+        return (NSRange(location: run.first.location, length: NSMaxRange(run.last) - run.first.location), rows, row)
+    }
+
+    /// A table row's cells, between its pipes (an escaped `\|` stays in
+    /// its cell), from the start of the row; the pipes' offsets too.
+    static func tableCells(_ row: String) -> (cells: [NSRange], pipes: [Int]) {
+        let ns = row as NSString
+        var pipes: [Int] = []
+        var i = 0
+        while i < ns.length {
+            let c = ns.character(at: i)
+            if c == 92 { i += 2; continue } // backslash escapes the next character
+            if c == 124 { pipes.append(i) }
+            i += 1
+        }
+        var cells: [NSRange] = []
+        for (a, b) in zip(pipes, pipes.dropFirst()) { cells.append(NSRange(location: a + 1, length: b - a - 1)) }
+        // A row may leave off its closing pipe.
+        if let last = pipes.last {
+            let tail = ns.substring(from: last + 1).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty { cells.append(NSRange(location: last + 1, length: ns.length - last - 1)) }
+        }
+        return (cells, pipes)
+    }
+
+    /// The lines around `line` (it included) that `isPart` accepts.
+    private static func run(_ text: NSString, _ line: NSRange, where isPart: (String) -> Bool) -> (first: NSRange, last: NSRange)? {
+        guard text.length > 0 else { return nil }
+        let own = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
+        guard isPart(text.substring(with: own)) else { return nil }
+        var first = own, last = own, steps = 0
+        while first.location > 0, steps < 400 {
+            let previous = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
+            guard isPart(text.substring(with: previous)) else { break }
+            first = previous
+            steps += 1
+        }
+        while NSMaxRange(last) < text.length, steps < 800 {
+            let next = text.lineRange(for: NSRange(location: NSMaxRange(last), length: 0))
+            guard isPart(text.substring(with: next)) else { break }
+            last = next
+            steps += 1
+        }
+        return (first, last)
+    }
+
+    // MARK: X post cards
+
+    /// The byline of a post saved from X (`placed-capture.ts`): a top-level
+    /// list item linking the post's status page.
+    static let xByline = try! NSRegularExpression(pattern: #"^[-*+] .*\]\(https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status(?:es)?/\d+"#)
+    private static let xChildQuote = try! NSRegularExpression(pattern: #"^[ \t]+>"#)
+
+    static func isXByline(_ line: String) -> Bool {
+        xByline.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
+    }
+
+    /// The X post item holding `line`, as Tauri's link-cards.css finds it: a
+    /// byline item with a quoted post under it. Its lines (blank ones
+    /// between them too) draw as one soft card.
+    static func xCard(_ text: NSString, _ line: NSRange) -> (item: NSRange, first: Bool, last: Bool)? {
+        guard text.length > 0 else { return nil }
+        let isBlank = { (r: NSRange) in text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let indented = { (r: NSRange) in r.length > 0 && (text.character(at: r.location) == 32 || text.character(at: r.location) == 9) }
+        // Up to the nearest unindented line: the item's head.
+        var head = text.lineRange(for: NSRange(location: min(line.location, text.length - 1), length: 0))
+        var steps = 0
+        while isBlank(head) || indented(head) {
+            guard head.location > 0, steps < 200 else { return nil }
+            head = text.lineRange(for: NSRange(location: head.location - 1, length: 0))
+            steps += 1
+        }
+        guard isXByline(text.substring(with: head)) else { return nil }
+        // Down over its children to its last non-blank line.
+        var last = head, cursor = NSMaxRange(head), quoted = false
+        while cursor < text.length, steps < 600 {
+            let next = text.lineRange(for: NSRange(location: cursor, length: 0))
+            if !isBlank(next) {
+                guard indented(next) else { break }
+                last = next
+                let t = text.substring(with: next)
+                if xChildQuote.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)) != nil { quoted = true }
+            }
+            cursor = NSMaxRange(next)
+            steps += 1
+        }
+        guard quoted, line.location <= last.location else { return nil }
+        return (NSRange(location: head.location, length: NSMaxRange(last) - head.location), line.location == head.location, line.location >= last.location)
+    }
+}

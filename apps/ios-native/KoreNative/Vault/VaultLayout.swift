@@ -1,0 +1,149 @@
+import Foundation
+
+/// Where new files go, as Kore's `vault-layout.ts` decides it: Kore's own
+/// layout keeps attachments in `assets/` and new notes as `notes/<slug>.md`;
+/// an Obsidian vault (`.obsidian/app.json`) names notes after their title and
+/// may name its own attachment and new-note folders.
+extension Vault {
+    private var obsidianApp: [String: Any]? {
+        guard let data = try? Data(contentsOf: root.appendingPathComponent(".obsidian/app.json")) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// `assets`, or the Obsidian `attachmentFolderPath` when it names a fixed
+    /// folder ("next to the note" and the vault root keep `assets`).
+    var attachmentFolder: String {
+        let setting = ((obsidianApp?["attachmentFolderPath"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+        guard !setting.isEmpty, setting != ".", !setting.hasPrefix("./") else { return "assets" }
+        let folder = setting.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return folder.isEmpty || folder.contains("..") ? "assets" : folder
+    }
+
+    /// Stores pasted or picked bytes as `<attachments>/pasted-<ms>.<ext>`
+    /// (`-2`, `-3`… when taken, as Kore's Rust side). Returns the vault path.
+    func saveAsset(_ data: Data, extension ext: String) throws -> String {
+        let folder = attachmentFolder
+        let dir = url(for: folder)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let stem = "pasted-\(Int(Date().timeIntervalSince1970 * 1000))"
+        var file = "\(stem).\(ext)", n = 2
+        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
+            file = "\(stem)-\(n).\(ext)"
+            n += 1
+        }
+        try data.write(to: dir.appendingPathComponent(file), options: .atomic)
+        return folder + "/" + file
+    }
+
+    /// The note an unresolved `[[title]]` creates, as Kore's
+    /// `resolveOrCreateNoteWithTitle`: `# title` in the new-note folder,
+    /// named by slug (or by title in an Obsidian vault), `-2` / ` 2` when
+    /// taken. Returns its vault path.
+    func createLinkedNote(titled title: String) throws -> String {
+        let app = obsidianApp
+        var folder = "notes"
+        if let app {
+            switch app["newFileLocation"] as? String {
+            case "root": folder = ""
+            case "folder": folder = ((app["newFileFolderPath"] as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+            default: break
+            }
+        }
+        let stem = app == nil ? Self.slug(title) : Self.titleStem(title)
+        let dir = folder.isEmpty ? "" : folder + "/"
+        var path = dir + stem + ".md", n = 2
+        while FileManager.default.fileExists(atPath: url(for: path).path) {
+            path = dir + (app == nil ? "\(stem)-\(n)" : "\(stem) \(n)") + ".md"
+            n += 1
+        }
+        try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# \(title.trimmingCharacters(in: .whitespaces))\n".write(to: url(for: path), atomically: true, encoding: .utf8)
+        return path
+    }
+
+    /// Kore's `slugForTitle`: lower case, letters, digits and dashes.
+    static func slug(_ title: String) -> String {
+        let folded = title.precomposedStringWithCanonicalMapping.lowercased()
+        let kept = folded.replacingOccurrences(of: #"[^\p{L}\p{N}\s_-]+"#, with: "", options: .regularExpression)
+        let dashed = kept.replacingOccurrences(of: #"[\s_-]+"#, with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        let capped = String(dashed.prefix(60)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        if capped.isEmpty { return "untitled" }
+        return reserved.contains(capped) ? capped + "-note" : capped
+    }
+
+    /// Kore's `titleFileStem`: the title without what a file name or a wiki
+    /// link cannot carry.
+    static func titleStem(_ title: String) -> String {
+        let cleaned = title.precomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: #"[*"\\/<>:|?#^\[\]\p{Cc}]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: #"^\.+"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        let capped = String(cleaned.prefix(100)).trimmingCharacters(in: .whitespaces)
+        if capped.isEmpty { return "Untitled" }
+        return reserved.contains(capped.lowercased()) ? capped + " note" : capped
+    }
+
+    private static let reserved = Set(["con", "prn", "aux", "nul"] + (1...9).flatMap { ["com\($0)", "lpt\($0)"] })
+
+    /// The image file a `![[name]]` or `![](path)` embed shows, as Kore's
+    /// `resolveAttachmentSource`: a vault path as written, else the file of
+    /// that name in the attachment folder, `assets` or `attachments`, else
+    /// anywhere in the vault. Nil for a web address or a missing file.
+    func attachmentURL(_ source: String) -> URL? {
+        var src = source.removingPercentEncoding ?? source
+        if src.range(of: #"^[a-z][a-z0-9+.-]*:"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+        if src.hasPrefix("./") { src.removeFirst(2) }
+        if src.hasPrefix("/") { src.removeFirst() }
+        guard !src.isEmpty, !src.contains("..") else { return nil }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url(for: src).path) { return url(for: src) }
+        let name = (src as NSString).lastPathComponent
+        for folder in [attachmentFolder, "assets", "attachments"] where fm.fileExists(atPath: url(for: folder + "/" + name).path) {
+            return url(for: folder + "/" + name)
+        }
+        return AttachmentNames.shared.find(name, in: root)
+    }
+}
+
+/// Every non-note file in a vault by lower-cased name, built once in the
+/// background on the first embed the usual folders do not hold.
+final class AttachmentNames: @unchecked Sendable {
+    static let shared = AttachmentNames()
+    private let lock = NSLock()
+    private var byName: [String: URL] = [:]
+    private var builtFor: URL?
+    private var building = false
+    /// Posted on the main thread once a build finishes, so embeds that
+    /// missed can look again.
+    static let built = Notification.Name("koreAttachmentNamesBuilt")
+
+    func find(_ name: String, in root: URL) -> URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        if builtFor == root { return byName[name.lowercased()] }
+        if !building {
+            building = true
+            DispatchQueue.global(qos: .utility).async { self.build(root) }
+        }
+        return nil
+    }
+
+    private func build(_ root: URL) {
+        var found: [String: URL] = [:]
+        let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        while let url = walker?.nextObject() as? URL {
+            guard url.pathExtension.lowercased() != "md", !url.hasDirectoryPath else { continue }
+            let key = url.lastPathComponent.lowercased()
+            if found[key] == nil { found[key] = url }
+        }
+        lock.lock()
+        byName = found
+        builtFor = root
+        building = false
+        lock.unlock()
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.built, object: nil) }
+    }
+}

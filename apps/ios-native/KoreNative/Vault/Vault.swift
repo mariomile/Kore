@@ -11,6 +11,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     var folder: String
     /// `pinned: true` in the frontmatter: shown on top of the Notes list.
     var pinned = false
+    /// Frontmatter `aliases:`: other names `[[links]]` reach it by.
+    var aliases: [String] = []
 
     var id: String { path }
 
@@ -155,7 +157,7 @@ struct Vault: Sendable {
                 let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
                 let head = Self.readHead(url)
                 let parsed = NoteText.summarize(head, fileName: url.deletingPathExtension().lastPathComponent)
-                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned)
+                buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
             }
         }
         return notes.compactMap { $0 }.sorted { $0.modified > $1.modified }
@@ -180,7 +182,7 @@ struct Vault: Sendable {
         let target = url(for: path)
         guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
         let parsed = NoteText.summarize(Self.readHead(target), fileName: target.deletingPathExtension().lastPathComponent)
-        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned)
+        return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
     }
 
     /// Ranked full-text matches from the index, else a filter of the list.

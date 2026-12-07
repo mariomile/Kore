@@ -177,14 +177,13 @@ impl Model {
     /// vocabulary (262k floats, ~1 MiB per input token) even though an
     /// embedding never reads them. It allocates and zeroes the buffer whenever
     /// an input outgrows it and never shrinks it, so the buffer follows the
-    /// longest input the context has seen: ~0.4 GiB after a full note chunk of
-    /// prose, 2 GiB at the model's window. Only a fresh context (~9 ms, the
-    /// weights stay loaded) gives it back.
+    /// longest input the context has seen, up to 2 GiB at the model's window.
+    /// Only a fresh context (~9 ms, the weights stay loaded) gives it back.
     ///
     /// The context is deliberately not rebuilt between embeds. Doing that
-    /// after every input over 256 tokens made a backfill allocate and zero
-    /// the buffer again for almost every chunk: 5 to 8 GB a second on a
-    /// 25k-chunk vault.
+    /// after every long input made a backfill allocate and zero the buffer
+    /// again for every full chunk, gigabytes a second. The numbers from a
+    /// real vault are in `docs/memory-budget.md`.
     pub fn trim(&mut self) -> Option<usize> {
         if self.grown_to == 0 {
             return None;

@@ -244,15 +244,18 @@ actor CloudSyncEngine {
             return
         }
         // Changed on both sides.
-        guard let base else {
+        if base == nil, state.cursor == 0 {
             // Joining: Kore Cloud's text wins; this iPhone's copy goes to the trash.
             try writeLocal(change.path, nil)
             try writeLocal(change.path, theirs)
             state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
             return
         }
+        // Already paired, born on both sides since (today's daily, made by a
+        // task added here and by the Mac): keep both, as a push conflict does.
+        // Trashing this copy lost the iPhone's task.
         state.remember(change.path, version: change.version, source: theirs, modifiedMs: 0)
-        let merged = NoteMerge.merge(base: base.source, ours: mine, theirs: theirs, newer: .theirs) ?? mine
+        let merged = NoteMerge.merge(base: base?.source ?? "", ours: mine, theirs: theirs, newer: .theirs) ?? mine
         if !NoteMerge.same(merged, mine) { try writeLocal(change.path, merged) }
         if !NoteMerge.same(merged, theirs) { pending[change.path] = .merged(merged) }
     }

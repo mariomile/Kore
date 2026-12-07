@@ -293,10 +293,18 @@ struct CaptureSheet: View {
         let path = store.daily.path(for: .now)
         let time = Date.now.formatted(date: .omitted, time: .shortened)
         if (try? store.vault.append("- \(time) \(text)", to: path)) != nil {
-            noteChanged(path)
+            wrote(path)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         dismiss()
+    }
+
+    /// Tells this process at once (the Daily page reloads, Tasks recounts),
+    /// then the widgets and Spotlight. The cross-process ping alone left the
+    /// new line unseen whenever it didn't come back to this app.
+    private func wrote(_ path: String) {
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        noteChanged(path)
     }
 
     /// Appends `- [ ] text` to today's daily note, the file the Daily tab shows.
@@ -305,7 +313,7 @@ struct CaptureSheet: View {
         guard !text.isEmpty else { dismiss(); return }
         let path = store.daily.path(for: .now)
         if (try? store.vault.append("- [ ] " + text, to: path)) != nil {
-            noteChanged(path)
+            wrote(path)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         dismiss()

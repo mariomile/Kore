@@ -233,7 +233,7 @@ private struct DayPage: View {
             }
             .padding(.bottom, Tokens.space1)
 
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onSaved: { text, _ in
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, resolve: { store.resolve($0) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.

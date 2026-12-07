@@ -117,6 +117,10 @@ final class NoteTextView: UITextView {
     /// Paste: true when the editor handled it (a picture, a link over a
     /// selection); otherwise the system pastes the text.
     var onPaste: (() -> Bool)?
+    /// The live cards (diagrams, HTML, framed pages) laid over the text.
+    var webEmbeds: WebEmbeds?
+    /// The zoom bar: pinned at the top while the page is zoomed into a block.
+    var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
 
     override func paste(_ sender: Any?) {
         if onPaste?() != true { super.paste(sender) }
@@ -181,6 +185,12 @@ final class NoteTextView: UITextView {
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeOutline()
+        webEmbeds?.place()
+        if let zoomBar {
+            let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
+            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: 40)
+            bringSubviewToFront(zoomBar)
+        }
         updateCaret()
     }
 
@@ -371,6 +381,7 @@ final class NoteTextView: UITextView {
         if g !== panGestureRecognizer {
             let point = g.location(in: self)
             if header?.frame.contains(point) == true || footer?.frame.contains(point) == true { return false }
+            if webEmbeds?.contains(point) == true || zoomBar?.frame.contains(point) == true { return false }
         }
         return super.gestureRecognizerShouldBegin(g)
     }

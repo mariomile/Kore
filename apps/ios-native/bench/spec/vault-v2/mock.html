@@ -1,0 +1,627 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--app:#f7f7f8;--surface:#fff;--hover:rgba(18,19,23,.045);--active:rgba(18,19,23,.06);--text:#17181c;--sec:#6b6f76;--muted:#8a8e96;--border:rgba(18,19,23,.07);--accent:#4f46e5;--soft:#e0e7ff;--softt:#4338ca;--fill:#4f46e5;--onb:#fff;--ok:#16a34a;--warn:#d97706;--chip:rgba(18,19,23,.05);--shadow:0 1px 2px rgba(18,19,23,.06),0 8px 24px rgba(18,19,23,.06)}
+.dark{--app:#101013;--surface:#17171b;--hover:rgba(255,255,255,.045);--active:rgba(255,255,255,.07);--text:#ededf0;--sec:#9fa1a7;--muted:#66686f;--border:rgba(255,255,255,.075);--accent:#7b7ef4;--soft:rgba(123,126,244,.16);--softt:#a5a8f8;--fill:#5e5ce6;--ok:#4ade80;--warn:#fbbf24;--chip:rgba(255,255,255,.07);--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35)}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--app);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.screen{display:none}.screen.on{display:block}
+/* MAC */
+.mac{width:1280px;height:800px;display:grid;grid-template-rows:52px 1fr;padding:0 10px 10px}
+.top{display:flex;align-items:center;gap:6px;padding:0 6px}
+.pill{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;color:var(--sec)}
+.pill.on{background:var(--active);color:var(--text);font-weight:500}
+.ib{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--sec)}
+.tab{display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:10px;padding:6px 12px;min-width:170px;justify-content:space-between;font-weight:500}
+.tab svg{width:14px;height:14px;color:var(--muted)}
+.body{display:grid;grid-template-columns:286px 1fr;gap:10px;min-height:0}
+.side{display:flex;flex-direction:column;gap:1px;padding:8px 4px;min-height:0}
+.row{display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:10px;font-size:15px}
+.row svg.i{color:var(--sec)}
+.row.sel{background:var(--active)}.row.sel svg.i{color:var(--accent)}
+.row .c{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row.add{color:var(--muted)}.row.add svg.i{color:var(--muted)}
+.sec{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--sec);padding:20px 12px 6px}
+.sec svg{width:15px;height:15px;color:var(--muted)}
+.dotp{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--chip);flex:none}
+.dotp svg.i{width:15px;height:15px}
+.row.sel .dotp{background:var(--soft)}
+.vault{margin-top:auto;display:flex;align-items:center;gap:12px;padding:10px 12px;color:var(--sec)}
+.sw{width:18px;height:18px;border-radius:5px;background:var(--fill)}
+.doc{background:var(--surface);border-radius:16px;padding:30px 40px;min-width:0;overflow:hidden;position:relative}
+.h{display:flex;align-items:center;gap:14px}
+.badge{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent);flex:none}
+.badge svg.i{width:22px;height:22px}
+.h h1{font-size:28px;letter-spacing:-.02em;margin:0;font-weight:700}
+.meta{color:var(--sec);font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tchip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 7px;border-radius:999px;background:var(--soft);color:var(--softt);font-weight:500;font-size:13px}
+.tchip svg.i{width:14px;height:14px}
+.bar{display:flex;align-items:center;gap:10px;margin:22px 0 12px}
+.seg{display:inline-flex;background:var(--chip);border-radius:999px;padding:3px;gap:2px}
+.seg span{display:flex;align-items:center;gap:6px;padding:5px 14px;border-radius:999px;color:var(--sec);font-size:13px}
+.seg span svg.i{width:15px;height:15px}
+.seg span.on{background:var(--surface);color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ghost{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--chip);color:var(--sec);font-size:13px}
+.ghost svg.i{width:15px;height:15px}
+.cta{margin-left:auto;display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:var(--fill);color:var(--onb);font-weight:600;font-size:13px}
+.cta svg.i{width:15px;height:15px}
+table{width:100%;border-collapse:separate;border-spacing:0 2px;font-size:14px}
+th{font-weight:500;color:var(--muted);text-align:left;padding:6px 12px;font-size:12.5px}
+th svg.i{width:13px;height:13px;vertical-align:-2px;margin-right:5px}
+td{padding:9px 12px;white-space:nowrap}
+tr.r td:first-child{border-radius:10px 0 0 10px}tr.r td:last-child{border-radius:0 10px 10px 0}
+tr.r.hv td{background:var(--hover)}
+.who{display:flex;align-items:center;gap:10px;font-weight:500}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--sec)}
+.av svg.i{width:14px;height:14px}
+.co{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 3px;border-radius:999px;background:var(--chip)}
+.lg{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+.tag{color:var(--sec)}
+.st{display:inline-flex;align-items:center;gap:6px}.st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}.st.pz::before{background:var(--warn)}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--sec);font-size:13.5px;white-space:nowrap}
+.crumb .pl{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:var(--chip);color:var(--text);font-weight:500}
+.crumb .pl .dotp{width:20px;height:20px;background:var(--soft);color:var(--accent)}
+.crumb .pl .dotp svg.i{width:12px;height:12px}
+.crumb svg.chev{width:14px;height:14px;color:var(--muted)}
+.title{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:26px 0 14px}
+.props{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:14px;margin-bottom:22px;max-width:560px}
+.props .k{color:var(--muted);display:flex;align-items:center;gap:8px}
+.props .k svg.i{width:15px;height:15px}
+.p{color:var(--text);max-width:680px;margin:0 0 12px;font-size:15.5px;line-height:1.65}
+.p a{color:var(--accent);text-decoration:none}
+.suggest{display:inline-flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:999px;background:var(--chip);color:var(--sec);font-size:13px;margin-bottom:20px}
+.suggest b{color:var(--text);font-weight:500}
+.suggest .go{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--surface);color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.suggest .x{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
+.suggest svg.i{width:14px;height:14px}
+.scrim{position:absolute;inset:0;background:rgba(10,10,14,.28)}
+.dark .scrim{background:rgba(0,0,0,.5)}
+.sheet{position:absolute;left:50%;top:90px;transform:translateX(-50%);width:440px;background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:16px}
+.sheet h2{margin:0;font-size:18px}
+.field{display:flex;flex-direction:column;gap:8px}
+.field .l{font-size:13px;color:var(--sec)}
+.inp{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--chip)}
+.icons{display:flex;gap:6px;flex-wrap:wrap}
+.icons span{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--sec)}
+.icons span.on{background:var(--soft);color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.opt{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px}
+.opt.on{background:var(--active)}
+.opt .t{display:flex;flex-direction:column}.opt .t small{color:var(--muted);font-size:12.5px}
+.radio{width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 1.5px var(--muted) inset;margin-left:auto}
+.opt.on .radio{box-shadow:0 0 0 5px var(--fill) inset}
+.acts{display:flex;justify-content:flex-end;gap:8px}
+.btn2{padding:8px 16px;border-radius:999px;background:var(--chip);font-weight:500}
+.ctx{position:absolute;left:150px;top:300px;width:230px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:6px;font-size:14px}
+.ctx div{display:flex;gap:10px;align-items:center;padding:7px 10px;border-radius:9px}
+.ctx div.on{background:var(--active)}
+.ctx svg.i{width:16px;height:16px;color:var(--sec)}
+.row.sub{padding:5px 12px 5px 52px;font-size:14px;color:var(--sec)}.row.sub svg.i{width:15px;height:15px;color:var(--muted)}.row.more{color:var(--muted);font-size:13px}
+.row svg.car{width:14px;height:14px;color:var(--muted);margin-left:6px}
+.side .row{padding-top:6px;padding-bottom:6px}
+.fcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fc{background:var(--app);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.fc .tp{display:flex;align-items:center;justify-content:space-between}
+.fc b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc small{color:var(--sec);font-size:12.5px;display:flex;gap:10px;align-items:center}
+.fc .bd{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--sec)}
+.fc .bd svg.i{width:17px;height:17px}
+.fc.more{align-items:center;justify-content:center;color:var(--sec);font-weight:500}
+.h3{font-size:13px;color:var(--sec);margin:22px 0 10px;display:flex;gap:8px;align-items:center}
+.tcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.tc{background:var(--app);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.tc .bd{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent)}
+.tc b{font-size:16px;font-weight:600}.tc small{color:var(--sec);font-size:12.5px}
+.tc .n{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+.np{display:grid;grid-template-columns:150px minmax(0,1fr);gap:2px 8px;font-size:14.5px;max-width:720px;margin:6px 0 4px}
+.np .k{color:var(--sec);display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px;align-self:start}
+.np .k svg.i{width:16px;height:16px;color:var(--muted)}
+.np .v{padding:7px 8px;border-radius:9px;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.np .v.hv{background:var(--hover)}
+.np .v.empty{color:var(--muted)}
+.np .grp{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);padding:12px 8px 2px}
+.np .grp svg.i{width:14px;height:14px}
+.rel{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 6px;border-radius:8px;background:var(--chip);font-weight:500}
+.rel svg.i{width:14px;height:14px;color:var(--sec)}
+.selv{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;background:var(--chip);font-weight:500}
+.selv::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.selv.w::before{background:var(--warn)}
+.idrow{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.tchip.big{padding:5px 12px 5px 8px;font-size:14px}
+.tchip.big svg.i{width:15px;height:15px}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;background:var(--chip);color:var(--sec);font-size:14px}
+.tg svg.i{width:13px;height:13px}
+.addc{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.addc svg.i{width:15px;height:15px}
+.fold{display:flex;gap:18px;color:var(--muted);font-size:13.5px;padding:8px;margin-bottom:18px}
+.fold span{display:flex;align-items:center;gap:6px}
+.fold svg.i{width:14px;height:14px}
+.title.t2{margin:18px 0 12px}
+.pop{position:absolute;width:290px;background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:6px;font-size:14px;z-index:5}
+.pop .srchp{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:var(--chip);color:var(--muted);margin:4px 4px 8px}
+.pop .srchp svg.i{width:15px;height:15px}
+.pop .it{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px}
+.pop .it.on{background:var(--active)}
+.pop .it .dotp{width:26px;height:26px}
+.pop .it small{margin-left:auto;color:var(--muted);font-size:12.5px}
+.pop .it svg.ck{width:15px;height:15px;color:var(--accent);margin-left:auto}
+.pop .lab{font-size:12px;color:var(--muted);padding:8px 10px 4px}
+.h2n{font-size:19px;font-weight:600;margin:20px 0 8px}
+.ph .np{grid-template-columns:118px minmax(0,1fr);font-size:15.5px}
+.ph .np .k,.ph .np .v{padding:9px 6px;min-height:40px}
+.ph .idrow{margin:0 2px 10px}
+.ftree{margin-top:8px;max-width:720px}
+.fr{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;font-size:14.5px;position:relative}
+.fr.hv{background:var(--hover)}
+.fr .car{width:14px;height:14px;color:var(--muted);flex:none}
+.fr .fi{width:17px;height:17px;color:var(--sec);flex:none}
+.fr .c{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.fr .pinned{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--softt);background:var(--soft);border-radius:999px;padding:2px 9px 2px 7px}
+.fr .pinned svg.i{width:12px;height:12px}
+.fr.l1{padding-left:36px}.fr.l2{padding-left:62px}
+.fr.dim{color:var(--muted)}
+.ctx{position:absolute;left:420px;top:8px;width:220px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:5;font-size:14px}
+.ctx div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px}
+.ctx div.on{background:var(--active)}
+.ctx svg.i{width:15px;height:15px;color:var(--sec)}
+.ph .seg{display:flex;margin:4px 0 14px}.ph .seg span{flex:1;justify-content:center;font-size:15px;padding:9px 0}
+.ph .fr{font-size:16.5px;min-height:48px;padding-top:6px;padding-bottom:6px}.ph .fr.l1{padding-left:40px}
+.s2 .row{font-size:14.5px;gap:10px;padding:5px 12px}
+.s2 .row svg.i{width:16px;height:16px}
+.s2 .row svg.car{margin-left:0;margin-right:-4px;width:13px;height:13px}
+.s2 .sec{padding:16px 12px 4px}
+.s2 .sec span{display:flex;gap:10px;align-items:center}
+.s2 .in1{padding-left:34px}.s2 .in0{padding-left:12px}
+.s2 .nocar{margin-left:19px}
+.cust{position:absolute;left:236px;top:226px;width:270px;background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:8px;z-index:6;font-size:14px}
+.cust .lab{font-size:12px;color:var(--muted);padding:6px 10px}
+.cust .it{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px}
+.cust .it svg.i{width:15px;height:15px;color:var(--sec)}
+.cust .tgl{margin-left:auto;width:32px;height:19px;border-radius:999px;background:var(--chip);position:relative;flex:none}
+.cust .tgl::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.cust .tgl.on{background:var(--accent)}.cust .tgl.on::after{left:15px;background:#fff}
+.cust .grip{color:var(--muted);font-size:12px;width:12px}
+.s3{padding:6px 4px}
+.s3 .qa{display:flex;gap:6px;padding:4px 8px 6px}
+.s3 .qa span{width:44px;height:36px;border-radius:999px;display:grid;place-items:center;color:var(--sec)}
+.s3 .qa span.on{background:var(--active);color:var(--accent)}
+.s3 .qa svg.i{width:18px;height:18px}
+.s3 .hd{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);padding:16px 12px 5px;border-radius:8px;position:relative}
+.s3 .hd svg.car{width:12px;height:12px;color:var(--muted)}
+.s3 .hd .act{margin-left:auto;display:flex;gap:10px;color:var(--muted)}
+.s3 .hd .act svg.i{width:14px;height:14px}
+.s3 .hd.hv{color:var(--sec)}
+.s3 .row{font-size:14.5px;gap:10px;padding:5px 10px;border-radius:9px}
+.s3 .row svg.i{width:16px;height:16px;color:var(--sec)}
+.s3 .row svg.tw{width:11px;height:11px;color:var(--muted);margin:0 -4px 0 0}
+.s3 .row .sp{width:7px;flex:none}
+.s3 .row.l1{padding-left:30px}
+.s3 .row.hv{background:var(--hover)}
+.s3 .row .c{opacity:0}.s3 .row.hv .c,.s3 .row.sel .c{opacity:1}
+.s3 .row.sel{background:var(--active)}.s3 .row.sel svg.i{color:var(--accent)}
+.s3 .row .ty{color:var(--accent)!important}
+.hmenu{position:absolute;left:250px;top:30px;width:210px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:6;font-size:14px;font-weight:400;color:var(--text)}
+.hmenu div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px}
+.hmenu div.on{background:var(--active)}
+.hmenu svg.i{width:15px;height:15px;color:var(--sec)}
+.hmenu .k{margin-left:auto;color:var(--muted);font-size:12px}
+.hmenu hr{border:0;height:6px;margin:0}
+.lt2{display:inline-flex;background:var(--chip);border-radius:999px;padding:3px;gap:2px}
+.lt2 span{width:32px;height:26px;border-radius:999px;display:grid;place-items:center;color:var(--sec)}
+.lt2 span.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.lt2 svg.i{width:15px;height:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.chips span{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--chip);color:var(--sec);font-size:13px}
+.chips span.on{background:var(--soft);color:var(--softt);font-weight:500}
+.chips svg.i{width:14px;height:14px}
+.vtabs{display:flex;gap:4px;margin:18px 0 0}
+.vtabs span{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;color:var(--sec);font-size:13.5px}
+.vtabs span.on{background:var(--active);color:var(--text);font-weight:500}
+.vtabs svg.i{width:15px;height:15px}
+.bar .ib2{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--sec)}
+.bar .ib2 svg.i{width:15px;height:15px}
+.ncards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.nc{background:var(--app);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px;position:relative}
+.nc b{font-size:15px;font-weight:600}.nc p{margin:0;color:var(--sec);font-size:13px;line-height:1.45}
+.nc .ft{margin-top:auto;display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+.nc .ft .tchip{font-size:11.5px;padding:2px 8px 2px 6px}.nc .ft .tchip svg.i{width:12px;height:12px}
+.nc.sl{box-shadow:0 0 0 2px var(--accent)}
+.nc .ck{position:absolute;top:12px;right:12px;width:20px;height:20px;border-radius:50%;background:var(--chip)}
+.nc.sl .ck{background:var(--accent);display:grid;place-items:center;color:#fff}
+.nc.sl .ck svg.i{width:12px;height:12px;color:#fff}
+.bulk{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;display:flex;align-items:center;gap:6px;background:var(--surface);box-shadow:var(--shadow);border-radius:999px;padding:6px 8px 6px 16px;font-size:13.5px}
+.bulk span{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;color:var(--sec)}
+.bulk span.n{color:var(--text);font-weight:600;padding-left:0}
+.bulk svg.i{width:15px;height:15px}
+.foot{display:flex;align-items:center;gap:4px;padding:6px 8px 4px}
+.foot .vault{margin:0;padding:6px 8px;flex:1}
+.foot .fi{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--sec)}
+.foot .fi svg.i{width:16px;height:16px}
+.foot .fi.sync{color:var(--ok)}
+.doc{position:relative}
+.ph .chips{flex-wrap:nowrap;overflow:hidden;margin:0 0 12px}
+.ph .chips span{font-size:14px;padding:7px 13px;white-space:nowrap}
+.ghost,.cta,.bulk span,.seg span{white-space:nowrap}
+.seg.ic span:not(.on){padding:5px 9px;font-size:0;gap:0}
+.vtabs span svg.car{width:12px;height:12px;color:var(--muted)}
+.vmenu{position:absolute;left:62px;top:186px;width:200px;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:6;font-size:14px}
+.vmenu div{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:9px}
+.vmenu div.on{background:var(--active)}
+.vmenu svg.i{width:15px;height:15px;color:var(--sec)}
+.vmenu svg.ck{margin-left:auto;color:var(--accent)}
+.vmenu .lab{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+.vmenu hr{border:0;height:4px;margin:0}
+.tfilter{display:flex;align-items:center;gap:6px;margin:2px 8px 4px;padding:5px 10px;border-radius:999px;background:var(--chip);color:var(--muted);font-size:13px}
+.tfilter svg.i{width:13px;height:13px}
+.ghost.act{background:var(--active);color:var(--text)}
+/* IPHONE */
+.ph{width:393px;height:852px;position:relative;padding:58px 16px 0;overflow:hidden}
+.ph .nav{display:flex;align-items:center;justify-content:space-between;height:44px}
+.ph .round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--text)}
+.ph .lt{display:flex;background:var(--chip);border-radius:999px;padding:3px}
+.ph .lt span{width:40px;height:38px;border-radius:999px;display:grid;place-items:center;color:var(--sec)}
+.ph .lt span.on{background:var(--surface);color:var(--text)}
+.ph h1{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:10px 4px 14px;display:flex;align-items:center;gap:12px}
+.ph .srch{display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:16px;margin-bottom:18px}
+.ph .lbl{font-size:13px;color:var(--sec);padding:6px 6px 8px;display:flex;justify-content:space-between}
+.card{background:var(--surface);border-radius:20px;padding:6px}
+.prow{display:flex;align-items:center;gap:14px;padding:10px;border-radius:14px;font-size:17px;font-weight:500;min-height:56px}
+.prow .bd{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent);flex:none}
+.prow .bd.n{background:var(--chip);color:var(--sec)}
+.prow .bd svg.i{width:19px;height:19px}
+.prow .t{display:flex;flex-direction:column;min-width:0}
+.prow small{font-size:13.5px;color:var(--sec);font-weight:400}
+.prow .chev{margin-left:auto;color:var(--muted);width:16px;height:16px}
+.prow .c+svg.chev{margin-left:10px}.prow .c{margin-left:auto;font-size:14px;color:var(--muted);font-weight:400}
+.tbar{position:absolute;left:16px;right:16px;bottom:26px;display:flex;justify-content:space-between}
+.tb{display:flex;background:var(--surface);border-radius:999px;padding:5px;box-shadow:var(--shadow)}
+.tb span{width:62px;height:50px;border-radius:999px;display:grid;place-items:center;color:var(--sec)}
+.tb span.on{background:var(--active);color:var(--text)}
+.tb span svg.i{width:22px;height:22px}
+.tb .plus{width:50px;background:var(--text);color:var(--app);border-radius:50%}
+.vpill{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.vpill span{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--chip);color:var(--sec);font-size:14px;white-space:nowrap}
+.vpill span.on{background:var(--text);color:var(--app);font-weight:500}
+.vpill svg.i{width:15px;height:15px}
+.nrow{display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:14px}
+.nrow .t{display:flex;flex-direction:column;min-width:0;flex:1}
+.nrow b{font-weight:500;font-size:16px}
+.nrow small{color:var(--sec);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph .title{font-size:28px;margin:14px 2px 12px}
+.ph .p{font-size:16px}
+.ph .props{grid-template-columns:110px 1fr;font-size:15px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute">
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
+<symbol id="rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></symbol>
+<symbol id="people" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+<symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M9 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3"/><path d="M9 15h3l8.5-8.5a2.1 2.1 0 0 0-3-3L9 12z"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+<symbol id="lines" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+<symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/></symbol>
+<symbol id="board" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="2"/><rect x="10" y="4" width="5" height="11" rx="2"/><rect x="17" y="4" width="4" height="7" rx="2"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="circlecheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="timeline" viewBox="0 0 24 24"><path d="M4 6h9M8 12h10M6 18h7"/></symbol>
+<symbol id="brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h0a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="sort" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-1 9z"/></symbol>
+<symbol id="graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h8M6 8v8M18 8v8M8 18h8"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+<symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+<symbol id="side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+<symbol id="building" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 17v5M9 10.8V5h6v5.8l2 3.2H7z"/></symbol>
+<symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="move" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M10 13h6M13 10l3 3-3 3"/></symbol>
+<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="folders" viewBox="0 0 24 24"><path d="M8 4h3l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M3 9v8a3 3 0 0 0 3 3h10"/></symbol>
+<symbol id="shapes" viewBox="0 0 24 24"><circle cx="7" cy="7" r="3.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><path d="M7 13.5 10.5 20h-7z"/><circle cx="17" cy="17" r="3.5"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 5 8-5"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+<symbol id="scale" viewBox="0 0 24 24"><path d="M12 4v16M6 20h12M5 8h14M5 8l-2.5 6a3 3 0 0 0 5 0zM19 8l-2.5 6a3 3 0 0 0 5 0z"/></symbol>
+<symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a13 13 0 0 1-2.4 3.2M6.5 7.6A13 13 0 0 0 2.5 12c1 2 4.500 6 9.5 6a9.500 9.500 0 0 0 3.600-.7"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></symbol>
+</svg>
+
+<!-- shared mac pieces via JS -->
+<div id="root"></div>
+<script>
+const I=(n,c='')=>`<svg class="i ${c}"><use href="#${n}"/></svg>`;
+const places=[['sun','Daily','',0],['inbox','Inbox','6',0],['rocket','Projects','23',0],['people','People','340',0],['bulb','Knowledge','489',0],['book','Sources','1,904',0]];
+function topbar(tab){return `<div class="top"><span class="pill on">${I('home')}Home</span><span class="ib">${I('chat')}</span><span class="ib">${I('cal')}</span><span style="width:60px"></span><span class="ib">${I('search')}</span><span style="width:20px"></span><span class="ib">${I('side')}</span><span class="ib">${I('left')}</span><span class="ib">${I('right')}</span><span class="tab">${tab}${I('x')}</span><span class="ib">${I('plus')}</span></div>`}
+function side(sel,exp){
+const R3=(i,n,c,o={})=>`<div class="row ${o.l1?'l1':''} ${o.k===sel?'sel':''}">${o.tw?I(o.tw,'tw'):'<span class="sp"></span>'}${I(i)}${n}${c?`<span class="c">${c}</span>`:''}</div>`;
+const H=(n,open)=>`<div class="hd">${n}${I(open?'down':'right','car')}</div>`;
+const T=sel==='Types';
+return `<div class="side s3">
+<div class="qa"><span>${I('sun')}</span><span class="${sel==='All notes'?'on':''}">${I('list')}</span><span>${I('check')}</span><span>${I('graph')}</span><span>${I('brain')}</span></div>
+${H('Pinned',1)}${R3('user','People','211')}${R3('rocket','DeepAgent','49')}${R3('list','Weekly priorities','')}
+${H('Folders',1)}<div class="tfilter">${I('search')}Filter folders</div>
+${R3('folder','Active','620',{tw:'down'})}${R3('rocket','Projects','594',{l1:1,tw:exp?'down':'right',k:'Projects'})}${exp?R3('folder','DeepAgent','49',{l1:1})+R3('folder','Kore','8',{l1:1}):''}${R3('target','Goals','26',{l1:1})}
+${R3('folder','CRM','342',{tw:T?'right':'down'})}${T?'':R3('user','People','211',{l1:1,k:'People'})+R3('building','Companies','131',{l1:1})}
+${R3('sun','daily','934')}${R3('inbox','Inbox','6',{k:'Inbox'})}${R3('book','Input','1,904',{tw:'right',k:'Sources'})}${R3('bulb','Knowledge','489',{tw:'right'})}
+${H('Types',T)}${T?`<div class="row sel"><span class="sp"></span>${I('shapes')}All types<span class="c">8</span></div>`+R3('user','Person','212')+R3('rocket','Project','174')+R3('cal','Meeting','449'):''}
+${H('Tags',0)}${H('Library',0)}
+<div class="foot" style="margin-top:auto"><div class="vault"><span class="sw"></span>marioverse.ai${I('down','car')}</div><span class="fi sync">${I('cloud')}</span><span class="fi">${I('chart')}</span><span class="fi">${I('settings')}</span></div></div>`}
+const subs=[['DeepAgent',49,'active'],['Kore',8,'active'],['Job Search 2026',184,'active'],['Product Heroes',76,'active'],['Captoo.io',110,'paused'],['Buildrs',11,'active'],['Content',31,'active'],['Ortodonzia AI',22,'paused']];
+const types=[['sun','Day','932','daily/'],['rocket','Project','174','Active/Projects'],['target','Goal','26','Active/Goals'],['user','Person','212','CRM/People'],['building','Company','130','CRM/Companies'],['bulb','Idea','438','Knowledge'],['book','Source','1,043','Input'],['cal','Meeting','449','Input/Granola']];
+const people=[['Giulia Bianchi','DeepAgent','#4f46e5','Customer Success','2 days ago','#domain/ai'],['Luca Ferri','Product Heroes','#f97316','Coach','last week','#domain/product'],['Sara Conti','Sendcloud','#0ea5e9','Head of Product','Nov 18','#domain/career'],['Marco De Luca','DeepAgent','#4f46e5','CTO','yesterday','#domain/ai'],['Elena Russo','Buildrs','#16a34a','Founder','Oct 30','#domain/product'],['Paolo Greco','Coverzen','#a855f7','CEO','Sep 12','#domain/career'],['Chiara Gallo','Product Heroes','#f97316','Program lead','Nov 27','#domain/product'],['Davide Marino','Captoo','#e11d48','Co-founder','Aug 4','#domain/ai']];
+const S={};const TALL=new URLSearchParams(location.search).get("h");
+S.mac1=`<div class="mac">${topbar('People')}<div class="body">${side('People')}<div class="doc">
+<div class="h"><span class="badge">${I('people')}</span><div><h1>People</h1><div class="meta"><span>CRM/People</span><span>·</span><span>211 notes</span><span>·</span><span>New notes are</span><span class="tchip">${I('user')}Person</span></div></div></div>
+<div class="bar"><span class="vtabs" style="margin:0"><span class="on">${I('table')}All people${I('down','car')}</span><span>${I('board')}By company</span><span>${I('cal')}Last met</span><span style="color:var(--muted)">${I('plus')}</span></span><span class="ghost">${I('filter')}Filter</span><span class="ghost">${I('sort')}Last met</span><span class="ib2">${I('dots')}</span><span class="cta">${I('plus')}New person</span></div>
+<div class="vmenu"><div class="lab">Show as</div><div>${I('lines')}List</div><div>${I('grid')}Cards</div><div class="on">${I('table')}Table${I('check','ck')}</div><div>${I('board')}Board</div><div>${I('cal')}Calendar</div><div>${I('timeline')}Timeline</div><hr><div>${I('edit')}Rename view</div><div>${I('trash')}Delete view</div></div>
+<table><tr><th>Name</th><th>${I('building')}Company</th><th>${I('briefcase')}Role</th><th>${I('clock')}Last met</th><th>${I('hash')}Topic</th></tr>
+${people.map((p,k)=>`<tr class="r ${k===1?'hv':''}"><td><span class="who"><span class="av">${I('user')}</span>${p[0]}</span></td><td><span class="co"><span class="av" style="width:20px;height:20px;background:transparent">${I('building')}</span>${p[1]}</span></td><td>${p[3]}</td><td class="tag">${p[4]}</td><td class="tag">${p[5]}</td></tr>`).join('')}
+</table></div></div></div>`;
+S.mac2=`<div class="mac">${topbar('Kore')}<div class="body">${side('Projects')}<div class="doc">
+<div class="crumb"><span class="pl"><span class="dotp">${I('rocket')}</span>Projects</span>${I('right','chev')}<span>Kore</span></div>
+<div class="title">Kore</div>
+<div class="props"><span class="k">${I('sparkle')}Type</span><span><span class="tchip">${I('rocket')}Project</span></span>
+<span class="k">${I('target')}Status</span><span class="st">active</span>
+<span class="k">${I('briefcase')}Role</span><span>bet</span>
+<span class="k">${I('people')}People</span><span><a style="color:var(--accent)">Giulia Bianchi</a>, <a style="color:var(--accent)">Marco De Luca</a></span></div>
+<p class="p">Local-first notes for humans and agents. Plain Markdown in a folder, no account. Next: one simple structure for every vault, so anyone can find a note in three seconds.</p>
+<p class="p">Linked: <a>Cyber Brain</a>, <a>DeepAgent</a>, <a>2026-12-06</a></p>
+</div></div></div>`;
+S.mac4=`<div class="mac">${topbar('Call con Andrea Neri')}<div class="body">${side('Inbox')}<div class="doc"><div class="crumb"><span class="pl" style="background:var(--chip)"><span class="dotp" style="background:var(--chip);color:var(--sec)">${I('inbox')}</span>Inbox</span>${I('right','chev')}<span>Call con Andrea Neri</span></div>
+<div class="title" style="font-size:26px;margin-top:26px">Call con Andrea Neri</div>
+<div class="suggest">${I('people')}This note is about a person. <span class="go">${I('move')}<span>Move to <b>People</b></span></span><span class="x">${I('x')}</span></div>
+<p class="p" style="color:var(--sec)">Andrea lavora in Satispay, ci siamo sentiti per il pilot WhatsApp…</p>
+</div></div></div>`;
+S.mac3=`<div class="mac">${topbar('People')}<div class="body">${side('People')}<div class="doc">
+<div class="h"><span class="badge">${I('people')}</span><div><h1>People</h1><div class="meta">CRM/People · 211 notes</div></div></div></div></div>
+<div class="scrim"></div>
+<div class="sheet"><h2>Make "CRM/People" a place</h2>
+<div class="field"><span class="l">Name in the sidebar</span><span class="inp">People</span></div>
+<div class="field"><span class="l">Icon</span><div class="icons">${['people','user','rocket','bulb','book','building','briefcase','sun','target'].map((n,k)=>`<span class="${k===0?'on':''}">${I(n)}</span>`).join('')}</div></div>
+<div class="field"><span class="l">New notes here are</span>
+<div class="opt on"><span class="dotp" style="background:var(--soft);color:var(--accent)">${I('user')}</span><span class="t">Person<small>211 notes here already are · 6 fields</small></span><span class="radio"></span></div>
+<div class="opt"><span class="dotp">${I('list')}</span><span class="t">Just notes<small>No fields, no table columns</small></span><span class="radio"></span></div></div>
+<div class="acts"><span class="btn2">Cancel</span><span class="cta" style="margin:0">${I('pin')}Add place</span></div></div></div>`;
+S.mac3=S.mac3.replace('<div class="scrim">','<div class="scrim" style="position:fixed">').replace('<div class="sheet">','<div class="sheet" style="position:fixed">');
+const tbar=(on)=>`<div class="tbar"><span class="tb"><span class="${on===0?'on':''}">${I('edit')}</span><span class="${on===1?'on':''}">${I('list')}</span><span class="${on===2?'on':''}">${I('circlecheck')}</span></span><span class="tb"><span style="width:50px">${I('chat')}</span><span class="plus">${I('plus')}</span></span></div>`;
+S.mac5=`<div class="mac">${topbar('Projects')}<div class="body">${side('Projects','Projects')}<div class="doc">
+<div class="h"><span class="badge">${I('rocket')}</span><div><h1>Projects</h1><div class="meta"><span>Active/Projects</span><span>·</span><span>23 folders</span><span>·</span><span>594 notes</span></div></div></div>
+<div class="bar"><span class="vtabs" style="margin:0"><span class="on">${I('lines')}Active${I('down','car')}</span><span>${I('board')}By status</span><span style="color:var(--muted)">${I('plus')}</span></span><span class="ghost">${I('filter')}Filter</span><span class="ghost">${I('sort')}Updated</span><span class="ib2">${I('settings')}</span><span class="cta">${I('plus')}New project</span></div>
+<div class="h3">${I('folder')}Folders</div>
+<div class="fcards">${subs.slice(0,7).map(x=>`<div class="fc"><div class="tp"><span class="bd">${I('folder')}</span><span class="st ${x[2]==='paused'?'pz':''}" style="font-size:12px;color:var(--sec)">${x[2]}</span></div><b>${x[0]}</b><small>${x[1]} notes</small></div>`).join('')}<div class="fc more">+ 16 more</div></div>
+<div class="h3">${I('list')}Notes in this folder</div>
+<div class="nrow" style="padding:8px 4px"><span class="av">${I('list')}</span><span class="t"><b style="font-size:14.5px">Projects overview</b></span><span class="tag" style="font-size:13px">Dec 1</span></div>
+<div class="nrow" style="padding:8px 4px"><span class="av">${I('list')}</span><span class="t"><b style="font-size:14.5px">Weekly priorities</b></span><span class="tag" style="font-size:13px">Nov 30</span></div>
+</div></div></div>`;
+S.mac6=`<div class="mac">${topbar('Types')}<div class="body">${side('Types')}<div class="doc">
+<div class="h"><span class="badge">${I('shapes')}</span><div><h1>Types</h1><div class="meta">What your notes are. Each type opens as a table, wherever its notes live.</div></div></div>
+<div class="tcards">${types.map(t=>`<div class="tc"><span class="bd">${I(t[0])}</span><div><b>${t[1]}</b></div><span class="n">${t[2]}</span><small>mostly in ${t[3]}</small></div>`).join('')}</div>
+</div></div></div>`;
+S.ph4=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="lt"><span class="on">${I('lines')}</span><span>${I('table')}</span><span>${I('board')}</span></span><span class="round">${I('dots')}</span></div>
+<h1><span class="badge" style="width:38px;height:38px">${I('rocket')}</span>Projects</h1>
+<div class="lbl"><span>Folders · 23</span></div>
+<div class="card">${subs.slice(0,6).map(x=>`<div class="prow"><span class="bd n">${I('folder')}</span><span class="t">${x[0]}<small><span class="st ${x[2]==='paused'?'pz':''}">${x[2]}</span> · ${x[1]} notes</small></span>${I('right','chev')}</div>`).join('')}</div>
+${tbar(1)}</div>`;
+S.ph5=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="round">${I('dots')}</span></div>
+<h1><span class="badge" style="width:38px;height:38px">${I('shapes')}</span>Types</h1>
+<div class="card">${types.map(t=>`<div class="prow" style="min-height:52px"><span class="bd">${I(t[0])}</span><span class="t">${t[1]}<small>mostly in ${t[3]}</small></span><span class="c">${t[2]}</span>${I('right','chev')}</div>`).join('')}</div>
+${tbar(1)}</div>`;
+S.ph1=`<div class="ph"><div class="nav"><span></span><span class="round">${I('dots')}</span></div><h1>Notes</h1>
+<div class="srch">${I('search')}Search</div>
+<div class="lbl"><span>Pinned</span><span style="color:var(--accent)">Edit</span></div>
+<div class="card">${places.map(([i,n,c])=>`<div class="prow" style="min-height:50px;padding:7px 10px"><span class="bd">${I(i)}</span>${n}<span class="c">${c}</span>${I('right','chev')}</div>`).join('')}</div>
+<div class="card" style="margin-top:12px"><div class="prow" style="min-height:50px;padding:7px 10px"><span class="bd n">${I('folders')}</span>All folders${I('right','chev')}</div><div class="prow" style="min-height:50px;padding:7px 10px"><span class="bd n">${I('shapes')}</span>Types<span class="c">8</span>${I('right','chev')}</div></div>
+${tbar(1)}</div>`;
+S.ph2=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="lt"><span class="on">${I('lines')}</span><span>${I('grid')}</span><span>${I('table')}</span><span>${I('board')}</span></span><span class="round">${I('dots')}</span></div>
+<h1><span class="badge" style="width:38px;height:38px">${I('people')}</span>People</h1>
+<div class="vpill" style="flex-wrap:nowrap;overflow:hidden"><span class="on">All 211</span><span>DeepAgent</span><span>Product Heroes</span><span>${I('filter')}</span></div>
+<div class="card">${people.slice(0,7).map(p=>`<div class="nrow"><span class="av" style="width:36px;height:36px">${I('user')}</span><span class="t"><b>${p[0]}</b><small>${p[3]} · ${p[1]} · ${p[4]}</small></span></div>`).join('')}</div>
+${tbar(1)}</div>`;
+S.ph3=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="round">${I('dots')}</span></div>
+<div class="crumb" style="margin-top:12px"><span class="pl"><span class="dotp" style="background:var(--chip);color:var(--sec)">${I('inbox')}</span>Inbox</span>${I('right','chev')}<span>Call con Andrea Neri</span></div>
+<div class="title">Call con Andrea Neri</div>
+<div class="suggest">${I('people')}About a person. <span class="go">${I('move')}<span>Move to <b>People</b></span></span></div>
+<p class="p" style="color:var(--sec)">Andrea lavora in Satispay, ci siamo sentiti per il pilot WhatsApp…</p>
+${tbar(0)}</div>`;
+
+const R=(i,t)=>`<span class="rel">${I(i)}${t}</span>`;
+const personProps=(hv)=>`<div class="np">
+<span class="k">${I('building')}Company</span><span class="v">${R('building','DeepAgent')}</span>
+<span class="k">${I('briefcase')}Role</span><span class="v ${hv?'hv':''}">Customer Success</span>
+<span class="k">${I('mail')}Email</span><span class="v">giulia@example.com</span>
+<span class="k">${I('clock')}Last met</span><span class="v">Dec 4, 2026</span>
+<span class="k">${I('flag')}Status</span><span class="v"><span class="selv">active</span></span>
+<span class="k">${I('rocket')}Projects</span><span class="v">${R('rocket','DeepAgent')}${R('rocket','Kore')}</span>
+</div>`;
+const fold=`<div class="fold"><span>${I('plus')}Add a property</span><span>${I('right')}2 empty</span><span>${I('eyeoff')}5 from agents</span></div>`;
+const idrow=(types,tags)=>`<div class="idrow">${types.map(t=>`<span class="tchip big">${I(t[0])}${t[1]}</span>`).join('')}${tags.map(t=>`<span class="tg">${I('hash')}${t}</span>`).join('')}<span class="addc">${I('plus')}</span></div>`;
+const crumbP=(i,pl,rest)=>`<div class="crumb"><span class="pl"><span class="dotp">${I(i)}</span>${pl}</span>${rest.map(r=>`${I('right','chev')}<span>${r}</span>`).join('')}</div>`;
+S.n1=`<div class="mac">${topbar('Giulia Bianchi')}<div class="body">${side('People')}<div class="doc">
+${crumbP('people','People',['Giulia Bianchi'])}
+<div class="title t2">Giulia Bianchi</div>
+${idrow([['user','Person']],['ai'])}
+${personProps(true)}${fold}
+<p class="p">Segue i clienti enterprise di DeepAgent. Conosciuta al kickoff del pilot WhatsApp, molto diretta, preferisce i vocali alle call.</p>
+<div class="h2n">Ultimi incontri</div>
+<p class="p"><a>2026-12-04</a> Allineamento sul rollout agli SMB. Vuole una demo del flusso di handoff entro metà mese.</p>
+</div></div></div>`;
+const POP=`<div class="pop" style="left:0;top:40px">
+<div class="srchp">${I('search')}Search types</div>
+<div class="it on"><span class="dotp" style="background:var(--soft);color:var(--accent)">${I('user')}</span>Person${I('check','ck')}</div>
+<div class="lab">Add a type</div>
+<div class="it"><span class="dotp">${I('building')}</span>Company<small>4 fields</small></div>
+<div class="it"><span class="dotp">${I('rocket')}</span>Project<small>4 fields</small></div>
+<div class="it"><span class="dotp">${I('cal')}</span>Meeting<small>3 fields</small></div>
+<div class="lab">This type</div>
+<div class="it"><span class="dotp">${I('settings')}</span>Edit Person fields</div>
+<div class="it"><span class="dotp">${I('table')}</span>Open all 212 people</div>
+</div>`;
+S.n2=S.n1.replace('<span class="addc">',POP+'<span class="addc">');
+S.n3=`<div class="mac">${topbar('Pricing call, Dec 4')}<div class="body">${side('Sources')}<div class="doc">
+${crumbP('book','Sources',['Granola','Pricing call, Dec 4'])}
+<div class="title t2">Pricing call, Dec 4</div>
+${idrow([['cal','Meeting'],['scale','Decision']],['product'])}
+<div class="np">
+<span class="grp">${I('cal')}Meeting</span>
+<span class="k">${I('clock')}Date</span><span class="v">Dec 4, 2026 · 15:00</span>
+<span class="k">${I('people')}Attendees</span><span class="v">${R('user','Giulia Bianchi')}${R('user','Marco De Luca')}</span>
+<span class="k">${I('rocket')}Project</span><span class="v">${R('rocket','DeepAgent')}</span>
+<span class="grp">${I('scale')}Decision</span>
+<span class="k">${I('flag')}Outcome</span><span class="v"><span class="selv">approved</span></span>
+<span class="k">${I('target')}Chosen</span><span class="v">Per-seat plan from January, usage add-on later</span>
+<span class="k">${I('clock')}Review on</span><span class="v empty">Empty</span>
+</div>${fold}
+<p class="p">Abbiamo confrontato tre opzioni di pricing. Il per-seat vince perché le agenzie vogliono un costo prevedibile.</p>
+</div></div></div>`;
+S.np1=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="round">${I('dots')}</span></div>
+<div style="margin-top:12px">${crumbP('people','People',['Giulia Bianchi'])}</div>
+<div class="title">Giulia Bianchi</div>
+${idrow([['user','Person']],['ai'])}
+<div class="card" style="padding:6px 8px"><div class="np" style="margin:0">
+<span class="k">${I('building')}Company</span><span class="v">${R('building','DeepAgent')}</span>
+<span class="k">${I('briefcase')}Role</span><span class="v">Customer Success</span>
+<span class="k">${I('clock')}Last met</span><span class="v">Dec 4, 2026</span>
+<span class="k">${I('flag')}Status</span><span class="v"><span class="selv">active</span></span>
+<span class="k">${I('rocket')}Projects</span><span class="v">${R('rocket','DeepAgent')}${R('rocket','Kore')}</span>
+</div></div>
+<div class="fold" style="margin-bottom:8px"><span>${I('right')}3 empty</span><span>${I('eyeoff')}5 from agents</span></div>
+<p class="p">Segue i clienti enterprise di DeepAgent. Conosciuta al kickoff del pilot WhatsApp.</p>
+${tbar(1)}</div>`;
+S.np2=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="round">${I('dots')}</span></div>
+<div style="margin-top:12px">${crumbP('book','Sources',['Granola'])}</div>
+<div class="title">Pricing call, Dec 4</div>
+${idrow([['cal','Meeting'],['scale','Decision']],[])}
+<div class="card" style="padding:6px 8px"><div class="np" style="margin:0">
+<span class="grp">${I('cal')}Meeting</span>
+<span class="k">${I('clock')}Date</span><span class="v">Dec 4 · 15:00</span>
+<span class="k">${I('people')}Attendees</span><span class="v">${R('user','Giulia Bianchi')}${R('user','Marco De Luca')}</span>
+<span class="grp">${I('scale')}Decision</span>
+<span class="k">${I('flag')}Outcome</span><span class="v"><span class="selv">approved</span></span>
+<span class="k">${I('target')}Chosen</span><span class="v">Per-seat plan from January</span>
+</div></div>
+<div class="fold"><span>${I('right')}1 empty</span><span>${I('eyeoff')}5 from agents</span></div>
+${tbar(1)}</div>`;
+
+const seg3=(on)=>`<span class="seg">${[['list','Notes'],['folder','Folders'],['shapes','Types']].map(([i,n])=>`<span class="${n===on?'on':''}">${I(i)}${n}</span>`).join('')}</span>`;
+const F=(l,n,c,o={})=>`<div class="fr l${l} ${o.hv?'hv':''} ${o.dim?'dim':''}">${o.leaf?'<span style="width:14px"></span>':I(o.open?'down':'right','car')}${I('folder','fi')}${n}${o.pin?`<span class="pinned">${I('pin')}Pinned</span>`:''}<span class="c">${c}</span>${o.extra||''}</div>`;
+const CTX=`<div class="ctx"><div class="on">${I('pin')}Pin to sidebar</div><div>${I('plus')}New note here</div><div>${I('folder')}New folder</div><div>${I('move')}Move to…</div></div>`;
+const ftree=(ctx)=>`<div class="ftree">
+${F(0,'Active','620',{open:1})}
+${F(1,'Projects','594',{pin:'Projects'})}
+${F(1,'Goals','26',{leaf:1})}
+${F(0,'CRM','342',{open:1})}
+${F(1,'People','211',{pin:'People',leaf:1})}
+${F(1,'Companies','131',{leaf:1,hv:ctx,extra:ctx?CTX:''})}
+${F(0,'daily','934',{pin:'Daily',leaf:1})}
+${F(0,'Inbox','6',{pin:'Inbox',leaf:1})}
+${F(0,'Input','1,904',{pin:'Sources'})}
+${F(0,'Knowledge','489',{pin:'Knowledge'})}
+${F(0,'Output','58',{})}
+${F(0,'Resources','112',{})}
+${F(0,'System','94',{dim:1})}
+</div>`;
+const allH=(on,meta)=>`<div class="h"><span class="badge">${I('list')}</span><div><h1>All notes</h1><div class="meta">${meta}</div></div></div><div class="bar">${seg3(on)}<span class="ghost">${I('search')}Search</span></div>`;
+S.a1=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc">${allH('Folders','Every folder in the vault, pinned or not.')}${ftree(true)}</div></div></div>`;
+S.a2=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc">${allH('Types','What your notes are. Each type opens as a table, wherever its notes live.')}<div class="tcards" style="margin-top:8px">${types.map(t=>`<div class="tc"><span class="bd">${I(t[0])}</span><div><b>${t[1]}</b></div><span class="n">${t[2]}</span><small>mostly in ${t[3]}</small></div>`).join('')}</div></div></div></div>`;
+S.ap0=`<div class="ph"><div class="nav"><span></span><span class="round">${I('dots')}</span></div><h1>Notes</h1>
+<div class="srch">${I('search')}Search</div>
+<div class="lbl"><span>Pinned</span><span style="color:var(--accent)">Edit</span></div>
+<div class="card">${places.map(([i,n,c])=>`<div class="prow" style="min-height:50px;padding:7px 10px"><span class="bd">${I(i)}</span>${n}<span class="c">${c}</span>${I('right','chev')}</div>`).join('')}</div>
+<div class="card" style="margin-top:12px"><div class="prow" style="min-height:50px;padding:7px 10px"><span class="bd n">${I('list')}</span>All notes<span class="c">4,617</span>${I('right','chev')}</div></div>
+${tbar(1)}</div>`;
+S.ap1=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="round">${I('dots')}</span></div><h1>All notes</h1>
+${seg3('Folders')}
+<div class="card">
+${F(0,'Active','620',{open:1})}${F(1,'Projects','594',{pin:'Projects'})}${F(1,'Goals','26',{leaf:1})}
+${F(0,'CRM','342',{})}${F(0,'daily','934',{pin:'Daily',leaf:1})}${F(0,'Inbox','6',{pin:'Inbox',leaf:1})}${F(0,'Input','1,904',{pin:'Sources'})}${F(0,'Knowledge','489',{pin:'Knowledge'})}${F(0,'Output','58',{})}${F(0,'Resources','112',{})}
+</div>
+${tbar(1)}</div>`;
+
+const sr=(i,n,c,o={})=>`<div class="row ${o.in?'in1':''} ${o.sel?'sel':''}" ${o.dim?'style="color:var(--muted)"':''}>${o.car?I(o.car,'car'):(o.nc?'':'<span style="width:9px"></span>')}${I(i)}${n}${c?`<span class="c">${c}</span>`:''}</div>`;
+const side2=(cust)=>`<div class="side s2" style="position:relative">
+${[['pen','Daily notes'],['edit','New note'],['list','All notes'],['check','Tasks'],['graph','Graph']].map(([i,n])=>`<div class="row" style="font-size:15px;gap:12px;padding:6px 12px"><svg class="i" style="width:20px;height:20px"><use href="#${i}"/></svg>${n}</div>`).join('')}
+<div class="sec"><span>Pinned</span>${I('dots')}</div>
+${sr('folder','People','211',{nc:1})}${sr('folder','DeepAgent','49',{nc:1})}${sr('list','Weekly priorities','',{nc:1})}
+<div class="sec"><span>Folders</span>${I('plus')}</div>
+${sr('folder','Active','620',{car:'down'})}${sr('folder','Projects','594',{in:1,car:'right'})}${sr('folder','Goals','26',{in:1})}
+${sr('folder','CRM','342',{car:'right',sel:1})}${sr('folder','daily','934')}${sr('folder','Inbox','6')}${sr('folder','Input','1,904',{car:'right'})}${sr('folder','Knowledge','489',{car:'right'})}
+<div class="sec"><span>Types</span>${I('plus')}</div>
+${sr('user','Person','212',{nc:1})}${sr('rocket','Project','174',{nc:1})}${sr('cal','Meeting','449',{nc:1})}
+<div class="row" style="color:var(--muted);font-size:13px;padding:4px 12px">5 more</div>
+<div class="sec"><span>Tags</span>${I('right')}</div>
+<div class="vault"><span class="sw"></span>marioverse.ai</div>
+${cust?`<div class="cust"><div class="lab">Customize sidebar</div>
+${[['pin','Pinned',1],['folder','Folders',1],['shapes','Types',1],['hash','Tags',1]].map(x=>`<div class="it"><span class="grip">⠿</span>${I(x[0])}${x[1]}<span class="tgl ${x[2]?'on':''}"></span></div>`).join('')}
+<div class="lab" style="padding-top:10px">Folders</div>
+<div class="it">${I('eyeoff')}Hide system folders<span class="tgl on"></span></div>
+<div class="it">${I('hash')}Show note counts<span class="tgl on"></span></div></div>`:''}
+</div>`;
+const crmDoc=`<div class="doc"><div class="h"><span class="badge">${I('folder')}</span><div><h1>CRM</h1><div class="meta"><span>2 folders</span><span>·</span><span>342 notes</span></div></div></div>
+<div class="bar"><span class="seg"><span class="on">${I('lines')}List</span><span>${I('table')}Table</span><span>${I('board')}Board</span></span><span class="ghost">${I('filter')}Filter</span><span class="cta">${I('plus')}New note</span></div>
+<div class="h3">${I('folder')}Folders</div>
+<div class="fcards">${[['People',211],['Companies',131]].map(x=>`<div class="fc"><div class="tp"><span class="bd">${I('folder')}</span></div><b>${x[0]}</b><small>${x[1]} notes</small></div>`).join('')}</div></div>`;
+S.s1=`<div class="mac">${topbar('CRM')}<div class="body">${side2(false)}${crmDoc}</div></div>`;
+S.s2=`<div class="mac">${topbar('CRM')}<div class="body">${side2(true)}${crmDoc}</div></div>`;
+
+const r3=(i,n,c,o={})=>`<div class="row ${o.l1?'l1':''} ${o.sel?'sel':''} ${o.hv?'hv':''}">${o.tw?I(o.tw,'tw'):'<span class="sp"></span>'}${I(i,o.ty?'ty':'')}${n}${c?`<span class="c">${c}</span>`:''}</div>`;
+const hd=(n,open,o={})=>`<div class="hd ${o.hv?'hv':''}">${n}${I(open?'down':'right','car')}${o.hv?`<span class="act">${I('plus')}${I('dots')}</span>`:''}${o.menu||''}</div>`;
+const HMENU=`<div class="hmenu"><div>${I('plus')}New folder</div><div>${I('down')}Collapse</div><hr><div class="on">${I('eyeoff')}Hide Folders</div><div>${I('hash')}Show counts<span class="k">On hover</span></div><div>${I('folder')}System folders<span class="k">Hidden</span></div></div>`;
+const side3=(v)=>`<div class="side s3">
+<div class="qa"><span>${I('sun')}</span><span class="${v===1?'on':''}">${I('list')}</span><span>${I('check')}</span><span>${I('graph')}</span></div>
+${hd('Pinned',1)}
+${r3('user','People','211')}${r3('rocket','DeepAgent','49')}${r3('list','Weekly priorities','')}
+${hd('Folders',1,{hv:v===2,menu:v===2?HMENU:''})}
+${r3('folder','Active','620',{tw:'down'})}
+${r3('rocket','Projects','594',{l1:1,tw:'right'})}${r3('target','Goals','26',{l1:1})}
+${r3('folder','CRM','342',{tw:'down'})}
+${r3('user','People','211',{l1:1,sel:v===1,hv:v===2})}${r3('building','Companies','131',{l1:1})}
+${r3('sun','daily','934')}${r3('inbox','Inbox','6')}${r3('book','Input','1,904',{tw:'right'})}${r3('bulb','Knowledge','489',{tw:'right'})}${r3('folder','Output','58',{tw:'right'})}
+${v===3?hd('Types',1)+r3('user','Person','212')+r3('rocket','Project','174')+r3('cal','Meeting','449')+r3('building','Company','130'):hd('Types',0)}
+${hd('Tags',0)}
+<div class="vault"><span class="sw"></span>marioverse.ai</div></div>`;
+const peopleDoc=`<div class="doc"><div class="h"><span class="badge">${I('user')}</span><div><h1>People</h1><div class="meta"><span>CRM/People</span><span>·</span><span>211 notes</span><span>·</span><span>New notes are</span><span class="tchip">${I('user')}Person</span></div></div></div>
+<div class="bar"><span class="seg"><span>${I('lines')}List</span><span class="on">${I('table')}Table</span><span>${I('board')}Board</span></span><span class="ghost">${I('filter')}Filter</span><span class="cta">${I('plus')}New person</span></div></div>`;
+const m1=S.mac1;const pd=m1.slice(m1.indexOf('<div class="doc">'),m1.lastIndexOf('</div></div>'));
+S.v1=`<div class="mac">${topbar('People')}<div class="body">${side3(1)}${pd}</div></div>`;
+S.v2=`<div class="mac">${topbar('People')}<div class="body">${side3(2)}${pd}</div></div>`;
+
+const notesBar=(lay)=>`<div class="bar"><span class="seg"><span class="on">${I('list')}Notes</span><span>${I('folder')}Folders</span><span>${I('shapes')}Types</span></span><span class="ghost">${I('search')}Search</span><span class="ghost">${I('sort')}Last opened</span><span class="lt2"><span class="${lay==='l'?'on':''}">${I('lines')}</span><span class="${lay==='g'?'on':''}">${I('grid')}</span></span><span class="cta">${I('plus')}New note</span></div>
+<div class="chips"><span class="on">All</span><span>${I('inbox')}Inbox 6</span><span>${I('book')}File type</span><span>${I('filter')}Filter</span></div>`;
+const NC=[['Pricing call, Dec 4','Abbiamo confrontato tre opzioni di pricing. Il per-seat vince…','cal','Meeting','today'],['Giulia Bianchi','Segue i clienti enterprise di DeepAgent. Conosciuta al kickoff…','user','Person','2 days ago'],['Kore','Local-first notes for humans and agents. Plain Markdown in a folder…','rocket','Project','yesterday'],['Agent memory, design notes','Memory must be automatic: agents decide what to save…','bulb','Idea','Dec 3'],['Weekly priorities','1. Kore structure. 2. DeepAgent pilot WhatsApp. 3. Product Heroes…','list','','Nov 30'],['Call con Andrea Neri','Andrea lavora in Satispay, ci siamo sentiti per il pilot…','inbox','','Nov 29']];
+const ncards=(sel)=>`<div class="ncards">${NC.map((n,k)=>`<div class="nc ${sel&&k<2?'sl':''}">${sel?`<span class="ck">${k<2?I('check'):''}</span>`:''}<b>${n[0]}</b><p>${n[1]}</p><div class="ft">${n[3]?`<span class="tchip">${I(n[2])}${n[3]}</span>`:''}<span>${n[4]}</span></div></div>`).join('')}</div>`;
+S.a0=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc"><div class="h"><span class="badge">${I('list')}</span><div><h1>All notes</h1><div class="meta">4,617 notes · 31 files</div></div></div>${notesBar('g')}${ncards(false)}</div></div></div>`;
+S.a3=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc"><div class="h"><span class="badge">${I('list')}</span><div><h1>All notes</h1><div class="meta">4,617 notes · 31 files</div></div></div>${notesBar('g')}${ncards(true)}<div class="bulk"><span class="n">2 selected</span><span>${I('move')}Move</span><span>${I('hash')}Tag</span><span>${I('shapes')}Set type</span><span>${I('trash')}Trash</span><span>${I('x')}</span></div></div></div></div>`;
+S.ap2=`<div class="ph"><div class="nav"><span class="round">${I('left')}</span><span class="lt"><span>${I('lines')}</span><span class="on">${I('grid')}</span></span><span class="round">${I('sort')}</span></div><h1>All notes</h1>
+${seg3('Notes')}
+<div class="srch">${I('search')}Search</div>
+<div class="chips"><span>${I('inbox')}Inbox</span><span>${I('hash')}Tags</span><span>Linked to</span><span>Updated</span><span>File type</span></div>
+<div class="ncards" style="grid-template-columns:1fr 1fr;gap:10px">${NC.slice(0,4).map(n=>`<div class="nc" style="min-height:140px;background:var(--surface)"><b>${n[0]}</b><p>${n[1]}</p><div class="ft">${n[3]?`<span class="tchip">${I(n[2])}${n[3]}</span>`:''}</div></div>`).join('')}</div>
+${tbar(1)}</div>`;
+
+const FMENU=`<div class="vmenu" style="left:auto;right:150px;top:186px;width:230px"><div class="lab">Show</div><div class="on">${I('list')}Notes and files${I('check','ck')}</div><div>${I('edit')}Only notes</div><div>${I('book')}Only files<span style="margin-left:auto;color:var(--muted);font-size:12px">PDF, HTML…</span></div><hr><div class="lab">Filter by</div><div>${I('hash')}Tag</div><div>${I('settings')}Property</div><div>${I('link')}Linked to</div><div>${I('clock')}Updated</div></div>`;
+const bar1=(menu)=>`<div class="bar"><span class="seg"><span class="on">${I('list')}Notes</span><span>${I('folder')}Folders</span><span>${I('shapes')}Types</span></span><span class="ghost">${I('search')}Search</span><span class="ghost">${I('sort')}Last opened</span><span class="ghost ${menu?'act':''}">${I('filter')}Filter</span><span class="lt2"><span>${I('lines')}</span><span class="on">${I('grid')}</span></span><span class="cta">${I('plus')}New note</span></div>${menu?FMENU:''}`;
+S.b0=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc"><div class="h"><span class="badge">${I('list')}</span><div><h1>All notes</h1><div class="meta">4,617 notes · 31 files</div></div></div>${bar1(false)}${ncards(false)}</div></div></div>`;
+S.b1=`<div class="mac">${topbar('All notes')}<div class="body">${side('All notes')}<div class="doc"><div class="h"><span class="badge">${I('list')}</span><div><h1>All notes</h1><div class="meta">4,617 notes · 31 files</div></div></div>${bar1(true)}${ncards(false)}</div></div></div>`;
+const q=new URLSearchParams(location.search);document.body.className=q.get('t')||'';document.getElementById("root").innerHTML=S[q.get("s")];if(q.get("h"))document.querySelector(".mac").style.height=q.get("h")+"px";
+</script></body></html>

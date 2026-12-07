@@ -35,4 +35,30 @@ describe('MobileScreenHeader', () => {
       Array.from(view.getByRole('heading', { name: 'Roadmap' }).element().classList),
     ).toContain('text-center')
   })
+
+  it('shows the location while the title is empty, then the title once it is set', async () => {
+    const view = await render(
+      <MobileScreenHeader
+        title=""
+        accessibleTitle="Edit note"
+        location={<nav aria-label="Folder">Readwise / Articles</nav>}
+        onBack={vi.fn()}
+      />,
+    )
+
+    await expect.element(view.getByRole('navigation', { name: 'Folder' })).toBeVisible()
+    // The screen keeps its heading for assistive tech while the bar shows the path.
+    await expect.element(view.getByRole('heading', { name: 'Edit note' })).toBeInTheDocument()
+
+    await view.rerender(
+      <MobileScreenHeader
+        title="Roadmap"
+        accessibleTitle="Edit note"
+        location={<nav aria-label="Folder">Readwise / Articles</nav>}
+        onBack={vi.fn()}
+      />,
+    )
+    await expect.element(view.getByRole('heading', { name: 'Roadmap' })).toBeVisible()
+    expect(view.container.querySelector('nav')).toBeNull()
+  })
 })

@@ -11,6 +11,11 @@ interface MobileScreenHeaderProps {
   accessibleTitle?: string
   /** Pop the screen (the router's back, with a today fallback on cold entry). */
   onBack: () => void
+  /**
+   * Where the screen lives, shown in the middle while {@link title} is empty
+   * (a note's folders until its own title scrolls away).
+   */
+  location?: ReactNode
   /** Optional trailing control (an add button, …). */
   trailing?: ReactNode
   /** A row under the bar that floats with it (a collection's view controls). */
@@ -32,6 +37,7 @@ export function MobileScreenHeader({
   accessibleTitle,
   onBack,
   trailing,
+  location,
   children,
   ref,
 }: MobileScreenHeaderProps): ReactElement {
@@ -51,13 +57,20 @@ export function MobileScreenHeader({
         >
           <ChevronLeft />
         </Button>
-        <h1 className="min-w-0 truncate text-center text-base font-semibold">
-          {title === '' && accessibleTitle !== undefined ? (
-            <span className="sr-only">{accessibleTitle}</span>
-          ) : (
-            title
-          )}
-        </h1>
+        {title === '' && location !== undefined ? (
+          <div className="flex min-w-0 justify-center">
+            <h1 className="sr-only">{accessibleTitle}</h1>
+            {location}
+          </div>
+        ) : (
+          <h1 className="min-w-0 truncate text-center text-base font-semibold">
+            {title === '' && accessibleTitle !== undefined ? (
+              <span className="sr-only">{accessibleTitle}</span>
+            ) : (
+              title
+            )}
+          </h1>
+        )}
         <div className="flex size-11 items-center justify-center justify-self-center">
           {trailing}
         </div>

@@ -23,19 +23,16 @@ export function PageHeader({
 }: PageHeaderProps): ReactElement {
   return (
     <header
-      className={cn(
-        'flex flex-none flex-wrap items-center justify-between gap-3 py-5 pr-7 pl-12',
-        className,
-      )}
+      className={cn('flex h-14 flex-none items-center justify-between gap-3 pr-7 pl-12', className)}
     >
-      <div className="min-w-0">
-        <h1 className="app-page-title truncate text-text">{title}</h1>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h1 className="app-bar-title flex-none truncate text-text">{title}</h1>
         {description === undefined ? null : (
-          <p className="mt-1 truncate text-[13px] text-text-muted">{description}</p>
+          <p className="min-w-0 truncate text-[13px] text-text-muted">{description}</p>
         )}
       </div>
       {children === undefined ? null : (
-        <div className="flex flex-wrap items-center gap-3">{children}</div>
+        <div className="flex flex-none items-center gap-2">{children}</div>
       )}
     </header>
   )

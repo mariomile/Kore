@@ -39,21 +39,23 @@ import {
   SidebarShelfArrangementContext,
   type SidebarShelfArrangement,
 } from './sidebar-sortable-section'
-import { SidebarTags } from './sidebar-tags'
+import { SidebarTagShelf } from './sidebar-tag-shelf'
 import { DragHaptics } from '@/components/drag-haptics'
 
 /** Each shelf's component, keyed by the id the stored order is written in. */
 const SECTION_COMPONENTS: Record<SidebarSection, () => ReactElement | null> = {
   pinned: SidebarPinned,
   folders: SidebarFolders,
-  tags: SidebarTags,
+  types: () => <SidebarTagShelf shelf="types" />,
+  tags: () => <SidebarTagShelf shelf="tags" />,
   library: SidebarLibrary,
 }
 
 /** Each shelf's header title, also its name in the "hidden" menu. */
 const SECTION_TITLES: Record<SidebarSection, string> = {
-  pinned: 'Pinned notes',
+  pinned: 'Pinned',
   folders: 'Folders',
+  types: 'Types',
   tags: 'Tags',
   library: 'Library',
 }
@@ -71,7 +73,7 @@ function sectionForId(id: UniqueIdentifier): SidebarSection | null {
 }
 
 /**
- * The Home surface's shelves — Pinned notes, Types, Tags, Folders — stacked in
+ * The Home surface's shelves — Pinned, Folders, Types, Tags, Library — stacked in
  * the order the user dragged them into. Each header is its own drag handle (see
  * {@link import('./sidebar-sortable-section').SidebarSortableSection}) and the
  * drop persists through the `sidebarSections` setting, so the arrangement
@@ -136,7 +138,8 @@ export function SidebarSections(): ReactElement {
     const shown: Record<SidebarSection, boolean> = {
       pinned: pinned.length > 0,
       folders: folderTree !== null && hasOwnFolders(folderTree),
-      tags: shelves.types.length > 0 || shelves.tags.length > 0,
+      types: shelves.types.length > 0,
+      tags: shelves.tags.length > 0,
       library: libraryRoots.length > 0,
     }
     return SIDEBAR_SECTION_IDS.filter((id) => shown[id] && !hidden.includes(id))

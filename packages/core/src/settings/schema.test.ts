@@ -30,8 +30,8 @@ describe('settingsSchema', () => {
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',
       sidebarWidth: 260,
-      sidebarSections: ['pinned', 'tags', 'folders', 'library'],
-      sidebarNav: ['daily', 'newNote', 'allNotes', 'tasks', 'graph', 'memory'],
+      sidebarSections: ['pinned', 'folders', 'types', 'tags', 'library'],
+      sidebarNav: ['daily', 'allNotes', 'tasks', 'graph', 'memory'],
       hiddenSidebarItems: ['library'],
       sidebarTabs: false,
       libraryShelfDefaulted: true,
@@ -485,8 +485,8 @@ describe('settingsSchema', () => {
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',
       sidebarWidth: 260,
-      sidebarSections: ['pinned', 'tags', 'folders', 'library'],
-      sidebarNav: ['daily', 'newNote', 'allNotes', 'tasks', 'graph', 'memory'],
+      sidebarSections: ['pinned', 'folders', 'types', 'tags', 'library'],
+      sidebarNav: ['daily', 'allNotes', 'tasks', 'graph', 'memory'],
       hiddenSidebarItems: ['library'],
       sidebarTabs: false,
       libraryShelfDefaulted: true,
@@ -847,35 +847,38 @@ describe('settingsSchema', () => {
   })
 
   it('normalizes the sidebar shelf order to a complete list', () => {
-    // A reordered document keeps its arrangement; retired shelves ("open",
-    // "types") drop out of older documents like any unknown id.
+    // A reordered document keeps its arrangement; the retired "open" shelf
+    // drops out of older documents like any unknown id.
     expect(
       settingsSchema.parse({ sidebarSections: ['tags', 'open', 'pinned'] }).sidebarSections,
-    ).toEqual(['tags', 'pinned', 'folders', 'library'])
-    // Unknown and duplicate entries drop; unmentioned shelves join the end in
-    // their default order, so a shelf added later cannot go missing.
+    ).toEqual(['folders', 'types', 'tags', 'pinned', 'library'])
+    // Unknown and duplicate entries drop; an unmentioned shelf joins just
+    // before its next default neighbour, so an older arrangement gains Types
+    // right above Tags instead of at the bottom.
+    expect(
+      settingsSchema.parse({ sidebarSections: ['pinned', 'tags', 'folders', 'library'] })
+        .sidebarSections,
+    ).toEqual(['pinned', 'types', 'tags', 'folders', 'library'])
     expect(
       settingsSchema.parse({ sidebarSections: ['tags', 'tags', 'ghost'] }).sidebarSections,
-    ).toEqual(['tags', 'pinned', 'folders', 'library'])
-    expect(
-      settingsSchema.parse({ sidebarSections: ['types', 'folders', 'tags'] }).sidebarSections,
-    ).toEqual(['folders', 'tags', 'pinned', 'library'])
+    ).toEqual(['pinned', 'folders', 'types', 'tags', 'library'])
     // A non-array value degrades to the whole default order.
     expect(settingsSchema.parse({ sidebarSections: 'tags' }).sidebarSections).toEqual([
       'pinned',
-      'tags',
       'folders',
+      'types',
+      'tags',
       'library',
     ])
   })
 
   it('normalizes the sidebar row order and keeps the hidden list clean', () => {
     const parsed = settingsSchema.parse({
-      sidebarNav: ['graph', 'terminal', 'graph', 'daily'],
+      sidebarNav: ['graph', 'terminal', 'newNote', 'graph', 'daily'],
       hiddenSidebarItems: ['tasks', 'tags', 'ghost', 'tasks'],
     })
-    // The retired terminal row drops like any unknown id.
-    expect(parsed.sidebarNav).toEqual(['graph', 'daily', 'newNote', 'allNotes', 'tasks', 'memory'])
+    // The retired terminal and New note rows drop like any unknown id.
+    expect(parsed.sidebarNav).toEqual(['graph', 'daily', 'allNotes', 'tasks', 'memory'])
     expect(parsed.hiddenSidebarItems).toEqual(['tasks', 'tags', 'library'])
     expect(settingsSchema.parse({ hiddenSidebarItems: 'tasks' }).hiddenSidebarItems).toEqual([
       'library',

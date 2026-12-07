@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isFolderNoteHome,
+  typeFolderIcons,
   typedNoteFolder,
   typeHomeFolder,
   withTypeHomeFolder,
@@ -26,5 +27,21 @@ describe('withTypeHomeFolder', () => {
     expect(withTypeHomeFolder('Old', 'Courses')).toBe('Courses')
     expect(withTypeHomeFolder('Old/{title}', 'Courses')).toBe('Courses/{title}')
     expect(withTypeHomeFolder('Old/{title}', null)).toBeNull()
+  })
+})
+
+describe('typeFolderIcons', () => {
+  it('maps each type home folder (folded, without {title}) to the type icon', () => {
+    const icons = typeFolderIcons([
+      { type: { folder: 'CRM/People', icon: 'icon:user' } },
+      { type: { folder: 'Active/Projects/{title}', icon: '🚀' } },
+      { type: { folder: 'crm/people', icon: '👤' } },
+      { type: { folder: 'Sources' } },
+      { type: { icon: '📚' } },
+    ])
+    expect([...icons]).toEqual([
+      ['crm/people', 'icon:user'],
+      ['active/projects', '🚀'],
+    ])
   })
 })

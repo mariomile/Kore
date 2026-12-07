@@ -1,11 +1,14 @@
-import { memo, useCallback, useState, type ReactElement } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactElement } from 'react'
 import { isModEvent } from '@meowdown/core'
 import {
   displayNoteTitle,
   errorMessage,
+  filterFolderTree,
+  foldGraphPath,
   hasOwnFolders,
   isProtectedFolder,
   revealFolder,
+  typeFolderIcons,
   type FolderTreeFolder,
   type FolderTreeNote,
 } from '@kore/core'
@@ -19,6 +22,8 @@ import {
   Pencil,
   Trash,
 } from '@/components/icons'
+import { TagIcon } from '@/components/tags/tag-icon'
+import { SearchPill } from '@/components/ui/search-pill'
 import { NOTE_PATH_ATTRIBUTE, NoteContextMenuItems } from '@/components/notes/note-context-menu'
 import {
   ContextMenu,
@@ -29,6 +34,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useFolderTree } from '@/hooks/use-folder-tree'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
+import { useTagTypes } from '@/hooks/use-tag-icons'
 import { FolderDialogs, type FolderDialogState } from '@/components/folders/folder-dialogs'
 import { runCopyFolderPath } from '@/lib/folders/folder-actions'
 import { openMoveTo } from '@/lib/folders/move-to-store'
@@ -63,6 +69,8 @@ interface FolderTreeContext {
   open: (path: string) => void
   activePath: string | null
   activeFolder: string | null
+  /** Folded folder path → icon of the type whose new notes are born there. */
+  typeIcons: ReadonlyMap<string, string>
 }
 
 type ContextTarget = { kind: 'folder'; path: string } | { kind: 'note'; path: string }
@@ -84,6 +92,13 @@ export function SidebarFolders(): ReactElement | null {
   const [expanded, toggle] = useSessionExpanded(EXPANDED_KEY)
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null)
   const [dialog, setDialog] = useState<FolderDialogState | null>(null)
+  const [query, setQuery] = useState('')
+  const tagTypes = useTagTypes()
+  const typeIcons = useMemo(() => typeFolderIcons(tagTypes), [tagTypes])
+  const filtered = useMemo(
+    () => (tree === null ? null : filterFolderTree(tree, query)),
+    [tree, query],
+  )
 
   const open = useCallback(
     (path: string): void =>
@@ -103,13 +118,20 @@ export function SidebarFolders(): ReactElement | null {
     return null
   }
 
+  // While filtering, every match's parents open on their own; clearing the
+  // field goes back to what the user had expanded.
+  const shown = filtered === null ? null : filtered.tree
   const context: FolderTreeContext = {
-    expanded,
+    expanded:
+      filtered === null || filtered.expand.length === 0
+        ? expanded
+        : new Set([...expanded, ...filtered.expand]),
     toggle,
     open,
     activePath: notePathForRoute(route, today),
     activeFolder:
       route.kind === 'allNotes' && route.filter.kind === 'folder' ? route.filter.folder : null,
+    typeIcons,
   }
 
   const generation = graph?.generation
@@ -146,9 +168,24 @@ export function SidebarFolders(): ReactElement | null {
               event.stopPropagation()
             }}
           >
-            <ul className="mt-2 flex flex-col space-y-px">
-              <FolderChildren folder={tree} depth={0} context={context} />
-            </ul>
+            <SearchPill
+              value={query}
+              onValueChange={setQuery}
+              label="Filter folders"
+              className="mx-2.5 mt-2 w-auto"
+            />
+            {shown === null ? (
+              <p
+                className="mt-2 text-xs text-text-muted"
+                style={{ paddingLeft: sidebarTreePadding(0, true) }}
+              >
+                No folder matches
+              </p>
+            ) : (
+              <ul className="mt-2 flex flex-col space-y-px">
+                <FolderChildren folder={shown} depth={0} context={context} />
+              </ul>
+            )}
           </div>
         </ContextMenuTrigger>
 
@@ -293,6 +330,8 @@ function FolderRow({ folder, depth, context }: FolderChildrenProps): ReactElemen
   const open = context.expanded.has(folder.path)
   const Icon = open ? FolderOpen : Folder
   const active = context.activeFolder === folder.path
+  // A folder linked to a type wears that type's icon instead of the folder glyph.
+  const typeIcon = context.typeIcons.get(foldGraphPath(folder.path))
   return (
     <li>
       <div
@@ -305,7 +344,17 @@ function FolderRow({ folder, depth, context }: FolderChildrenProps): ReactElemen
         style={{ paddingLeft: sidebarTreePadding(depth) }}
       >
         <SidebarTreeIcon
-          icon={<Icon className={cn('size-3.5', active && 'text-accent')} />}
+          icon={
+            typeIcon === undefined ? (
+              <Icon className={cn('size-3.5', active && 'text-accent')} />
+            ) : (
+              <TagIcon
+                icon={typeIcon}
+                className={cn('size-3.5', active && 'text-accent')}
+                emojiClassName="text-xs"
+              />
+            )
+          }
           open={open}
           toggle={{
             label: `${open ? 'Collapse' : 'Expand'} ${folder.name}`,
@@ -319,7 +368,14 @@ function FolderRow({ folder, depth, context }: FolderChildrenProps): ReactElemen
           className={cn(SIDEBAR_TREE_ITEM_CLASS, 'min-w-0 flex-1 self-stretch')}
         >
           <span className="min-w-0 flex-1 truncate text-xs font-medium">{folder.name}</span>
-          <span className="flex-none text-2xs tabular-nums text-text-muted">
+          {/* Counts stay out of the way until the row is hovered, focused or selected. */}
+          <span
+            className={cn(
+              'flex-none text-2xs tabular-nums text-text-muted transition-opacity duration-[50ms]',
+              !active &&
+                'opacity-0 group-hover/tree-row:opacity-100 group-focus-within/tree-row:opacity-100',
+            )}
+          >
             {folder.noteCount}
           </span>
         </button>

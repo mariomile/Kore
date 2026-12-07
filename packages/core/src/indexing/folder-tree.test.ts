@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import {
   buildFolderTree,
+  filterFolderTree,
   findFolder,
   folderTreeAffectedBy,
   hasOwnFolders,
@@ -157,5 +158,35 @@ describe('foldCrumbs', () => {
   it('keeps the first and the last max - 1, folding the middle', () => {
     expect(foldCrumbs(crumbs, 3)).toEqual([crumbs[0], null, crumbs[2], crumbs[3]])
     expect(foldCrumbs(crumbs, 2)).toEqual([crumbs[0], null, crumbs[3]])
+  })
+})
+
+describe('filterFolderTree', () => {
+  const tree = buildFolderTree([
+    { path: 'CRM/People/Ada.md', title: 'Ada' },
+    { path: 'CRM/Companies/Acme.md', title: 'Acme' },
+    { path: 'Active/Projects/Kore/Roadmap.md', title: 'Roadmap' },
+    { path: 'Inbox/Idea.md', title: 'Idea' },
+  ])
+  const names = (folder: { name: string; folders: readonly { name: string; folders: readonly unknown[] }[] }): string[] =>
+    folder.folders.map((child) => child.name)
+
+  it('returns the tree untouched for a blank query', () => {
+    expect(filterFolderTree(tree, '  ')).toEqual({ tree, expand: [] })
+  })
+
+  it('keeps a matching folder whole under its parents, which open', () => {
+    const result = filterFolderTree(tree, 'peo')
+    expect(result).not.toBeNull()
+    expect(names(result!.tree)).toEqual(['CRM'])
+    const crm = result!.tree.folders[0]!
+    expect(names(crm)).toEqual(['People'])
+    expect(crm.folders[0]!.notes.map((note) => note.title)).toEqual(['Ada'])
+    expect(result!.expand).toEqual(['CRM'])
+  })
+
+  it('ignores case and accents and returns null when nothing matches', () => {
+    expect(names(filterFolderTree(tree, 'KÖRE')!.tree)).toEqual(['Active'])
+    expect(filterFolderTree(tree, 'zzz')).toBeNull()
   })
 })

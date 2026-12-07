@@ -526,7 +526,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         if endOffset > range.location, endOffset <= text.length, text.substring(with: NSRange(location: endOffset - 1, length: 1)) == "\n" { endOffset -= 1 }
         let end = view.position(from: view.beginningOfDocument, offset: endOffset) ?? start
-        let top = view.caretRect(for: start).minY
+        var top = view.caretRect(for: start).minY
+        // A card (a page, an embedded note) is drawn in room reserved above its line.
+        if range.location < text.length, view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) != nil,
+           let style = view.textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle {
+            top -= style.paragraphSpacingBefore
+        }
         let bottom = max(view.caretRect(for: end).maxY, top + 20)
         return CGRect(x: 0, y: top - 2, width: view.bounds.width, height: bottom - top + 4)
     }

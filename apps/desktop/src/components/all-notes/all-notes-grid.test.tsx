@@ -14,6 +14,9 @@ vi.mock('@/providers/settings-provider', () => ({
     settings: { dateFormat: 'mdy', timeFormat: '12h', allNotesSort: 'updated-desc' },
   }),
 }))
+vi.mock('@/providers/graph-provider', () => ({
+  useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
+}))
 vi.mock('./folder-files', () => ({
   FileCard: ({ file }: { file: LooseFile }) => <div data-testid="file-card">{file.name}</div>,
 }))

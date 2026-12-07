@@ -25,6 +25,7 @@ import { columnsThatFit, dealIntoColumns } from '@/lib/deal-columns'
 import { cn } from '@/lib/utils'
 import type { ModClickEvent } from '@/lib/windows/open-in-new-window'
 import { useSettings } from '@/providers/settings-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { CardPreviewSlot } from './card-preview-slot'
 import { CardPropertyChips } from './card-property-chips'
 import { FileCard } from './folder-files'
@@ -126,6 +127,7 @@ export function AllNotesGrid({
   onOpenFile,
 }: AllNotesGridProps): ReactElement | null {
   const { settings } = useSettings()
+  const openedAt = useNoteOpensFor(settings.allNotesSort)
   const [visibleCount, setVisibleCount] = useState(GRID_CHUNK)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   // Files and notes share one order: the page's sort.
@@ -133,8 +135,8 @@ export function AllNotesGrid({
     () =>
       notes === undefined
         ? undefined
-        : mergeFolderItems(notes, files, settings.allNotesSort, noteTitle),
-    [notes, files, settings.allNotesSort],
+        : mergeFolderItems(notes, files, settings.allNotesSort, noteTitle, openedAt),
+    [notes, files, settings.allNotesSort, openedAt],
   )
   const hasMore = items !== undefined && items.length > visibleCount
   const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null)

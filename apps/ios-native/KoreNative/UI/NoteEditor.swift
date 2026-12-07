@@ -1,5 +1,6 @@
 import AppIntents
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
 
@@ -178,6 +179,11 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.styler.images = c.images
+        c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
+        view.images = c.images
+        c.images.onChange = { [weak c] in c?.restyleEmbeds() }
+        view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         c.layout.host = view
         view.textLayoutManager?.delegate = c.layout
 
@@ -234,6 +240,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
+        lazy var images = EditorImages(vault: vault, folder: (path as NSString).deletingLastPathComponent)
         /// What the page's header and footer show.
         let chrome = NoteChromeModel()
         /// The header's and footer's hosting controllers, kept alive here.
@@ -664,6 +671,45 @@ struct NoteEditor: UIViewRepresentable {
             view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
         }
 
+        // MARK: Pictures
+
+        /// A picture's size or pixels arrived: lay out the lines with embeds again.
+        func restyleEmbeds() {
+            guard let view = textView else { return }
+            let text = view.textStorage.string as NSString
+            var offsets: [Int] = []
+            var search = NSRange(location: 0, length: text.length)
+            while true {
+                let found = text.range(of: "![", options: [], range: search)
+                guard found.location != NSNotFound else { break }
+                offsets.append(found.location)
+                let next = NSMaxRange(text.lineRange(for: found))
+                search = NSRange(location: next, length: text.length - next)
+            }
+            guard !offsets.isEmpty else { return }
+            styler.restyleLines(view.textStorage, at: offsets)
+        }
+
+        func textWidthChanged(_ width: CGFloat) {
+            guard abs(width - styler.contentWidth) > 0.5 else { return }
+            styler.contentWidth = width
+            DispatchQueue.main.async { [weak self] in self?.restyleEmbeds() }
+        }
+
+        /// The picture drawn under `point`, by its source as written.
+        private func image(at point: CGPoint, in view: UITextView) -> String? {
+            guard let layout = view.textLayoutManager else { return nil }
+            let inContainer = CGPoint(x: point.x - view.textContainerInset.left, y: point.y - view.textContainerInset.top)
+            guard let fragment = layout.textLayoutFragment(for: inContainer) as? MarkerFragment else { return nil }
+            let frame = fragment.layoutFragmentFrame
+            return fragment.imageSource(at: CGPoint(x: inContainer.x - frame.minX, y: inContainer.y - frame.minY))
+        }
+
+        private func openLightbox(_ source: String, from view: UITextView) {
+            guard let image = images.fullImage(source) else { return }
+            ImageLightbox.present(image, from: view)
+        }
+
         private func pickImage(from view: UITextView) {
             var config = PHPickerConfiguration()
             config.filter = .images
@@ -675,30 +721,49 @@ struct NoteEditor: UIViewRepresentable {
             top?.present(picker, animated: true)
         }
 
-        /// The picked photo goes into `attachments/` and its embed where the
-        /// slash was.
+        /// The picked photo goes into the vault's attachments and its embed
+        /// where the slash or the caret was.
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
             guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
                 imageInsertAt = nil
                 return
             }
+            // A PNG (a screenshot) stays a PNG; photos (HEIC) become JPEG,
+            // which every Kore surface and Obsidian can show.
+            if provider.hasItemConformingToTypeIdentifier(UTType.png.identifier) {
+                provider.loadDataRepresentation(forTypeIdentifier: UTType.png.identifier) { [weak self] data, _ in
+                    guard let data else { return }
+                    DispatchQueue.main.async { self?.insertImage(data, extension: "png") }
+                }
+                return
+            }
             provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
                 guard let data = (object as? UIImage)?.jpegData(compressionQuality: 0.85) else { return }
-                DispatchQueue.main.async { self?.insertImage(data) }
+                DispatchQueue.main.async { self?.insertImage(data, extension: "jpg") }
             }
         }
 
-        private func insertImage(_ data: Data) {
+        private func insertImage(_ data: Data, extension ext: String) {
             guard let view = textView, let at = imageInsertAt else { return }
             imageInsertAt = nil
-            let format = DateFormatter()
-            format.locale = Locale(identifier: "en_US_POSIX")
-            format.dateFormat = "yyyy-MM-dd HHmmss"
-            let stamp = format.string(from: Date())
-            guard let name = try? vault.saveAttachment(data, named: "Photo \(stamp).jpg") else { return }
             view.selectedRange = NSRange(location: min(at, view.textStorage.length), length: 0)
-            insert("![[\(name)]]", caretAfter: nil, in: view)
+            embedImage(data, extension: ext, in: view)
+        }
+
+        /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
+        /// and puts `![](path)` on a line of its own at the caret.
+        func embedImage(_ data: Data, extension ext: String, in view: UITextView) {
+            guard let path = try? vault.saveAsset(data, extension: ext) else {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                return
+            }
+            let text = view.textStorage.string as NSString
+            let at = view.selectedRange.location
+            let before = at > 0 ? text.character(at: at - 1) : 10
+            let after = at < text.length ? text.character(at: at) : 10
+            let embed = "![](\(path.replacingOccurrences(of: " ", with: "%20")))"
+            insert((before == 10 ? "" : "\n") + embed + (after == 10 ? "" : "\n"), caretAfter: nil, in: view)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             textViewDidChange(view)
         }
@@ -1027,7 +1092,7 @@ struct NoteEditor: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
             let point = g.location(in: view)
-            return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil
+            return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
         }
 
         /// The `[[link]]` target under `point`. On the line being edited a tap
@@ -1076,6 +1141,10 @@ struct NoteEditor: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let view = textView else { return }
             let point = g.location(in: view)
+            if let source = image(at: point, in: view) {
+                openLightbox(source, from: view)
+                return
+            }
             if let target = link(at: point, in: view) {
                 flush()
                 onOpenLink(target)

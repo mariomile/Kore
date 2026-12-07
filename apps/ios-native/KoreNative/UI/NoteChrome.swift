@@ -121,10 +121,21 @@ final class NoteTextView: UITextView {
     var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview) } }
     /// The text's own insets, before room for the header and footer.
     var baseInsets = UIEdgeInsets.zero
+    /// The pictures embeds draw (`MarkerFragment` asks for their pixels).
+    var images: EditorImages?
+    /// Called when the text's width changes (rotation, a resized window),
+    /// so embedded pictures fit again.
+    var onTextWidth: ((CGFloat) -> Void)?
+    private var textWidth: CGFloat?
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width
+        let text = textContainer.size.width - 2 * textContainer.lineFragmentPadding
+        if text > 0, text != textWidth {
+            textWidth = text
+            onTextWidth?(text)
+        }
         var insets = baseInsets
         if let header {
             let height = header.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height

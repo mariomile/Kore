@@ -110,7 +110,6 @@ describe('settingsSchema', () => {
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {
@@ -195,7 +194,6 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.chatModelSelection).toBeNull()
     expect(DEFAULT_SETTINGS.chatSystemPrompt).toBe('')
     expect(DEFAULT_SETTINGS.activeAgentProfile).toBeNull()
-    expect(DEFAULT_SETTINGS.memoryWriteApproval).toBe(false)
     expect(DEFAULT_SETTINGS.aiPrompts).toEqual([])
   })
 
@@ -566,7 +564,6 @@ describe('settingsSchema', () => {
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {

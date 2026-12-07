@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { CHAT_SYSTEM_PROMPT_MAX_LENGTH, normalizeChatSystemPrompt } from '@kore/core'
+import { Check, Pencil } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useSettings } from '@/providers/settings-provider'
 import { SettingsField } from './field'
 import { SettingsSection } from './section'
 
-/** Additional user instructions applied to every AI chat turn. */
+/**
+ * Settings → AI in Kore → How it works: the one rule that is not a choice
+ * (the chat changes notes directly, one Undo away, and never private ones),
+ * then the instructions sent with every chat turn.
+ */
 export function AiChatSection(): ReactElement {
   const { settings, updateSettings } = useSettings()
   const [draft, setDraft] = useState(settings.chatSystemPrompt)
@@ -54,12 +59,27 @@ export function AiChatSection(): ReactElement {
 
   return (
     <SettingsSection id="ai-chat">
+      <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-text-secondary">
+          <Pencil aria-hidden className="size-4" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-medium text-text">Changes notes for you</span>
+          <span className="text-xs text-text-muted">
+            Directly, with an Undo in the chat. Private notes stay off limits.
+          </span>
+        </span>
+        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-success-soft px-2 text-xs font-medium text-success">
+          <Check aria-hidden className="size-3.5" />
+          Always on
+        </span>
+      </div>
       <SettingsField
-        legend="System prompt"
-        description={`Additional instructions sent with every AI chat (up to ${CHAT_SYSTEM_PROMPT_MAX_LENGTH.toLocaleString()} characters). Kore’s note-search, citation, and privacy rules still apply.`}
+        legend="Instructions"
+        description={`Sent with every AI chat (up to ${CHAT_SYSTEM_PROMPT_MAX_LENGTH.toLocaleString()} characters). Kore’s note-search, citation, and privacy rules still apply.`}
       >
         <Textarea
-          aria-label="System prompt"
+          aria-label="Instructions"
           value={currentDraft}
           onChange={(event) => {
             const nextDraft = event.target.value

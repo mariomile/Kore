@@ -74,7 +74,7 @@ export function NewAgentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-96">
         <DialogHeader>
-          <DialogTitle>New agent</DialogTitle>
+          <DialogTitle>New personality</DialogTitle>
         </DialogHeader>
         <form
           className="flex flex-col gap-3"
@@ -87,7 +87,7 @@ export function NewAgentDialog({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Name — e.g. Riley, Research, Coach…"
-            aria-label="Agent name"
+            aria-label="Personality name"
             autoFocus
           />
           <Select
@@ -96,7 +96,7 @@ export function NewAgentDialog({
               setProvider(value ?? 'none')
             }}
           >
-            <SelectTrigger aria-label="Agent provider">
+            <SelectTrigger aria-label="Personality model">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -113,7 +113,7 @@ export function NewAgentDialog({
             <code>memory.md</code>. The provider pin also steers chat when you activate the agent.
           </p>
           <Button type="submit" disabled={busy || name.trim() === ''}>
-            {busy ? 'Creating…' : 'Create agent'}
+            {busy ? 'Creating…' : 'Create personality'}
           </Button>
         </form>
       </DialogContent>

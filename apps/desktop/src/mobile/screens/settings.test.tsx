@@ -148,9 +148,9 @@ describe('MobileSettings', () => {
 
     for (const title of [
       'Sync',
-      'Agents',
+      'AI in Kore',
+      'Other AIs',
       'Connected apps',
-      'AI',
       'Appearance',
       'Writing',
       'About Kore',
@@ -340,9 +340,9 @@ describe('MobileSettings', () => {
     const user = userEvent
     await mount('ai')
 
-    await user.click(page.getByRole('button', { name: /System prompt.*Default/ }))
+    await user.click(page.getByRole('button', { name: /Instructions.*Default/ }))
     const textarea = page.getByRole('textbox', {
-      name: 'System prompt instructions',
+      name: 'Instructions',
     })
     await user.type(textarea, 'Challenge my assumptions.')
     await user.click(page.getByRole('button', { name: 'Save' }))
@@ -355,7 +355,7 @@ describe('MobileSettings', () => {
   it('tracks a prompt that hydrates while its editor is open', async () => {
     const user = userEvent
     const view = await mount('ai')
-    await user.click(page.getByRole('button', { name: /System prompt.*Default/ }))
+    await user.click(page.getByRole('button', { name: /Instructions.*Default/ }))
 
     settingsState.current = {
       ...settingsState.current,
@@ -370,7 +370,7 @@ describe('MobileSettings', () => {
     )
 
     const textarea = page.getByRole('textbox', {
-      name: 'System prompt instructions',
+      name: 'Instructions',
     })
     await expect.element(textarea).toHaveValue('Persisted instructions loaded from disk.')
     await user.click(page.getByRole('button', { name: 'Save' }))
@@ -387,12 +387,12 @@ describe('MobileSettings', () => {
     }
     await mount('ai')
 
-    await user.click(page.getByRole('button', { name: /System prompt.*Custom/ }))
+    await user.click(page.getByRole('button', { name: /Instructions.*Custom/ }))
     await user.click(page.getByRole('button', { name: 'Use default' }))
 
     expect(updateSettings).toHaveBeenCalledWith({ chatSystemPrompt: '' })
     await expect
-      .element(page.getByRole('textbox', { name: 'System prompt instructions' }))
+      .element(page.getByRole('textbox', { name: 'Instructions' }))
       .not.toBeInTheDocument()
   })
 

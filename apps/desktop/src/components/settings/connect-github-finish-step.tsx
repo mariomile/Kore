@@ -38,6 +38,29 @@ export function ConnectGithubFinishStep({
     )
   }
 
+  /**
+   * The way out of the GitHub App path. Installing the app can fail for
+   * reasons Kore can't fix from here (an organization that blocks third-party
+   * apps, an app GitHub won't offer to this account), so the token path is
+   * always one click away from a handoff that would otherwise only wait.
+   */
+  function tokenEscape(): ReactNode {
+    return (
+      <p className="text-xs text-text-muted">
+        Can’t grant access?{' '}
+        <button
+          type="button"
+          className="underline"
+          disabled={wizard.pending}
+          onClick={wizard.switchToken}
+        >
+          Use a personal access token instead
+        </button>
+        .
+      </p>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3">
       {wizard.user !== null ? (
@@ -87,13 +110,16 @@ export function ConnectGithubFinishStep({
           </div>
           <p className="text-xs text-text-muted">Waiting for the repository…</p>
           {wizard.authKind === 'app' ? (
-            <p className="text-xs text-text-muted">
-              If it doesn’t connect,{' '}
-              <button type="button" className="underline" onClick={wizard.openInstallPage}>
-                grant the Kore app access
-              </button>{' '}
-              to just this repository.
-            </p>
+            <>
+              <p className="text-xs text-text-muted">
+                If it doesn’t connect,{' '}
+                <button type="button" className="underline" onClick={wizard.openInstallPage}>
+                  grant the Kore app access
+                </button>{' '}
+                to just this repository.
+              </p>
+              {tokenEscape()}
+            </>
           ) : (
             <p className="text-xs text-text-muted">
               If it doesn’t connect, add it to your token’s repository access:{' '}
@@ -129,6 +155,7 @@ export function ConnectGithubFinishStep({
               one.
             </p>
             <p className="text-xs text-text-muted">Waiting for access…</p>
+            {tokenEscape()}
           </>
         ) : (
           <>

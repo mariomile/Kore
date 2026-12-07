@@ -1093,6 +1093,46 @@ struct NoteEditor: UIViewRepresentable {
             scheduleSave()
         }
 
+        // MARK: Ask AI
+
+        /// The selection menu's Ask AI entry (never in a private note).
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            let text = textView.textStorage.string as NSString
+            guard range.length > 0, NSMaxRange(range) <= text.length, AskAI.available(text: text as String) else { return nil }
+            let selected = text.substring(with: range)
+            let ask = UIAction(title: "Ask AI", image: UIImage.kore("Sparkles", size: 20)) { [weak self, weak textView] _ in
+                guard let self, let textView else { return }
+                self.askAI(selected, range: range, in: textView)
+            }
+            return UIMenu(children: [ask] + suggestedActions)
+        }
+
+        private func askAI(_ selected: String, range: NSRange, in view: UITextView) {
+            let vault = self.vault, path = self.path
+            AskAI.present(from: view, selection: selected, isPrivate: { [weak view] in
+                // The live flag, failing closed: the text on screen, and the file when it can be read.
+                if NoteText.isPrivate(view?.textStorage.string ?? "") { return true }
+                return (try? vault.read(path)).map(NoteText.isPrivate) ?? false
+            }, apply: { [weak self, weak view] result, mode in
+                guard let self, let view else { return false }
+                return self.applyAskAI(selected, near: range, result: result, mode: mode, in: view)
+            }, dismissed: {})
+        }
+
+        /// Puts an accepted answer in the note as one undoable edit.
+        private func applyAskAI(_ selected: String, near range: NSRange, result: String, mode: AIPrompt.Mode, in view: UITextView) -> Bool {
+            let text = view.textStorage.string
+            guard let located = SelectionEdit.locate(selected, near: range, in: text) else { return false }
+            let edit = SelectionEdit.edit(in: text, range: located, result: result, mode: mode)
+            guard let start = view.position(from: view.beginningOfDocument, offset: edit.range.location),
+                  let end = view.position(from: start, offset: edit.range.length),
+                  let span = view.textRange(from: start, to: end) else { return false }
+            view.replace(span, withText: edit.replacement)
+            view.selectedRange = NSRange(location: edit.range.location + (edit.replacement as NSString).length, length: 0)
+            view.becomeFirstResponder()
+            return true
+        }
+
         // MARK: Save
 
         private func scheduleSave() {

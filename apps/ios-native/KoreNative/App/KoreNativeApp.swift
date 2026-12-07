@@ -74,8 +74,11 @@ struct KoreNativeApp: App {
                 // Sync has something to say: a pill above the tab bar.
                 .overlay(alignment: .bottom) {
                     if !keyboard.visible {
-                        SyncStatusPill { showSyncSettings = true }
-                            .padding(.bottom, KoreTabBar.clearance + Tokens.space2)
+                        VStack(spacing: Tokens.space2) {
+                            AudioMemoPill()
+                            SyncStatusPill { showSyncSettings = true }
+                        }
+                        .padding(.bottom, KoreTabBar.clearance + Tokens.space2)
                     }
                 }
                 .id(appearance.revision)
@@ -160,6 +163,8 @@ struct KoreNativeApp: App {
                 if phase == .active {
                     cloud.resume()
                     indexMeanings()
+                    // Memos recorded offline, or by the Mac, finish on the next foreground.
+                    Task { await AudioMemos.shared.reconcile(vault: store.vault) }
                 } else if phase == .background {
                     cloud.suspend()
                 }

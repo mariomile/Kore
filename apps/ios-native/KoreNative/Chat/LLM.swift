@@ -154,7 +154,13 @@ enum LLM {
             throw LLMWire.TranscriptionFailure.network("transcription request failed: \(error.localizedDescription)")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw LLMWire.transcriptionFailure(provider: provider, status: status, body: data) }
+        guard status == 200 else {
+            // A retired or unavailable model: one retry on the provider's stable fallback.
+            let fallback = provider == .google ? AICatalog.googleTranscriptionFallback : AICatalog.openAITranscriptionFallback
+            let gone = provider == .google ? status == 404 : LLMWire.isModelNotFound(data)
+            if gone, model != fallback { return try await transcribe(provider: provider, key: key, model: fallback, audio: audio, mime: mime) }
+            throw LLMWire.transcriptionFailure(provider: provider, status: status, body: data)
+        }
         if provider == .google {
             switch LLMWire.geminiTranscript(data) {
             case .text(let text): return text

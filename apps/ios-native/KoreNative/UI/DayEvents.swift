@@ -12,6 +12,9 @@ final class DayCalendar {
     private(set) var events: [EKEvent] = []
     @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var defaults: NSObjectProtocol?
+    /// Whether the last reload showed events: a change in the setting reloads.
+    @ObservationIgnored private var shown = CalendarPrefs.enabled
 
     init() {
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -21,6 +24,13 @@ final class DayCalendar {
         }
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
+        }
+        // Settings, Connected apps turns the calendar off or on.
+        defaults = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, CalendarPrefs.enabled != self.shown else { return }
+                self.reload()
+            }
         }
     }
 
@@ -38,7 +48,8 @@ final class DayCalendar {
     }
 
     private func reload() {
-        guard access == .granted else { events = []; return }
+        shown = CalendarPrefs.enabled
+        guard access == .granted, shown else { events = []; return }
         let start = Calendar.current.startOfDay(for: day)
         guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
@@ -54,6 +65,7 @@ struct DayEventsStrip: View {
     let added: (String) -> Void
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.daily.calendarPromptHidden") private var promptHidden = false
+    @AppStorage(CalendarPrefs.key) private var calendarOn = true
     @State private var adding: EKEvent?
 
     var body: some View {
@@ -71,7 +83,7 @@ struct DayEventsStrip: View {
                     .padding(.horizontal, Tokens.space5)
                 }
                 .scrollIndicators(.hidden)
-            case .unknown where !promptHidden:
+            case .unknown where !promptHidden && calendarOn:
                 HStack(spacing: Tokens.space2) {
                     Button {
                         Task { await calendar.requestAccess() }

@@ -167,6 +167,7 @@ struct KoreNativeApp: App {
                     store.onLocalChange = { [cloud] in cloud.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
+                    ConnectorSync.shared.attach(store)
                     loadRecentChats()
                     indexMeanings()
                     guard !reportedLaunch else { return }
@@ -238,6 +239,7 @@ struct KoreNativeApp: App {
                     cloud.resume()
                     session.sceneActive()
                     indexMeanings()
+                    ConnectorSync.shared.pass()
                 } else if phase == .background {
                     cloud.suspend()
                     session.sceneBackground()

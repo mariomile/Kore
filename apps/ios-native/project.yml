@@ -61,6 +61,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
             CFBundleURLSchemes: [korenative]
+        # The same iCloud Drive container as the Kore iPhone app, so a vault
+        # opens in both and shows as "Kore" in Files.
+        NSUbiquitousContainers:
+          iCloud.app.kore:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Kore
+            NSUbiquitousContainerSupportedFolderLevels: Any
   # The Today widget and the Control Center controls. They read the vault
   # through the same Vault code and tick tasks with the same intents.
   KoreWidgets:

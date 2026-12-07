@@ -101,6 +101,8 @@ const USED = [
   'Quote',
   'Code',
   'NumberedList',
+  'HardDrive',
+  'GithubMark',
 ]
 
 /**

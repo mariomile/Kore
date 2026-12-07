@@ -1,0 +1,201 @@
+import Foundation
+import Observation
+import WidgetKit
+
+/// Which vault is open, and what is on screen while none is: the first-run
+/// choice, a wait for iCloud, or the open vault with its store. Switching,
+/// creating, opening from GitHub and deleting all end here, by building a new
+/// store: every screen under the app is rebuilt from it (`generation`), so no
+/// note, query or path of the old vault survives a switch.
+@MainActor
+@Observable
+final class VaultSession {
+    enum Phase: Equatable {
+        /// Waiting for the iCloud container: the first call can take long.
+        case resolving
+        /// Nothing chosen yet: the first-run screen.
+        case onboarding
+        /// The vault is in iCloud and iCloud is not there (signed out, Drive off).
+        case unavailable(String)
+        case ready
+    }
+
+    /// What each storage offers right now, for onboarding and the switcher.
+    struct Storage: Equatable {
+        /// The container's `Documents/`; nil when iCloud Drive is not usable.
+        var documents: URL?
+        var icloud: [VaultEntry] = []
+        var device: [VaultEntry] = []
+        /// True until the iCloud container answered once: "no iCloud" is only
+        /// honest after that.
+        var resolving = true
+    }
+
+    private(set) var phase: Phase = .resolving
+    private(set) var store: VaultStore
+    private(set) var cloud: KoreCloudSync
+    private(set) var entry: VaultEntry?
+    /// Bumped each time a different vault opens.
+    private(set) var generation = 0
+    private(set) var storage = Storage()
+    /// Keeps an iCloud vault fresh while the app is open; nil for other storage.
+    private(set) var icloud: ICloudRefresh?
+
+    init() {
+        let blank = Self.blankStore()
+        store = blank
+        cloud = KoreCloudSync(store: blank)
+        VaultLibrary.adoptOldDocumentsVault()
+        if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
+            activate(launch, root: root)
+        } else if let saved = VaultLibrary.active {
+            if saved.storage == .icloud {
+                Task { await openSaved(saved) }
+            } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {
+                activate(saved, root: root)
+            } else {
+                chooseVault()
+            }
+        } else if let first = VaultLibrary.deviceVaults().first, let root = VaultLibrary.root(of: first, documents: nil) {
+            // A vault made by an earlier build: nobody has to choose again.
+            activate(first, root: root)
+        } else {
+            chooseVault()
+        }
+    }
+
+    /// A store with no vault behind it, for the moments none is open.
+    private static func blankStore() -> VaultStore {
+        VaultStore(vault: Vault(root: URL(fileURLWithPath: "/nonexistent-kore-vault", isDirectory: true)), id: "")
+    }
+
+    // MARK: Opening
+
+    /// Opens `entry` from `root`: a new store, a new Kore Cloud, every screen rebuilt.
+    private func activate(_ entry: VaultEntry, root: URL) {
+        icloud?.stop()
+        cloud.suspend()
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // The harness's folder is for this launch only.
+        if entry.storage != .folder { VaultLibrary.active = entry }
+        VaultLibrary.remember(root)
+        let next = VaultStore(vault: Vault(root: root), id: entry.id)
+        store = next
+        cloud = KoreCloudSync(store: next)
+        self.entry = entry
+        icloud = entry.storage == .icloud ? ICloudRefresh(store: next, root: root) : nil
+        generation += 1
+        phase = .ready
+        WidgetCenter.shared.reloadAllTimelines()
+        print("[kore-native] vault_open \(entry.id)")
+    }
+
+    /// The vault remembered from the last launch, which lives in iCloud: wait
+    /// for the container, off the main thread.
+    private func openSaved(_ saved: VaultEntry) async {
+        phase = .resolving
+        let documents = await Task.detached(priority: .userInitiated) { ICloudContainer.documentsRoot() }.value
+        storage.documents = documents
+        guard let documents else {
+            phase = .unavailable("Your notes are stored in iCloud Drive, but iCloud isn’t available on this device. Sign in to iCloud in Settings, then try again.")
+            return
+        }
+        var chosen = saved
+        // Renamed on another device: open another vault instead of an empty one.
+        if !FileManager.default.fileExists(atPath: documents.appendingPathComponent(saved.folder).path),
+           let other = VaultLibrary.icloudVaults(in: documents).first {
+            chosen = other
+        }
+        guard let root = VaultLibrary.root(of: chosen, documents: documents) else { return }
+        activate(chosen, root: root)
+    }
+
+    /// Back to the first-run screen: nothing is open.
+    private func chooseVault() {
+        phase = .onboarding
+        Task { await refreshStorage() }
+    }
+
+    /// Reads what iCloud Drive and this device hold. The container is asked
+    /// every time: a path is never kept, and another device may have added
+    /// a vault since the last look.
+    func refreshStorage() async {
+        storage.device = VaultLibrary.deviceVaults()
+        let documents = await Task.detached(priority: .userInitiated) { ICloudContainer.documentsRoot() }.value
+        let found = await Task.detached(priority: .userInitiated) { documents.map(VaultLibrary.icloudVaults(in:)) ?? [] }.value
+        storage = Storage(documents: documents, icloud: found, device: VaultLibrary.deviceVaults(), resolving: false)
+    }
+
+    /// The unavailable screen's Try again.
+    func retry() {
+        guard let saved = VaultLibrary.active else { return chooseVault() }
+        Task { await openSaved(saved) }
+    }
+
+    func chooseAnother() { chooseVault() }
+
+    // MARK: Switching and creating
+
+    func switchTo(_ target: VaultEntry) async throws {
+        guard target.id != entry?.id else { return }
+        let documents = try await documents(for: target.storage)
+        guard let root = VaultLibrary.root(of: target, documents: documents) else { throw VaultLibraryError.icloudUnavailable }
+        activate(target, root: root)
+    }
+
+    /// A new, empty vault with the starter notes, opened at once.
+    func create(name: String, storage kind: VaultEntry.Storage) async throws {
+        let documents = try await documents(for: kind)
+        await refreshStorage()
+        let existing = kind == .icloud ? storage.icloud : storage.device
+        let (created, root) = try VaultLibrary.create(name: name, storage: kind, documents: documents, existing: existing)
+        activate(created, root: root)
+    }
+
+    /// Moves the open vault's folder to the trash and returns to the choice.
+    func deleteOpenVault() async throws {
+        guard let entry else { return }
+        let documents = try await documents(for: entry.storage)
+        guard let root = VaultLibrary.root(of: entry, documents: documents) else { return }
+        icloud?.stop()
+        cloud.suspend()
+        try await Task.detached(priority: .userInitiated) { try VaultLibrary.trash(root) }.value
+        if entry.storage != .folder { VaultLibrary.active = nil }
+        self.entry = nil
+        store = Self.blankStore()
+        cloud = KoreCloudSync(store: store)
+        icloud = nil
+        generation += 1
+        WidgetCenter.shared.reloadAllTimelines()
+        chooseVault()
+    }
+
+    /// Downloads a GitHub repository into a new vault on this device and opens it.
+    func openFromGitHub(_ repo: GitHubRepo, token: String, allowPublic: Bool) async throws {
+        storage.device = VaultLibrary.deviceVaults()
+        let name = VaultLibrary.freeName(VaultLibrary.clean(repo.name) ?? "GitHub vault", in: storage.device)
+        let (created, root) = try VaultLibrary.create(name: name, storage: .device, documents: nil, existing: storage.device, seed: false)
+        do {
+            try await GitHubVault.download(repo, token: token, allowPublic: allowPublic, into: root)
+        } catch {
+            try? FileManager.default.removeItem(at: root)
+            throw error
+        }
+        activate(created, root: root)
+    }
+
+    private func documents(for kind: VaultEntry.Storage) async throws -> URL? {
+        guard kind == .icloud else { return nil }
+        if let known = storage.documents { return known }
+        guard let documents = await Task.detached(priority: .userInitiated, operation: { ICloudContainer.documentsRoot() }).value else {
+            throw VaultLibraryError.icloudUnavailable
+        }
+        storage.documents = documents
+        return documents
+    }
+
+    // MARK: Scene
+
+    func sceneActive() { icloud?.resume() }
+    func sceneBackground() { icloud?.stop() }
+}

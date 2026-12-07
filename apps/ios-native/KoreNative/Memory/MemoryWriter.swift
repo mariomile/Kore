@@ -159,9 +159,16 @@ struct MemoryWriter {
         try text.write(to: url(path), atomically: true, encoding: .utf8)
     }
 
+    /// The text with its trailing whitespace replaced by one newline (the kit's `replace(/\s*$/, "\n")`).
+    static func endingInNewline(_ text: String) -> String {
+        var end = text.endIndex
+        while end > text.startIndex, text[text.index(before: end)].isWhitespace { end = text.index(before: end) }
+        return String(text[..<end]) + "\n"
+    }
+
     private func appendLines(_ path: String, _ text: String) throws {
         let current = read(path) ?? ""
-        try write(path, current.replacingOccurrences(of: #"\s*$"#, with: "\n", options: .regularExpression) + text + "\n")
+        try write(path, Self.endingInNewline(current) + text + "\n")
     }
 
     /// Creates a note with a description when it is missing; logs it as a new file.

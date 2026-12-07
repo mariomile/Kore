@@ -75,6 +75,8 @@ struct EmptyState: View {
     /// A Kore icon name (`KoreIcon`).
     let icon: String
     var message: String? = nil
+    /// A button under the message: the one thing to do about an empty screen.
+    var action: (label: String, run: () -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -93,6 +95,18 @@ struct EmptyState: View {
                 Text(message)
                     .font(.inter(14))
                     .foregroundStyle(Color(token: Tokens.textMuted))
+            }
+        } actions: {
+            if let action {
+                Button(action: action.run) {
+                    Text(action.label)
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textOnAccent))
+                        .padding(.horizontal, Tokens.space5)
+                        .frame(height: 44)
+                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                }
+                .buttonStyle(PressScaleStyle())
             }
         }
         // Settles in rather than popping onto the screen.

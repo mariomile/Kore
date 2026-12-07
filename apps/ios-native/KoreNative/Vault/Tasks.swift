@@ -252,7 +252,8 @@ extension Vault {
     /// rather than ticking the wrong line. Returns the new file text.
     /// `onlyComplete`: tick it, never untick. A Complete Task from a widget
     /// drawn before the task was done elsewhere must not reopen it; the
-    /// file comes back unchanged instead.
+    /// file comes back unchanged instead. Completing a recurring task also
+    /// appends its next occurrence to the note.
     func toggleTask(_ task: TaskItem, onlyComplete: Bool = false) throws -> String {
         let source = try read(task.notePath)
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
@@ -272,7 +273,12 @@ extension Vault {
         let open = ns.substring(with: marker) == "[ ]"
         if onlyComplete, !open { return source }
         let next = open ? "[x]" : "[ ]"
-        let text = ns.replacingCharacters(in: marker, with: next)
+        var text = ns.replacingCharacters(in: marker, with: next)
+        // Completing a `@repeat(...)` task appends its next occurrence.
+        if open, let raw = found.first(where: { $0.offset == offset })?.raw, let spawned = TaskRepeats.spawnLine(afterCompleting: raw) {
+            if !text.hasSuffix("\n") { text += "\n" }
+            text += spawned + "\n"
+        }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
         return text
     }

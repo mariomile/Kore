@@ -15,6 +15,8 @@ struct KoreNativeApp: App {
     @State private var showPerf = false
     @State private var showCapture = false
     @State private var showChat = false
+    /// The sync pill's tap: Settings, on Sync.
+    @State private var showSyncSettings = false
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var recentChats: [(id: UUID, title: String)] = []
@@ -69,6 +71,13 @@ struct KoreNativeApp: App {
                             }
                     }
                 }
+                // Sync has something to say: a pill above the tab bar.
+                .overlay(alignment: .bottom) {
+                    if !keyboard.visible {
+                        SyncStatusPill { showSyncSettings = true }
+                            .padding(.bottom, KoreTabBar.clearance + Tokens.space2)
+                    }
+                }
                 .id(appearance.revision)
                 .animation(.snappy, value: keyboard.visible)
                 // Under the keyboard too: while it slides away nothing behind
@@ -96,6 +105,7 @@ struct KoreNativeApp: App {
                     .environment(cloud)
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
+                .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
                 .sheet(item: $pairLink) { link in
                     NavigationStack { CloudSettingsView(link: link.url) }
                 }

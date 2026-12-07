@@ -8,7 +8,7 @@ struct AudioMemoPanel: View {
     /// Closes the sheet.
     let finished: () -> Void
 
-    @State private var recorder = AudioMemoRecorder()
+    @State private var recorder = AudioMemoRecorder.shared
     @State private var failure: String?
     @Environment(\.openURL) private var openURL
 
@@ -65,23 +65,17 @@ struct AudioMemoPanel: View {
         }
         .padding(Tokens.space4)
         .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-        .task { await recorder.start() }
+        .task { await recorder.start(vault: vault) }
+        // Stopped from the Live Activity or by voice: the sheet has nothing left to show.
+        .onChange(of: recorder.recording) { _, recording in
+            if !recording { finished() }
+        }
         .onDisappear { recorder.cancel() }
     }
 
     private func stop() {
-        let length = recorder.elapsed
-        guard let file = recorder.stop() else { return }
-        guard length >= 0.5 else {
-            try? FileManager.default.removeItem(at: file)
-            finished()
-            return
-        }
         do {
-            _ = try AudioMemos.capture(file, in: vault)
-            Haptics.notify(.success)
-            let vault = vault
-            Task { await AudioMemos.shared.reconcile(vault: vault) }
+            if try recorder.finish() { Haptics.notify(.success) }
             finished()
         } catch {
             failure = "Couldn’t save the recording: \(error.localizedDescription)"

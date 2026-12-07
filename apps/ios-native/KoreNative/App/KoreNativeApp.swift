@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct KoreNativeApp: App {
+    @UIApplicationDelegateAdaptor(QuickActions.self) private var quickActions
+
     /// Which vault is open (switching, first run, iCloud). Its store and
     /// Kore Cloud sync are replaced when another vault opens.
     @State private var session = VaultSession()
@@ -193,6 +195,10 @@ struct KoreNativeApp: App {
                 .onChange(of: inbox.captureTask) { _, pending in
                     if pending { showCapture = true }
                 }
+                // Record: Siri, the widget, the quick action or `korenative://record`.
+                .onChange(of: inbox.record) { _, pending in
+                    if pending { showCapture = true }
+                }
                 .onChange(of: inbox.search) { _, words in
                     guard words != nil else { return }
                     tab = .all
@@ -266,7 +272,7 @@ struct KoreNativeApp: App {
             .onChange(of: store.loaded) { _, loaded in
                 guard loaded else { return }
                 if inbox.newNote { openNewNote() }
-                if inbox.captureTask { showCapture = true }
+                if inbox.captureTask || inbox.record { showCapture = true }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
             }
         }
@@ -404,6 +410,8 @@ struct KoreNativeApp: App {
             inbox.captureTask = true
         case "new":
             inbox.newNote = true
+        case "record":
+            inbox.record = true
         case "perf":
             showPerf = true
         case "report":

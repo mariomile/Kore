@@ -6,6 +6,8 @@ import WidgetKit
 struct KoreWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        RecordAudioWidget()
+        RecordingActivityWidget()
         AddToTodayControl()
         NewNoteControl()
     }

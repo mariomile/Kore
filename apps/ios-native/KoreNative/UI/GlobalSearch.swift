@@ -171,6 +171,7 @@ struct GlobalSearchSheet: View {
         }
     }
 
-    /// The words searched: a `#tag` still being typed is held out.
-    private var searchText: String { ParsedSearchQuery.pendingTag(in: query)?.rest ?? query }
+    /// The words searched, operators included: this sheet has no tag
+    /// suggestions row, so a typed `#tag` filters as it is.
+    private var searchText: String { query }
 }

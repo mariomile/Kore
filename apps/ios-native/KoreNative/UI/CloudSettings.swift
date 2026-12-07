@@ -6,6 +6,7 @@ import VisionKit
 /// paused deletion, or disconnect.
 struct CloudSettingsView: View {
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(VaultSession.self) private var session
     /// A pairing link that opened the app (`korenative://pair?…`): joins at once.
     var link: String? = nil
 
@@ -19,6 +20,7 @@ struct CloudSettingsView: View {
 
     var body: some View {
         List {
+            PageIntro(page: .sync)
             if cloud.connected { connected } else { notConnected }
         }
         .font(.inter(15))
@@ -46,19 +48,11 @@ struct CloudSettingsView: View {
 
     @ViewBuilder private var notConnected: some View {
         Section {
-            VStack(spacing: Tokens.space3) {
-                KoreIcon(name: "Cloud", size: 40).foregroundStyle(Color(token: Tokens.accent))
-                Text("Sync with your Mac").font(.inter(20, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                Text("Your notes stay in step with Kore on your Mac and with the agents you connect. Private notes never leave this iPhone.")
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Tokens.space4)
-            .listRowBackground(Color.clear)
+            statusHero(icon: "CloudOff", tone: Color(token: Tokens.textSecondary), title: "Sync is off",
+                       detail: icloud ? "With iCloud Drive" : "Your notes stay on this device. Pick a way to sync below.")
         }
         .listRowSeparator(.hidden)
+        syncWith
         Section {
             if DataScannerViewController.isSupported {
                 actionRow("Scan the code on your Mac", icon: "Locate") { scanning = true }
@@ -94,8 +88,9 @@ struct CloudSettingsView: View {
         Section {
             TimelineView(.periodic(from: .now, by: 30)) { _ in statusRow }
             if case .paused(let held) = cloud.status { pausedRow(held) }
-        } header: { SectionTitle(text: "Kore Cloud") }
+        }
         .listRowSeparator(.hidden)
+        syncWith
         Section {
             if let access = cloud.access {
                 LabeledContent("Kore Cloud", value: access.host)
@@ -133,6 +128,67 @@ struct CloudSettingsView: View {
             }
         }
         .listRowSeparator(.hidden)
+    }
+
+    private var icloud: Bool { session.entry?.storage == .icloud }
+
+    /// The page's first line: one round state icon, a headline and what it means.
+    private func statusHero(icon: String, tone: Color, title: String, detail: String) -> some View {
+        HStack(spacing: Tokens.space3) {
+            ZStack {
+                Circle().fill(Color(token: Tokens.surfaceHover))
+                KoreIcon(name: icon, size: 20).foregroundStyle(tone)
+            }
+            .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(3)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Sync with": one tile per way to carry the vault; the active one wears
+    /// the accent and a check (`SyncMethodTiles`). GitHub sync is set up on
+    /// the Mac; this iPhone opens a GitHub repo once, from the vault switcher.
+    private var syncWith: some View {
+        let active: String? = cloud.connected ? "Kore Cloud" : (icloud ? "iCloud Drive" : nil)
+        return Section {
+            HStack(spacing: Tokens.space2) {
+                tile("Kore Cloud", note: "Instant", icon: "Cloud", active: active == "Kore Cloud")
+                tile("GitHub", note: "Your own repo", icon: "GithubMark", active: false)
+                tile("iCloud Drive", note: "Apple only", icon: "HardDrive", active: active == "iCloud Drive")
+            }
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.space4, bottom: Tokens.space2, trailing: Tokens.space4))
+            .listRowBackground(Color.clear)
+        } header: { SectionTitle(text: "Sync with") }
+        .listRowSeparator(.hidden)
+    }
+
+    private func tile(_ name: String, note: String, icon: String, active: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            ZStack {
+                Circle().fill(Color(token: active ? Tokens.accentFill : Tokens.surfaceActive))
+                KoreIcon(name: icon, size: 18).foregroundStyle(Color(token: active ? Tokens.textOnAccent : Tokens.text))
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.inter(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(active ? "On" : note).font(.inter(12)).opacity(active ? 0.8 : 1)
+                    .foregroundStyle(active ? Color(token: Tokens.accentSoftText) : Color(token: Tokens.textMuted)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .foregroundStyle(Color(token: active ? Tokens.accentSoftText : Tokens.text))
+        .padding(Tokens.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: active ? Tokens.accentSoft : Tokens.surface)))
+        .overlay(alignment: .topTrailing) {
+            if active { KoreIcon(name: "Check", size: 14).foregroundStyle(Color(token: Tokens.accent)).padding(Tokens.space3) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var statusRow: some View {
@@ -182,7 +238,7 @@ struct CloudSettingsView: View {
         HStack(spacing: Tokens.space3) {
             ZStack {
                 Circle().fill(Color(token: Tokens.surfaceActive))
-                KoreIcon(name: device.kind == "mac" ? "PanelLeft" : "Note", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
+                KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
             }
             .frame(width: 36, height: 36)
             Text(device.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)

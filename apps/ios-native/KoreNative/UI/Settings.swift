@@ -5,13 +5,13 @@ import SwiftUI
 /// (mobile/settings-home.tsx). Vault has no row: the card above the list is
 /// its way in.
 enum SettingsPage: Hashable, Identifiable {
-    case vault, sync, agents, connected, ai, appearance, writing, about
+    case vault, sync, ai, agents, connected, appearance, writing, about
 
     var id: Self { self }
 
     static let clusters: [[SettingsPage]] = [
-        [.sync, .agents, .connected],
-        [.ai, .appearance, .writing],
+        [.sync, .ai, .agents, .connected],
+        [.appearance, .writing],
         [.about],
     ]
 
@@ -19,55 +19,137 @@ enum SettingsPage: Hashable, Identifiable {
         switch self {
         case .vault: "Vault"
         case .sync: "Sync"
-        case .agents: "Agents"
+        case .ai: "AI in Kore"
+        case .agents: "Other AIs"
         case .connected: "Connected apps"
-        case .ai: "AI"
         case .appearance: "Appearance"
         case .writing: "Writing"
-        case .about: "About"
+        case .about: "About Kore"
         }
     }
 
     var icon: String {
         switch self {
         case .vault: "Folder"
-        case .sync: "Cloud"
+        case .sync: "Refresh"
+        case .ai: "Sparkles"
         case .agents: "Bot"
         case .connected: "Plug"
-        case .ai: "Sparkles"
-        case .appearance: "Sun"
+        case .appearance: "SunDim"
         case .writing: "Pencil"
         case .about: "Info"
         }
+    }
+
+    /// One plain sentence under the page title (`SETTINGS_GROUPS`, sections.ts).
+    var summary: String {
+        switch self {
+        case .vault: "The folder your notes live in, and how Kore reads it."
+        case .sync: "Keep your notes the same on every device, and get them back if something goes wrong."
+        case .ai: "The AI that answers you inside Kore. It changes your notes for you, always one Undo away."
+        case .agents: "Give your other AIs your Kore memory. Notes marked private never leave your devices."
+        case .connected: "Bring meetings, highlights and your calendar into your notes."
+        case .appearance: "Theme, color, font and how dense Kore feels."
+        case .writing: "How the editor behaves, and what Kore does with what you paste and plan."
+        case .about: "Version, updates and privacy."
+        }
+    }
+}
+
+/// The top of a Settings page: its one-sentence summary, and on the two AI
+/// pages the picture that tells them apart (`settingsGroupHero`).
+struct PageIntro: View {
+    let page: SettingsPage
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: Tokens.space3) {
+                Text(page.summary)
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                if page == .ai { AIDirectionHero(intoKore: true) }
+                if page == .agents { AIDirectionHero(intoKore: false) }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space2, bottom: 0, trailing: Tokens.space2))
+        }
+        .listRowSeparator(.hidden)
+    }
+}
+
+/// On AI in Kore the models flow into Kore; on Other AIs Kore flows out to
+/// them (`AiDirectionHero`, ai-direction-hero.tsx).
+struct AIDirectionHero: View {
+    let intoKore: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: Tokens.space3) {
+            if intoKore { models; arrow; kore } else { kore; arrow; models }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func disc(_ content: some View) -> some View {
+        ZStack {
+            Circle().fill(Color(token: Tokens.surfaceActive))
+            content
+        }
+        .frame(width: 36, height: 36)
+        .overlay(Circle().strokeBorder(Color(token: Tokens.surface), lineWidth: 2))
+    }
+
+    private var models: some View {
+        HStack(spacing: -8) {
+            ForEach(["MarkClaude", "MarkOpenAI", "MarkGrok"], id: \.self) { mark in
+                disc(Image(mark).resizable().scaledToFit().frame(width: 18, height: 18).foregroundStyle(Color(token: Tokens.text)))
+            }
+        }
+    }
+
+    private var kore: some View {
+        disc(Image("MarkKore").resizable().scaledToFit().frame(width: 16, height: 16).colorInvert(if: scheme == .light))
+    }
+
+    private var arrow: some View {
+        KoreIcon(name: "ArrowRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+    }
+}
+
+extension View {
+    /// The Kore mark is light on dark: it inverts on a light page.
+    @ViewBuilder func colorInvert(if on: Bool) -> some View {
+        if on { colorInvert() } else { self }
     }
 }
 
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, graph, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
+    case status, graph, search, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
 
     var title: String {
         switch self {
         case .status: "Sync status"
         case .graph: "Vault"
+        case .search: "Search"
         case .agents: "Add Kore to"
-        case .memory: "Memory"
+        case .memory: "What they know about you"
         case .appearance: "Appearance"
         case .calendar: "Calendar"
         case .editor: "Editor"
-        case .ai: "AI"
-        case .prompts: "AI prompts"
-        case .audio: "Audio memos"
+        case .ai: "AI in Kore"
+        case .prompts: "Prompts"
+        case .audio: "Voice memos"
         case .connectors: "Connectors"
-        case .about: "About"
+        case .about: "About Kore"
         }
     }
 
     var page: SettingsPage {
         switch self {
         case .status: .sync
-        case .graph: .vault
+        case .graph, .search: .vault
         case .agents, .memory: .agents
         case .appearance: .appearance
         case .calendar, .connectors: .connected
@@ -77,20 +159,22 @@ enum SettingsSection: CaseIterable {
         }
     }
 
+    /// The words of `SETTINGS_SEARCH_TERMS` (mobile/settings-search.ts).
     var terms: String {
         switch self {
-        case .status: "sync status devices iphone space storage kore cloud github icloud"
-        case .graph: "vault vaults graph storage device icloud drive this device switch new vault open github delete danger zone trash search reload index obsidian compatibility"
-        case .agents: "agents claude chatgpt grok connect connector mcp"
-        case .memory: "memory remember episodes overview sessions loops decisions agents learn"
-        case .appearance: "appearance theme system light ash paper dark graphite ink space midnight accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
+        case .status: "sync status devices iphone space storage kore cloud github icloud backup"
+        case .graph: "vault graph storage device icloud drive this device switch new vault open github delete danger zone trash reload index obsidian compatibility"
+        case .search: "search semantic meaning model embeddings reload notes index"
+        case .agents: "other ais agents claude chatgpt grok instinct cursor codex connect connector mcp add kore link"
+        case .memory: "what they know about you memory remember episodes overview sessions loops decisions agents learn profile about you"
+        case .appearance: "appearance theme system light ash paper dark graphite ink space midnight codex accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
         case .calendar: "calendar events access open settings"
-        case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders"
-        case .ai: "ai provider model system prompt api key"
-        case .prompts: "ai prompts custom prompt add prompt"
-        case .audio: "audio memo transcription auto format model"
+        case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders daily notes folder file name format"
+        case .ai: "ai in kore who answers provider model how it works instructions system prompt changes notes edit undo api key"
+        case .prompts: "prompts ai prompts custom prompt add prompt"
+        case .audio: "voice memos audio memo transcription auto format model"
         case .connectors: "integrations connectors connected apps readwise granola highlights meetings import sync daily token key"
-        case .about: "about notes version privacy policy"
+        case .about: "about kore notes version privacy policy"
         }
     }
 
@@ -127,6 +211,8 @@ struct SettingsSheet: View {
         switch page {
         case .sync: cloudValue
         case .appearance: Appearance.theme.title
+        case .ai: AIStore.shared.defaultProvider?.label
+        case .about: AboutPage.version
         default: nil
         }
     }
@@ -185,6 +271,7 @@ struct SettingsSheet: View {
                 }
                 .frame(minHeight: 56)
             }
+            .accessibilityIdentifier("vault-card")
         }
         .listRowSeparator(.hidden)
         ForEach(SettingsPage.clusters, id: \.first) { cluster in
@@ -234,9 +321,9 @@ struct SettingsSheet: View {
         switch page {
         case .vault: VaultPage()
         case .sync: CloudSettingsView()
+        case .ai: AIPage()
         case .agents: AgentsPage()
         case .connected: ConnectedAppsPage()
-        case .ai: AIPage()
         case .appearance: AppearancePage()
         case .writing: WritingPage()
         case .about: AboutPage()
@@ -257,6 +344,7 @@ private struct WritingPage: View {
 
     var body: some View {
         List {
+            PageIntro(page: .writing)
             Section {
                 Toggle("Smooth caret animation", isOn: $smoothCaret)
                     .onChange(of: smoothCaret) { _, on in EditorPrefs.smoothCaret = on }
@@ -278,6 +366,7 @@ private struct WritingPage: View {
             }
             .tint(Color(token: Tokens.accent))
             .listRowSeparator(.hidden)
+            DailyNotesGroup()
             Section {
                 Toggle("Open on folders", isOn: $openOnFolders)
                     .frame(minHeight: 44)
@@ -296,14 +385,14 @@ private struct WritingPage: View {
 
 /// About (mobile/screens/settings.tsx): the notes, the version, the privacy
 /// policy, and this prototype's timings.
-private struct AboutPage: View {
+struct AboutPage: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openURL) private var openURL
 
     /// `PRIVACY_POLICY_URL` (mobile/legal-urls.ts).
     private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
 
-    private static var version: String {
+    static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "1"
@@ -312,6 +401,7 @@ private struct AboutPage: View {
 
     var body: some View {
         List {
+            PageIntro(page: .about)
             Section {
                 LabeledContent("Notes", value: "\(store.notes.count)")
                 LabeledContent("Version", value: Self.version)
@@ -332,7 +422,7 @@ private struct AboutPage: View {
         }
         .font(.inter(15))
         .koreList()
-        .navigationTitle("About")
+        .navigationTitle("About Kore")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -354,6 +444,7 @@ private struct AppearancePage: View {
 
     var body: some View {
         List {
+            PageIntro(page: .appearance)
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Tokens.space2)], spacing: Tokens.space2) {
                     ForEach(ThemeChoice.allCases) { choice in themeChip(choice) }
@@ -479,5 +570,101 @@ private struct ThemeDot: View {
             .frame(width: 20, height: 20)
             .overlay(Circle().fill(Color(uiColor: colors.ink)).frame(width: 8, height: 8))
             .overlay(Circle().strokeBorder(Color(token: Tokens.textMuted).opacity(0.5), lineWidth: 1))
+    }
+}
+
+// MARK: - Daily notes
+
+/// Settings, Writing, Daily notes (mobile/settings-daily-notes-group.tsx): the
+/// vault's daily folder and file name as Kore found them, and a sheet to
+/// change both. The choice lives in the vault's `.kore.json`, so every device
+/// and the Mac open the same note for today.
+private struct DailyNotesGroup: View {
+    @Environment(VaultStore.self) private var store
+    @State private var editing = false
+
+    var body: some View {
+        let layout = store.daily
+        Section {
+            Button { editing = true } label: { row("Folder", layout.folder.isEmpty ? "Vault root" : layout.folder) }
+                .accessibilityIdentifier("daily-folder")
+            Button { editing = true } label: { row("File name", layout.format) }
+                .accessibilityIdentifier("daily-format")
+        } header: { SectionTitle(text: "Daily notes") } footer: {
+            Text("\(layout.source.label). Today: \(layout.path(for: Date()))").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        .sheet(isPresented: $editing) { DailyNotesSheet() }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack(spacing: Tokens.space3) {
+            Text(title).foregroundStyle(Color(token: Tokens.text))
+            Spacer(minLength: Tokens.space3)
+            Text(value).font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1).truncationMode(.middle)
+            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct DailyNotesSheet: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var folder = ""
+    @State private var format = ""
+    @State private var failure: String?
+
+    private var problem: String? { DailyLayout.problem(folder: folder, format: format) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Vault root", text: $folder)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("daily-folder-field")
+                } header: { SectionTitle(text: "Folder") }
+                Section {
+                    TextField("YYYY-MM-DD", text: $format)
+                        .font(.system(size: 15, design: .monospaced))
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("daily-format-field")
+                } header: { SectionTitle(text: "File name") } footer: {
+                    Text("YYYY, MM, DD, MMMM, dddd and the rest of Obsidian’s date tokens. A / makes a subfolder.").font(.inter(13))
+                }
+                if let message = problem ?? failure {
+                    Section { Text(message).font(.inter(14)).foregroundStyle(Color(token: Tokens.warning)) }
+                }
+                if store.daily.source == .custom {
+                    Section {
+                        Button("Use what Kore finds") { apply(nil) }
+                    }
+                }
+            }
+            .font(.inter(15))
+            .koreList()
+            .navigationTitle("Daily notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { apply(folder) }.disabled(problem != nil).accessibilityIdentifier("daily-save")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { folder = store.daily.folder; format = store.daily.format }
+    }
+
+    private func apply(_ chosen: String?) {
+        do {
+            try DailyLayout.save(folder: chosen, format: format, root: store.vault.root)
+            store.reloadDaily()
+            dismiss()
+        } catch {
+            failure = error.localizedDescription
+        }
     }
 }

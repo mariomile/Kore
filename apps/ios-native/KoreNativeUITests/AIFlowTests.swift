@@ -34,10 +34,10 @@ final class AIFlowTests: XCTestCase {
 
     private func openAIPage() {
         app.buttons["Settings"].firstMatch.tap()
-        let ai = app.buttons["AI"].firstMatch
+        let ai = app.buttons["AI in Kore"].firstMatch
         XCTAssertTrue(ai.waitForExistence(timeout: 25))
         ai.tap()
-        XCTAssertTrue(app.navigationBars["AI"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.navigationBars["AI in Kore"].waitForExistence(timeout: 25))
     }
 
     private func read(_ path: String) -> String? { try? String(contentsOfFile: "\(vaultPath)/\(path)", encoding: .utf8) }

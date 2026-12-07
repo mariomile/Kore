@@ -10,11 +10,14 @@ struct VaultPage: View {
     @State private var report: VaultCompatReport?
     @State private var scanning = false
     @State private var deleting = false
+    @State private var semantic = SemanticPrefs.enabled
+    @State private var semanticStatus: String?
 
     private var entry: VaultEntry? { session.entry }
 
     var body: some View {
         List {
+            PageIntro(page: .vault)
             Section {
                 NavigationLink {
                     VaultsScreen()
@@ -43,6 +46,18 @@ struct VaultPage: View {
             if let icloud = session.icloud { ICloudSection(icloud: icloud) }
 
             Section {
+                Toggle("Semantic search", isOn: $semantic)
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+                    .onChange(of: semantic) { _, on in
+                        SemanticPrefs.enabled = on
+                        if on { Task { await SemanticIndex.shared.update(store.notes, root: store.vault.root); await refreshStatus() } }
+                        else { semanticStatus = nil }
+                    }
+                    .accessibilityIdentifier("semantic-search")
+                if semantic, let semanticStatus {
+                    LabeledContent("Status", value: semanticStatus).frame(minHeight: 44)
+                }
                 Button {
                     guard !reloading else { return }
                     reloading = true
@@ -63,7 +78,7 @@ struct VaultPage: View {
                 }
                 .disabled(reloading)
             } header: { SectionTitle(text: "Search") } footer: {
-                Text("Kore reads your notes again and refreshes search. If results ever look stale or incomplete, reload. Your notes are never changed.")
+                Text("Find notes by meaning in search and chat, in any language. It runs on this iPhone. Kore reads your notes again and refreshes search when you reload; your notes are never changed.")
                     .font(.inter(13))
             }
             .listRowSeparator(.hidden)
@@ -95,6 +110,18 @@ struct VaultPage: View {
         .navigationTitle("Vault")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $deleting) { DeleteVaultSheet() }
+        .task(id: semantic) { await refreshStatus() }
+    }
+
+    /// "Ready, N notes", or "Indexing…" while the first pass runs.
+    private func refreshStatus() async {
+        guard semantic else { return }
+        for _ in 0..<40 {
+            let state = await SemanticIndex.shared.status()
+            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
+            if !state.building { return }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
     }
 
     // MARK: Obsidian compatibility

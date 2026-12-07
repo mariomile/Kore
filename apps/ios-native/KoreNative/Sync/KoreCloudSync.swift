@@ -118,6 +118,17 @@ final class KoreCloudSync {
         return try await CloudClient(access: access).devices()
     }
 
+    /// The agents that connected, for Settings, Other AIs.
+    func agents() async throws -> [CloudAgent] {
+        guard let access else { throw CloudError.http(401, "") }
+        return try await CloudClient(access: access).agents()
+    }
+
+    /// The address an agent adds as a custom connector (`connectorUrl`).
+    var connectorURL: String? {
+        access.map { $0.url.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/mcp" }
+    }
+
     /// The user's yes to a paused mass deletion.
     func confirmDeletions() {
         confirmNext = true

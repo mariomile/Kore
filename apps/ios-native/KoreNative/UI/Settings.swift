@@ -128,13 +128,14 @@ struct SettingsSheet: View {
             List {
                 if searching { found } else { home }
             }
+            .id(signal.sheetRevision)
             .font(.inter(15))
             .koreList()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
             .navigationDestination(for: SettingsPage.self) { page in
-                destination(page)
+                destination(page).id(signal.sheetRevision)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -143,9 +144,10 @@ struct SettingsSheet: View {
                 }
             }
         }
-        // A theme or accent repaints Settings itself at once; the pages under
+        // A theme or accent repaints Settings itself at once (the list and the
+        // open page rebuild in place, so the page stays open); the pages under
         // it follow when it closes.
-        .id(signal.sheetRevision)
+        .preferredColorScheme(signal.scheme)
         .onAppear { if let start, path.isEmpty { path = [start] } }
         .onDisappear { signal.commit() }
     }

@@ -19,7 +19,7 @@ struct TagCount: Identifiable, Hashable, Sendable {
 /// index Kore keeps (`links`, `note_claims`, `tags`); backlinks and tags fall
 /// back to a scan of the files when there is no index.
 extension Vault {
-    private func openIndex() -> OpaquePointer? {
+    func openIndex() -> OpaquePointer? {
         let url = root.appendingPathComponent(".kore/index.sqlite")
         var db: OpaquePointer?
         guard FileManager.default.fileExists(atPath: url.path),
@@ -30,14 +30,14 @@ extension Vault {
         return db
     }
 
-    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     private static func date(_ stmt: OpaquePointer?, _ column: Int32) -> Date {
         let raw = Double(sqlite3_column_int64(stmt, column))
         return Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
     }
 
-    private static func text(_ stmt: OpaquePointer?, _ column: Int32) -> String {
+    static func text(_ stmt: OpaquePointer?, _ column: Int32) -> String {
         sqlite3_column_text(stmt, column).map { String(cString: $0) } ?? ""
     }
 

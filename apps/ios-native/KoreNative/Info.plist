@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.kore.native.proto</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>korenative</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Kore shows today's events on your daily note and makes meeting notes from them.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kore listens when you tap the mic, to turn your voice into text.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kore shows your latest photos in the chat's + menu, so you can send one in a tap.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Kore turns what you say into text, on your iPhone when it can.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Inter-Regular.ttf</string>
+		<string>Inter-Medium.ttf</string>
+		<string>Inter-SemiBold.ttf</string>
+		<string>Inter-Bold.ttf</string>
+		<string>Inter-Italic.ttf</string>
+	</array>
+</dict>
+</plist>

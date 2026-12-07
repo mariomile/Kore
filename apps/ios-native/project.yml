@@ -182,7 +182,9 @@ schemes:
         KoreNative: all
     test:
       targets:
-        - KoreNativeUITests
+        # One simulator, one test at a time: parallel clones melt the Mac.
+        - name: KoreNativeUITests
+          parallelizable: false
   # Unit tests use @testable, which only a Debug build allows; the main
   # scheme's UI tests run against the Release build.
   KoreNativeUnit:

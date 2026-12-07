@@ -465,6 +465,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.firstLineHeadIndent = gutter + CGFloat(depth) * 22
         p.headIndent = p.firstLineHeadIndent
         p.lineHeightMultiple = Tokens.lineHeight(1.15)
+        // An empty item ("- " just after Return) holds only its hidden
+        // marker: without this its line collapsed to nothing, under the
+        // footer, with a dot for a caret.
+        p.minimumLineHeight = (body.lineHeight * p.lineHeightMultiple).rounded(.up)
         p.paragraphSpacing = 4
         return p
     }

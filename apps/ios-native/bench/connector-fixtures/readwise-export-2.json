@@ -1,0 +1,29 @@
+{
+  "count": 3,
+  "nextPageCursor": null,
+  "results": [
+    {
+      "user_book_id": 205,
+      "title": "The Bitter Lesson",
+      "readable_title": "The Bitter Lesson",
+      "author": "Rich Sutton",
+      "category": "articles",
+      "source_url": "http://www.incompleteideas.net/IncIdeas/BitterLesson.html",
+      "unique_url": null,
+      "summary": "Compute beats clever hand-built knowledge.",
+      "book_tags": [],
+      "highlights": [
+        {
+          "id": 9101,
+          "external_id": "ext4",
+          "text": "General methods that leverage computation are ultimately the most effective, and by a large margin.",
+          "note": "",
+          "location": 3,
+          "highlighted_at": "2026-11-12T10:00:00Z",
+          "is_discard": false,
+          "tags": []
+        }
+      ]
+    }
+  ]
+}

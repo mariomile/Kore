@@ -1,0 +1,157 @@
+import SwiftUI
+
+/// The audio memo's recording view, inside the capture sheet: the level of
+/// the voice as a row of bars, the time, Stop. Stopping files the recording
+/// in the vault and starts the transcription pass.
+struct AudioMemoPanel: View {
+    let vault: Vault
+    /// Closes the sheet.
+    let finished: () -> Void
+
+    @State private var recorder = AudioMemoRecorder()
+    @State private var failure: String?
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: Tokens.space4) {
+            if recorder.denied {
+                Text("Allow the microphone for Kore Native in Settings to record a memo.")
+                    .font(.inter(15))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .multilineTextAlignment(.center)
+                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    .font(.inter(15, .semibold))
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+            } else {
+                LevelWaveform(levels: recorder.levels)
+                    .frame(height: 64)
+                    .accessibilityIdentifier("audio-memo-waveform")
+                Text(Self.clock(recorder.elapsed))
+                    .font(.inter(15, .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .accessibilityIdentifier("audio-memo-clock")
+            }
+            if let failure {
+                Text(failure).font(.inter(14)).foregroundStyle(Color(token: Tokens.destructive))
+            }
+            HStack {
+                Button("Cancel") {
+                    recorder.cancel()
+                    finished()
+                }
+                .font(.inter(15, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .frame(minWidth: 72, minHeight: 44, alignment: .leading)
+                Spacer()
+                Button(action: stop) {
+                    HStack(spacing: Tokens.space2) {
+                        KoreIcon(name: "Stop", size: 20)
+                        Text("Stop").font(.inter(16, .semibold))
+                    }
+                    .foregroundStyle(Color(token: Tokens.textOnAccent))
+                    .padding(.horizontal, Tokens.space6)
+                    .frame(height: 50)
+                    .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .disabled(!recorder.recording)
+                .opacity(recorder.recording ? 1 : 0.4)
+                .accessibilityIdentifier("audio-memo-stop")
+                Spacer()
+                Color.clear.frame(width: 72, height: 44)
+            }
+        }
+        .padding(Tokens.space4)
+        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+        .task { await recorder.start() }
+        .onDisappear { recorder.cancel() }
+    }
+
+    private func stop() {
+        let length = recorder.elapsed
+        guard let file = recorder.stop() else { return }
+        guard length >= 0.5 else {
+            try? FileManager.default.removeItem(at: file)
+            finished()
+            return
+        }
+        do {
+            _ = try AudioMemos.capture(file, in: vault)
+            Haptics.notify(.success)
+            let vault = vault
+            Task { await AudioMemos.shared.reconcile(vault: vault) }
+            finished()
+        } catch {
+            failure = "Couldn’t save the recording: \(error.localizedDescription)"
+        }
+    }
+
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// The voice's level over the last moments as rounded bars.
+struct LevelWaveform: View {
+    let levels: [Float]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            let count = max(levels.count, 1)
+            let spacing: CGFloat = 3
+            let width = max(2, (geo.size.width - spacing * CGFloat(count - 1)) / CGFloat(count))
+            HStack(alignment: .center, spacing: spacing) {
+                ForEach(levels.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(Color(token: Tokens.accent).opacity(0.35 + 0.65 * Double(levels[i])))
+                        .frame(width: width, height: max(4, geo.size.height * CGFloat(levels[i])))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: levels)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// What the transcription pass has to say: a small glass capsule above the
+/// tab bar while a memo is being transcribed, waits, or failed.
+struct AudioMemoPill: View {
+    @State private var memos = AudioMemos.shared
+
+    private var line: (icon: String, text: String, tone: UIColor)? {
+        switch memos.status {
+        case .idle: nil
+        case .transcribing(let count): ("Microphone", count > 1 ? "Transcribing \(count) memos…" : "Transcribing memo…", Tokens.textSecondary)
+        case .waiting(let why): ("CloudOff", "Memo waiting: \(why)", Tokens.warning)
+        case .failed(let why): ("AlertTriangle", "Memo not transcribed: \(why)", Tokens.destructive)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let line {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: line.icon, size: 16).foregroundStyle(Color(token: line.tone))
+                    Text(line.text)
+                        .font(.inter(13, .medium))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, Tokens.space3)
+                .padding(.vertical, Tokens.space2)
+                .frame(minHeight: 36)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, Tokens.space4)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("audio-memo-pill")
+            }
+        }
+        .animation(.snappy, value: memos.status)
+    }
+}

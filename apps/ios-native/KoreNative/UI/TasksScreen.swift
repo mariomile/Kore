@@ -124,8 +124,12 @@ struct TasksScreen: View {
             }
         }
         .sheet(item: $editing) { task in
-            TaskEditSheet(task: task) { text, due, priority in
-                Task { if !(await store.updateTask(task, text: text, due: due, priority: priority)) { stale += 1 } }
+            TaskEditSheet(task: task) { text, due, time, priority in
+                Task {
+                    // The first time a time is set, ask to notify at it.
+                    if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
+                    if !(await store.updateTask(task, text: text, due: due, time: time, priority: priority)) { stale += 1 }
+                }
             } openNote: {
                 Perf.shared.begin("note_open")
                 openNote(store.note(for: task))
@@ -221,7 +225,7 @@ struct TasksScreen: View {
 
     private func setPriority(_ level: Int, of task: TaskItem) {
         Task {
-            if !(await store.updateTask(task, text: task.editableWords, due: task.due, priority: level)) { stale += 1 }
+            if !(await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: level)) { stale += 1 }
         }
     }
 
@@ -327,7 +331,7 @@ struct TaskRow: View {
                                     .accessibilityLabel(Self.priorityName(task.priority))
                             }
                             if let due = task.due {
-                                Label { Text(Self.dueLabel(due)) } icon: { KoreIcon(name: "Calendar", size: 14) }
+                                Label { Text(Self.dueLabel(due) + (task.dueTime.map { " · \($0)" } ?? "")) } icon: { KoreIcon(name: "Calendar", size: 14) }
                                     .foregroundStyle(Color(token: due < Calendar.current.startOfDay(for: .now) ? Tokens.destructive : Tokens.accent))
                             }
                             if let rule = task.repeatRule {
@@ -358,7 +362,7 @@ struct TaskRow: View {
 extension TaskRow {
     /// The task's words without its priority and due stamp (they show on their own).
     static func words(_ task: TaskItem) -> String {
-        TaskText.plain(TaskRepeats.removing(from: task.editableWords))
+        task.words
     }
 
     static func priorityName(_ level: Int) -> String {
@@ -382,23 +386,26 @@ extension TaskRow {
 /// Next week), the calendar for any other, as in Todoist and Kore.
 struct TaskEditSheet: View {
     let task: TaskItem
-    let save: (String, Date?, Int) -> Void
+    let save: (String, Date?, String?, Int) -> Void
     let openNote: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var words: String
     @State private var due: Date?
+    @State private var time: String?
+    @State private var pickingTime = false
     @State private var priority: Int
     @State private var repeatRule: TaskRepeat?
     @State private var picking = false
     @FocusState private var focused: Bool
 
-    init(task: TaskItem, save: @escaping (String, Date?, Int) -> Void, openNote: @escaping () -> Void) {
+    init(task: TaskItem, save: @escaping (String, Date?, String?, Int) -> Void, openNote: @escaping () -> Void) {
         self.task = task
         self.save = save
         self.openNote = openNote
         _words = State(initialValue: TaskRepeats.removing(from: task.editableWords))
         _repeatRule = State(initialValue: task.repeatRule)
         _due = State(initialValue: task.due)
+        _time = State(initialValue: task.dueTime)
         _priority = State(initialValue: task.priority)
     }
 
@@ -428,9 +435,21 @@ struct TaskEditSheet: View {
                     FilterChip(title: due.map { TaskRow.dueLabel($0) } ?? "Pick a day", icon: "Calendar", active: picking, menu: true) {
                         withAnimation(.snappy) { picking.toggle() }
                     }
+                    FilterChip(title: time ?? "Time", icon: "History", active: pickingTime || time != nil, menu: false) {
+                        withAnimation(.snappy) {
+                            if time == nil { time = "09:00"; due = due ?? Calendar.current.startOfDay(for: .now) }
+                            pickingTime.toggle()
+                            picking = false
+                        }
+                    }
                     if due != nil {
                         FilterChip(title: "No date", icon: "Close", active: false, menu: false) {
-                            withAnimation(.snappy) { due = nil; picking = false }
+                            withAnimation(.snappy) { due = nil; time = nil; picking = false; pickingTime = false }
+                        }
+                    }
+                    if time != nil {
+                        FilterChip(title: "No time", icon: "Close", active: false, menu: false) {
+                            withAnimation(.snappy) { time = nil; pickingTime = false }
                         }
                     }
                     // Kore's priority: `!` medium, `!!` high; tap again to clear.
@@ -453,6 +472,12 @@ struct TaskEditSheet: View {
                     .buttonStyle(PressScaleStyle())
                     .accessibilityLabel("Repeat")
                 }
+            }
+            if pickingTime {
+                DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .transition(.opacity)
             }
             if picking {
                 DatePicker("Day", selection: Binding(get: { due ?? .now }, set: { due = Calendar.current.startOfDay(for: $0) }), displayedComponents: .date)
@@ -485,10 +510,11 @@ struct TaskEditSheet: View {
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space5)
-        .presentationDetents(picking ? [.large] : [.height(260)])
+        .presentationDetents(picking || pickingTime ? [.large] : [.height(260)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .sensoryFeedback(.selection, trigger: due)
+        .sensoryFeedback(.selection, trigger: time)
         .sensoryFeedback(.selection, trigger: priority)
         .sensoryFeedback(.selection, trigger: repeatRule)
     }
@@ -498,6 +524,17 @@ struct TaskEditSheet: View {
 
     private func setRepeat(_ rule: TaskRepeat?) {
         withAnimation(.snappy) { repeatRule = rule }
+    }
+
+    /// The time as a wheel's date: today at `HH:MM`.
+    private var timeBinding: Binding<Date> {
+        Binding {
+            let parts = (time ?? "09:00").split(separator: ":").compactMap { Int($0) }
+            return Calendar.current.date(bySettingHour: parts.first ?? 9, minute: parts.last ?? 0, second: 0, of: .now) ?? .now
+        } set: { date in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+            time = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        }
     }
 
     private func chip(_ title: String, icon: String, day: Date?) -> some View {
@@ -510,7 +547,7 @@ struct TaskEditSheet: View {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let words = ([text, repeatRule.flatMap(TaskRepeats.format)].compactMap { $0 }).joined(separator: " ")
-        if text != TaskRepeats.removing(from: task.editableWords) || repeatRule != task.repeatRule || due != task.due || priority != task.priority { save(words, due, priority) }
+        if text != TaskRepeats.removing(from: task.editableWords) || repeatRule != task.repeatRule || due != task.due || time != task.dueTime || priority != task.priority { save(words, due, time, priority) }
         dismiss()
     }
 }

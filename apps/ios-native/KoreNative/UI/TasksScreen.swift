@@ -28,6 +28,8 @@ struct TasksScreen: View {
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     @State private var counts: [TaskView: Int] = [:]
+    /// Folder notes and the projects task lines link, for the Projects view.
+    @State private var projects = TaskProjects.none
     @State private var showFilters = false
     @State private var editing: TaskItem?
     @State private var adding: TaskTarget?
@@ -72,7 +74,7 @@ struct TasksScreen: View {
                         Button {
                             guard group.notePath != nil else { return }
                             Perf.shared.begin("note_open")
-                            openNote(store.note(for: group.tasks[0]))
+                            openNote(store.notes.first { $0.path == group.notePath } ?? store.note(for: group.tasks[0]))
                         } label: {
                             HStack(spacing: Tokens.space1) {
                                 if group.pinned { KoreIcon(name: "Pin", size: 14) }
@@ -203,11 +205,14 @@ struct TasksScreen: View {
         }
         .onAppear {
             Perf.shared.end("tasks_open")
-            order = Self.rank(store.tasks, pinned: pinnedPaths)
+            rebuildProjects()
+            order = Self.rank(store.tasks, pinned: pinnedPaths, projects: projects, layout: store.daily)
             recount()
         }
+        .onChange(of: store.notes.count) { rebuildProjects() }
         .onChange(of: store.tasks) { _, tasks in
-            if order.isEmpty { order = Self.rank(tasks, pinned: pinnedPaths) }
+            rebuildProjects()
+            if order.isEmpty { order = Self.rank(tasks, pinned: pinnedPaths, projects: projects, layout: store.daily) }
             recount()
             hidden = hidden.filter { key in !key.hasSuffix("|open") || tasks?.contains { Self.key($0) == key } == true }
         }
@@ -283,17 +288,21 @@ struct TasksScreen: View {
 
     /// The groups the view shows. Those already on screen keep their place.
     private func groups(of tasks: [TaskItem]) -> [TaskGroup] {
-        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: view == .all ? pinnedPaths : [])
+        let shown = view.groups(tasks, layout: store.daily, filters: filters, pinned: view == .all || view == .projects ? pinnedPaths : [], projects: projects)
         return view == .all || view == .projects || view == .inbox ? Self.stable(shown, order: order) : shown
     }
 
     private var pinnedPaths: Set<String> { Set(store.notes.lazy.filter(\.pinned).map(\.path)) }
 
+    private func rebuildProjects() {
+        projects = TaskProjects.build(tasks: store.tasks ?? [], paths: store.notes.map(\.path)) { store.resolve($0)?.path }
+    }
+
     /// How many open tasks each view holds, for the chips.
     private func recount() {
         guard let open = store.tasks else { return }
         counts = Dictionary(uniqueKeysWithValues: TaskView.allCases.filter { $0 != .done }.map { item in
-            (item, item == .all ? open.count : item.groups(open, layout: store.daily).reduce(0) { $0 + $1.tasks.count })
+            (item, item == .all ? open.count : item.groups(open, layout: store.daily, projects: projects).reduce(0) { $0 + $1.tasks.count })
         })
     }
 
@@ -380,9 +389,9 @@ struct TasksScreen: View {
         }
     }
 
-    static func rank(_ tasks: [TaskItem]?, pinned: Set<String>) -> [String: Int] {
+    static func rank(_ tasks: [TaskItem]?, pinned: Set<String>, projects: TaskProjects, layout: DailyLayout) -> [String: Int] {
         guard let tasks else { return [:] }
-        let notes = TaskView.byNote(tasks)
+        let notes = TaskView.byNote(tasks) + TaskView.byProject(tasks, projects: projects, layout: layout, pinned: pinned)
         return Dictionary((notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }).enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 

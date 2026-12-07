@@ -9,6 +9,9 @@ import WidgetKit
 final class VaultStore {
     private(set) var notes: [NoteSummary] = []
     private(set) var loaded = false
+    /// The vault folder could not be read (moved, offline, no permission):
+    /// All notes says so and offers Try again, as Kore's does.
+    private(set) var loadFailed = false
     private(set) var source: Vault.ListSource = .walk
 
     @ObservationIgnored let vault: Vault
@@ -36,6 +39,7 @@ final class VaultStore {
         let result = await Task.detached(priority: .userInitiated) { vault.listNotes() }.value
         notes = result.notes
         source = result.source
+        loadFailed = result.notes.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
         let listed = result.notes
         Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
@@ -57,13 +61,13 @@ final class VaultStore {
     /// query in flight inside SQLite, so queries never queue up behind each
     /// other. Under three letters there is nothing worth ranking yet: the
     /// in-memory filter answers instantly instead.
-    func search(_ query: String) {
+    func search(_ query: String, chips: SearchFilters = SearchFilters()) {
         searchTask?.cancel()
         index?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchResults = nil; return }
         // Operators (`#tag`, `path:`, quotes…) always go through the index.
-        guard index != nil && q.count >= 3 || ParsedSearchQuery.parse(q).filtered else {
+        guard index != nil && q.count >= 3 || ParsedSearchQuery.parse(q).adding(chips).filtered else {
             searchIsRanked = false
             searchResults = filtered(q)
             return
@@ -72,7 +76,7 @@ final class VaultStore {
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             Perf.shared.begin("search")
-            let found = await lookup(q)
+            let found = await lookup(q, chips: chips)
             guard !Task.isCancelled else { return }
             searchIsRanked = found.ranked
             searchResults = found.notes
@@ -83,9 +87,9 @@ final class VaultStore {
     /// One search, without touching `searchResults`: the All notes list and
     /// the global search sheet each run their own. Ranked from the index;
     /// the plain in-memory filter when there is none.
-    func lookup(_ query: String) async -> (notes: [NoteSummary], ranked: Bool) {
+    func lookup(_ query: String, chips: SearchFilters = SearchFilters()) async -> (notes: [NoteSummary], ranked: Bool) {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let parsed = ParsedSearchQuery.parse(q)
+        let parsed = ParsedSearchQuery.parse(q).adding(chips)
         if parsed.filtered {
             if let index {
                 let found = await Task.detached(priority: .userInitiated) { index.filtered(parsed) }.value

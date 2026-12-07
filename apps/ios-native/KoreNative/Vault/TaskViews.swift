@@ -172,7 +172,7 @@ struct TaskFilters: Equatable, RawRepresentable {
 
 extension TaskView {
     /// `pinned`: the paths of pinned notes, for the All view's note groups.
-    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = []) -> [TaskGroup] {
+    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
@@ -212,7 +212,7 @@ extension TaskView {
             let shown = notes.filter { $0.pinned ? filters.pinned : filters.other }
             return groups + shown.filter(\.pinned) + shown.filter { !$0.pinned }
         case .projects:
-            return Self.byNote(tasks.filter { dates($0).daily == nil })
+            return Self.byProject(tasks, projects: projects, layout: layout, pinned: pinned)
         case .inbox:
             return Self.byNote(tasks.filter { let d = dates($0); return d.due == nil && (d.daily.map { $0 < today } ?? false) })
         case .today:
@@ -254,6 +254,38 @@ extension TaskView {
     static func dayTitle(_ day: Date) -> String {
         if Calendar.current.isDateInTomorrow(day) { return "Tomorrow" }
         return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+
+    /// One group per project (task-views.ts `groupProjects`): a project's own
+    /// notes first, in file order, then tasks linked in from daily notes,
+    /// newest day first. Pinned projects, then the most recently edited.
+    static func byProject(_ tasks: [TaskItem], projects: TaskProjects, layout: DailyLayout, pinned: Set<String>) -> [TaskGroup] {
+        var order: [TaskProject] = []
+        var grouped: [String: [TaskItem]] = [:]
+        for task in tasks {
+            guard let project = projects.project(for: task, inDaily: TaskDates.daily(task.notePath, layout: layout) != nil) else { continue }
+            if grouped[project.path] == nil { order.append(project) }
+            grouped[project.path, default: []].append(task)
+        }
+        func inOrder(_ a: TaskItem, _ b: TaskItem) -> Bool {
+            if a.notePath == b.notePath {
+                return a.priority != b.priority ? a.priority > b.priority : a.offset < b.offset
+            }
+            let aDay = TaskDates.daily(a.notePath, layout: layout), bDay = TaskDates.daily(b.notePath, layout: layout)
+            if (aDay != nil) != (bDay != nil) { return aDay == nil }
+            if let aDay, let bDay, aDay != bDay { return aDay > bDay }
+            return a.notePath < b.notePath
+        }
+        return order.map { project in
+            var group = TaskGroup(id: "project:" + project.path, title: project.title, notePath: project.path, tasks: (grouped[project.path] ?? []).sorted(by: inOrder))
+            group.pinned = pinned.contains(project.path)
+            return group
+        }
+        .sorted { a, b in
+            if a.pinned != b.pinned { return a.pinned }
+            let aTime = a.tasks[0].noteModified, bTime = b.tasks[0].noteModified
+            return aTime != bTime ? aTime > bTime : (a.notePath ?? "") < (b.notePath ?? "")
+        }
     }
 
     /// One group per note, newest note first, tasks in file order.

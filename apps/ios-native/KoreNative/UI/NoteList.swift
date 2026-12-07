@@ -164,7 +164,7 @@ struct NoteListScreen: View {
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         .quickLookPreview($preview)
-        .onChange(of: query) { _, q in store.search(searchText(q)) }
+        .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
         .onAppear {
             guard !placed else { return }
             placed = true
@@ -680,6 +680,13 @@ struct NoteListScreen: View {
         return notes
     }
 
+    /// The chips that have an index counterpart, folded into the typed query
+    /// so a search never filters only the first hundred hits. Link chips
+    /// stay in memory: they name a note, not a title the index can resolve.
+    private var chipFilters: SearchFilters {
+        SearchFilters(tags: tags, dailyOnly: dailyOnly, pinnedOnly: pinnedOnly, updatedAfter: updated?.after, updatedBefore: updated?.before)
+    }
+
     private func titleOrder(_ a: NoteSummary, _ b: NoteSummary) -> Bool {
         a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
     }
@@ -738,6 +745,10 @@ struct NoteListScreen: View {
     }
 
     private func emptyState(_ notes: [NoteSummary], files: [VaultFile]) -> EmptyState? {
+        if store.loadFailed {
+            return EmptyState(title: "Couldn't load your notes", icon: "SearchOff", message: "Check that the vault folder is still there.",
+                              action: ("Try again", { Task { await store.load() } }))
+        }
         guard store.loaded, notes.isEmpty || fileKind != nil, files.isEmpty else { return nil }
         let typed = query.trimmingCharacters(in: .whitespaces)
         if !typed.isEmpty {
@@ -759,6 +770,7 @@ struct NoteListScreen: View {
     }
 }
 
+private struct SearchKey: Equatable { let query: String; let chips: SearchFilters }
 private struct LinkFilter: Equatable { let to: String?; let by: String? }
 private struct FileReload: Equatable { let revision: Int; let wanted: Bool }
 

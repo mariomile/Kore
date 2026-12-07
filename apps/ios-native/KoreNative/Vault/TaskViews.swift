@@ -39,10 +39,14 @@ enum TaskView: String, CaseIterable, Identifiable {
 }
 
 enum TaskDates {
-    private static let stamp = try! NSRegularExpression(pattern: #"\[\[(\d{4}-\d{2}-\d{2})\]\](?:[ \t]*@\d{1,2}:\d{2})?"#)
+    private static let link = try! NSRegularExpression(pattern: #"\[\[(\d{4}-\d{2}-\d{2})\]\]"#)
+    private static let timePrefix = try! NSRegularExpression(pattern: #"^[ \t]*@(\d{1,2}):(\d{2})(?!\d)"#)
     private static let day = try! NSRegularExpression(pattern: #"(\d{4}-\d{2}-\d{2})"#)
     /// What may follow a due stamp on its line: a time, tags, links, a block id.
     private static let tail = try! NSRegularExpression(pattern: #"^(?:[ \t]*@\d{1,2}:\d{2})?(?:[ \t]+(?:@repeat\([^)\n]*\)|#[^\s#]+|\[\[[^\]\n]+\]\]|\^[A-Za-z0-9-]+))*[ \t\r]*$"#)
+    /// What may precede a due stamp written first: the line start or the
+    /// task's marker, then an optional `!` or `!!`.
+    private static let lead = try! NSRegularExpression(pattern: #"(?:^|\[[ xX]\])[ \t]*(?:!{1,2}[ \t]+)?$"#)
 
     static let iso: DateFormatter = {
         let f = DateFormatter()
@@ -52,18 +56,60 @@ enum TaskDates {
         return f
     }()
 
-    /// The due date in a task's text (after its `[ ]`), when the date link is
-    /// in stamp position: last on the line (give or take stamps) or first.
-    static func due(_ raw: String) -> Date? {
-        let ns = raw as NSString
-        for match in stamp.matches(in: raw, range: NSRange(location: 0, length: ns.length)).reversed() {
-            let after = ns.substring(from: NSMaxRange(match.range))
-            let before = ns.substring(to: match.range.location)
-            let atEnd = tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil
-            let atStart = before.replacingOccurrences(of: #"^\[[ xX]\][ \t]*(!{1,2}[ \t]+)?"#, with: "", options: .regularExpression).isEmpty
-            if atEnd || atStart { return iso.date(from: ns.substring(with: match.range(at: 1))) }
+    /// A task's due stamp: `[[2026-11-09]]`, then an optional `@15:00`.
+    struct DueStamp: Equatable {
+        let date: String
+        /// Normalized `HH:MM`; nil when absent or impossible.
+        let time: String?
+        /// The date link alone, and the link with its time, in the text.
+        let link: NSRange
+        let full: NSRange
+    }
+
+    /// `@HH:MM` at the start of `text` (task-due.ts `matchDueTimePrefix`):
+    /// the hour padded to two digits; an impossible hour or minute is none.
+    static func timePrefixMatch(_ text: String) -> (time: String, length: Int)? {
+        let ns = text as NSString
+        guard let m = timePrefix.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              let hour = Int(ns.substring(with: m.range(at: 1))), let minute = Int(ns.substring(with: m.range(at: 2))),
+              hour <= 23, minute <= 59 else { return nil }
+        return (String(format: "%02d:%02d", hour, minute), m.range.length)
+    }
+
+    /// The first valid `[[YYYY-MM-DD]]` in due-stamp position on the text's
+    /// line (task-due.ts `dueDateLinkInContent`): it carries a time, ends the
+    /// line (give or take stamps), or opens it. A date mentioned mid-sentence
+    /// is not a due date.
+    static func dueStamp(_ text: String) -> DueStamp? {
+        let ns = text as NSString
+        for match in link.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let dateText = ns.substring(with: match.range(at: 1))
+            // A day that is not on the calendar (`2026-02-31`) is no due date.
+            guard let parsed = iso.date(from: dateText), iso.string(from: parsed) == dateText else { continue }
+            let breakBefore = ns.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: match.range.location))
+            let lineStart = breakBefore.location == NSNotFound ? 0 : breakBefore.upperBound
+            let newline = ns.range(of: "\n", range: NSRange(location: match.range.upperBound, length: ns.length - match.range.upperBound))
+            let lineEnd = newline.location == NSNotFound ? ns.length : newline.location
+            let after = ns.substring(with: NSRange(location: match.range.upperBound, length: lineEnd - match.range.upperBound))
+            let before = ns.substring(with: NSRange(location: lineStart, length: match.range.location - lineStart))
+            let time = timePrefixMatch(after)
+            let isDue = time != nil
+                || tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil
+                || lead.firstMatch(in: before, range: NSRange(location: 0, length: (before as NSString).length)) != nil
+            guard isDue else { continue }
+            return DueStamp(
+                date: dateText,
+                time: time?.time,
+                link: match.range,
+                full: NSRange(location: match.range.location, length: match.range.length + (time?.length ?? 0))
+            )
         }
         return nil
+    }
+
+    /// The due date in a task's text (after its `[ ]`).
+    static func due(_ raw: String) -> Date? {
+        dueStamp(raw).flatMap { iso.date(from: $0.date) }
     }
 
     /// The date a daily note stands for, from its file name.
@@ -76,20 +122,21 @@ enum TaskDates {
         return date
     }
 
-    /// `[[date]]` set (or removed, with nil) at the end of the task line at
-    /// `task.offset`, replacing a due stamp already there.
-    static func settingDue(_ date: Date?, in line: String) -> String {
-        let ns = line as NSString
+    /// `[[date]]` and `@HH:MM` set (or removed, with nil) at the end of the
+    /// task line, replacing the due stamp already there.
+    static func settingDue(_ date: Date?, time: String? = nil, in line: String) -> String {
         var out = line
-        for match in stamp.matches(in: line, range: NSRange(location: 0, length: ns.length)).reversed() {
-            let after = ns.substring(from: NSMaxRange(match.range))
-            if tail.firstMatch(in: after, range: NSRange(location: 0, length: (after as NSString).length)) != nil {
-                out = (out as NSString).replacingCharacters(in: match.range, with: "")
-                break
-            }
+        if let stamp = dueStamp(line) {
+            let ns = line as NSString
+            var from = stamp.full.location
+            while from > 0, [" ", "\t"].contains(ns.substring(with: NSRange(location: from - 1, length: 1))) { from -= 1 }
+            out = ns.replacingCharacters(in: NSRange(location: from, length: stamp.full.upperBound - from), with: "")
         }
         out = out.replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
-        if let date { out += " [[\(iso.string(from: date))]]" }
+        if let date {
+            out += " [[\(iso.string(from: date))]]"
+            if let time { out += " @\(time)" }
+        }
         return out
     }
 }
@@ -101,18 +148,69 @@ struct TaskGroup: Identifiable {
     /// The note the header opens; nil for a day or Overdue.
     let notePath: String?
     var tasks: [TaskItem]
+    /// A note group of a pinned note.
+    var pinned = false
+}
+
+/// Which groups the All view shows (the task filters drawer): the five
+/// buckets, on by default, and the completed history, off by default.
+/// Stored as a run of six 0/1 digits so one `@AppStorage` keeps it.
+struct TaskFilters: Equatable, RawRepresentable {
+    var pinned = true, current = true, overdue = true, upcoming = true, other = true
+    var archived = false
+
+    init() {}
+
+    init?(rawValue: String) {
+        let bits = Array(rawValue)
+        guard bits.count == 6, bits.allSatisfy({ $0 == "0" || $0 == "1" }) else { return nil }
+        (pinned, current, overdue, upcoming, other, archived) = (bits[0] == "1", bits[1] == "1", bits[2] == "1", bits[3] == "1", bits[4] == "1", bits[5] == "1")
+    }
+
+    var rawValue: String { [pinned, current, overdue, upcoming, other, archived].map { $0 ? "1" : "0" }.joined() }
 }
 
 extension TaskView {
-    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now) -> [TaskGroup] {
+    /// `pinned`: the paths of pinned notes, for the All view's note groups.
+    func groups(_ tasks: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), pinned: Set<String> = []) -> [TaskGroup] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         func dates(_ t: TaskItem) -> (due: Date?, daily: Date?) {
             (TaskDates.due(t.raw).map { calendar.startOfDay(for: $0) }, TaskDates.daily(t.notePath, layout: layout))
         }
         switch self {
-        case .all, .done:
+        case .done:
             return Self.byNote(tasks)
+        case .all:
+            // Current, Overdue, Upcoming, then one group per note (group-tasks.ts):
+            // only a due date in the past is overdue, a task in a past daily is current.
+            var current: [(Date, TaskItem)] = [], overdue: [(Date, TaskItem)] = [], upcoming: [(Date, TaskItem)] = []
+            var undated: [TaskItem] = []
+            for task in tasks {
+                let d = dates(task)
+                guard let date = d.due ?? d.daily else { undated.append(task); continue }
+                if let due = d.due, due < today { overdue.append((date, task)) } else if date > today { upcoming.append((date, task)) } else { current.append((date, task)) }
+            }
+            func ordered(_ items: [(Date, TaskItem)]) -> [TaskItem] {
+                items.sorted { a, b in
+                    if a.0 != b.0 { return a.0 < b.0 }
+                    if a.1.priority != b.1.priority { return a.1.priority > b.1.priority }
+                    if a.1.notePath != b.1.notePath { return a.1.notePath < b.1.notePath }
+                    return a.1.offset < b.1.offset
+                }.map(\.1)
+            }
+            var groups: [TaskGroup] = []
+            for (id, title, items, on) in [("current", "Current", current, filters.current), ("overdue", "Overdue", overdue, filters.overdue), ("upcoming", "Upcoming", upcoming, filters.upcoming)] where on && !items.isEmpty {
+                groups.append(TaskGroup(id: id, title: title, notePath: nil, tasks: ordered(items)))
+            }
+            let notes = Self.byNote(undated).map { group -> TaskGroup in
+                var group = group
+                group.pinned = pinned.contains(group.id)
+                group.tasks = Self.byPriority(group.tasks)
+                return group
+            }
+            let shown = notes.filter { $0.pinned ? filters.pinned : filters.other }
+            return groups + shown.filter(\.pinned) + shown.filter { !$0.pinned }
         case .projects:
             return Self.byNote(tasks.filter { dates($0).daily == nil })
         case .inbox:
@@ -174,32 +272,68 @@ extension TaskView {
 }
 
 extension Vault {
-    /// Rewrites one task line with new words and due date, found the way a
-    /// tick finds it: by offset while that line still holds the task, else
-    /// the one task with the same words; anything else is stale.
-    func updateTask(_ task: TaskItem, text: String, due: Date?, priority: Int) throws -> String {
-        let source = try read(task.notePath)
+    /// Where a task sits in `source` now: by offset while that line still
+    /// holds it, else the one task with the same line; anything else is stale.
+    private func offset(of task: TaskItem, in source: String) throws -> Int {
         let found = TaskText.extract(source, path: task.notePath, title: "", modified: .distantPast, openOnly: false)
-        let offset: Int
-        if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) {
-            offset = task.offset
-        } else {
-            let matches = found.filter { $0.raw == task.raw }
-            guard matches.count == 1 else { throw TaskError.stale }
-            offset = matches[0].offset
-        }
+        if found.contains(where: { $0.offset == task.offset && $0.raw == task.raw }) { return task.offset }
+        let matches = found.filter { $0.raw == task.raw }
+        guard matches.count == 1 else { throw TaskError.stale }
+        return matches[0].offset
+    }
+
+    /// One task line from its parts: words, `!` priority, due date and time.
+    static func taskLine(marker: String, words: String, due: Date?, time: String?, priority: Int) -> String {
+        var text = words.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        if priority > 0 { text = String(repeating: "!", count: min(priority, 2)) + " " + text }
+        return TaskDates.settingDue(due, time: due == nil ? nil : time, in: marker + " " + text)
+    }
+
+    /// Rewrites one task line with new words, due date and time, and
+    /// priority, found the way a tick finds it.
+    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
         let ns = source as NSString
         let line = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
         let box = ns.substring(with: NSRange(location: offset, length: 3))
-        var words = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
-        if priority > 0 { words = String(repeating: "!", count: min(priority, 2)) + " " + words }
-        let rebuilt = TaskDates.settingDue(due, in: lead + box + " " + words)
+        let rebuilt = Self.taskLine(marker: lead + box, words: text, due: due, time: time, priority: priority)
         let original = ns.substring(with: line)
         let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
         let next = ns.replacingCharacters(in: line, with: rebuilt + ending)
         _ = try save(next, to: task.notePath, base: source)
         return next
+    }
+
+    /// The task's line made a plain bullet: the marker goes, the words stay
+    /// (task-edit.ts `taskLineToBullet`).
+    func convertTaskToBullet(_ task: TaskItem) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
+        let ns = source as NSString
+        var end = offset + 3
+        while end < ns.length, [" ", "\t"].contains(ns.substring(with: NSRange(location: end, length: 1))) { end += 1 }
+        let next = ns.replacingCharacters(in: NSRange(location: offset, length: end - offset), with: "")
+        _ = try save(next, to: task.notePath, base: source)
+        return next
+    }
+
+    /// The task's whole line removed, its newline with it (task-edit.ts
+    /// `removeTaskLine`); lines under it stay.
+    func removeTask(_ task: TaskItem) throws -> String {
+        let source = try read(task.notePath)
+        let offset = try offset(of: task, in: source)
+        let ns = source as NSString
+        let next = ns.replacingCharacters(in: ns.lineRange(for: NSRange(location: offset, length: 0)), with: "")
+        _ = try save(next, to: task.notePath, base: source)
+        return next
+    }
+
+    /// Adds a new open task as the last line of `path`, creating the note
+    /// (a day's daily) when there is none.
+    func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) throws {
+        try append(Self.taskLine(marker: "- [ ]", words: words, due: due, time: time, priority: priority), to: path)
     }
 }
 
@@ -219,4 +353,11 @@ extension TaskItem {
     }
 
     var due: Date? { TaskDates.due(raw) }
+
+    /// What the task says, as plain text: without its priority, due stamp,
+    /// repeat token, or Markdown.
+    var words: String { TaskText.plain(TaskRepeats.removing(from: editableWords)) }
+
+    /// The due time, `HH:MM`, written after the due date as `@15:00`.
+    var dueTime: String? { TaskDates.dueStamp(raw)?.time }
 }

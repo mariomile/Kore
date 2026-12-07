@@ -586,31 +586,52 @@ struct FilterChip: View {
     let icon: String
     let active: Bool
     let menu: Bool
+    /// How many items the chip stands for, shown after the title.
+    var count: Int? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Tokens.space1 + 2) {
-                KoreIcon(name: icon, size: 18)
-                Text(title)
-                    .font(.inter(15, .medium))
-                    .lineLimit(1)
-                if menu {
-                    KoreIcon(name: "ChevronDown", size: 14)
-                        .opacity(0.7)
-                }
-            }
-            .foregroundStyle(Color(token: active ? Tokens.accentSoftText : Tokens.textSecondary))
-            .padding(.horizontal, Tokens.space4)
-            .frame(height: 44)
-            .background {
-                Capsule().fill(Color(token: active ? Tokens.accentSoft : Tokens.surfaceApp))
-                Capsule().strokeBorder(Color(token: active ? .clear : Tokens.rule), lineWidth: 1)
-            }
-            .contentShape(Capsule())
+            FilterChipLabel(title: title, icon: icon, active: active, menu: menu, count: count)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// The pill itself, for a chip that opens a Menu instead of acting.
+struct FilterChipLabel: View {
+    let title: String
+    let icon: String
+    let active: Bool
+    let menu: Bool
+    var count: Int? = nil
+
+    var body: some View {
+        HStack(spacing: Tokens.space1 + 2) {
+            KoreIcon(name: icon, size: 18)
+            Text(title)
+                .font(.inter(15, .medium))
+                .lineLimit(1)
+            if let count {
+                Text("\(count)")
+                    .font(.inter(13))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            if menu {
+                KoreIcon(name: "ChevronDown", size: 14)
+                    .opacity(0.7)
+            }
+        }
+        .foregroundStyle(Color(token: active ? Tokens.accentSoftText : Tokens.textSecondary))
+        .padding(.horizontal, Tokens.space4)
+        .frame(height: 44)
+        .background {
+            Capsule().fill(Color(token: active ? Tokens.accentSoft : Tokens.surfaceApp))
+            Capsule().strokeBorder(Color(token: active ? .clear : Tokens.rule), lineWidth: 1)
+        }
+        .contentShape(Capsule())
     }
 }
 

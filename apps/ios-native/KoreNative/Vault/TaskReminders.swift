@@ -1,0 +1,71 @@
+import Foundation
+import UserNotifications
+
+/// Local notifications for tasks due at a time (`[[2026-12-10]] @15:00`),
+/// the phone's version of the desktop's task-reminders-runner: one
+/// "Task due" notification at that local time, with the task's words and the
+/// time. Scheduled with the system, so they fire with the app closed.
+enum TaskReminders {
+    private static let prefix = "kore.task."
+    /// iOS keeps 64 pending local notifications per app: the soonest ones.
+    private static let limit = 60
+
+    /// Banners also show while the app is open, as the desktop's do.
+    private final class Presenter: NSObject, UNUserNotificationCenterDelegate {
+        func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+            [.banner, .sound]
+        }
+    }
+
+    private static let presenter = Presenter()
+
+    static func install() {
+        UNUserNotificationCenter.current().delegate = presenter
+    }
+
+    /// Asks for permission the first time a time is set; later calls are free.
+    static func requestIfNeeded() async {
+        let center = UNUserNotificationCenter.current()
+        guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+    }
+
+    /// Makes the pending notifications exactly the open tasks whose due time
+    /// is still ahead.
+    static func reschedule(_ tasks: [TaskItem]) async {
+        let center = UNUserNotificationCenter.current()
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        let calendar = Calendar.current
+        let now = Date()
+        let due: [(fire: Date, task: TaskItem, time: String)] = tasks.compactMap { task in
+            guard let day = task.due, let time = task.dueTime else { return nil }
+            let hm = time.split(separator: ":").compactMap { Int($0) }
+            guard hm.count == 2, let fire = calendar.date(bySettingHour: hm[0], minute: hm[1], second: 0, of: day), fire > now else { return nil }
+            return (fire, task, time)
+        }
+        .sorted { $0.fire < $1.fire }
+        let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: stale)
+        for item in due.prefix(limit) {
+            let content = UNMutableNotificationContent()
+            content.title = "Task due"
+            content.body = body(words: item.task.words, time: item.time)
+            content.sound = .default
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.fire)
+            let request = UNNotificationRequest(
+                identifier: prefix + item.task.id + item.time,
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            )
+            try? await center.add(request)
+        }
+    }
+
+    /// `label · 15:00`, or `Open task at 15:00` for a task without words
+    /// (task-reminders.ts `punctualReminderBody`).
+    static func body(words: String, time: String) -> String {
+        let label = words.trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? "Open task at \(time)" : "\(label) · \(time)"
+    }
+}

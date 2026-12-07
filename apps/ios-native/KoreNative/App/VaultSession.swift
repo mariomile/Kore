@@ -34,6 +34,8 @@ final class VaultSession {
     private(set) var phase: Phase = .resolving
     private(set) var store: VaultStore
     private(set) var cloud: KoreCloudSync
+    /// GitHub sync, idle until a repository is connected.
+    private(set) var github: GitHubSync
     private(set) var entry: VaultEntry?
     /// Bumped each time a different vault opens.
     private(set) var generation = 0
@@ -45,6 +47,7 @@ final class VaultSession {
         let blank = Self.blankStore()
         store = blank
         cloud = KoreCloudSync(store: blank)
+        github = GitHubSync(store: blank)
         VaultLibrary.adoptOldDocumentsVault()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(launch, root: root)
@@ -75,6 +78,7 @@ final class VaultSession {
     private func activate(_ entry: VaultEntry, root: URL) {
         icloud?.stop()
         cloud.suspend()
+        github.suspend()
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // The harness's folder is for this launch only.
         if entry.storage != .folder { VaultLibrary.active = entry }
@@ -82,6 +86,7 @@ final class VaultSession {
         let next = VaultStore(vault: Vault(root: root), id: entry.id)
         store = next
         cloud = KoreCloudSync(store: next)
+        github = GitHubSync(store: next)
         self.entry = entry
         icloud = entry.storage == .icloud ? ICloudRefresh(store: next, root: root) : nil
         generation += 1
@@ -159,11 +164,13 @@ final class VaultSession {
         guard let root = VaultLibrary.root(of: entry, documents: documents) else { return }
         icloud?.stop()
         cloud.suspend()
+        github.suspend()
         try await Task.detached(priority: .userInitiated) { try VaultLibrary.trash(root) }.value
         if entry.storage != .folder { VaultLibrary.active = nil }
         self.entry = nil
         store = Self.blankStore()
         cloud = KoreCloudSync(store: store)
+        github = GitHubSync(store: store)
         icloud = nil
         generation += 1
         WidgetCenter.shared.reloadAllTimelines()

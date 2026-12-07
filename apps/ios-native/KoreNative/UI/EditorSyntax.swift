@@ -36,6 +36,24 @@ enum EditorSyntax {
         return (source, numbers.first, numbers.count > 1 ? numbers[1] : nil)
     }
 
+    // MARK: Web links
+
+    /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
+    /// without the sentence's closing punctuation.
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'"]"#)
+
+    /// The page a paragraph draws as a card, as Tauri's link cards: the
+    /// paragraph is one http(s) URL, bare or as `[url](url)`.
+    static func cardURL(_ line: String) -> String? {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        if text.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil { return text }
+        let ns = text as NSString
+        guard let m = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
+            .firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              ns.substring(with: m.range(at: 1)) == ns.substring(with: m.range(at: 2)) else { return nil }
+        return ns.substring(with: m.range(at: 2))
+    }
+
     // MARK: X post cards
 
     /// The byline of a post saved from X (`placed-capture.ts`): a top-level

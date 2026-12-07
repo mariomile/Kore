@@ -70,7 +70,11 @@ final class EditorImages {
     func image(_ source: String, width: CGFloat) -> UIImage? {
         let key = source as NSString
         if let image = pixels.object(forKey: key) { return image }
-        guard !loading.contains(source), !Self.isWeb(source), let url = fileURL(source) else { return nil }
+        if Self.isWeb(source) {
+            if !missing.contains(source) { fetch(source) }
+            return nil
+        }
+        guard !loading.contains(source), let url = fileURL(source) else { return nil }
         loading.insert(source)
         let maxPixels = width * UIScreen.main.scale * 1.5
         Self.queue.async { [weak self] in

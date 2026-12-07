@@ -187,7 +187,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
-    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*]) \[( |x|X)\] "#)
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[( |x|X)\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
     private static let ordered = try! NSRegularExpression(pattern: #"^(\s*)(\d+)\. "#)
     // Indented too: Obsidian clippings nest quotes inside list items.
@@ -277,6 +277,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         styleInline(s, lineText, line, active: active)
+        styleLinkCard(s, lineText, line, active: active)
+    }
+
+    /// A paragraph that is nothing but a web link draws as a card for that
+    /// page or post above its line (Tauri's link-card-plugin); the link
+    /// itself shows only on the caret's line.
+    private func styleLinkCard(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) {
+        guard let url = EditorSyntax.cardURL(lineText), let preview = LinkPreviews.shared.preview(url) else { return }
+        let card = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0)
+        if !active { s.addAttributes(Self.hidden, range: line) }
+        let p = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph).mutableCopy() as! NSMutableParagraphStyle
+        p.paragraphSpacingBefore += card.size.height + Tokens.space1 + Tokens.space2
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreLinkCard, value: card, range: line)
     }
 
     /// Syntax on the caret's line is muted; elsewhere it takes no space.
@@ -358,8 +372,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 marker(s, at(targetAndPipe), active: active)
             }
         }
+        for m in EditorSyntax.bareURL.matches(in: lineText, range: local) {
+            let url = (lineText as NSString).substring(with: m.range)
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
+        }
         for m in Self.link.matches(in: lineText, range: local) {
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium)], range: at(m.range(at: 1)))
+            let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
+            s.removeAttribute(.koreURL, range: at(m.range))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium), .koreURL: href], range: at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
         }
@@ -494,6 +514,10 @@ extension NSAttributedString.Key {
     static let koreImages = NSAttributedString.Key("app.kore.images")
     /// On each line of an X post card: which part of the card it is.
     static let koreCard = NSAttributedString.Key("app.kore.card")
+    /// On a paragraph that is one web link: the card drawn above it.
+    static let koreLinkCard = NSAttributedString.Key("app.kore.linkCard")
+    /// On a web link's text: the address a tap opens outside Kore.
+    static let koreURL = NSAttributedString.Key("app.kore.url")
 }
 
 /// A picture drawn inside its line, where its hidden syntax starts.
@@ -556,11 +580,13 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let marker = first[.koreMarker] as? ListMarker
             let images = first[.koreImages] as? EmbedImages
             let card = first[.koreCard] as? CardPart
-            if marker != nil || images != nil || card != nil {
+            let linkCard = first[.koreLinkCard] as? LinkCard
+            if marker != nil || images != nil || card != nil || linkCard != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
                 fragment.card = card
+                fragment.linkCard = linkCard
                 fragment.host = host
                 return fragment
             }
@@ -578,6 +604,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var marker: ListMarker?
     var images: EmbedImages?
     var card: CardPart?
+    var linkCard: LinkCard?
     weak var host: UITextView?
 
     private static let box: CGFloat = 20
@@ -595,6 +622,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         var bounds = super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
         if card != nil { bounds = bounds.union(CGRect(x: 0, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        if let linkCard { bounds = bounds.union(linkCard.frame) }
         return bounds
     }
 
@@ -622,6 +650,12 @@ final class MarkerFragment: NSTextLayoutFragment {
         imageFrames.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }?.source
     }
 
+    /// The page of the link card under `point` (in this fragment's own coordinates).
+    func linkCardURL(at point: CGPoint) -> String? {
+        guard let linkCard, linkCard.frame.contains(point) else { return nil }
+        return linkCard.url
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
         if let card {
             UIGraphicsPushContext(context)
@@ -632,6 +666,11 @@ final class MarkerFragment: NSTextLayoutFragment {
         if images != nil {
             UIGraphicsPushContext(context)
             drawImages(at: point)
+            UIGraphicsPopContext()
+        }
+        if let linkCard {
+            UIGraphicsPushContext(context)
+            linkCard.draw(at: point, images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
         guard let marker, let line = textLineFragments.first else { return }

@@ -21,7 +21,7 @@ final class KoreCloudSync {
         case paused(CloudSyncEngine.Paused)
     }
 
-    private(set) var access = CloudAccess.saved
+    private(set) var access: CloudAccess?
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
     /// What the running cycle is on, while one runs.
@@ -45,6 +45,19 @@ final class KoreCloudSync {
 
     init(store: VaultStore) {
         self.store = store
+        access = Self.pairedAccess(for: store.vaultID)
+    }
+
+    /// Kore Cloud is paired with one vault: another vault on this iPhone must
+    /// not push its notes into the same space. A pairing made before vaults
+    /// could be switched belongs to the first vault that opens.
+    private static let pairedKey = "cloud.vault"
+
+    private static func pairedAccess(for vaultID: String) -> CloudAccess? {
+        guard !vaultID.isEmpty, let saved = CloudAccess.saved else { return nil }
+        let paired = UserDefaults.standard.string(forKey: pairedKey)
+        if paired == nil { UserDefaults.standard.set(vaultID, forKey: pairedKey) }
+        return paired == nil || paired == vaultID ? saved : nil
     }
 
     var connected: Bool { access != nil }
@@ -169,6 +182,7 @@ final class KoreCloudSync {
         guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
         let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: UIDevice.current.name)
         CloudAccess.saved = access
+        UserDefaults.standard.set(store.vaultID, forKey: Self.pairedKey)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }
         self.access = access
@@ -184,6 +198,7 @@ final class KoreCloudSync {
         running = nil
         engine = nil
         CloudAccess.saved = nil
+        UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         CloudSyncState.eraseAll()
         access = nil
         status = .off

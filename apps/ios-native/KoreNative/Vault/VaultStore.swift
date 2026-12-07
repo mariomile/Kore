@@ -11,13 +11,20 @@ final class VaultStore {
     private(set) var loaded = false
     private(set) var source: Vault.ListSource = .walk
 
-    @ObservationIgnored let vault = Vault.resolve()
+    @ObservationIgnored let vault: Vault
+    /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
+    @ObservationIgnored let vaultID: String
     @ObservationIgnored private(set) lazy var daily = DailyLayout.load(root: vault.root)
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
     /// Called after every change to the vault made in this app (Kore Cloud
     /// pushes it).
     @ObservationIgnored var onLocalChange: (@MainActor () -> Void)?
+
+    init(vault: Vault, id: String) {
+        self.vault = vault
+        vaultID = id
+    }
 
     func exists(_ path: String) -> Bool {
         FileManager.default.fileExists(atPath: vault.url(for: path).path)

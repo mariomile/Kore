@@ -610,6 +610,17 @@ struct NoteEditor: UIViewRepresentable {
                 // Tauri's formatCalloutBlock, the caret on its body line.
                 let block = "> [!\(kind.uppercased())]\n> "
                 insertBlock(block, caret: (block as NSString).length, in: view)
+            case .now:
+                insert(Self.clock.string(from: Date()) + " ", caretAfter: nil, in: view)
+            case .divider:
+                // A blank line under text first: `---` right below a line would make it a heading.
+                insertBlock("---\n", caret: 4, gap: true, in: view)
+            case .table:
+                let block = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"
+                insertBlock(block, caret: 2, gap: true, in: view)
+                view.selectedRange.length = 8
+            case .page:
+                insertPage(in: view)
             }
             textViewDidChange(view)
         }
@@ -658,19 +669,58 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         /// A block of lines with the caret `caret` characters into it: on
-        /// this line when the line is empty, else on the lines below.
-        private func insertBlock(_ block: String, caret: Int, in view: UITextView) {
+        /// this line when the line is empty, else on the lines below. With
+        /// `gap`, a blank line keeps it apart from text right above it.
+        private func insertBlock(_ block: String, caret: Int, gap: Bool = false, in view: UITextView) {
             let text = view.textStorage.string as NSString
             let line = caretLine(text, view.selectedRange.location)
             let content = line.length > 0 ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
             let end = line.length > 0 && text.substring(with: line).hasSuffix("\n") ? NSMaxRange(line) - 1 : NSMaxRange(line)
             if content.isEmpty {
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: block)
-                view.selectedRange = NSRange(location: line.location + caret, length: 0)
+                let above = line.location > 0 ? text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0))) : ""
+                let lead = gap && !above.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\n" : ""
+                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: lead + block)
+                view.selectedRange = NSRange(location: line.location + (lead as NSString).length + caret, length: 0)
             } else {
-                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: "\n" + block)
-                view.selectedRange = NSRange(location: end + 1 + caret, length: 0)
+                let lead = gap ? "\n\n" : "\n"
+                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: lead + block)
+                view.selectedRange = NSRange(location: end + (lead as NSString).length + caret, length: 0)
             }
+        }
+
+        private static let clock: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "HH:mm"
+            return f
+        }()
+
+        /// `/page`: a new note linked from here, named by the words before
+        /// the slash on this line (else "Untitled"), made where Tauri makes
+        /// linked notes. The words become the link.
+        private func insertPage(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let caret = view.selectedRange.location
+            let line = caretLine(text, caret)
+            let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
+            let marker = before.range(of: #"^\s*(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)?"#, options: .regularExpression)
+                .map { (String(before[$0]) as NSString).length } ?? 0
+            let words = (before as NSString).substring(from: marker).trimmingCharacters(in: .whitespaces)
+            let title = words.isEmpty ? "Untitled" : words
+            guard let path = try? vault.createLinkedNote(titled: title) else {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                return
+            }
+            // The list learns of the note as of any note written beside the editor.
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            // A name already taken got a numbered file: the link names the file.
+            let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
+            let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
+            let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
+            view.textStorage.replaceCharacters(in: replaced, with: link)
+            view.selectedRange = NSRange(location: replaced.location + (link as NSString).length, length: 0)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
 
         private func insert(_ string: String, caretAfter: Int?, in view: UITextView) {

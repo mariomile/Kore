@@ -60,12 +60,28 @@ struct NoteEditorScreen: View {
         // On-screen awareness: "summarize this", "share this" mean this note.
         .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
         .navigationBarTitleDisplayMode(.inline)
-        // iOS 27: the bar shrinks away while reading down a long note, back on scroll up.
-        .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+        // The bar stays: back, the outline and the note's actions are always one tap away.
         .toolbar { toolbarItems }
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+            // The title, once the page has scrolled past it (Kore's large-title pattern).
+            ToolbarItem(placement: .principal) {
+                Text(note.displayTitle)
+                    .font(.inter(15, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .opacity(chrome.pastTitle ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
+                    .accessibilityHidden(!chrome.pastTitle)
+            }
+            // The note's sections, one tap from any of them.
+            if chrome.hasOutline {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { chrome.present(.outline) } label: { KoreIcon(name: "List") }
+                        .accessibilityLabel("Outline")
+                }
+            }
             // How many notes point here, one tap from the list of them.
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showBacklinks = true } label: {
@@ -364,6 +380,17 @@ struct NoteEditor: UIViewRepresentable {
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
+            chrome.headings = { [weak self] in
+                guard let text = self?.textView?.textStorage.string else { return [] }
+                return OutlineRail.headings(in: text)
+            }
+            chrome.currentSection = { [weak self] in
+                guard let view = self?.textView as? NoteTextView else { return nil }
+                view.outline?.show(OutlineRail.headings(in: view.textStorage.string))
+                view.outlineChanged()
+                return view.currentSection()
+            }
+            chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
                 let caret = view.selectedRange
@@ -594,6 +621,9 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The card stays by its slash while the page scrolls.
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            // Past the title (below the header) the bar shows it.
+            let past = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > (textView?.textContainerInset.top ?? 0) + 40
+            if chrome.pastTitle != past { chrome.pastTitle = past }
             guard let menu = slashMenu, let view = textView else { return }
             place(menu, in: view)
         }
@@ -1223,6 +1253,22 @@ struct NoteEditor: UIViewRepresentable {
             guard let view = textView as? NoteTextView, let rail = view.outline else { return }
             rail.show(OutlineRail.headings(in: view.textStorage.string))
             view.outlineChanged()
+            let has = rail.entries.count >= 2
+            if chrome.hasOutline != has { chrome.hasOutline = has }
+        }
+
+        /// `[[#Heading]]`: scrolls to that section of this note.
+        private func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
+            guard target.hasPrefix("#") else { return false }
+            let name = target.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+            let entries = OutlineRail.headings(in: view.textStorage.string)
+            guard let entry = entries.first(where: { $0.text.lowercased() == name }) else {
+                Haptics.notify(.warning)
+                return true
+            }
+            Haptics.selection()
+            view.reveal(entry.location)
+            return true
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
@@ -1308,6 +1354,7 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             if let target = link(at: point, in: view) {
+                if let page = view as? NoteTextView, jumpToHeading(target, in: page) { return }
                 flush()
                 onOpenLink(target)
                 return

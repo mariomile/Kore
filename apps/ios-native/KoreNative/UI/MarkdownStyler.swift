@@ -523,6 +523,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.prose(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
+            // `[[#Heading]]` reads as the heading, without its `#`.
+            if m.range(at: 2).location == NSNotFound, target.hasPrefix("#") {
+                marker(s, at(NSRange(location: m.range(at: 1).location, length: 1)), active: active)
+            }
             if m.range(at: 2).location != NSNotFound {
                 let targetAndPipe = NSRange(location: m.range(at: 1).location, length: m.range(at: 1).length + 1)
                 marker(s, at(targetAndPipe), active: active)

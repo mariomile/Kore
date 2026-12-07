@@ -113,4 +113,38 @@ final class PageTests: XCTestCase {
             shot("v19-note-preview")
         }
     }
+
+    func testXPostCard() {
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: .now)!
+        let day = yesterday.formatted(.iso8601.year().month().day())
+        open("daily/\(day).md")
+        for _ in 0..<2 { drag(200, 700, 200, 250, velocity: .fast); p(0.5) }
+        p(1.5)
+        shot("v19-x-post")
+    }
+
+    /// Return at the end of a long bullet: the new bullet shows above the
+    /// keyboard, caret on it, never hidden under the page.
+    func testReturnOnBullet() {
+        let today = Date.now.formatted(.iso8601.year().month().day())
+        open("daily/\(today).md")
+        // The end of today's last bullet: scroll to the end, then tap past
+        // the end of its last line.
+        for _ in 0..<4 { drag(200, 700, 200, 200, velocity: .fast); p(0.4) }
+        p(1.2)
+        shot("v19-bullet-end")
+        // The empty page under the last line puts the caret at the very end.
+        pt(300, 680).tap()
+        p(1.2)
+        // The file ends with a newline: step back onto the bullet's end.
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        p(0.6)
+        shot("v19-bullet-before")
+        app.typeText("\n")
+        p(0.8)
+        app.typeText("Next idea")
+        p(1.0)
+        shot("v19-bullet-return")
+    }
 }

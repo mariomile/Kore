@@ -1015,7 +1015,13 @@ final class MarkerFragment: NSTextLayoutFragment {
     private func drawCard(_ card: CardPart, at point: CGPoint) {
         let traits = host?.traitCollection ?? UITraitCollection.current
         // From the text column's left edge, whatever this fragment's own indent.
-        let rect = CGRect(x: point.x + columnLeft, y: point.y, width: textWidth, height: layoutFragmentFrame.height)
+        var height = layoutFragmentFrame.height
+        // The note's last paragraph carries the page's empty end in its
+        // frame: a card that ends the note stops under its last line.
+        if card.last, let line = textLineFragments.last {
+            height = min(height, line.typographicBounds.maxY + Tokens.space4)
+        }
+        let rect = CGRect(x: point.x + columnLeft, y: point.y, width: textWidth, height: height)
         var corners: UIRectCorner = []
         if card.first { corners.formUnion([.topLeft, .topRight]) }
         if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }

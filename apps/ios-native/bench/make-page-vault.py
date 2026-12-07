@@ -96,4 +96,19 @@ with open(V + "/Knowledge/Reading list.md", "w") as f:
     f.write("# Reading list\n\n" + "".join(
         f"## Book {i}\n\nA few lines about book {i}: what it argues, what to keep, and where it fails. Worth a second read for the chapter on habits. #book\n\n- [ ] Write the summary of book {i} @repeat(monthly)\n\n"
         for i in range(1, 30)))
+# An X post saved the way Kore's share sheet saves one (placed-capture.ts).
+os.makedirs(V + "/assets", exist_ok=True)
+for name, size, tint in [("x-avatar-ada.png", 80, (120, 90, 200)), ("x-2128-1.png", 600, (90, 150, 210))]:
+    side = size
+    pixels = b"".join(b"\x00" + bytes(list(tint) * side) for _ in range(side if size == 80 else 338))
+    with open(V + "/assets/" + name, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side if size == 80 else 338, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+with open(V + f"/daily/{d(-1)}.md", "a") as f:
+    f.write("\n### Links\n\n- ![|40](assets/x-avatar-ada.png) **Ada Lovelace** [@ada](https://x.com/ada) [6 Dec 2026](https://x.com/ada/status/2128000000000000001) [[X posts]]\n"
+            "  > Taste, vision, agency, judgement. The rest can be learned on the job.\n  >\n  > ![](assets/x-2128-1.png)")
+with open(V + "/X posts.md", "w") as f:
+    f.write("# X posts\n")
+# A long bullet at the end of today, to press Return on.
+with open(V + f"/daily/{d(0)}.md", "a") as f:
+    f.write("- For Atlas I could change the brand, find a new name, maybe a person's name, and use my own as the first one to launch the platform from zero\n")
 print("page vault ready in", V)

@@ -237,7 +237,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         lifted = card
         grab = y - rect.midY
 
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptics.impact(.medium)
         let reduce = UIAccessibility.isReduceMotionEnabled
         UIView.animate(springDuration: 0.3, bounce: 0.2) {
             card.transform = reduce ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
@@ -267,7 +267,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
         guard nearest != slot else { return }
         slot = nearest
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptics.selection()
         let positions = layout()
         UIView.animate(springDuration: 0.35, bounce: 0.15) {
             for i in others { self.units[i].snapshot?.frame.origin.y = positions[i] ?? self.units[i].rect.minY }
@@ -309,7 +309,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         shadow.duration = 0.25
         card.layer.add(shadow, forKey: "drop")
         card.layer.shadowOpacity = 0
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.impact(.light)
     }
 
     /// Rewrites the span of text the units cover in the new order, as one edit.

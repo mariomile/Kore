@@ -50,15 +50,17 @@ actor CloudSyncEngine {
 
     /// Pull what changed in Kore Cloud, find what changed here, push it.
     /// `confirmDeletions` is the user's yes to a paused mass deletion.
-    func sync(confirmDeletions: Bool = false) async throws -> Paused? {
+    func sync(confirmDeletions: Bool = false, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         confirmed = confirmDeletions
         paused = nil
         defer {
             confirmed = false
             state.save()
         }
+        step(.downloading)
         try await pullAll()
         scan()
+        step(.uploading)
         try await pushPending()
         return paused
     }

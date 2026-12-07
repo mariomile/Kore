@@ -131,7 +131,7 @@ final class SlashMenu: UIView {
         for command in commands {
             let row = SlashRow(command: command)
             row.addAction(UIAction { [weak self] _ in
-                UISelectionFeedbackGenerator().selectionChanged()
+                Haptics.selection()
                 self?.onPick(command)
             }, for: .touchUpInside)
             row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true

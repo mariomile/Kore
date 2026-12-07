@@ -24,6 +24,8 @@ struct KoreNativeApp: App {
     @State private var toToday = 0
     @State private var inbox = IntentInbox.shared
     @State private var keyboard = KeyboardWatch()
+    /// Settings, Appearance: the theme's scheme and the rebuild that repaints the pages.
+    @State private var appearance = AppearanceSignal.shared
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -67,11 +69,13 @@ struct KoreNativeApp: App {
                             }
                     }
                 }
+                .id(appearance.revision)
                 .animation(.snappy, value: keyboard.visible)
                 // Under the keyboard too: while it slides away nothing behind
                 // the pages may show through.
                 .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-                .background(WindowBackground())
+                .background(WindowBackground(revision: appearance.revision))
+                .preferredColorScheme(appearance.scheme)
                 .sheet(isPresented: $showPerf) {
                     NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
                         .presentationDetents([.medium, .large])

@@ -21,7 +21,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var blocks = Blocks(frontmatter: nil, fences: [])
 
-    private let body = Tokens.inter(Tokens.bodySize)
+    private let body = Tokens.prose(Tokens.bodySize)
     private static let hidden: [NSAttributedString.Key: Any] = [
         .font: UIFont.systemFont(ofSize: 0.01),
         .foregroundColor: UIColor.clear,
@@ -30,7 +30,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private lazy var paragraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
-        p.lineHeightMultiple = 1.15
+        p.lineHeightMultiple = Tokens.lineHeight(1.15)
         p.paragraphSpacing = 2
         return p
     }()
@@ -165,7 +165,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.paragraphSpacing = 4
             p.lineHeightMultiple = 1.05
             s.addAttributes([
-                .font: Tokens.inter(size, weight),
+                .font: Tokens.prose(size, weight),
                 .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size,
                 .paragraphStyle: p,
             ], range: line)
@@ -202,7 +202,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.ordered.firstMatch(in: lineText, range: local) {
             let lead = m.range(at: 1)
-            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize, .medium)], range: at(m.range))
+            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(m.range))
             // Nesting shows as indent, never as the raw tab or spaces.
             if lead.length > 0 { s.addAttributes(Self.hidden, range: at(lead)) }
             let number = (lineText as NSString).substring(with: NSRange(location: lead.length, length: m.range.length - lead.length))
@@ -216,9 +216,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let p = NSMutableParagraphStyle()
             p.firstLineHeadIndent = Tokens.space4
             p.headIndent = Tokens.space4
-            p.lineHeightMultiple = 1.15
+            p.lineHeightMultiple = Tokens.lineHeight(1.15)
             p.paragraphSpacing = 2
-            s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: Tokens.interItalic(Tokens.bodySize)], range: line)
+            s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: Tokens.proseItalic(Tokens.bodySize)], range: line)
             s.addAttribute(.paragraphStyle, value: p, range: line)
             marker(s, at(m.range), active: active)
             styleInline(s, lineText, line, active: active)
@@ -253,7 +253,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let p = NSMutableParagraphStyle()
         p.firstLineHeadIndent = gutter + CGFloat(depth) * 22
         p.headIndent = p.firstLineHeadIndent
-        p.lineHeightMultiple = 1.15
+        p.lineHeightMultiple = Tokens.lineHeight(1.15)
         p.paragraphSpacing = 4
         return p
     }
@@ -264,7 +264,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let p = NSMutableParagraphStyle()
         p.firstLineHeadIndent = CGFloat(depth) * 22
         p.headIndent = p.firstLineHeadIndent + width
-        p.lineHeightMultiple = 1.15
+        p.lineHeightMultiple = Tokens.lineHeight(1.15)
         p.paragraphSpacing = 4
         return p
     }
@@ -291,11 +291,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
         for m in Self.bold.matches(in: lineText, range: local) {
-            s.addAttribute(.font, value: Tokens.inter(Tokens.bodySize, .semibold), range: at(m.range))
+            s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, .semibold), range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         for m in Self.italic.matches(in: lineText, range: local) {
-            s.addAttribute(.font, value: Tokens.interItalic(Tokens.bodySize), range: at(m.range))
+            s.addAttribute(.font, value: Tokens.proseItalic(Tokens.bodySize), range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
         for m in Self.strike.matches(in: lineText, range: local) {
@@ -304,7 +304,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         for m in Self.wiki.matches(in: lineText, range: local) {
             let target = (lineText as NSString).substring(with: m.range(at: 1))
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.prose(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
             if m.range(at: 2).location != NSNotFound {
@@ -313,7 +313,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         for m in Self.link.matches(in: lineText, range: local) {
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.inter(Tokens.bodySize, .medium)], range: at(m.range(at: 1)))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
         }
@@ -453,7 +453,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         let bounds = line.typographicBounds
         let textStart = line.locationForCharacter(at: marker.hiddenLength)
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
-        let centerY = baseline - Tokens.inter(Tokens.bodySize).capHeight / 2
+        let centerY = baseline - Tokens.prose(Tokens.bodySize).capHeight / 2
         let textX = point.x + bounds.minX + textStart.x
 
         UIGraphicsPushContext(context)
@@ -494,7 +494,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             let bounds = line.typographicBounds
             let x = point.x + bounds.minX
             let baseline = point.y + bounds.minY + line.glyphOrigin.y
-            return (baseline - Tokens.inter(Tokens.bodySize).xHeight / 2, x + line.locationForCharacter(at: first).x, x + line.locationForCharacter(at: last).x)
+            return (baseline - Tokens.prose(Tokens.bodySize).xHeight / 2, x + line.locationForCharacter(at: first).x, x + line.locationForCharacter(at: last).x)
         }
         var left = words.reduce(0) { $0 + $1.to - $1.from } * progress
         context.setFillColor(color.cgColor)

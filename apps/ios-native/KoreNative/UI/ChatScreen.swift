@@ -125,8 +125,8 @@ struct ChatScreen: View {
             if let path = VaultTools(vault: store.vault, allowPrivate: true).resolve(target) { openNote(path) }
             return .handled
         })
-        .sensoryFeedback(.success, trigger: chat.streaming) { was, now in was && !now }
-        .sensoryFeedback(.impact(weight: .light), trigger: addOpen)
+        .koreFeedback(.success, trigger: chat.streaming) { was, now in was && !now }
+        .koreFeedback(.impact(weight: .light), trigger: addOpen)
     }
 
     // MARK: Header
@@ -1001,7 +1001,7 @@ private struct EffortSlider: View {
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .multilineTextAlignment(.center)
         }
-        .sensoryFeedback(.selection, trigger: effort)
+        .koreFeedback(.selection, trigger: effort)
         .animation(.snappy, value: effort)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Effort")

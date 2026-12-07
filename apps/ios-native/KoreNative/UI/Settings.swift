@@ -45,11 +45,12 @@ enum SettingsPage: Hashable, Identifiable {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, graph, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
+    case status, backup, graph, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
 
     var title: String {
         switch self {
         case .status: "Sync status"
+        case .backup: "GitHub"
         case .graph: "Vault"
         case .agents: "Add Kore to"
         case .memory: "Memory"
@@ -66,7 +67,7 @@ enum SettingsSection: CaseIterable {
 
     var page: SettingsPage {
         switch self {
-        case .status: .sync
+        case .status, .backup: .sync
         case .graph: .vault
         case .agents, .memory: .agents
         case .appearance: .appearance
@@ -79,7 +80,8 @@ enum SettingsSection: CaseIterable {
 
     var terms: String {
         switch self {
-        case .status: "sync status devices iphone space storage kore cloud github icloud"
+        case .status: "sync status devices iphone mac space storage nearly full kore cloud pair pairing code scan qr link disconnect github icloud"
+        case .backup: "sync backup github repository connect disconnect sign in token delete files anyway"
         case .graph: "vault vaults graph storage device icloud drive this device switch new vault open github delete danger zone trash search reload index obsidian compatibility"
         case .agents: "agents claude chatgpt grok connect connector mcp"
         case .memory: "memory remember episodes overview sessions loops decisions agents learn"
@@ -110,6 +112,7 @@ struct SettingsSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(VaultSession.self) private var session
+    @Environment(GitHubSync.self) private var github
     @Environment(\.dismiss) private var dismiss
     @State private var signal = AppearanceSignal.shared
     @State private var path: [SettingsPage] = []
@@ -119,8 +122,9 @@ struct SettingsSheet: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var cloudValue: String {
-        guard cloud.connected else { return "Off" }
-        return SyncStatusLine(cloud.status, step: cloud.step, connected: true)?.label ?? "On"
+        if cloud.connected { return SyncStatusLine(cloud.status, step: cloud.step, connected: true)?.label ?? "On" }
+        guard github.connected else { return "Off" }
+        return SyncStatusLine(github.status, step: github.step, connected: true, lastSyncedAt: github.lastSyncedAt)?.label ?? "GitHub"
     }
 
     private func value(_ page: SettingsPage) -> String? {
@@ -233,7 +237,7 @@ struct SettingsSheet: View {
     @ViewBuilder private func destination(_ page: SettingsPage) -> some View {
         switch page {
         case .vault: VaultPage()
-        case .sync: CloudSettingsView()
+        case .sync: SyncPage()
         case .agents: AgentsPage()
         case .connected: ConnectedAppsPage()
         case .ai: AIPage()

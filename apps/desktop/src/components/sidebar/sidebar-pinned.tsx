@@ -59,7 +59,7 @@ export function SidebarPinned(): ReactElement | null {
   }
 
   return (
-    <SidebarSortableSection id="pinned" title="Pinned" label="Pinned">
+    <SidebarSortableSection id="pinned">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

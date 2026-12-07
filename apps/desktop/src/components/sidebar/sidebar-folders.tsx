@@ -146,7 +146,7 @@ export function SidebarFolders(): ReactElement | null {
   }
 
   return (
-    <SidebarSortableSection id="folders" title="Folders" label="Folders">
+    <SidebarSortableSection id="folders">
       <ContextMenu>
         <ContextMenuTrigger render={<div className="contents" />}>
           <div

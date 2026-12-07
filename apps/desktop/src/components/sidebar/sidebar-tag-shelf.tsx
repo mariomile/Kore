@@ -13,8 +13,6 @@ interface SidebarTagShelfProps {
   shelf: 'types' | 'tags'
 }
 
-const SHELF_TITLES = { types: 'Types', tags: 'Tags' } as const
-
 /**
  * One of the sidebar's two tag shelves. Types lists the configured tags, what
  * a note is (each carrying any unconfigured sub-tags beneath it); Tags lists
@@ -43,10 +41,9 @@ export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement |
     open: (tag: string) => navigate({ kind: 'allNotes', filter: { kind: 'tag', tag } }),
     configure: setConfiguring,
   }
-  const title = SHELF_TITLES[shelf]
 
   return (
-    <SidebarSortableSection id={shelf} title={title} label={title}>
+    <SidebarSortableSection id={shelf}>
       <ul className="mt-2 flex flex-col space-y-px">
         {nodes.map((node) => (
           <TagRow key={node.key} node={node} depth={0} context={context} />

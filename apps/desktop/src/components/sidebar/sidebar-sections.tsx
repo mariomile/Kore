@@ -36,6 +36,7 @@ import { SidebarLibrary } from './sidebar-library'
 import { SIDEBAR_NAV_LABELS } from './sidebar-nav'
 import { SidebarPinned } from './sidebar-pinned'
 import {
+  SIDEBAR_SECTION_TITLES,
   SidebarShelfArrangementContext,
   type SidebarShelfArrangement,
 } from './sidebar-sortable-section'
@@ -51,19 +52,10 @@ const SECTION_COMPONENTS: Record<SidebarSection, () => ReactElement | null> = {
   library: SidebarLibrary,
 }
 
-/** Each shelf's header title, also its name in the "hidden" menu. */
-const SECTION_TITLES: Record<SidebarSection, string> = {
-  pinned: 'Pinned',
-  folders: 'Folders',
-  types: 'Types',
-  tags: 'Tags',
-  library: 'Library',
-}
-
 /** The name a hidden row or shelf goes by in the "hidden" menu. */
 function hiddenTitle(id: SidebarHideable): string {
-  return id in SECTION_TITLES
-    ? SECTION_TITLES[id as SidebarSection]
+  return id in SIDEBAR_SECTION_TITLES
+    ? SIDEBAR_SECTION_TITLES[id as SidebarSection]
     : SIDEBAR_NAV_LABELS[id as Exclude<SidebarHideable, SidebarSection>]
 }
 

@@ -19,12 +19,18 @@ export interface SidebarShelfArrangement {
 
 export const SidebarShelfArrangementContext = createContext<SidebarShelfArrangement | null>(null)
 
+/** Each shelf's header title, also its region's name and its name in the "hidden" menu. */
+export const SIDEBAR_SECTION_TITLES: Record<SidebarSection, string> = {
+  pinned: 'Pinned',
+  folders: 'Folders',
+  types: 'Types',
+  tags: 'Tags',
+  library: 'Library',
+}
+
 interface SidebarSortableSectionProps {
   /** The persisted shelf identity — also its disclosure's storage key. */
   id: SidebarSection
-  title: string
-  /** Accessible name for the wrapping region (often the same as `title`). */
-  label: string
   children: ReactNode
 }
 
@@ -41,8 +47,6 @@ interface SidebarSortableSectionProps {
  */
 export function SidebarSortableSection({
   id,
-  title,
-  label,
   children,
 }: SidebarSortableSectionProps): ReactElement {
   const { isDragging, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
@@ -53,8 +57,8 @@ export function SidebarSortableSection({
     <div ref={setNodeRef} style={style} className={cn(isDragging && 'relative z-10 opacity-70')}>
       <SidebarDisclosure
         storageKey={id}
-        title={title}
-        label={label}
+        title={SIDEBAR_SECTION_TITLES[id]}
+        label={SIDEBAR_SECTION_TITLES[id]}
         handle={{ ref: setActivatorNodeRef, listeners }}
         arrangement={
           arrangement === null

@@ -77,7 +77,7 @@ enum SettingsSection: CaseIterable {
     var terms: String {
         switch self {
         case .status: "sync status devices iphone space storage kore cloud github icloud"
-        case .graph: "vault graph storage device icloud this device switch"
+        case .graph: "vault vaults graph storage device icloud drive this device switch new vault open github delete danger zone trash search reload index obsidian compatibility"
         case .agents: "agents claude chatgpt grok connect connector mcp"
         case .appearance: "appearance theme system light ash paper dark graphite ink space midnight accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
         case .calendar: "calendar events access open settings"
@@ -88,9 +88,10 @@ enum SettingsSection: CaseIterable {
         }
     }
 
-    static func matching(_ query: String) -> [SettingsSection] {
+    /// The open vault's name is searchable too, as Tauri's `graph` section is.
+    static func matching(_ query: String, vaultName: String = "") -> [SettingsSection] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return allCases.filter { $0.terms.contains(needle) }
+        return allCases.filter { ($0 == .graph ? "\($0.terms) \(vaultName.lowercased())" : $0.terms).contains(needle) }
     }
 }
 
@@ -102,12 +103,13 @@ struct SettingsSheet: View {
 
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
+    @Environment(VaultSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var signal = AppearanceSignal.shared
     @State private var path: [SettingsPage] = []
     @State private var query = ""
 
-    private var results: [SettingsSection] { SettingsSection.matching(query) }
+    private var results: [SettingsSection] { SettingsSection.matching(query, vaultName: store.vault.root.lastPathComponent) }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var cloudValue: String {
@@ -194,9 +196,9 @@ struct SettingsSheet: View {
         }
     }
 
+    /// Notes, then where they live (mobile/screens/settings.tsx).
     private var vaultDetail: String {
-        let notes = "\(store.notes.count) notes"
-        return cloud.connected ? "\(notes) · Kore Cloud" : notes
+        [("\(store.notes.count) notes"), session.entry?.storageLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
     @ViewBuilder private var found: some View {
@@ -236,25 +238,6 @@ struct SettingsSheet: View {
 }
 
 // MARK: - Pages
-
-private struct VaultPage: View {
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("Vault", value: store.vault.root.lastPathComponent)
-                LabeledContent("Notes", value: "\(store.notes.count)")
-                LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk")
-            }
-            .listRowSeparator(.hidden)
-        }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Vault")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 /// "Add Kore to" (mobile/settings-agents-group.tsx): the agents that reach the
 /// vault through Kore Cloud, with the same words as the Mac's cards. They are

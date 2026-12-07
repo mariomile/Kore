@@ -48,31 +48,14 @@ struct Vault: Sendable {
     static let appGroup = "group.app.kore.native.proto"
     static var shared: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
-    /// `-KoreVaultPath /some/folder` (a launch argument, so the harness can
-    /// point both apps at the same copy of a vault), else `Vault` in the App
-    /// Group container. The app passes the override on to its widgets.
+    /// The vault the app opened last: the app writes its path (`VaultLibrary`)
+    /// each time a vault opens, and the widgets, the share sheet and Shortcuts
+    /// read it here. Before any launch it is where earlier builds kept it.
     static func resolve() -> Vault {
-        let isApp = Bundle.main.bundleURL.pathExtension == "app"
-        if isApp {
-            let override = UserDefaults.standard.string(forKey: "KoreVaultPath").flatMap { $0.isEmpty ? nil : $0 }
-            shared?.set(override, forKey: "KoreVaultPath")
-            if let override { return Vault(root: URL(fileURLWithPath: override, isDirectory: true)) }
-        } else if let override = shared?.string(forKey: "KoreVaultPath") {
-            return Vault(root: URL(fileURLWithPath: override, isDirectory: true))
+        if let path = shared?.string(forKey: VaultLibrary.pathKey), !path.isEmpty {
+            return Vault(root: URL(fileURLWithPath: path, isDirectory: true))
         }
-        let fm = FileManager.default
-        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Vault", isDirectory: true)
-        guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return Vault(root: documents) }
-        let vault = Vault(root: container.appendingPathComponent("Vault", isDirectory: true))
-        guard isApp else { return vault }
-        // Earlier builds kept the vault in the app's Documents: move it over,
-        // also when a capture already made the group folder before this
-        // launch. Seed only a vault that really is new.
-        if fm.fileExists(atPath: documents.path) {
-            guard vault.moveIn(from: documents) else { return Vault(root: documents) }
-        }
-        vault.seedIfEmpty()
-        return vault
+        return Vault(root: VaultLibrary.localBase.appendingPathComponent(VaultLibrary.firstDeviceFolder, isDirectory: true))
     }
 
     // MARK: List
@@ -273,7 +256,7 @@ struct Vault: Sendable {
 
     /// Moves every item of `old` into this vault (keeping what is already
     /// here), then removes `old`. False when something could not move.
-    private func moveIn(from old: URL) -> Bool {
+    func moveIn(from old: URL) -> Bool {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -324,7 +307,7 @@ struct Vault: Sendable {
         }
     }
 
-    private func seedIfEmpty() {
+    func seedIfEmpty() {
         let fm = FileManager.default
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         let isEmpty = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).isEmpty

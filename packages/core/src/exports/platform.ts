@@ -73,6 +73,8 @@ export {
 export { WINDOW_NAVIGATE_EVENT, subscribeWindowNavigate } from '../app/window-events'
 export { toggleDevtools } from '../app/devtools'
 export { logWebview, revealLogs, type WebviewLogLevel } from '../app/logs'
+export { ResponsivenessTracker, type InputKind, type InputPlace } from '../app/responsiveness'
+export { yieldToEventLoop } from '../indexing/pacing'
 export {
   agentSkillStatus,
   agentSkillInstall,

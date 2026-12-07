@@ -1,0 +1,71 @@
+{
+  "count": 3,
+  "nextPageCursor": "2",
+  "results": [
+    {
+      "user_book_id": 101,
+      "title": "Atomic Habits",
+      "readable_title": "Atomic Habits",
+      "author": "James Clear",
+      "category": "books",
+      "source_url": null,
+      "unique_url": null,
+      "summary": "",
+      "book_tags": [
+        {
+          "name": "self help"
+        }
+      ],
+      "highlights": [
+        {
+          "id": 9001,
+          "external_id": "ext1",
+          "text": "You do not rise to the level of your goals. You fall to the level of your systems.",
+          "note": "Core idea of the book",
+          "location": 120,
+          "highlighted_at": "2026-11-10T08:00:00Z",
+          "is_discard": false,
+          "tags": [
+            {
+              "name": "systems"
+            },
+            {
+              "name": "big idea"
+            }
+          ]
+        },
+        {
+          "id": 9002,
+          "external_id": "ext2",
+          "text": "Habits are the compound interest of self-improvement.",
+          "note": "",
+          "location": 40,
+          "highlighted_at": "2026-11-10T08:05:00Z",
+          "is_discard": false,
+          "tags": []
+        },
+        {
+          "id": 9003,
+          "external_id": "ext3",
+          "text": "A discarded line.",
+          "note": "",
+          "location": 80,
+          "is_discard": true,
+          "tags": []
+        }
+      ]
+    },
+    {
+      "user_book_id": 102,
+      "title": "Notes on an empty book",
+      "readable_title": "Notes on an empty book",
+      "author": "Nobody",
+      "category": "books",
+      "source_url": null,
+      "unique_url": null,
+      "summary": "",
+      "book_tags": [],
+      "highlights": []
+    }
+  ]
+}

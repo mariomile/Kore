@@ -45,13 +45,14 @@ enum SettingsPage: Hashable, Identifiable {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, graph, agents, appearance, calendar, editor, ai, connectors, about
+    case status, graph, agents, memory, appearance, calendar, editor, ai, connectors, about
 
     var title: String {
         switch self {
         case .status: "Sync status"
         case .graph: "Vault"
         case .agents: "Add Kore to"
+        case .memory: "Memory"
         case .appearance: "Appearance"
         case .calendar: "Calendar"
         case .editor: "Editor"
@@ -65,7 +66,7 @@ enum SettingsSection: CaseIterable {
         switch self {
         case .status: .sync
         case .graph: .vault
-        case .agents: .agents
+        case .agents, .memory: .agents
         case .appearance: .appearance
         case .calendar, .connectors: .connected
         case .editor: .writing
@@ -79,11 +80,12 @@ enum SettingsSection: CaseIterable {
         case .status: "sync status devices iphone space storage kore cloud github icloud"
         case .graph: "vault graph storage device icloud this device switch"
         case .agents: "agents claude chatgpt grok connect connector mcp"
+        case .memory: "memory remember episodes overview sessions loops decisions agents learn"
         case .appearance: "appearance theme system light ash paper dark graphite ink space midnight accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
         case .calendar: "calendar events access open settings"
         case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders"
         case .ai: "ai provider model system prompt api key"
-        case .connectors: "integrations connectors readwise granola highlights meetings import sync daily"
+        case .connectors: "integrations connectors connected apps readwise granola highlights meetings import sync daily token key"
         case .about: "about notes version privacy policy"
         }
     }
@@ -148,6 +150,7 @@ struct SettingsSheet: View {
         // open page rebuild in place, so the page stays open); the pages under
         // it follow when it closes.
         .preferredColorScheme(signal.scheme)
+        .environment(\.closeSettings, { dismiss() })
         .onAppear { if let start, path.isEmpty { path = [start] } }
         .onDisappear { signal.commit() }
     }
@@ -253,85 +256,6 @@ private struct VaultPage: View {
         .koreList()
         .navigationTitle("Vault")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// "Add Kore to" (mobile/settings-agents-group.tsx): the agents that reach the
-/// vault through Kore Cloud, with the same words as the Mac's cards. They are
-/// connected from the Mac, which holds Kore Cloud's owner key, so there is no
-/// button here.
-private struct AgentsPage: View {
-    private static let agents: [(name: String, where: String)] = [
-        ("Claude", "Web, desktop and iPhone"),
-        ("ChatGPT", "On the web"),
-        ("Grok", "On the web"),
-    ]
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(Self.agents, id: \.name) { agent in
-                    HStack(spacing: Tokens.space3) {
-                        ZStack {
-                            Circle().fill(Color(token: Tokens.surfaceActive))
-                            KoreIcon(name: "Bot", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        }
-                        .frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(agent.name).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
-                            Text(agent.where).font(.inter(13)).foregroundStyle(Color(token: Tokens.textSecondary))
-                        }
-                    }
-                    .frame(minHeight: 52)
-                    .accessibilityElement(children: .combine)
-                }
-            } header: { SectionTitle(text: "Add Kore to") } footer: {
-                Text("Connect them from Kore on your Mac. Claude on your iPhone then has your notes too.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
-        }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Agents")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// Connected apps: what the iPhone lets Kore read. Granola and Readwise
-/// connect from the Mac for now.
-private struct ConnectedAppsPage: View {
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var access = EKEventStore.authorizationStatus(for: .event)
-
-    private var allowed: Bool { access == .fullAccess }
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("Today's events", value: allowed ? "On" : "Off")
-                    .frame(minHeight: 44)
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-            } header: { SectionTitle(text: "Calendar") } footer: {
-                Text("Calendar events show under the day's title in Daily. Change the access in the iPhone's Settings.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
-        }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Connected apps")
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
     }
 }
 

@@ -1,9 +1,15 @@
-import type { ReactElement } from 'react'
-import { dateFromDailyPath, type DateFormat } from '@kore/core'
+import { useMemo, type ReactElement } from 'react'
+import { clipToPreviewSource, dateFromDailyPath, type DateFormat } from '@kore/core'
 import { MarkdownPreview } from '@/editor/markdown-preview'
 import { useOverflowing } from '@/hooks/use-overflowing'
 import { formatDayLabel } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+
+/**
+ * The card clamps at 12rem of compact type, a few hundred characters: a
+ * hover over a link to a long note need not parse and draw all of it.
+ */
+const PREVIEW_SOURCE_BUDGET = 1200
 
 interface WikiLinkHoverPreviewProps {
   path: string
@@ -29,6 +35,7 @@ export function WikiLinkHoverPreview({
 }: WikiLinkHoverPreviewProps): ReactElement {
   const dailyDate = dateFromDailyPath(path)
   const empty = markdown.trim().length === 0
+  const shown = useMemo(() => clipToPreviewSource(markdown, PREVIEW_SOURCE_BUDGET), [markdown])
   const { setRoot, overflowing } = useOverflowing()
 
   return (
@@ -48,7 +55,7 @@ export function WikiLinkHoverPreview({
           <p className="text-text-muted italic">Empty note</p>
         ) : (
           <MarkdownPreview
-            content={markdown}
+            content={shown}
             resolveImageUrl={resolveImageUrl}
             interactive={false}
             className="text-xs leading-relaxed"

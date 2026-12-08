@@ -57,6 +57,18 @@ targets:
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.
         ITSAppUsesNonExemptEncryption: false
+        # The recording Live Activity, and a memo that keeps recording while
+        # you are in another app or the screen is locked.
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [audio]
+        # The icon's long-press menu (QuickActions.swift).
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: app.kore.native.proto.new-note
+            UIApplicationShortcutItemTitle: New note
+            UIApplicationShortcutItemIconFile: NotePlus
+          - UIApplicationShortcutItemType: app.kore.native.proto.record
+            UIApplicationShortcutItemTitle: Record audio memo
+            UIApplicationShortcutItemIconFile: Microphone
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
@@ -137,8 +149,8 @@ targets:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsWebPageWithMaxCount: 1
               NSExtensionActivationSupportsText: true
-              NSExtensionActivationSupportsImageWithMaxCount: 5
-              NSExtensionActivationSupportsFileWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 10
         UIAppFonts:
           - Inter-Regular.ttf
           - Inter-Medium.ttf
@@ -161,8 +173,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.proto.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kore Native.app/Kore Native"
-        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: '$(BUILT_PRODUCTS_DIR)/Kore Native.app/Kore Native'
+        BUNDLE_LOADER: '$(TEST_HOST)'
   KoreNativeUITests:
     type: bundle.ui-testing
     platform: iOS

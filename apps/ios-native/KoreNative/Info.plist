@@ -41,6 +41,8 @@
 	<string>Kore shows your latest photos in the chat's + menu, so you can send one in a tap.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Kore turns what you say into text, on your iPhone when it can.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.app.kore</key>
@@ -60,6 +62,29 @@
 		<string>Inter-SemiBold.ttf</string>
 		<string>Inter-Bold.ttf</string>
 		<string>Inter-Italic.ttf</string>
+	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconFile</key>
+			<string>NotePlus</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New note</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.kore.native.proto.new-note</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconFile</key>
+			<string>Microphone</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Record audio memo</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.kore.native.proto.record</string>
+		</dict>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
 	</array>
 </dict>
 </plist>

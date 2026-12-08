@@ -10,7 +10,7 @@ describe('buildIndexedNote', () => {
     // but it must never happen by accident: bump it here together with the
     // migration that requires it, and with the changelog entry in
     // `indexed-note.ts` saying what the new rows carry.
-    expect(PROJECTION_VERSION).toBe(41)
+    expect(PROJECTION_VERSION).toBe(42)
   })
 
   it('indexes a cyber-brain sensitivity: private note as private', () => {
@@ -555,6 +555,18 @@ describe('projectNoteClaims (via buildIndexedNote)', () => {
       expect(claimsOf('CRM/People/Mario Miletta.md', '# Mario Miletta')).toEqual([
         { key: 'mario miletta', tier: CLAIM_TIER.title },
       ])
+    })
+
+    it('titles a note by its filename when its H1 says something else', () => {
+      setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
+      const titleOf = (path: string, source: string) => parseNote({ path, source }).title
+      expect(titleOf('Jobs/CV Cohere.md', '# Mario Miletta\n\nHead of Product')).toBe('CV Cohere')
+      expect(titleOf('CRM/People/Mario Miletta.md', '# mario miletta')).toBe('mario miletta')
+      expect(titleOf('Jobs/CV Cohere.md', '---\ntitle: Cohere CV\n---\n# Mario Miletta')).toBe(
+        'Cohere CV',
+      )
+      expect(titleOf('daily/2026-12-07.md', '# Monday')).toBe('Monday')
+      expect(titleOf('01jf3z5w6k8m9n0p1q2r3s4t5v.md', '# Fresh idea')).toBe('Fresh idea')
     })
 
     it('keeps an explicit frontmatter title at the title tier', () => {

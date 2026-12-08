@@ -271,7 +271,11 @@ stay with you:
   until it exits: stop the ones you started.
 
 Claude Code is sent to the gate by the `PreToolUse` handlers in
-`.claude/settings.json`: a new heavy command gets a handler there.
+`.claude/settings.json`: a new heavy command gets a handler there. The Claude
+desktop app runs each session in a worktree but reads the handlers from the
+main checkout (the folder the project was opened from), so they stop a bare
+command only while that checkout is on a commit that has them. The rule holds
+either way.
 
 ### Development workflow
 

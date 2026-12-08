@@ -146,14 +146,5 @@ extension Vault {
 
 extension VaultStore {
     /// The day a daily note's path is for, or nil for any other note.
-    func dailyDate(of path: String) -> Date? {
-        guard path.hasSuffix(".md") else { return nil }
-        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let digits = stem.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard digits.count >= 3 else { return nil }
-        var components = DateComponents()
-        (components.year, components.month, components.day) = (digits[0], digits[1], digits[2])
-        guard let day = Calendar.current.date(from: components), daily.path(for: day) == path else { return nil }
-        return day
-    }
+    func dailyDate(of path: String) -> Date? { daily.date(of: path) }
 }

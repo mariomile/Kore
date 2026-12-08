@@ -142,10 +142,11 @@ extension Vault {
     /// archived". Read from the files, newest first, up to `limit`.
     func completedTasks(limit: Int = 300) -> [TaskItem] {
         var found: [TaskItem] = []
+        let naming = naming
         for file in markdownPaths().sorted(by: { $0.modified > $1.modified }) {
             guard let source = try? read(file.path), source.contains("[x]") || source.contains("[X]") else { continue }
             let stem = ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
+            let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem, path: file.path, naming: naming).title
             found += TaskText.extract(source, path: file.path, title: title, modified: file.modified, openOnly: false).filter(\.checked)
             if found.count >= limit { break }
         }
@@ -157,7 +158,7 @@ extension Vault {
         guard let source = try? read(path) else { return [] }
         let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem).title
+        let title = NoteText.summarize(String(source.prefix(4096)), fileName: stem, path: path, naming: naming).title
         return TaskText.extract(source, path: path, title: title, modified: modified, openOnly: true)
     }
 

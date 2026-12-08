@@ -108,6 +108,18 @@ struct DailyLayout: Sendable {
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     private static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
+    /// The day a daily note's path is for, or nil for any other note.
+    func date(of path: String) -> Date? {
+        guard path.hasSuffix(".md") else { return nil }
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let digits = stem.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard digits.count >= 3 else { return nil }
+        var components = DateComponents()
+        (components.year, components.month, components.day) = (digits[0], digits[1], digits[2])
+        guard let day = Calendar.current.date(from: components), self.path(for: day) == path else { return nil }
+        return day
+    }
+
     /// Vault-relative path of the daily note for `date` (local calendar day).
     func path(for date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day, .weekday], from: date)

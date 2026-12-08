@@ -19,6 +19,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// edit rebuilds the block cache.
     var needsFullRestyle = false
 
+    /// The note's name is drawn above its first `#` line (#872): that line
+    /// reads as the text's first heading, one step under the name (Kore's
+    /// `text-2xl`).
+    var demotesTitleLine = false
+
     private var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
 
     /// What the embeds draw from (an embedded note's words, shown frames, card heights).
@@ -382,6 +387,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // Indented too: Obsidian clippings nest quotes inside list items.
     private static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
 
+    /// Is `line` the note's first line after its frontmatter?
+    private func isTitleLine(_ text: NSString, _ line: NSRange) -> Bool {
+        let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
+        guard line.location >= start else { return false }
+        return text.substring(with: NSRange(location: start, length: line.location - start)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {
         let lineText = text.substring(with: line)
         let local = NSRange(location: 0, length: line.length)
@@ -390,7 +402,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let m = Self.heading.firstMatch(in: lineText, range: local) {
             let level = m.range(at: 1).length
             let (size, weight): (CGFloat, Tokens.Weight) = switch level {
-            case 1: (Tokens.subjectSize, .bold)
+            case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .bold)
             case 2: (22 + Tokens.bodySize - 17, .semibold)
             case 3: (19 + Tokens.bodySize - 17, .semibold)
             default: (Tokens.bodySize, .semibold)

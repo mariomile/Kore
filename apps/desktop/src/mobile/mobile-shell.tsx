@@ -1,3 +1,4 @@
+import { FocusModeBar } from '@/components/focus-mode-bar'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { untitledNotePath } from '@kore/core'
 import { useDoubleTap } from '@/hooks/use-double-tap'
@@ -17,6 +18,8 @@ import { PullToSearchIndicator, usePullToSearch } from '@/mobile/pull-to-search'
 import { useWakeToToday } from '@/mobile/use-wake-to-today'
 import { routesEqual, type Route } from '@/routing/route'
 import { useRouter } from '@/routing/router'
+import { useRecordNoteOpens } from '@/lib/note-opens'
+import { useGraph } from '@/providers/graph-provider'
 
 type DailyRoute = Extract<Route, { kind: 'today' }> | Extract<Route, { kind: 'daily' }>
 
@@ -43,6 +46,8 @@ function pullToSearchRoute(route: Route): boolean {
  */
 export function MobileShell(): ReactElement {
   const { route, navigate, entryId } = useRouter()
+  const { graph } = useGraph()
+  useRecordNoteOpens(graph?.root ?? null, route)
   const audioMemo = useMobileAudioMemo()
   const [allQuery, setAllQuery] = useState('')
   const [allFilters, setAllFilters] = useState<AllNotesFilters>(EMPTY_ALL_NOTES_FILTERS)
@@ -54,11 +59,14 @@ export function MobileShell(): ReactElement {
     kind: 'today',
   })
   // A tab double-tap is a capture gesture (Daily focuses today's editor; list
-  // and chat tabs focus their primary inputs); a pending tap expires if the
+  // and Tasks focus their primary inputs); a pending tap expires if the
   // route leaves the tab's root between taps — that second tap is a return,
   // not a double-tap.
   const isDoubleTap = useDoubleTap<MobileTab>(tabRootFor(route))
   const keyboardVisible = useKeyboardVisible()
+  // Chat is a sheet over the screen it opened from (see MobileStack), and
+  // covers the tab bar while it is up.
+  const chatOpen = route.kind === 'chat'
   const blockSelection = useBlockSelection()
   // V1's wake-to-today: foregrounding on a new calendar date lands on today.
   useWakeToToday()
@@ -116,11 +124,6 @@ export function MobileShell(): ReactElement {
       return
     }
 
-    if (next === 'chat') {
-      navigate({ kind: 'chat' }, doubleTap ? { focusEditor: true } : undefined)
-      return
-    }
-
     if (doubleTap) {
       navigate({ kind: 'today' }, { focusEditor: true })
       return
@@ -153,7 +156,8 @@ export function MobileShell(): ReactElement {
           onNewTaskConsumed={() => setNewTaskRequested(false)}
         />
         <AgentShowNavigator />
-        {keyboardVisible ? null : (
+        <FocusModeBar placement="top" />
+        {keyboardVisible || chatOpen ? null : (
           <AgentPresenceLayer className="pointer-events-none absolute inset-x-4 bottom-[calc(var(--mobile-tab-bar-height,5rem)+0.75rem)] z-30 justify-center" />
         )}
         {/* The tab bar floats over the stack as a translucent glass bar —
@@ -165,7 +169,9 @@ export function MobileShell(): ReactElement {
           <MobileTabBar
             tab={tab}
             onSelect={handleTabSelect}
+            onChat={() => navigate({ kind: 'chat' })}
             onCapture={() => setCaptureOpen(true)}
+            hidden={chatOpen}
           />
         )}
       </div>

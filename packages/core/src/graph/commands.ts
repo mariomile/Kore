@@ -73,6 +73,15 @@ export async function closeNoteWindows(): Promise<void> {
   await call('close_note_windows', {}, voidSchema)
 }
 
+/**
+ * Show the main window, which the desktop shell keeps hidden at launch until
+ * its first screen is on the page. Calls from other windows and later calls
+ * do nothing; a no-op on mobile.
+ */
+export async function revealMainWindow(): Promise<void> {
+  await call('reveal_main_window', {}, voidSchema)
+}
+
 /** Create a new graph at `path` and open it. */
 export async function createGraph(path: string): Promise<GraphInfo> {
   return await call('graph_create', { path }, graphInfoSchema)
@@ -348,6 +357,9 @@ const obsidianConfigSchema = z.object({
   templates: z.string().nullable(),
   /** Templater's `plugins/templater-obsidian/data.json`; optional for hosts that predate it. */
   templater: z.string().nullable().default(null),
+  /** Periodic Notes' `data.json` and `community-plugins.json`; optional for hosts that predate them. */
+  periodicNotes: z.string().nullable().default(null),
+  communityPlugins: z.string().nullable().default(null),
 })
 
 /** The raw `.obsidian/daily-notes.json`, `app.json`, `templates.json` and Templater settings of a vault (`null` when absent). */

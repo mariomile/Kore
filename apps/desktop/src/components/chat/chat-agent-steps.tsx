@@ -104,7 +104,7 @@ function StepOutcome({ part }: { part: StepPart }): ReactElement | null {
 
 function StepRow({ part }: { part: StepPart }): ReactElement {
   return (
-    <li className="flex min-w-0 items-center gap-1.5 text-xs text-text-muted">
+    <li className="kore-chat-activity flex min-w-0 items-center gap-1.5 text-xs text-text-muted">
       {isRunning(part) ? (
         <Spinner className="size-3.5 shrink-0" />
       ) : (
@@ -122,7 +122,7 @@ function SubagentCard({ node }: { node: StepNode }): ReactElement {
   const part = node.item
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
+      <div className="kore-chat-activity flex min-w-0 items-center gap-1.5 text-xs">
         {isRunning(part) ? (
           <Spinner className="size-3.5 shrink-0" />
         ) : (
@@ -176,10 +176,10 @@ export function ChatAgentSteps({ steps, turnStatus }: ChatAgentStepsProps): Reac
         type="button"
         aria-expanded={open}
         onClick={() => setToggled(!open)}
-        className="flex min-w-0 items-center gap-1.5 self-start rounded-md text-xs text-text-muted hover:text-text"
+        className="kore-chat-activity flex min-w-0 items-center gap-1.5 self-start rounded-md text-xs text-text-muted hover:text-text"
       >
         {live !== null ? <Spinner className="size-3.5 shrink-0" /> : null}
-        <span className={cn('shrink-0', live !== null && 'text-text')}>
+        <span className={cn('shrink-0', live !== null && 'kore-chat-shimmer')}>
           {live !== null
             ? 'Working'
             : `Worked · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`}

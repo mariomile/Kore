@@ -1,3 +1,4 @@
+import type { CaretSelection } from '@/editor/arrival-caret'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { onNoteMoved } from '@/lib/note-moves'
 import { normalizeRoute, routesEqual, type Route } from './route'
@@ -8,8 +9,9 @@ import { normalizeRoute, routesEqual, type Route } from './route'
  * bindings: a pane's own subtree and the workspace chrome bound to the
  * active pane). Behaviour is unchanged from the previous provider: `navigate`
  * pushes and truncates forward entries, `back`/`forward` move the cursor,
- * history entries carry scroll offsets, long-lived surfaces keep a surface
- * offset, and a note move rewrites every entry pointing at the old path.
+ * history entries carry scroll offsets and the caret a note page left there,
+ * long-lived surfaces keep a surface offset, and a note move rewrites every
+ * entry pointing at the old path.
  * Note-move following is not wired up at construction: call `connect()` from
  * a `useEffect` so it survives a StrictMode mount→cleanup→re-mount without
  * ending up unsubscribed or double-subscribed.
@@ -20,6 +22,15 @@ export interface NavigateOptions {
   restoreSurfaceScroll?: boolean
   /** Ask the destination to focus its primary input on arrival. */
   focusEditor?: boolean
+}
+
+/**
+ * Where a note page's caret was when it left a history entry, in the editor's
+ * JSON selection form, with the note it belongs to.
+ */
+export interface SavedCaret {
+  readonly path: string
+  readonly selection: CaretSelection
 }
 
 export interface RouterSnapshot {
@@ -52,6 +63,14 @@ export interface RouterStore {
   saveScrollState(offset: number): void
   clearScrollState(): void
   savedScroll(): number | null
+  /**
+   * Record the caret a note page left on history entry `entryId`, so Back or
+   * Forward returning there puts it back. Keyed by entry, not by the current
+   * one: a page saves as it unmounts, after the router has already moved on.
+   */
+  saveCaret(entryId: number, caret: SavedCaret): void
+  /** The caret saved on `entryId` (present when revisited), or `null`. */
+  savedCaret(entryId: number): SavedCaret | null
   /**
    * Start following note moves and return the unsubscribe. Idempotent: a
    * second call while already connected returns the same unsubscribe instead
@@ -88,6 +107,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   let revision = 0
   const scrollById = new Map<number, number>()
   const scrollBySurface = new Map<string, number>()
+  const caretById = new Map<number, SavedCaret>()
   const listeners = new Set<() => void>()
   const viewBacks = new Map<object, () => void>()
 
@@ -147,6 +167,8 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
         // restoring the old scroll position.
         scrollById.delete(entry.id)
       }
+      // Likewise its caret: an explicit arrival starts the page fresh.
+      caretById.delete(entry.id)
     } else if (
       entry.route.kind === 'settings' &&
       target.kind === 'settings' &&
@@ -162,6 +184,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     } else {
       for (const dropped of stack.slice(index + 1)) {
         scrollById.delete(dropped.id) // truncated branch — free its offsets
+        caretById.delete(dropped.id)
       }
       const id = nextId++
       if (restored !== undefined) {
@@ -270,6 +293,12 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
       }
     },
     savedScroll: () => scrollById.get(current().id) ?? null,
+    saveCaret(entryId, caret) {
+      if (stack.some((entry) => entry.id === entryId)) {
+        caretById.set(entryId, caret)
+      }
+    },
+    savedCaret: (entryId) => caretById.get(entryId) ?? null,
     connect,
   }
 }

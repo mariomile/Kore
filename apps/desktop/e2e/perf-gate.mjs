@@ -346,8 +346,19 @@ async function scrollPasses(page, record, metric, { stepPx, turn = false }) {
   }
 }
 
-/** Daily scroll: three passes of wheel scrolling down the stream. */
+/**
+ * Daily scroll: three passes of wheel scrolling down the continuous stream.
+ * The default one-day page scrolls like any note (noteScrollFrame covers
+ * that), so the gate switches to the stream: the heaviest daily surface.
+ */
 async function dailyScroll(page, record) {
+  await page.getByRole('button', { name: 'Search' }).click()
+  const palette = page.getByRole('dialog', { name: 'Command palette' })
+  await palette.getByPlaceholder('Search notes, or > for commands…').fill('>Open settings')
+  await palette.getByText('Open settings', { exact: true }).click()
+  await page.getByRole('button', { name: 'Writing', exact: true }).click()
+  await page.getByRole('radio', { name: /Continuous/ }).check()
+  await page.getByRole('button', { name: 'Close settings' }).click()
   await page.evaluate(() => window.__koreDev.openLink('kore://today'))
   await page.waitForTimeout(3000)
   await scrollPasses(page, record, 'dailyScrollFrame', { stepPx: 400 })

@@ -1,14 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { errorMessage, typeFoldersForNote } from '@kore/core'
-import { useFolderTree } from '@/hooks/use-folder-tree'
-import {
-  flattenFolders,
-  pickFolders,
-  suggestFolders,
-  type FolderOption,
-  type FolderPick,
-} from '@/lib/folders/folder-options'
+import { suggestFolders, type FolderOption } from '@/lib/folders/folder-options'
+import { useFolderChoices, type FolderChoices } from '@/lib/folders/use-folder-choices'
 import {
   recentMoveDestinations,
   rememberMoveDestination,
@@ -19,9 +13,7 @@ import { startOperation } from '@/lib/operations'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { useGraph } from '@/providers/graph-provider'
 
-export interface FolderPicker extends FolderPick {
-  query: string
-  setQuery: (query: string) => void
+export interface FolderPicker extends FolderChoices {
   /** Where the target sits now, checked in the list; `''` is the vault root. */
   current: string
   /**
@@ -40,21 +32,16 @@ const NO_FOLDERS: readonly string[] = []
 
 /**
  * The state behind both Move to… pickers (the Mac dialog, the iPhone sheet):
- * the vault's folders narrowed by the typed query, the target's own folder,
- * suggestions, and a new folder when the typed path names none. A folder
- * never lists itself or its subfolders as a destination.
+ * the shared folder choices ({@link useFolderChoices}) opened down to the
+ * target's own folder, suggestions, and the move itself. A folder never lists
+ * itself or its subfolders as a destination.
  */
 export function useFolderPicker(target: MoveTarget | null): FolderPicker {
-  const tree = useFolderTree()
   const { graph } = useGraph()
-  const [query, setQuery] = useState('')
   const exclude = target?.kind === 'folder' ? target.path : null
   const current = target === null ? '' : folderOf(target.path)
-  const options = useMemo(
-    () => (tree === null ? [] : flattenFolders(tree, exclude)),
-    [tree, exclude],
-  )
-  const pick = useMemo(() => pickFolders(options, query), [options, query])
+  const choices = useFolderChoices({ exclude, reveal: current === '' ? null : current })
+  const options = choices.all
   const notePath = target?.kind === 'note' ? target.path : null
   const { data: typeFolders = NO_FOLDERS } = useQuery({
     queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'type-folders', notePath],
@@ -76,7 +63,7 @@ export function useFolderPicker(target: MoveTarget | null): FolderPicker {
   }, [options, typeFolders, recent, current, exclude])
   const { moveTo } = useFolderOperations()
   const choose = (destination: string): void => {
-    setQuery('')
+    choices.setQuery('')
     if (target === null) {
       return
     }
@@ -89,9 +76,7 @@ export function useFolderPicker(target: MoveTarget | null): FolderPicker {
     })
   }
   return {
-    ...pick,
-    query,
-    setQuery,
+    ...choices,
     current,
     suggestions,
     choose,

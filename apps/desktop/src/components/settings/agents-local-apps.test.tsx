@@ -20,9 +20,7 @@ function installBridge(): void {
         case 'mcp_client_servers':
           return servers
         case 'mcp_client_connect':
-          servers = [
-            { client: 'Claude Desktop', name: 'kore', command: KORE, args: ['mcp'], env: {} },
-          ]
+          servers = [{ client: 'Claude Code', name: 'kore', command: KORE, args: ['mcp'], env: {} }]
           return null
         case 'secret_get':
           return secrets[String(args?.name)] ?? null
@@ -40,7 +38,9 @@ function installBridge(): void {
 async function renderField(): Promise<void> {
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <AgentsLocalApps cliPath={KORE} />
+      <ul>
+        <AgentsLocalApps cliPath={KORE} />
+      </ul>
     </QueryClientProvider>,
   )
 }
@@ -53,7 +53,7 @@ describe('AgentsLocalApps', () => {
   it('connects an app on this Mac in one click, replacing its older Kore entry', async () => {
     servers = [
       {
-        client: 'Claude Desktop',
+        client: 'Claude Code',
         name: 'kore-brain',
         command: KORE,
         args: ['--graph', '/v', 'mcp'],
@@ -64,10 +64,10 @@ describe('AgentsLocalApps', () => {
     await renderField()
     await page.getByRole('button', { name: 'Update' }).click()
 
-    await expect.element(page.getByText('Quit and reopen Claude Desktop')).toBeVisible()
+    await expect.element(page.getByText('New Claude Code sessions use it.')).toBeVisible()
     await expect.element(page.getByText('Connected', { exact: true })).toBeVisible()
     expect(calls.find((call) => call.command === 'mcp_client_connect')?.args).toEqual({
-      client: 'claude-desktop',
+      client: 'claude-code',
       name: 'kore',
       command: KORE,
       args: ['mcp'],

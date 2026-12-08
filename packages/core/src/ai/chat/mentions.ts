@@ -27,6 +27,12 @@ export interface ResolvedNoteMention {
   error: string | null
 }
 
+/** A note the user focused the conversation on (picked, not typed). */
+export interface ChatFocusNote {
+  path: string
+  title: string
+}
+
 /** Injectable effects, defaulted to the live index and vault. */
 export interface NoteMentionDeps {
   resolveTargetFn?: (target: string) => Promise<Resolution>
@@ -114,14 +120,56 @@ export async function previewNoteMentions(text: string): Promise<NoteMentionPrev
   return previews
 }
 
-/** Resolve every mention in one user message. Never throws — a failed read
- * degrades to a structured miss so the send always goes out. */
+/**
+ * Resolve every mention in one user message, then the notes the
+ * conversation is focused on (picked, so already a path) that the text
+ * didn't mention — each focused note rides like a typed mention: current
+ * content, the private gate, the same {@link MAX_NOTE_MENTIONS} cap, typed
+ * mentions first. Never throws — a failed read degrades to a structured miss
+ * so the send always goes out.
+ */
 export async function resolveNoteMentions(
   text: string,
   deps: NoteMentionDeps = {},
+  focus: readonly ChatFocusNote[] = [],
 ): Promise<ResolvedNoteMention[]> {
   const resolveTargetFn = deps.resolveTargetFn ?? resolveWikiTarget
   const readOneNote = buildReadOneNote({ readNoteFn: deps.readNoteFn ?? readNote })
+  const mentions = await resolveTypedMentions(text, resolveTargetFn, readOneNote)
+  for (const note of focus) {
+    if (mentions.length >= MAX_NOTE_MENTIONS) {
+      break
+    }
+    if (mentions.some((mention) => mention.path === note.path)) {
+      continue
+    }
+    const read = await readOneNote(note.path).catch(() => null)
+    mentions.push(
+      read?.ok === true
+        ? {
+            target: note.title,
+            path: read.note.path,
+            title: read.note.title,
+            content: read.note.content,
+            error: null,
+          }
+        : {
+            target: note.title,
+            path: note.path,
+            title: note.title,
+            content: null,
+            error: read?.ok === false ? read.error : 'This note could not be read.',
+          },
+    )
+  }
+  return mentions
+}
+
+async function resolveTypedMentions(
+  text: string,
+  resolveTargetFn: (target: string) => Promise<Resolution>,
+  readOneNote: ReturnType<typeof buildReadOneNote>,
+): Promise<ResolvedNoteMention[]> {
   const mentions: ResolvedNoteMention[] = []
   for (const target of noteMentionTargets(text)) {
     try {

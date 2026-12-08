@@ -106,6 +106,7 @@ export function SingleNoteView({
             {...(dailyDate !== undefined ? { dailyDate } : {})}
             lazy
             autoFocus={arrival.autoFocus}
+            restoreCaret
             className="flex grow flex-col"
             gutterClassName="kore-content-gutter"
             editorClassName="grow"

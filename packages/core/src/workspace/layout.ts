@@ -102,11 +102,11 @@ export interface OpenLocalGraphTab {
 }
 
 /**
- * An HTML file from the vault, rendered as a page of its own (sandboxed by
- * the `kore-asset` protocol). Keyed by its path, like a canvas.
+ * A vault file read as a page of its own: an HTML page (sandboxed by the
+ * `kore-asset` protocol) or a PDF. Keyed by its path, like a canvas.
  */
-export interface OpenHtmlTab {
-  kind: 'html'
+export interface OpenFileTab {
+  kind: 'file'
   path: string
   pinned: boolean
 }
@@ -130,7 +130,7 @@ export type OpenTab =
   | OpenBaseTab
   | OpenCanvasTab
   | OpenLocalGraphTab
-  | OpenHtmlTab
+  | OpenFileTab
   | OpenLibraryTab
 
 /** One workspace pane's persisted tab strip and the tab it last showed. */
@@ -178,11 +178,12 @@ const openLocalGraphTabStoredSchema = z.object({
   pinned: z.boolean().catch(false),
 }) satisfies z.ZodType<OpenLocalGraphTab>
 
-const openHtmlTabStoredSchema = z.object({
-  kind: z.literal('html'),
+const openFileTabStoredSchema = z.object({
+  // `html` is how layouts saved before PDFs got pages name the same tab.
+  kind: z.enum(['file', 'html']).transform(() => 'file' as const),
   path: z.string(),
   pinned: z.boolean().catch(false),
-}) satisfies z.ZodType<OpenHtmlTab>
+}) satisfies z.ZodType<OpenFileTab>
 
 const openLibraryTabStoredSchema = z.object({
   kind: z.literal('library'),
@@ -230,7 +231,7 @@ const openTabSchema: z.ZodType<OpenTab> = z.union([
   openBaseTabStoredSchema,
   openCanvasTabStoredSchema,
   openLocalGraphTabStoredSchema,
-  openHtmlTabStoredSchema,
+  openFileTabStoredSchema,
   openLibraryTabStoredSchema,
   openDailyTabStoredSchema,
   openAllNotesTabStoredSchema,

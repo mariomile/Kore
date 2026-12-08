@@ -8,6 +8,7 @@ import { BacklinkSourceGroup } from './backlink-source-group'
 const SOURCE: BacklinkSource = {
   path: 'notes/source.md',
   title: 'Source Note',
+  mentionCount: 1,
   snippets: [],
 }
 

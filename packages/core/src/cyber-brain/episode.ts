@@ -57,6 +57,8 @@ export interface EpisodeNoteInput {
   readonly facts: readonly LearnedFact[]
   readonly next: readonly string[]
   readonly touched: ReadonlySet<string>
+  /** Keys of the run records the episode claims (SPEC 4.6), when it claims any. */
+  readonly runs?: readonly string[]
 }
 
 /** The episode note, front matter and body, in the kit's wiki-link style. */
@@ -78,6 +80,9 @@ export function formatEpisodeNote(input: EpisodeNoteInput): string {
     'by: user',
     ...(touched.length > 0
       ? ['touched:', ...touched.map((note) => `  - ${yamlQuote(`[[${noteFileStem(note)}]]`)}`)]
+      : []),
+    ...(input.runs !== undefined && input.runs.length > 0
+      ? ['runs:', ...input.runs.map((key) => `  - ${yamlQuote(key)}`)]
       : []),
     '---',
     `# ${input.title}`,

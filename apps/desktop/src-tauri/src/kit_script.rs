@@ -152,7 +152,7 @@ fn upgrade(node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
         .arg("--root")
         .arg(root)
         .current_dir(root);
-    crate::agent_cli::apply_gui_path(&mut command, node);
+    crate::agent_cli::apply_gui_launch(&mut command, node);
     process_tree::own_process_group(&mut command);
     let outcome = run_bounded(command, UPGRADE_TIMEOUT, &AtomicBool::new(false))
         .map_err(|err| AppError::io(format!("could not start Node: {err}")))??;
@@ -214,7 +214,7 @@ fn run_kit_script(
     check_args(args)?;
     let mut command = Command::new(node);
     command.arg(&script_path).args(args).current_dir(root);
-    crate::agent_cli::apply_gui_path(&mut command, node);
+    crate::agent_cli::apply_gui_launch(&mut command, node);
     process_tree::own_process_group(&mut command);
     let timeout =
         Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS));

@@ -56,6 +56,24 @@ enum Command {
     Show {
         /// A YYYY-MM-DD date, graph-relative path, note id, title, or alias
         note: String,
+        /// Read at most about this many tokens, cut on a line
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Start at this line (1-based), to read on after a cut
+        #[arg(long, default_value_t = 1)]
+        from_line: usize,
+    },
+    /// Read several notes at once, whole or only their frontmatter
+    Read {
+        /// Notes to read (dates, paths, ids, titles, or aliases), at most 50
+        #[arg(required = true)]
+        notes: Vec<String>,
+        /// Only each note's frontmatter
+        #[arg(long)]
+        frontmatter: bool,
+        /// Read at most about this many tokens of each note
+        #[arg(long)]
+        max_tokens: Option<usize>,
     },
     /// Resolve a note to its absolute path (for piping into editors/tools)
     Path {
@@ -260,6 +278,15 @@ enum Command {
         /// Maximum number of matching lines
         #[arg(long, default_value_t = 200)]
         limit: usize,
+        /// Only notes under this folder or matching this glob (repeatable)
+        #[arg(long = "path")]
+        paths: Vec<String>,
+        /// Leave out notes under this folder or matching this glob (repeatable)
+        #[arg(long = "exclude")]
+        excludes: Vec<String>,
+        /// Resume after this match (`nextCursor` of the previous page)
+        #[arg(long)]
+        cursor: Option<String>,
     },
     /// The shortest chain of wiki links between two notes, either direction
     Route {
@@ -535,7 +562,24 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Search { query, limit, mode } => {
             commands::search::run(&graph, cli.json, query, *limit, *mode)
         }
-        Command::Show { note } => commands::show::run(&graph, cli.json, note),
+        Command::Show {
+            note,
+            max_tokens,
+            from_line,
+        } => commands::show::run(
+            &graph,
+            cli.json,
+            note,
+            commands::show::Window {
+                max_tokens: *max_tokens,
+                from_line: *from_line,
+            },
+        ),
+        Command::Read {
+            notes,
+            frontmatter,
+            max_tokens,
+        } => commands::read::run(&graph, cli.json, notes, *frontmatter, *max_tokens),
         Command::Path { note } => commands::path::run(&graph, cli.json, note),
         Command::Open {
             note,
@@ -593,7 +637,21 @@ fn run(cli: &Cli) -> Result<(), CliError> {
             text,
             ignore_case,
             limit,
-        } => commands::grep::run(&graph, cli.json, text, *ignore_case, *limit),
+            paths,
+            excludes,
+            cursor,
+        } => commands::grep::run(
+            &graph,
+            cli.json,
+            &commands::grep::Query {
+                text,
+                ignore_case: *ignore_case,
+                limit: *limit,
+                paths,
+                excludes,
+                cursor: cursor.as_deref(),
+            },
+        ),
         Command::Route { from, to, max_hops } => {
             commands::route::run(&graph, cli.json, from, to, *max_hops)
         }
@@ -702,14 +760,17 @@ fn run(cli: &Cli) -> Result<(), CliError> {
                 Box::new(runner)
             };
             let mut server = mcp::Server::new(runner, *read_only)
-                .with_memory_kit(kore_kit_script::detect(&graph.root).is_some())
+                .with_memory_kit(kore_kit_script::detect(&graph.root).map(|kit| kit.system))
                 .owner_named(agent.clone());
             if *memory_only {
                 server = server.memory_only();
             }
             let Some(address) = http else {
-                let server = server.for_this_machine();
-                mcp::serve(&server, std::io::stdin().lock(), std::io::stdout().lock())?;
+                let mut server = server.for_this_machine();
+                if !*sync && !*read_only {
+                    server = server.commit_in_batches(&graph.root);
+                }
+                mcp::serve_session(&server, std::io::stdin().lock(), std::io::stdout().lock())?;
                 return Ok(());
             };
             let secret = std::env::var("KORE_MCP_TOKEN").unwrap_or_default();
@@ -813,6 +874,7 @@ fn start_sync(
 }
 
 fn main() -> ExitCode {
+    kore_embed::prepare_process();
     match run(&Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {

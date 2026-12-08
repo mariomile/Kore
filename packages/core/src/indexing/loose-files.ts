@@ -18,7 +18,7 @@ export type LooseFileKind =
   | 'canvas'
   | 'other'
 
-/** A file that lives in a folder on its own: no note embeds or links it. */
+/** A file a folder lists on its own: a page, or an attachment no note embeds or links. */
 export interface LooseFile {
   /** Graph-relative path. */
   readonly path: string
@@ -83,11 +83,17 @@ const KIND_BY_EXTENSION: Readonly<Record<string, LooseFileKind>> = {
 }
 
 /**
- * Formats that are Kore's own views of the vault (a base, a canvas): a
- * folder lists them even when a note embeds or links them, since each is a
- * page to open on its own, not an attachment of that note.
+ * Files Kore opens as pages of their own, the way it opens a note: its views
+ * of the vault (a base, a canvas), PDFs and HTML pages. A folder lists them
+ * even when a note embeds or links them, or they sit in the attachment
+ * folder, since each is a page to read on its own, not just an attachment of
+ * that note.
  */
-const VIEW_EXTENSIONS = new Set(['base', 'canvas'])
+const PAGE_EXTENSIONS = new Set(['base', 'canvas', 'pdf', 'htm', 'html'])
+
+function isPage(path: string): boolean {
+  return PAGE_EXTENSIONS.has(extensionOf(path))
+}
 
 /** SQLite's bound-parameter budget, with room to spare. */
 const QUERY_CHUNK = 400
@@ -123,7 +129,7 @@ function referenceSpellings(path: string): [string, string] {
 /**
  * The loose files of a folder (and its subfolders, when asked), newest
  * first: attachments no note references, outside the attachment folders,
- * plus every base and canvas there (see {@link VIEW_EXTENSIONS}).
+ * plus every page there: base, canvas, PDF, HTML (see {@link PAGE_EXTENSIONS}).
  * A folder page shows them as cards beside its notes. One catalog read (the
  * host keeps the vault's file catalog) and one indexed query per batch.
  * A bare-name reference counts for every file with that name, so a file is
@@ -139,9 +145,9 @@ export async function looseFiles(
   const candidates = (await listAttachments(generation)).filter(
     (file) =>
       underFolder(file.path, folder, includeSubfolders) &&
-      !excluded.some((dir) => file.path.startsWith(`${dir}/`)),
+      (isPage(file.path) || !excluded.some((dir) => file.path.startsWith(`${dir}/`))),
   )
-  const attachments = candidates.filter((file) => !VIEW_EXTENSIONS.has(extensionOf(file.path)))
+  const attachments = candidates.filter((file) => !isPage(file.path))
   const referenced = new Set<string>()
   for (let start = 0; start < attachments.length; start += QUERY_CHUNK) {
     const spellings = attachments
@@ -160,7 +166,7 @@ export async function looseFiles(
   return candidates
     .filter(
       (file) =>
-        VIEW_EXTENSIONS.has(extensionOf(file.path)) ||
+        isPage(file.path) ||
         !referenceSpellings(file.path).some((spelling) => referenced.has(spelling)),
     )
     .map((file): LooseFile => {

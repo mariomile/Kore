@@ -82,6 +82,9 @@ export type NoteToolResult =
       key: string
       error: string | null
       value: SetNotePropertyValue | null
+      /** The value before the change — what Undo restores; undefined when there is none to restore. */
+      previous?: SetNotePropertyValue | undefined
+      decision: NoteEditDecision
     }
   | {
       tool: 'editNote'
@@ -315,6 +318,8 @@ export function noteToolResult(part: TypedToolResult<NoteTools>): NoteToolResult
         key: part.input.key,
         error: output.ok ? null : output.error,
         value: output.ok ? output.value : null,
+        ...(output.ok && output.previous !== undefined ? { previous: output.previous } : {}),
+        decision: 'pending',
       }
     }
     case 'edit_note': {

@@ -290,6 +290,9 @@ function updateButtonSpec(
   const accent = 'text-accent hover:bg-accent-soft hover:text-accent'
   switch (state.phase) {
     case 'available':
+      if (state.dismissed) {
+        return null
+      }
       return {
         label: `Install update ${state.version}`,
         tooltip: `Update available — install Kore ${state.version}`,
@@ -299,6 +302,10 @@ function updateButtonSpec(
         pulse: false,
       }
     case 'downloading': {
+      // A background install stays out of sight until it has landed.
+      if (state.silent) {
+        return null
+      }
       const label =
         state.percent !== null
           ? `Downloading update ${state.version} (${state.percent}%)`
@@ -313,9 +320,12 @@ function updateButtonSpec(
       }
     }
     case 'ready':
+      if (state.dismissed) {
+        return null
+      }
       return {
-        label: `Restart to update to ${state.version}`,
-        tooltip: `Kore ${state.version} ready — restart to update`,
+        label: `Restart to open Kore ${state.version}`,
+        tooltip: `Kore ${state.version} is installed — restart now or on next launch`,
         icon: 'refresh',
         onClick: () => void actions.restart(),
         tone: accent,
@@ -340,7 +350,9 @@ function updateButtonSpec(
 /**
  * Quiet sidebar download control for desktop app updates: absent while up to
  * date, surfaces next to Settings as soon as an update is available, shows
- * progress while downloading, and turns into a one-click restart once ready.
+ * progress while the user's own download runs, and offers a one-click restart
+ * once installed. A background install shows nothing until it has landed, and
+ * a prompt the user dismissed stays gone for the run.
  */
 function SidebarUpdateButton(): ReactElement | null {
   const { supported, state, install, restart } = useUpdate()

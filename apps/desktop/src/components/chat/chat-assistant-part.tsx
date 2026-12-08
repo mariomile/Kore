@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { ChatChangesCard } from './chat-changes-card'
 import { ChatContextSources } from './chat-context-sources'
 import { ChatNoteCard } from './chat-note-card'
+import { ChatThinking } from './chat-thinking'
 import { ChatToolChip } from './chat-tool-chip'
 
 interface ChatAssistantPartProps {
@@ -32,7 +33,9 @@ export function ChatAssistantPart({
     case 'text':
       return (
         <Bubble variant="ghost" className="max-w-full">
-          <BubbleContent className="flex max-w-full flex-col gap-2 text-text">
+          {/* The preview's editor root inherits its size, so the chat's
+              reading size is set here, on the bubble around it. */}
+          <BubbleContent className="kore-chat-message flex max-w-full flex-col gap-2 text-text">
             {/* Defer growing markdown behind input; a settled turn flushes
                 its final text immediately. The preview reuses unchanged blocks. */}
             {parseNoteDirectives(status === 'streaming' ? deferredText : part.text).map(
@@ -51,6 +54,8 @@ export function ChatAssistantPart({
           </BubbleContent>
         </Bubble>
       )
+    case 'thinking':
+      return <ChatThinking part={part} />
     case 'tool':
       return <ChatToolChip part={part} turnStatus={status} />
     case 'changes':

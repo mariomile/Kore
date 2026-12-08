@@ -45,13 +45,6 @@ const STABLE_UPDATER_ENDPOINT =
   'https://github.com/mariomile/Kore/releases/latest/download/latest.json'
 const APPLE_SILICON_MAC_TARGET = 'aarch64-apple-darwin'
 const INTEL_MAC_TARGET = 'x86_64-apple-darwin'
-const INTEL_ONNX_RUNTIME_VERSION = '1.23.2'
-const INTEL_ONNX_RUNTIME_ARCHIVE_ROOT = `onnxruntime-osx-x86_64-${INTEL_ONNX_RUNTIME_VERSION}`
-const INTEL_ONNX_RUNTIME_URL =
-  `https://github.com/microsoft/onnxruntime/releases/download/v${INTEL_ONNX_RUNTIME_VERSION}/` +
-  `${INTEL_ONNX_RUNTIME_ARCHIVE_ROOT}.tgz`
-const ONNX_RUNTIME_DYLIB_RESOURCE = 'libonnxruntime.dylib'
-const INTEL_ONNX_RUNTIME_RESOURCE_SOURCE = `resources/onnxruntime/${ONNX_RUNTIME_DYLIB_RESOURCE}`
 const RELEASE_NOTES_FILENAME = 'release-notes.md'
 const MAC_DOWNLOAD_NOTICE_HEADING = '## Which Mac download should I choose?'
 const MACOS_SIDECARS = ['kore', 'kore-capture-host']
@@ -141,7 +134,7 @@ function listUserKeychains() {
 }
 
 /** Build the Tauri CLI arguments for release packaging. */
-export function createTauriBuildArgs({ flavor, resourceConfig = null, target }) {
+export function createTauriBuildArgs({ flavor, target }) {
   const buildArgs = ['tauri', 'build', '--target', target, '--bundles', 'app']
   const overlay = FLAVOR_OVERLAYS[flavor]
   if (overlay) buildArgs.push('--config', overlay)
@@ -156,60 +149,7 @@ export function createTauriBuildArgs({ flavor, resourceConfig = null, target }) 
       JSON.stringify({ plugins: { updater: { endpoints: [STABLE_UPDATER_ENDPOINT] } } }),
     )
   }
-  if (resourceConfig) {
-    buildArgs.push('--config', JSON.stringify(resourceConfig))
-  }
   return buildArgs
-}
-
-export function macosTargetResourceConfig(target) {
-  if (target !== INTEL_MAC_TARGET) return null
-  return {
-    bundle: {
-      resources: {
-        [INTEL_ONNX_RUNTIME_RESOURCE_SOURCE]: ONNX_RUNTIME_DYLIB_RESOURCE,
-        'resources/onnxruntime/LICENSE': 'onnxruntime/LICENSE',
-        'resources/onnxruntime/ThirdPartyNotices.txt': 'onnxruntime/ThirdPartyNotices.txt',
-      },
-    },
-  }
-}
-
-function stageIntelOnnxRuntime() {
-  const resourceDir = join(appDir, 'src-tauri', 'resources', 'onnxruntime')
-  const dylib = join(resourceDir, ONNX_RUNTIME_DYLIB_RESOURCE)
-  const license = join(resourceDir, 'LICENSE')
-  const notices = join(resourceDir, 'ThirdPartyNotices.txt')
-  if (existsSync(dylib) && existsSync(license) && existsSync(notices)) {
-    return
-  }
-
-  const tempDir = mkdtempSync(join(tmpdir(), 'reflect-onnxruntime-'))
-  try {
-    const archive = join(tempDir, `${INTEL_ONNX_RUNTIME_ARCHIVE_ROOT}.tgz`)
-    log(`downloading ONNX Runtime ${INTEL_ONNX_RUNTIME_VERSION} for Intel macOS…`)
-    execFileSync(
-      'curl',
-      ['-fL', '--retry', '3', '--retry-delay', '2', '-o', archive, INTEL_ONNX_RUNTIME_URL],
-      { stdio: 'inherit' },
-    )
-    execFileSync('tar', ['-xzf', archive, '-C', tempDir], { stdio: 'inherit' })
-
-    const root = join(tempDir, INTEL_ONNX_RUNTIME_ARCHIVE_ROOT)
-    mkdirSync(resourceDir, { recursive: true })
-    copyFileSync(join(root, 'lib', ONNX_RUNTIME_DYLIB_RESOURCE), dylib)
-    copyFileSync(join(root, 'LICENSE'), license)
-    copyFileSync(join(root, 'ThirdPartyNotices.txt'), notices)
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true })
-  }
-}
-
-function prepareTargetResources(target) {
-  const resourceConfig = macosTargetResourceConfig(target)
-  if (!resourceConfig) return null
-  stageIntelOnnxRuntime()
-  return resourceConfig
 }
 
 /**
@@ -1246,8 +1186,7 @@ function build({ artifactDir, notarize, requireUpdater = false, flavor, target }
   // Build only the signed .app with Tauri. The generated Tauri DMG script is
   // brittle on GitHub-hosted macOS images, and updater archives must be made
   // after the sidecar signatures are repaired below.
-  const resourceConfig = prepareTargetResources(target)
-  const buildArgs = createTauriBuildArgs({ flavor, resourceConfig, target })
+  const buildArgs = createTauriBuildArgs({ flavor, target })
   const result = spawnSync('pnpm', buildArgs, { cwd: appDir, stdio: 'inherit', env: buildEnv })
   if (result.status !== 0) fail('tauri build failed')
 

@@ -23,6 +23,7 @@ mod commit_message;
 mod deletions;
 mod edit_times;
 mod history;
+mod locks;
 mod merge;
 mod remote;
 mod repo;
@@ -39,6 +40,8 @@ use crate::blocking::run_blocking;
 
 use crate::error::AppResult;
 use crate::fs::GraphState;
+
+pub(crate) use self::locks::mark_process_start;
 
 pub(crate) use self::commit::CommitOutcome;
 use self::merge::MergeOutcome;

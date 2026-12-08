@@ -14,6 +14,9 @@ const OVERLAY_SELECTOR = '[role="menu"],[role="listbox"],[role="dialog"],[role="
  */
 const IGNORED_OVERLAY_SELECTOR = '[data-slot^="toast"]'
 
+/** Events after which an overlay's box may have moved without a DOM mutation. */
+const SETTLE_EVENTS = ['transitionend', 'transitioncancel', 'animationend'] as const
+
 interface RectLike {
   readonly left: number
   readonly top: number
@@ -49,6 +52,10 @@ export function isHostCovered(host: Element, root: ParentNode = document): boole
  * `host`. Overlays mount anywhere (portals on `body`, the command palette in
  * the app tree) and settle their position after mounting, so the check runs
  * at most once per frame after any DOM insertion, removal, or style change.
+ * A position change can also animate: under reduced motion every element
+ * gets a near-zero transition on all properties (`index.css`), so the frame
+ * right after a move can still read the old position. The check runs again
+ * when a transition or animation on an overlay ends.
  * Starts uncovered; returns the unsubscribe.
  */
 export function watchOverlayOcclusion(
@@ -68,6 +75,11 @@ export function watchOverlayOcclusion(
   const schedule = (): void => {
     frame ??= requestAnimationFrame(evaluate)
   }
+  const scheduleForOverlay = (event: Event): void => {
+    if (event.target instanceof Element && event.target.closest(OVERLAY_SELECTOR) !== null) {
+      schedule()
+    }
+  }
   const observer = new MutationObserver(schedule)
   observer.observe(document.body, {
     childList: true,
@@ -76,10 +88,16 @@ export function watchOverlayOcclusion(
     attributeFilter: ['style', 'hidden'],
   })
   window.addEventListener('resize', schedule)
+  for (const type of SETTLE_EVENTS) {
+    document.addEventListener(type, scheduleForOverlay, { capture: true })
+  }
   schedule()
   return () => {
     observer.disconnect()
     window.removeEventListener('resize', schedule)
+    for (const type of SETTLE_EVENTS) {
+      document.removeEventListener(type, scheduleForOverlay, { capture: true })
+    }
     if (frame !== null) {
       cancelAnimationFrame(frame)
     }

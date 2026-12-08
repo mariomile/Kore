@@ -13,12 +13,10 @@ import {
   readChatAttachmentDataUrl,
   resolveMcpServers,
   mentionContextBlock,
-  recallContextBlock,
-  recallForMessage,
   resolveNoteMentions,
+  type ChatFocusNote,
   saveChatMessage,
   chatProviderCanSteer,
-  chatModeAllowsEdits,
   isFileChatProvider,
   cliChatRunsKoreTools,
   streamChat,
@@ -27,7 +25,6 @@ import {
   type AiProviderConfig,
   type ChatAttachment as CoreChatAttachment,
   type ChatConversation,
-  type ChatMode,
   type ChatStreamEvent,
   type ChatTurn,
   type GraphInfo,
@@ -175,12 +172,12 @@ export interface ChatDeliverDeps {
   /** The open index generation — pins attachment file writes and reads. */
   generationRef: RefObject<number | null>
   instructionsRef: RefObject<string>
+  /** The notes the conversation is focused on; each rides as a mention. */
+  focusNotesRef: RefObject<ChatFocusNote[]>
   chatSystemPromptRef: RefObject<string>
-  chatModeRef: RefObject<ChatMode>
   /** The conversation's external-tools opt-in (see chat context). */
   chatToolsRef: RefObject<boolean>
   activeAgentProfileRef: RefObject<string | null>
-  memoryWriteApprovalRef: RefObject<boolean>
   mcpServersRef: RefObject<McpServer[]>
   /** Whether the open vault opted in to the user's own MCP setup. */
   ownMcpRef: RefObject<boolean>
@@ -210,11 +207,10 @@ export async function deliverChatTurn(
     conversationIdRef,
     generationRef,
     instructionsRef,
+    focusNotesRef,
     chatSystemPromptRef,
-    chatModeRef,
     chatToolsRef,
     activeAgentProfileRef,
-    memoryWriteApprovalRef,
     mcpServersRef,
     ownMcpRef,
     semanticSearchEnabledRef,
@@ -233,27 +229,16 @@ export async function deliverChatTurn(
   const turnId = crypto.randomUUID()
   const generation = generationRef.current
   const history = turnsRef.current
-  const chatMode = chatModeRef.current
   const chatTools = chatToolsRef.current
   const agentProfile = activeAgentProfileRef.current
-  const memoryWriteApproval = memoryWriteApprovalRef.current
   const mcpServerSettings = mcpServersRef.current
   const ownMcpVault = ownMcpRef.current
   const semanticSearchEnabled = semanticSearchEnabledRef.current
+  const focusNotes = focusNotesRef.current
   // The conversation's own instructions ride after the global prompt so a
   // per-chat tone or format override wins where the two disagree.
   const conversationInstructions = instructionsRef.current.trim()
-  const modeInstruction =
-    chatMode === 'plan'
-      ? 'Plan mode: analyze the request and return a concrete plan. Do not make changes.'
-      : chatMode === 'auto'
-        ? 'Auto mode: decide whether the request needs explanation, planning, or direct changes. Make changes only when they are needed to complete the request.'
-        : ''
-  const customSystemPrompt = [
-    chatSystemPromptRef.current.trim(),
-    conversationInstructions,
-    modeInstruction,
-  ]
+  const customSystemPrompt = [chatSystemPromptRef.current.trim(), conversationInstructions]
     .filter((part) => part !== '')
     .join('\n\n')
   // Everything the settle-time save needs, captured now: a turn detached
@@ -337,45 +322,28 @@ export async function deliverChatTurn(
     // contribute their refusal only, and a failed resolution degrades
     // to a structured miss — the send always goes out. The block rides
     // the model-bound message alone: the bubble and the persisted turn
-    // keep the text as typed.
-    const mentions = await resolveNoteMentions(trimmed)
+    // keep the text as typed. Nothing else is attached automatically: the
+    // model searches and reads the vault through its own tools, so what it
+    // shows as read is what it chose to read.
+    const mentions = await resolveNoteMentions(trimmed, {}, focusNotes)
     const mentionBlock = mentionContextBlock(mentions)
-    // Beside the explicit mentions, the vault's own memory: one ranked FTS
-    // pass over the index surfaces the top passages touching this message,
-    // with provenance. Mentioned notes are excluded (their full content
-    // already rides the turn) and any failure degrades to no recall.
-    const recalled = await recallForMessage(
-      trimmed,
-      mentions.map((mention) => mention.path),
-    )
-    const recallBlock = recallContextBlock(recalled)
-    const contextBlock = [mentionBlock, recallBlock].filter((block) => block !== '').join('\n\n')
-    if (contextBlock !== '') {
-      const notes = [
-        ...mentions.flatMap((mention) =>
-          mention.path !== null && mention.content !== null
-            ? [
-                {
-                  path: mention.path,
-                  title: mention.title ?? mention.path,
-                  excerpt: mention.content.slice(0, 280),
-                  source: 'mention' as const,
-                },
-              ]
-            : [],
-        ),
-        ...recalled.map((hit) => ({
-          path: hit.path,
-          title: hit.title,
-          excerpt: (hit.snippet ?? hit.preview).slice(0, 280),
-          source: 'recall' as const,
-        })),
-      ]
+    if (mentionBlock !== '') {
+      const notes = mentions.flatMap((mention) =>
+        mention.path !== null && mention.content !== null
+          ? [
+              {
+                path: mention.path,
+                title: mention.title ?? mention.path,
+                excerpt: mention.content.slice(0, 280),
+              },
+            ]
+          : [],
+      )
       if (notes.length > 0) {
         updateTurn((turn) => ({ ...turn, parts: [...turn.parts, { kind: 'context', notes }] }))
       }
       messages[messages.length - 1] = userMessage(
-        `${trimmed}\n\n${contextBlock}`,
+        `${trimmed}\n\n${mentionBlock}`,
         attachedWithFiles,
       )
     }
@@ -407,16 +375,14 @@ export async function deliverChatTurn(
           graphName: graph.name,
           privateNotePaths,
           agentContext,
-          memoryWriteApproval,
           signal: controller.signal,
         })
       }
       // The graph overview degrades to null (prompt without the block)
       // rather than blocking the turn — a cold index shouldn't kill chat.
       // Claude Code and Codex mount the user's MCP servers next to Kore's tools when
-      // the conversation opted in (Tools toggle or Full Access).
-      const mcpAllowed =
-        cliChatRunsKoreTools(config.provider) && (chatMode === 'full-access' || chatTools)
+      // the conversation opted in (the Tools toggle).
+      const mcpAllowed = cliChatRunsKoreTools(config.provider) && chatTools
       const [apiKey, context, memoryWriteFn, mcpServers] = await Promise.all([
         aiApiKeyForConfig(config),
         loadChatGraphContext(graph.name).catch((cause: unknown) => {
@@ -446,9 +412,6 @@ export async function deliverChatTurn(
         customSystemPrompt,
         context,
         agentContext,
-        // The write tool routes through the session-safe frontmatter
-        // channel, pinned to the graph generation of this turn.
-        allowEdits: chatModeAllowsEdits(chatMode),
         toolDeps: {
           // The embedded browser is a desktop capability: the typed
           // answer here is what makes the browse tools refuse honestly

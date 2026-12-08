@@ -37,10 +37,10 @@ describe('SettingsNavigator', () => {
       .element(page.getByRole('button', { name: 'Sync' }))
       .toHaveAttribute('aria-current', 'page')
 
-    await page.getByRole('button', { name: 'AI' }).click()
+    await page.getByRole('button', { name: 'AI in Kore' }).click()
 
     await expect
-      .element(page.getByRole('button', { name: 'AI' }))
+      .element(page.getByRole('button', { name: 'AI in Kore' }))
       .toHaveAttribute('aria-current', 'page')
     await expect
       .element(page.getByRole('button', { name: 'Sync' }))

@@ -1,6 +1,6 @@
 import { useEffect, type ReactElement } from 'react'
 import { usePalette } from '@/components/command-palette/palette-provider'
-import { DailyStream } from '@/components/daily-stream'
+import { DailyView } from '@/components/daily-view'
 import { useRouter } from '@/routing/router'
 
 interface SearchRouteProps {
@@ -22,5 +22,5 @@ export function SearchRoute({ query }: SearchRouteProps): ReactElement {
   useEffect(() => {
     openPalette(query)
   }, [query, arrivalSeq, entryId, openPalette])
-  return <DailyStream target={{ kind: 'today' }} />
+  return <DailyView target={{ kind: 'today' }} />
 }

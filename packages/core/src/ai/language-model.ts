@@ -82,7 +82,10 @@ export async function languageModel(
           config.model,
         ),
         middleware: defaultSettingsMiddleware({
-          settings: { providerOptions: { openai: { store: false } } },
+          // `reasoningSummary: 'auto'` streams the readable summary of the
+          // model's thinking, which chat shows live instead of a silent wait
+          // (the plan route accepts it — Codex asks for the same).
+          settings: { providerOptions: { openai: { store: false, reasoningSummary: 'auto' } } },
         }),
       })
     }

@@ -56,7 +56,6 @@ import {
   DEFAULT_RECENT_LIMIT,
   DEFAULT_SEARCH_LIMIT,
   EDIT_NOTE_MISSING_ERROR,
-  EDITS_DISABLED_ERROR,
   editNoteInput,
   INVALID_COLLECTION_TAG_ERROR,
   INVALID_TAG_ERROR,
@@ -154,12 +153,6 @@ export interface BuildNoteToolsOptions extends NoteToolDeps {
    * false, `search_notes` stays lexical so disabled semantic search is honored.
    */
   semanticSearchEnabled?: boolean
-  /**
-   * Whether the user's "Allow edits" chat setting is on. Off (the default),
-   * `set_note_property` and `edit_note` refuse with a corrective message —
-   * the tool set stays type-stable either way.
-   */
-  allowEdits?: boolean | undefined
 }
 
 /** Shape one query row for the listings gate (epoch mtime → ISO timestamp). */
@@ -174,6 +167,24 @@ function listingCandidate(
     snippet: row.preview,
     modifiedAt: new Date(row.mtime).toISOString(),
   }
+}
+
+/**
+ * A stored frontmatter value as one Undo can write back: null when the key is
+ * unset, undefined when the value has no property shape (a date object, a
+ * map), so the change offers no Undo rather than one that would clear it.
+ */
+function propertyValue(stored: unknown): SetNotePropertyValue | undefined {
+  if (stored === undefined || stored === null) {
+    return null
+  }
+  if (typeof stored === 'string' || typeof stored === 'number' || typeof stored === 'boolean') {
+    return stored
+  }
+  if (Array.isArray(stored) && stored.every((item) => typeof item === 'string')) {
+    return stored
+  }
+  return undefined
 }
 
 /**
@@ -224,13 +235,9 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
     listNoteTagsFn: options.listNoteTagsFn ?? listNoteTags,
     listTagTypesFn: options.listTagTypesFn ?? listTagTypes,
     isPrivateLive,
-    allowEdits: options.allowEdits === true,
   })
 
-  const memoryTools = buildMemoryTools({
-    memoryWriteFn: options.memoryWriteFn ?? null,
-    allowEdits: options.allowEdits === true,
-  })
+  const memoryTools = buildMemoryTools({ memoryWriteFn: options.memoryWriteFn ?? null })
 
   return {
     ...memoryTools,
@@ -344,45 +351,51 @@ export function buildNoteTools(options: BuildNoteToolsOptions = {}): NoteTools {
 
     set_note_property: tool({
       description:
-        'Propose one frontmatter property change on a note — a collection cell edit. ' +
-        'The user previews the value in chat and applies it. Requires "Allow edits"; ' +
-        'private notes and reserved keys are refused. Use the property `key` from ' +
-        'list_collection’s schema. Do not claim the value is saved until they apply it.',
+        'Change one frontmatter property on a note — a collection cell edit. It is ' +
+        'saved as soon as your reply ends, and the user can undo it. Private notes and ' +
+        'reserved keys are refused. Use the property `key` from list_collection’s schema.',
       inputSchema: setNotePropertyInput,
       execute: async ({ path, key, value, clear }): Promise<SetNotePropertyOutput> => {
-        if (options.allowEdits !== true) {
-          return { ok: false, path, error: EDITS_DISABLED_ERROR }
-        }
         if (!isPropertyKey(key)) {
           return { ok: false, path, error: RESERVED_PROPERTY_ERROR }
-        }
-        // The privacy hard block applies to writes too: deciding a private
-        // note's values implies having read it. Live check, failing closed.
-        if (await isPrivateLive(path)) {
-          return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
         }
         const resolved = clear === true ? undefined : (value ?? undefined)
         if (resolved === undefined && clear !== true) {
           return { ok: false, path, error: MISSING_VALUE_ERROR }
         }
+        // The privacy hard block applies to writes too: deciding a private
+        // note's values implies having read it. Live read, failing closed.
+        let frontmatter: Record<string, unknown>
+        try {
+          const data = parseFrontmatter(splitFrontmatter(await readNoteFn(path)).raw).data
+          if (data.private) {
+            return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
+          }
+          frontmatter = data
+        } catch {
+          return { ok: false, path, error: PRIVATE_NOTE_EDIT_ERROR }
+        }
         const proposed: SetNotePropertyValue = resolved === undefined ? null : resolved
-        return { ok: true, path, key, value: proposed }
+        const previous = propertyValue(frontmatter[key])
+        return {
+          ok: true,
+          path,
+          key,
+          value: proposed,
+          ...(previous === undefined ? {} : { previous }),
+        }
       },
     }),
 
     edit_note: tool({
       description:
-        'Propose one edit to a note’s markdown body: replace an exact passage with new ' +
-        'text, or append when oldText is empty. The user reviews the diff in chat and ' +
-        'accepts or rejects it — nothing is written until they accept, so never claim ' +
-        'the change is saved. Requires "Allow edits"; private notes are refused. Read ' +
-        'the note first and copy oldText verbatim; keep each edit to one passage and ' +
-        'propose several edits for several passages.',
+        'Edit a note’s markdown body: replace an exact passage with new text, or append ' +
+        'when oldText is empty. It is saved as soon as your reply ends, and the user can ' +
+        'undo it from the chat. Private notes are refused. Read the note first and copy ' +
+        'oldText verbatim; keep each edit to one passage and make several edits for ' +
+        'several passages.',
       inputSchema: editNoteInput,
       execute: async ({ path, oldText, newText }): Promise<EditNoteOutput> => {
-        if (options.allowEdits !== true) {
-          return { ok: false, path, error: EDITS_DISABLED_ERROR }
-        }
         let source: string
         try {
           source = await readNoteFn(path)

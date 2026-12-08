@@ -75,6 +75,17 @@ export const EDITOR_TEXT_SIZE_IDS = editorTextSizeEnum.options
 export const editorFullWidthSchema = z.boolean().catch(false)
 
 /**
+ * How the desktop shows daily notes: `page` opens one day at a time (one
+ * editor, the chevrons and ⌘D move between days), `stream` is the continuous
+ * scroll of every day. The iPhone always pages by swipe, so it ignores this.
+ */
+const dailyLayoutEnum = z.enum(['page', 'stream'])
+
+export const dailyLayoutSchema = dailyLayoutEnum.catch('page')
+
+export type DailyLayout = z.infer<typeof dailyLayoutSchema>
+
+/**
  * Whether the editor shades each line by who last changed it (Plan 33, A3):
  * you, the always-on host, or a named agent, read from the vault's backup
  * history. Off by default; display-only, it never touches the stored
@@ -264,11 +275,12 @@ export const hiddenSidebarItemsSchema = z
  * The Details panel's sections (the right rail's note and daily context), by
  * the id their stored arrangement is written in. One closed set across note
  * and daily routes: each route renders the subset it has, in this order
- * unless the user moved them. Events only exist on a day; tasks, outline and
+ * unless the user moved them. Events and On this day only exist on a day; tasks, outline and
  * the local graph only on a note.
  */
 const detailsSectionEnum = z.enum([
   'events',
+  'onThisDay',
   'tasks',
   'outline',
   'localGraph',

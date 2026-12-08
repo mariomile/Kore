@@ -170,6 +170,47 @@ describe('streamChat', () => {
 })
 
 describe('streamChatTurn', () => {
+  it('reports the model thinking: opens on the first reasoning part, closes when it acts', async () => {
+    const model = new MockLanguageModelV3({
+      doStream: sequence([
+        stream([
+          { type: 'reasoning-start', id: 'r-1' },
+          { type: 'reasoning-delta', id: 'r-1', delta: '**Planning**' },
+          { type: 'reasoning-end', id: 'r-1' },
+          { type: 'reasoning-start', id: 'r-2' },
+          { type: 'reasoning-delta', id: 'r-2', delta: ' more' },
+          { type: 'reasoning-end', id: 'r-2' },
+          { type: 'text-start', id: 'text-1' },
+          { type: 'text-delta', id: 'text-1', delta: 'Done.' },
+          { type: 'text-end', id: 'text-1' },
+          { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage: USAGE },
+        ]),
+      ]),
+    })
+    const events = await collect(
+      streamChatTurn(model, {
+        messages: [{ role: 'user', content: 'plan my week' }],
+        today: '2026-06-11',
+        semanticSearchEnabled: false,
+        customSystemPrompt: '',
+        context: null,
+      }),
+    )
+    expect(events.map((event) => event.type)).toEqual([
+      'reasoning-delta',
+      'reasoning-delta',
+      'reasoning-delta',
+      'reasoning-end',
+      'text-delta',
+      'complete',
+    ])
+    expect(events.slice(0, 3)).toEqual([
+      { type: 'reasoning-delta', text: '' },
+      { type: 'reasoning-delta', text: '**Planning**' },
+      { type: 'reasoning-delta', text: ' more' },
+    ])
+  })
+
   it('streams tool activity, text, and a terminal complete event', async () => {
     const model = new MockLanguageModelV3({
       doStream: sequence([toolCallTurn('atlas'), textTurn('Found it: [[Atlas Launch Plan]]')]),

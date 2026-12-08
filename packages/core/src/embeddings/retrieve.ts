@@ -37,13 +37,14 @@ const KNN_CANDIDATES = 24
  * Neighbors farther than this cosine distance are noise, not matches: KNN
  * always fills the candidate list with the nearest chunks however unrelated
  * they are (worst in small graphs), so without a cutoff a gibberish query
- * still "finds" notes. 0.7 is the old app's tuned cutoff for the same model
- * family, carried over for parity; with all-MiniLM-L6-v2 it also separates
- * query→chunk matching cleanly (real matches land under ~0.65, gibberish and
- * unrelated queries at ~0.72+). The `embedding_vectors` table's metric is
- * cosine (migration 0003), so vec0 distances threshold directly.
+ * still "finds" notes. 0.6 is upstream's calibration for EmbeddingGemma at
+ * 256 dimensions (an English and Chinese notes corpus): almost every correct
+ * note's best chunk is nearer, and almost every unrelated or gibberish query's
+ * nearest chunk is farther. The CLI uses the same cutoff (`semantic.rs`). The
+ * `embedding_vectors` table's metric is cosine, so vec0 distances threshold
+ * directly.
  */
-const MAX_COSINE_DISTANCE = 0.7
+const MAX_COSINE_DISTANCE = 0.6
 
 export interface ChunkHitRow {
   path: string
@@ -87,7 +88,7 @@ export function bestChunkPerNote(
 }
 
 async function semanticHits(query: string, limit: number): Promise<RetrievalHit[]> {
-  const [vector] = await embedTexts([query])
+  const [vector] = await embedTexts([query], 'query')
   const result = await sql<ChunkHitRow>`
     SELECT c.note_path AS path, n.title, c.heading, c.text,
            n.is_private AS isPrivate, v.distance

@@ -13,7 +13,7 @@ import { useGraph } from '@/providers/graph-provider'
 
 /** Shown when the note moved on between the proposal and the accept. */
 export const STALE_NOTE_EDIT_MESSAGE =
-  'The note changed since this edit was proposed, so nothing was written. Ask for a fresh edit.'
+  'The note changed since this edit, so nothing was written. Ask for a fresh edit.'
 
 /**
  * One apply at a time per note: the disk channel reads, transforms, and

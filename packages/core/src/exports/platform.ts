@@ -2,6 +2,7 @@ export * from '../bases'
 export * from '../vault-compat'
 export * from '../canvas'
 export * from '../html/html-file'
+export * from '../pdf/pdf-file'
 export * from '../obsidian-import'
 export {
   setBridge,
@@ -62,7 +63,7 @@ export {
   type MobileStorageInfo,
   type MobileStorageKind,
 } from '../ipc/commands'
-export { confirmQuit, subscribeQuitRequested } from '../app/quit'
+export { confirmQuit, flushAllWindows, subscribeQuitRequested } from '../app/quit'
 export { subscribeOpenedUrls, takeOpenedUrls } from '../app/opened-urls'
 export {
   beginBackgroundTask,
@@ -72,6 +73,8 @@ export {
 export { WINDOW_NAVIGATE_EVENT, subscribeWindowNavigate } from '../app/window-events'
 export { toggleDevtools } from '../app/devtools'
 export { logWebview, revealLogs, type WebviewLogLevel } from '../app/logs'
+export { ResponsivenessTracker, type InputKind, type InputPlace } from '../app/responsiveness'
+export { yieldToEventLoop } from '../indexing/pacing'
 export {
   agentSkillStatus,
   agentSkillInstall,
@@ -116,6 +119,8 @@ export { chunkNote, type NoteChunk } from '../embeddings/chunk'
 export {
   embedStatus,
   embedEnsure,
+  embedRelease,
+  embedModelDownloaded,
   embedTexts,
   embedApply,
   embedRemove,
@@ -126,6 +131,9 @@ export {
   type EmbedChunkPayload,
 } from '../embeddings/commands'
 export { embedNote, backfillEmbeddings } from '../embeddings/pipeline'
+export { needsModelDownloadConsent } from '../embeddings/download-consent'
+export { hybridFilteredSearch } from '../embeddings/hybrid-search'
+export { networkIsExpensive } from '../app/network'
 export {
   isInExcludedFolder,
   normalizeExcludedFolders,
@@ -225,6 +233,7 @@ export {
   hideQuickCapture,
   windowBootstrap,
   closeNoteWindows,
+  revealMainWindow,
   createGraph,
   exportWrite,
   hapticFeedback,
@@ -269,14 +278,18 @@ export {
 export { publishShareTargets } from '../actions/share-targets'
 export { conflictCopyPath, saveConflictCopy } from '../graph/conflict-copy'
 export {
+  dailySetupProblem,
   DEFAULT_VAULT_LAYOUT,
   getVaultLayout,
   setVaultLayout,
   vaultLayoutFromObsidian,
+  type DailySetup,
+  type DailySource,
   type ObsidianConfigFiles,
   type VaultLayout,
 } from '../graph/vault-layout'
 export { loadVaultLayout } from '../graph/load-vault-layout'
+export { saveDailySetup } from '../graph/daily-setup'
 export {
   libraryList,
   libraryRead,
@@ -331,6 +344,7 @@ export {
   editorSmoothCaretAnimationSchema,
   editorTextSizeSchema,
   editorFullWidthSchema,
+  dailyLayoutSchema,
   editorLineAuthorsSchema,
   editorFontFamilySchema,
   editorLineSpacingSchema,
@@ -341,6 +355,7 @@ export {
   clampSidebarWidth,
   semanticSearchEnabledSchema,
   describeAssetsSchema,
+  autoInstallUpdatesSchema,
   transcriptionFormatSchema,
   transcriptionModelsSchema,
   transcriptionLanguageSchema,
@@ -393,8 +408,6 @@ export {
   defaultAiProviderIdSchema,
   chatModelSelectionSchema,
   chatSystemPromptSchema,
-  chatModeSchema,
-  chatModeAllowsEdits,
   CHAT_SYSTEM_PROMPT_MAX_LENGTH,
   normalizeChatSystemPrompt,
   aiPromptModeSchema,
@@ -404,6 +417,7 @@ export {
   type Settings,
   type EditorMarkdownSyntax,
   type EditorTextSize,
+  type DailyLayout,
   type EditorFontFamily,
   type EditorLineSpacing,
   type SidebarWidthRange,
@@ -433,6 +447,8 @@ export {
   type AllNotesView,
   type AllNotesSort,
   ALL_NOTES_SORTS,
+  type BacklinkSort,
+  BACKLINK_SORTS,
   collectionViewForAllNotesView,
   collectionPageViewForAllNotesView,
   COLLECTION_PAGE_VIEWS,
@@ -452,7 +468,6 @@ export {
   type OpenAiCompatibleProviderConfig,
   type ClaudeCliProviderConfig,
   type CodexCliProviderConfig,
-  type ChatMode,
   type AiPrompt,
   type AiPromptMode,
   type ConnectorSettings,
@@ -582,6 +597,7 @@ export {
 export {
   connectorRunSettings,
   isConnectorSyncDue,
+  isQuietConnectorFailure,
   type ConnectorRunSettings,
 } from '../connectors/schedule'
 export {

@@ -9,6 +9,7 @@ import { TAG_SCHEMA_PRESETS } from '@/lib/tags/schema-presets'
 import { useRouter } from '@/routing/router'
 import { TagIconPicker } from './tag-icon-picker'
 import { TagFolderField } from './tag-folder-field'
+import { TagFolderPage } from './tag-folder-page'
 import { TagAdvancedSection } from './tag-parents-field'
 import { TagPresetIcon } from './tag-preset-icon'
 import { RemovedPropertyNotice } from './removed-property-notice'
@@ -59,7 +60,15 @@ export function TagConfigSheet({
   })
   const [editingRowId, setEditingRowId] = useState<number | null>(null)
   const editing = config.drafts.find((draft) => draft.rowId === editingRowId) ?? null
+  // The Folder page, pushed over the type page like a field.
+  const [choosingFolder, setChoosingFolder] = useState(false)
+  const subpage = editing !== null || choosingFolder
+  const back = (): void => {
+    setEditingRowId(null)
+    setChoosingFolder(false)
+  }
   const key = foldTag(tag)
+  const typeName = tagDisplayName(key.slice(key.lastIndexOf('/') + 1))
   // A close asked for with unsaved edits: the header confirms before losing them.
   const { discarding, requestClose, closeThen, keepEditing, discard } = useDiscardGuard(
     config.dirty,
@@ -103,7 +112,17 @@ export function TagConfigSheet({
           </div>
         ) : (
           <div className="flex items-center gap-2 border-b border-border px-3 pb-3 pt-1">
-            {editing === null ? (
+            {subpage ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-10 gap-1 px-2 text-base"
+                onClick={back}
+              >
+                <ChevronLeft aria-hidden className="size-5" />
+                {choosingFolder ? typeName : 'Fields'}
+              </Button>
+            ) : (
               <Button
                 type="button"
                 variant="ghost"
@@ -112,23 +131,15 @@ export function TagConfigSheet({
               >
                 Cancel
               </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-10 gap-1 px-2 text-base"
-                onClick={() => setEditingRowId(null)}
-              >
-                <ChevronLeft aria-hidden className="size-5" />
-                Fields
-              </Button>
             )}
             <DrawerTitle className="min-w-0 flex-1 truncate px-0 pt-0 text-center text-base font-semibold">
-              {editing === null
-                ? tagDisplayName(key.slice(key.lastIndexOf('/') + 1))
-                : editing.name.trim() || 'New field'}
+              {choosingFolder
+                ? 'Folder'
+                : editing === null
+                  ? typeName
+                  : editing.name.trim() || 'New field'}
             </DrawerTitle>
-            {editing === null ? (
+            {!subpage ? (
               <Button
                 type="button"
                 className="h-10 px-4 text-base"
@@ -144,7 +155,7 @@ export function TagConfigSheet({
                 type="button"
                 variant="ghost"
                 className="h-10 px-3 text-base font-semibold"
-                onClick={() => setEditingRowId(null)}
+                onClick={back}
               >
                 Done
               </Button>
@@ -152,7 +163,14 @@ export function TagConfigSheet({
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-8 pt-4">
-          {editing === null ? (
+          {choosingFolder ? (
+            <TagFolderPage
+              tag={tag}
+              folder={config.folder}
+              onChange={config.setFolder}
+              onDone={back}
+            />
+          ) : editing === null ? (
             <TypePage
               tagKey={key}
               tag={tag}
@@ -160,6 +178,7 @@ export function TagConfigSheet({
               onRename={onRename}
               config={config}
               onOpenField={setEditingRowId}
+              onOpenFolder={() => setChoosingFolder(true)}
               onShowNotes={showNotes}
               closeThen={closeThen}
             />
@@ -186,6 +205,7 @@ function TypePage({
   onRename,
   config,
   onOpenField,
+  onOpenFolder,
   onShowNotes,
   closeThen,
 }: {
@@ -195,6 +215,7 @@ function TypePage({
   onRename: () => void
   config: TagConfigDraft
   onOpenField: (rowId: number) => void
+  onOpenFolder: () => void
   onShowNotes: () => void
   closeThen: DiscardGuard['closeThen']
 }): ReactElement {
@@ -367,10 +388,10 @@ function TypePage({
               touch
             />
             <TagFolderField
+              tag={tag}
               folder={config.folder}
-              folders={config.folders}
               onChange={config.setFolder}
-              touch
+              onOpenPage={onOpenFolder}
             />
           </Section>
           <Section title="Views">

@@ -25,6 +25,7 @@ export const HEADER_SELECT_TRIGGER_CLASS =
 const SORT_LABELS: Record<AllNotesSort, string> = {
   'updated-desc': 'Last updated',
   'updated-asc': 'Oldest updated',
+  'opened-desc': 'Last opened',
   'title-asc': 'Title A to Z',
   'title-desc': 'Title Z to A',
 }

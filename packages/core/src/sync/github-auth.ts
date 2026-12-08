@@ -4,13 +4,13 @@ import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
 import { apiHeaders, JSON_HEADERS, readJson, type FetchFn } from './github-api'
 
 /**
- * Client ID of Kore's GitHub App ("Kore Vault Mario"). Public by design: the
+ * Client ID of Kore's GitHub App ("Kore Sync"). Public by design: the
  * device flow and token refresh need no client secret.
  */
 export const GITHUB_APP_CLIENT_ID: string = 'Iv23lihLSNUw7QSRIhC8'
 
 /** Public slug of Kore's GitHub App (`github.com/apps/<slug>`). */
-export const GITHUB_APP_SLUG: string = 'kore-vault-mario'
+export const GITHUB_APP_SLUG: string = 'kore-sync'
 
 /**
  * Where the user grants the app access to repositories. Authorization

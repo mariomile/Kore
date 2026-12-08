@@ -248,11 +248,11 @@ fn connect_claude_code(
 ) -> AppResult<()> {
     let binary = crate::agent_cli::resolve_binary(crate::agent_cli::AgentCliBinary::Claude)
         .ok_or_else(|| {
-            AppError::io("Claude Code isn't installed on this Mac (no `claude` command)")
+            AppError::io("Claude Code isn't installed on this computer (no `claude` command)")
         })?;
     let run = |argv: &[&str]| -> AppResult<std::process::Output> {
         let mut command = std::process::Command::new(&binary);
-        crate::agent_cli::apply_gui_path(&mut command, &binary);
+        crate::agent_cli::apply_gui_launch(&mut command, &binary);
         Ok(command
             .args(argv)
             .stdin(std::process::Stdio::null())
@@ -295,7 +295,7 @@ pub async fn mcp_client_connect(
         Some(path) => {
             if !path.parent().is_some_and(Path::is_dir) {
                 return Err(AppError::io(format!(
-                    "{} isn't installed on this Mac",
+                    "{} isn't installed on this computer",
                     client.label()
                 )));
             }

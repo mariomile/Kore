@@ -167,6 +167,25 @@ export function parseTransit(line) {
   return { kind: m[1], text: m[2], target: m[3].trim(), meta: f ? f.meta : {} };
 }
 
+/** The same fact, whatever its case, spacing or closing stop. */
+const factKey = (text) => oneLine(text).toLowerCase().replace(/[.;,!]+$/, "");
+
+/**
+ * The line among `lines` that already holds `text` and still holds now: an
+ * open fact line (no `until:`) or a transit entry. `null` when there is none,
+ * so remember writes it.
+ */
+export function findSameFact(lines, text) {
+  const key = factKey(text);
+  return lines.find((line) => {
+    // a transit entry also reads as a fact line, so it goes first
+    const entry = parseTransit(line);
+    if (entry) return factKey(entry.text) === key;
+    const fact = parseFact(line);
+    return !!fact && !fact.error && !fact.meta.until && factKey(fact.text) === key;
+  }) ?? null;
+}
+
 export function formatLoop({ id, title, opened, resurface, status = "open", owner, state, context }) {
   const lines = [`## ${id}`, `- title: ${oneLine(title)}`, `- opened: ${opened}`];
   if (resurface) lines.push(`- resurface: ${resurface}`);

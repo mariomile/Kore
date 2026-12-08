@@ -20,7 +20,7 @@ export function ChatSystemPromptDrawer({
 }: ChatSystemPromptDrawerProps): ReactElement {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent aria-label="System prompt">
+      <DrawerContent aria-label="Instructions">
         {open ? (
           <ChatSystemPromptSheet
             value={value}
@@ -48,7 +48,7 @@ function ChatSystemPromptSheet({
 
   return (
     <>
-      <DrawerTitle>System prompt</DrawerTitle>
+      <DrawerTitle>Instructions</DrawerTitle>
       <DrawerBody>
         <p className="text-sm text-text-muted">
           Additional instructions sent with every AI chat (up to{' '}
@@ -56,7 +56,7 @@ function ChatSystemPromptSheet({
           citation, and privacy rules still apply.
         </p>
         <Textarea
-          aria-label="System prompt instructions"
+          aria-label="Instructions"
           value={currentDraft}
           onChange={(event) => {
             setDirty(true)

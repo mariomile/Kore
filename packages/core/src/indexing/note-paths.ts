@@ -13,7 +13,7 @@ import { wikiNoteReference } from '../graph/note-reference'
 import { getVaultLayout } from '../graph/vault-layout'
 import { frontmatterTagNames } from '../markdown/extract'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
-import { foldKey } from '../markdown/keys'
+import { foldKey, foldTag } from '../markdown/keys'
 import { displayNoteTitle } from '../markdown/note-title'
 import { scanInlineSegments } from '../markdown/scan'
 import { slugForTitle, titleFileStem } from '../markdown/slug'
@@ -272,4 +272,39 @@ export async function typeFoldersForNote(path: string): Promise<string[]> {
     }
   }
   return [...folders]
+}
+
+/** A folder holding notes of one type, with how many. */
+export interface TagMemberFolder {
+  /** Graph-relative folder path; `''` is the vault root. */
+  readonly path: string
+  readonly count: number
+}
+
+/**
+ * Where the notes of `tag` already live, the fullest folder first (ties
+ * alphabetical), at most `limit`. A type's settings offer these first when
+ * choosing its home folder: the folder its notes already gather in is almost
+ * always the answer. Daily notes don't count; they live where dailies live.
+ */
+export async function tagMemberFolders(tag: string, limit: number): Promise<TagMemberFolder[]> {
+  const rows = await db
+    .selectFrom('tags')
+    .where('tagKey', '=', foldTag(tag))
+    .where('member', '=', 1)
+    .select('notePath')
+    .execute()
+  const counts = new Map<string, number>()
+  for (const { notePath } of rows) {
+    if (isDaily(notePath)) {
+      continue
+    }
+    const slash = notePath.lastIndexOf('/')
+    const folder = slash === -1 ? '' : notePath.slice(0, slash)
+    counts.set(folder, (counts.get(folder) ?? 0) + 1)
+  }
+  return [...counts]
+    .map(([path, count]) => ({ path, count }))
+    .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
+    .slice(0, limit)
 }

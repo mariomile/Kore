@@ -3,8 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EmbedStatus, IndexAppliedListener } from '@kore/core'
 import { EmbeddingsSync } from './embeddings-sync'
 
+/** The one option of both embedding entry points these tests read back. */
+interface WithWait {
+  yieldToUser?: () => Promise<void>
+}
+
 const core = vi.hoisted(() => ({
-  embedNote: vi.fn(async () => ({ written: 0 })),
+  embedNote: vi.fn(async (_options: WithWait) => ({ written: 0 })),
+  embedRelease: vi.fn(async () => {}),
   embedRemove: vi.fn(async () => {}),
   subscribeIndexApplied: vi.fn(),
 }))
@@ -15,16 +21,28 @@ const modelState = vi.hoisted((): { current: EmbedStatus } => ({
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   embedNote: core.embedNote,
+  embedRelease: core.embedRelease,
   embedRemove: core.embedRemove,
   subscribeIndexApplied: core.subscribeIndexApplied,
 }))
 
 const semantic = vi.hoisted(() => ({
-  backfillEmbeddingsVisibly: vi.fn(async () => 'completed' as const),
+  backfillEmbeddingsVisibly: vi.fn(async (_options: WithWait) => 'completed' as const),
   consumeLegacySemanticOptIn: vi.fn(() => false),
-  ensureEmbeddingsVisibly: vi.fn(async () => ({ status: 'ready', model: 'all-MiniLM-L6-v2' })),
 }))
 vi.mock('@/lib/semantic', () => semantic)
+
+const download = vi.hoisted(() => ({ ensureEmbeddingsWhenUnmetered: vi.fn(async () => {}) }))
+vi.mock('@/lib/semantic-download', () => download)
+
+const surface = vi.hoisted(() => ({ mobile: false }))
+vi.mock('@/lib/platform-surface', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/platform-surface')>()),
+  isMobileSurface: () => surface.mobile,
+}))
+
+const visibility = vi.hoisted(() => ({ visible: true }))
+vi.mock('@/hooks/use-document-visible', () => ({ useDocumentVisible: () => visibility.visible }))
 
 /** The vault's excluded folders as the store reports them; `null` = unread. */
 const exclusions = vi.hoisted((): { current: readonly string[] | null } => ({ current: [] }))
@@ -56,6 +74,10 @@ let onApplied: IndexAppliedListener | null = null
 const unlisten = vi.fn()
 
 beforeEach(() => {
+  surface.mobile = false
+  visibility.visible = true
+  core.embedRelease.mockClear()
+  download.ensureEmbeddingsWhenUnmetered.mockClear()
   exclusions.current = []
   semanticSetting.enabled = true
   graphState.indexReady = true
@@ -91,6 +113,7 @@ describe('EmbeddingsSync', () => {
         modelId: 'all-MiniLM-L6-v2',
         isStale: expect.any(Function),
         excludedFolders: exclusions.current,
+        yieldToUser: expect.any(Function),
       }),
     )
   })
@@ -117,6 +140,26 @@ describe('EmbeddingsSync', () => {
         expect.objectContaining({ excludedFolders: ['Input/Transcripts'] }),
       ),
     )
+  })
+
+  it('makes the backfill and the follow-ups wait while the user is typing', async () => {
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalled())
+    await vi.waitFor(() => expect(onApplied).not.toBeNull())
+    onApplied?.([{ kind: 'upsert', path: 'notes/a.md' }], 7)
+    await vi.waitFor(() => expect(core.embedNote).toHaveBeenCalled())
+    const yieldToUser = semantic.backfillEmbeddingsVisibly.mock.calls[0]?.[0].yieldToUser
+    expect(yieldToUser).toBeTypeOf('function')
+    expect(core.embedNote.mock.calls[0]?.[0].yieldToUser).toBe(yieldToUser)
+
+    await yieldToUser?.() // nobody is typing: the work goes through at once
+    document.body.dispatchEvent(new Event('keydown', { bubbles: true }))
+    let resolved = false
+    void yieldToUser?.().then(() => {
+      resolved = true
+    })
+    await flushQueue()
+    expect(resolved).toBe(false)
   })
 
   it('waits for a pause in edits before embedding, then embeds each note once', async () => {
@@ -224,6 +267,7 @@ describe('EmbeddingsSync', () => {
       modelId: 'all-MiniLM-L6-v2',
       isStale: expect.any(Function),
       excludedFolders: exclusions.current,
+      yieldToUser: expect.any(Function),
     })
     expect(core.embedNote).toHaveBeenCalledWith({
       path: 'notes/b.md',
@@ -231,6 +275,7 @@ describe('EmbeddingsSync', () => {
       modelId: 'all-MiniLM-L6-v2',
       isStale: expect.any(Function),
       excludedFolders: exclusions.current,
+      yieldToUser: expect.any(Function),
     })
   })
 
@@ -320,5 +365,37 @@ describe('EmbeddingsSync', () => {
     await render(<EmbeddingsSync followQuietMs={0} />)
     await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(onApplied).not.toBeNull())
+  })
+
+  it('loads an untouched runtime through the metered-network gate', async () => {
+    modelState.current = { status: 'uninitialized' }
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(download.ensureEmbeddingsWhenUnmetered).toHaveBeenCalledTimes(1))
+  })
+
+  it('stops embedding and releases the model when the iPhone app leaves the screen', async () => {
+    surface.mobile = true
+    const view = await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(onApplied).not.toBeNull())
+
+    visibility.visible = false
+    await view.rerender(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled())
+    expect(core.embedRelease).toHaveBeenCalledTimes(1)
+    onApplied?.([{ kind: 'upsert', path: 'notes/background.md' }], 7)
+    await flushQueue()
+    expect(core.embedNote).not.toHaveBeenCalled()
+
+    // Back on screen: the incremental backfill catches up what changed.
+    visibility.visible = true
+    await view.rerender(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(2))
+  })
+
+  it('keeps working on a hidden Mac window', async () => {
+    visibility.visible = false
+    await render(<EmbeddingsSync followQuietMs={0} />)
+    await vi.waitFor(() => expect(semantic.backfillEmbeddingsVisibly).toHaveBeenCalledTimes(1))
+    expect(core.embedRelease).not.toHaveBeenCalled()
   })
 })

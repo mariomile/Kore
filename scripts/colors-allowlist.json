@@ -23,6 +23,10 @@
     "count": 6,
     "reason": "Canvas 2D fallbacks for when getComputedStyle returns an empty token; the live values are read from the tokens on every paint."
   },
+  "apps/desktop/src/components/file-screen/pdf-file-screen.tsx": {
+    "count": 1,
+    "reason": "A PDF page is a white sheet in every theme, as in Preview and Quick Look: it holds the page's own picture while it loads, so the colors are the file's, not Kore's."
+  },
   "apps/desktop/src/components/html-file/html-file-screen.tsx": {
     "count": 1,
     "reason": "An HTML file's canvas is white unless the page paints its own, as in any browser; the page's colors are the file's, not Kore's."

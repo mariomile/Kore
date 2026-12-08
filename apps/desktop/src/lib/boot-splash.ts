@@ -21,7 +21,15 @@
  * frame the first screen commits rather than a frame or more later. The
  * editor typeface is preloaded by index.html, so the revealed screen is
  * already in its real font without waiting on `document.fonts`.
+ *
+ * On the Mac the main window stays hidden until this reveal (or a native
+ * fallback a second after the page loads), so a fast launch never shows the
+ * splash at all: the release drops it at once and asks the shell to show the
+ * window on the finished screen. Only a slow vault open, where the fallback
+ * has already shown the window, sees the mark and its fade.
  */
+
+import { revealMainWindow } from '@kore/core'
 
 const SPLASH_ID = 'kore-boot'
 const LEAVING_CLASS = 'kore-boot-leaving'
@@ -55,7 +63,13 @@ function reveal(): void {
   revealing = true
   clearTimeout(graceTimer)
   const splash = document.getElementById(SPLASH_ID)
-  if (splash === null) {
+  if (document.visibilityState === 'hidden') {
+    // Nobody has seen the splash: the window is still hidden at launch.
+    splash?.remove()
+  }
+  // Best-effort: the shell's fallback shows the window if this call fails.
+  revealMainWindow().catch(() => undefined)
+  if (splash === null || !splash.isConnected) {
     return
   }
   // Two frames: the first lets the commit that triggered the release lay out

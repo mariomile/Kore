@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderTreeFolder } from '@kore/core'
-import { flattenFolders, pickFolders, suggestFolders } from './folder-options'
+import {
+  ancestorFolders,
+  flattenFolders,
+  pickFolders,
+  suggestFolders,
+  visibleFolderRows,
+} from './folder-options'
 
 function folder(path: string, folders: FolderTreeFolder[] = []): FolderTreeFolder {
   return { path, name: path.split('/').at(-1) ?? '', folders, notes: [], noteCount: 0 }
@@ -49,6 +55,61 @@ describe('folder picker options', () => {
       { path: 'CRM/People', name: 'People', parent: 'CRM' },
       { path: 'Ideas', name: 'Ideas', parent: '' },
       { path: 'Later', name: 'Later', parent: '' },
+    ])
+  })
+
+  it('ranks search results by how well the name fits, shallow first, set-aside folders last', () => {
+    const vault = flattenFolders(
+      folder('', [
+        folder('Archive', [folder('Archive/Courses')]),
+        folder('Learning', [folder('Learning/Courses', [folder('Learning/Courses/2024')])]),
+        folder('System', [folder('System/archive', [folder('System/archive/courses-2024')])]),
+        folder('Courses'),
+      ]),
+    )
+    expect(pickFolders(vault, 'courses').matches.map((option) => option.path)).toEqual([
+      'Courses',
+      'Learning/Courses',
+      'Learning/Courses/2024',
+      'Archive/Courses',
+      'System/archive/courses-2024',
+    ])
+  })
+
+  it('shows the tree top level first, opening only expanded folders, set-aside ones last', () => {
+    const vault = folder('', [
+      folder('_system', [folder('_system/agent')]),
+      folder('Active', [folder('Active/Projects', [folder('Active/Projects/Kore')])]),
+      folder('Archive'),
+      folder('CRM', [folder('CRM/People')]),
+    ])
+    expect(visibleFolderRows(vault, new Set())).toEqual([
+      { path: 'Active', name: 'Active', parent: '', depth: 0, hasChildren: true, expanded: false },
+      { path: 'CRM', name: 'CRM', parent: '', depth: 0, hasChildren: true, expanded: false },
+      {
+        path: '_system',
+        name: '_system',
+        parent: '',
+        depth: 0,
+        hasChildren: true,
+        expanded: false,
+      },
+      {
+        path: 'Archive',
+        name: 'Archive',
+        parent: '',
+        depth: 0,
+        hasChildren: false,
+        expanded: false,
+      },
+    ])
+    const open = visibleFolderRows(vault, new Set(ancestorFolders('Active/Projects/Kore')), 'CRM')
+    expect(open.map((row) => [row.path, row.depth, row.expanded])).toEqual([
+      ['Active', 0, true],
+      ['Active/Projects', 1, true],
+      ['Active/Projects/Kore', 2, false],
+      ['_system', 0, false],
+      ['Archive', 0, false],
     ])
   })
 })

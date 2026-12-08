@@ -29,8 +29,7 @@ tempfile = { workspace = true }
 base64 = "0.22.1"
 getrandom = "0.3.4"
 tiny_http = "0.12.0"
-# Semantic search (`embed.rs`): the app's MiniLM `model.onnx` run on tract, a
-# pure-Rust ONNX runtime (no native library to ship or download at build
-# time), tokenized by the same `tokenizers` release and features fastembed uses.
-tract-onnx = "0.23.9"
-tokenizers = { version = "0.22.2", default-features = false, features = ["onig"] }
+globset = "0.4.19"
+# Semantic search (`embed.rs`): the app's embedding model, run through the
+# same crate the app embeds with. The CLI never downloads, so no `download`.
+kore-embed = { workspace = true }

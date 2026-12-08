@@ -146,9 +146,9 @@ mod tests {
             "reads the cached EventKit authorization status; the queries themselves are async",
         ),
         (
-            "embed_ensure",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
+            "embed_model_downloaded",
+            "embed.rs",
+            "one stat of the model file in the app data dir",
         ),
         (
             "embed_status",
@@ -156,14 +156,9 @@ mod tests {
             "reads cached model status behind a mutex",
         ),
         (
-            "embed_status",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "embed_texts",
-            "embed_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
+            "flush_windows",
+            "quit.rs",
+            "arms the flush handshake under a mutex and emits one event",
         ),
         (
             "forget_recent",
@@ -279,6 +274,11 @@ mod tests {
             "watch_stop",
             "watcher_mobile.rs",
             "unsupported-platform stub: returns immediately, touches nothing",
+        ),
+        (
+            "reveal_main_window",
+            "windows.rs",
+            "a one-time window show behind a Once; no filesystem or SQLite work",
         ),
         (
             "window_bootstrap",

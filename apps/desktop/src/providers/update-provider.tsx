@@ -1,15 +1,19 @@
 import {
   createContext,
   use,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from 'react'
+import { flushAllWindows } from '@kore/core'
 import { attachUpdateToasts } from '@/components/update-toasts'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { isNativeShell } from '@/lib/platform'
+import { useSettings } from '@/providers/settings-provider'
 import {
   createUpdateController,
   type UpdateController,
@@ -53,13 +57,28 @@ export function UpdateProvider({ children, autoCheck }: UpdateProviderProps): Re
   const supported = isNativeShell()
   const resolvedAutoCheck = autoCheck ?? (supported && !import.meta.env.DEV)
   const [controller, setController] = useState<UpdateController | null>(null)
+  const { settings, whenSettingsLoaded } = useSettings()
+  const autoInstall = settings.autoInstallUpdates
+  // The controller asks at each found update; a ref keeps it reading the live
+  // setting without recreating the controller (and its timer) on a toggle.
+  // Synced in the effect below, which as a descendant's effect commits before
+  // SettingsProvider settles `whenSettingsLoaded` for the same render.
+  const autoInstallRef = useRef(autoInstall)
 
   // One checker per app: secondary note windows never poll for updates.
   useMainWindowEffect(() => {
     if (!supported) {
       return
     }
-    const next = createUpdateController({ autoCheck: resolvedAutoCheck })
+    const next = createUpdateController({
+      autoCheck: resolvedAutoCheck,
+      shouldInstallInBackground: async () => {
+        // The first check runs at launch, possibly before stored settings load.
+        await whenSettingsLoaded()
+        return autoInstallRef.current
+      },
+      flushWindows: flushAllWindows,
+    })
     // The controller is an imperative lifecycle object created for the app's
     // lifetime; it must be instantiated in an effect (it subscribes and starts)
     // and stored so useSyncExternalStore can read it.
@@ -71,7 +90,18 @@ export function UpdateProvider({ children, autoCheck }: UpdateProviderProps): Re
       next.dispose()
       setController((current) => (current === next ? null : current))
     }
-  }, [supported, resolvedAutoCheck])
+  }, [supported, resolvedAutoCheck, whenSettingsLoaded])
+
+  // Turning background installs on with an update already waiting installs
+  // it now, as the next check would. Only the off → on edge does: a failed
+  // quiet install returns to `available`, and must not retry in a loop.
+  useEffect(() => {
+    const turnedOn = autoInstall && !autoInstallRef.current
+    autoInstallRef.current = autoInstall
+    if (turnedOn && controller?.getState().phase === 'available') {
+      void controller.installInBackground()
+    }
+  }, [autoInstall, controller])
 
   const state = useSyncExternalStore(
     controller?.subscribe ?? (() => () => {}),

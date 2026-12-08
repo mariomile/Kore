@@ -116,4 +116,36 @@ describe('granolaConnector.fetchNotes', () => {
     // The document UUID other Granola tools key the meeting by.
     expect(notes[0]?.aliases).toEqual(['5211b93d-d2a8-43ba-ac2f-50f9973af269'])
   })
+
+  it('skips a meeting Granola stopped serving and keeps syncing the rest', async () => {
+    const fetchFn = async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input)
+      if (url.includes('/notes/not_gone')) {
+        return Response.json({ code: 'NOTE_NOT_FOUND' }, { status: 404 })
+      }
+      if (url.includes('/notes/not_abc')) {
+        return Response.json(meeting)
+      }
+      return Response.json({
+        notes: [{ id: 'not_gone' }, { id: 'not_abc' }],
+        hasMore: false,
+        cursor: null,
+      })
+    }
+
+    const ids = []
+    for await (const note of granolaConnector.fetchNotes({
+      token: 'grn_key',
+      tags: [],
+      options: {},
+      since: null,
+      fetchFn,
+      isStale: () => false,
+      hasNote: async () => false,
+    })) {
+      ids.push(note.sourceId)
+    }
+
+    expect(ids).toEqual(['not_abc'])
+  })
 })

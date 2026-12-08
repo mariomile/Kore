@@ -18,6 +18,43 @@ function fold(events: ChatStreamEvent[]): AssistantPart[] {
 }
 
 describe('appendEvent', () => {
+  it('grows one thinking block until the model moves on, then records how long it ran', () => {
+    expect(
+      fold([
+        { type: 'reasoning-delta', text: '' },
+        { type: 'reasoning-delta', text: '**Reading notes**' },
+        { type: 'reasoning-delta', text: ' and more' },
+        { type: 'reasoning-end', durationMs: 4200 },
+        { type: 'text-delta', text: 'Answer' },
+      ]),
+    ).toEqual([
+      { kind: 'thinking', text: '**Reading notes** and more', durationMs: 4200 },
+      { kind: 'text', text: 'Answer' },
+    ])
+  })
+
+  it('starts a new thinking block after a settled one, and settles one left open by a stop', () => {
+    const parts = fold([
+      { type: 'reasoning-delta', text: 'first' },
+      { type: 'reasoning-end', durationMs: 1000 },
+      { type: 'reasoning-delta', text: 'second' },
+      { type: 'aborted', messages: [] },
+    ])
+    expect(parts.slice(0, 2)).toEqual([
+      { kind: 'thinking', text: 'first', durationMs: 1000 },
+      { kind: 'thinking', text: 'second', durationMs: 0 },
+    ])
+  })
+
+  it('does not count thinking as a reply', () => {
+    const parts = fold([
+      { type: 'reasoning-delta', text: 'hmm' },
+      { type: 'reasoning-end', durationMs: 10 },
+      { type: 'complete', messages: [] },
+    ])
+    expect(parts.at(-1)).toEqual({ kind: 'notice', tone: 'info', text: NO_REPLY_NOTICE })
+  })
+
   it('merges consecutive text deltas into one part', () => {
     expect(
       fold([
@@ -464,7 +501,7 @@ describe('appendEvent agent steps', () => {
 })
 
 describe('conversationContextNotes', () => {
-  const turn = (notes: { path: string; source: 'mention' | 'recall' }[]) => ({
+  const turn = (notes: { path: string }[]) => ({
     id: Math.random().toString(),
     userText: 'q',
     attachments: [],
@@ -479,23 +516,13 @@ describe('conversationContextNotes', () => {
     status: 'done' as const,
   })
 
-  it('lists each note once, in first-use order, a mention outranking recall', () => {
+  it('lists each note once, in first-use order', () => {
     const notes = conversationContextNotes([
-      turn([
-        { path: 'a.md', source: 'recall' },
-        { path: 'b.md', source: 'recall' },
-      ]),
-      turn([
-        { path: 'a.md', source: 'mention' },
-        { path: 'c.md', source: 'recall' },
-      ]),
-      turn([{ path: 'a.md', source: 'recall' }]),
+      turn([{ path: 'a.md' }, { path: 'b.md' }]),
+      turn([{ path: 'a.md' }, { path: 'c.md' }]),
+      turn([{ path: 'a.md' }]),
     ])
-    expect(notes.map((n) => [n.path, n.source])).toEqual([
-      ['a.md', 'mention'],
-      ['b.md', 'recall'],
-      ['c.md', 'recall'],
-    ])
+    expect(notes.map((n) => n.path)).toEqual(['a.md', 'b.md', 'c.md'])
   })
 
   it('is empty for a conversation without context', () => {

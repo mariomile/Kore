@@ -183,24 +183,8 @@ export function normalizeChatSystemPrompt(value: string): string {
  */
 export const chatSystemPromptSchema = z.string().catch('').transform(normalizeChatSystemPrompt)
 
-/** The operating posture for AI chat. Filesystem access always stays inside the graph. */
-export const chatModeSchema = z.enum(['ask', 'edit', 'full-access', 'auto', 'plan']).catch('ask')
-
-export type ChatMode = z.infer<typeof chatModeSchema>
-
-/** Modes that need write-capable provider tools. */
-export function chatModeAllowsEdits(mode: ChatMode): boolean {
-  return mode === 'edit' || mode === 'full-access' || mode === 'auto'
-}
-
 /** The active agent profile's slug (`agents/<slug>/`), or null for none. */
 export const activeAgentProfileSchema = z.string().nullable().catch(null)
-
-/**
- * Memory write approval: when on, agents stage writes to the user profile
- * and shared facts as pending proposals instead of editing them directly.
- */
-export const memoryWriteApprovalSchema = z.boolean().catch(false)
 
 // Scheduled agent routines (automations) live in `ai/agent-routines.ts`;
 // the settings document stores them so Settings → Agents and the background

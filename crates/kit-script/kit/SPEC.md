@@ -4,7 +4,7 @@ sensitivity: shareable
 ---
 # cyber-brain spec
 
-Version 0.5. This document is the contract. The skills, the script, the MCP
+Version 0.6. This document is the contract. The skills, the script, the MCP
 bridge and any runtime that integrates cyber-brain (such as Kore) implement it.
 When an implementation and this spec disagree, the spec wins and the
 implementation is the bug.
@@ -396,6 +396,15 @@ resurface dates to the next occurrence on or after today, `since` to the last
 occurrence on or before today. The agent repeats the reading to the user.
 `end of <month>` is the last day of that month.
 
+### 5.1.2 A fact already kept
+
+Before writing a fact without `--replaces`, `remember` looks for the same
+fact (same text, ignoring case, spacing and a closing stop) still holding in
+its note (an open fact line, no `until:`) or waiting in the agent's own
+transit. When it is there, nothing is written, logged or committed, and the
+command prints `status: exists` with the line it found, so an agent never
+has to check by hand first. An episode lists such a fact as `(already there)`.
+
 ### 5.2 Where things go
 
 | If this comes up | It goes to |
@@ -460,7 +469,7 @@ last 7 days on Sundays), index and checks. It ends with one run record.
 
 | Command | Does |
 |---|---|
-| `remember --kind fact\|block\|observation\|lesson ...` | writes one item in its format, now or in transit (5.1), closes the fact it `--replaces`, enforces `exclusions.md` |
+| `remember --kind fact\|block\|observation\|lesson ...` | writes one item in its format, now or in transit (5.1), closes the fact it `--replaces`, enforces `exclusions.md`; prints `status: added`, `updated` (it replaced a line) or `exists` (5.1.2) |
 | `forget --agent A --text T [--target NOTE.md] [--reason R]` | archives matching lines to `System/archive/` and records `<T>` in `System/memory/exclusions.md` |
 | `loop open\|update\|close ...` | opens a loop, replaces its one `state:` line, closes it with the outcome |
 | `decision new ...` | creates a decision file |

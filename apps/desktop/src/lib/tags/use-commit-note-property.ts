@@ -27,35 +27,54 @@ export function invalidateOnNextIndexApply(): void {
 }
 
 /**
- * Persist property values into a note's frontmatter (TDR 0005): the shared
- * commit for Collection cells, the board, and the note properties panel —
- * one patch, so a multi-key write (a positional board drop: lane value +
- * rank) lands atomically. Routes through the session-or-disk patch channel;
- * the reserved-key guard lives in `frontmatterPatchToYaml`, so no caller can
- * clobber app metadata. The watcher's re-index refreshes every reader; a
- * failed write toasts.
+ * Persist property values into a note's frontmatter (TDR 0005) in one patch,
+ * so a multi-key write (a positional board drop: lane value + rank) lands
+ * atomically. Routes through the session-or-disk patch channel; the
+ * reserved-key guard lives in `frontmatterPatchToYaml`, so no caller can
+ * clobber app metadata. Rejects with the failure, for a caller that shows it
+ * (the chat's change card); {@link useCommitNoteProperties} toasts instead.
  */
-export function useCommitNoteProperties(): (path: string, values: Record<string, unknown>) => void {
+export function useWriteNoteProperties(): (
+  path: string,
+  values: Record<string, unknown>,
+) => Promise<void> {
   const { graph } = useGraph()
   const generation = graph?.generation ?? null
   return useCallback(
-    (path: string, values: Record<string, unknown>) => {
+    async (path: string, values: Record<string, unknown>) => {
       if (generation === null) {
-        return
+        throw new Error('No vault is open.')
       }
-      void commitNoteFrontmatter(path, { properties: values }, generation)
-        .then(() => {
-          invalidateOnNextIndexApply()
-        })
-        .catch((error: unknown) => {
-          toast.add({
-            type: 'error',
-            title: "Couldn't save the property",
-            description: errorMessage(error),
-          })
-        })
+      await commitNoteFrontmatter(path, { properties: values }, generation)
+      invalidateOnNextIndexApply()
     },
     [generation],
+  )
+}
+
+/**
+ * {@link useWriteNoteProperties} fire-and-forget: the shared commit for
+ * Collection cells, the board, and the note properties panel. The watcher's
+ * re-index refreshes every reader; a failed write toasts.
+ */
+export function useCommitNoteProperties(): (path: string, values: Record<string, unknown>) => void {
+  const { graph } = useGraph()
+  const writeProperties = useWriteNoteProperties()
+  const open = graph !== null
+  return useCallback(
+    (path: string, values: Record<string, unknown>) => {
+      if (!open) {
+        return
+      }
+      writeProperties(path, values).catch((error: unknown) => {
+        toast.add({
+          type: 'error',
+          title: "Couldn't save the property",
+          description: errorMessage(error),
+        })
+      })
+    },
+    [open, writeProperties],
   )
 }
 

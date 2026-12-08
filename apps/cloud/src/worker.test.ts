@@ -207,6 +207,16 @@ describe('Kore Cloud Worker', () => {
     const info = (await (await fetchWorker('/info')).json()) as { version: string }
     expect(info.version).toBe(WORKER_VERSION)
   })
+
+  it('serves the Kore icon publicly, for favicon fetchers', async () => {
+    for (const path of ['/icon.png', '/favicon.ico']) {
+      const response = await fetchWorker(path)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/png')
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      expect([...bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47])
+    }
+  })
 })
 
 describe('client registration', () => {
@@ -266,7 +276,8 @@ describe('devices', () => {
     expect((await fetchWorker('/devices/pair', { method: 'POST', headers: phone })).status).toBe(
       401,
     )
-    expect((await fetchWorker('/agents', { headers: phone })).status).toBe(401)
+    expect((await fetchWorker('/agents', { headers: phone })).status).toBe(200)
+    expect((await fetchWorker('/agents/a1', { method: 'DELETE', headers: phone })).status).toBe(401)
     const listed = (await (await fetchWorker('/devices', { headers: phone })).json()) as {
       devices: { id: string }[]
     }

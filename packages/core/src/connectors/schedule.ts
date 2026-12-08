@@ -1,4 +1,6 @@
+import { toAppError } from '../errors'
 import type { ConnectorSettings } from '../settings/schema'
+import { HttpStatusError } from './http'
 import type { SyncConnectorInput } from './sync'
 import type { Connector } from './types'
 
@@ -51,4 +53,14 @@ export function connectorRunSettings(
     since: entry.lastSyncedAt === null ? null : new Date(entry.lastSyncedAt),
     floor: entry.importFrom === null ? null : new Date(entry.importFrom),
   }
+}
+
+/**
+ * Whether a failed run may retry quietly on the next trigger instead of
+ * telling the user: only when the device is offline. A source that answered
+ * with an error status (a 404, a 500) is not offline, and a run that keeps
+ * failing on it in silence looks to the user like a sync that does nothing.
+ */
+export function isQuietConnectorFailure(cause: unknown): boolean {
+  return toAppError(cause).kind === 'network' && !(cause instanceof HttpStatusError)
 }

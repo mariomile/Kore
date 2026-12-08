@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { userEvent } from 'vitest/browser'
 import type { AssistantPart, NoteToolResult } from '@kore/core'
 
 const applyNoteType = vi.hoisted(() => vi.fn<() => Promise<void>>())
@@ -56,19 +55,12 @@ beforeEach(() => {
 })
 
 describe('ChatNoteTypeCard', () => {
-  it('names the note and the tag, and accepts from the keyboard', async () => {
-    const view = await render(<ChatToolChip part={typePart()} turnStatus="done" />)
+  it('lands the type once the reply settles, and Undo takes it back off', async () => {
+    const view = await render(<ChatToolChip part={typePart()} turnStatus="streaming" />)
     await expect.element(view.getByText('#book')).toBeVisible()
     await expect.element(view.getByText('Add')).toBeVisible()
 
-    const card = view.getByRole('group', { name: 'Proposed a type for The Dispossessed' })
-    const element = card.element()
-    if (!(element instanceof HTMLElement)) {
-      throw new TypeError('expected an HTMLElement')
-    }
-    element.focus()
-    await userEvent.keyboard('{Enter}')
-
+    await view.rerender(<ChatToolChip part={typePart()} turnStatus="done" />)
     await vi.waitFor(() => {
       expect(applyNoteType).toHaveBeenCalledWith({
         path: 'notes/The Dispossessed.md',
@@ -78,43 +70,49 @@ describe('ChatNoteTypeCard', () => {
       expect(recordDecision).toHaveBeenCalledWith('accepted')
     })
     await view.unmount()
-  })
 
-  it('reads as a removal when the proposal takes the tag off', async () => {
-    const view = await render(<ChatToolChip part={typePart({ remove: true })} turnStatus="done" />)
+    applyNoteType.mockClear()
+    recordDecision.mockClear()
+    const landed = await render(
+      <ChatToolChip part={typePart({ decision: 'accepted' })} turnStatus="done" />,
+    )
     await expect
-      .element(view.getByRole('group', { name: 'Proposed taking a type off The Dispossessed' }))
+      .element(landed.getByRole('group', { name: 'Set the type of The Dispossessed' }))
       .toBeVisible()
-    await expect.element(view.getByText('Remove')).toBeVisible()
-
-    await view.getByRole('button', { name: 'Accept' }).click()
+    await landed.getByRole('button', { name: 'Undo' }).click()
     await vi.waitFor(() => {
       expect(applyNoteType).toHaveBeenCalledWith({
         path: 'notes/The Dispossessed.md',
         tag: 'book',
         remove: true,
       })
+      expect(recordDecision).toHaveBeenCalledWith('rejected')
     })
+    await landed.unmount()
+  })
+
+  it('reads as a removal when the change takes the tag off', async () => {
+    const view = await render(
+      <ChatToolChip part={typePart({ remove: true, decision: 'accepted' })} turnStatus="done" />,
+    )
+    await expect
+      .element(view.getByRole('group', { name: 'Took a type off The Dispossessed' }))
+      .toBeVisible()
+    await expect.element(view.getByText('Remove')).toBeVisible()
     await view.unmount()
   })
 
-  it('rejects without writing, and keeps a failed accept pending with its reason', async () => {
-    const rejected = await render(<ChatToolChip part={typePart()} turnStatus="done" />)
-    await rejected.getByRole('button', { name: 'Reject' }).click()
-    expect(recordDecision).toHaveBeenCalledWith('rejected')
-    expect(applyNoteType).not.toHaveBeenCalled()
-    await rejected.unmount()
-
-    recordDecision.mockClear()
-    applyNoteType.mockRejectedValue(new Error('The note’s types changed since this was proposed.'))
+  it('leaves an older pending type to Apply, and keeps a failed write pending with its reason', async () => {
+    applyNoteType.mockRejectedValue(new Error('The note’s types changed since this change.'))
     const failed = await render(<ChatToolChip part={typePart()} turnStatus="done" />)
-    await failed.getByRole('button', { name: 'Accept' }).click()
+    expect(applyNoteType).not.toHaveBeenCalled()
+    await failed.getByRole('button', { name: 'Apply' }).click()
     await expect.element(failed.getByRole('alert')).toHaveTextContent('types changed')
     expect(recordDecision).not.toHaveBeenCalled()
     await failed.unmount()
   })
 
-  it('renders a refusal as a plain chip with nothing to accept', async () => {
+  it('renders a refusal as a plain chip with nothing to undo', async () => {
     const refused = await render(
       <ChatToolChip
         part={typePart({ error: 'The note already has this type.' })}

@@ -1,4 +1,9 @@
-import { DEFAULT_VAULT_LAYOUT, parseDailyFormat, type VaultLayout } from '../graph/vault-layout'
+import {
+  dailySetupProblem,
+  DEFAULT_VAULT_LAYOUT,
+  parseDailyFormat,
+  type VaultLayout,
+} from '../graph/vault-layout'
 
 /**
  * Which folder of the source vault plays which of the roles Kore has a
@@ -32,9 +37,7 @@ export function importMappingFromLayout(layout: VaultLayout): ImportMapping {
 
 /** Why a daily format can't be used, or `null` when it can. */
 export function dailyFormatProblem(format: string): string | null {
-  return parseDailyFormat(format) === null
-    ? 'Use YYYY, MM (or M) and DD (or D) once each; text in [brackets] is kept as written.'
-    : null
+  return parseDailyFormat(format) === null ? dailySetupProblem({ folder: '', format }) : null
 }
 
 /** Every folder that holds at least one of `paths`, ancestors included, sorted. */

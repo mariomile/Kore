@@ -61,6 +61,7 @@ pub const KIT_COMMANDS: &[&[&str]] = &[
     &["episode"],
     &["undo"],
     &["check"],
+    &["log"],
 ];
 
 /// The kit as the vault declares it.

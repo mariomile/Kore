@@ -20,7 +20,6 @@ import {
 } from './agent-profile-seeds'
 
 export * from './agent-profile-seeds'
-export * from './agent-memory-pending'
 export * from './vault-skills'
 
 /**
@@ -60,13 +59,6 @@ export const AGENT_SHARED_FACTS_PATH = 'agents/memory/facts.md'
  * digest injects the tail, so recency wins by construction.
  */
 export const AGENT_SHARED_LOG_PATH = 'agents/memory/log.md'
-
-/**
- * Staged memory writes awaiting the user's approval (when the approval
- * setting is on): agents append proposal sections here instead of touching
- * the memory files, and Settings → Agents applies or discards each one.
- */
-export const AGENT_PENDING_MEMORY_PATH = 'agents/memory/pending.md'
 
 /** The memory home used when no profile is active. */
 export const DEFAULT_AGENT_SLUG = 'assistant'
@@ -372,7 +364,7 @@ export async function loadAgentContext(activeSlug: string | null): Promise<Agent
  */
 export function agentContextPromptLines(
   context: AgentPromptContext | null,
-  options: { canEdit: boolean; writeApproval?: boolean },
+  options: { canEdit: boolean },
 ): string[] {
   const lines: string[] = []
   const memoryPath = context?.memoryPath ?? agentMemoryPath(DEFAULT_AGENT_SLUG)
@@ -456,9 +448,7 @@ export function agentContextPromptLines(
     lines.push(
       '',
       options.canEdit
-        ? options.writeApproval === true
-          ? `Memory upkeep: route each durable learning where the vault contract says it goes. Memory writes need the user's approval: instead of editing the target file, append a proposal section to ${AGENT_PENDING_MEMORY_PATH} — a heading "## <YYYY-MM-DD> ${signature} → <target path>" followed by the lines to add. Never store secrets or the content of private notes.`
-          : 'Memory upkeep: route each durable learning where the vault contract says it goes, in the format it asks for, in the same turn. Never store secrets or the content of private notes.'
+        ? 'Memory upkeep: route each durable learning where the vault contract says it goes, in the format it asks for, in the same turn. Never store secrets or the content of private notes.'
         : 'Memory upkeep: you cannot edit notes in this mode. When you learn something durable, say so and suggest the exact line and the file the vault contract routes it to — never claim to have saved it.',
     )
     return lines
@@ -479,11 +469,6 @@ export function agentContextPromptLines(
     `- A repeatable procedure the user teaches you ("save this as a skill", or a workflow you refined together) → its own file ${AGENT_SKILLS_DIR}/<slug>.md: frontmatter with a one-line \`description:\` saying when to use it, an H1 name, then the steps. Update the existing file when refining a skill; never fork a near-duplicate.`,
     `- End of a session in which you changed notes or learned something: append one short entry to ${AGENT_SHARED_LOG_PATH} — "## <YYYY-MM-DD> — ${signature}" plus two or three bullets on what you did and learned.`,
     'Keep every memory file short and curated — merge and rewrite instead of appending forever — and never store secrets or the content of private notes.',
-    ...(options.writeApproval === true
-      ? [
-          `Memory writes need the user's approval: do NOT edit ${AGENT_USER_MEMORY_PATH}, ${AGENT_SHARED_FACTS_PATH}, or anything under ${AGENT_SKILLS_DIR}/ directly. Instead, append a proposal section to ${AGENT_PENDING_MEMORY_PATH}: a heading "## <YYYY-MM-DD> ${signature} → <target path>" followed by the lines to add (for a new skill, the whole file body). The user approves or discards each proposal from Settings → Agents. The session journal (${AGENT_SHARED_LOG_PATH}) and your own memory file are exempt — write those directly.`,
-        ]
-      : []),
   )
   return lines
 }

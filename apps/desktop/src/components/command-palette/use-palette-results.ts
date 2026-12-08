@@ -1,9 +1,10 @@
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import { useDeferredValue, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { parseSearchQuery, retrieve, searchWithFilters, suggestWikiTargets } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { listCommands } from '@/lib/commands/registry'
 import { todayIso } from '@/lib/dates'
+import { admitHybrid } from '@/lib/hybrid-admission'
 import { ensureEmbeddingsVisibly } from '@/lib/semantic'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { useEmbedStatus } from '@/lib/use-embed-status'
@@ -17,9 +18,6 @@ import { buildPaletteSections, type PaletteSections } from './entries'
  * hybrid upgrade. Native hybrid work is serialized; superseded queries are
  * discarded before admission rather than consuming embedding capacity.
  */
-
-/** Quiet time a query must hold before it is admitted to native hybrid search. */
-export const HYBRID_ADMISSION_DELAY_MS = 180
 
 export interface PaletteResults {
   sections: PaletteSections
@@ -39,7 +37,6 @@ export function usePaletteResults(open: boolean, query: string): PaletteResults 
   const { settings } = useSettings()
   const embed = useEmbedStatus()
   const hybrid = settings.semanticSearchEnabled && embed.status === 'ready'
-  const activeHybrid = useRef<Promise<unknown> | null>(null)
 
   // Keep expensive result rendering behind input; semantic admission has its
   // own debounce because useDeferredValue does not bound request production.
@@ -114,27 +111,14 @@ export function usePaletteResults(open: boolean, query: string): PaletteResults 
     ],
     queryFn: async ({ signal }) => {
       // Consuming the query signal makes key changes (including close/disable)
-      // cancel obsolete consumers. Already admitted native work must finish,
-      // so keep its actual promise until completion even after cancellation.
-      await new Promise((resolve) => setTimeout(resolve, HYBRID_ADMISSION_DELAY_MS))
-      signal.throwIfAborted()
-      while (activeHybrid.current !== null) {
-        await activeHybrid.current.catch(() => {})
-        signal.throwIfAborted()
-      }
-      const request = retrieve(trimmed, { mode: 'hybrid' })
-      activeHybrid.current = request
-      try {
-        const hits = await request
-        return hits.map((hit) => ({
-          path: hit.path,
-          title: hit.title,
-          dailyDate: null,
-          snippet: hit.snippet === '' ? null : hit.snippet,
-        }))
-      } finally {
-        activeHybrid.current = null
-      }
+      // cancel obsolete consumers before they are admitted.
+      const hits = await admitHybrid(signal, () => retrieve(trimmed, { mode: 'hybrid' }))
+      return hits.map((hit) => ({
+        path: hit.path,
+        title: hit.title,
+        dailyDate: null,
+        snippet: hit.snippet === '' ? null : hit.snippet,
+      }))
     },
     enabled: semanticQuery !== null,
   })

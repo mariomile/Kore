@@ -25,6 +25,7 @@ describe('settingsSchema', () => {
       editorSmoothCaretAnimation: true,
       editorTextSize: 'small',
       editorFullWidth: false,
+      dailyLayout: 'page',
       editorLineAuthors: false,
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',
@@ -37,6 +38,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -48,6 +50,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',
@@ -83,6 +86,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      backlinksSort: 'date-desc',
       allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {
@@ -102,12 +106,10 @@ describe('settingsSchema', () => {
       defaultAiProviderId: null,
       chatModelSelection: null,
       chatSystemPrompt: '',
-      chatMode: 'ask',
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {
@@ -151,6 +153,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.editorSmoothCaretAnimation).toBe(true)
     expect(DEFAULT_SETTINGS.editorTextSize).toBe('small')
     expect(DEFAULT_SETTINGS.editorFullWidth).toBe(false)
+    expect(DEFAULT_SETTINGS.dailyLayout).toBe('page')
     expect(DEFAULT_SETTINGS.editorLineAuthors).toBe(false)
     expect(DEFAULT_SETTINGS.sidebarWidth).toBe(260)
     expect(DEFAULT_SETTINGS.contextSidebarWidth).toBe(320)
@@ -164,6 +167,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.browserSearchEngine).toBe('duckduckgo')
     expect(DEFAULT_SETTINGS.browserOpenLinksInApp).toBe(true)
     expect(DEFAULT_SETTINGS.describeAssets).toBe(true)
+    expect(DEFAULT_SETTINGS.autoInstallUpdates).toBe(true)
     expect(DEFAULT_SETTINGS.transcriptionFormat).toBe(true)
     expect(DEFAULT_SETTINGS.contactsEnabled).toBe(false)
     expect(DEFAULT_SETTINGS.mobileOnboarded).toBe(false)
@@ -189,9 +193,7 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.defaultAiProviderId).toBeNull()
     expect(DEFAULT_SETTINGS.chatModelSelection).toBeNull()
     expect(DEFAULT_SETTINGS.chatSystemPrompt).toBe('')
-    expect(DEFAULT_SETTINGS.chatMode).toBe('ask')
     expect(DEFAULT_SETTINGS.activeAgentProfile).toBeNull()
-    expect(DEFAULT_SETTINGS.memoryWriteApproval).toBe(false)
     expect(DEFAULT_SETTINGS.aiPrompts).toEqual([])
   })
 
@@ -294,6 +296,7 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ browserOpenLinksInApp: false }).browserOpenLinksInApp).toBe(false)
     expect(settingsSchema.parse({ describeAssets: true }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: false }).describeAssets).toBe(false)
+    expect(settingsSchema.parse({ autoInstallUpdates: false }).autoInstallUpdates).toBe(false)
     expect(settingsSchema.parse({ transcriptionFormat: true }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: false }).transcriptionFormat).toBe(false)
     expect(settingsSchema.parse({ transcriptionLanguage: ' it-IT ' }).transcriptionLanguage).toBe(
@@ -310,6 +313,10 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ allNotesSort: 'updated-asc' }).allNotesSort).toBe('updated-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-asc' }).allNotesSort).toBe('title-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-desc' }).allNotesSort).toBe('title-desc')
+    expect(settingsSchema.parse({ allNotesSort: 'opened-desc' }).allNotesSort).toBe('opened-desc')
+    expect(settingsSchema.parse({ backlinksSort: 'mentions-asc' }).backlinksSort).toBe(
+      'mentions-asc',
+    )
     expect(settingsSchema.parse({ calendarEnabled: true }).calendarEnabled).toBe(true)
     expect(settingsSchema.parse({ calendarEnabled: false }).calendarEnabled).toBe(false)
     expect(settingsSchema.parse({ calendarIds: ['cal-1', 'cal-2'] }).calendarIds).toEqual([
@@ -357,6 +364,8 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ editorTextSize: 3 }).editorTextSize).toBe('small')
     expect(settingsSchema.parse({ editorFullWidth: 'yes' }).editorFullWidth).toBe(false)
     expect(settingsSchema.parse({ editorFullWidth: 1 }).editorFullWidth).toBe(false)
+    expect(settingsSchema.parse({ dailyLayout: 'scroll' }).dailyLayout).toBe('page')
+    expect(settingsSchema.parse({ dailyLayout: 'stream' }).dailyLayout).toBe('stream')
     expect(settingsSchema.parse({ editorLineAuthors: 'yes' }).editorLineAuthors).toBe(false)
     expect(settingsSchema.parse({ sidebarWidth: 'wide' }).sidebarWidth).toBe(260)
     // Out-of-range numbers clamp instead of resetting: a near-miss hand-edit
@@ -420,6 +429,7 @@ describe('settingsSchema', () => {
     // back to the default rather than failing the whole settings load.
     expect(settingsSchema.parse({ describeAssets: 'yes' }).describeAssets).toBe(true)
     expect(settingsSchema.parse({ describeAssets: 0 }).describeAssets).toBe(true)
+    expect(settingsSchema.parse({ autoInstallUpdates: 'no' }).autoInstallUpdates).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 'yes' }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ transcriptionFormat: 0 }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ contactsEnabled: 'yes' }).contactsEnabled).toBe(false)
@@ -436,6 +446,7 @@ describe('settingsSchema', () => {
     ])
     expect(settingsSchema.parse({ allNotesSort: 'random' }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ allNotesSort: 42 }).allNotesSort).toBe('updated-desc')
+    expect(settingsSchema.parse({ backlinksSort: 'random' }).backlinksSort).toBe('date-desc')
   })
 
   it('keeps a known File type for the Notes page and drops anything else', () => {
@@ -469,6 +480,7 @@ describe('settingsSchema', () => {
       editorSmoothCaretAnimation: true,
       editorTextSize: 'small',
       editorFullWidth: false,
+      dailyLayout: 'page',
       editorLineAuthors: false,
       editorFontFamily: 'sans',
       editorLineSpacing: 'normal',
@@ -481,6 +493,7 @@ describe('settingsSchema', () => {
       contextSidebarWidth: 320,
       detailsSections: [
         'events',
+        'onThisDay',
         'tasks',
         'outline',
         'localGraph',
@@ -492,6 +505,7 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: [],
       semanticSearchEnabled: false,
       describeAssets: true,
+      autoInstallUpdates: true,
       transcriptionFormat: true,
       transcriptionModels: { openai: '', google: '' },
       transcriptionLanguage: '',
@@ -527,6 +541,7 @@ describe('settingsSchema', () => {
       allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
+      backlinksSort: 'date-desc',
       allNotesFileKind: null,
       folderPagesWithoutSubfolders: [],
       taskFilters: {
@@ -546,12 +561,10 @@ describe('settingsSchema', () => {
       defaultAiProviderId: null,
       chatModelSelection: null,
       chatSystemPrompt: '',
-      chatMode: 'ask',
       activeAgentProfile: null,
       agentRoutines: [],
       mcpServers: [],
       ownMcpVaults: [],
-      memoryWriteApproval: false,
       aiPrompts: [],
       connectors: {
         readwise: {
@@ -826,18 +839,6 @@ describe('settingsSchema', () => {
     })
   })
 
-  describe('chatMode', () => {
-    it('accepts every supported mode', () => {
-      for (const chatMode of ['ask', 'edit', 'full-access', 'auto', 'plan'] as const) {
-        expect(settingsSchema.parse({ chatMode }).chatMode).toBe(chatMode)
-      }
-    })
-
-    it('falls back to Ask for an invalid mode', () => {
-      expect(settingsSchema.parse({ chatMode: 'unrestricted' }).chatMode).toBe('ask')
-    })
-  })
-
   it('drops the open tabs that moved to the workspace layout', () => {
     const parsed = settingsSchema.parse({ openTabs: { '/g': [] }, openNoteTabs: {}, theme: 'dark' })
     expect('openTabs' in parsed).toBe(false)
@@ -900,6 +901,7 @@ describe('settingsSchema', () => {
       'actions',
       'localGraph',
       'events',
+      'onThisDay',
       'tasks',
       'outline',
       'publishedUrl',
@@ -913,12 +915,14 @@ describe('settingsSchema', () => {
   })
 
   it('moves a Details section past the ones its route does not show', () => {
-    // A note's rail has no Events: moving Tasks down swaps it with Outline,
-    // and moving it up from the top of what the note shows does nothing.
+    // A note's rail has no Events or On this day: moving Tasks down swaps it
+    // with Outline, and moving it up from the top of what the note shows does
+    // nothing.
     const order = settingsSchema.parse({}).detailsSections
-    const note = order.filter((id) => id !== 'events')
-    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 3)).toEqual([
+    const note = order.filter((id) => id !== 'events' && id !== 'onThisDay')
+    expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 4)).toEqual([
       'events',
+      'onThisDay',
       'outline',
       'tasks',
     ])

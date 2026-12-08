@@ -380,7 +380,7 @@ describe('ChatProvider persistence', () => {
     )
   })
 
-  it('forces lexical search on the mobile surface, over an enabled setting', async () => {
+  it('uses semantic search on the iPhone too when the setting is on', async () => {
     settingsState.semanticSearchEnabled = true
     setPlatformSurface({ mobileApp: true })
     try {
@@ -391,7 +391,7 @@ describe('ChatProvider persistence', () => {
       await act(() => session?.send('hello'))
 
       expect(core.streamChat).toHaveBeenCalledWith(
-        expect.objectContaining({ semanticSearchEnabled: false }),
+        expect.objectContaining({ semanticSearchEnabled: true }),
       )
     } finally {
       setPlatformSurface({ mobileApp: false })
@@ -844,7 +844,6 @@ describe('ChatProvider read-mode external tools', () => {
 
       expect(core.streamCliAgentChat).not.toHaveBeenCalled()
       expect(core.streamChat.mock.lastCall?.[0]['mcpServers']).toEqual([RESOLVED_LINEAR])
-      expect(core.streamChat.mock.lastCall?.[0]['allowEdits']).toBe(false)
     },
   )
 

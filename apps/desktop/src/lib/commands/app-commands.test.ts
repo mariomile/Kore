@@ -96,6 +96,7 @@ function fakeContext(overrides?: Partial<CommandContext>) {
     toggleTheme: vi.fn(),
     toggleSidebar: vi.fn(),
     toggleContextSidebar: vi.fn(),
+    toggleFocusMode: vi.fn(),
     newChat: vi.fn(() => 'chat-new'),
     openNoteFind: vi.fn(),
     findNextInNote: vi.fn(),

@@ -45,11 +45,13 @@ mod liquid_glass;
 mod logs;
 mod mcp_clients;
 mod menu;
+mod network;
 mod oauth_loopback;
 mod opened_urls;
 mod process_memory;
 mod process_tree;
 mod proposals;
+mod quick_look;
 mod quit;
 mod raster;
 mod recents;
@@ -64,20 +66,17 @@ mod wake;
 mod windows;
 mod workspace_layout;
 
-// The watcher, embedding runtime, and in-app PTY are desktop capabilities
-// (Plan 19): mobile swaps in stand-ins with the identical command surface,
-// so the `invoke_handler` list below needs no platform branches.
+// The watcher and the in-app PTY are desktop capabilities (Plan 19): mobile
+// swaps in stand-ins with the identical command surface, so the
+// `invoke_handler` list below needs no platform branches. The embedding
+// runtime runs everywhere (`kore-embed` brings its own stand-in where
+// llama.cpp does not run).
 #[cfg(desktop)]
 mod browser;
 #[cfg(mobile)]
 #[path = "browser_mobile.rs"]
 mod browser;
-#[cfg(desktop)]
 mod embed;
-#[cfg(mobile)]
-#[path = "embed_mobile.rs"]
-mod embed;
-#[cfg(desktop)]
 mod embed_batch;
 #[cfg(all(test, desktop, target_os = "macos"))]
 mod embed_bench;
@@ -169,8 +168,11 @@ pub fn run() {
     let process_start = std::time::Instant::now();
     let context = tauri::generate_context!();
 
-    // Before any thread exists: libgit2's options are process globals.
+    // Before any thread exists: libgit2's options are process globals, and
+    // the embedding runtime's environment is read by ggml's Metal backend.
     git::configure_network_timeouts();
+    git::mark_process_start();
+    kore_embed::prepare_process();
 
     // Before any plugin or command reads a directory or the keychain: pick
     // the flavor's shared names (the dev build keeps its own config and
@@ -232,10 +234,8 @@ pub fn run() {
     // geometry before first paint — avoiding a visible jump. Visibility is
     // deliberately not persistent: shutdown and updater relaunches can observe
     // a transiently hidden window, which must not suppress every later launch.
-    // The page-load hook below reveals it once the webview paints its first
-    // frame, so `theme-init.js` has applied the OS-preferred `.dark` scope
-    // before the window becomes visible — otherwise WKWebView flashes its
-    // default white backing between show() and the first HTML paint.
+    // It is revealed once its first screen is ready (see the page-load hook
+    // below).
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -254,42 +254,41 @@ pub fn run() {
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
-    // Reveal the main window on `PageLoadEvent::Finished`, not on
-    // `RunEvent::Ready`. Ready only guarantees plugin init + window-state
-    // geometry restore have finished — it does not wait for the webview to
-    // load the frontend, so on warm launches WKWebView is still on its
-    // default white backing when show() runs, producing the intermittent
-    // startup flash. Note windows already gate on Finished the same way
-    // (see `open_note_window` in windows.rs). `Once` fires exactly on the
-    // first Finished so reloads (⌘R, dev HMR, webview crash recovery)
-    // never re-steal focus. `on_page_load` also fires for note windows;
-    // filter by label so this handler only reveals the main one. Ready still
-    // matters as the point where the fallback reveal is armed, below.
-    #[cfg(desktop)]
-    let revealed_main = std::sync::Arc::new(std::sync::Once::new());
-
+    // The main window stays hidden until the frontend reports its first real
+    // screen (`windows::reveal_main_window`), so a fast launch never shows the
+    // boot splash. `PageLoadEvent::Finished` arms the fallback for a slow
+    // vault open rather than revealing: it is the first moment
+    // `theme-init.js` and the splash have painted, so even the fallback never
+    // shows WKWebView's default white backing. `on_page_load` also fires for
+    // note windows and on every reload (⌘R, dev HMR, webview crash recovery):
+    // filter by label, and only the first load logs and arms. Ready arms the
+    // last-resort fallback, below.
     #[cfg(desktop)]
     let builder = {
-        let revealed = std::sync::Arc::clone(&revealed_main);
-        builder.on_page_load(move |webview, payload| {
-            if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                return;
-            }
-            match settings::load_settings() {
-                Ok(doc) => liquid_glass::sync_from_settings(webview.app_handle(), &doc),
-                Err(err) => tracing::warn!(error = ?err, "settings load failed; Liquid Glass was not applied"),
-            }
-            if webview.label() != windows::MAIN_WINDOW_LABEL {
-                return;
-            }
-            revealed.call_once(|| {
-                tracing::info!(
-                    "launch: main window loaded {} ms after process start",
-                    process_start.elapsed().as_millis()
-                );
-                windows::surface_main_window(webview.app_handle());
-            });
-        })
+        let loaded_main = std::sync::Once::new();
+        builder
+            .manage(windows::MainWindowReveal::default())
+            .on_page_load(move |webview, payload| {
+                if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    return;
+                }
+                match settings::load_settings() {
+                    Ok(doc) => liquid_glass::sync_from_settings(webview.app_handle(), &doc),
+                    Err(err) => tracing::warn!(error = ?err, "settings load failed; Liquid Glass was not applied"),
+                }
+                if webview.label() != windows::MAIN_WINDOW_LABEL {
+                    return;
+                }
+                loaded_main.call_once(|| {
+                    tracing::info!(
+                        "launch: main window loaded {} ms after process start",
+                        process_start.elapsed().as_millis()
+                    );
+                    let app = webview.app_handle();
+                    app.state::<windows::MainWindowReveal>()
+                        .arm_fallback(app, windows::FIRST_SCREEN_FALLBACK_DELAY);
+                });
+            })
     };
 
     // The keyboard bridge (Plan 19, decision 8) is mobile-only: desktop has
@@ -307,7 +306,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_recording::init());
 
     // The main window starts hidden (`visible: false`); desktop reveals it
-    // from the page-load hook above after restoring geometry, but mobile has
+    // once its first screen is ready after restoring geometry, but mobile has
     // no window-state plugin, so show it here or the UI would never appear.
     // On iPhone the launch screen's look is also carried over the webview
     // until the page has loaded (`launch_cover`), so launch never shows a
@@ -424,6 +423,7 @@ pub fn run() {
             fs::vault_settings_read,
             fs::vault_settings_write,
             fs::asset_open,
+            fs::asset_pdf_pages,
             fs::asset_reveal,
             fs::export_write,
             fs::vault_copy::vault_copy_tree,
@@ -493,11 +493,15 @@ pub fn run() {
             db::db_query_batch,
             db::chat_message_save,
             db::chat_conversation_delete,
+            db::chat_conversation_rename,
             db::embed_apply,
             db::embed_remove,
             embed::embed_status,
             embed::embed_ensure,
             embed::embed_texts,
+            embed::embed_release,
+            embed::embed_model_downloaded,
+            network::network_is_expensive,
             watcher::watch_start,
             watcher::watch_stop,
             menu::menu_install_paste_and_match_style,
@@ -545,6 +549,7 @@ pub fn run() {
             git::git_changed_since,
             git::git_note_version,
             quit::quit_confirm,
+            quit::flush_windows,
             windows::open_note_window,
             windows::open_browser_window,
             browser::browser_embed_show,
@@ -566,6 +571,7 @@ pub fn run() {
             windows::quick_capture_hide,
             windows::window_bootstrap,
             windows::close_note_windows,
+            windows::reveal_main_window,
             devtools::toggle_devtools,
             logs::log_webview,
             logs::logs_reveal,
@@ -574,10 +580,9 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(move |app, event| match &event {
-            // Ready no longer reveals the main window — the page-load hook
-            // above does, once the webview has painted. It is still the first
-            // point where the window and an app handle both exist, so arm the
-            // fallback that reveals it anyway if that load never finishes.
+            // Ready is the first point where the window and an app handle
+            // both exist, so arm the fallback that reveals the main window
+            // anyway if its page never finishes loading.
             // (Arming from `.setup()` would silently replace the deep-link
             // registration hook, which Tauri stores as a single callback.)
             #[cfg(desktop)]
@@ -605,14 +610,8 @@ pub fn run() {
                         windows::sync_quick_capture_shortcut(app, &Default::default());
                     }
                 }
-                let app = app.clone();
-                windows::arm_reveal_fallback(
-                    &revealed_main,
-                    windows::MAIN_WINDOW_LABEL,
-                    move || {
-                        windows::surface_main_window(&app);
-                    },
-                );
+                app.state::<windows::MainWindowReveal>()
+                    .arm_fallback(app, windows::REVEAL_FALLBACK_DELAY);
             }
             // Clicking the Dock icon is macOS's recovery path when an app has
             // no visible windows. Surface the hidden/minimized main window,
@@ -685,7 +684,7 @@ pub fn run() {
                 if code.is_none() && !windows.is_empty() {
                     api.prevent_exit();
                     quit.arm(windows);
-                    let _ = app.emit("app:quit-requested", ());
+                    let _ = app.emit(quit::QUIT_REQUESTED_EVENT, ());
                 }
             }
             // Last stop before the process goes away: every helper Kore
@@ -709,8 +708,8 @@ pub fn run() {
                 // quit flush ran) can no longer confirm — settle its label or
                 // the surviving windows' quit would hang forever.
                 let quit = app.state::<quit::QuitState>();
-                if quit.settle(label) {
-                    app.exit(0);
+                if let Some(conclusion) = quit.settle(label) {
+                    quit::conclude(app, conclusion);
                 }
                 // A destroyed webview can never release the run-lock leases
                 // it holds or waits on — sweep them, or the lock would stay

@@ -71,6 +71,7 @@ const chatSaveArgsSchema = z.object({
   }),
 })
 const chatDeleteArgsSchema = z.object({ id: z.string() })
+const chatRenameArgsSchema = z.object({ id: z.string(), title: z.string() })
 const browserArgsSchema = z.object({ url: z.url() })
 const leaseArgsSchema = z.object({ leaseId: z.number() })
 const inflightMarkArgsSchema = z.object({
@@ -132,6 +133,9 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
         return '0.0.0-dev'
       case 'app_platform':
         return platform
+      // A browser tab has no hidden launch window to reveal.
+      case 'reveal_main_window':
+        return null
       // Browser previews cannot observe native memory or process ownership.
       case 'memory_report':
         return {
@@ -181,6 +185,8 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
           app: files.read('.obsidian/app.json'),
           templates: files.read('.obsidian/templates.json'),
           templater: files.read('.obsidian/plugins/templater-obsidian/data.json'),
+          periodicNotes: files.read('.obsidian/plugins/periodic-notes/data.json'),
+          communityPlugins: files.read('.obsidian/community-plugins.json'),
         }
       case 'list_attachments':
         return [...assets].map(([path, contents]) => ({
@@ -196,6 +202,7 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       case 'watch_stop':
       case 'background_task_end':
       case 'quit_confirm':
+      case 'flush_windows':
       case 'toggle_devtools':
       case 'workspace_state_write':
         return null
@@ -379,6 +386,8 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       }
       case 'asset_open':
         return null
+      case 'asset_pdf_pages':
+        return []
       case 'asset_reveal':
         return null
 
@@ -535,6 +544,11 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       }
       case 'chat_conversation_delete': {
         index.deleteChatConversation(chatDeleteArgsSchema.parse(args).id)
+        return null
+      }
+      case 'chat_conversation_rename': {
+        const { id, title } = chatRenameArgsSchema.parse(args)
+        index.renameChatConversation(id, title)
         return null
       }
       case 'quick_capture_show':

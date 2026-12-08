@@ -92,22 +92,26 @@ afterEach(() => {
   navigate.mockReset()
 })
 
+function row(name: string) {
+  return page.getByRole('listitem', { name, exact: true })
+}
+
 describe('AgentsSection', () => {
-  it('shows one card per agent, each with one Connect', async () => {
+  it('puts the Kore link on top and one list of agents, each with Add', async () => {
     installBridge(true)
     await renderSection()
-    for (const name of ['Claude', 'ChatGPT', 'Grok', 'Apps on this Mac']) {
-      await expect
-        .element(page.getByRole('group', { name }).getByRole('button', { name: 'Connect' }))
-        .toBeVisible()
+    await expect.element(page.getByText(`${WORKER}/mcp`)).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Copy key' })).toBeVisible()
+    for (const name of ['Claude', 'ChatGPT', 'Grok', 'Instinct', 'Cursor', 'Any other app']) {
+      await expect.element(row(name).getByRole('button', { name: 'Add' })).toBeVisible()
     }
-    await expect.element(page.getByText(/work even when this Mac is off/)).toBeVisible()
+    await expect.element(row('Codex').getByRole('button', { name: 'Copy command' })).toBeVisible()
   })
 
   it('walks through adding Kore to ChatGPT and says when it connected', async () => {
     installBridge(true)
     await renderSection()
-    await page.getByRole('group', { name: 'ChatGPT' }).getByRole('button').click()
+    await row('ChatGPT').getByRole('button', { name: 'Add' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Add Kore to ChatGPT' })
     await expect.element(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible()
@@ -124,21 +128,52 @@ describe('AgentsSection', () => {
       .toBeVisible()
   })
 
-  it('lists connected agents with their logo and disconnects one', async () => {
+  it('opens Claude with Kore already filled in as the connector', async () => {
+    installBridge(true)
+    await renderSection()
+    await row('Claude').getByRole('button', { name: 'Add' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
+    await expect.element(dialog.getByRole('button', { name: 'Copy link' })).not.toBeInTheDocument()
+    await dialog.getByRole('button', { name: 'Open Claude' }).click()
+    const url = new URL(opened.at(-1) ?? '')
+    expect(`${url.origin}${url.pathname}`).toBe('https://claude.ai/customize/connectors')
+    expect(url.searchParams.get('modal')).toBe('add-custom-connector')
+    expect(url.searchParams.get('connectorName')).toBe('Kore')
+    expect(url.searchParams.get('connectorUrl')).toBe(`${WORKER}/mcp`)
+  })
+
+  it('adds Kore to Instinct with a message to send it', async () => {
+    installBridge(true)
+    await renderSection()
+    await row('Instinct').getByRole('button', { name: 'Add' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to Instinct' })
+    await expect.element(dialog.getByRole('button', { name: 'Copy message' })).toBeVisible()
+    await expect.element(dialog.getByRole('button', { name: 'Copy key' })).toBeVisible()
+  })
+
+  it('gives any other app the link, the key and a JSON config', async () => {
+    installBridge(true)
+    await renderSection()
+    await row('Any other app').getByRole('button', { name: 'Add' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Kore to any app' })
+    for (const name of ['Copy link', 'Copy key', 'Copy JSON']) {
+      await expect.element(dialog.getByRole('button', { name })).toBeVisible()
+    }
+  })
+
+  it('shows connected agents, disconnects one, and lists agents it does not know', async () => {
     agents = [
       { id: 'c1', name: 'Claude', access: 'write', createdAt: '2026-12-01T00:00:00Z' },
       { id: 'g1', name: 'Grok', access: 'read', createdAt: '2026-12-01T00:00:00Z' },
+      { id: 'o1', name: 'Night bot', access: 'read', createdAt: '2026-12-01T00:00:00Z' },
     ]
     installBridge(true)
     await renderSection()
-    await expect
-      .element(page.getByRole('group', { name: 'Claude' }).getByText('Connected'))
-      .toBeVisible()
-    await expect.element(page.getByText('Reads your notes')).toBeVisible()
-    await page.getByRole('button', { name: 'Disconnect Grok' }).click()
-    await expect
-      .element(page.getByRole('group', { name: 'Grok' }).getByRole('button', { name: 'Connect' }))
-      .toBeVisible()
+    await expect.element(row('Claude').getByText('Connected')).toBeVisible()
+    await expect.element(row('Night bot').getByText('Reads your notes')).toBeVisible()
+    await page.getByRole('button', { name: 'Grok options' }).click()
+    await page.getByRole('menuitem', { name: 'Disconnect Grok' }).click()
+    await expect.element(row('Grok').getByRole('button', { name: 'Add' })).toBeVisible()
   })
 
   it('knows an agent by the site it signed in from, whatever it was named', async () => {
@@ -153,18 +188,14 @@ describe('AgentsSection', () => {
     ]
     installBridge(true)
     await renderSection()
-    await expect
-      .element(page.getByRole('group', { name: 'ChatGPT' }).getByText('Connected'))
-      .toBeVisible()
-    await expect
-      .element(page.getByRole('group', { name: 'Claude' }).getByRole('button', { name: 'Connect' }))
-      .toBeVisible()
+    await expect.element(row('ChatGPT').getByText('Connected')).toBeVisible()
+    await expect.element(row('Claude').getByRole('button', { name: 'Add' })).toBeVisible()
   })
 
   it('offers Kore Cloud first when it is not set up', async () => {
     installBridge(false)
     await renderSection()
-    await page.getByRole('group', { name: 'Claude' }).getByRole('button').click()
+    await row('Claude').getByRole('button', { name: 'Add' }).click()
     const dialog = page.getByRole('dialog', { name: 'Add Kore to Claude' })
     await expect.element(dialog.getByText(/reaches your notes through Kore Cloud/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Set up Kore Cloud' }).click()

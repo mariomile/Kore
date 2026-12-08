@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import {
   errorMessage,
   noteLinkFragment,
+  openAsset as openAssetCommand,
   normalizeWikiTarget,
   resolveAttachmentSource,
   resolveExistingWikiTarget,
@@ -54,12 +55,16 @@ function reportUnavailableNoteTitle(title: string): void {
  *   or `null` when no graph is writable.
  * @param sourcePath the note the links are written in, when the surface is
  *   that note's own editor.
+ * @param openAttachment how a link to a vault file (`[[report.pdf]]`) opens;
+ *   without one the file goes to the system's app. Either way such a link
+ *   never resolves, or creates, a note named after the file.
  * @returns a stable-per-`generation` click handler for the editor's wiki-link
  *   extension.
  */
 export function useWikiLinkNavigation(
   generation: number | null,
   sourcePath?: string,
+  openAttachment?: (path: string) => Promise<void>,
 ): (options: { target: string; openInSplit: boolean }) => void {
   const navigateNoteLink = useNoteLinkNavigation()
   const beginLinkIntent = useLinkIntentGuard()
@@ -85,15 +90,28 @@ export function useWikiLinkNavigation(
           revealNoteHeading(path, fragment)
         }
       }
-      // `[[Projects.base#Table]]`, `[[Map.canvas]]`, `[[report.html]]` open
-      // their own screen; they must never create a note named after the file.
+      // A vault file never becomes a note named after it: `[[Projects.base#Table]]`,
+      // `[[Map.canvas]]` and `[[report.html]]` open their own screen, any
+      // other attachment (`[[report.pdf]]`) opens as a file.
+      const hash = target.indexOf('#')
+      const attachment = resolveAttachmentSource(
+        (hash === -1 ? target : target.slice(0, hash)).trim(),
+      )
       if (fileScreenRoute(target) !== null) {
-        const hash = target.indexOf('#')
-        const path = resolveAttachmentSource((hash === -1 ? target : target.slice(0, hash)).trim())
         const view = hash === -1 ? '' : target.slice(hash + 1).trim()
-        const route = path === null ? null : fileScreenRoute(path, view === '' ? null : view)
+        const route =
+          attachment === null ? null : fileScreenRoute(attachment, view === '' ? null : view)
         if (route !== null) {
           navigate(route)
+        }
+        return
+      }
+      if (attachment !== null) {
+        if (generation !== null) {
+          const open = openAttachment ?? ((path) => openAssetCommand(path, generation))
+          void open(attachment).catch((cause: unknown) => {
+            startOperation('Opening attachment').fail(errorMessage(cause))
+          })
         }
         return
       }
@@ -163,6 +181,6 @@ export function useWikiLinkNavigation(
         }
       })()
     },
-    [beginLinkIntent, generation, navigate, navigateNoteLink, sourcePath],
+    [beginLinkIntent, generation, navigate, navigateNoteLink, openAttachment, sourcePath],
   )
 }

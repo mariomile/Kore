@@ -368,11 +368,7 @@ function TypePane({
           templates={config.templates}
           onChange={config.setTemplate}
         />
-        <TagFolderField
-          folder={config.folder}
-          folders={config.folders}
-          onChange={config.setFolder}
-        />
+        <TagFolderField tag={tagKey} folder={config.folder} onChange={config.setFolder} />
       </TagSettingGroup>
       <TagSettingGroup title="Views">
         <TagViewsList

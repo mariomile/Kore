@@ -57,9 +57,9 @@ export const AllNotesRow = memo(function AllNotesRow({
         // overlaps its neighbour.
         'group/row relative h-(--row-height) cursor-default select-none transition-colors duration-100',
         ALL_NOTES_GRID,
-        selected
-          ? 'border-y border-accent/20 bg-accent-soft text-text dark:border-accent/10 dark:text-text'
-          : 'shadow-[var(--border-hairline)] hover:bg-surface-hover',
+        // No rule between rows: tone alone separates them (Craft; Mario,
+        // 2026-12-06), so hover and selection are surface steps.
+        selected ? 'bg-accent-soft text-text dark:text-text' : 'hover:bg-surface-hover',
       )}
     >
       <button

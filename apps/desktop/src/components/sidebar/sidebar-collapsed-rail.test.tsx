@@ -45,6 +45,7 @@ function makeContext(): CommandContext {
     openPalette,
     toggleSidebar,
     toggleContextSidebar: vi.fn(),
+    toggleFocusMode: vi.fn(),
   } as unknown as CommandContext
 }
 

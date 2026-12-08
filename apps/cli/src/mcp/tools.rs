@@ -96,14 +96,33 @@ pub(super) fn bool_arg(args: &Map<String, Value>, key: &str) -> Result<bool, Str
 }
 
 pub(super) fn limit_arg(args: &Map<String, Value>) -> Result<Option<String>, String> {
-    match args.get("limit") {
+    positive_arg(args, "limit")
+}
+
+/// A positive integer argument, as the CLI option's text.
+fn positive_arg(args: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+    match args.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(number)) => match number.as_u64() {
-            Some(limit) if limit > 0 => Ok(Some(limit.to_string())),
-            _ => Err("`limit` must be a positive integer".to_string()),
-        },
-        Some(_) => Err("`limit` must be a positive integer".to_string()),
+        Some(Value::Number(number)) if number.as_u64().is_some_and(|value| value > 0) => {
+            Ok(Some(number.to_string()))
+        }
+        Some(_) => Err(format!("`{key}` must be a positive integer")),
     }
+}
+
+/// Tokens a note read returns unless the agent asks for more: long notes
+/// come a page at a time, with `nextLine` to read on.
+const READ_TOKENS: u64 = 8_000;
+/// The same per note when several are read at once.
+const READ_MANY_TOKENS: u64 = 2_000;
+
+fn max_tokens_schema(default: u64) -> Value {
+    json!({ "type": "integer", "minimum": 1, "description": format!("Return about this many tokens at most, cut on a line (default {default}); when cut, the result has nextLine for read_note's from_line") })
+}
+
+/// `--max-tokens`, at `default` unless the agent set one.
+fn max_tokens_arg(args: &Map<String, Value>, default: u64) -> Result<String, String> {
+    Ok(positive_arg(args, "max_tokens")?.unwrap_or_else(|| default.to_string()))
 }
 
 pub(super) fn string_list(args: &Map<String, Value>, key: &str) -> Result<Vec<String>, String> {
@@ -159,6 +178,10 @@ pub(super) fn note_schema() -> Value {
     json!({ "type": "string", "description": "A YYYY-MM-DD date, graph-relative path, note title, or alias" })
 }
 
+/// Matches a `grep_notes` page holds unless the agent asks for more: enough
+/// to judge whether to narrow `path`, small enough to stay cheap.
+const GREP_LIMIT: u64 = 50;
+
 pub(super) fn limit_schema(default: u64) -> Value {
     json!({ "type": "integer", "minimum": 1, "description": format!("Maximum results (default {default})") })
 }
@@ -179,7 +202,7 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "search",
-            description: "Search every note by words and by meaning (hybrid, like the Kore app's own AI chat): a question in plain language (\"what do I know about X\", \"notes on pricing decisions\") finds notes that discuss it even without the exact words. Returns paths, titles, snippets and, for meaning matches, the heading above the passage; `mode` in the result says whether meaning search ran (it needs semantic search turned on in the app). The query also takes Kore's search operators, which filter both kinds of match: #tag or tag:#tag (nested tags included), -#tag, \"exact phrase\", -word, path:CRM/, file:name, [key] or [key:value], is:daily, is:pinned, links:Note, linked-from:Note, updated:>YYYY-MM-DD. Filters alone list matching notes newest first.",
+            description: "Search every note by words and by meaning (hybrid, like the Kore app's own AI chat): a question in plain language (\"what do I know about X\", \"notes on pricing decisions\") finds notes that discuss it even without the exact words. Returns paths, titles, snippets and, for meaning matches, the heading above the passage; `mode` in the result says whether meaning search ran (it needs semantic search turned on in the app). The query also takes Kore's search operators, which filter both kinds of match: #tag or tag:#tag (nested tags included), -#tag, \"exact phrase\", -word, path:CRM/, file:name, [key] or [key:value], is:daily, is:pinned, links:Note, linked-from:Note, updated:>YYYY-MM-DD. Filters alone list matching notes newest first. Notes written since the app last indexed are read from disk, come first and carry `fresh: true`, so a search right after a write finds it; `stale: true` means the answer may still miss recent changes (an operator query, or a long backlog). The memory run log and transit (System/runs/, System/memory/inbox/) are left out unless path: names them.",
             effect: Effect::Read,
             properties: || json!({
                 "query": { "type": "string", "description": "A question or search terms, plus any operators, e.g. tag:#type/person who works on pricing" },
@@ -202,11 +225,41 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "read_note",
-            description: "Read one note's full Markdown content, with its path, title and daily date.",
+            description: "Read one note's Markdown content, with its path, title and daily date. A long note comes a page at a time: when the result has `nextLine`, call again with `from_line` set to it for the rest.",
             effect: Effect::Read,
-            properties: || json!({ "note": note_schema() }),
+            properties: || json!({
+                "note": note_schema(),
+                "max_tokens": max_tokens_schema(READ_TOKENS),
+                "from_line": { "type": "integer", "minimum": 1, "description": "The line to start at (1-based), from a previous nextLine" }
+            }),
             required: &["note"],
-            build: |args| Ok(Invocation::new("show").positionals(&[required_string(args, "note")?])),
+            build: |args| {
+                Ok(Invocation::new("show")
+                    .option("max-tokens", Some(max_tokens_arg(args, READ_TOKENS)?))
+                    .option("from-line", positive_arg(args, "from_line")?)
+                    .positionals(&[required_string(args, "note")?]))
+            },
+        },
+        Tool {
+            name: "read_notes",
+            description: "Read several notes in one call (up to 50), whole or with `frontmatter_only` just their properties block. Notes that don't resolve come back under `missing`; the rest are still read. Each note is cut at `max_tokens`; one with `nextLine` reads on with read_note.",
+            effect: Effect::Read,
+            properties: || json!({
+                "notes": { "type": "array", "items": note_schema(), "maxItems": 50 },
+                "frontmatter_only": { "type": "boolean" },
+                "max_tokens": max_tokens_schema(READ_MANY_TOKENS)
+            }),
+            required: &["notes"],
+            build: |args| {
+                let notes = string_list(args, "notes")?;
+                if notes.is_empty() {
+                    return Err("`notes` is required".to_string());
+                }
+                Ok(Invocation::new("read")
+                    .flag("frontmatter", bool_arg(args, "frontmatter_only")?)
+                    .option("max-tokens", Some(max_tokens_arg(args, READ_MANY_TOKENS)?))
+                    .positionals(&notes))
+            },
         },
         Tool {
             name: "today",
@@ -330,19 +383,29 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "grep_notes",
-            description: "Every line, in every note, that contains an exact text, with its path and line number. Use it when you need all occurrences (open tasks naming a person, every mention of an amount) rather than the top-ranked notes `search` returns.",
+            description: "Every line, in the notes, that contains an exact text, with its path and line number. Use it when you need all occurrences (open tasks naming a person, every mention of an amount) rather than the top-ranked notes `search` returns. Narrow it with `path` (a folder such as `CRM` or a glob such as `CRM/**/*.md`) and `exclude`. The memory kit's run log and transit (`excluded` in the answer) are left out unless `path` names them. A page ends at `nextCursor`: pass it as `cursor` for the next one.",
             effect: Effect::Read,
             properties: || json!({
                 "text": { "type": "string", "description": "Matched literally, not as a pattern" },
                 "ignore_case": { "type": "boolean" },
-                "limit": limit_schema(200)
+                "path": { "type": "array", "items": { "type": "string" }, "description": "Only notes under these folders or matching these globs" },
+                "exclude": { "type": "array", "items": { "type": "string" }, "description": "Leave out notes under these folders or matching these globs" },
+                "cursor": { "type": "string", "description": "nextCursor of the previous page" },
+                "limit": limit_schema(GREP_LIMIT)
             }),
             required: &["text"],
             build: |args| {
-                Ok(Invocation::new("grep")
+                let mut invocation = Invocation::new("grep")
                     .flag("ignore-case", bool_arg(args, "ignore_case")?)
-                    .option("limit", limit_arg(args)?)
-                    .positionals(&[required_string(args, "text")?]))
+                    .option("limit", Some(limit_arg(args)?.unwrap_or_else(|| GREP_LIMIT.to_string())))
+                    .option("cursor", string_arg(args, "cursor")?);
+                for path in string_list(args, "path")? {
+                    invocation = invocation.option("path", Some(path));
+                }
+                for exclude in string_list(args, "exclude")? {
+                    invocation = invocation.option("exclude", Some(exclude));
+                }
+                Ok(invocation.positionals(&[required_string(args, "text")?]))
             },
         },
         Tool {

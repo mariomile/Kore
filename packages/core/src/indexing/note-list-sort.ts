@@ -10,7 +10,16 @@ export interface SortableNoteRow {
 }
 
 /** What an {@link AllNotesSort} orders by, independent of direction. */
-export type AllNotesSortField = 'updated' | 'title'
+export type AllNotesSortField = 'updated' | 'opened' | 'title'
+
+/**
+ * When this device last opened each document (epoch ms), keyed by
+ * graph-relative path: what the `opened` sort reads. A document missing from
+ * the map was never opened here.
+ */
+export type OpenedAtByPath = ReadonlyMap<string, number>
+
+const NEVER_OPENED: OpenedAtByPath = new Map()
 
 export type AllNotesSortDirection = 'asc' | 'desc'
 
@@ -23,12 +32,16 @@ export function allNotesSortParts(sort: AllNotesSort): {
   return { field, direction }
 }
 
-/** The persisted sort for a field and direction — the inverse of {@link allNotesSortParts}. */
+/**
+ * The persisted sort for a field and direction — the inverse of
+ * {@link allNotesSortParts}. Last opened reads only newest first (the notes
+ * opened longest ago are what "updated, oldest first" already finds).
+ */
 export function allNotesSortFrom(
   field: AllNotesSortField,
   direction: AllNotesSortDirection,
 ): AllNotesSort {
-  return `${field}-${direction}`
+  return field === 'opened' ? 'opened-desc' : `${field}-${direction}`
 }
 
 /**
@@ -37,6 +50,7 @@ export function allNotesSortFrom(
  */
 export const ALL_NOTES_SORT_DEFAULT_DIRECTION: Record<AllNotesSortField, AllNotesSortDirection> = {
   updated: 'desc',
+  opened: 'desc',
   title: 'asc',
 }
 
@@ -54,12 +68,14 @@ const titleCollator = new Intl.Collator(undefined, {
 /**
  * Orders a note list by the user's chosen sort. Pinned notes always lead, in
  * whatever order the caller already put them (explicit pin order, then
- * unordered pins) — the sort only reorders the unpinned tail. Any tie breaks
- * by path for a stable, deterministic order.
+ * unordered pins) — the sort only reorders the unpinned tail. The `opened`
+ * sort reads `openedAt`; notes never opened follow the opened ones, newest
+ * edit first. Any tie breaks by path for a stable, deterministic order.
  */
 export function sortNoteList<T extends SortableNoteRow>(
   notes: readonly T[],
   sort: AllNotesSort,
+  openedAt: OpenedAtByPath = NEVER_OPENED,
 ): T[] {
   const pinned = notes.filter((note) => note.isPinned)
   const rest = notes.filter((note) => !note.isPinned)
@@ -71,6 +87,13 @@ export function sortNoteList<T extends SortableNoteRow>(
       }
       case 'updated-asc': {
         return a.mtime - b.mtime || a.path.localeCompare(b.path)
+      }
+      case 'opened-desc': {
+        return (
+          (openedAt.get(b.path) ?? 0) - (openedAt.get(a.path) ?? 0) ||
+          b.mtime - a.mtime ||
+          a.path.localeCompare(b.path)
+        )
       }
       case 'title-asc': {
         return titleCollator.compare(a.title, b.title) || a.path.localeCompare(b.path)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterLooseFiles, looseFileTitle, mergeFolderItems, sortLooseFiles } from './folder-items'
+import { filterLooseFiles, looseFileTitle, mergeFolderItems } from './folder-items'
 import type { LooseFile } from './loose-files'
 
 function note(path: string, title: string, mtime: number, isPinned = false) {
@@ -34,6 +34,28 @@ describe('mergeFolderItems', () => {
     expect(items.map((item) => item.path)).toEqual(['apple.html', 'm.md', 'zebra.pdf'])
   })
 
+  it('keeps ranked notes in their order, the files after them', () => {
+    const items = mergeFolderItems(
+      [note('b.md', 'B', 1), note('a.md', 'A', 30)],
+      [file('deck.pdf', 20)],
+      null,
+      byTitle,
+    )
+    expect(items.map((item) => item.path)).toEqual(['b.md', 'a.md', 'deck.pdf'])
+  })
+
+  it('sorts files alone, newest or by name', () => {
+    const files = [
+      file('b/mid.pdf', 20),
+      file('a/new.html', 30, 'html'),
+      file('c/old.png', 10, 'image'),
+    ]
+    const paths = (sort: 'updated-desc' | 'title-asc'): string[] =>
+      mergeFolderItems([], files, sort, byTitle).map((item) => item.path)
+    expect(paths('updated-desc')).toEqual(['a/new.html', 'b/mid.pdf', 'c/old.png'])
+    expect(paths('title-asc')).toEqual(['b/mid.pdf', 'a/new.html', 'c/old.png'])
+  })
+
   it('keeps the notes untouched without files', () => {
     const notes = [note('b.md', 'B', 1), note('a.md', 'A', 2)]
     expect(mergeFolderItems(notes, [], 'updated-desc', byTitle).map((item) => item.path)).toEqual([
@@ -53,34 +75,5 @@ describe('loose file names', () => {
     const files = [file('Brand deck.pdf', 1), file('budget.xlsx', 1, 'sheet')]
     expect(filterLooseFiles(files, 'brand').map((f) => f.name)).toEqual(['Brand deck.pdf'])
     expect(filterLooseFiles(files, '')).toBe(files)
-  })
-})
-
-describe('sortLooseFiles', () => {
-  const files = [
-    file('b/mid.pdf', 20),
-    file('a/new.html', 30, 'html'),
-    file('c/old.png', 10, 'image'),
-  ]
-
-  it('orders files newest first, or oldest first', () => {
-    expect(sortLooseFiles(files, 'updated-desc').map((f) => f.path)).toEqual([
-      'a/new.html',
-      'b/mid.pdf',
-      'c/old.png',
-    ])
-    expect(sortLooseFiles(files, 'updated-asc').map((f) => f.path)).toEqual([
-      'c/old.png',
-      'b/mid.pdf',
-      'a/new.html',
-    ])
-  })
-
-  it('orders files by name, a page without its extension', () => {
-    expect(sortLooseFiles(files, 'title-asc').map((f) => f.path)).toEqual([
-      'b/mid.pdf',
-      'a/new.html',
-      'c/old.png',
-    ])
   })
 })

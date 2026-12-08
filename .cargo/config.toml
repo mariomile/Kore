@@ -1,0 +1,9 @@
+# llama.cpp (ggml, the `kore-embed` crate) compiles its CPU kernels for the
+# Rust target's features, and the x86_64 targets have no AVX2. These turn on
+# the AVX2 kernels for ggml only; `kore_embed::supported` checks the CPU before
+# the runtime loads. ggml reads them only on x86.
+# https://github.com/utilityai/llama-cpp-rs/blob/0.1.161/llama-cpp-sys-2/build.rs
+[env]
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"

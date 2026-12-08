@@ -5,6 +5,7 @@ import { formatMobileDayTitle } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { IncomingBacklinks } from '@/mobile/incoming-backlinks'
 import { MOBILE_CONTENT_GUTTER } from '@/mobile/mobile-content-gutter'
+import { OnThisDay } from '@/mobile/on-this-day'
 import { useScrollRestore } from '@/mobile/use-scroll-restore'
 import { useSettings } from '@/providers/settings-provider'
 
@@ -144,6 +145,7 @@ export function DaySlide({
             desktop panel; a daily-note backlink swipes the carousel to that
             date rather than pushing a screen. */}
         <IncomingBacklinks path={dailyPath(day)} className={cn(MOBILE_CONTENT_GUTTER, 'pb-4')} />
+        <OnThisDay date={day} className={cn(MOBILE_CONTENT_GUTTER, 'pb-4')} />
       </div>
     </div>
   )

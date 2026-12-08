@@ -34,6 +34,11 @@ export {
   type VaultCloudSyncOptions,
 } from './cloud/vault-sync'
 export {
+  agentSetupMessage,
+  claudeConnectorInstallUrl,
+  remoteMcpConfigJson,
+} from './cloud/agent-setup'
+export {
   connectorUrl as koreCloudConnectorUrl,
   tokenPageUrl as koreCloudTokenPageUrl,
   KoreCloud,

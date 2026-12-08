@@ -41,6 +41,8 @@ export {
   birthPathForTitle,
   homePathForTaggedInboxNote,
   typeFoldersForNote,
+  tagMemberFolders,
+  type TagMemberFolder,
   slugPathForTitle,
   templateSlugPathForTitle,
   titleFilePathForRetitle,
@@ -184,6 +186,13 @@ export {
   type LinkedNoteRank,
 } from './insights'
 export {
+  loadOnThisDay,
+  type DayNote,
+  type OnThisDay,
+  type OnThisDayOptions,
+  type OnThisDayYear,
+} from './on-this-day'
+export {
   nextOccurrenceAppends,
   nextOccurrenceContent,
   nextOccurrenceDate,
@@ -223,8 +232,15 @@ export {
   sortNoteList,
   type AllNotesSortDirection,
   type AllNotesSortField,
+  type OpenedAtByPath,
   type SortableNoteRow,
 } from './note-list-sort'
+export {
+  backlinkSortParts,
+  pickBacklinkSort,
+  type BacklinkSortDirection,
+  type BacklinkSortField,
+} from './backlink-sort'
 export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
@@ -348,21 +364,15 @@ export {
 } from './filtered-search'
 export { firstImageAssets } from './asset-refs'
 export { looseFiles, looseFilesAffectedBy, type LooseFile, type LooseFileKind } from './loose-files'
-export {
-  filterLooseFiles,
-  looseFileTitle,
-  mergeFolderItems,
-  sortLooseFiles,
-  type FolderItem,
-} from './folder-items'
+export { filterLooseFiles, looseFileTitle, mergeFolderItems, type FolderItem } from './folder-items'
 export {
   FILE_KIND_FILTERS,
   fileKindLabel,
   fileKindShowsNotes,
   filterLooseFilesByKind,
+  pagesBesideNotes,
   type FileKindFilter,
 } from './file-kind-filter'
-export { recallSearchHits, type RecallHit } from './recall-search'
 export {
   rewriteLinksForTitleChange,
   rewritePathLinksForMove,

@@ -1,5 +1,5 @@
 ---
-cyber_brain: "0.5"
+cyber_brain: "0.6"
 owner: "{{OWNER}}"
 language: "{{LANGUAGE}}"
 writers: "{{WRITERS}}"
@@ -21,7 +21,7 @@ content:
   sources: Sources
 ---
 
-<!-- cyber-brain:begin v0.5 -->
+<!-- cyber-brain:begin v0.6 -->
 # AGENTS.md
 
 This folder is {{OWNER}}'s second brain, managed with cyber-brain. It is the
@@ -113,6 +113,8 @@ not your choice.
 - Dates without a year: deadlines are the next occurrence, past events the last.
   Say how you read them.
 - Never rewrite text the user wrote. Add lines, close facts with `until:`.
+- A new note opens with a `# <Title>` line, the same title as its file name
+  (and its frontmatter `title:`, if any): that line is the name every tool shows.
 - Never store secrets: passwords, tokens, keys, card or account numbers.
 - Files marked `sensitivity: private` stay inside this folder.
 - Structure is English. Content keeps the language it was written in.

@@ -332,7 +332,7 @@ describe('CommandPalette', () => {
     searchWithFilters.mockResolvedValue([
       { path: 'notes/text.md', title: 'Immediate text match', dailyDate: null, snippet: null },
     ])
-    let complete!: (value: never[]) => void
+    let complete: ((value: never[]) => void) | undefined
     retrieve.mockReset().mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -344,19 +344,30 @@ describe('CommandPalette', () => {
     // The palette's admission debounce is a timer, so the typing cadence runs
     // on a fake clock: wall-clock gaps between `fill` round trips (slow on
     // WebKit under CI load) must not decide which prefix gets admitted.
+    // A prefix's searches start in the commit of the palette's deferred
+    // query, on React's own scheduler. Wait for it on the real clock:
+    // `vi.waitFor` would advance the fake one on every poll.
+    const realSetTimeout = globalThis.setTimeout
+    const searchStarted = async (prefix: string) => {
+      const deadline = performance.now() + 5_000
+      while (suggestWikiTargets.mock.lastCall?.[0] !== prefix) {
+        if (performance.now() > deadline) {
+          expect(suggestWikiTargets).toHaveBeenLastCalledWith(prefix, 8, expect.anything())
+        }
+        await new Promise((resolve) => realSetTimeout(resolve, 10))
+      }
+    }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const query = 'performance'
     try {
       for (const prefix of Array.from(query, (_, end) => query.slice(0, end + 1))) {
         await input.fill(prefix)
+        // That commit also cancels the previous prefix's admission, so the
+        // fake clock moves only once it has landed: on a loaded WebKit runner
+        // it can trail `fill` by more than a whole admission window.
+        await searchStarted(prefix)
         await vi.advanceTimersByTimeAsync(HYBRID_ADMISSION_DELAY_MS / 2)
       }
-      // The final query's searches start in one commit; once they have, its
-      // admission timer is pending on the fake clock and the quiet period can
-      // elapse.
-      await vi.waitFor(() =>
-        expect(suggestWikiTargets).toHaveBeenLastCalledWith(query, 8, expect.anything()),
-      )
       expect(retrieve).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(HYBRID_ADMISSION_DELAY_MS)
       await vi.waitFor(() => expect(retrieve).toHaveBeenCalled())
@@ -370,8 +381,10 @@ describe('CommandPalette', () => {
       })
     } finally {
       vi.useRealTimers()
+      // Settle the admitted search even on failure: admission is module-wide,
+      // and a pending one would stall every later test's hybrid search.
+      complete?.([])
     }
-    complete([])
   })
 
   it('admits only the latest query after an active search and cancels queued work on close', async () => {

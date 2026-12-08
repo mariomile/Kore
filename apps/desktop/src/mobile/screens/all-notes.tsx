@@ -1,6 +1,6 @@
 import { useDeferredValue, useId, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Note, SearchOff, SortVertical } from '@/components/icons'
+import { ChevronLeft, Note, SearchOff, SortVertical } from '@/components/icons'
 import {
   fileKindShowsNotes,
   foldTag,
@@ -80,7 +80,7 @@ export function MobileAllNotes({
 }: MobileAllNotesProps): ReactElement {
   const { graph } = useGraph()
   const { settings, updateSettings } = useSettings()
-  const { navigate, arrivalSeq, arrivalFocusEditor } = useRouter()
+  const { navigate, back, canBack, arrivalSeq, arrivalFocusEditor } = useRouter()
   const { scopeRef, barRef } = useBarHeightVar('--mobile-header-height')
   const bridgeReady = useBridgeReady()
   const enabled = bridgeReady && graph !== null
@@ -163,15 +163,24 @@ export function MobileAllNotes({
 
   return (
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
-      {/* Notes and Tasks are root tabs the bottom bar already names: the
-          title stays for VoiceOver only, so the search sits at the top. */}
-      <h1 className="sr-only">Notes</h1>
+      {/* Pushed from the Notes home: back, then the search at the top; the
+          title stays for VoiceOver only. */}
+      <h1 className="sr-only">All notes</h1>
       <header
         ref={barRef}
         className="mobile-glass-bar absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
         style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
       >
         <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
+            aria-label="Back"
+            onClick={() => (canBack ? back() : navigate({ kind: 'notes' }))}
+          >
+            <ChevronLeft />
+          </Button>
           <SearchInput
             ref={searchInputRef}
             placeholder="Search anything…"

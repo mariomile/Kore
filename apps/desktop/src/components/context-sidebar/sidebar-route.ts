@@ -21,6 +21,7 @@ export function contextSidebarTarget(route: Route, today: string): ContextSideba
     case 'localGraph':
       return { kind: 'note', path: route.path }
     case 'allNotes':
+    case 'notes':
     case 'search':
     case 'tasks':
     case 'chat':

@@ -14,6 +14,7 @@ export function tabRootFor(route: Route): MobileTab | null {
     case 'today':
     case 'daily':
       return 'daily'
+    case 'notes':
     case 'allNotes':
     case 'search':
       return 'all'
@@ -117,7 +118,7 @@ export function MobileTabBar({
           />
           <TabButton
             tab="all"
-            label="All"
+            label="Notes"
             icon={<Notes aria-hidden className="size-6" />}
             active={tab === 'all'}
             onClick={() => onSelect('all')}

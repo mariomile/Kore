@@ -302,9 +302,8 @@ export function CollectionBoard({
   const commitProperties = useCommitNoteProperties()
   const createNote = useCreateCollectionNote(tag, type)
   const { moves, record } = useOptimisticMoves<BoardMove>(entries)
-  // The cards' open-task badges (the project pulse) — one batched read.
-  const entryPaths = useMemo(() => (entries ?? []).map((entry) => entry.path), [entries])
-  const taskCounts = useOpenTaskCounts(entryPaths)
+  // The cards' open-task badges (the project pulse) — one vault-wide read.
+  const taskCounts = useOpenTaskCounts()
   // The dragged card's path lives in React state, not only in the
   // DataTransfer: `dragover` cannot read the payload (spec), and gating the
   // handlers on it keeps foreign drags (files onto the window) refused.

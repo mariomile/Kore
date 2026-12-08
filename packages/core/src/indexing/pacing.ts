@@ -1,3 +1,6 @@
+import type { Tree } from '@meowdown/markdown'
+import { startBodyParse } from '../markdown/grammar'
+
 /**
  * Event-loop pacing for the long index passes. A pass over thousands of
  * notes parses and hashes on the webview's only thread; without explicit
@@ -78,5 +81,27 @@ export function createPassPacer(): PassPacer {
       resumedAt = performance.now()
       return true
     },
+  }
+}
+
+/**
+ * {@link parseBody}, offering the thread back every
+ * {@link INDEX_PASS_WORK_BUDGET_MS}: Lezer's partial parse advances one
+ * block at a time, so a long note (a 280k-character import, a meeting
+ * transcript) parses across many short tasks instead of one that freezes
+ * clicks and scrolling for its whole length. Same grammar, same tree.
+ */
+export async function parseBodyPaced(body: string): Promise<Tree> {
+  const parse = startBodyParse(body)
+  let resumedAt = performance.now()
+  for (;;) {
+    const tree = parse.advance()
+    if (tree !== null) {
+      return tree
+    }
+    if (performance.now() - resumedAt >= INDEX_PASS_WORK_BUDGET_MS) {
+      await yieldToEventLoop()
+      resumedAt = performance.now()
+    }
   }
 }

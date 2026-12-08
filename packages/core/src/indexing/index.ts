@@ -85,7 +85,7 @@ export {
   getNoteIdsByPath,
   getNotePreview,
   getNotesByTag,
-  countOpenTasksForNotes,
+  countOpenTasks,
   getOpenTasks,
   getOpenTasksForNote,
   getTasksForTag,

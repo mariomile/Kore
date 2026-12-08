@@ -14,3 +14,11 @@ import { gfmParser, type Tree } from '@meowdown/markdown'
 export function parseBody(body: string): Tree {
   return gfmParser.parse(body)
 }
+
+/**
+ * The same parse, one block per `advance()` call, for callers that pace a
+ * long body across tasks (see `parseBodyPaced` in `indexing/pacing.ts`).
+ */
+export function startBodyParse(body: string): ReturnType<typeof gfmParser.startParse> {
+  return gfmParser.startParse(body)
+}

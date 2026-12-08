@@ -13,7 +13,7 @@ export {
   type BacklinkSourceCursor,
 } from './queries-backlinks'
 export {
-  countOpenTasksForNotes,
+  countOpenTasks,
   getCompletedTasks,
   getOpenTasks,
   getOpenTasksForNote,

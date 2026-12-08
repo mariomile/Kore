@@ -1,6 +1,7 @@
 import type { SyntaxNode, Tree } from '@meowdown/markdown'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
 import { parseBody } from '../markdown/grammar'
+import { parseBodyPaced } from './pacing'
 import { unescapeMarkdownText } from '../markdown/plain-text'
 import { normalizeWikiTarget } from '../markdown/resolve'
 import { isWikiNodeName, wikiBracketStart } from '../markdown/wiki-nodes'
@@ -284,12 +285,27 @@ export interface BlockContextSource {
   readonly frontmatterTitled: boolean
 }
 
-/** Parse a note's full source once for repeated {@link blockContextAt} calls. */
-export function prepareBlockContext(content: string): BlockContextSource {
+function unparsedSource(content: string): Omit<BlockContextSource, 'tree'> {
   const { raw, body, bodyOffset } = splitFrontmatter(content)
   const title = (parseFrontmatter(raw).data as Record<string, unknown>)['title']
   const frontmatterTitled = typeof title === 'string' && title.trim() !== ''
-  return { body, bodyOffset, tree: parseBody(body), frontmatterTitled }
+  return { body, bodyOffset, frontmatterTitled }
+}
+
+/** Parse a note's full source once for repeated {@link blockContextAt} calls. */
+export function prepareBlockContext(content: string): BlockContextSource {
+  const source = unparsedSource(content)
+  return { ...source, tree: parseBody(source.body) }
+}
+
+/**
+ * {@link prepareBlockContext} parsed across short tasks, for reads that
+ * prepare many sources at once (a backlinks page reads every linking note,
+ * and one long source used to hold the thread for its whole parse).
+ */
+export async function prepareBlockContextPaced(content: string): Promise<BlockContextSource> {
+  const source = unparsedSource(content)
+  return { ...source, tree: await parseBodyPaced(source.body) }
 }
 
 /**

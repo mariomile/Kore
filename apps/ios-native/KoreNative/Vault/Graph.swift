@@ -201,10 +201,11 @@ extension Vault {
         return map
     }
 
-    /// The notes carrying `tag`, newest first.
+    /// The notes carrying `tag` or a tag nested under it (`work` takes
+    /// `work/deep`), newest first.
     func notes(tagged tag: String) -> [NoteSummary] {
         guard let db = openIndex() else {
-            let paths = scanTags()[tag] ?? []
+            let paths = scanTags().filter { $0.key == tag || $0.key.hasPrefix(tag + "/") }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
             return paths.compactMap { path -> NoteSummary? in
                 guard let text = try? read(path) else { return nil }
                 let summary = NoteText.summarize(String(text.prefix(4096)), fileName: ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
@@ -217,7 +218,7 @@ extension Vault {
         let sql = """
             SELECT DISTINCT n.path, n.title, n.preview, n.mtime
             FROM tags t JOIN notes n ON n.path = t.note_path
-            WHERE t.tag = ?1 ORDER BY n.mtime DESC
+            WHERE t.tag = ?1 OR substr(t.tag, 1, length(?1) + 1) = ?1 || '/' ORDER BY n.mtime DESC
             """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }

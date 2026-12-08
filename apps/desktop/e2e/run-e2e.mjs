@@ -251,7 +251,7 @@ try {
 
   await step('an agent profile is born with a soul and becomes active', async () => {
     const openAgents = async () => {
-      await page.getByRole('button', { name: 'Search' }).click()
+      await page.getByRole('button', { name: 'Search', exact: true }).click()
       const palette = page.getByRole('dialog', { name: 'Command palette' })
       await palette.getByPlaceholder('Search notes, or > for commands…').fill('>Agents')
       await palette.getByText('Agents', { exact: true }).click()

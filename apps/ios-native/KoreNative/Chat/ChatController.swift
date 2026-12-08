@@ -118,6 +118,23 @@ final class ChatController {
         }
     }
 
+    /// Puts back what one tool line changed (#860) and marks it undone.
+    /// Returns why it could not, when a note moved on since.
+    func undo(_ line: ToolActivity, in message: ChatMessage, vault: Vault) -> String? {
+        guard let changes = line.changes, !changes.isEmpty, line.undone != true,
+              let m = current.messages.firstIndex(where: { $0.id == message.id }),
+              let a = current.messages[m].activity.firstIndex(where: { $0.id == line.id }) else { return nil }
+        do {
+            try ChatUndo.revert(changes, in: vault)
+        } catch {
+            return error.localizedDescription
+        }
+        current.messages[m].activity[a].undone = true
+        history.save(current)
+        for path in Set(changes.map(\.path)) { noteChanged(path) }
+        return nil
+    }
+
     /// Saves the conversation as a note in the vault and returns its path.
     func saveAsNote(vault: Vault) -> String? {
         guard !current.messages.isEmpty else { return nil }

@@ -13,6 +13,12 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     let summary: String
     var paths: [String] = []
     var failed = false
+    /// What this line changed in the vault, so the chat can undo it (#860):
+    /// the text before (nil when the line created the note) and after.
+    /// Optional so conversations saved before it still open.
+    var changes: [NoteChange]? = nil
+    /// Set once the user pressed Undo on this line.
+    var undone: Bool? = nil
 
     /// The Kore icon for this tool's row.
     var icon: String {
@@ -32,6 +38,13 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         default: "Sparkles"
         }
     }
+}
+
+/// One note a chat tool changed: enough to put it back while nobody else touched it.
+struct NoteChange: Codable, Hashable, Sendable {
+    let path: String
+    let before: String?
+    let after: String
 }
 
 struct ChatMessage: Codable, Hashable, Identifiable, Sendable {

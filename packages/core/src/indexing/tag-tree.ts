@@ -281,3 +281,43 @@ export async function getTagTreeSignaturesByPath(
 export async function getTagTree(): Promise<TagTreeNode[]> {
   return buildTagTree(await listTagTreeCounts())
 }
+
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+
+/**
+ * The sidebar's tag filter: the rows whose name contains `query` (case- and
+ * accent-blind), with the parents that lead to them, and the parent keys to
+ * open so every match shows. An empty query keeps the tree; null means no
+ * tag matches. The folder shelf's twin (`filterFolderTree`).
+ */
+export function filterTagTree(
+  nodes: readonly TagTreeNode[],
+  query: string,
+): { nodes: readonly TagTreeNode[]; expand: readonly string[] } | null {
+  const needle = query.trim()
+  if (needle === '') {
+    return { nodes, expand: [] }
+  }
+  const matches = (name: string): boolean => {
+    for (let start = 0; start <= name.length - needle.length; start += 1) {
+      if (nameCollator.compare(name.slice(start, start + needle.length), needle) === 0) {
+        return true
+      }
+    }
+    return false
+  }
+  const expand: string[] = []
+  const prune = (node: TagTreeNode): TagTreeNode | null => {
+    if (matches(node.name)) {
+      return node
+    }
+    const children = node.children.map(prune).filter((child) => child !== null)
+    if (children.length === 0) {
+      return null
+    }
+    expand.push(node.key)
+    return { ...node, children }
+  }
+  const kept = nodes.map(prune).filter((node) => node !== null)
+  return kept.length === 0 ? null : { nodes: kept, expand }
+}

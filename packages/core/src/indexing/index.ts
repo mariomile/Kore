@@ -246,6 +246,7 @@ export {
   buildTagTree,
   getTagTree,
   splitTypesFromTags,
+  filterTagTree,
   type TypeShelfEntry,
   listTagTreeCounts,
   type TagTreeCount,

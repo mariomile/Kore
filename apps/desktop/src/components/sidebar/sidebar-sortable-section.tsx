@@ -3,7 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import type { SidebarSection } from '@kore/core'
 import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { cn } from '@/lib/utils'
-import { SidebarDisclosure } from './sidebar-disclosure'
+import { SidebarDisclosure, type SidebarDisclosureSearch } from './sidebar-disclosure'
 
 /**
  * What the shelves list lends each shelf for its header menu: whether it can
@@ -31,6 +31,8 @@ export const SIDEBAR_SECTION_TITLES: Record<SidebarSection, string> = {
 interface SidebarSortableSectionProps {
   /** The persisted shelf identity — also its disclosure's storage key. */
   id: SidebarSection
+  /** The shelf's filter, behind a search button on its header. */
+  search?: SidebarDisclosureSearch | undefined
   children: ReactNode
 }
 
@@ -47,6 +49,7 @@ interface SidebarSortableSectionProps {
  */
 export function SidebarSortableSection({
   id,
+  search,
   children,
 }: SidebarSortableSectionProps): ReactElement {
   const { isDragging, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
@@ -60,6 +63,7 @@ export function SidebarSortableSection({
         title={SIDEBAR_SECTION_TITLES[id]}
         label={SIDEBAR_SECTION_TITLES[id]}
         handle={{ ref: setActivatorNodeRef, listeners }}
+        search={search}
         arrangement={
           arrangement === null
             ? undefined

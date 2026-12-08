@@ -1,5 +1,5 @@
-import { useState, type ReactElement } from 'react'
-import { foldTag } from '@kore/core'
+import { useMemo, useState, type ReactElement } from 'react'
+import { filterTagTree, foldTag } from '@kore/core'
 import { Pin, PinOff } from '@/components/icons'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
 import {
@@ -14,6 +14,7 @@ import { useVaultPins } from '@/hooks/use-vault-pins'
 import { useRouter } from '@/routing/router'
 import { SidebarSortableSection } from './sidebar-sortable-section'
 import { TOP_TAG_KEY_ATTRIBUTE, TagRow, type TagTreeContext } from './sidebar-tag-row'
+import { sidebarTreePadding } from './sidebar-row-style'
 import { useSessionExpanded } from './use-session-expanded'
 
 interface SidebarTagShelfProps {
@@ -38,13 +39,20 @@ export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement |
   const [expanded, toggle] = useSessionExpanded(`kore.workspace-sidebar.${shelf}.expanded`)
   const pins = useVaultPins()
   const [menuType, setMenuType] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const filtered = useMemo(() => filterTagTree(nodes, query), [nodes, query])
 
   if (nodes.length === 0) {
     return null
   }
 
+  // While filtering, every match's parents open on their own; clearing the
+  // field goes back to what the user had expanded.
   const context: TagTreeContext = {
-    expanded,
+    expanded:
+      filtered === null || filtered.expand.length === 0
+        ? expanded
+        : new Set([...expanded, ...filtered.expand]),
     toggle,
     activeKey:
       route.kind === 'allNotes' && route.filter.kind === 'tag' ? foldTag(route.filter.tag) : null,
@@ -53,17 +61,32 @@ export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement |
     configure: setConfiguring,
   }
 
-  const list = (
-    <ul className="mt-2 flex flex-col space-y-px">
-      {nodes.map((node) => (
-        <TagRow key={node.key} node={node} depth={0} context={context} />
-      ))}
-    </ul>
-  )
+  const list =
+    filtered === null ? (
+      <p
+        className="mt-2 text-xs text-text-muted"
+        style={{ paddingLeft: sidebarTreePadding(0, true) }}
+      >
+        {shelf === 'types' ? 'No type matches' : 'No tag matches'}
+      </p>
+    ) : (
+      <ul className="mt-2 flex flex-col space-y-px">
+        {filtered.nodes.map((node) => (
+          <TagRow key={node.key} node={node} depth={0} context={context} />
+        ))}
+      </ul>
+    )
   const menuPinned = menuType !== null && pins.isPinned({ type: menuType })
 
   return (
-    <SidebarSortableSection id={shelf}>
+    <SidebarSortableSection
+      id={shelf}
+      search={{
+        value: query,
+        onChange: setQuery,
+        label: shelf === 'types' ? 'Filter types' : 'Filter tags',
+      }}
+    >
       {shelf === 'types' ? (
         // A type (a top-level row) pins to the sidebar; sub-tags have no menu.
         <ContextMenu>

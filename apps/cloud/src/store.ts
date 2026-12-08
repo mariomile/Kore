@@ -138,8 +138,8 @@ interface NoteRow {
  * n writes takes `counter - (n - 1 - k)`: one statement per batch instead of
  * one per write, which matters under D1's per-invocation query cap.
  */
-const RESERVE_SEQ = `UPDATE counters SET value = value + ?1 WHERE name = 'seq'`
-function seqAt(offsetParam: string): string {
+export const RESERVE_SEQ = `UPDATE counters SET value = value + ?1 WHERE name = 'seq'`
+export function seqAt(offsetParam: string): string {
   return `(SELECT value FROM counters WHERE name = 'seq') - ${offsetParam}`
 }
 

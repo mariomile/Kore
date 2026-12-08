@@ -3,8 +3,8 @@ import {
   SyncDeviceList,
   SyncMethodTiles,
   SyncStatusHero,
-  SyncStorageMeter,
 } from '@/components/settings/sync-overview'
+import { SyncStorageMeter } from '@/components/settings/sync-storage-meter'
 import { SettingsGroup } from '@/mobile/settings-list'
 import { useSyncControls } from '@/providers/sync-controls'
 
@@ -43,7 +43,9 @@ export function MobileSyncOverview(): ReactElement | null {
         <SettingsGroup header="Devices" footer="Add an iPhone from Kore on your Mac.">
           <div className="flex flex-col gap-4 px-4 py-3">
             <SyncDeviceList devices={sync.devices} />
-            {sync.storage !== null ? <SyncStorageMeter storage={sync.storage} /> : null}
+            {sync.storage !== null ? (
+              <SyncStorageMeter storage={sync.storage} files={sync.files} />
+            ) : null}
           </div>
         </SettingsGroup>
       ) : null}

@@ -12,23 +12,28 @@ import {
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { displayNoteTitle } from '@kore/core'
 import { usePinnedNotes } from '@/hooks/use-pinned-notes'
+import { useVaultPins } from '@/hooks/use-vault-pins'
 import { useReorderPinnedNotes } from '@/hooks/use-reorder-pinned-notes'
 import { formatDayLabel } from '@/lib/dates'
 import { useSettings } from '@/providers/settings-provider'
 import { routeForPath, routesEqual } from '@/routing/route'
 import { useRouter } from '@/routing/router'
-import { SidebarPinnedRowPreview } from './sidebar-pinned-row-preview'
+import { SidebarPinnedPlaces } from './sidebar-pinned-places'
+import { PinnedNoteGlyph, SidebarPinnedRowPreview } from './sidebar-pinned-row-preview'
 import { SidebarSortablePinnedRow } from './sidebar-sortable-pinned-row'
 import { SidebarSortableSection } from './sidebar-sortable-section'
 import { DragHaptics } from '@/components/drag-haptics'
+import { cn } from '@/lib/utils'
 
 /**
- * The sidebar's Pinned section (the Mac app's "Pinned" shelf):
- * every pinned note, shelf-ordered, above the Recents feed. Hidden entirely
- * while nothing is pinned — an empty shelf is sidebar noise, not an affordance.
+ * The sidebar's Pinned shelf: the pinned folders and types first (the
+ * vault's `.kore.json` list), then every pinned note, each group in its own
+ * order. Hidden entirely while nothing is pinned — an empty shelf is sidebar
+ * noise, not an affordance.
  */
 export function SidebarPinned(): ReactElement | null {
   const pinned = usePinnedNotes()
+  const pins = useVaultPins()
   const reorder = useReorderPinnedNotes(pinned)
   const { settings } = useSettings()
   const { route } = useRouter()
@@ -54,12 +59,13 @@ export function SidebarPinned(): ReactElement | null {
     setActivePath(null)
   }, [])
 
-  if (pinned.length === 0) {
+  if (pinned.length === 0 && pins.places.length === 0) {
     return null
   }
 
   return (
     <SidebarSortableSection id="pinned">
+      <SidebarPinnedPlaces pins={pins} />
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -72,7 +78,9 @@ export function SidebarPinned(): ReactElement | null {
           items={pinned.map((note) => note.path)}
           strategy={verticalListSortingStrategy}
         >
-          <ul className="mt-2 flex flex-col space-y-px">
+          <ul
+            className={cn('flex flex-col space-y-px', pins.places.length === 0 ? 'mt-2' : 'mt-px')}
+          >
             {pinned.map((note) => (
               <SidebarSortablePinnedRow key={note.path} note={note} />
             ))}
@@ -83,6 +91,7 @@ export function SidebarPinned(): ReactElement | null {
             <SidebarPinnedRowPreview
               active={routesEqual(route, routeForPath(activeNote.path))}
               overlay
+              icon={<PinnedNoteGlyph daily={activeNote.dailyDate !== null} />}
               label={
                 activeNote.dailyDate === null
                   ? displayNoteTitle(activeNote.title)

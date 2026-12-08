@@ -15,6 +15,7 @@ const moveIndexedRows = vi.hoisted(() => vi.fn(async () => {}))
 const removeFromIndexBatch = vi.hoisted(() => vi.fn(async () => {}))
 const getPathLinkSources = vi.hoisted(() => vi.fn(async () => []))
 const getFolderTree = vi.hoisted(() => vi.fn<() => Promise<FolderTreeFolder>>())
+const vaultFile = vi.hoisted(() => ({ settings: { theme: 'kept' } as Record<string, unknown> }))
 
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
@@ -28,6 +29,16 @@ vi.mock('@kore/core', async (importOriginal) => ({
   removeFromIndexBatch,
   getPathLinkSources,
   getPinnedNotes: async () => [],
+  listTagTypes: async () => [],
+  getTagTree: async () => [],
+  readVaultPins: async () => [],
+  // The real read-change-write, over an in-memory `.kore.json`.
+  updateVaultPins: async (change: Parameters<typeof import('@kore/core').updateVaultPins>[0]) => {
+    const core = await import('@kore/core')
+    const next = change(core.storedVaultPins(vaultFile.settings))
+    vaultFile.settings = core.withVaultPins(vaultFile.settings, next)
+    return next
+  },
   getNote: async () => null,
 }))
 vi.mock('@/providers/graph-provider', () => ({
@@ -74,6 +85,7 @@ beforeEach(() => {
   revealFolder.mockClear()
   moveIndexedRows.mockClear()
   removeFromIndexBatch.mockClear()
+  vaultFile.settings = { theme: 'kept' }
 })
 
 describe('SidebarFolders context menu', () => {
@@ -99,6 +111,22 @@ describe('SidebarFolders context menu', () => {
 
     await vi.waitFor(() => expect(moveFolder).toHaveBeenCalledWith('_inbox', 'Inbox', 7))
     expect(moveIndexedRows).toHaveBeenCalledWith('_inbox/GTA 6.md', 'Inbox/GTA 6.md', 3)
+  })
+
+  it('pins a folder to the sidebar in .kore.json, keeping the other keys', async () => {
+    const view = await renderFolders()
+    const activeButton = view.getByRole('button', { name: 'Active 1' })
+    await expect.element(activeButton).toBeVisible()
+
+    await userEvent.click(activeButton, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Pin to Sidebar' }).click()
+    await vi.waitFor(() =>
+      expect(vaultFile.settings).toEqual({ theme: 'kept', pinned: [{ folder: 'Active' }] }),
+    )
+
+    await userEvent.click(activeButton, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Unpin from Sidebar' }).click()
+    await vi.waitFor(() => expect(vaultFile.settings).toEqual({ theme: 'kept' }))
   })
 
   it('protects system folders from rename, move, and trash', async () => {

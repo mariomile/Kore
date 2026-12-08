@@ -88,10 +88,11 @@ export function openTabForRoute(
     case 'daily':
       return { kind: 'surface', surface: 'daily', date: route.date, pinned: false }
     case 'allNotes':
+    case 'notes':
       return {
         kind: 'surface',
         surface: 'allNotes',
-        filter: route.filter,
+        filter: route.kind === 'notes' ? { kind: 'all' } : route.filter,
         pinned: false,
       }
     case 'search':

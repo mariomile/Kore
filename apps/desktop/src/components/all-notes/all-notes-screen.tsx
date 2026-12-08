@@ -15,7 +15,6 @@ import {
   foldTag,
   isDaily,
   listNotes,
-  listNoteTags,
   filterLooseFiles,
   filterLooseFilesByKind,
   fileKindShowsNotes,
@@ -47,7 +46,7 @@ import { createTitledCollectionNote } from '@/lib/tags/create-collection-note'
 import { addTagProperty, removeTagProperty } from '@/lib/tags/schema-edits'
 import { setPeekPath } from '@/lib/selection/peek-store'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
-import { allNotesQueryKey, allNotesTagsQueryKey } from '@/lib/notes/all-notes-query'
+import { allNotesQueryKey } from '@/lib/notes/all-notes-query'
 import type { ModClickEvent } from '@/lib/windows/open-in-new-window'
 import { useListSelection } from '@/lib/selection/use-list-selection'
 import { useScrollRestoration } from '@/lib/use-scroll-restoration'
@@ -62,7 +61,6 @@ import { useSettings } from '@/providers/settings-provider'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { AllNotesBulkBar } from './all-notes-bulk-bar'
-import { AllNotesFilters } from './all-notes-filters'
 import { AllNotesGrid } from './all-notes-grid'
 import { AllNotesTable } from './all-notes-table'
 import { AllNotesViewControls } from './all-notes-view-controls'
@@ -74,6 +72,7 @@ import {
 } from './collection-filter-menu'
 import { ExpandingSearch } from '@/components/ui/expanding-search'
 import { CollectionGroupMenu } from './collection-group-menu'
+import { ShowMenu, type NotesShown } from './show-menu'
 import { searchCollectionEntries } from './collection-search'
 import { CollectionBoard, tableGroupRows } from './collection-board'
 import { CollectionCalendar } from './collection-calendar'
@@ -303,14 +302,21 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
     queryFn: () => listNotes({ tag: listTag, folder }),
     enabled,
   })
-  const { data: facets } = useQuery({
-    queryKey: allNotesTagsQueryKey(graph?.root),
-    queryFn: () => listNoteTags(),
-    enabled,
+  // The Type pill's "No type" count is the whole vault's, so while a type
+  // narrows the list it reads the unfiltered list (cached, shared with All).
+  const { data: everyNote } = useQuery({
+    queryKey: allNotesQueryKey(graph?.root, null, null),
+    queryFn: () => listNotes({ tag: null, folder: null }),
+    enabled: enabled && folderPath === null && tag === null && listTag !== null,
   })
   const allNotesSort = settings.allNotesSort
   const openedAt = useNoteOpensFor(allNotesSort)
   const inboxNotes = useMemo(() => allNotes?.filter((note) => note.isInbox), [allNotes])
+  const noTypeCount = useMemo(
+    () =>
+      listTag === null ? inboxNotes?.length : everyNote?.filter((note) => note.isInbox).length,
+    [listTag, inboxNotes, everyNote],
+  )
   const titleNeedle = titleQuery.trim().toLocaleLowerCase()
   const matchingNotes = useMemo(
     () =>
@@ -493,35 +499,19 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
       }),
     [navigateNoteLink],
   )
-  // The Notes page's two filters compose: Inbox and the type chips narrow
-  // the notes, File type picks notes or one kind of loose file. A loose file
-  // has no type and is never in the Inbox, so a file kind lists the whole
-  // vault's (All) and a narrowing chip lists notes: each control always
-  // says what the list shows, and neither hides the other.
-  const handleFilterSelect = useCallback(
-    (next: NoteListFilter) => {
-      const narrowsNotes = next.kind === 'inbox' || (next.kind === 'all' && next.tag != null)
-      if (narrowsNotes && !fileKindShowsNotes(fileKind)) {
-        updateSettings({ allNotesFileKind: null })
+  // The Notes page's Show pill names one list: which notes, or one kind of
+  // loose file (a file has no type, so a file kind lists the whole vault's).
+  const handleShow = useCallback(
+    (next: NotesShown) => {
+      if (next.fileKind !== fileKind) {
+        updateSettings({ allNotesFileKind: next.fileKind })
       }
-      navigate({ kind: 'allNotes', filter: next })
-    },
-    [navigate, fileKind, updateSettings],
-  )
-  const handleFileKindChange = useCallback(
-    (next: FileKindFilter | null) => {
-      if (folderPath !== null) {
-        setFolderFileKind(next)
-        return
-      }
-      updateSettings({ allNotesFileKind: next })
-      if (!fileKindShowsNotes(next) && (inbox || listTag !== null)) {
-        navigate({ kind: 'allNotes', filter: { kind: 'all' } })
+      if (JSON.stringify(next.filter) !== JSON.stringify(filter)) {
+        navigate({ kind: 'allNotes', filter: next.filter })
       }
     },
-    [folderPath, updateSettings, inbox, listTag, navigate],
+    [navigate, filter, fileKind, updateSettings],
   )
-
   // The bulk-trash confirm: the screen owns whether it's open and which paths it
   // acts on (snapshotted at open time, since the delete prunes the live
   // selection); the dialog owns the delete and its error. Daily rows remain
@@ -581,13 +571,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
       ref={rootRef}
       tabIndex={-1}
       aria-label={
-        folderPath !== null
-          ? `Folder ${folderPath}`
-          : tag === null
-            ? inbox
-              ? 'Inbox'
-              : 'All notes'
-            : `#${tag}`
+        folderPath !== null ? `Folder ${folderPath}` : tag === null ? 'All notes' : `#${tag}`
       }
       // The grid's cards stand on the sunken ground (grid-card-classes.ts);
       // every other view keeps the page, and a folder's cards sink on it.
@@ -610,7 +594,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
         {folderPath !== null ? (
           <FolderPathTitle folder={folderPath} className="flex-1" />
         ) : tag === null ? (
-          <h1 className="app-bar-title text-text">{inbox ? 'Inbox' : 'Notes'}</h1>
+          <h1 className="app-bar-title text-text">Notes</h1>
         ) : (
           <TagPageTitle tag={tag} icon={tagType?.icon} />
         )}
@@ -619,16 +603,15 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (
-              <AllNotesFilters
-                filter={filter}
-                facets={facets ?? []}
-                // Under a type chip the list (and so its inbox subset) is that
-                // type only — a count there would read as the whole Inbox.
-                inboxCount={listTag === null ? inboxNotes?.length : undefined}
-                onSelect={handleFilterSelect}
+              <ShowMenu
+                shown={{ filter, fileKind }}
+                noTypeCount={noTypeCount}
+                onShow={handleShow}
               />
             )}
-            <FileKindMenu value={fileKind} onChange={handleFileKindChange} />
+            {folderPath !== null ? (
+              <FileKindMenu value={fileKind} onChange={setFolderFileKind} />
+            ) : null}
             <AllNotesViewControls view={view} onViewChange={setViewMode} />
             {folderPath !== null ? (
               <>
@@ -830,7 +813,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
                 <p className="py-8 pl-12 pr-7 text-sm text-text-muted">No matching files.</p>
               )
             ) : inbox && notes?.length === 0 ? (
-              <p className="py-8 pl-12 pr-7 text-sm text-text-muted">Inbox is empty.</p>
+              <p className="py-8 pl-12 pr-7 text-sm text-text-muted">Every note has a type.</p>
             ) : folderPath !== null &&
               notes?.length === 0 &&
               filesAmongNotes.length === 0 &&

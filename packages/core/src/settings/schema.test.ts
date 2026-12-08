@@ -83,7 +83,6 @@ describe('settingsSchema', () => {
       timeFormat: '12h',
       dateFormat: 'mdy',
       weekStartDay: 'monday',
-      allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
       backlinksSort: 'date-desc',
@@ -184,7 +183,6 @@ describe('settingsSchema', () => {
     expect(DEFAULT_SETTINGS.timeFormat).toBe('12h')
     expect(DEFAULT_SETTINGS.dateFormat).toBe('mdy')
     expect(DEFAULT_SETTINGS.weekStartDay).toBe('monday')
-    expect(DEFAULT_SETTINGS.allNotesFilterTags).toEqual(['book', 'link', 'person'])
     expect(DEFAULT_SETTINGS.allNotesSort).toBe('updated-desc')
     expect(DEFAULT_SETTINGS.calendarEnabled).toBe(false)
     expect(DEFAULT_SETTINGS.calendarIds).toEqual([])
@@ -305,10 +303,6 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ transcriptionLanguage: 42 }).transcriptionLanguage).toBe('')
     expect(settingsSchema.parse({ contactsEnabled: true }).contactsEnabled).toBe(true)
     expect(settingsSchema.parse({ contactsEnabled: false }).contactsEnabled).toBe(false)
-    expect(settingsSchema.parse({ allNotesFilterTags: ['meeting'] }).allNotesFilterTags).toEqual([
-      'meeting',
-    ])
-    expect(settingsSchema.parse({ allNotesFilterTags: [] }).allNotesFilterTags).toEqual([])
     expect(settingsSchema.parse({ allNotesSort: 'updated-desc' }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ allNotesSort: 'updated-asc' }).allNotesSort).toBe('updated-asc')
     expect(settingsSchema.parse({ allNotesSort: 'title-asc' }).allNotesSort).toBe('title-asc')
@@ -434,16 +428,6 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ transcriptionFormat: 0 }).transcriptionFormat).toBe(true)
     expect(settingsSchema.parse({ contactsEnabled: 'yes' }).contactsEnabled).toBe(false)
     expect(settingsSchema.parse({ contactsEnabled: 1 }).contactsEnabled).toBe(false)
-    expect(settingsSchema.parse({ allNotesFilterTags: 'book' }).allNotesFilterTags).toEqual([
-      'book',
-      'link',
-      'person',
-    ])
-    expect(settingsSchema.parse({ allNotesFilterTags: [7] }).allNotesFilterTags).toEqual([
-      'book',
-      'link',
-      'person',
-    ])
     expect(settingsSchema.parse({ allNotesSort: 'random' }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ allNotesSort: 42 }).allNotesSort).toBe('updated-desc')
     expect(settingsSchema.parse({ backlinksSort: 'random' }).backlinksSort).toBe('date-desc')
@@ -537,7 +521,6 @@ describe('settingsSchema', () => {
       timeFormat: '12h',
       dateFormat: 'mdy',
       weekStartDay: 'monday',
-      allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       allNotesSort: 'updated-desc',
       backlinksSort: 'date-desc',

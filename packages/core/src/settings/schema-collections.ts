@@ -25,17 +25,6 @@ export {
 } from '../tags/tag-views'
 
 /**
- * Tags pinned as one-click filters on the All Notes screen, in display order.
- * The defaults mirror the original app's built-in filter tabs (book/link/
- * person); the screen offers every other tag through its Custom menu, so an
- * empty list still filters fine. Matching is case-insensitive at the query —
- * entries here keep whatever casing the user typed.
- */
-export const allNotesFilterTagsSchema = z.array(z.string()).catch(['book', 'link', 'person'])
-
-export type AllNotesFilterTags = z.infer<typeof allNotesFilterTagsSchema>
-
-/**
  * The folders whose page also lists their subfolders' notes. A folder page
  * shows only its subfolders (as cards) and the notes directly inside it
  * unless its graph-relative path is here (Mario, 2026-12-08: a subfolder's

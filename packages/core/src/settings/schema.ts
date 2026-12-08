@@ -36,7 +36,6 @@ import {
   weekStartDaySchema,
 } from './schema-appearance'
 import {
-  allNotesFilterTagsSchema,
   allNotesSortSchema,
   backlinkSortSchema,
   allNotesFileKindSchema,
@@ -407,7 +406,6 @@ const settingsDocumentSchema = z.looseObject({
   timeFormat: timeFormatSchema,
   dateFormat: dateFormatSchema,
   weekStartDay: weekStartDaySchema,
-  allNotesFilterTags: allNotesFilterTagsSchema,
   allNotesView: allNotesViewSchema,
   allNotesSort: allNotesSortSchema,
   backlinksSort: backlinkSortSchema,

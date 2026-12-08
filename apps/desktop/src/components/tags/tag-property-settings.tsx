@@ -157,7 +157,7 @@ export function TagPropertySettings({
             <Select
               value={draft.reverseTag === '' ? '__none' : draft.reverseTag}
               items={{
-                __none: 'Pick a collection',
+                __none: 'Pick a type',
                 ...relationTargetSelectItems(targetTags, draft.reverseTag),
               }}
               onValueChange={(next) => {
@@ -168,7 +168,7 @@ export function TagPropertySettings({
                 }
               }}
             >
-              <SelectTrigger className="flex-1" aria-label="Reverse collection">
+              <SelectTrigger className="flex-1" aria-label="Reverse type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

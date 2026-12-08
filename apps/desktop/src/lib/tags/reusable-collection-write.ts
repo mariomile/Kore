@@ -35,7 +35,7 @@ export async function createReusableCollectionDefinition(
   await saveReusableCollectionDefinition(path, config, generation)
   const definition = parseCollectionDefinitionSource(await readNote(path, generation), path)
   if (definition === null) {
-    throw new Error("The collection definition couldn't be read after it was created.")
+    throw new Error("The saved view couldn't be read after it was created.")
   }
   return definition
 }
@@ -64,7 +64,7 @@ async function updateReusableCollectionDefinition(
     const source = await readNoteSource(definitionPath)
     const snapshot = parseCollectionDefinitionSource(source, definitionPath)
     if (snapshot === null) {
-      throw new Error('The collection definition is unavailable or invalid.')
+      throw new Error('The saved view is unavailable or invalid.')
     }
     const nextConfig = await update(snapshot.config)
     const snapshotConfig = JSON.stringify(snapshot.config)
@@ -74,7 +74,7 @@ async function updateReusableCollectionDefinition(
       (latestSource) => {
         const latest = parseCollectionDefinitionSource(latestSource, definitionPath)
         if (latest === null) {
-          throw new Error('The collection definition is unavailable or invalid.')
+          throw new Error('The saved view is unavailable or invalid.')
         }
         if (JSON.stringify(latest.config) !== snapshotConfig) {
           changedWhileResolving = true
@@ -88,7 +88,7 @@ async function updateReusableCollectionDefinition(
       return
     }
   }
-  throw new Error('The collection definition changed while it was being updated. Try again.')
+  throw new Error('The saved view changed while it was being updated. Try again.')
 }
 
 interface CreateReusableCollectionRowOptions {

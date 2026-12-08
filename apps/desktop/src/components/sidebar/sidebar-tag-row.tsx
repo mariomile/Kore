@@ -1,14 +1,9 @@
-import { useState, type ReactElement } from 'react'
-import { foldTag, tagDisplayName, type TagTreeNode } from '@kore/core'
+import type { ReactElement } from 'react'
+import { tagDisplayName, type TagTreeNode } from '@kore/core'
 import { Settings } from '@/components/icons'
-import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
 import { TagIcon } from '@/components/tags/tag-icon'
-import { useTagIcons } from '@/hooks/use-tag-icons'
-import { useTypeShelves } from '@/hooks/use-type-shelves'
 import { cn } from '@/lib/utils'
-import { useRouter } from '@/routing/router'
 import { SidebarIconSlot } from './sidebar-icon-slot'
-import { SidebarSortableSection } from './sidebar-sortable-section'
 import {
   SIDEBAR_ROW_HEIGHT_CLASS,
   SIDEBAR_TREE_ROW_CLASS,
@@ -16,11 +11,9 @@ import {
   sidebarTreePadding,
 } from './sidebar-row-style'
 import { SidebarTreeIcon } from './sidebar-tree-icon'
-import { useSessionExpanded } from './use-session-expanded'
 
-const EXPANDED_KEY = 'kore.workspace-sidebar.tags.expanded'
-
-interface TagTreeContext {
+/** What every row of one tag tree shares: expansion, selection and actions. */
+export interface TagTreeContext {
   expanded: ReadonlySet<string>
   toggle: (key: string) => void
   activeKey: string | null
@@ -29,67 +22,18 @@ interface TagTreeContext {
   configure: (tag: string) => void
 }
 
-/**
- * The sidebar's unified Tags section (TDR 0005 Amendment I): configured tags
- * sit pinned at the top (carrying any unconfigured sub-tags beneath them via
- * `splitTypesFromTags`), followed by a subtle divider and every remaining tag.
- * Hovering any row reveals its configure button.
- */
-export function SidebarTags(): ReactElement | null {
-  const { types: pinnedNodes, tags: remainingTree } = useTypeShelves()
-  const icons = useTagIcons()
-  const { route, navigate } = useRouter()
-  const [configuring, setConfiguring] = useState<string | null>(null)
-  const [expanded, toggle] = useSessionExpanded(EXPANDED_KEY)
-
-  if (pinnedNodes.length === 0 && remainingTree.length === 0) {
-    return null
-  }
-
-  const activeKey =
-    route.kind === 'allNotes' && route.filter.kind === 'tag' ? foldTag(route.filter.tag) : null
-  const shared: TagTreeContext = {
-    expanded,
-    toggle,
-    activeKey,
-    icons,
-    open: (tag: string) => navigate({ kind: 'allNotes', filter: { kind: 'tag', tag } }),
-    configure: setConfiguring,
-  }
-
-  return (
-    <SidebarSortableSection id="tags" title="Tags" label="Tags">
-      {pinnedNodes.length > 0 ? (
-        <ul className="mt-2 flex flex-col space-y-px">
-          {pinnedNodes.map((node) => (
-            <TagRow key={node.key} node={node} depth={0} context={shared} />
-          ))}
-        </ul>
-      ) : null}
-      {pinnedNodes.length > 0 && remainingTree.length > 0 ? (
-        <div role="separator" className="mx-2.5 my-1.5 border-t border-border/60" />
-      ) : null}
-      {remainingTree.length > 0 ? (
-        <ul className={cn('flex flex-col space-y-px', pinnedNodes.length === 0 && 'mt-2')}>
-          {remainingTree.map((node) => (
-            <TagRow key={node.key} node={node} depth={0} context={shared} />
-          ))}
-        </ul>
-      ) : null}
-      {configuring !== null ? (
-        <TagConfigDialog tag={configuring} onClose={() => setConfiguring(null)} />
-      ) : null}
-    </SidebarSortableSection>
-  )
-}
-
 interface TagRowProps {
   node: TagTreeNode
   depth: number
   context: TagTreeContext
 }
 
-function TagRow({ node, depth, context }: TagRowProps): ReactElement {
+/**
+ * One row of a sidebar tag tree (the Types and Tags shelves): its icon, name
+ * and note count, a chevron when it has sub-tags, and a configure button on
+ * hover.
+ */
+export function TagRow({ node, depth, context }: TagRowProps): ReactElement {
   const active = node.key === context.activeKey
   const hasChildren = node.children.length > 0
   const isOpen = hasChildren && context.expanded.has(node.key)
@@ -131,7 +75,13 @@ function TagRow({ node, depth, context }: TagRowProps): ReactElement {
           <span className="min-w-0 flex-1 truncate text-xs font-medium">
             {tagDisplayName(node.name)}
           </span>
-          <span className="shrink-0 pr-2.5 text-2xs tabular-nums text-text-muted transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0">
+          {/* The count waits for hover, focus or selection, then sits left of the gear. */}
+          <span
+            className={cn(
+              'shrink-0 pr-7 text-2xs tabular-nums text-text-muted transition-opacity duration-150',
+              !active && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+            )}
+          >
             {node.count}
           </span>
         </button>

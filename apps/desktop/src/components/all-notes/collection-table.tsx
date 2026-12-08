@@ -700,7 +700,7 @@ export function CollectionTable({
                         <span
                           key={property.key}
                           style={stickyStyle}
-                          title="Read-only because this collection has conflicting property types"
+                          title="Read-only because notes of this type disagree on this property’s kind"
                           className={cn(
                             'relative flex h-full min-w-0 items-center border-r px-2.5',
                             isFrozen && 'z-10 bg-surface',

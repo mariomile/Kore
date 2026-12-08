@@ -92,7 +92,7 @@ async function mount(
 describe('MobileCollectionEmbed', () => {
   it('shows the collection name, its count and the table', async () => {
     const { view } = await mount(fence())
-    const card = view.getByRole('region', { name: 'Collection Project' })
+    const card = view.getByRole('region', { name: 'View Project' })
     await expect.element(card.getByText('2', { exact: true }).first()).toBeVisible()
     await expect.element(card.getByRole('table', { name: 'Project' })).toBeVisible()
     await expect

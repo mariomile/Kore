@@ -227,10 +227,19 @@ struct CaptureSheet: View {
                 IntentInbox.shared.captureTask = false
                 writingTask = true
             }
+            startRecordingIfAsked()
         }
+        // Siri, the widget or a quick action asked while the sheet was already open.
+        .onChange(of: IntentInbox.shared.record) { startRecordingIfAsked() }
         .presentationDetents([.height(recording ? 250 : writingTask ? 112 : 128)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
+    }
+
+    private func startRecordingIfAsked() {
+        guard IntentInbox.shared.record else { return }
+        IntentInbox.shared.record = false
+        withAnimation(.snappy) { recording = true }
     }
 
     private func tile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

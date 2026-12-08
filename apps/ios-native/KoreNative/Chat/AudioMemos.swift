@@ -1,3 +1,4 @@
+import ActivityKit
 import AVFoundation
 import Foundation
 import Observation
@@ -228,6 +229,10 @@ enum AudioMemoEnrichment {
 @MainActor
 @Observable
 final class AudioMemoRecorder {
+    /// The one microphone: the capture sheet, the Live Activity's Stop, Siri
+    /// and the widget all drive this recorder.
+    static let shared = AudioMemoRecorder()
+
     private(set) var recording = false
     private(set) var elapsed: TimeInterval = 0
     /// The last few moments of input level, 0 to 1, oldest first.
@@ -241,9 +246,20 @@ final class AudioMemoRecorder {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var fileURL: URL?
     @ObservationIgnored private var startedAt = Date()
+    /// Where `finish` files the memo: the vault open when recording began.
+    @ObservationIgnored private var vault: Vault?
+    @ObservationIgnored private var activity: Activity<RecordingActivityAttributes>?
 
-    func start() async {
+    init() {
+        RecordingBridge.shared.stop = { [weak self] in
+            guard let self, self.recording else { return false }
+            return (try? self.finish()) ?? false
+        }
+    }
+
+    func start(vault: Vault) async {
         guard !recording else { return }
+        self.vault = vault
         guard await AVAudioApplication.requestRecordPermission() else { denied = true; return }
         do {
             let session = AVAudioSession.sharedInstance()
@@ -261,6 +277,7 @@ final class AudioMemoRecorder {
             elapsed = 0
             levels = Array(repeating: 0, count: Self.barCount)
             recording = true
+            startActivity()
             timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
             }
@@ -282,11 +299,13 @@ final class AudioMemoRecorder {
     /// Stops and returns the recording's temporary file; nil when nothing was recorded.
     func stop() -> URL? {
         guard recording else { return nil }
+        elapsed = Date().timeIntervalSince(startedAt)
         timer?.invalidate()
         timer = nil
         recorder?.stop()
         recorder = nil
         recording = false
+        endActivity()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         defer { fileURL = nil }
         return fileURL
@@ -294,6 +313,36 @@ final class AudioMemoRecorder {
 
     func cancel() {
         if let url = stop() { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Stops and files the recording under `audio-memos/`, then starts the
+    /// transcription pass. False when it was too short to keep.
+    @discardableResult
+    func finish() throws -> Bool {
+        let length = elapsed
+        guard let file = stop() else { return false }
+        guard length >= 0.5, let vault else {
+            try? FileManager.default.removeItem(at: file)
+            return false
+        }
+        _ = try AudioMemos.capture(file, in: vault)
+        Task { await AudioMemos.shared.reconcile(vault: vault) }
+        return true
+    }
+
+    // The Live Activity: the Lock Screen banner and the Dynamic Island, with
+    // Stop. A recording started with the app away keeps it visible.
+    private func startActivity() {
+        for old in Activity<RecordingActivityAttributes>.activities { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let content = ActivityContent(state: RecordingActivityAttributes.ContentState(startedAt: startedAt), staleDate: nil)
+        activity = try? Activity.request(attributes: RecordingActivityAttributes(), content: content)
+    }
+
+    private func endActivity() {
+        guard let activity else { return }
+        self.activity = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 }
 

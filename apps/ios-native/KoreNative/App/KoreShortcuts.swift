@@ -17,6 +17,18 @@ struct KoreShortcuts: AppShortcutsProvider {
             systemImageName: "square.and.pencil"
         )
         AppShortcut(
+            intent: StartRecordingIntent(),
+            phrases: ["Record a memo in \(.applicationName)", "Start recording in \(.applicationName)"],
+            shortTitle: "Record Audio Memo",
+            systemImageName: "mic"
+        )
+        AppShortcut(
+            intent: StopRecordingIntent(),
+            phrases: ["Stop recording in \(.applicationName)", "Save my memo in \(.applicationName)"],
+            shortTitle: "Stop Recording",
+            systemImageName: "stop.circle"
+        )
+        AppShortcut(
             intent: OpenNoteIntent(),
             phrases: ["Open \(\.$target) in \(.applicationName)", "Open a note in \(.applicationName)"],
             shortTitle: "Open Note",

@@ -11,7 +11,7 @@ const toggleSidebar = vi.hoisted(() => vi.fn())
 const openPalette = vi.hoisted(() => vi.fn())
 const navigate = vi.hoisted(() => vi.fn())
 const navSettings = vi.hoisted(() => ({
-  sidebarNav: ['daily', 'newNote', 'allNotes', 'tasks', 'graph'] as const,
+  sidebarNav: ['daily', 'allNotes', 'tasks', 'chat', 'graph'] as const,
   hiddenSidebarItems: [] as string[],
 }))
 

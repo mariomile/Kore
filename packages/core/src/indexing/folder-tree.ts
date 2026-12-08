@@ -166,6 +166,46 @@ export function hasOwnFolders(tree: FolderTreeFolder): boolean {
   return tree.folders.some((folder) => !KORE_FOLDERS.has(folder.name))
 }
 
+/**
+ * The Folders shelf's quick filter: `tree` cut down to the folders whose name
+ * contains `query` (case- and accent-insensitive), each kept whole so it can
+ * still be browsed, under the chain of parents that leads to it. `expand`
+ * lists those parents so the tree can open onto every match. A blank query
+ * returns the tree untouched; no match returns null.
+ */
+export function filterFolderTree(
+  tree: FolderTreeFolder,
+  query: string,
+): { tree: FolderTreeFolder; expand: readonly string[] } | null {
+  const needle = query.trim()
+  if (needle === '') {
+    return { tree, expand: [] }
+  }
+  const matches = (name: string): boolean => {
+    const at = name.length - needle.length
+    for (let start = 0; start <= at; start += 1) {
+      if (collator.compare(name.slice(start, start + needle.length), needle) === 0) return true
+    }
+    return false
+  }
+  const expand: string[] = []
+  const prune = (folder: FolderTreeFolder): FolderTreeFolder | null => {
+    if (folder.path !== '' && matches(folder.name)) {
+      return folder
+    }
+    const folders = folder.folders.map(prune).filter((child) => child !== null)
+    if (folders.length === 0) {
+      return null
+    }
+    if (folder.path !== '') {
+      expand.push(folder.path)
+    }
+    return { ...folder, folders, notes: [] }
+  }
+  const filtered = prune(tree)
+  return filtered === null ? null : { tree: filtered, expand }
+}
+
 /** A folder's display name: its last path segment (`CRM/People` → `People`). */
 export function folderDisplayName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)

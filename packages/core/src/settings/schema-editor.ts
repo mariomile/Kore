@@ -178,10 +178,9 @@ export const contextSidebarWidthSchema = sidebarWidthValueSchema(CONTEXT_SIDEBAR
  * the app; this key only records the arrangement the user dragged them into.
  */
 // There is no "open" shelf any more: it repeated the tab strip row for row.
-// `types` merged back into `tags` (TDR 0005 Amendment I): configured tags sit
-// at the top of `tags` above a divider, and any legacy `types` entry in stored
-// settings is dropped by the normalization below.
-const sidebarSectionEnum = z.enum(['pinned', 'tags', 'folders', 'library'])
+// `types` is its own shelf again (Mario, 2026-12-07: the sidebar shows what a
+// note is, Types, apart from what it is about, Tags).
+const sidebarSectionEnum = z.enum(['pinned', 'folders', 'types', 'tags', 'library'])
 
 export type SidebarSection = z.infer<typeof sidebarSectionEnum>
 
@@ -190,10 +189,11 @@ export const SIDEBAR_SECTION_IDS: readonly SidebarSection[] = sidebarSectionEnum
 
 /**
  * The stored shelf order, normalized to a complete list: unknown or duplicate
- * entries are dropped and any shelf the document does not mention is appended
- * in {@link SIDEBAR_SECTION_IDS} order. That makes the parsed value directly
- * renderable — the sidebar never has to reconcile it — and means a shelf added
- * in a later version simply joins the end of an existing user's arrangement.
+ * entries are dropped and any shelf the document does not mention joins just
+ * before the first shelf that follows it in {@link SIDEBAR_SECTION_IDS}
+ * (the end when none does). That makes the parsed value directly renderable —
+ * the sidebar never has to reconcile it — and means a shelf added in a later
+ * version lands where a fresh install puts it, next to its neighbours.
  */
 export const sidebarSectionsSchema = z
   .array(z.unknown())
@@ -206,17 +206,35 @@ export const sidebarSectionsSchema = z
         ordered.push(parsed.data)
       }
     }
-    return [...ordered, ...SIDEBAR_SECTION_IDS.filter((id) => !ordered.includes(id))]
+    return withMissingInDefaultPlace(ordered, SIDEBAR_SECTION_IDS)
   })
 
 /**
- * The workspace sidebar's primary navigation rows (Daily notes, New note, All
- * notes, Tasks, Graph, and Memory, shown only in a cyber-brain vault), in the
+ * `ordered` completed with every id of `defaults` it lacks, each inserted just
+ * before the first present id that follows it in `defaults`, else at the end,
+ * so a shelf or row added in a release lands beside its neighbours.
+ */
+function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly T[]): T[] {
+  const result = [...ordered]
+  for (const [index, id] of defaults.entries()) {
+    if (result.includes(id)) {
+      continue
+    }
+    const next = defaults.slice(index + 1).find((later) => result.includes(later))
+    result.splice(next === undefined ? result.length : result.indexOf(next), 0, id)
+  }
+  return result
+}
+
+/**
+ * The workspace sidebar's primary navigation (Daily notes, All notes, Tasks,
+ * Chat, Graph, and Memory, shown only in a cyber-brain vault), in the
  * order the user dragged them into. Same closed-set contract as {@link sidebarSectionsSchema}: the rows live in the app, this
  * key only records their arrangement. The terminal is not a row: it opens as
  * a tab from the tab strip's "+" menu.
  */
-const sidebarNavEnum = z.enum(['daily', 'newNote', 'allNotes', 'tasks', 'graph', 'memory'])
+// No "New note" entry: the tab strip's "+" and Mod-N already create one.
+const sidebarNavEnum = z.enum(['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'])
 
 export type SidebarNavItem = z.infer<typeof sidebarNavEnum>
 
@@ -235,7 +253,7 @@ export const sidebarNavSchema = z
         ordered.push(parsed.data)
       }
     }
-    return [...ordered, ...SIDEBAR_NAV_IDS.filter((id) => !ordered.includes(id))]
+    return withMissingInDefaultPlace(ordered, SIDEBAR_NAV_IDS)
   })
 
 /**

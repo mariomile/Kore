@@ -154,7 +154,7 @@ export function MobileCollectionEmbed({
 
   return (
     <section
-      aria-label={`Collection ${title}`}
+      aria-label={`View ${title}`}
       data-testid="collection-embed"
       data-collection-view={view}
       className="my-5 min-w-0 overflow-hidden rounded-2xl border border-border bg-background"
@@ -203,7 +203,7 @@ export function MobileCollectionEmbed({
         {onRemove !== undefined ? (
           <button
             type="button"
-            aria-label="Remove collection from note"
+            aria-label="Remove view from note"
             onClick={onRemove}
             className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted active:bg-surface-hover"
           >
@@ -218,7 +218,7 @@ export function MobileCollectionEmbed({
       ) : null}
 
       {entries === undefined ? (
-        <div className="px-3.5 py-6 text-[14px] text-text-muted">Loading collection…</div>
+        <div className="px-3.5 py-6 text-[14px] text-text-muted">Loading view…</div>
       ) : rows.length === 0 ? (
         <div className="px-3.5 pt-2 pb-5 text-[14px] text-text-muted">
           {embed.filters.length > 0 ? 'No notes match this view.' : 'No notes yet.'}

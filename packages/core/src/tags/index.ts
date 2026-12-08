@@ -155,5 +155,6 @@ export {
   isFolderNoteHome,
   typedNoteFolder,
   withTypeHomeFolder,
+  typeFolderIcons,
 } from './type-folder'
 export { hiddenNoteFieldKeys, isPanelHiddenLooseKey, withNoteFieldHidden } from './note-fields'

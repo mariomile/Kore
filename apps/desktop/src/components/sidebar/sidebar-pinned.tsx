@@ -23,7 +23,7 @@ import { SidebarSortableSection } from './sidebar-sortable-section'
 import { DragHaptics } from '@/components/drag-haptics'
 
 /**
- * The sidebar's Pinned section (the Mac app's "Pinned notes" shelf):
+ * The sidebar's Pinned section (the Mac app's "Pinned" shelf):
  * every pinned note, shelf-ordered, above the Recents feed. Hidden entirely
  * while nothing is pinned — an empty shelf is sidebar noise, not an affordance.
  */
@@ -59,7 +59,7 @@ export function SidebarPinned(): ReactElement | null {
   }
 
   return (
-    <SidebarSortableSection id="pinned" title="Pinned notes" label="Pinned notes">
+    <SidebarSortableSection id="pinned">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

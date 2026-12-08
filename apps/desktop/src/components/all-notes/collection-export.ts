@@ -52,7 +52,7 @@ export async function runCollectionExport(
   entries: readonly CollectionEntry[],
 ): Promise<void> {
   await runFileExport({
-    operation: 'Exporting collection',
+    operation: 'Exporting table',
     defaultPath: exportFileName(tag, 'collection', 'csv'),
     filter: { name: 'CSV', extensions: ['csv'] },
     build: () => collectionCsv(type, entries),

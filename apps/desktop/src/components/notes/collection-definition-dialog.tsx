@@ -252,7 +252,7 @@ export function CollectionDefinitionDialog({
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       setError(message)
-      toast.add({ type: 'error', title: "Couldn't save the collection", description: message })
+      toast.add({ type: 'error', title: "Couldn't save the view", description: message })
       setSaving(false)
     }
   }
@@ -271,9 +271,7 @@ export function CollectionDefinitionDialog({
         }
       >
         <DialogHeader>
-          <DialogTitle>
-            {definition === undefined ? 'Create collection' : 'Configure collection'}
-          </DialogTitle>
+          <DialogTitle>{definition === undefined ? 'Create view' : 'Configure view'}</DialogTitle>
           <DialogDescription>
             Reuse one selection of original notes. Types are alternatives; a relation, when set,
             must also match.
@@ -288,7 +286,7 @@ export function CollectionDefinitionDialog({
               disabled={definition !== undefined}
               onChange={(event) => setName(event.target.value)}
               placeholder="Page"
-              aria-label="Collection name"
+              aria-label="View name"
             />
           </label>
           <PickerSection label="Source types" description="Match a note of any selected type.">

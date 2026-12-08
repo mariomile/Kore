@@ -54,7 +54,7 @@ export function SidebarLibrary(): ReactElement | null {
   }
   const activeKey = route.kind === 'library' ? `${route.root}:${route.path}` : null
   return (
-    <SidebarSortableSection id="library" title="Library" label="Library">
+    <SidebarSortableSection id="library">
       <ul className="mt-2 flex flex-col space-y-px">
         {roots.map((root) => (
           <RootRow

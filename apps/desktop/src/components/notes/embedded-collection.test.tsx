@@ -141,7 +141,7 @@ describe('EmbeddedCollection', () => {
       sorts: [{ key: '$title', direction: 'asc' }],
     })
 
-    await view.getByRole('combobox', { name: 'Collection view' }).click()
+    await view.getByRole('combobox', { name: 'Layout' }).click()
     await view.getByRole('option', { name: 'Board', exact: true }).click()
     expect(onChange).toHaveBeenCalledWith({ ...embed, view: 'board', group: 'author' })
   })
@@ -157,10 +157,10 @@ describe('EmbeddedCollection', () => {
       match: 'all' as const,
     }
     const view = await render(<EmbeddedCollection embed={embed} onChange={onChange} />)
-    await view.getByRole('combobox', { name: 'Group collection' }).click()
+    await view.getByRole('combobox', { name: 'Group by' }).click()
     await view.getByRole('option', { name: 'Status', exact: true }).click()
     expect(onChange).toHaveBeenCalledWith({ ...embed, group: 'status' })
-    await view.getByRole('combobox', { name: 'Collection view' }).click()
+    await view.getByRole('combobox', { name: 'Layout' }).click()
     expect(view.getByRole('option', { name: 'Calendar', exact: true }).query()).toBeNull()
     await view.getByRole('option', { name: 'Board', exact: true }).click()
     expect(onChange).toHaveBeenCalledWith({ ...embed, view: 'board', group: 'status' })
@@ -218,7 +218,7 @@ describe('EmbeddedCollection', () => {
       />,
     )
 
-    await expect.element(view.getByText(/could not be resolved/)).toBeInTheDocument()
+    await expect.element(view.getByText(/could not be found/)).toBeInTheDocument()
   })
 
   it('applies the fence’s filter lines to the rows it shows', async () => {
@@ -303,13 +303,13 @@ describe('EmbeddedCollection', () => {
   it('shows no remove button when the host cannot delete the fence', async () => {
     const view = await render(<EmbeddedCollection embed={TAG_EMBED} />)
     await expect.element(view.getByText('Dune')).toBeInTheDocument()
-    expect(view.getByRole('button', { name: 'Remove collection from note' }).query()).toBeNull()
+    expect(view.getByRole('button', { name: 'Remove view from note' }).query()).toBeNull()
   })
 
   it('removes a tag collection from the note on request', async () => {
     const onRemove = vi.fn()
     const view = await render(<EmbeddedCollection embed={TAG_EMBED} onRemove={onRemove} />)
-    await view.getByRole('button', { name: 'Remove collection from note' }).click()
+    await view.getByRole('button', { name: 'Remove view from note' }).click()
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
 
@@ -321,7 +321,7 @@ describe('EmbeddedCollection', () => {
         onRemove={onRemove}
       />,
     )
-    await view.getByRole('button', { name: 'Remove collection from note' }).click()
+    await view.getByRole('button', { name: 'Remove view from note' }).click()
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
 

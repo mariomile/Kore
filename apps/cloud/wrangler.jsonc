@@ -16,6 +16,7 @@
     { "binding": "OAUTH_KV", "id": "local-dev" },
     { "binding": "PAGES", "id": "local-dev-pages" },
   ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "kore-files" }],
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "VaultLive" }] },
   "migrations": [{ "tag": "live-v1", "new_sqlite_classes": ["VaultLive"] }],
 }

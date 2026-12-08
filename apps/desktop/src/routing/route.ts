@@ -38,6 +38,9 @@ export type Route =
   | { kind: 'daily'; date: string }
   | { kind: 'note'; path: string }
   | { kind: 'allNotes'; filter: NoteListFilter }
+  // The iPhone Notes tab's home: search, the pinned folders and types, and a
+  // row into All notes. The Mac shows All notes for it (its sidebar is the home).
+  | { kind: 'notes' }
   | { kind: 'search'; query: string }
   | { kind: 'tasks' }
   | { kind: 'chat' }
@@ -132,6 +135,7 @@ export function routesEqual(a: Route, b: Route): boolean {
   }
   switch (a.kind) {
     case 'today':
+    case 'notes':
     case 'tasks':
     case 'chat':
     case 'insights':

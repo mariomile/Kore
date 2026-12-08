@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
   loadKoreCloudAccessForVault,
+  refreshKoreCloudPlan,
   refreshKoreCloudWorker,
   startVaultCloudSync,
   type CloudSyncStatus,
@@ -88,11 +89,18 @@ export function CloudSyncProvider({
       if (found.role === 'owner') {
         // Alongside sync, not before it: an older Worker still syncs, and an
         // update (about a minute) must not hold the first pull back.
+        // Then the plan: only a current Worker stores it, and it sets the
+        // space meter's cap after a Cloudflare upgrade.
         void refreshKoreCloudWorker({ fetch: providerFetch, loadBundle: loadKoreCloudWorker })
           .catch(() => null)
-          .then((refreshed) => {
+          .then(async (refreshed) => {
             if (!cancelled) {
               setWorkerRefresh(refreshed)
+            }
+            if (refreshed === 'current' || refreshed === 'updated') {
+              await refreshKoreCloudPlan({ fetch: providerFetch }).catch((cause: unknown) => {
+                console.warn('Kore Cloud plan unavailable:', cause)
+              })
             }
           })
       }
@@ -101,7 +109,8 @@ export function CloudSyncProvider({
         access: found,
         generation: graph.generation,
         fetch: providerFetch,
-        state,
+        state: state.notes,
+        fileState: state.files,
         isActive: windowInUse,
         onStatus: (next) => {
           if (!cancelled) {

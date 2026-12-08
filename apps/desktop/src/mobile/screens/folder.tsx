@@ -25,6 +25,7 @@ import { useFolderTree } from '@/hooks/use-folder-tree'
 import type { MoveTarget } from '@/lib/folders/use-folder-operations'
 import { allNotesQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
+import { useVaultPins } from '@/hooks/use-vault-pins'
 import { FolderActionsDrawer } from '@/mobile/folder-actions-drawer'
 import { FolderRows } from '@/mobile/folder-rows'
 import { LayoutToggle } from '@/mobile/layout-toggle'
@@ -79,6 +80,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
   const recursive = !atTop && includeSubfolders
 
   const [actionsOpen, setActionsOpen] = useState(false)
+  const pins = useVaultPins()
   const [dialog, setDialog] = useState<FolderDialogState | null>(null)
   const [moving, setMoving] = useState<MoveTarget | null>(null)
 
@@ -157,9 +159,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
             size="icon"
             className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
             aria-label="Back"
-            onClick={() =>
-              canBack ? back() : navigate({ kind: 'allNotes', filter: { kind: 'all' } })
-            }
+            onClick={() => (canBack ? back() : navigate({ kind: 'notes' }))}
           >
             <ChevronLeft />
           </Button>
@@ -253,6 +253,8 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
         onOpenChange={setActionsOpen}
         onDialog={setDialog}
         onMove={() => setMoving({ kind: 'folder', path: folder })}
+        pinned={pins.isPinned({ folder })}
+        onTogglePin={() => pins.toggle({ folder })}
         includeSubfolders={includeSubfolders}
         onIncludeSubfoldersChange={setIncludeSubfolders}
       />

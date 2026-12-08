@@ -1,4 +1,5 @@
 import type { Fetch } from './cloudflare'
+import type { CloudPlan, SyncFiles, SyncStorage } from './storage-plan'
 
 /** An agent approved on Kore Cloud's consent page. */
 export interface KoreCloudAgent {
@@ -31,10 +32,19 @@ export interface KoreCloudDevice {
   lastSeenAt: string
 }
 
-/** What `GET /devices` answers: the devices and the database's size. */
+/** What `GET /devices` answers: the devices and the database's size, split and cap. */
 export interface KoreCloudDevices {
   devices: KoreCloudDevice[]
-  storage: { usedBytes: number; limitBytes: number } | null
+  storage: SyncStorage | null
+  /** Attachments in R2 against its free tier; null while files are off, absent before 0.8.0. */
+  files?: SyncFiles | null
+}
+
+/** What a Worker says about itself on `/info`. */
+export interface KoreCloudInfo {
+  name: string
+  version: string
+  files?: boolean
 }
 
 /** One entry of Kore Cloud's change feed; `source: null` is a deletion. */
@@ -78,6 +88,52 @@ export interface CloudPushResult {
   paused?: { deleted: number; tracked: number }
 }
 
+/** One entry of the file feed; `hash: null` is a deletion. */
+export interface CloudFileChange {
+  path: string
+  hash: string | null
+  size: number
+  version: number
+  seq: number
+  author: string | null
+}
+
+export interface CloudFileChangePage {
+  changes: CloudFileChange[]
+  cursor: number
+  more: boolean
+}
+
+/** Point `path` at a stored blob (`hash`), or delete it (`hash: null`). */
+export interface CloudFileWrite {
+  path: string
+  hash: string | null
+  size: number
+  baseVersion: number
+}
+
+export type CloudFileWriteResult =
+  | { path: string; status: 'ok'; version: number; seq: number }
+  | { path: string; status: 'conflict'; version: number; hash: string | null; size: number }
+  | { path: string; status: 'rejected'; reason: string }
+
+export interface CloudFilePushResult {
+  results: CloudFileWriteResult[]
+  paused?: { deleted: number; tracked: number }
+}
+
+/**
+ * What file sync needs from Kore Cloud (see `apps/cloud/src/files.ts`).
+ * `fileChanges` answers null while attachments are off on the Worker (R2
+ * not turned on, or a Worker older than 0.8.0).
+ */
+export interface CloudFileApi {
+  fileChanges(since: number, limit?: number): Promise<CloudFileChangePage | null>
+  pushFiles(writes: CloudFileWrite[], confirmDeletions?: boolean): Promise<CloudFilePushResult>
+  uploadBlob(hash: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>
+  downloadBlob(hash: string): Promise<Uint8Array<ArrayBuffer>>
+}
+
 /** The part of {@link KoreCloud} two-way sync needs, so tests can fake it. */
 export interface CloudSyncApi {
   changes(since: number, limit?: number): Promise<CloudChangePage>
@@ -88,7 +144,7 @@ export interface CloudSyncApi {
  * A client for one Kore Cloud Worker, authenticated with the owner key or a
  * paired device's key (sync and the device list only).
  */
-export class KoreCloud implements CloudSyncApi {
+export class KoreCloud implements CloudSyncApi, CloudFileApi {
   readonly #url: string
   readonly #key: string
   readonly #fetch: Fetch
@@ -143,11 +199,14 @@ export class KoreCloud implements CloudSyncApi {
     return (await response.json()) as T
   }
 
-  /** The Worker's `/info`, or null while it does not answer yet. */
-  async info(): Promise<{ name: string; version: string } | null> {
+  /**
+   * The Worker's `/info`, or null while it does not answer yet. `files` is
+   * false while attachments are off (no R2), absent before Worker 0.8.0.
+   */
+  async info(): Promise<KoreCloudInfo | null> {
     try {
       const response = await this.#fetch(`${this.#url}/info`)
-      return response.ok ? ((await response.json()) as { name: string; version: string }) : null
+      return response.ok ? ((await response.json()) as KoreCloudInfo) : null
     } catch {
       return null
     }
@@ -182,6 +241,66 @@ export class KoreCloud implements CloudSyncApi {
     })
   }
 
+  /** File writes after `since`, or null while attachments are off on the Worker. */
+  async fileChanges(since: number, limit = 200): Promise<CloudFileChangePage | null> {
+    const response = await this.#fetch(
+      `${this.#url}/sync/files/changes?since=${since}&limit=${limit}`,
+      { headers: { authorization: `Bearer ${this.#key}` } },
+    )
+    // 503: R2 is off. 404: a Worker from before files.
+    if (response.status === 503 || response.status === 404) {
+      return null
+    }
+    if (!response.ok) {
+      throw new Error(`Kore Cloud /sync/files/changes: HTTP ${response.status}`)
+    }
+    return (await response.json()) as CloudFileChangePage
+  }
+
+  /** Compare-and-swap file writes; every named blob must be uploaded first. */
+  async pushFiles(
+    writes: CloudFileWrite[],
+    confirmDeletions = false,
+  ): Promise<CloudFilePushResult> {
+    return await this.#request<CloudFilePushResult>('/sync/files/push', {
+      method: 'POST',
+      body: JSON.stringify({ writes, ...(confirmDeletions ? { confirmDeletions } : {}) }),
+    })
+  }
+
+  /** Store a file's bytes under their SHA-256; a blob already there is not sent again. */
+  async uploadBlob(hash: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    const stored = await this.#fetch(`${this.#url}/sync/files/blob/${hash}`, {
+      method: 'HEAD',
+      headers: { authorization: `Bearer ${this.#key}` },
+    })
+    if (stored.ok) {
+      return
+    }
+    const response = await this.#fetch(`${this.#url}/sync/files/blob/${hash}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${this.#key}`,
+        'content-type': 'application/octet-stream',
+      },
+      body: bytes,
+    })
+    if (!response.ok) {
+      throw new Error(`Kore Cloud could not store a file (HTTP ${response.status})`)
+    }
+  }
+
+  /** A blob's bytes. */
+  async downloadBlob(hash: string): Promise<Uint8Array<ArrayBuffer>> {
+    const response = await this.#fetch(`${this.#url}/sync/files/blob/${hash}`, {
+      headers: { authorization: `Bearer ${this.#key}` },
+    })
+    if (!response.ok) {
+      throw new Error(`Kore Cloud could not send a file (HTTP ${response.status})`)
+    }
+    return new Uint8Array(await response.arrayBuffer())
+  }
+
   /** A pairing code for a new device (owner key only), valid ten minutes. */
   async startPairing(): Promise<{ code: string; expiresAt: string }> {
     return await this.#request<{ code: string; expiresAt: string }>('/devices/pair', {
@@ -192,6 +311,14 @@ export class KoreCloud implements CloudSyncApi {
   /** The devices that sync this vault, and how much of the database it uses. */
   async devices(): Promise<KoreCloudDevices> {
     return await this.#request<KoreCloudDevices>('/devices')
+  }
+
+  /** Tells Kore Cloud the user's Cloudflare plan (owner key only), which sets the space cap. */
+  async setPlan(plan: CloudPlan): Promise<void> {
+    await this.#request<{ plan: CloudPlan }>('/storage/plan', {
+      method: 'PUT',
+      body: JSON.stringify({ plan }),
+    })
   }
 
   /** The agents approved on the consent page, newest first. */

@@ -46,6 +46,8 @@ const fresh = {
   [`POST /accounts/${ACCOUNT}/d1/database`]: { uuid: 'db-1' },
   [`GET /accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100`]: [],
   [`POST /accounts/${ACCOUNT}/storage/kv/namespaces`]: { id: 'kv-new' },
+  [`GET /accounts/${ACCOUNT}/r2/buckets?name_contains=kore-files`]: { buckets: [] },
+  [`POST /accounts/${ACCOUNT}/r2/buckets`]: { name: 'kore-files' },
   [`GET /accounts/${ACCOUNT}/workers/scripts`]: [],
   [`PUT /accounts/${ACCOUNT}/workers/scripts/kore-cloud`]: {},
   [`PUT /accounts/${ACCOUNT}/workers/subdomain`]: { subdomain: 'kore-abcdef01' },
@@ -80,6 +82,12 @@ describe('Kore Cloud setup', () => {
       url: 'https://kore-cloud.kore-abcdef01.workers.dev',
       databaseId: 'db-1',
       created: true,
+      files: true,
+    })
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: `/accounts/${ACCOUNT}/r2/buckets`,
+      body: { name: 'kore-files' },
     })
     const namespaces = calls.filter(
       (call) => call.path.endsWith('/kv/namespaces') && call.method === 'POST',
@@ -99,6 +107,30 @@ describe('Kore Cloud setup', () => {
       text: 'owner-key',
     })
     expect(metadata.keep_bindings).toBeUndefined()
+    expect(metadata.bindings).toContainEqual({
+      type: 'r2_bucket',
+      name: 'FILES',
+      bucket_name: 'kore-files',
+    })
+  })
+
+  it('runs without files while R2 is not turned on in the account', async () => {
+    const { [`GET /accounts/${ACCOUNT}/r2/buckets?name_contains=kore-files`]: _list, ...noR2 } =
+      fresh
+    const { fetch, calls } = fakeCloudflare(noR2)
+    const done = await provision(new Cloudflare('token', fetch), {
+      bundle: 'export default {}',
+      layout: '{}',
+      ownerKey: 'owner-key',
+      replaceKey: false,
+    })
+    expect(done.files).toBe(false)
+    const upload = calls.find(
+      (call) => call.method === 'PUT' && call.path.endsWith('/scripts/kore-cloud'),
+    )
+    expect(JSON.stringify((await metadataOf(upload?.body as FormData)).bindings)).not.toContain(
+      'r2_bucket',
+    )
   })
 
   it('updates an existing Worker in place and keeps its key', async () => {
@@ -109,6 +141,9 @@ describe('Kore Cloud setup', () => {
         { id: 'kv-oauth', title: 'kore-oauth' },
         { id: 'kv-pages', title: 'kore-pages' },
       ],
+      [`GET /accounts/${ACCOUNT}/r2/buckets?name_contains=kore-files`]: {
+        buckets: [{ name: 'kore-files' }],
+      },
       [`GET /accounts/${ACCOUNT}/workers/scripts`]: [{ id: 'kore-cloud' }],
       [`GET /accounts/${ACCOUNT}/workers/subdomain`]: { subdomain: 'mario' },
     })

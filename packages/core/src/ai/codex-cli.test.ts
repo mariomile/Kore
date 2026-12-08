@@ -265,6 +265,7 @@ describe('codexCliSystemPrompt edit mode', () => {
         profile: {
           slug: 'riley',
           name: 'Riley',
+          aliases: [],
           provider: null,
           model: null,
           soulPath: 'agents/riley/soul.md',

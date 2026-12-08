@@ -9,7 +9,7 @@ import { useSettings } from '@/providers/settings-provider'
 import { useRouter } from '@/routing/router'
 import { SettingsSection } from '@/components/settings/section'
 import { NewAgentDialog, providerLabel } from './new-agent-dialog'
-import { useAgentProfiles } from './use-agent-profiles'
+import { useActiveAgentProfile, useAgentProfiles } from './use-agent-profiles'
 
 /**
  * Settings → AI in Kore → Personalities: who the AI is in a chat. Each one is
@@ -25,7 +25,8 @@ export function AiPersonalitiesSection(): ReactElement {
   const { profiles, pending, refresh } = useAgentProfiles()
   const [createOpen, setCreateOpen] = useState(false)
   const generation = graph?.generation ?? null
-  const activeSlug = settings.activeAgentProfile
+  const active = useActiveAgentProfile()
+  const activeSlug = active.profile?.slug ?? active.slug
 
   const openNote = (path: string): void => {
     navigate({ kind: 'note', path })

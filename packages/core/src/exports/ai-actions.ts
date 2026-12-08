@@ -175,6 +175,7 @@ export {
 export {
   loadAgentContext,
   listAgentProfiles,
+  resolveAgentProfile,
   createAgentProfile,
   ensureUserMemoryNote,
   agentContextPromptLines,

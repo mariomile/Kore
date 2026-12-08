@@ -103,10 +103,7 @@ export function buildTagTree(rows: readonly TagTreeCount[]): TagTreeNode[] {
   return roots.map(freeze)
 }
 
-/**
- * One row of the sidebar's configured-tags group: a tag with a definition note,
- * carrying any unconfigured sub-tags nested beneath it so no tag appears twice.
- */
+/** One row of the sidebar's Types shelf: a tag with a definition note, flat. */
 export type TypeShelfEntry = TagTreeNode
 
 /**
@@ -114,9 +111,11 @@ export type TypeShelfEntry = TagTreeNode
  * `typeKeys`) and remaining unconfigured tags in one pass (TDR 0005
  * Amendment I):
  * - Every configured tag is hoisted into `types`, sorted by display name,
- *   carrying its pruned unconfigured sub-tags directly beneath it (so `#book`
- *   with `#book/sci-fi` never appears twice). A configured tag no note carries
- *   yet still gets a row with count 0.
+ *   with no children: a type has no subtypes (Mario, 2026-12-08). Its
+ *   unconfigured sub-tags (`#book/sci-fi` under the `#book` type) move to
+ *   `tags` as top-level rows named by their full path (`book/sci-fi`), so
+ *   each still appears exactly once. A configured tag no note carries yet
+ *   still gets a row with count 0.
  * - Pure structural wrapper prefixes (`direct !== true`) whose children were
  *   all hoisted drop cleanly at every depth, while any unconfigured parent
  *   that notes directly carry (`direct === true`) stays reachable in `tags`.
@@ -127,12 +126,15 @@ export function splitTypesFromTags(
 ): { types: TagTreeNode[]; tags: TagTreeNode[] } {
   const wanted = new Set(typeKeys)
   const found = new Map<string, TagTreeNode>()
+  // A type's sub-tags, lifted into the tag list under their full path.
+  const lifted: TagTreeNode[] = []
   const prune = (nodes: readonly TagTreeNode[]): TagTreeNode[] => {
     const kept: TagTreeNode[] = []
     for (const node of nodes) {
       const children = prune(node.children)
       if (wanted.has(node.key)) {
-        found.set(node.key, { ...node, children })
+        found.set(node.key, { ...node, children: [] })
+        lifted.push(...children.map((child) => ({ ...child, name: child.tag })))
         continue
       }
       const emptiedWrapper =
@@ -143,7 +145,7 @@ export function splitTypesFromTags(
     }
     return kept
   }
-  const tags = prune(tree)
+  const tags = [...prune(tree), ...lifted].sort((left, right) => left.key.localeCompare(right.key))
   const types = [...wanted]
     .map((key): TagTreeNode => {
       const node = found.get(key)

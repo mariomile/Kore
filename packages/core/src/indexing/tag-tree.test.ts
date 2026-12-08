@@ -38,7 +38,7 @@ describe('splitTypesFromTags', () => {
     { key: 'book', tag: 'book', count: 2 },
   ])
 
-  it('hoists configured tags with their unconfigured children and drops empty structural wrappers', () => {
+  it('hoists configured tags flat, lifts their sub-tags into tags, and drops empty structural wrappers', () => {
     const { types, tags } = splitTypesFromTags(tree, [
       'type/project',
       'type/person',
@@ -52,19 +52,18 @@ describe('splitTypesFromTags', () => {
         tag: 'Area',
         name: 'Area',
         count: 5,
-        children: [
-          { key: 'area/health', tag: 'Area/health', name: 'health', count: 1, children: [] },
-        ],
+        children: [],
       },
       { key: 'type/person', tag: 'type/person', name: 'person', count: 2, children: [] },
       { key: 'type/project', tag: 'type/Project', name: 'Project', count: 4, children: [] },
       // Defined, but no note is one yet.
       { key: 'recipe', tag: 'recipe', name: 'recipe', count: 0, children: [] },
     ])
-    // `type` only parented types, so it goes; `area` moved up with `area/health`
-    // beneath it, so it never appears twice in the lower tree.
-    expect(tags.map((node) => node.key)).toEqual(['book', 'domain'])
-    expect(tags[1]?.children.map((node) => node.key)).toEqual(['domain/ai'])
+    // `type` only parented types, so it goes; a type has no subtypes, so
+    // `area/health` is a plain tag named by its full path.
+    expect(tags.map((node) => node.key)).toEqual(['area/health', 'book', 'domain'])
+    expect(tags[0]?.name).toBe('Area/health')
+    expect(tags[2]?.children.map((node) => node.key)).toEqual(['domain/ai'])
   })
 
   it('leaves the tree whole when nothing is a type', () => {

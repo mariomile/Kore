@@ -36,12 +36,14 @@ export const allNotesFilterTagsSchema = z.array(z.string()).catch(['book', 'link
 export type AllNotesFilterTags = z.infer<typeof allNotesFilterTagsSchema>
 
 /**
- * The folders whose page lists only the notes directly inside them. A folder
- * page includes its subfolders' notes unless its graph-relative path is
- * here, so the common case stores nothing and a renamed folder falls back to
- * showing everything.
+ * The folders whose page also lists their subfolders' notes. A folder page
+ * shows only its subfolders (as cards) and the notes directly inside it
+ * unless its graph-relative path is here (Mario, 2026-12-08: a subfolder's
+ * notes appear after opening it). The common case stores nothing and a
+ * renamed folder falls back to direct children only. The earlier opt-out
+ * key `folderPagesWithoutSubfolders` is ignored.
  */
-export const folderPagesWithoutSubfoldersSchema = z.array(z.string()).catch([])
+export const folderPagesWithSubfoldersSchema = z.array(z.string()).catch([])
 
 /**
  * How the All Notes screen lays out its notes: the classic table (desktop) /

@@ -2,14 +2,21 @@ import { useState, type ReactElement } from 'react'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import { describe, expect, it } from 'vitest'
-import { TaskSearch } from './task-search'
+import { ExpandingSearch } from './expanding-search'
 
 function Harness({ initial = '' }: { initial?: string }): ReactElement {
   const [value, setValue] = useState(initial)
-  return <TaskSearch value={value} onChange={setValue} />
+  return (
+    <ExpandingSearch
+      value={value}
+      onChange={setValue}
+      label="Search tasks"
+      placeholder="Search or #tag…"
+    />
+  )
 }
 
-describe('TaskSearch', () => {
+describe('ExpandingSearch', () => {
   it('is a round icon until clicked, then a focused field', async () => {
     const view = await render(<Harness />)
 

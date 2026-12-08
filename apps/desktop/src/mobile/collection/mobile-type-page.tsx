@@ -17,6 +17,7 @@ import {
   type TimelineZoom,
 } from '@kore/core'
 import { applyCollectionFilters } from '@/components/all-notes/collection-filter-menu'
+import { searchCollectionEntries } from '@/components/all-notes/collection-search'
 import type {
   CollectionFilter,
   CollectionFilterMatch,
@@ -50,7 +51,7 @@ import { MobileGallery } from './mobile-gallery'
 import { MobileViewBar } from './mobile-view-bar'
 import { MobileViewOptions, type ViewGrouping } from './mobile-view-options'
 import { MOBILE_VIEW_GLYPH, MOBILE_VIEW_LABEL, MobileViewsSheet } from './mobile-views-sheet'
-import { availableTypeViews, mobileTypeView, rowsMatchingTitle } from './mobile-type-view'
+import { availableTypeViews, mobileTypeView } from './mobile-type-view'
 
 /** Stable empty list for a type whose definition stores no views. */
 const NO_TYPE_VIEWS: readonly SavedCollectionView[] = []
@@ -66,7 +67,7 @@ interface MobileTypePageProps {
  * type file, so a view made on one device opens on the other), and the
  * collection as a table, a board, or a gallery. A saved view's sort and
  * filters apply here as they do on the Mac, so the same view shows the same
- * rows. The search narrows by title; the gear opens the type's fields.
+ * rows. The search narrows by title and cells; the gear opens the type's fields.
  */
 export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
   const { graph } = useGraph()
@@ -157,7 +158,8 @@ export function MobileTypePage({ tag }: MobileTypePageProps): ReactElement {
     if (collection === undefined || tagType === undefined) {
       return
     }
-    return rowsMatchingTitle(
+    return searchCollectionEntries(
+      tagType,
       applyCollectionFilters(tagType, collection, collectionFilters, filterMatch),
       deferredQuery,
     )

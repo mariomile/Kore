@@ -373,7 +373,7 @@ describe('Sidebar', () => {
     await expect.element(view.getByTestId('route-probe')).toHaveTextContent('allNotes:type/project')
   })
 
-  it('nests unconfigured sub-tags under their configured parent on the Types shelf', async () => {
+  it('keeps types flat: a sub-tag of a type is listed on Tags under its full path', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
         { key: 'book', tag: 'book', count: 5 },
@@ -388,9 +388,9 @@ describe('Sidebar', () => {
 
     const types = view.getByRole('region', { name: 'Types' })
     await expect.element(types.getByRole('button', { name: /^Book\s*5$/ })).toBeVisible()
-    expect(view.getByRole('button', { name: /^Book\s*5$/ }).elements()).toHaveLength(1)
-    await types.getByRole('button', { name: 'Expand #book' }).click()
-    await expect.element(types.getByRole('button', { name: /^Sci-fi\s*2$/i })).toBeVisible()
+    expect(types.getByRole('button', { name: 'Expand #book' }).query()).toBeNull()
+    const tags = view.getByRole('region', { name: 'Tags' })
+    await expect.element(tags.getByRole('button', { name: /^Book\/sci-fi\s*2$/i })).toBeVisible()
   })
 
   it('keeps a directly used unconfigured parent on Tags when its configured child moves to Types', async () => {

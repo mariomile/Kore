@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   EMPTY_TAG_TYPE,
@@ -64,7 +72,9 @@ import {
   type CollectionFilter,
   type CollectionFilterMatch,
 } from './collection-filter-menu'
+import { ExpandingSearch } from '@/components/ui/expanding-search'
 import { CollectionGroupMenu } from './collection-group-menu'
+import { searchCollectionEntries } from './collection-search'
 import { CollectionBoard, tableGroupRows } from './collection-board'
 import { CollectionCalendar } from './collection-calendar'
 import { CollectionTimeline } from './collection-timeline'
@@ -329,30 +339,38 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
   // one tag's schema — a tag switch drops them at render time.
   const [collectionFilters, setCollectionFilters] = useState<CollectionFilter[]>([])
   const [filterMatch, setFilterMatch] = useState<CollectionFilterMatch>('all')
+  const [tableQuery, setTableQuery] = useState('')
+  const deferredTableQuery = useDeferredValue(tableQuery)
   const [filterTag, setFilterTag] = useState(tag)
   if (filterTag !== tag) {
     setFilterTag(tag)
     setCollectionFilters([])
     setFilterMatch('all')
+    setTableQuery('')
     setOwnOnly(false)
   }
   const filteredCollection = useMemo(
     () =>
       collection === undefined || tagType === undefined
         ? collection
-        : applyCollectionFilters(tagType, collection, collectionFilters, filterMatch),
-    [collection, tagType, collectionFilters, filterMatch],
+        : searchCollectionEntries(
+            tagType,
+            applyCollectionFilters(tagType, collection, collectionFilters, filterMatch),
+            deferredTableQuery,
+          ),
+    [collection, tagType, collectionFilters, filterMatch, deferredTableQuery],
   )
   // Property filters belong to the collection, not the table: the card grid
   // (and export) read the same filtered set so a filter applied on masonry
   // actually hides cards.
   const gridNotes = useMemo(() => {
-    if (notes === undefined || collectionFilters.length === 0 || filteredCollection === undefined) {
+    const narrowed = collectionFilters.length > 0 || deferredTableQuery.trim() !== ''
+    if (notes === undefined || !narrowed || filteredCollection === undefined) {
       return notes
     }
     const allowed = new Set(filteredCollection.map((entry) => entry.path))
     return notes.filter((note) => allowed.has(note.path))
-  }, [notes, collectionFilters, filteredCollection])
+  }, [notes, collectionFilters, deferredTableQuery, filteredCollection])
 
   // A folder's loose files share its title filter and File type; a property
   // filter asks about notes, which a file never matches. On the Notes page a
@@ -647,6 +665,12 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
             onShift={shiftSavedView}
           />
           <div className="flex flex-wrap items-center gap-1">
+            <ExpandingSearch
+              value={tableQuery}
+              onChange={setTableQuery}
+              label={`Search ${tag}`}
+              placeholder="Search…"
+            />
             {(view === 'table' || view === 'timeline') && tableGroupProperties.length > 0 ? (
               <CollectionGroupMenu
                 properties={tableGroupProperties}
@@ -789,7 +813,11 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
             // Grid cards prepare their previews against this scroller
             // (use-near-viewport.ts).
             data-near-viewport-scroller
-            className="h-full overflow-auto overscroll-x-none"
+            // `contain: paint` makes the clip hard: on WebKit the virtualized
+            // rows (each its own compositing layer) could paint above the
+            // scroller's top edge, showing through the gap over the sticky
+            // table header.
+            className="h-full overflow-auto overscroll-x-none [contain:paint]"
           >
             {/* A folder's subfolders scroll away with its notes: above the
                 scroller, a folder of many folders left the notes no room. */}

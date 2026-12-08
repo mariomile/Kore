@@ -88,7 +88,7 @@ describe('settingsSchema', () => {
       allNotesSort: 'updated-desc',
       backlinksSort: 'date-desc',
       allNotesFileKind: null,
-      folderPagesWithoutSubfolders: [],
+      folderPagesWithSubfolders: [],
       taskFilters: {
         pinned: true,
         current: true,
@@ -455,11 +455,10 @@ describe('settingsSchema', () => {
     expect(settingsSchema.parse({ allNotesFileKind: 'slides' }).allNotesFileKind).toBeNull()
     expect(settingsSchema.parse({ allNotesFileKind: 3 }).allNotesFileKind).toBeNull()
     expect(
-      settingsSchema.parse({ folderPagesWithoutSubfolders: ['CRM/People'] })
-        .folderPagesWithoutSubfolders,
+      settingsSchema.parse({ folderPagesWithSubfolders: ['CRM/People'] }).folderPagesWithSubfolders,
     ).toEqual(['CRM/People'])
     expect(
-      settingsSchema.parse({ folderPagesWithoutSubfolders: 'CRM' }).folderPagesWithoutSubfolders,
+      settingsSchema.parse({ folderPagesWithSubfolders: 'CRM' }).folderPagesWithSubfolders,
     ).toEqual([])
     expect(settingsSchema.parse({ calendarEnabled: 'yes' }).calendarEnabled).toBe(false)
     expect(settingsSchema.parse({ calendarEnabled: 1 }).calendarEnabled).toBe(false)
@@ -543,7 +542,7 @@ describe('settingsSchema', () => {
       allNotesSort: 'updated-desc',
       backlinksSort: 'date-desc',
       allNotesFileKind: null,
-      folderPagesWithoutSubfolders: [],
+      folderPagesWithSubfolders: [],
       taskFilters: {
         pinned: true,
         current: true,

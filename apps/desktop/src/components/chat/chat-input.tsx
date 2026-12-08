@@ -41,6 +41,7 @@ import { ChatAttachmentThumb } from './chat-attachment-thumb'
 import { ChatDraftMentions } from './chat-draft-mentions'
 import { ChatContextMenu } from './chat-context-menu'
 import { useComposerHeightVar } from './use-composer-height'
+import { useActiveAgentProfile } from '@/components/agents/use-agent-profiles'
 
 interface ChatInputProps {
   /**
@@ -101,6 +102,7 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
     setChatTools,
   } = useChatSession()
   const { settings } = useSettings()
+  const activeAgent = useActiveAgentProfile()
   // Enabling external tools for the conversation goes through an explicit
   // confirmation naming the servers; disabling is immediate.
   const [toolsDialogOpen, setToolsDialogOpen] = useState(false)
@@ -384,7 +386,7 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
             </Tooltip>
           ) : null}
           <div className="min-w-0 flex-1" />
-          {settings.activeAgentProfile != null ? (
+          {activeAgent.slug != null ? (
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -392,13 +394,15 @@ export function ChatInput({ autoFocus = true }: ChatInputProps = {}): ReactEleme
                     variant="ghost"
                     size="sm"
                     aria-label="Active agent"
-                    className="h-6 max-w-32 gap-1 rounded-md px-1.5 text-xs text-text-secondary"
+                    className="h-6 max-w-40 gap-1 rounded-md px-1.5 text-xs text-text-secondary"
                     onClick={() => {
                       navigate(settingsRoute('agents'))
                     }}
                   >
                     <Bot aria-hidden className="size-3.5" />
-                    <span className="truncate">{settings.activeAgentProfile}</span>
+                    <span className="truncate">
+                      {activeAgent.profile?.name ?? activeAgent.slug}
+                    </span>
                   </Button>
                 }
               />

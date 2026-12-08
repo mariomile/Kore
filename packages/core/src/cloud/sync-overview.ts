@@ -1,7 +1,7 @@
 import type { CloudSyncStatus } from './sync-engine'
 import type { SyncStatus } from '../sync/engine'
 import type { DeviceKind, KoreCloudDevice } from './client'
-import type { SyncStorage } from './storage-plan'
+import type { SyncFiles, SyncStorage } from './storage-plan'
 
 /**
  * What Settings → Sync shows, whatever carries the vault between devices
@@ -34,7 +34,7 @@ export interface SyncDevice {
   isThisDevice: boolean
 }
 
-export type { CloudPlan, SyncStorage, SyncStorageParts } from './storage-plan'
+export type { CloudPlan, SyncFiles, SyncStorage, SyncStorageParts } from './storage-plan'
 
 export interface SyncBackups {
   /** Kore Cloud copying every note to a GitHub repo; null until set up. */
@@ -63,6 +63,8 @@ export interface SyncControls {
   status: SyncOverviewStatus | null
   devices: readonly SyncDevice[] | null
   storage: SyncStorage | null
+  /** Attachments in Kore Cloud; null while its file storage is off or unknown. */
+  files: SyncFiles | null
   backups: SyncBackups
   setPrimary(primary: SyncPrimary): Promise<void>
   confirmDeletions(): Promise<void>

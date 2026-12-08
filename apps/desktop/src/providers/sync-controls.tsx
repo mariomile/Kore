@@ -9,6 +9,7 @@ import {
   type KoreCloudAccess,
   type SyncControls,
   type SyncDevice,
+  type SyncFiles,
   type SyncStorage,
 } from '@kore/core'
 import { isICloudRoot } from '@/lib/icloud-controller'
@@ -37,6 +38,7 @@ export function useSyncControls(): SyncControls | null {
     access: KoreCloudAccess
     devices: SyncDevice[]
     storage: SyncStorage | null
+    files: SyncFiles | null
   } | null>(null)
   const fleet = fetched !== null && fetched.access === access ? fetched : null
   // Bumped to ask for the list again: by Settings while an iPhone pairs, and
@@ -69,6 +71,7 @@ export function useSyncControls(): SyncControls | null {
             access,
             devices: overviewDevices(answer.devices, access, Date.now()),
             storage: answer.storage,
+            files: answer.files ?? null,
           })
         }
       })
@@ -111,6 +114,7 @@ export function useSyncControls(): SyncControls | null {
       status,
       devices: fleet?.devices ?? null,
       storage: fleet?.storage ?? null,
+      files: fleet?.files ?? null,
       backups: { githubMirror: null },
       setPrimary: async (next) => {
         if (next !== primary) {

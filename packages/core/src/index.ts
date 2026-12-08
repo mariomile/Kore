@@ -69,6 +69,7 @@ export {
   type SyncStorage,
   type SyncedFile,
   type SyncStorageParts,
+  type SyncFiles,
   type CloudPlan,
   type SyncedNote,
   type UploadReport as KoreCloudUploadReport,

@@ -27,3 +27,12 @@ export interface SyncStorage {
   /** The split of `usedBytes`; absent from a Worker older than 0.7.0. */
   parts?: SyncStorageParts
 }
+
+/**
+ * PDFs, images and other attachments in Kore Cloud's file storage (R2),
+ * against its free tier. Separate from {@link SyncStorage}: R2 has its own cap.
+ */
+export interface SyncFiles {
+  usedBytes: number
+  limitBytes: number
+}

@@ -64,7 +64,9 @@ export function SyncOverviewSection(): ReactElement | null {
             />
           </div>
         ) : null}
-        {sync.storage !== null ? <SyncStorageMeter storage={sync.storage} /> : null}
+        {sync.storage !== null ? (
+          <SyncStorageMeter storage={sync.storage} files={sync.files} />
+        ) : null}
       </div>
       <AddDeviceDialog
         open={adding}

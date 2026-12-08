@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import type { SyncStorage, SyncStorageParts } from '@kore/core'
+import type { SyncFiles, SyncStorage, SyncStorageParts } from '@kore/core'
 import { cn } from '@/lib/utils'
 
 /** From here the meter turns amber and says the database is nearly full. */
@@ -51,8 +51,16 @@ const PARTS = [
  * user's Cloudflare plan (500 MB free, 10 GB on Workers Paid, so it grows by
  * itself after an upgrade), split into notes, history and trash, amber near
  * the cap, and what a daily limit means (a pause, nothing lost or charged).
+ * Attachments live in R2, which has its own cap, so they get their own bar;
+ * `files` is null while R2 is off on the account.
  */
-export function SyncStorageMeter({ storage }: { storage: SyncStorage }): ReactElement {
+export function SyncStorageMeter({
+  storage,
+  files = null,
+}: {
+  storage: SyncStorage
+  files?: SyncFiles | null
+}): ReactElement {
   const [now] = useState(Date.now)
   const { usedBytes, limitBytes, parts } = storage
   const share = limitBytes > 0 ? Math.min(1, usedBytes / limitBytes) : 0
@@ -109,10 +117,46 @@ export function SyncStorageMeter({ storage }: { storage: SyncStorage }): ReactEl
           ))}
         </ul>
       ) : null}
+      {files !== null ? <FilesMeter files={files} /> : null}
       <p className="text-xs text-pretty text-text-muted">
-        {planLine} PDFs and images aren't on Kore Cloud yet, so they don't count. A busy day can
-        pause sync until {dailyResetTime(now)}, nothing is lost or charged.
+        {planLine}{' '}
+        {files === null
+          ? 'PDFs and images sync once R2 file storage is on in your Cloudflare. '
+          : ''}
+        A busy day can pause sync until {dailyResetTime(now)}, nothing is lost or charged.
       </p>
+    </div>
+  )
+}
+
+/** PDFs, images and other attachments against R2's own free 10 GB. */
+function FilesMeter({ files }: { files: SyncFiles }): ReactElement {
+  const share = files.limitBytes > 0 ? Math.min(1, files.usedBytes / files.limitBytes) : 0
+  const nearFull = share >= NEAR_FULL
+  return (
+    <div className="mt-1 flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-text">PDFs and images</span>
+        <span className={cn('text-xs tabular-nums', nearFull ? 'text-warning' : 'text-text-muted')}>
+          {files.usedBytes > 0 ? formatCloudBytes(files.usedBytes) : '0 MB'} of{' '}
+          {formatCloudBytes(files.limitBytes)}
+        </span>
+      </div>
+      <div
+        role="meter"
+        aria-label="PDFs and images"
+        aria-valuemin={0}
+        aria-valuemax={files.limitBytes}
+        aria-valuenow={files.usedBytes}
+        className="flex h-1.5 overflow-hidden rounded-full bg-surface-active"
+      >
+        {files.usedBytes > 0 ? (
+          <div
+            className={cn('h-full rounded-full', nearFull ? 'bg-warning' : 'bg-accent')}
+            style={{ width: `${Math.max(share * 100, 1.5)}%` }}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }

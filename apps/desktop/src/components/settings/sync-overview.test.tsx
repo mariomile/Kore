@@ -132,6 +132,29 @@ describe('SyncStorageMeter', () => {
     await expect.element(page.getByText(/^Workers Paid on your Cloudflare/)).toBeVisible()
   })
 
+  it('shows PDFs and images on their own bar once R2 is on', async () => {
+    const gb = 1024 * 1024 * 1024
+    await render(
+      <SyncStorageMeter
+        storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }}
+        files={{ usedBytes: 1.2 * gb, limitBytes: 10 * gb }}
+      />,
+    )
+    await expect.element(page.getByText('1.2 GB of 10 GB')).toBeVisible()
+    await expect
+      .element(page.getByRole('meter', { name: 'PDFs and images' }))
+      .toHaveAttribute('aria-valuenow', String(1.2 * gb))
+    await expect.element(page.getByText(/R2 file storage is on/)).not.toBeInTheDocument()
+  })
+
+  it('says PDFs and images wait for R2 while it is off', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }} />)
+    await expect.element(page.getByText(/sync once R2 file storage is on/)).toBeVisible()
+    await expect
+      .element(page.getByRole('meter', { name: 'PDFs and images' }))
+      .not.toBeInTheDocument()
+  })
+
   it('says when the database is nearly full', async () => {
     await render(<SyncStorageMeter storage={{ usedBytes: 0.85 * limitBytes, limitBytes }} />)
     await expect.element(page.getByText(/^Almost full/)).toBeVisible()

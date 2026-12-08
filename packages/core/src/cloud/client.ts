@@ -1,5 +1,5 @@
 import type { Fetch } from './cloudflare'
-import type { CloudPlan, SyncStorage } from './storage-plan'
+import type { CloudPlan, SyncFiles, SyncStorage } from './storage-plan'
 
 /** An agent approved on Kore Cloud's consent page. */
 export interface KoreCloudAgent {
@@ -37,7 +37,7 @@ export interface KoreCloudDevices {
   devices: KoreCloudDevice[]
   storage: SyncStorage | null
   /** Attachments in R2 against its free tier; null while files are off, absent before 0.8.0. */
-  files?: { usedBytes: number; limitBytes: number } | null
+  files?: SyncFiles | null
 }
 
 /** What a Worker says about itself on `/info`. */

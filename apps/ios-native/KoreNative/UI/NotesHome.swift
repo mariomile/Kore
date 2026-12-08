@@ -660,15 +660,22 @@ struct TypesListView: View {
 struct TypeNotesView: View {
     let type: NoteType
     let zoom: Namespace.ID
+    var query = ""
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
     @Environment(VaultStore.self) private var store
     @State private var values: [String: [String: FrontmatterValue]] = [:]
 
     var body: some View {
-        let notes = store.notes(ofType: type.key).sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        let all = store.notes(ofType: type.key).sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        let words = TypeSearch.words(query)
+        let notes = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
         Group {
-            if notes.isEmpty {
+            if notes.isEmpty && !words.isEmpty {
+                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
+                    .padding(.top, 40)
+                    .frame(maxWidth: .infinity)
+            } else if notes.isEmpty {
                 EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
                     .padding(.top, 60)
                     .frame(maxWidth: .infinity)
@@ -689,10 +696,18 @@ struct TypeNotesView: View {
                 }
             }
         }
-        .task(id: notes.map(\.path) + [String(store.revision)]) {
-            let vault = store.vault, paths = notes.map(\.path)
+        .task(id: all.map(\.path) + [String(store.revision)]) {
+            let vault = store.vault, paths = all.map(\.path)
             let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
             values = read
+        }
+    }
+
+    /// Every field of the note as its row shows it, for the search.
+    private func cells(_ note: NoteSummary) -> [String] {
+        let stored = values[note.path] ?? [:]
+        return type.properties.compactMap { property in
+            stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") }
         }
     }
 

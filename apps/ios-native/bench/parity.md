@@ -20,6 +20,25 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after the 2026-12-08 pass
+
+Branch `claude/project-thread-8mb9ds`, checked on a synthetic vault in the simulator, screenshots `screenshots/v24-*` (light and dark).
+
+- **Vault v2:** typed notes (type header, properties by type, Types shelf, saved views), screenshots `v24-type*`, `v24-types-*`, `v24-filter-*`, `v24-pins-*`.
+- **Merged streams:** search operators, folder actions and the Updated filter; embedded notes, diagrams and pages; share sheet with daily, existing or new note, record widget, Live Activity and quick actions; note templates, daily seed, weekly note and the month picker; AI in Kore, Other AIs, agents, memory screen, connectors and sync tiles.
+- **Settings mirror current Tauri master:** pages Status/Backup (Sync), Vault, Agents, Memory, Appearance, Calendar, Writing, AI in Kore, Prompts, Audio, Connected apps, About (`N/UI/Settings.swift`). AI in Kore and Other AIs (#862): `N/UI/AIPage.swift`, shots `v24-settings-ai-*`, `v24-settings-agents-*`, `v24-ai-*`. Kore Cloud space meter: `SpaceMeter` in the Sync page, `v24-settings-sync-*`.
+- **Chat edits with Undo (#857/#860):** every note a chat tool changes keeps its text before and after; the line under the reply offers Undo, which writes the old text back (or trashes a note the chat created) only while the note still reads as the chat left it. `N/Chat/ChatUndo.swift`, `N/UI/ChatScreen.swift` (`activityRow`), test `KoreNativeUITests/ChatUndoTests`, shots `v24-chat-undo-*`, `v24-chat-undone-*`.
+- **Connector named "Kore" (#869):** the change is in the desktop install link; the iPhone agent rows are static in both apps, so nothing to mirror.
+- **Tauri #874 (sidebar, type/view wording, Chat as a nav row):** no iPhone equivalent. Native has no sidebar and no "collection" labels, Chat is already in the bottom bar.
+- **Fixed in passing:** the weekly note's date range printed "7 Dec – 2026 (day: 13)" in British English; it now uses an interval format (`7–13 Dec 2026`).
+
+Rows flipped from ❌ or 🟡 by these passes: weekly note, daily template, templates in `/`, embedded notes, iframe and Mermaid, folder actions, advanced search operators, Ask AI, property editors by type, custom AI prompts, audio memos with transcription, providers and keys, Memory screen, Agents card, Connected apps, devices and space meter, record widget and Live Activity, share destination. Already flipped before this pass (screenshots `v20-vault-*`, `v20-sync-*`, `v20-blocks-*`): onboarding and vault switcher, iCloud Drive and GitHub vaults, GitHub sync, block action bar. Still ❌: unlinked mentions, note history, collection views beyond the typed list.
+
+How to build and test it now:
+
+- Build signed ad hoc (`CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES`), never with `CODE_SIGNING_ALLOWED=NO`. An unsigned build has no entitlements: KoreWidgets' control widgets crash ("Can't create CHSIntentReference from OpenURLIntent") and keychain keys do not survive a relaunch, which broke the AI tests.
+- Typed notes replace the old tag chips: Add tag and Remove tag live in the type header (menu "Add a type or a tag", context menu "Remove tag"), so tests and docs that looked for the chips moved there.
+
 Method and caveats:
 
 - Native rows were checked by reading the Swift, not file names. Line numbers are from the working tree at audit time.
@@ -294,6 +313,7 @@ Method and caveats:
 | "Made with AI": notes the chat wrote | none | `N/UI/ChatScreen.swift:779`, `N/UI/ChatAdd.swift:330`, `N/Chat/ChatAttachments.swift:81` | ➕ |
 | Citations in answers navigate to the note | `M/screens/chat.tsx:6-9` (settled markdown citations) | `[[links]]` rendered and tappable: `N/UI/ChatScreen.swift:638` (`MarkdownText`) | ✅ |
 | Tool activity chips | `M/screens/chat.tsx:6-9` | `N/Chat/ChatModels.swift:10-30` | ✅ |
+| Chat changes notes directly, one Undo away | `D/components/chat/chat-change-card.tsx` (#860) | Undo on each change line: `N/Chat/ChatUndo.swift`, `N/UI/ChatScreen.swift` (`activityRow`) | ✅ |
 | On-device model, free, offline | none | `N/Chat/AppleEngine.swift:7-218` | ➕ |
 | Empty state without provider: "Add an AI provider" button to Settings | `M/screens/chat.tsx:84-100` | demo or on-device fallback: `N/Chat/ChatModels.swift:134-137` | 🟡 |
 | Retry a failed reply | none seen | `N/UI/ChatScreen.swift:576` | ➕ |

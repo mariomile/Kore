@@ -798,7 +798,9 @@ enum StatusInk {
 /// Filter on All notes: what to show, then Tag, Property, Linked to and
 /// Updated. Each filter opens its own picker; an active one clears with ×.
 struct NotesFilterSheet: View {
-    @Binding var show: NoteListScreen.Show
+    /// A folder page's notes, files or both; nil on All notes, whose Show
+    /// pill sits beside the Filter chip.
+    var show: Binding<NoteListScreen.Show>?
     let tags: [String]
     let property: String?
     let linkedTo: String?
@@ -811,11 +813,13 @@ struct NotesFilterSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    choice(.both, "Show notes and files")
-                    choice(.notes, "Only notes")
-                    choice(.files, "Only files")
-                } header: { SectionTitle(text: "Show") }
+                if show != nil {
+                    Section {
+                        choice(.both, "Show notes and files")
+                        choice(.notes, "Only notes")
+                        choice(.files, "Only files")
+                    } header: { SectionTitle(text: "Show") }
+                }
                 Section {
                     filter(.tags, "Tag", icon: "Hash", value: tags.isEmpty ? nil : tags.map { "#" + $0 }.joined(separator: ", "))
                     filter(.property, "Property", icon: "Sliders", value: property)
@@ -829,7 +833,7 @@ struct NotesFilterSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Reset") { reset() }
-                        .disabled(show == .notes && tags.isEmpty && property == nil && linkedTo == nil && updated == nil)
+                        .disabled((show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && updated == nil)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Label("Done", image: "Check") }
@@ -841,19 +845,20 @@ struct NotesFilterSheet: View {
     }
 
     private func choice(_ value: NoteListScreen.Show, _ title: String) -> some View {
-        Button { show = value } label: {
+        let chosen = show?.wrappedValue == value
+        return Button { show?.wrappedValue = value } label: {
             HStack {
                 Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
                 Spacer()
-                if show == value { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
+                if chosen { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: show == value ? Tokens.accentSoft : Tokens.surface))
-        .accessibilityAddTraits(show == value ? .isSelected : [])
+        .listRowBackground(Color(token: Tokens.surface))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private func filter(_ kind: NoteListScreen.Picking, _ title: String, icon: String, value: String?) -> some View {

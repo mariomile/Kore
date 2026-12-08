@@ -29,6 +29,8 @@ final class KoreCloudSync {
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
+    /// PDFs, images and other attachments, beside the notes (Kore #868).
+    @ObservationIgnored private var fileEngine: CloudFileSyncEngine?
     @ObservationIgnored private var live: LiveChannel?
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
@@ -66,6 +68,7 @@ final class KoreCloudSync {
     func resume() {
         guard let access else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
         if live == nil {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
                                onConnected: { [weak self] up in self?.liveUp = up })
@@ -151,12 +154,26 @@ final class KoreCloudSync {
         } catch {
             outcome = .failed(error.localizedDescription)
         }
+        // Attachments sync even when the notes could not (Kore: "attachments
+        // reconcile even when the note reconcile fails"); a held file
+        // deletion shows when the notes have nothing held.
+        var filesOutcome: Status?
+        if let fileEngine {
+            do {
+                if let held = try await fileEngine.sync(confirmDeletions: confirm) { filesOutcome = .paused(held) }
+            } catch {
+                print("[kore-native] file sync: \(error.localizedDescription)")
+            }
+        }
         // Disconnected meanwhile: this run's answer no longer applies.
         guard self.engine === engine else { return }
         step = nil
-        status = outcome
+        if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
         notesInSync = await engine.trackedCount
         await show(engine.takeDiskChanges())
+        if let touched = await fileEngine?.takeTouched(), !touched.isEmpty {
+            NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched)
+        }
     }
 
     /// Tells the lists and an open editor what sync wrote. A big batch (the
@@ -208,6 +225,7 @@ final class KoreCloudSync {
         running?.cancel()
         running = nil
         engine = nil
+        fileEngine = nil
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         CloudSyncState.eraseAll()

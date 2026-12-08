@@ -298,7 +298,7 @@ struct SyncPage: View {
                 Text(error).foregroundStyle(Color(token: Tokens.destructive))
             }
             if cloud.connected {
-                Text("Private notes, hidden folders and attachments stay on this iPhone.")
+                Text("Private notes and hidden folders stay on this iPhone. Attachments sync too once files are on in your Kore Cloud; one over 95 MB stays here.")
             } else {
                 Text("On your Mac: Settings, Sync, Add iPhone. The code works once, for ten minutes. Private notes never leave this iPhone.")
             }

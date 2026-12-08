@@ -1,0 +1,335 @@
+import CryptoKit
+import Foundation
+
+/// What file sync remembers: the file feed's cursor and, per attachment, the
+/// version, blob and mtime this iPhone and Kore Cloud last agreed on. Kept in
+/// Application Support beside the notes' state, never in the vault.
+final class CloudFileState {
+    struct Synced: Codable, Equatable {
+        var version: Int
+        var hash: String
+        var size: Int
+        /// The local file's mtime (ms) when it last held `hash`; 0 unknown.
+        var modifiedMs: Int64
+    }
+
+    private struct Index: Codable {
+        var cursor = 0
+        var files: [String: Synced] = [:]
+    }
+
+    private let file: URL
+    private var index: Index
+    private var dirty = false
+
+    init(for access: CloudAccess) {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("KoreCloud", isDirectory: true)
+            .appendingPathComponent(SHA256.hash(data: Data((access.url + "|" + access.deviceId).utf8)).map { String(format: "%02x", $0) }.joined(), isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        file = folder.appendingPathComponent("files.json")
+        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+    }
+
+    /// A state that lives only in memory, for tests.
+    init(file: URL) {
+        self.file = file
+        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
+    }
+
+    var cursor: Int { index.cursor }
+    var count: Int { index.files.count }
+    var paths: [String] { Array(index.files.keys) }
+    func synced(_ path: String) -> Synced? { index.files[path] }
+
+    func setCursor(_ seq: Int) { index.cursor = seq; dirty = true }
+    func remember(_ path: String, _ synced: Synced?) { index.files[path] = synced; dirty = true }
+
+    func save() {
+        guard dirty, let data = try? JSONEncoder().encode(index) else { return }
+        try? data.write(to: file, options: .atomic)
+        dirty = false
+    }
+}
+
+/// The parts of Kore Cloud file sync needs, so tests can stand in for it.
+protocol CloudFileAPI: Sendable {
+    func fileChanges(since: Int, limit: Int) async throws -> CloudFileChangePage?
+    func pushFiles(_ writes: [CloudFileWrite], confirmDeletions: Bool) async throws -> CloudFilePushResult
+    func uploadBlob(_ hash: String, _ bytes: Data) async throws
+    func downloadBlob(_ hash: String) async throws -> Data
+}
+
+extension CloudClient: CloudFileAPI {}
+
+/// Two-way sync of the vault's attachments with Kore Cloud, the Mac's file
+/// engine (packages/core/src/cloud/file-sync-engine.ts) with this iPhone as
+/// a paired device:
+///
+/// - **Byte for byte, stored once.** A file goes up as a blob named by its
+///   SHA-256 (sent only when Kore Cloud lacks it), then its path is pointed
+///   at that blob with a compare-and-swap write.
+/// - **Never lose a file.** Kore Cloud keeps every blob; a file replaced or
+///   deleted here goes to the vault's `.trash/` first.
+/// - **The change not yet in Kore Cloud wins.** Changed here and elsewhere:
+///   this iPhone's bytes stay at the path. Deleted here, changed elsewhere:
+///   it comes back. A file this iPhone never agreed on takes Kore Cloud's
+///   bytes (joining), its own copy trashed.
+/// - **No mass deletions** without the user's yes, as for notes.
+/// - Files over 95 MB stay here. While the Worker has no files (no R2, or
+///   older than 0.8.0) nothing happens.
+actor CloudFileSyncEngine {
+    private static let page = 200
+    private static let maxPushRounds = 3
+
+    private let cloud: CloudFileAPI
+    private let vault: Vault
+    private let state: CloudFileState
+    private var pending = Set<String>()
+    private var confirmed = false
+    private var paused: CloudSyncEngine.Paused?
+    /// Paths written or removed on disk since the caller last asked.
+    private var touched = Set<String>()
+
+    init(cloud: CloudFileAPI, vault: Vault, state: CloudFileState) {
+        self.cloud = cloud
+        self.vault = vault
+        self.state = state
+    }
+
+    init(access: CloudAccess, vault: Vault) {
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudFileState(for: access))
+    }
+
+    /// Pull Kore Cloud's file changes, find what changed here, push it.
+    /// Returns nil when nothing is held back; `.off` callers ignore.
+    func sync(confirmDeletions: Bool = false) async throws -> CloudSyncEngine.Paused? {
+        confirmed = confirmDeletions
+        paused = nil
+        defer {
+            confirmed = false
+            state.save()
+        }
+        guard try await pullAll() else { return nil }
+        scan()
+        try await pushPending()
+        return paused
+    }
+
+    var trackedCount: Int { state.count }
+
+    func takeTouched() -> [String] {
+        defer { touched = [] }
+        return Array(touched)
+    }
+
+    // MARK: Disk
+
+    private func stat(_ path: String) -> (modifiedMs: Int64, size: Int)? {
+        let url = vault.url(for: path)
+        guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]),
+              values.isRegularFile == true else { return nil }
+        return (Int64(((values.contentModificationDate ?? .distantPast).timeIntervalSince1970 * 1000).rounded()), values.fileSize ?? 0)
+    }
+
+    private func readLocal(_ path: String) -> (bytes: Data, hash: String, modifiedMs: Int64)? {
+        let modifiedMs = stat(path)?.modifiedMs ?? 0
+        guard let bytes = try? Data(contentsOf: vault.url(for: path)) else { return nil }
+        return (bytes, CloudFileRules.hash(bytes), modifiedMs)
+    }
+
+    /// Whether the local file still holds the bytes last agreed on.
+    private func untouched(_ path: String, _ base: CloudFileState.Synced) -> Bool {
+        if let s = stat(path), base.modifiedMs != 0, s.modifiedMs == base.modifiedMs { return true }
+        return readLocal(path)?.hash == base.hash
+    }
+
+    /// Puts Kore Cloud's bytes at `path`; a file already there goes to the trash first.
+    private func download(_ path: String, _ hash: String) async throws {
+        let bytes = try await cloud.downloadBlob(hash)
+        guard CloudFileRules.hash(bytes) == hash else { throw CloudError.http(422, "a file arrived damaged") }
+        if stat(path) != nil { try trash(path) }
+        let url = vault.url(for: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+        touched.insert(path)
+    }
+
+    /// To the vault's `.trash/`, keeping the file's name and extension.
+    private func trash(_ path: String) throws {
+        let trash = vault.url(for: ".trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let name = (path as NSString).lastPathComponent
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var target = name, n = 2
+        while FileManager.default.fileExists(atPath: trash.appendingPathComponent(target).path) {
+            target = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
+            n += 1
+        }
+        try FileManager.default.moveItem(at: vault.url(for: path), to: trash.appendingPathComponent(target))
+        touched.insert(path)
+    }
+
+    // MARK: Push
+
+    private struct Outgoing { var write: CloudFileWrite; let modifiedMs: Int64 }
+
+    /// What this iPhone would send for `path` now (its blob uploaded), or nil.
+    private func outgoing(_ path: String) async throws -> Outgoing? {
+        let base = state.synced(path)
+        guard let s = stat(path) else {
+            return base.map { Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0) }
+        }
+        if s.size > CloudFileRules.maxBytes { return nil }
+        if let base, base.modifiedMs != 0, base.modifiedMs == s.modifiedMs { return nil }
+        guard let local = readLocal(path), local.bytes.count <= CloudFileRules.maxBytes else { return nil }
+        if var base, base.hash == local.hash {
+            // An echo of a write that already agrees: remember its mtime so scans skip it.
+            base.modifiedMs = local.modifiedMs
+            state.remember(path, base)
+            return nil
+        }
+        try await cloud.uploadBlob(local.hash, local.bytes)
+        return Outgoing(write: CloudFileWrite(path: path, hash: local.hash, size: local.bytes.count, baseVersion: base?.version ?? 0), modifiedMs: local.modifiedMs)
+    }
+
+    /// Settles one result; returns the retry after a lost race.
+    private func settle(_ sent: Outgoing, _ result: CloudFileWriteResult) async throws -> Outgoing? {
+        let write = sent.write
+        switch result {
+        case .ok(let version):
+            state.remember(write.path, write.hash.map { .init(version: version, hash: $0, size: write.size, modifiedMs: sent.modifiedMs) })
+            return nil
+        case .rejected(let reason):
+            if reason == CloudClient.massDeletion { pending.insert(write.path) }
+            else { print("[kore-native] Kore Cloud refused \(write.path): \(reason)") }
+            return nil
+        case .conflict(let version, let hash, let size):
+            guard write.hash != nil else {
+                // Deleted here, changed there: their file comes back.
+                if let hash {
+                    try await download(write.path, hash)
+                    state.remember(write.path, .init(version: version, hash: hash, size: size, modifiedMs: 0))
+                } else {
+                    state.remember(write.path, nil)
+                }
+                return nil
+            }
+            if hash == write.hash {
+                state.remember(write.path, .init(version: version, hash: hash!, size: size, modifiedMs: sent.modifiedMs))
+                return nil
+            }
+            if let hash, state.synced(write.path) == nil {
+                // Joining: Kore Cloud's file wins; this iPhone's copy goes to the trash.
+                try await download(write.path, hash)
+                state.remember(write.path, .init(version: version, hash: hash, size: size, modifiedMs: 0))
+                return nil
+            }
+            // Changed here and there (or deleted there): this iPhone's bytes win; theirs stay in Kore Cloud.
+            var retry = sent
+            retry.write.baseVersion = version
+            return retry
+        }
+    }
+
+    private func pushPending() async throws {
+        let taken = pending
+        pending = []
+        do {
+            try await push(Array(taken))
+        } catch {
+            pending.formUnion(taken)
+            throw error
+        }
+    }
+
+    private func push(_ paths: [String]) async throws {
+        var writes: [Outgoing] = []
+        for path in paths.sorted() {
+            if let write = try await outgoing(path) { writes.append(write) }
+        }
+        var round = 0
+        while round < Self.maxPushRounds, !writes.isEmpty {
+            var retries: [Outgoing] = []
+            for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
+                let batch = Array(writes[start..<min(start + CloudClient.pushBatch, writes.count)])
+                let response = try await cloud.pushFiles(batch.map(\.write), confirmDeletions: confirmed)
+                if let held = response.paused { paused = .outgoing(deleted: held.deleted, tracked: held.tracked) }
+                for (sent, result) in zip(batch, response.results) {
+                    if let retry = try await settle(sent, result) { retries.append(retry) }
+                }
+            }
+            writes = retries
+            round += 1
+        }
+        for sent in writes { pending.insert(sent.write.path) }
+    }
+
+    // MARK: Pull
+
+    private func apply(_ change: CloudFileChange) async throws {
+        let base = state.synced(change.path)
+        if let base, base.version >= change.version { return } // this iPhone's own write coming back
+        let exists = stat(change.path) != nil
+        let joining = base == nil
+        let clean = exists && base.map { untouched(change.path, $0) } == true
+        guard let hash = change.hash else {
+            if !exists || clean || joining {
+                if exists { try trash(change.path) }
+                state.remember(change.path, nil)
+            } else {
+                // Changed here since: it stays, and the push recreates it there.
+                state.remember(change.path, .init(version: change.version, hash: "", size: change.size, modifiedMs: 0))
+                pending.insert(change.path)
+            }
+            return
+        }
+        let theirs = CloudFileState.Synced(version: change.version, hash: hash, size: change.size, modifiedMs: 0)
+        if !exists || clean {
+            try await download(change.path, hash)
+            state.remember(change.path, theirs)
+            return
+        }
+        if let local = readLocal(change.path), local.hash == hash {
+            state.remember(change.path, .init(version: change.version, hash: hash, size: change.size, modifiedMs: local.modifiedMs))
+            return
+        }
+        if joining {
+            try await download(change.path, hash)
+            state.remember(change.path, theirs)
+            return
+        }
+        // Changed here too: this iPhone's bytes win on the next push.
+        state.remember(change.path, theirs)
+        pending.insert(change.path)
+    }
+
+    /// False while the Worker has no files.
+    private func pullAll() async throws -> Bool {
+        var cursor = state.cursor
+        while true {
+            guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
+            let removing = page.changes.filter { $0.hash == nil && state.synced($0.path) != nil }.count
+            if !confirmed, CloudSyncEngine.isMassDeletion(removing, state.count) {
+                paused = .incoming(deleted: removing, tracked: state.count)
+                return true
+            }
+            for change in page.changes where CloudFileRules.isSyncedFilePath(change.path) { try await apply(change) }
+            cursor = page.cursor
+            state.setCursor(cursor)
+            state.save()
+            if !page.more { return true }
+        }
+    }
+
+    /// Every attachment whose file changed since it was last agreed, or that is gone.
+    private func scan() {
+        var onDisk = Set<String>()
+        for file in vault.files() where CloudFileRules.isSyncedFilePath(file.path) {
+            onDisk.insert(file.path)
+            let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
+            if state.synced(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
+        }
+        for path in state.paths where !onDisk.contains(path) { pending.insert(path) }
+    }
+}

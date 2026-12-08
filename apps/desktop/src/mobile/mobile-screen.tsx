@@ -12,6 +12,7 @@ import { MobileFolder } from '@/mobile/screens/folder'
 import { MobileGraphs } from '@/mobile/screens/graphs'
 import { MobileMemory } from '@/mobile/screens/memory'
 import { MobileNote } from '@/mobile/screens/note'
+import { MobileNotesHome } from '@/mobile/screens/notes-home'
 import { MobileSettings } from '@/mobile/screens/settings'
 import { MobileTasks } from '@/mobile/screens/tasks'
 import type { AllNotesFilters } from '@/mobile/search-filters/filter-state'
@@ -79,6 +80,8 @@ export function MobileScreen({
       return <CanvasScreen key={route.path ?? 'canvases'} path={route.path} />
     case 'file':
       return <FileScreen key={route.path} path={route.path} />
+    case 'notes':
+      return <MobileNotesHome key="notes" />
     case 'allNotes':
       // A tag's route is its type page (the collection); every other
       // filter is the Notes tab.

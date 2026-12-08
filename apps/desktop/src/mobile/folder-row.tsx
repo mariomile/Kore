@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react'
 import { Check, ChevronRight, Folder } from '@/components/icons'
 import { cn } from '@/lib/utils'
 
@@ -23,14 +23,19 @@ interface FolderRowProps {
   /** What the check says to assistive tech (a picked note, not a folder). */
   checkedLabel?: string
   /** What sits at the row's end when it isn't checked (a chevron that drills in). */
-  trailing?: ReactElement
+  trailing?: ReactElement | undefined
   onPress: () => void
   /**
    * A row of a picker's tree: its depth, and whether its subfolders show.
    * `onToggle` is absent on a folder without subfolders, which keeps the
    * disclosure's room so names and checks line up down the tree.
    */
-  tree?: { depth: number; expanded: boolean; onToggle?: (() => void) | undefined }
+  tree?: { depth: number; expanded: boolean; onToggle?: (() => void) | undefined } | undefined
+  /** Buttons beside the row's own, at its end (an edit mode's unpin and reorder handle). */
+  actions?: ReactNode
+  /** The list item's ref and style, for a row that drags to reorder. */
+  itemRef?: Ref<HTMLLIElement>
+  itemStyle?: CSSProperties
 }
 
 export function FolderRow({
@@ -42,11 +47,19 @@ export function FolderRow({
   trailing,
   onPress,
   tree,
+  actions,
+  itemRef,
+  itemStyle,
 }: FolderRowProps): ReactElement {
   return (
     <li
+      ref={itemRef}
       className="flex items-center"
-      style={tree === undefined ? undefined : { paddingInlineStart: tree.depth * TREE_INDENT }}
+      style={
+        tree === undefined
+          ? itemStyle
+          : { ...itemStyle, paddingInlineStart: tree.depth * TREE_INDENT }
+      }
     >
       <button
         type="button"
@@ -72,6 +85,7 @@ export function FolderRow({
           trailing
         )}
       </button>
+      {actions}
       {tree === undefined ? null : tree.onToggle === undefined ? (
         <span aria-hidden className="size-11 shrink-0" />
       ) : (

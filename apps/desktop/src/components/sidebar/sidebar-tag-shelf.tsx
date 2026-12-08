@@ -1,11 +1,19 @@
 import { useState, type ReactElement } from 'react'
 import { foldTag } from '@kore/core'
+import { Pin, PinOff } from '@/components/icons'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
 import { useTagIcons } from '@/hooks/use-tag-icons'
 import { useTypeShelves } from '@/hooks/use-type-shelves'
+import { useVaultPins } from '@/hooks/use-vault-pins'
 import { useRouter } from '@/routing/router'
 import { SidebarSortableSection } from './sidebar-sortable-section'
-import { TagRow, type TagTreeContext } from './sidebar-tag-row'
+import { TOP_TAG_KEY_ATTRIBUTE, TagRow, type TagTreeContext } from './sidebar-tag-row'
 import { useSessionExpanded } from './use-session-expanded'
 
 interface SidebarTagShelfProps {
@@ -17,7 +25,8 @@ interface SidebarTagShelfProps {
  * One of the sidebar's two tag shelves. Types lists the configured tags, what
  * a note is (each carrying any unconfigured sub-tags beneath it); Tags lists
  * every other tag, what a note is about, nested on `/`. Both open the tag's
- * page, and hovering a row reveals its configure button. A shelf with nothing
+ * page, and hovering a row reveals its configure button; right-clicking a
+ * type pins it to the sidebar. A shelf with nothing
  * to list hides itself.
  */
 export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement | null {
@@ -27,6 +36,8 @@ export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement |
   const { route, navigate } = useRouter()
   const [configuring, setConfiguring] = useState<string | null>(null)
   const [expanded, toggle] = useSessionExpanded(`kore.workspace-sidebar.${shelf}.expanded`)
+  const pins = useVaultPins()
+  const [menuType, setMenuType] = useState<string | null>(null)
 
   if (nodes.length === 0) {
     return null
@@ -42,13 +53,52 @@ export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement |
     configure: setConfiguring,
   }
 
+  const list = (
+    <ul className="mt-2 flex flex-col space-y-px">
+      {nodes.map((node) => (
+        <TagRow key={node.key} node={node} depth={0} context={context} />
+      ))}
+    </ul>
+  )
+  const menuPinned = menuType !== null && pins.isPinned({ type: menuType })
+
   return (
     <SidebarSortableSection id={shelf}>
-      <ul className="mt-2 flex flex-col space-y-px">
-        {nodes.map((node) => (
-          <TagRow key={node.key} node={node} depth={0} context={context} />
-        ))}
-      </ul>
+      {shelf === 'types' ? (
+        // A type (a top-level row) pins to the sidebar; sub-tags have no menu.
+        <ContextMenu>
+          <ContextMenuTrigger
+            render={<div className="contents" />}
+            onContextMenuCapture={(event) => {
+              const row = (event.target as Element).closest?.(
+                `[${CSS.escape(TOP_TAG_KEY_ATTRIBUTE)}]`,
+              )
+              const key = row?.getAttribute(TOP_TAG_KEY_ATTRIBUTE) ?? null
+              if (key === null) {
+                event.stopPropagation()
+                return
+              }
+              setMenuType(key)
+            }}
+          >
+            {list}
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem
+              onClick={() => {
+                if (menuType !== null) {
+                  pins.toggle({ type: menuType })
+                }
+              }}
+            >
+              {menuPinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+              {menuPinned ? 'Unpin from Sidebar' : 'Pin to Sidebar'}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        list
+      )}
       {configuring !== null ? (
         <TagConfigDialog tag={configuring} onClose={() => setConfiguring(null)} />
       ) : null}

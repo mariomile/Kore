@@ -15,7 +15,7 @@ import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
 import { routeForPath, routesEqual } from '@/routing/route'
 import { useRouter } from '@/routing/router'
-import { SidebarPinnedRowPreview } from './sidebar-pinned-row-preview'
+import { PinnedNoteGlyph, SidebarPinnedRowPreview } from './sidebar-pinned-row-preview'
 import { isModEvent } from '@meowdown/core'
 
 interface SidebarSortablePinnedRowProps {
@@ -84,6 +84,7 @@ export const SidebarSortablePinnedRow = memo(function SidebarSortablePinnedRow({
       >
         <SidebarPinnedRowPreview
           active={active}
+          icon={<PinnedNoteGlyph daily={note.dailyDate !== null} />}
           label={label}
           placeholder={isDragging}
           agentReading={agentReading}

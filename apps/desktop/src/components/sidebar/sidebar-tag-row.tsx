@@ -12,6 +12,9 @@ import {
 } from './sidebar-row-style'
 import { SidebarTreeIcon } from './sidebar-tree-icon'
 
+/** Marks a top-level row with its folded tag, for the shelf's context menu. */
+export const TOP_TAG_KEY_ATTRIBUTE = 'data-top-tag-key'
+
 /** What every row of one tag tree shares: expansion, selection and actions. */
 export interface TagTreeContext {
   expanded: ReadonlySet<string>
@@ -48,6 +51,7 @@ export function TagRow({ node, depth, context }: TagRowProps): ReactElement {
   return (
     <li>
       <div
+        {...(depth === 0 ? { [TOP_TAG_KEY_ATTRIBUTE]: node.key } : {})}
         className={cn(
           SIDEBAR_TREE_ROW_CLASS,
           SIDEBAR_ROW_HEIGHT_CLASS,

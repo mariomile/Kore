@@ -1,6 +1,15 @@
 import type { ReactElement, ReactNode } from 'react'
 import { isProtectedFolder } from '@kore/core'
-import { FolderMove, FolderPlus, Layers, NoteEdit, Pencil, Trash } from '@/components/icons'
+import {
+  FolderMove,
+  FolderPlus,
+  Layers,
+  NoteEdit,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash,
+} from '@/components/icons'
 import type { FolderDialogState } from '@/components/folders/folder-dialogs'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
@@ -16,13 +25,16 @@ interface FolderActionsDrawerProps {
   onDialog: (dialog: FolderDialogState) => void
   /** Open the Move to… sheet for this folder. */
   onMove: () => void
+  /** The folder sits in the Notes home's Pinned list. */
+  pinned: boolean
+  onTogglePin: () => void
   includeSubfolders: boolean
   onIncludeSubfoldersChange: (include: boolean) => void
 }
 
 /**
  * A folder page's ⋯ sheet on iPhone: the Mac folder menu's actions (new
- * note here, new subfolder, rename, move, trash) and the folder's one
+ * note here, new subfolder, pin, rename, move, trash) and the folder's one
  * setting, whether its subfolders' notes join the list. The top level only
  * creates; Kore's own folders (daily, templates…) can't be renamed, moved
  * or trashed, as on the Mac.
@@ -33,6 +45,8 @@ export function FolderActionsDrawer({
   onOpenChange,
   onDialog,
   onMove,
+  pinned,
+  onTogglePin,
   includeSubfolders,
   onIncludeSubfoldersChange,
 }: FolderActionsDrawerProps): ReactElement {
@@ -57,6 +71,13 @@ export function FolderActionsDrawer({
             label={atTop ? 'New folder' : 'New subfolder'}
             onPress={() => run(() => onDialog({ kind: 'newSubfolder', folderPath: folder }))}
           />
+          {atTop ? null : (
+            <ActionButton
+              icon={pinned ? <PinOff /> : <Pin />}
+              label={pinned ? 'Unpin from Notes' : 'Pin to Notes'}
+              onPress={() => run(onTogglePin)}
+            />
+          )}
           {fixed ? null : (
             <>
               <ActionButton

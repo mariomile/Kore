@@ -615,3 +615,17 @@ export {
   type SharedConnectorSettings,
   type VaultSettings,
 } from '../connectors/vault-settings'
+export {
+  movedVaultPin,
+  pinnedPlaces,
+  readVaultPins,
+  storedVaultPins,
+  toggledVaultPin,
+  updateVaultPins,
+  vaultPinKey,
+  withVaultPins,
+  type FolderPin,
+  type PinnedPlace,
+  type TypePin,
+  type VaultPin,
+} from '../graph/vault-pins'

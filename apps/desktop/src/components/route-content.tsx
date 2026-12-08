@@ -152,6 +152,9 @@ function RouteView(): ReactElement | null {
       // Owns its scroll container (virtualized table + fixed header), so no
       // ScrollRestored wrapper — same shape as the daily stream.
       return <AllNotesScreen filter={route.filter} />
+    case 'notes':
+      // The iPhone's Notes home; the Mac's home is its sidebar.
+      return <AllNotesScreen filter={{ kind: 'all' }} />
     case 'tasks':
       // Owns its scroll container (a grouped list with a fixed header), so no
       // ScrollRestored wrapper — same shape as All Notes.

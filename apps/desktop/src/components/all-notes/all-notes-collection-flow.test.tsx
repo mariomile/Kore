@@ -46,7 +46,6 @@ vi.mock('@/providers/settings-provider', () => ({
       theme: 'system',
       timeFormat: '12h',
       dateFormat: 'mdy',
-      allNotesFilterTags: [],
       collectionSorts: {},
       collectionGroups: settingsState.collectionGroups,
       collectionTableGroups: {},

@@ -110,7 +110,6 @@ vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({
     settings: {
       editorMarkdownSyntax: 'hide',
-      allNotesFilterTags: ['book', 'link', 'person'],
       allNotesView: 'list',
       backlinksSort: 'date-desc',
       allNotesFileKind: null,
@@ -358,9 +357,9 @@ describe('RouteContent', () => {
     const view = await renderRoute({ kind: 'allNotes', filter: { kind: 'all' } })
     await expect.element(page.getByLabelText('All notes')).toBeVisible()
     await expect.element(page.getByTestId('daily-stream')).not.toBeInTheDocument()
-    // The pinned filter tabs come from settings; the table header renders
-    // once the (empty) index query settles.
-    await expect.element(page.getByRole('button', { name: '#book' })).toBeVisible()
+    // The Type pill sits in the header; the table header renders once the
+    // (empty) index query settles.
+    await expect.element(page.getByRole('combobox', { name: 'Type', exact: true })).toBeVisible()
     await expect.element(page.getByText('Subject')).toBeVisible()
     await expect.element(page.getByText('No notes yet')).toBeVisible()
     await view.unmount()

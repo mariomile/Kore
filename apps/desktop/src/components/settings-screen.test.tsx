@@ -11,7 +11,6 @@ import { ShortcutsProvider } from '@/providers/shortcuts-provider'
 import { SettingsProvider } from '@/providers/settings-provider'
 import { UpdateProvider } from '@/providers/update-provider'
 import { RouterProvider, useRouter } from '@/routing/router'
-import { expectLocatorToHaveCount } from '@/test-utils/expect'
 import { ShortcutsDialog } from './shortcuts-dialog'
 import { SettingsScreen } from './settings-screen'
 
@@ -688,66 +687,6 @@ describe('SettingsScreen', () => {
 
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false')
     await vi.waitFor(() => expect(saved.at(-1)).toMatchObject({ browserOpenLinksInApp: false }))
-  })
-
-  it('adds an All Notes filter tag, normalized, and persists it', async () => {
-    await renderScreen('Writing')
-    const input = page.getByLabelText('Add filter type')
-
-    await input.fill(' #Meeting ')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-
-    await expect.element(page.getByText('#meeting')).toBeInTheDocument()
-    await vi.waitFor(() =>
-      expect(saved).toEqual([
-        {
-          ...DEFAULT_SETTINGS,
-          allNotesFilterTags: ['book', 'link', 'person', 'meeting'],
-        },
-      ]),
-    )
-  })
-
-  it('rejects a tag name outside the #tag grammar with an inline error', async () => {
-    await renderScreen('Writing')
-    const input = page.getByLabelText('Add filter type')
-
-    await input.fill('my tag')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-
-    await expect.element(page.getByRole('alert')).toHaveTextContent(`"my tag" can't be a type`)
-    // The draft stays put for fixing, and nothing reaches the store.
-    await expect.element(input).toHaveValue('my tag')
-    await vi.waitFor(() => expect(saved).toEqual([]))
-  })
-
-  it('ignores adding a duplicate filter tag', async () => {
-    stored = { allNotesFilterTags: ['book'] }
-    await renderScreen('Writing')
-    // Defaults render before the disk document lands — wait for hydration
-    // (the stored list has no `person`) so the click edits the loaded list.
-    await expectLocatorToHaveCount(page.getByText('#person'), 0)
-    await expect.element(page.getByText('#book')).toBeInTheDocument()
-
-    await page.getByLabelText('Add filter type').fill('BOOK')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-
-    await vi.waitFor(() => expect(saved).toEqual([]))
-  })
-
-  it('removes a filter tag and persists the rest', async () => {
-    stored = { allNotesFilterTags: ['book', 'person'] }
-    await renderScreen('Writing')
-    // Wait for hydration (the stored list has no `link`), not just defaults.
-    await expectLocatorToHaveCount(page.getByText('#link'), 0)
-    await expect.element(page.getByText('#book')).toBeInTheDocument()
-
-    await page.getByRole('button', { name: 'Remove book' }).click()
-
-    expect(page.getByText('#book').query()).toBeNull()
-    await vi.waitFor(() =>
-      expect(saved).toEqual([{ ...DEFAULT_SETTINGS, allNotesFilterTags: ['person'] }]),
-    )
   })
 
   it('enabling semantic search persists the opt-in', async () => {

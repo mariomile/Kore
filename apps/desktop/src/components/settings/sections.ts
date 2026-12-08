@@ -85,7 +85,6 @@ export const SETTINGS_GROUPS = [
       { id: 'tasks', title: 'Tasks' },
       // Whether a paste also files a resource card in Links / Images / PDFs / Files.
       { id: 'pasted-resources', title: 'Pasted links & files' },
-      { id: 'all-notes', title: 'All notes' },
       { id: 'browser', title: 'Browser' },
     ],
   },

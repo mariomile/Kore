@@ -4,7 +4,7 @@ import { useTagTypes } from '@/hooks/use-tag-icons'
 import { useTagTree } from '@/hooks/use-tag-tree'
 
 export interface TypeShelves {
-  /** Configured tags pinned at top, carrying any unconfigured sub-tags beneath them. */
+  /** Configured tags (types), flat: their sub-tags are listed in `tags`. */
   types: readonly TagTreeNode[]
   /** Every remaining unconfigured tag, nested on `/`. */
   tags: readonly TagTreeNode[]

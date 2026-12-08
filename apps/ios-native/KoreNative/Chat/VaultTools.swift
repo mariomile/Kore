@@ -178,14 +178,16 @@ struct VaultTools: Sendable {
     func addToToday(_ line: String, task: Bool) throws -> Output {
         let path = vault.todayPath()
         let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = try? vault.read(path)
         try vault.append(task ? "- [ ] " + clean : clean, to: path)
-        return Output(text: "Added to today's note (\(path)).", activity: ToolActivity(tool: "add_to_today", summary: task ? "Added a task to today" : "Added to today", paths: [path]), wrote: [path])
+        return Output(text: "Added to today's note (\(path)).", activity: ToolActivity(tool: "add_to_today", summary: task ? "Added a task to today" : "Added to today", paths: [path], changes: [change(path, before: before)]), wrote: [path])
     }
 
     func append(_ text: String, to ref: String) throws -> Output {
         let path = try writable(ref)
+        let before = try? vault.read(path)
         try vault.append(text, to: path)
-        return Output(text: "Appended to \(path).", activity: ToolActivity(tool: "append_to_note", summary: "Added to \(title(path))", paths: [path]), wrote: [path])
+        return Output(text: "Appended to \(path).", activity: ToolActivity(tool: "append_to_note", summary: "Added to \(title(path))", paths: [path], changes: [change(path, before: before)]), wrote: [path])
     }
 
     func edit(_ ref: String, find: String, replace: String) throws -> Output {
@@ -195,14 +197,14 @@ struct VaultTools: Sendable {
         guard hits == 1 else { throw ToolError.noMatch(hits == 0 ? "The text to replace isn't in \(path). Read the note again." : "The text to replace appears \(hits) times in \(path); include more of it.") }
         let next = text.replacingOccurrences(of: find, with: replace)
         _ = try vault.save(next, to: path, base: text)
-        return Output(text: "Edited \(path).", activity: ToolActivity(tool: "edit_note", summary: "Edited \(title(path))", paths: [path]), wrote: [path])
+        return Output(text: "Edited \(path).", activity: ToolActivity(tool: "edit_note", summary: "Edited \(title(path))", paths: [path], changes: [change(path, before: text)]), wrote: [path])
     }
 
     func create(title: String, body: String, folder: String) throws -> Output {
         let clean = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         guard !clean.contains("..") else { throw ToolError.badInput("folder") }
         let path = try vault.createNote(named: title, body: body.trimmingCharacters(in: .whitespacesAndNewlines), in: clean)
-        return Output(text: "Created \(path).", activity: ToolActivity(tool: "create_note", summary: "Created \(title)", paths: [path]), wrote: [path])
+        return Output(text: "Created \(path).", activity: ToolActivity(tool: "create_note", summary: "Created \(title)", paths: [path], changes: [change(path, before: nil)]), wrote: [path])
     }
 
     func completeTask(_ words: String, in ref: String?) throws -> Output {
@@ -216,11 +218,17 @@ struct VaultTools: Sendable {
             throw ToolError.noMatch(candidates.isEmpty ? "No open task matches \"\(words)\"." : "\(candidates.count) open tasks match \"\(words)\"; use more of its words or pass its note.")
         }
         _ = try writable(task.notePath)
+        let before = try? vault.read(task.notePath)
         _ = try vault.toggleTask(task, onlyComplete: true)
-        return Output(text: "Ticked \"\(task.text)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.text)\u{201D}", paths: [task.notePath]), wrote: [task.notePath])
+        return Output(text: "Ticked \"\(task.text)\" in \(task.notePath).", activity: ToolActivity(tool: "complete_task", summary: "Ticked \u{201C}\(task.text)\u{201D}", paths: [task.notePath], changes: [change(task.notePath, before: before)]), wrote: [task.notePath])
     }
 
     // MARK: Helpers
+
+    /// The note as this tool left it, for the chat's Undo.
+    func change(_ path: String, before: String?) -> NoteChange {
+        NoteChange(path: path, before: before, after: (try? vault.read(path)) ?? "")
+    }
 
     /// A path as given, the same with `.md`, or a note whose title or file
     /// name matches (case-insensitive). Paths never climb out of the vault.

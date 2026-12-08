@@ -284,7 +284,8 @@ struct ChatScreen: View {
                 LazyVStack(alignment: .leading, spacing: Tokens.space5) {
                     ForEach(chat.current.messages) { message in
                         MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                                    openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) })
+                                    openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
+                                    undo: { line in undo(line, in: message) })
                             .id(message.id)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -585,6 +586,17 @@ struct ChatScreen: View {
         store.noteChangedOnDisk(path)
     }
 
+    /// Undo on a change line: the note goes back, or a toast says why not.
+    private func undo(_ line: ToolActivity, in message: ChatMessage) {
+        if let why = chat.undo(line, in: message, vault: store.vault) {
+            flash(why)
+            return
+        }
+        for path in Set((line.changes ?? []).map(\.path)) { store.noteChangedOnDisk(path) }
+        Haptics.impact(.soft)
+        flash("Undone")
+    }
+
     private func flash(_ text: String) {
         withAnimation(.snappy) { toast = text }
         Task {
@@ -607,6 +619,7 @@ private struct MessageView: View {
     let streaming: Bool
     let openNote: (String) -> Void
     let retry: () -> Void
+    let undo: (ToolActivity) -> Void
 
     var body: some View {
         if message.role == .user {
@@ -663,18 +676,41 @@ private struct MessageView: View {
     }
 
     private func activityRow(_ line: ToolActivity) -> some View {
-        Button {
-            if let path = line.paths.first { openNote(path) }
-        } label: {
-            HStack(spacing: Tokens.space2) {
-                KoreIcon(name: line.failed ? "Info" : line.icon, size: 16)
-                Text(line.summary).font(.inter(13)).lineLimit(1)
+        HStack(spacing: Tokens.space2) {
+            Button {
+                if let path = line.paths.first { openNote(path) }
+            } label: {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: line.failed ? "Info" : line.icon, size: 16)
+                    Text(line.summary).font(.inter(13)).lineLimit(1)
+                        .strikethrough(line.undone == true)
+                }
+                .foregroundStyle(Color(token: line.failed || line.undone == true ? Tokens.textMuted : Tokens.textSecondary))
+                .frame(minHeight: 28)
             }
-            .foregroundStyle(Color(token: line.failed ? Tokens.textMuted : Tokens.textSecondary))
-            .frame(minHeight: 28)
+            .buttonStyle(.plain)
+            .disabled(line.paths.count != 1)
+            if let changes = line.changes, !changes.isEmpty, !streaming {
+                if line.undone == true {
+                    Text("Undone").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                } else {
+                    // Kore's change card: the chat changed the note directly, one Undo away (#860).
+                    Button { undo(line) } label: {
+                        HStack(spacing: Tokens.space1) {
+                            KoreIcon(name: "Undo", size: 14)
+                            Text("Undo").font(.inter(12, .medium))
+                        }
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minHeight: 28)
+                        .background(Capsule().fill(Color(token: Tokens.surface)))
+                        .contentShape(Rectangle().inset(by: -8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chat-undo")
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(line.paths.count != 1)
     }
 
     /// The user's words without the attached-notes line the model reads.

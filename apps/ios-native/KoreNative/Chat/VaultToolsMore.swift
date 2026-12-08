@@ -177,7 +177,7 @@ extension VaultTools {
         let text = try vault.read(path)
         _ = try vault.save(NoteText.settingProperty(text, key: key, value: next), to: path, base: text)
         let summary = next.map { "Set \(key) to \($0.text) on \(title(path))" } ?? "Cleared \(key) on \(title(path))"
-        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_property", summary: summary, paths: [path]), wrote: [path])
+        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_property", summary: summary, paths: [path], changes: [change(path, before: text)]), wrote: [path])
     }
 
     // MARK: Attachments

@@ -3,7 +3,7 @@ import UIKit
 /// What a link card shows: a page's title, description, site and picture,
 /// or an X post's author and words, as Tauri's link-preview.ts reads them.
 struct LinkPreview: Codable {
-    enum Kind: String, Codable { case page, post }
+    enum Kind: String, Codable { case page, post, video }
     var kind: Kind
     var title: String
     var description: String?
@@ -60,6 +60,7 @@ final class LinkPreviews {
 
     private static func fetch(_ url: URL) async -> LinkPreview? {
         if let id = xPostID(url) { return await fetchPost(id) }
+        if EmbedSyntax.youtubeId(url.absoluteString) != nil { return await fetchVideo(url) }
         var request = URLRequest(url: url, timeoutInterval: 15)
         // Pages answer a browser with their tags; a bare client often gets less.
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
@@ -135,6 +136,20 @@ final class LinkPreviews {
         return digits.isEmpty ? whole : whole + "." + String(digits)
     }
 
+    /// A YouTube video from YouTube's oEmbed answer, as core's `resolveYouTubeEmbed`:
+    /// its title, channel and thumbnail. Nothing but the link is sent.
+    private static func fetchVideo(_ url: URL) async -> LinkPreview? {
+        var parts = URLComponents(string: "https://www.youtube.com/oembed")!
+        parts.queryItems = [URLQueryItem(name: "url", value: url.absoluteString), URLQueryItem(name: "format", value: "json")]
+        guard let request = parts.url,
+              let (data, response) = try? await URLSession.shared.data(from: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let title = json["title"] as? String else { return nil }
+        return LinkPreview(kind: .video, title: decodeEntities(title), description: nil, site: "YouTube",
+                           imageURL: json["thumbnail_url"] as? String, handle: json["author_name"] as? String, avatarURL: nil, fetched: Date())
+    }
+
     private static func fetchPost(_ id: String) async -> LinkPreview? {
         // The widget's own token derivation from the id, as Tauri's xSyndicationUrl.
         let token = base36((Double(id) ?? 0) / 1e15 * Double.pi).replacingOccurrences(of: #"0+|\."#, with: "", options: .regularExpression)
@@ -186,18 +201,26 @@ final class LinkCard: NSObject {
     let preview: LinkPreview
     let size: CGSize
     let indent: CGFloat
+    /// `compact` is one row, `large` puts the picture across the top (an `embed` fence says which).
+    let layout: EmbedSyntax.Layout
 
     private static let pad = Tokens.space3
     private static let thumb: CGFloat = 64
     private static let face: CGFloat = 36
 
-    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat) {
+    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat, layout: EmbedSyntax.Layout = .card) {
         self.url = url
         self.preview = preview
         self.indent = indent
-        let text = Self.textWidth(preview, width)
+        self.layout = preview.kind == .page ? layout : .card
+        let text = Self.textWidth(preview, width, self.layout)
         var height = Self.pad * 2
         switch preview.kind {
+        case .page where self.layout == .compact:
+            height += 20
+        case .page where self.layout == .large && preview.imageURL != nil:
+            height += (width - Self.pad * 2) * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
+            if let d = Self.description(preview) { height += Tokens.space1 + Self.measure(d, text) }
         case .page:
             height += Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
             if let d = Self.description(preview) { height += Tokens.space1 + Self.measure(d, text) }
@@ -206,12 +229,16 @@ final class LinkCard: NSObject {
             height += Self.face
             if let d = Self.description(preview) { height += Tokens.space2 + Self.measure(d, text) }
             if preview.imageURL != nil { height += Tokens.space2 + (width - Self.pad * 2) * 9 / 16 }
+        case .video:
+            // The thumbnail across the top, the title and the channel under it.
+            height += (width - Self.pad * 2) * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text)
+            if preview.handle != nil { height += Tokens.space1 + Self.measure(Self.site(preview), text) }
         }
         size = CGSize(width: width, height: ceil(height))
     }
 
-    private static func textWidth(_ p: LinkPreview, _ width: CGFloat) -> CGFloat {
-        width - pad * 2 - (p.kind == .page && p.imageURL != nil ? thumb + pad : 0)
+    private static func textWidth(_ p: LinkPreview, _ width: CGFloat, _ layout: EmbedSyntax.Layout) -> CGFloat {
+        width - pad * 2 - (p.kind == .page && p.imageURL != nil && layout == .card ? thumb + pad : 0)
     }
 
     private static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
@@ -250,7 +277,7 @@ final class LinkCard: NSObject {
         Tokens.surfaceHover.resolvedColor(with: traits).setFill()
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()
         let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
-        let textWidth = Self.textWidth(preview, size.width)
+        let textWidth = Self.textWidth(preview, size.width, layout)
         func picture(_ source: String?, in frame: CGRect, round: Bool) {
             let path = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: Tokens.radiusLg)
             guard let source, let image = images?.image(source, width: frame.width) else {
@@ -271,12 +298,39 @@ final class LinkCard: NSObject {
             return y + h
         }
         switch preview.kind {
+        case .page where layout == .compact:
+            let line = NSMutableParagraphStyle()
+            line.lineBreakMode = .byTruncatingTail
+            let site = Self.site(preview)
+            let room = inner.width - min(site.size().width, 110) - Tokens.space2
+            NSAttributedString(string: preview.title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text, .paragraphStyle: line])
+                .draw(with: CGRect(x: inner.minX, y: inner.minY, width: room, height: 20), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            site.draw(at: CGPoint(x: inner.maxX - min(site.size().width, 110), y: inner.minY + 2))
+        case .page where layout == .large && preview.imageURL != nil:
+            let thumb = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: inner.width * 9 / 16)
+            picture(preview.imageURL, in: thumb, round: false)
+            var y = text(Self.title(preview), at: thumb.maxY + Tokens.space2) + Tokens.space1
+            if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space1 }
+            _ = text(Self.site(preview), at: y)
         case .page:
             var y = text(Self.title(preview), at: inner.minY) + Tokens.space1
             if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space1 }
             _ = text(Self.site(preview), at: y)
             if preview.imageURL != nil {
                 picture(preview.imageURL, in: CGRect(x: inner.maxX - Self.thumb, y: inner.minY, width: Self.thumb, height: Self.thumb), round: false)
+            }
+        case .video:
+            let thumb = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: inner.width * 9 / 16)
+            picture(preview.imageURL, in: thumb, round: false)
+            // A play button over the picture: a round scrim with the glyph.
+            let disc = CGRect(x: thumb.midX - 26, y: thumb.midY - 26, width: 52, height: 52)
+            Tokens.scrim.withAlphaComponent(0.55).setFill()
+            UIBezierPath(ovalIn: disc).fill()
+            UIImage.kore("Play", size: 24)?.withTintColor(Tokens.textOnAccent, renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: disc.midX - 11, y: disc.midY - 12, width: 24, height: 24))
+            let after = text(Self.title(preview), at: thumb.maxY + Tokens.space2) + Tokens.space1
+            if let author = preview.handle {
+                _ = text(NSAttributedString(string: author + " · YouTube", attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted]), at: after)
             }
         case .post:
             picture(preview.avatarURL, in: CGRect(x: inner.minX, y: inner.minY, width: Self.face, height: Self.face), round: true)

@@ -45,6 +45,10 @@ enum BlockKind: Hashable {
     /// The text changed under the editor: restyle, save, refresh.
     func blocksEdited()
     func notes(matching query: String) -> [NoteSummary]
+    /// Zooms the page into the block at `location` (a page opens).
+    func zoomBlock(at location: Int)
+    /// Asks the AI about the text of the blocks starting at `starts`.
+    func askAI(blocks starts: [Int])
 }
 
 /// "The editor with selected blocks", for the action bar (block-selection-store.ts).
@@ -62,6 +66,9 @@ final class BlockSelectionModel {
         var canOutdent = false
         var canMoveUp = false
         var canMoveDown = false
+        /// The only selected block is a page (it opens; any other zooms).
+        var isPage = false
+        var hasPage = false
         /// The date every selected block carries (`YYYY-MM-DD`), else nil.
         var date: String?
     }
@@ -319,6 +326,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      canOutdent: lines.contains { width($0) > 0 },
                      canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
                      canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
+                     isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
+                     hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      date: dates.count == 1 ? dates.first ?? nil : nil)
     }
 
@@ -471,6 +480,20 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     func notes(matching query: String) -> [NoteSummary] { editor?.notes(matching: query) ?? [] }
 
+    /// Zoom (or, on a page, Open) the one selected block.
+    func zoom() {
+        guard let editor, starts.count == 1, let start = starts.first else { return }
+        clear()
+        editor.zoomBlock(at: start)
+    }
+
+    func askAI() {
+        guard let editor else { return }
+        let picked = starts
+        clear()
+        editor.askAI(blocks: picked)
+    }
+
     // MARK: Geometry
 
     /// The line under `point`, when it holds text.
@@ -503,7 +526,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let text = view.textStorage.string as NSString
         if endOffset > range.location, endOffset <= text.length, text.substring(with: NSRange(location: endOffset - 1, length: 1)) == "\n" { endOffset -= 1 }
         let end = view.position(from: view.beginningOfDocument, offset: endOffset) ?? start
-        let top = view.caretRect(for: start).minY
+        var top = view.caretRect(for: start).minY
+        // A card (a page, an embedded note) is drawn in room reserved above its line.
+        if range.location < text.length, view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) != nil,
+           let style = view.textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle {
+            top -= style.paragraphSpacingBefore
+        }
         let bottom = max(view.caretRect(for: end).maxY, top + 20)
         return CGRect(x: 0, y: top - 2, width: view.bounds.width, height: bottom - top + 4)
     }
@@ -529,8 +557,10 @@ struct BlockActionBar: View {
             HStack(spacing: Tokens.space3) {
                 HStack(spacing: 0) {
                     button("Turn into", icon: "Replace") { sheet = .turn }
-                    button("Date", icon: "CalendarClock") { sheet = .date }
+                    button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
                     button("Move", icon: "FolderMove", disabled: state.count != 1) { sheet = .move }
+                    button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", disabled: state.count != 1) { model.owner?.zoom() }
+                    button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
                     button("Delete", icon: "Trash", danger: true) { model.owner?.remove() }
                 }
                 .padding(Tokens.space1)

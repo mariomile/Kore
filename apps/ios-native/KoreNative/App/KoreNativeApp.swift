@@ -9,7 +9,8 @@ struct KoreNativeApp: App {
     @State private var session = VaultSession()
     /// A `korenative://pair?…` link that opened the app.
     @State private var pairLink: PairLink?
-    @State private var allPath: [NoteSummary] = []
+    /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
+    @State private var allPath = NavigationPath()
     @State private var dailyPath: [NoteSummary] = []
     @State private var tasksPath: [NoteSummary] = []
     @State private var reportedLaunch = false
@@ -209,7 +210,7 @@ struct KoreNativeApp: App {
                 .onChange(of: inbox.search) { _, words in
                     guard words != nil else { return }
                     tab = .all
-                    allPath = []
+                    allPath = NavigationPath()
                 }
                 // A date link or chip tapped in a note: that day in Daily.
                 .onChange(of: inbox.day) { _, day in
@@ -223,7 +224,7 @@ struct KoreNativeApp: App {
                 .onChange(of: inbox.tag) { _, tag in
                     guard tag != nil else { return }
                     tab = .all
-                    allPath = []
+                    allPath = NavigationPath()
                 }
                 // A "New Note" Shortcut opened the app: land on a fresh note.
                 .onChange(of: inbox.newNote) { _, pending in
@@ -243,12 +244,12 @@ struct KoreNativeApp: App {
                 // A tag chip: All notes, filtered by it (the list reads the same ping).
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { _ in
                     tab = .all
-                    allPath = []
+                    allPath = NavigationPath()
                 }
                 // A type pill's "Open all": that type's page on Notes.
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { _ in
                     tab = .all
-                    allPath = []
+                    allPath = NavigationPath()
                 }
             }
 
@@ -274,7 +275,7 @@ struct KoreNativeApp: App {
             .onChange(of: session.generation) { old, _ in
                 guard old > 0 else { return }
                 tab = .daily
-                allPath = []
+                allPath = NavigationPath()
                 dailyPath = []
                 tasksPath = []
             }
@@ -295,7 +296,7 @@ struct KoreNativeApp: App {
     private var stacks: some View {
         ZStack {
             stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
-            stack(.all, path: $allPath) { NoteListScreen(path: $allPath) }
+            notesStack { NoteListScreen(path: $allPath) }
             stack(.tasks, path: $tasksPath) { TasksScreen() }
         }
     }
@@ -361,13 +362,25 @@ struct KoreNativeApp: App {
             .accessibilityHidden(tab != item)
     }
 
+    /// The Notes tab's stack, whose path holds notes and pages alike.
+    private func notesStack(@ViewBuilder root: () -> some View) -> some View {
+        NavigationStack(path: $allPath) {
+            root().background(SwipeBack().frame(width: 0, height: 0))
+        }
+            .environment(\.openNote, OpenNoteAction { allPath.append($0) })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { showSearch = true })
+            .opacity(tab == .all ? 1 : 0)
+            .allowsHitTesting(tab == .all)
+            .accessibilityHidden(tab != .all)
+    }
+
     /// Tapping the tab you are on goes back to its first screen.
     private func popToRoot(_ item: AppTab) {
         switch item {
         case .daily: dailyPath = []
         case .all:
             if allPath.isEmpty { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
-            allPath = []
+            allPath = NavigationPath()
         case .tasks: tasksPath = []
         }
     }
@@ -376,7 +389,7 @@ struct KoreNativeApp: App {
     private func openNote(at target: String) {
         guard let note = store.notes.first(where: { $0.path == target }) ?? store.vault.summary(of: target) else { return }
         tab = .all
-        allPath = []
+        allPath = NavigationPath()
         Perf.shared.begin("note_open")
         allPath.append(note)
     }
@@ -385,7 +398,7 @@ struct KoreNativeApp: App {
         inbox.newNote = false
         guard let note = store.newNote() else { return }
         tab = .all
-        allPath = [note]
+        allPath = NavigationPath([note])
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
@@ -405,7 +418,7 @@ struct KoreNativeApp: App {
             tab = .tasks
         case "all":
             tab = .all
-            allPath = []
+            allPath = NavigationPath()
         case "chat":
             showChat = true
         case "pair":

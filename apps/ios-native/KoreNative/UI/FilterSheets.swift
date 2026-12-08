@@ -179,16 +179,21 @@ struct UpdatedPicker: View {
 struct FolderActionsSheet: View {
     let folder: String
     let fixed: Bool
+    /// The folder is pinned to the Notes home.
+    let pinned: Bool
     @Binding var includeSubfolders: Bool
     let choose: (NoteListScreen.FolderAction) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let atTop = folder.isEmpty
-        let rows = 2 + (fixed ? 0 : 3) + (atTop ? 0 : 1)
+        let rows = 2 + (fixed ? 0 : 3) + (atTop ? 0 : 2)
         VStack(spacing: Tokens.space1) {
             action(atTop ? "New note" : "New note here", icon: "NotePlus", .newNote)
             action(atTop ? "New folder" : "New subfolder", icon: "FolderPlus", .newFolder)
+            if !atTop {
+                action(pinned ? "Unpin from Notes" : "Pin to Notes", icon: pinned ? "PinOff" : "Pin", .pin)
+            }
             if !fixed {
                 action("Rename", icon: "Pencil", .rename)
                 action("Move to…", icon: "FolderMove", .move)

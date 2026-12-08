@@ -9,14 +9,63 @@ use keyring::Entry;
 
 use crate::error::{AppError, AppResult};
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
 #[cfg(target_os = "ios")]
+#[cfg_attr(test, allow(dead_code, unused_imports))]
 mod ios;
+#[cfg(target_os = "macos")]
+#[cfg_attr(test, allow(dead_code, unused_imports))]
+mod macos;
+
+// Where this platform writes and deletes keys, and what it does after a read.
+// Tests always take `portable`, keyring's mock store.
+#[cfg(all(target_os = "ios", not(test)))]
+use ios as platform;
+#[cfg(all(target_os = "macos", not(test)))]
+use macos as platform;
+#[cfg(any(not(any(target_os = "ios", target_os = "macos")), test))]
+use portable as platform;
+
+/// keyring alone: Windows, Linux, and tests everywhere.
+#[cfg(any(not(any(target_os = "ios", target_os = "macos")), test))]
+mod portable {
+    use super::service_entry;
+    use crate::error::{AppError, AppResult};
+    use keyring::Entry;
+
+    pub(super) fn write(service: &str, name: &str, value: &str) -> AppResult<()> {
+        set_in(&service_entry(service, name)?, value)
+    }
+
+    pub(super) fn delete(service: &str, name: &str) -> AppResult<()> {
+        delete_from(&service_entry(service, name)?)
+    }
+
+    /// Nothing to upkeep: these stores have no per-app ACL to refresh.
+    pub(super) fn adopt(_service: &str, _name: &str, _value: &str) {}
+
+    pub(super) fn set_in(entry: &Entry, value: &str) -> AppResult<()> {
+        entry
+            .set_password(value)
+            .map_err(|err| AppError::io(err.to_string()))
+    }
+
+    /// Deleting a missing entry succeeds so the operation is idempotent
+    /// (retry-safe from the frontend).
+    pub(super) fn delete_from(entry: &Entry) -> AppResult<()> {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(AppError::io(err.to_string())),
+        }
+    }
+}
 
 /// The keychain service this build files secrets under: `"kore"`, or
 /// `"kore-dev"` for the dev flavor so it never touches the installed app's
 /// keys (see `flavor.rs`).
-fn entry(name: &str) -> AppResult<Entry> {
-    service_entry(crate::flavor::current().keychain_service, name)
+fn current_service() -> &'static str {
+    crate::flavor::current().keychain_service
 }
 
 /// Services earlier builds filed secrets under. Reads fall back to them and
@@ -34,7 +83,8 @@ fn service_entry(service: &str, name: &str) -> AppResult<Entry> {
 /// legacy entry is deliberately kept for now: a rollback to a pre-`kore`
 /// build still finds its keys. A later release can drop the copies.
 fn get_migrating(name: &str) -> AppResult<Option<String>> {
-    if let Some(value) = get_from(&entry(name)?)? {
+    if let Some(value) = get_from(&service_entry(current_service(), name)?)? {
+        platform::adopt(current_service(), name, &value);
         return Ok(Some(value));
     }
     for service in legacy_services() {
@@ -46,27 +96,11 @@ fn get_migrating(name: &str) -> AppResult<Option<String>> {
     Ok(None)
 }
 
-#[cfg(any(not(target_os = "ios"), test))]
-fn set_in(entry: &Entry, value: &str) -> AppResult<()> {
-    entry
-        .set_password(value)
-        .map_err(|err| AppError::io(err.to_string()))
-}
-
 /// A missing entry is an expected state (key not configured yet), not an error.
 fn get_from(entry: &Entry) -> AppResult<Option<String>> {
     match entry.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(err) => Err(AppError::io(err.to_string())),
-    }
-}
-
-/// Deleting a missing entry succeeds so the operation is idempotent
-/// (retry-safe from the frontend).
-fn delete_from(entry: &Entry) -> AppResult<()> {
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(err) => Err(AppError::io(err.to_string())),
     }
 }
@@ -96,10 +130,7 @@ async fn run_blocking<T: Send + 'static>(
 fn pin_existing_secrets_once() {
     static PINNED: std::sync::Once = std::sync::Once::new();
     PINNED.call_once(|| {
-        let flavor = crate::flavor::current();
-        for service in std::iter::once(flavor.keychain_service)
-            .chain(flavor.legacy_keychain_services.iter().copied())
-        {
+        for service in std::iter::once(current_service()).chain(legacy_services().iter().copied()) {
             if let Err(err) = ios::pin_service_to_device(service) {
                 tracing::warn!("keychain: could not pin {service} items to this device: {err:?}");
             }
@@ -110,23 +141,15 @@ fn pin_existing_secrets_once() {
 /// Write under the current service. A legacy copy may remain (see
 /// [`get_migrating`]); it is never read again once `"kore"` holds a value,
 /// and [`erase_secret`] clears every service so it cannot resurrect.
-#[cfg(not(target_os = "ios"))]
 fn write_secret(name: &str, value: &str) -> AppResult<()> {
-    set_in(&entry(name)?, value)
-}
-
-/// On iOS the item is pinned to this device (see [`ios`]).
-#[cfg(target_os = "ios")]
-fn write_secret(name: &str, value: &str) -> AppResult<()> {
-    ios::set_device_only(crate::flavor::current().keychain_service, name, value)
+    platform::write(current_service(), name, value)
 }
 
 /// Delete under every service name so a cleared key cannot resurrect from a
 /// legacy entry that `secret_get` still migrates.
 fn erase_secret(name: &str) -> AppResult<()> {
-    delete_from(&entry(name)?)?;
-    for service in legacy_services() {
-        delete_from(&service_entry(service, name)?)?;
+    for service in std::iter::once(current_service()).chain(legacy_services().iter().copied()) {
+        platform::delete(service, name)?;
     }
     Ok(())
 }
@@ -151,6 +174,7 @@ pub async fn secret_delete(name: String) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::portable::{delete_from, set_in};
     use super::*;
 
     /// The mock keystore scopes state to one `Entry` (no shared backing store),
@@ -161,7 +185,7 @@ mod tests {
     #[test]
     fn keychain_round_trip_on_one_entry() {
         keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
-        let entry = entry("ai-api-key:test").unwrap();
+        let entry = service_entry(current_service(), "ai-api-key:test").unwrap();
 
         assert_eq!(get_from(&entry).unwrap(), None);
 

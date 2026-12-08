@@ -1,6 +1,19 @@
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from 'react'
 import { Command } from 'cmdk'
-import { describeSearchFilters, parseHighlights, parseSearchQuery } from '@kore/core'
+import {
+  describeSearchFilters,
+  parseHighlights,
+  parseSearchQuery,
+  sameNameFolderHints,
+} from '@kore/core'
 import { Bookmark, BookmarkPlus, CalendarDays, Close, Note } from '@/components/icons'
 import { getIsComposing, isModEvent } from '@meowdown/core'
 import { Kbd } from '@/components/kbd'
@@ -62,6 +75,8 @@ export function CommandPalette({ context }: CommandPaletteProps): ReactElement |
   const { open, query, setQuery, closePalette } = usePalette()
   const { settings, updateSettings } = useSettings()
   const { sections, resultsSettled, searchFailed } = usePaletteResults(open, query)
+  // Two notes with one name read the same: their folder tells them apart.
+  const folderHints = useMemo(() => sameNameFolderHints(sections.notes), [sections.notes])
   const navigateNoteLink = useNoteLinkNavigation()
   // cmdk's `onSelect` exposes only the selected value, not its originating
   // click. Capture the modifiers before cmdk's own click handler, then consume
@@ -292,6 +307,11 @@ export function CommandPalette({ context }: CommandPaletteProps): ReactElement |
                             ) : null}
                             {entry.snippet !== null ? <Snippet snippet={entry.snippet} /> : null}
                           </span>
+                          {folderHints.has(entry.path) ? (
+                            <span className="max-w-32 shrink-0 truncate text-xs text-text-muted">
+                              {folderHints.get(entry.path)}
+                            </span>
+                          ) : null}
                         </span>
                       </Command.Item>
                     )

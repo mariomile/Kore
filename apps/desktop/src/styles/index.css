@@ -1071,6 +1071,12 @@ html:root {
   user-select: none;
   -webkit-user-select: none;
 }
+/* Above a title line that says something else (an Obsidian note whose `#`
+   is not its file name), that line reads as the first heading of the text,
+   one step under the name. */
+.kore-editor > .kore-inline-title ~ h1 {
+  @apply text-2xl;
+}
 
 /* Typed note fields live below the editable H1 without becoming part of the
    Markdown document. The host slot is an editor sibling; its measured height

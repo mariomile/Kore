@@ -7,6 +7,7 @@ import { wikiNoteReference } from './note-reference'
 import { weekFromWeeklyPath, weeklyNoteTitle } from './weekly'
 import {
   collisionStem,
+  hasPlaceholderFileName,
   newNoteFolderPrefix,
   notePath,
   noteFileStem,
@@ -62,9 +63,6 @@ export function untitledNotePath(): string {
   return notePath(newNoteId())
 }
 
-/** A 26-char Crockford-base32 ULID filename — {@link untitledNotePath}'s shape. */
-const ULID_NOTE_FILE_RE = /^[0-7][0-9a-hjkmnp-tv-z]{25}\.md$/
-
 /**
  * Is `path` a ULID placeholder name — a note born untitled that has not yet
  * shed it for a title slug (Plan 17's birth rename)? The sidebar's "New note"
@@ -72,7 +70,8 @@ const ULID_NOTE_FILE_RE = /^[0-7][0-9a-hjkmnp-tv-z]{25}\.md$/
  */
 export function isUntitledNotePath(path: string): boolean {
   const prefix = newNoteFolderPrefix()
-  return path.startsWith(prefix) && ULID_NOTE_FILE_RE.test(path.slice(prefix.length))
+  const name = path.slice(prefix.length)
+  return path.startsWith(prefix) && !name.includes('/') && hasPlaceholderFileName(name)
 }
 
 /**

@@ -119,6 +119,8 @@ export {
   isTagName,
   inlineTagNames,
   hasAuthoredTitle,
+  fileNameNamesNote,
+  firstHeadingTitle,
   authoredTitleOfSource,
   frontmatterTagNames,
 } from './extract'

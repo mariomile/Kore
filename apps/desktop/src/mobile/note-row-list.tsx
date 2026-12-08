@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Virtualizer } from 'virtua'
-import { mergeFolderItems, type LooseFile } from '@kore/core'
+import { mergeFolderItems, sameNameFolderHints, type LooseFile } from '@kore/core'
 import { useElementHeight } from '@/hooks/use-element-height'
 import { toggleNotePinned } from '@/lib/note-pin'
 import { NoteDeleteDialog } from '@/mobile/note-delete-dialog'
@@ -57,6 +57,11 @@ export function NoteRowList({
     () => mergeFolderItems(rows, files, ranked ? null : sort, noteRowTitle, openedAt),
     [rows, files, ranked, sort, openedAt],
   )
+  // Two notes with one name read the same: their folder tells them apart.
+  const folderHints = useMemo(
+    () => sameNameFolderHints(rows.map((row) => ({ path: row.path, title: noteRowTitle(row) }))),
+    [rows],
+  )
   const [leadingHeight, setLeadingElement] = useElementHeight()
   const [revealedPath, setRevealedPath] = useState<string | null>(null)
   const [deletePath, setDeletePath] = useState<string | null>(null)
@@ -101,6 +106,7 @@ export function NoteRowList({
               <SwipeableNoteRow
                 key={row.path}
                 row={row}
+                folderHint={folderHints.get(row.path) ?? null}
                 revealed={revealedPath === row.path}
                 onReveal={() => setRevealedPath(row.path)}
                 onClose={() => setRevealedPath(null)}

@@ -734,7 +734,9 @@ export function NotePaneComponent({
         <LinkLayoutMenu />
         {/* A note named only by its file or its frontmatter `title:` still
             opens under its name. Periodic notes are titled by their date. */}
-        {!periodicNote ? <NoteInlineTitle title={inlineTitle} /> : null}
+        {!periodicNote ? (
+          <NoteInlineTitle title={inlineTitle} indexedName={noteRow?.title ?? null} />
+        ) : null}
         <NoteTitleIcon
           header={document.header}
           resolveImageUrl={resolveImageUrl}

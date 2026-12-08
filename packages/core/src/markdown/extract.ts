@@ -1,5 +1,6 @@
 import type { SyntaxNode } from '@meowdown/markdown'
-import { dateFromDailyPath, isDaily } from '../graph/paths'
+import { dateFromDailyPath, hasPlaceholderFileName, isDaily } from '../graph/paths'
+import { getVaultLayout } from '../graph/vault-layout'
 import {
   attachmentReferenceCandidates,
   isAttachmentEmbedTarget,
@@ -9,8 +10,9 @@ import { blockIdSpans } from './block-ids'
 import { embedSnapshotText } from './embed-snapshot'
 import { parseFrontmatter, splitFrontmatter } from './frontmatter'
 import { parseBody } from './grammar'
-import { foldTag } from './keys'
+import { foldKey, foldTag } from './keys'
 import { parseInlineLink } from './link-syntax'
+import { displayNoteTitle } from './note-title'
 import { headingLevelOf } from './node-types'
 import {
   plainTextOfRange,
@@ -372,6 +374,11 @@ function authoredTitle(frontmatter: Frontmatter, headings: Heading[]): string | 
   if (fmTitle && fmTitle.trim()) {
     return fmTitle.trim()
   }
+  return firstHeadingTitle(headings)
+}
+
+/** The text of the note's first non-empty H1, or `null` when it has none. */
+export function firstHeadingTitle(headings: readonly Heading[]): string | null {
   const h1 = headings.find((heading) => heading.level === 1 && heading.text)
   return h1 ? h1.text : null
 }
@@ -430,9 +437,35 @@ export function authoredTitleOfSource(source: string): string | null {
   return authoredTitleOfPrefix(source.slice(0, bodyOffset))
 }
 
+/**
+ * Is the file name this note's name, rather than the H1 it opens with? Only
+ * in a vault that names files after titles (`noteFileNames: 'title'`, an
+ * Obsidian vault), as Obsidian does: there an H1 that differs from the file
+ * name is a heading in the text (eight CVs that all open with `# Mario
+ * Miletta`, a hundred meeting notes under `# Granola Notes`), not a name.
+ * An explicit frontmatter `title:` still names the note, and so does the H1
+ * of a daily note or of a ⌘N note still on its placeholder file name.
+ */
+export function fileNameNamesNote(
+  frontmatter: Frontmatter,
+  heading: string,
+  path: string,
+): boolean {
+  if (getVaultLayout().noteFileNames !== 'title' || isDaily(path) || hasPlaceholderFileName(path)) {
+    return false
+  }
+  const fmTitle = stringField(frontmatter, 'title')
+  if (fmTitle !== undefined && fmTitle.trim() !== '') {
+    return false
+  }
+  // Compared as read: `# [[Resources/HEART Framework|HEART Framework]]` in
+  // `HEART Framework.md` already says the file name.
+  return foldKey(displayNoteTitle(heading)) !== foldKey(basename(path))
+}
+
 function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string): string {
   const authored = authoredTitle(frontmatter, headings)
-  if (authored !== null) {
+  if (authored !== null && !fileNameNamesNote(frontmatter, authored, path)) {
     return authored
   }
   if (isDaily(path)) {

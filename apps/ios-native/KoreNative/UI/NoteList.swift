@@ -90,7 +90,15 @@ struct NoteListScreen: View {
 
     enum Layout: String { case list, grid }
     enum Segment: String, CaseIterable { case notes, folders, types }
-    enum Show: String, CaseIterable { case both, notes, files }
+    /// What the list shows. A folder page picks notes, files or both; All
+    /// notes has one Show pill (Kore #888): notes and files, notes, the notes
+    /// with no type, one type's notes, or files.
+    enum Show: Hashable {
+        case both, notes, files, noType
+        case type(String)
+
+        var withFiles: Bool { self == .both || self == .files }
+    }
     /// A page of the tab, pushed as its own card: All notes (with its
     /// search focused, or filtered by tags), a folder, a type.
     struct Place: Hashable {
@@ -293,6 +301,12 @@ struct NoteListScreen: View {
             let vault = store.vault
             files = await Task.detached(priority: .userInitiated) { vault.files() }.value
         }
+        // Kore Cloud brought or removed attachments: the files list follows.
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in
+            guard wantsFiles else { return }
+            let vault = store.vault
+            Task { files = await Task.detached(priority: .userInitiated) { vault.files() }.value }
+        }
         .sheet(item: $picking) { kind in
             switch kind {
             case .tags:
@@ -308,7 +322,7 @@ struct NoteListScreen: View {
             }
         }
         .sheet(isPresented: $filtering) {
-            NotesFilterSheet(show: Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
+            NotesFilterSheet(show: folder == nil ? nil : Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
                              tags: tags, property: property, linkedTo: linkedTo?.displayTitle, updated: updated?.label,
                              pick: { kind in
                                  filtering = false
@@ -463,12 +477,85 @@ struct NoteListScreen: View {
             .accessibilityLabel("Sort")
             .accessibilityValue(sort.summary)
             Spacer(minLength: 0)
-            FilterChip(title: filterCount == 0 ? "Filter" : "Filter · \(filterCount)", icon: "Sym-filter", active: filterCount > 0, menu: false) {
-                filtering = true
+            if folder == nil {
+                // Beside the Show pill, Filter is a round button like Sort:
+                // both pills at full width don't fit an iPhone's row.
+                showPill
+                Button { filtering = true } label: {
+                    KoreIcon(name: "Sym-filter", size: 20)
+                        .foregroundStyle(Color(token: filterCount == 0 ? Tokens.text : Tokens.accentSoftText))
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Color(token: filterCount == 0 ? Tokens.surfaceActive : Tokens.accentSoft)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel(filterCount == 0 ? "Filter" : "Filter, \(filterCount) on")
+            } else {
+                FilterChip(title: filterCount == 0 ? "Filter" : "Filter · \(filterCount)", icon: "Sym-filter", active: filterCount > 0, menu: false) {
+                    filtering = true
+                }
+                .accessibilityLabel(filterCount == 0 ? "Filter" : "Filter, \(filterCount) on")
             }
-            .accessibilityLabel(filterCount == 0 ? "Filter" : "Filter, \(filterCount) on")
         }
         .padding(.horizontal, Tokens.space4)
+    }
+
+    /// All notes' one Show pill: what the list is made of, in one choice.
+    private var showPill: some View {
+        let current = show ?? defaultShow
+        return Menu {
+            Section {
+                showItem(.notes, "Notes", icon: "Note")
+                showItem(.both, "Notes and files", icon: "Notes")
+                showItem(.noType, "No type", icon: "Circle", count: store.notes.filter { store.types(of: $0.path).isEmpty }.count)
+            }
+            if !store.types.isEmpty {
+                Section("Types") {
+                    ForEach(store.types) { type in
+                        showItem(.type(type.key), type.name, icon: type.symbol ?? "Sym-widget", count: store.notes(ofType: type.key).count)
+                    }
+                }
+            }
+            Section { showItem(.files, "Files", icon: "Paperclip") }
+        } label: {
+            FilterChipLabel(title: showTitle(current), icon: showIcon(current), active: current != defaultShow, menu: true, count: nil)
+                .fixedSize() // the chosen type's name reads whole, never "P…"
+        }
+        .layoutPriority(1)
+        .accessibilityLabel("Show")
+        .accessibilityValue(showTitle(current))
+    }
+
+    private func showItem(_ value: Show, _ title: String, icon: String, count: Int? = nil) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.snappy) { show = value == defaultShow ? nil : value }
+        } label: {
+            if (show ?? defaultShow) == value {
+                Label(count.map { "\(title) · \($0)" } ?? title, systemImage: "checkmark")
+            } else {
+                Label(count.map { "\(title) · \($0)" } ?? title, image: icon)
+            }
+        }
+    }
+
+    private func showTitle(_ value: Show) -> String {
+        switch value {
+        case .both: "Notes and files"
+        case .notes: "Notes"
+        case .files: "Files"
+        case .noType: "No type"
+        case .type(let key): store.type(key)?.name ?? key
+        }
+    }
+
+    private func showIcon(_ value: Show) -> String {
+        switch value {
+        case .both: "Notes"
+        case .notes: "Note"
+        case .files: "Paperclip"
+        case .noType: "Circle"
+        case .type(let key): store.type(key)?.symbol ?? "Sym-widget"
+        }
     }
 
     // MARK: Folder page
@@ -896,10 +983,11 @@ struct NoteListScreen: View {
     /// A folder page lists its files with its notes; All notes, only notes.
     private var defaultShow: Show { folder == nil ? .notes : .both }
 
-    private var wantsFiles: Bool { folder != nil || (!home && typeKey == nil && segment == .notes && (show ?? defaultShow) != .notes) }
+    private var wantsFiles: Bool { folder != nil || (!home && typeKey == nil && segment == .notes && (show ?? defaultShow).withFiles) }
 
+    /// The Filter chip's count. On All notes the Show pill is its own control.
     private var filterCount: Int {
-        [show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
+        [folder != nil && show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
     }
 
     private func resetFilters() {
@@ -929,6 +1017,11 @@ struct NoteListScreen: View {
         if let folder {
             let below = searching || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
+        }
+        switch show {
+        case .noType: notes = notes.filter { store.types(of: $0.path).isEmpty }
+        case .type(let key): notes = notes.filter { store.noteTags[$0.path]?.contains(key) == true }
+        default: break
         }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
         if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
@@ -960,7 +1053,7 @@ struct NoteListScreen: View {
 
     /// Files for the Show filter, or the folder page's own files.
     private var filesShown: [VaultFile] {
-        guard !home || folder != nil, typeKey == nil, (show ?? defaultShow) != .notes else { return [] }
+        guard !home || folder != nil, typeKey == nil, (show ?? defaultShow).withFiles else { return [] }
         let typed = query.trimmingCharacters(in: .whitespaces)
         return files.filter { file in
             (folder.map { file.folder == $0 } ?? true)

@@ -41,7 +41,7 @@ final class TypePageTests: XCTestCase {
     }
 
     private func shows(_ text: String) -> Bool {
-        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
     }
 
     func testTypeSearchMatchesCells() {
@@ -66,5 +66,53 @@ final class TypePageTests: XCTestCase {
         shot("v28-folder-direct")
         tap("People")
         XCTAssertTrue(shows("Ada Lovelace"))
+    }
+}
+
+/// Tauri #888 on the iPhone (bench/screenshots/v29-*): All notes has one
+/// Show pill (notes, notes and files, no type, each type, files).
+final class ShowPillTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
+    }
+
+    private func shows(_ text: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
+    }
+
+    /// A menu item, wherever the menu puts it in the tree.
+    private func item(_ prefix: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    func testShowPillPicksAType() {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All notes")).firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        let pill = app.buttons["Show"].firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 4))
+        pill.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        shot("v29-show-menu")
+        XCTAssertTrue(item("No type").waitForExistence(timeout: 3))
+        app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "Person\\W+3")).firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.2)
+        shot("v29-show-type")
+        XCTAssertTrue(shows("Ada Lovelace"))
+        XCTAssertFalse(shows("Atlas kickoff"), "only the type's notes")
     }
 }

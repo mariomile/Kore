@@ -165,6 +165,18 @@ struct CloudClient: Sendable {
         return try await request("/sync/push", method: "POST", body: body)
     }
 
+    /// One request with the device key, answered as it came.
+    func raw(_ path: String, method: String = "GET", body: Data? = nil, type: String? = nil) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: URL(string: access.url + path)!)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")
+        if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
+        // A blob can be tens of MB: give it time on a slow line.
+        if body != nil && type == "application/octet-stream" || path.hasPrefix("/sync/files/blob/") { request.timeoutInterval = 300 }
+        return try await Self.send(request, host: access.host)
+    }
+
     private func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
         var request = URLRequest(url: URL(string: access.url + path)!)
         request.httpMethod = method

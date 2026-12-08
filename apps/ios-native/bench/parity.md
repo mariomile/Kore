@@ -20,6 +20,13 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after mirroring Tauri #888, #882, #868 (2026-12-09, build 10)
+
+- **#888 Show pill.** All notes has one Show pill (Notes, Notes and files, No type with its count, each type with its count, Files) instead of Inbox, the tag chips and the File type chip; folder pages keep Show inside Filter. Beside the pill, Filter is a round button like Sort, so both fit an iPhone row. `N/UI/NoteList.swift` (`Show`, `showPill`), `N/UI/NotesHome.swift` (`NotesFilterSheet`). `ShowPillTests` (1), screenshots `screenshots/v29-show-{menu,type}-{light,dark}.png`.
+- **#868 Attachments through Kore Cloud.** Ported `file-sync-engine.ts` to Swift: content-addressed blobs (SHA-256, uploaded only when Kore Cloud lacks them), compare-and-swap pointer writes, the Mac's settle rules (this device's unsynced bytes win; joining takes Kore Cloud's; deleted here and changed there comes back), mass-deletion pause, 95 MB cap, nothing while the Worker has no files (503/404). Files replaced or deleted by sync go to `.trash/`. Runs after the notes on every sync, even when the notes failed. `N/Sync/CloudFiles.swift`, `N/Sync/CloudFileSyncEngine.swift`, wired in `N/Sync/KoreCloudSync.swift`. `CloudFileSyncTests` (7, fake Kore Cloud). Not ported: the Mac's 5-minute recheck while files are off (the iPhone just asks again on its next sync) and the storage meter for R2.
+- **#882 Agent names everywhere.** Not applicable: Kore Native has no agent souls or personalities to rename.
+- **#887, #891.** Not on master at build time, skipped.
+
 ## Progress after mirroring Tauri #881 (2026-12-08, build 9)
 
 Tauri #881 (flat types, table search, folder pages with direct children) on the iPhone. Checked on `bench/make-types-vault.py`'s vault, screenshots `screenshots/v28-*` (light and dark). `TypePageTests` (2).
@@ -401,7 +408,8 @@ Tauri iPhone Settings is a list of pages (Vault card at the top, then Sync, Agen
 | Version history and trash on the server | STATE.md 0.159.0 (#736) | none (local `.trash` only: `N/Vault/NoteFiles.swift:62-65`) | ❌ |
 | GitHub sync and backup | `M/settings-github-sync-group.tsx`, `M/use-github-sync-summary.ts` | none | ❌ |
 | iCloud Drive vault | `M/use-icloud-refresh.ts` | none | ❌ |
-| Private notes, hidden folders, attachments stay on device | STATE.md 0.164 line | `N/UI/CloudSettings.swift:101-103` | ✅ |
+| Private notes and hidden folders stay on device | STATE.md 0.164 line | `N/UI/SyncPage.swift:301` | ✅ |
+| Attachments through Kore Cloud (R2 blobs) | `C/cloud/file-sync-engine.ts` (#868) | `N/Sync/CloudFileSyncEngine.swift` | ✅ |
 
 ## 11. Memory and agents
 

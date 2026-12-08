@@ -66,11 +66,11 @@ threads. llama.cpp sizes the context's output buffer at ~1 MiB per input
 token, allocates and zeroes it whenever an input outgrows it and never shrinks
 it; only a fresh context (~9 ms, weights kept) gives it back. So the context
 is kept through a burst of embeds and its buffer follows the burst's longest
-input: ~0.4 GB after a full note chunk of prose (about 400 tokens), 2 GB at
+input: 0.4 to 0.65 GiB after a full note chunk (400 to 650 tokens), 2 GiB at
 the model's 2,048-token window. A backfill allocates it a few times as longer
 chunks come, not once per chunk. The context is rebuilt once embedding has
 been quiet for 30 seconds (`Model::trim`, from the idle watchdog, which looks
-once a minute).
+once a minute). The numbers behind this are under [Measurements](#measurements).
 
 The production bounds are:
 
@@ -146,6 +146,49 @@ post-drop samples occur at 1, 5, 15 and 30 seconds. Keep records and a source
 revision with any result. These are native model experiments, not app-wide
 memory or end-to-end search latency measurements.
 
+### Measurements
+
+**Measured 2026-08-30** (MiniLM on ONNX Runtime, before the move to
+EmbeddingGemma on llama.cpp; debug build, 32 synthetic texts × 5 cycles):
+peak native footprint 515 MB, model load 190 MB, no growth after idle model
+drop across a 30s settle.
+
+**Measured 2026-12-04** (EmbeddingGemma on llama.cpp, release build, M4 Pro):
+phys_footprint ~95 MB after load, ~175 MB after embeds of any length with the
+context rebuild (2.3 GB after a 2048-token input without it), back to ~170 MB
+after dropping the model, flat across drop and reload cycles. A 200-word
+chunk embeds in ~16 ms on Metal.
+
+**Measured 2026-12-06** (0.171.0 re-embedding a vault of 4,792 notes into
+43,234 chunks, M4 Pro with 24 GB and little of it free): 43,279 embeds in
+seven and a half hours, half of them in the first. While the backfill ran,
+`vm_stat` showed 325k to 470k zero-filled pages a second (5.3 to 7.7 GB/s,
+against 0.1 to 0.3 GB/s at rest) and the compressor up to 3.3 GB/s. Every
+chunk over 256 tokens rebuilt the context, so the next embed allocated and
+zeroed the output buffer again. The Mac was short of memory before Kore added
+to it: ten booted iOS simulators held free memory at 34 to 41% with 12 GB of
+swap, and it was at 65% a minute after they were shut down. The context is
+now kept through a burst, so the footprint holds the buffer until the trim.
+
+Lab check of that change (Linux x86-64 on the CPU, a synthetic 6-layer model
+in EmbeddingGemma's architecture with its 262,144-token vocabulary; 400
+embeds, 60% of them full chunks of 330 to 450 tokens): 111.5 GiB zero-filled
+in 89.6 s before, 1.7 GiB in 21.6 s after, the same peak footprint (782
+against 775 MiB) and bit-identical vectors. With 3% of the chunks at 600 to
+900 tokens: 117.8 GiB before, 2.7 GiB after, and 14.3 GiB had the context
+been kept only up to 512 tokens.
+
+**Measured 2026-12-07** (0.173.0 on the same Mac and vault in ordinary use;
+the backfill had nothing left to do): in its first three and a half hours the
+log shows twelve bursts of live embedding, each ended by `released the
+embedding context's output buffer`. The longest input of a burst ran from 13
+to 644 tokens, so the buffer never passed 0.63 GiB and was given back every
+time. Five bursts peaked between 625 and 644 tokens, which puts a full
+1,500-character chunk of real notes near 640 tokens, above the 330 to 450 the
+lab assumed. The model was loaded and released idle six times. llama.cpp
+logged no output warning, where 0.171.0 logged one per embed (43,279 the day
+before).
+
 ## Indexing
 
 Bulk index passes accumulate whole projections — note text, asset text,
@@ -174,34 +217,6 @@ turn's attachment; a fresh attachment keeps its in-memory `data:` URL for the
 session that created it. Legacy rows with inlined `dataUrl` still load and
 render; they age out of the history window rather than being migrated.
 Deleting a conversation sweeps its attachment directory.
-
-**Measured 2026-08-30** (MiniLM on ONNX Runtime, before the move to
-EmbeddingGemma on llama.cpp; debug build, 32 synthetic texts × 5 cycles):
-peak native footprint 515 MB, model load 190 MB, no growth after idle model
-drop across a 30s settle.
-
-**Measured 2026-12-04** (EmbeddingGemma on llama.cpp, release build, M4 Pro):
-phys_footprint ~95 MB after load, ~175 MB after embeds of any length with the
-context rebuild (2.3 GB after a 2048-token input without it), back to ~170 MB
-after dropping the model, flat across drop and reload cycles. A 200-word
-chunk embeds in ~16 ms on Metal.
-
-**Measured 2026-12-06** (0.171.0 re-embedding a 4,788-note vault, 24.7k
-chunks, M4 Pro with 24 GB and little of it free): while the backfill ran,
-`vm_stat` showed 325k to 470k zero-filled pages a second (5.3 to 7.7 GB/s,
-against 0.1 to 0.3 GB/s at rest) and the compressor up to 3.3 GB/s. Every
-chunk over 256 tokens rebuilt the context, so the next embed allocated and
-zeroed the output buffer again. The context is now kept through a burst (see
-"The embedding model"), so the footprint holds the buffer until the trim.
-
-Lab check of that change (Linux x86-64 on the CPU, a synthetic 6-layer model
-in EmbeddingGemma's architecture with its 262,144-token vocabulary; 400
-embeds, 60% of them full chunks of 330 to 450 tokens): 111.5 GiB zero-filled
-in 89.6 s before, 1.7 GiB in 21.6 s after, the same peak footprint (782
-against 775 MiB) and bit-identical vectors. With 3% of the chunks at 600 to
-900 tokens: 117.8 GiB before, 2.7 GiB after, and 14.3 GiB had the context
-been kept only up to 512 tokens. The Mac numbers after the change are still
-to be taken.
 
 ## Budgets
 

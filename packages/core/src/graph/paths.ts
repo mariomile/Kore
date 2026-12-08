@@ -385,3 +385,14 @@ export function noteFileStem(path: string): string {
   const file = path.split('/').pop() ?? path
   return file.replace(/\.md$/i, '')
 }
+
+/** A 26-char Crockford-base32 ULID file stem: a note born untitled (Plan 17). */
+const ULID_NOTE_STEM_RE = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/
+
+/**
+ * Does `path` carry a ULID placeholder file name, the name a ⌘N note keeps
+ * until its title settles and the birth rename gives it a real one?
+ */
+export function hasPlaceholderFileName(path: string): boolean {
+  return ULID_NOTE_STEM_RE.test(noteFileStem(path))
+}

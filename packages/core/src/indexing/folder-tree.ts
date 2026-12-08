@@ -1,6 +1,7 @@
 import { listFolders } from '../graph/commands'
 import { DAILY_DIR, foldGraphPath, NOTES_DIR, TAGS_DIR, TEMPLATES_DIR } from '../graph/paths'
 import { getVaultLayout } from '../graph/vault-layout'
+import { foldKey } from '../markdown/keys'
 import { db } from './db'
 import type { FileChange } from './file-changes'
 import { inClauseChunks } from './query-utils'
@@ -304,6 +305,30 @@ export function noteFolderCrumbs(notePath: string): FolderCrumb[] {
     return []
   }
   return crumbsOf(segments)
+}
+
+/**
+ * The folder to show beside each note in a list whose name another note in
+ * the same list shares (`Meetings` in `Captoo` and in `DeepAgent`): the last
+ * folder of its path. Notes with a name of their own, and notes at the vault
+ * root, get none, so a list only carries a hint where it tells notes apart.
+ */
+export function sameNameFolderHints(
+  notes: readonly { readonly path: string; readonly title: string }[],
+): ReadonlyMap<string, string> {
+  const counts = new Map<string, number>()
+  for (const note of notes) {
+    const key = foldKey(note.title)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const hints = new Map<string, string>()
+  for (const note of notes) {
+    const folder = noteFolderCrumbs(note.path).at(-1)
+    if (folder !== undefined && (counts.get(foldKey(note.title)) ?? 0) > 1) {
+      hints.set(note.path, folder.name)
+    }
+  }
+  return hints
 }
 
 /**

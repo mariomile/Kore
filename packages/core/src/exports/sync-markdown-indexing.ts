@@ -576,6 +576,7 @@ export {
   listTagMentions,
   type TagMention,
   splitTypesFromTags,
+  filterTagTree,
   type TypeShelfEntry,
   listTagTreeCounts,
   type TagTreeCount,

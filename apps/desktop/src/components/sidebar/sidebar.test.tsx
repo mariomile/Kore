@@ -1,5 +1,5 @@
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -393,6 +393,27 @@ describe('Sidebar', () => {
     await expect.element(tags.getByRole('button', { name: /^Book\/sci-fi\s*2$/i })).toBeVisible()
   })
 
+  it('filters the Tags shelf from its header search, opening the parents of a match', async () => {
+    getTagTree.mockResolvedValue(
+      buildTagTree([
+        { key: 'area', tag: 'area', count: 3 },
+        { key: 'area/health', tag: 'area/health', count: 2 },
+        { key: 'idea', tag: 'idea', count: 1 },
+      ]),
+    )
+    const { view } = await renderSidebar()
+    const tags = view.getByRole('region', { name: 'Tags' })
+    await expectLocatorToHaveCount(view.getByRole('searchbox', { name: 'Filter tags' }), 0)
+
+    await view.getByRole('button', { name: 'Search Tags' }).click()
+    await view.getByRole('searchbox', { name: 'Filter tags' }).fill('heal')
+    await expect.element(tags.getByRole('button', { name: /^Health\s*2$/ })).toBeVisible()
+    await expectLocatorToHaveCount(tags.getByRole('button', { name: /^Idea\s*1$/ }), 0)
+
+    await view.getByRole('searchbox', { name: 'Filter tags' }).fill('zzz')
+    await expect.element(view.getByText('No tag matches')).toBeVisible()
+  })
+
   it('keeps a directly used unconfigured parent on Tags when its configured child moves to Types', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
@@ -443,6 +464,9 @@ describe('Sidebar', () => {
     )
     const { view } = await renderSidebar()
     await expect.element(view.getByRole('button', { name: 'Expand CRM' })).toBeVisible()
+    // The field stays hidden until the section header's magnifier asks for it.
+    await expectLocatorToHaveCount(view.getByRole('searchbox', { name: 'Filter folders' }), 0)
+    await view.getByRole('button', { name: 'Search Folders' }).click()
 
     await view.getByRole('searchbox', { name: 'Filter folders' }).fill('peo')
     await expect.element(view.getByRole('button', { name: /^People/ })).toBeVisible()
@@ -450,6 +474,11 @@ describe('Sidebar', () => {
 
     await view.getByRole('searchbox', { name: 'Filter folders' }).fill('zzz')
     await expect.element(view.getByText('No folder matches')).toBeVisible()
+
+    // Esc on an empty field puts the header back the way it was.
+    await view.getByRole('searchbox', { name: 'Filter folders' }).fill('')
+    await userEvent.keyboard('{Escape}')
+    await expectLocatorToHaveCount(view.getByRole('searchbox', { name: 'Filter folders' }), 0)
   })
 
   it('shows the type icon on a folder linked to a type', async () => {

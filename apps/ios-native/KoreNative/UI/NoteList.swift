@@ -183,7 +183,7 @@ struct NoteListScreen: View {
                 .navigationTransition(.zoom(sourceID: note.id, in: zoom))
         }
         .quickLookPreview($preview)
-        .onChange(of: query) { _, q in store.search(searchText(q)) }
+        .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
         .onAppear {
             guard !placed else { return }
             placed = true
@@ -192,10 +192,13 @@ struct NoteListScreen: View {
         .onChange(of: openOnFolders) { _, on in
             withAnimation(.snappy) { goHome(); if on { home = false; segment = .folders } }
         }
-        .task(id: query) {
-            // Meaning is searched for the words alone, not the operators.
-            let q = ParsedSearchQuery.parse(searchText(query)).text
-            guard q.count >= 3 else { related = []; return }
+        .task(id: SearchKey(query: query, chips: chipFilters)) {
+            // Meaning is searched for plain words only: a query with operators,
+            // exclusions or filters on asks for exact matches, and related
+            // notes would bring back what it filtered out.
+            let parsed = ParsedSearchQuery.parse(searchText(query))
+            let q = parsed.text
+            guard q.count >= 3, !parsed.filtered, chipFilters == SearchFilters() else { related = []; return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             let start = DispatchTime.now().uptimeNanoseconds
@@ -893,6 +896,13 @@ struct NoteListScreen: View {
         return notes
     }
 
+    /// The filters that have an index counterpart, folded into the typed query
+    /// so a search never filters only the first hundred hits. "Linked to"
+    /// stays in memory: it names a note, not a title the index can resolve.
+    private var chipFilters: SearchFilters {
+        SearchFilters(tags: tags, updatedAfter: updated?.after, updatedBefore: updated?.before)
+    }
+
     private func titleOrder(_ a: NoteSummary, _ b: NoteSummary) -> Bool {
         a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
     }
@@ -941,6 +951,10 @@ struct NoteListScreen: View {
     }
 
     private func emptyState(_ notes: [NoteSummary], files: [VaultFile]) -> EmptyState? {
+        if store.loadFailed {
+            return EmptyState(title: "Couldn't load your notes", icon: "SearchOff", message: "Check that the vault folder is still there.",
+                              action: ("Try again", { Task { await store.load() } }))
+        }
         guard store.loaded, typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
         if let folder, store.type(homedIn: folder) != nil { return nil }
         guard notes.isEmpty || (show ?? defaultShow) == .files, files.isEmpty else { return nil }
@@ -964,6 +978,7 @@ struct NoteListScreen: View {
     }
 }
 
+private struct SearchKey: Equatable { let query: String; let chips: SearchFilters }
 private struct FileReload: Equatable { let revision: Int; let wanted: Bool }
 
 /// Kore's search field (mobile/search-input.tsx): a white pill with the

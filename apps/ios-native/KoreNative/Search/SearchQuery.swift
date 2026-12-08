@@ -149,6 +149,24 @@ struct ParsedSearchQuery: Equatable, Sendable {
         return ParsedSearchQuery(text: text.joined(separator: " "), filters: filters, filtered: filtered)
     }
 
+    /// The query with the filter chips folded in, so typed tokens and chips
+    /// are one query (mobile/search-filters/filter-state.ts): tags and flags
+    /// add up, a link or date a token already names keeps the token's, and
+    /// the updated bounds narrow to the tighter of the two.
+    func adding(_ chips: SearchFilters) -> ParsedSearchQuery {
+        guard chips != SearchFilters() else { return self }
+        var merged = self
+        for tag in chips.tags where !merged.filters.tags.contains(tag) { merged.filters.tags.append(tag) }
+        merged.filters.dailyOnly = filters.dailyOnly || chips.dailyOnly
+        merged.filters.pinnedOnly = filters.pinnedOnly || chips.pinnedOnly
+        merged.filters.linksTo = filters.linksTo ?? chips.linksTo
+        merged.filters.linkedFrom = filters.linkedFrom ?? chips.linkedFrom
+        merged.filters.updatedAfter = [filters.updatedAfter, chips.updatedAfter].compactMap { $0 }.max()
+        merged.filters.updatedBefore = [filters.updatedBefore, chips.updatedBefore].compactMap { $0 }.min()
+        merged.filtered = true
+        return merged
+    }
+
     // MARK: Tokens
 
     /// Splits on whitespace, keeping `key:"quoted value"` and an Obsidian

@@ -52,7 +52,7 @@ struct NoteEditorScreen: View {
     }
 
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -199,9 +199,11 @@ struct NoteEditor: UIViewRepresentable {
     /// The toolbar's `#`: opens the note's tag picker where there is one
     /// (a note page), else types a `#` (the daily note), as on Tauri.
     var onTag: (() -> Void)? = nil
+    /// The note a `[[link]]` names, for embedded notes and link previews.
+    var resolve: (String) -> NoteSummary? = { _ in nil }
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, resolve: resolve, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -236,6 +238,7 @@ struct NoteEditor: UIViewRepresentable {
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
+        c.setUpEmbeds(in: view)
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         view.onPaste = { [weak c, weak view] in
@@ -290,6 +293,7 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
+        view.webEmbeds?.tearDown()
         coordinator.hideSlash()
         coordinator.flush()
     }
@@ -302,6 +306,7 @@ struct NoteEditor: UIViewRepresentable {
         let suggest: (String) -> [NoteSummary]
         let suggestTags: (String) -> [String]
         let onTag: (() -> Void)?
+        let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
         let layout = EditorLayout()
@@ -320,6 +325,12 @@ struct NoteEditor: UIViewRepresentable {
         private var slashMenu: SlashMenu?
         private var slash: (range: NSRange, query: String)?
         private var slashClosed: Int?
+        /// The live cards, the frames and diagrams the reader chose to show,
+        /// the embedded notes read so far, and where the page stood before a zoom.
+        var web: WebEmbeds?
+        var shown: Set<String> = []
+        var noteCache: [String: EmbedBlock.NoteContent] = [:]
+        var zoomOffset: CGPoint?
         /// Where "Image from Photos" puts the embed once a photo is picked.
         private var imageInsertAt: Int?
         /// The keyboard's frame on screen, so the menu never opens under it.
@@ -333,7 +344,8 @@ struct NoteEditor: UIViewRepresentable {
         private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
-        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+            self.resolve = resolve
             self.path = path
             self.vault = vault
             self.chrome = chrome
@@ -470,6 +482,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            web?.textChanged()
             placeholder?.isHidden = !textView.textStorage.string.isEmpty
             if let start = keystrokeStart {
                 keystrokeStart = nil
@@ -700,7 +713,11 @@ struct NoteEditor: UIViewRepresentable {
                 insertBlock(block, caret: 2, gap: true, in: view)
                 view.selectedRange.length = 8
             case .page:
-                insertPage(in: view)
+                togglePage(in: view)
+            case .embedLink:
+                insertBlock(EmbedSyntax.urlFence, caret: 17, gap: true, in: view)
+            case .embedHTML:
+                insertBlock(EmbedSyntax.htmlFence, caret: 22, gap: true, in: view)
             }
             textViewDidChange(view)
         }
@@ -771,7 +788,9 @@ struct NoteEditor: UIViewRepresentable {
         private static let clock: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "HH:mm"
+            // The device's 12 or 24 hour clock, as Tauri's time format.
+            f.locale = Locale.current
+            f.timeStyle = .short
             return f
         }()
 
@@ -836,7 +855,9 @@ struct NoteEditor: UIViewRepresentable {
                     search = NSRange(location: next, length: text.length - next)
                 }
             }
-            guard !offsets.isEmpty else { return }
+            web?.textChanged()
+            styler.restyleBlocks(view.textStorage)
+            guard !offsets.isEmpty else { (view as? NoteTextView)?.setNeedsLayout(); return }
             styler.restyleLines(view.textStorage, at: Array(offsets))
             // Pictures change the page's height: the headings moved.
             (view as? NoteTextView)?.outlineChanged()
@@ -1332,6 +1353,7 @@ struct NoteEditor: UIViewRepresentable {
             if blockSelector?.active == true { return true }
             let point = g.location(in: view)
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
+                || blockTap(at: point, in: view) != nil
                 || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
                 || link(at: point, in: view, key: .koreTag) != nil
         }
@@ -1339,7 +1361,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The `[[link]]` target (or, by `key`, the web address) under `point`.
         /// On the line being edited a tap places the caret instead, so the
         /// link stays editable.
-        private func link(at point: CGPoint, in view: UITextView, key: NSAttributedString.Key = .koreLink) -> String? {
+        func link(at point: CGPoint, in view: UITextView, key: NSAttributedString.Key = .koreLink) -> String? {
             guard let position = view.closestPosition(to: point) else { return nil }
             let offset = view.offset(from: view.beginningOfDocument, to: position)
             let storage = view.textStorage
@@ -1362,7 +1384,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other is UITapGestureRecognizer && other.view === textView
+            (other is UITapGestureRecognizer && other.view === textView) || (g is UILongPressGestureRecognizer && other is UILongPressGestureRecognizer && other.view === textView)
         }
 
         /// The `[ ]` box of the task line under `point`, if the point is in its gutter.
@@ -1389,6 +1411,10 @@ struct NoteEditor: UIViewRepresentable {
             }
             if let source = image(at: point, in: view) {
                 openLightbox(source, from: view)
+                return
+            }
+            if let hit = blockTap(at: point, in: view) {
+                openBlock(hit.tap, at: hit.offset, in: view)
                 return
             }
             if let target = link(at: point, in: view) {
@@ -1433,7 +1459,7 @@ struct NoteEditor: UIViewRepresentable {
             return UIMenu(children: [ask] + suggestedActions)
         }
 
-        private func askAI(_ selected: String, range: NSRange, in view: UITextView) {
+        func askAI(_ selected: String, range: NSRange, in view: UITextView) {
             let vault = self.vault, path = self.path
             AskAI.present(from: view, selection: selected, isPrivate: { [weak view] in
                 // The live flag, failing closed: the text on screen, and the file when it can be read.
@@ -1536,6 +1562,7 @@ extension NoteEditor.Coordinator: BlockEditing {
     }
 
     func blocksEdited() {
+        web?.textChanged()
         guard let view = textView else { return }
         styler.needsFullRestyle = true
         textViewDidChange(view)

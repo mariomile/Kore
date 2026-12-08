@@ -169,138 +169,229 @@ private struct PlaceRow: View {
     let title: String
     let count: Int?
     var muted = false
+    /// The row's action in the accent (Add folder or type).
+    var accent = false
+    var chevron = true
+    /// Pinned's Edit: an unpin button leads, the drag handle trails.
+    var editing = false
+    var unpin: (() -> Void)? = nil
+    var handle: AnyView? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Tokens.space3) {
-                PlaceIcon(symbol: icon, glyph: glyph, size: 40, muted: muted)
-                Text(title)
-                    .font(.inter(17, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                Spacer(minLength: Tokens.space2)
-                if let count {
-                    Text(count.formatted())
-                        .font(.inter(15))
+        HStack(spacing: 0) {
+            if editing, let unpin {
+                Button(action: unpin) {
+                    KoreIcon(name: "PinOff", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .monospacedDigit()
+                        .frame(width: 44, height: 44)
                 }
-                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Unpin \(title)")
+                .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
+            Button(action: action) {
+                HStack(spacing: Tokens.space3) {
+                    PlaceIcon(symbol: icon, glyph: glyph, size: 40, muted: muted && !accent)
+                    Text(title)
+                        .font(.inter(17, .medium))
+                        .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
+                        .lineLimit(1)
+                    Spacer(minLength: Tokens.space2)
+                    if let count {
+                        Text(count.formatted())
+                            .font(.inter(15))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .monospacedDigit()
+                    }
+                    if chevron && !editing {
+                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+                .padding(.horizontal, Tokens.space3)
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowPressStyle())
+            .disabled(editing)
+            if editing, let handle {
+                handle.transition(.opacity)
+            }
         }
-        .buttonStyle(RowPressStyle())
         .padding(.horizontal, Tokens.space1)
     }
 }
 
 /// The home under the search field: Pinned (folders and types from
-/// `.kore.json`, then pinned notes) with Edit, and the All notes row.
+/// `.kore.json`, then pinned notes) with Edit, and the All notes row. Edit
+/// unpins and reorders in place, and adds a folder or type from a picker.
 struct NotesHomeList: View {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
-    let edit: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
+    @State private var editing = false
+    @State private var adding = false
+    @State private var dragging: String?
 
     var body: some View {
         let pinnedNotes = store.notes.filter(\.pinned)
+        let pins = store.shownPins
+        let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            if !store.pins.isEmpty || !pinnedNotes.isEmpty {
-                HStack {
-                    SectionTitle(text: "Pinned")
-                    Spacer()
-                    Button("Edit", action: edit)
-                        .font(.inter(15, .medium))
-                        .foregroundStyle(Color(token: Tokens.accent))
-                        .frame(minHeight: 44)
-                }
-                .padding(.horizontal, Tokens.space5)
-                Card {
-                    ForEach(store.pins) { pin in
-                        pinRow(pin)
+            HStack {
+                SectionTitle(text: "Pinned")
+                Spacer()
+                if !empty {
+                    Button(editing ? "Done" : "Edit") {
+                        Haptics.selection()
+                        withAnimation(.snappy) { editing.toggle() }
                     }
-                    ForEach(pinnedNotes) { note in
-                        PlaceRow(icon: "Note", title: note.displayTitle, count: nil, muted: true) { openNote(note) }
-                    }
+                    .font(.inter(15, .medium))
+                    .foregroundStyle(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
                 }
-                .padding(.bottom, Tokens.space4)
             }
+            .padding(.horizontal, Tokens.space5)
+            Card {
+                if empty {
+                    Text("Keep the folders and types you open most here.")
+                        .font(.inter(15))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Tokens.space4)
+                        .padding(.vertical, Tokens.space2)
+                }
+                ForEach(pins) { pin in
+                    pinRow(pin)
+                        .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
+                }
+                ForEach(pinnedNotes) { note in
+                    PlaceRow(icon: "Note", title: note.displayTitle, count: nil, muted: true, editing: editing, unpin: {
+                        Task { await store.setPinned(false, note: note) }
+                    }) { openNote(note) }
+                }
+                if editing || empty {
+                    PlaceRow(icon: "Plus", title: "Add folder or type", count: nil, accent: true, chevron: false) { adding = true }
+                }
+            }
+            .padding(.bottom, Tokens.space4)
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, muted: true, action: allNotes)
             }
-            if store.pins.isEmpty && pinnedNotes.isEmpty && store.loaded {
-                Text("Hold a folder or a type in All notes to pin it here.")
-                    .font(.inter(13))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .padding(.horizontal, Tokens.space5)
-                    .padding(.top, Tokens.space3)
-            }
         }
+        .onChange(of: empty) { _, now in if now { editing = false } }
+        .sheet(isPresented: $adding) { PinPickerSheet().environment(store) }
     }
 
     @ViewBuilder private func pinRow(_ pin: VaultPin) -> some View {
+        let unpin = { Haptics.selection(); store.unpin(pin.id) }
+        let handle = AnyView(
+            KoreIcon(name: "List", size: 18)
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .onDrag {
+                    dragging = pin.id
+                    return NSItemProvider(object: pin.id as NSString)
+                }
+                .accessibilityLabel("Reorder \(label(pin))")
+        )
         switch pin.kind {
         case .folder:
-            PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: store.folderLabel(pin.target),
-                     count: pin.target == store.daily.folder ? nil : store.noteCount(in: pin.target)) { open(pin) }
+            PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: label(pin),
+                     count: pin.target == store.daily.folder ? nil : store.noteCount(in: pin.target),
+                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         case .type:
-            if let type = store.type(pin.target) {
-                PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: pin.label ?? type.name, count: store.notes(ofType: type.key).count) { open(pin) }
-                    .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
-            }
+            // A type with no notes yet still shows, at zero.
+            let type = store.type(pin.target)
+            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.notes(ofType: pin.target).count,
+                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
+                .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
+        }
+    }
+
+    private func label(_ pin: VaultPin) -> String {
+        switch pin.kind {
+        case .folder: pin.label ?? store.folderLabel(pin.target)
+        case .type: pin.label ?? store.type(pin.target)?.name ?? pin.target
         }
     }
 }
 
-/// Edit on Pinned: reorder the folders and types, unpin anything.
-struct PinsEditor: View {
+/// A pin dragged by its handle over another row takes that row's place.
+private struct PinDrop: DropDelegate {
+    let target: String
+    @Binding var dragging: String?
+    let store: VaultStore
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target else { return }
+        Haptics.selection()
+        withAnimation(.snappy) { store.movePin(dragging, onto: target) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+/// The home's "Add folder or type" sheet: the vault's types, then its
+/// folder tree, each checked while pinned. A tap pins or unpins at once and
+/// the sheet stays open, so several go in one visit. The field narrows both.
+struct PinPickerSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var folders: [String] = []
+    @State private var expanded: Set<String> = []
+    @FocusState private var focused: Bool
 
     var body: some View {
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let types = needle.isEmpty ? store.types : store.types.filter { $0.name.lowercased().contains(needle) || $0.key.contains(needle) }
+        let rows = folderRows(needle)
         NavigationStack {
             List {
                 Section {
-                    ForEach(store.pins) { pin in
-                        HStack(spacing: Tokens.space3) {
-                            PlaceIcon(symbol: pin.kind == .folder ? store.folderIcon(pin.target) : (store.type(pin.target)?.symbol ?? "Sym-widget"), size: 32)
-                            Text(pin.kind == .folder ? store.folderLabel(pin.target) : (pin.label ?? store.type(pin.target)?.name ?? pin.target))
-                                .font(.inter(16, .medium))
-                                .foregroundStyle(Color(token: Tokens.text))
-                        }
-                        .frame(minHeight: 44)
+                    SearchPill(placeholder: "Find a folder or type", text: $query, focused: $focused)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
-                    }
-                    .onMove { store.movePins(from: $0, to: $1) }
-                    .onDelete { offsets in offsets.map { store.pins[$0].id }.forEach(store.unpin) }
                 }
-                let notes = store.notes.filter(\.pinned)
-                if !notes.isEmpty {
+                if !types.isEmpty {
                     Section {
-                        ForEach(notes) { note in
-                            HStack(spacing: Tokens.space3) {
-                                PlaceIcon(symbol: "Note", size: 32, muted: true)
-                                Text(note.displayTitle).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                            }
-                            .frame(minHeight: 44)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color(token: Tokens.surface))
+                        ForEach(types, id: \.key) { type in
+                            row(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name, detail: nil, depth: 0, folder: nil, disclosure: nil,
+                                pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
                         }
-                        .onDelete { offsets in
-                            for note in offsets.map({ notes[$0] }) { Task { await store.setPinned(false, note: note) } }
+                    } header: { SectionTitle(text: "Types") }
+                }
+                if !rows.isEmpty {
+                    Section {
+                        ForEach(rows, id: \.path) { item in
+                            row(icon: store.folderIcon(item.path), glyph: store.type(homedIn: item.path)?.glyph, title: (item.path as NSString).lastPathComponent,
+                                detail: needle.isEmpty ? nil : parent(item.path), depth: item.depth, folder: item.path,
+                                disclosure: needle.isEmpty && item.hasChildren ? expanded.contains(item.path) : nil,
+                                pinned: store.isPinned(folder: item.path)) { store.togglePin(VaultPin(kind: .folder, target: item.path)) }
                         }
-                    } header: { SectionTitle(text: "Notes") }
+                    } header: { SectionTitle(text: "Folders") }
+                }
+                if !needle.isEmpty && types.isEmpty && rows.isEmpty {
+                    Text("No folder or type matches")
+                        .font(.inter(15))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
             .koreList()
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle("Pinned")
+            .navigationTitle("Add to Pinned")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -309,7 +400,76 @@ struct PinsEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .task { folders = await store.folders() }
+    }
+
+    private func parent(_ path: String) -> String? {
+        let parent = (path as NSString).deletingLastPathComponent
+        return parent.isEmpty ? nil : parent
+    }
+
+    /// The tree, open where the user opened it; a flat list of matches while searching.
+    private func folderRows(_ needle: String) -> [(path: String, depth: Int, hasChildren: Bool)] {
+        let sorted = folders.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if !needle.isEmpty {
+            return sorted.filter { ($0 as NSString).lastPathComponent.lowercased().contains(needle) }.map { ($0, 0, false) }
+        }
+        let children = Set(sorted.map { ($0 as NSString).deletingLastPathComponent })
+        return sorted.compactMap { path in
+            let parts = path.split(separator: "/")
+            var ancestor = ""
+            for part in parts.dropLast() {
+                ancestor = ancestor.isEmpty ? String(part) : ancestor + "/" + part
+                if !expanded.contains(ancestor) { return nil }
+            }
+            return (path, parts.count - 1, children.contains(path))
+        }
+    }
+
+    private func row(icon: String, glyph: String?, title: String, detail: String?, depth: Int, folder: String?, disclosure: Bool?, pinned: Bool, toggle: @escaping () -> Void) -> some View {
+        HStack(spacing: Tokens.space2) {
+            if let disclosure, let folder {
+                Button {
+                    withAnimation(.snappy) {
+                        if disclosure { expanded.remove(folder) } else { expanded.insert(folder) }
+                    }
+                } label: {
+                    KoreIcon(name: disclosure ? "ChevronDown" : "ChevronRight", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(width: 32, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(disclosure ? "Close \(title)" : "Open \(title)")
+            } else {
+                Color.clear.frame(width: 32, height: 44)
+            }
+            Button {
+                Haptics.selection()
+                toggle()
+            } label: {
+                HStack(spacing: Tokens.space3) {
+                    PlaceIcon(symbol: icon, glyph: glyph, size: 32, muted: !pinned)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                        if let detail {
+                            Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: Tokens.space2)
+                    if pinned {
+                        KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(pinned ? "Pinned" : "")
+        }
+        .padding(.leading, CGFloat(depth) * Tokens.space4)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color(token: Tokens.surface))
     }
 }
 

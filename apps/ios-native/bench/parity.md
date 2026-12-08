@@ -20,6 +20,16 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after mirroring Tauri #876 (2026-12-08, build 8)
+
+Pinned folders and types follow the `.kore.json` contract of Tauri #876 (3b0c3e4). Checked on a copy of `bench/make-types-vault.py`'s vault, screenshots `screenshots/v27-*` (light and dark).
+
+- **Contract:** `pinned` is an ordered list of `{folder, label?}` and `{type}`. Every other key in `.kore.json` is kept, and the file is read again right before each write, so a pin made on the Mac in the meantime survives. A folder pin whose folder is gone is skipped; a type with no notes shows at 0. `VaultPin.update`, `VaultPinsTests` (6).
+- **Notes home:** a search field (a tap opens All notes with the search focused), the Pinned card with Edit (unpin button and drag handle per row, then Add folder or type), and All notes with its count (`v27-notes-home-*`, `v27-pinned-edit-*`).
+- **Add folder or type:** a sheet with the types and the folder tree; a tap pins or unpins and the sheet stays open (`v27-pin-picker-*`).
+- **Folder actions:** Pin to Notes or Unpin from Notes (`v27-folder-pin-*`).
+- **Pushed pages:** All notes, search, folder and type pages open as cards with a round Back and swipe back (`v27-all-notes-search-*`). `PinsTests` (3) covers Edit, the picker, the search handoff with swipe back, and Unpin from the folder sheet.
+
 ## Progress after the build 7 pass (2026-12-08)
 
 Leftovers from earlier passes, checked on the synthetic vaults, screenshots `screenshots/v26-*` (light and dark).

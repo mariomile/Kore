@@ -36,6 +36,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         let label = (map["label"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if let folder = map["folder"] as? String {
             let path = folder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+            guard !path.isEmpty else { return nil }
             self.init(kind: .folder, target: path, label: label)
         } else if let type = map["type"] as? String, !type.isEmpty {
             self.init(kind: .type, target: NoteType.fold(type), label: label)
@@ -51,18 +52,38 @@ struct VaultPin: Hashable, Identifiable, Sendable {
     }
 
     static func load(root: URL) -> [VaultPin] {
-        let file = (try? ConnectorSettingsStore.readVaultFile(root: root)) ?? [:]
+        pins(in: (try? ConnectorSettingsStore.readVaultFile(root: root)) ?? [:])
+    }
+
+    private static func pins(in file: [String: Any]) -> [VaultPin] {
         var seen = Set<String>()
         return ((file[fileKey] as? [Any]) ?? []).compactMap(VaultPin.init(json:)).filter { seen.insert($0.id).inserted }
     }
 
-    /// Writes `pins` in place of the file's `pinned`, every other key kept.
-    static func save(_ pins: [VaultPin], root: URL) throws {
+    /// Applies `change` to the pins the file holds now, read right before
+    /// writing, so a pin or key another device wrote meanwhile is kept
+    /// (`updateVaultPins`). Every other key of the file is kept.
+    @discardableResult
+    static func update(root: URL, _ change: ([VaultPin]) -> [VaultPin]) throws -> [VaultPin] {
         var file = try ConnectorSettingsStore.readVaultFile(root: root)
-        file[fileKey] = pins.map(\.json)
+        let next = change(pins(in: file))
+        file[fileKey] = next.map(\.json)
         let text = JSONText.stringify(file) + "\n"
         let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
         if (try? String(contentsOf: url, encoding: .utf8)) != text { try text.write(to: url, atomically: true, encoding: .utf8) }
+        return next
+    }
+
+    static func toggled(_ pin: VaultPin, in pins: [VaultPin]) -> [VaultPin] {
+        pins.contains { $0.id == pin.id } ? pins.filter { $0.id != pin.id } : pins + [pin]
+    }
+
+    /// `id` moved to where `target` is (a drag onto that row).
+    static func moved(_ id: String, onto target: String, in pins: [VaultPin]) -> [VaultPin] {
+        guard id != target, let from = pins.firstIndex(where: { $0.id == id }), let to = pins.firstIndex(where: { $0.id == target }) else { return pins }
+        var next = pins
+        next.insert(next.remove(at: from), at: to)
+        return next
     }
 }
 
@@ -117,25 +138,53 @@ extension VaultStore {
     func isPinned(folder: String) -> Bool { pins.contains { $0.kind == .folder && $0.target == folder } }
     func isPinned(type key: String) -> Bool { pins.contains { $0.kind == .type && $0.target == key } }
 
+    /// The pins drawn on the home: a folder pin whose folder is gone
+    /// (renamed or deleted on another device) is left out, its entry kept
+    /// in the file so it comes back with the folder.
+    var shownPins: [VaultPin] {
+        pins.filter { pin in
+            guard pin.kind == .folder else { return true }
+            var directory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: vault.root.appendingPathComponent(pin.target).path, isDirectory: &directory) && directory.boolValue
+        }
+    }
+
     func pin(_ pin: VaultPin) {
-        guard !pins.contains(where: { $0.id == pin.id }) else { return }
-        savePins(pins + [pin])
+        updatePins { $0.contains { $0.id == pin.id } ? $0 : $0 + [pin] }
     }
 
     func unpin(_ id: String) {
-        savePins(pins.filter { $0.id != id })
+        updatePins { $0.filter { $0.id != id } }
     }
 
-    func movePins(from source: IndexSet, to destination: Int) {
-        var next = pins
-        next.move(fromOffsets: source, toOffset: destination)
-        savePins(next)
+    func togglePin(_ pin: VaultPin) {
+        updatePins { VaultPin.toggled(pin, in: $0) }
     }
 
-    func savePins(_ next: [VaultPin]) {
-        pins = next
+    func movePin(_ id: String, onto target: String) {
+        updatePins { VaultPin.moved(id, onto: target, in: $0) }
+    }
+
+    /// A folder renamed or moved: its pins, and its subfolders', follow it.
+    func movePins(under folder: String, to destination: String) {
+        let prefix = folder + "/"
+        updatePins { pins in
+            pins.map { pin in
+                guard pin.kind == .folder, pin.target == folder || pin.target.hasPrefix(prefix) else { return pin }
+                return VaultPin(kind: .folder, target: destination + pin.target.dropFirst(folder.count), label: pin.label)
+            }
+        }
+    }
+
+    /// Shows `change` at once, then writes it over the file's own pins.
+    private func updatePins(_ change: @escaping @Sendable ([VaultPin]) -> [VaultPin]) {
+        pins = change(pins)
         let root = vault.root
-        Task.detached(priority: .userInitiated) { try? VaultPin.save(next, root: root) }
+        Task {
+            if let written = try? await Task.detached(priority: .userInitiated, operation: { try VaultPin.update(root: root, change) }).value, written != pins {
+                pins = written
+            }
+        }
         onLocalChange?()
     }
 }

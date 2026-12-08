@@ -318,10 +318,7 @@ final class VaultStore {
             return next
         }
         noteTags = Dictionary(noteTags.map { key, tags in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, tags) }, uniquingKeysWith: { a, _ in a })
-        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { savePins(pins.map { pin in
-            guard pin.kind == .folder, pin.target == folder || pin.target.hasPrefix(prefix) else { return pin }
-            return VaultPin(kind: .folder, target: destination + pin.target.dropFirst(folder.count), label: pin.label)
-        }) }
+        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
         onLocalChange?()
         let gone = prefix

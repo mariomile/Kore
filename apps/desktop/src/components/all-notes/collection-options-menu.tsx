@@ -49,8 +49,8 @@ export function CollectionOptionsMenu({
           render={
             <button
               type="button"
-              aria-label="Collection options"
-              title="Collection options"
+              aria-label="View options"
+              title="View options"
               className="app-icon-button text-text-muted hover:text-text"
             >
               <MoreHorizontal aria-hidden className="size-3.5" />

@@ -123,7 +123,7 @@ export function CollectionViewTabs({
         <SortableContext items={tabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
           <div
             role="tablist"
-            aria-label="Collection views"
+            aria-label="Saved views"
             className="flex min-w-0 items-center gap-0.5"
           >
             {tabs.map((tab) => (

@@ -1,3 +1,4 @@
+import { foldGraphPath } from '../graph/paths'
 import { TYPE_FOLDER_TITLE_SEGMENT } from './tag-type'
 
 /**
@@ -34,4 +35,22 @@ export function withTypeHomeFolder(home: string | null, base: string | null): st
  */
 export function typedNoteFolder(folder: string, stem: string): string {
   return isFolderNoteHome(folder) ? `${typeHomeFolder(folder)}/${stem}` : folder
+}
+
+/**
+ * Each type-linked folder's icon, keyed by the folded folder path: the folder
+ * a type's new notes are born in shows that type's icon in the sidebar tree,
+ * so "new notes here are a Person" reads at a glance. Types with no icon or no
+ * home folder add nothing; when two types share a folder the first one wins.
+ */
+export function typeFolderIcons(
+  types: readonly { readonly type: { readonly folder?: string; readonly icon?: string } }[],
+): ReadonlyMap<string, string> {
+  const icons = new Map<string, string>()
+  for (const { type } of types) {
+    if (type.folder === undefined || type.icon === undefined) continue
+    const key = foldGraphPath(typeHomeFolder(type.folder))
+    if (key !== '' && !icons.has(key)) icons.set(key, type.icon)
+  }
+  return icons
 }

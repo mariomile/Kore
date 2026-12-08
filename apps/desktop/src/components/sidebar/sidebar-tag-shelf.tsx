@@ -1,0 +1,57 @@
+import { useState, type ReactElement } from 'react'
+import { foldTag } from '@kore/core'
+import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
+import { useTagIcons } from '@/hooks/use-tag-icons'
+import { useTypeShelves } from '@/hooks/use-type-shelves'
+import { useRouter } from '@/routing/router'
+import { SidebarSortableSection } from './sidebar-sortable-section'
+import { TagRow, type TagTreeContext } from './sidebar-tag-row'
+import { useSessionExpanded } from './use-session-expanded'
+
+interface SidebarTagShelfProps {
+  /** Which half of the tag tree this shelf lists. */
+  shelf: 'types' | 'tags'
+}
+
+/**
+ * One of the sidebar's two tag shelves. Types lists the configured tags, what
+ * a note is (each carrying any unconfigured sub-tags beneath it); Tags lists
+ * every other tag, what a note is about, nested on `/`. Both open the tag's
+ * page, and hovering a row reveals its configure button. A shelf with nothing
+ * to list hides itself.
+ */
+export function SidebarTagShelf({ shelf }: SidebarTagShelfProps): ReactElement | null {
+  const shelves = useTypeShelves()
+  const nodes = shelves[shelf]
+  const icons = useTagIcons()
+  const { route, navigate } = useRouter()
+  const [configuring, setConfiguring] = useState<string | null>(null)
+  const [expanded, toggle] = useSessionExpanded(`kore.workspace-sidebar.${shelf}.expanded`)
+
+  if (nodes.length === 0) {
+    return null
+  }
+
+  const context: TagTreeContext = {
+    expanded,
+    toggle,
+    activeKey:
+      route.kind === 'allNotes' && route.filter.kind === 'tag' ? foldTag(route.filter.tag) : null,
+    icons,
+    open: (tag: string) => navigate({ kind: 'allNotes', filter: { kind: 'tag', tag } }),
+    configure: setConfiguring,
+  }
+
+  return (
+    <SidebarSortableSection id={shelf}>
+      <ul className="mt-2 flex flex-col space-y-px">
+        {nodes.map((node) => (
+          <TagRow key={node.key} node={node} depth={0} context={context} />
+        ))}
+      </ul>
+      {configuring !== null ? (
+        <TagConfigDialog tag={configuring} onClose={() => setConfiguring(null)} />
+      ) : null}
+    </SidebarSortableSection>
+  )
+}

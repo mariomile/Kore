@@ -7,7 +7,6 @@ import {
   untitledNotePath,
   buildFolderTree,
   buildTagTree,
-  type ChatConversation,
   type FolderTreeFolder,
   type GraphInfo,
   type PinnedNote,
@@ -23,17 +22,20 @@ import { RouterProvider, useRouter } from '@/routing/router'
 import { expectLocatorToHaveCount } from '@/test-utils/expect'
 
 const getPinnedNotes = vi.hoisted(() => vi.fn<() => Promise<PinnedNote[]>>(async () => []))
-const listChatConversations = vi.hoisted(() =>
-  vi.fn<() => Promise<ChatConversation[]>>(async () => []),
-)
 const openConversation = vi.hoisted(() => vi.fn(async () => {}))
 const deleteConversation = vi.hoisted(() => vi.fn(async () => {}))
 const newChat = vi.hoisted(() => vi.fn(() => 'chat-new'))
 const getTagTree = vi.hoisted(() => vi.fn<() => Promise<TagTreeNode[]>>(async () => []))
 const listTagTypes = vi.hoisted(() =>
-  vi.fn<() => Promise<{ tagKey: string; notePath: string; type: { properties: [] } }[]>>(
-    async () => [],
-  ),
+  vi.fn<
+    () => Promise<
+      {
+        tagKey: string
+        notePath: string
+        type: { properties: []; folder?: string; icon?: string }
+      }[]
+    >
+  >(async () => []),
 )
 const getFolderTree = vi.hoisted(() =>
   vi.fn<() => Promise<FolderTreeFolder>>(async () => ({
@@ -74,7 +76,6 @@ vi.mock('@kore/core', async (importOriginal) => ({
   getTagTree,
   listTagTypes,
   getFolderTree,
-  listChatConversations,
   vaultScanStats: async () => ({ notes: 50, attachments: 0, skipped: 0 }),
 }))
 vi.mock('@/providers/chat-provider', () => ({
@@ -113,8 +114,8 @@ vi.mock('@/providers/graph-provider', () => ({
 // The shelf order the rail renders — a test flips it to assert the stored
 // arrangement drives the stack.
 const sidebarSections = vi.hoisted(() => ({
-  order: ['pinned', 'tags', 'folders', 'library'],
-  nav: ['daily', 'newNote', 'allNotes', 'tasks', 'graph'],
+  order: ['pinned', 'folders', 'types', 'tags', 'library'],
+  nav: ['daily', 'allNotes', 'tasks', 'chat', 'graph'],
   hidden: [] as string[],
 }))
 vi.mock('@/providers/settings-provider', () => ({
@@ -164,26 +165,23 @@ const GRAPH: GraphInfo = { root: '/notes', name: 'Notes', generation: 1 }
 
 // Import after the core mock so the command registry sees the mocked module.
 const { Sidebar } = await import('./sidebar')
-const { readSidebarSurface } = await import('./sidebar-surface')
 const { registerAppCommands } = await import('@/lib/commands/app-commands')
 registerAppCommands()
 
 beforeEach(() => {
-  // The selected surface persists in sessionStorage — reset it so a test
-  // that switched to Chat or Meetings can't leak its rail into the next.
+  // Shelf disclosure state persists in sessionStorage: reset it per test.
   window.sessionStorage.clear()
   // The hoisted mock is shared module state — restore it so mic-related cases
   // can't inherit mutations from earlier tests.
   getPinnedNotes.mockReset().mockResolvedValue([])
-  listChatConversations.mockReset().mockResolvedValue([])
   openConversation.mockClear()
   deleteConversation.mockClear()
   newChat.mockClear()
   getTagTree.mockReset().mockResolvedValue([])
   getFolderTree.mockReset().mockResolvedValue(buildFolderTree([]))
-  sidebarSections.order = ['pinned', 'tags', 'folders', 'library']
+  sidebarSections.order = ['pinned', 'folders', 'types', 'tags', 'library']
   listTagTypes.mockReset().mockResolvedValue([])
-  sidebarSections.nav = ['daily', 'newNote', 'allNotes', 'tasks', 'graph']
+  sidebarSections.nav = ['daily', 'allNotes', 'tasks', 'chat', 'graph']
   sidebarSections.hidden = []
   updateSettingsWith.mockClear()
   audioMemo.available = true
@@ -198,9 +196,9 @@ beforeEach(() => {
 })
 
 /**
- * The sidebar's Chat and Meetings rails navigate through the live router
- * (like the pinned rows), not the command context — this exposes the routed
- * kind so those clicks can be asserted.
+ * Shelf rows navigate through the live router (like the pinned rows), not
+ * the command context: this exposes the routed kind so those clicks can be
+ * asserted.
  */
 function RouteProbe(): ReactElement {
   const { route } = useRouter()
@@ -334,7 +332,7 @@ describe('Sidebar', () => {
     )
     // The vault has no folders of its own here, so Folders renders nothing
     // while still holding its place in the stored order.
-    expect(shelves).toEqual(['Tags', 'Pinned notes'])
+    expect(shelves).toEqual(['Tags', 'Pinned'])
   })
 
   it('hides the Tags section while the graph has no tags', async () => {
@@ -344,7 +342,7 @@ describe('Sidebar', () => {
     expect(view.container.querySelector('[aria-label="Tags"]')).toBeNull()
   })
 
-  it('pins configured tags at the top of Tags above a separator before remaining tags', async () => {
+  it('shows configured tags on their own Types shelf, apart from plain tags', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
         { key: 'type', tag: 'type', count: 4 },
@@ -357,19 +355,19 @@ describe('Sidebar', () => {
     ])
     const { view } = await renderSidebar()
 
-    expect(view.container.querySelector('[aria-label="Types"]')).toBeNull()
+    const types = view.getByRole('region', { name: 'Types' })
     const tags = view.getByRole('region', { name: 'Tags' })
-    await expect.element(tags.getByRole('button', { name: /^Project\s*4$/ })).toBeVisible()
+    await expect.element(types.getByRole('button', { name: /^Project\s*4$/ })).toBeVisible()
     await expect.element(tags.getByRole('button', { name: /^Book\s*3$/ })).toBeVisible()
-    await expect.element(tags.getByRole('separator')).toBeVisible()
+    await expectLocatorToHaveCount(tags.getByRole('button', { name: /^Project\s*4$/ }), 0)
     // `type` only parented the configured tag, so it does not linger as an empty wrapper.
     await expectLocatorToHaveCount(tags.getByRole('button', { name: /^Type\s*4$/ }), 0)
 
-    await tags.getByRole('button', { name: /^Project\s*4$/ }).click()
+    await types.getByRole('button', { name: /^Project\s*4$/ }).click()
     await expect.element(view.getByTestId('route-probe')).toHaveTextContent('allNotes:type/project')
   })
 
-  it('nests unconfigured sub-tags under their pinned configured parent without duplicating the parent', async () => {
+  it('nests unconfigured sub-tags under their configured parent on the Types shelf', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
         { key: 'book', tag: 'book', count: 5 },
@@ -382,14 +380,14 @@ describe('Sidebar', () => {
     ])
     const { view } = await renderSidebar()
 
-    const tags = view.getByRole('region', { name: 'Tags' })
-    await expect.element(tags.getByRole('button', { name: /^Book\s*5$/ })).toBeVisible()
-    expect(tags.getByRole('button', { name: /^Book\s*5$/ }).elements()).toHaveLength(1)
-    await tags.getByRole('button', { name: 'Expand #book' }).click()
-    await expect.element(tags.getByRole('button', { name: /^Sci-fi\s*2$/i })).toBeVisible()
+    const types = view.getByRole('region', { name: 'Types' })
+    await expect.element(types.getByRole('button', { name: /^Book\s*5$/ })).toBeVisible()
+    expect(view.getByRole('button', { name: /^Book\s*5$/ }).elements()).toHaveLength(1)
+    await types.getByRole('button', { name: 'Expand #book' }).click()
+    await expect.element(types.getByRole('button', { name: /^Sci-fi\s*2$/i })).toBeVisible()
   })
 
-  it('keeps a directly used unconfigured parent when its configured child is hoisted', async () => {
+  it('keeps a directly used unconfigured parent on Tags when its configured child moves to Types', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
         { key: 'work', tag: 'work', count: 5, direct: true },
@@ -402,8 +400,9 @@ describe('Sidebar', () => {
     ])
     const { view } = await renderSidebar()
 
+    const types = view.getByRole('region', { name: 'Types' })
     const tags = view.getByRole('region', { name: 'Tags' })
-    await expect.element(tags.getByRole('button', { name: /^Project\s*2$/ })).toBeVisible()
+    await expect.element(types.getByRole('button', { name: /^Project\s*2$/ })).toBeVisible()
     await expect.element(tags.getByRole('button', { name: /^Work\s*5$/ })).toBeVisible()
   })
 
@@ -427,6 +426,39 @@ describe('Sidebar', () => {
     await expect
       .element(view.getByRole('button', { name: 'Roadmap' }))
       .toHaveAttribute('aria-current', 'page')
+  })
+
+  it('filters the folder tree by name, opening the parents of each match', async () => {
+    getFolderTree.mockResolvedValue(
+      buildFolderTree([
+        { path: 'CRM/People/Ada.md', title: 'Ada' },
+        { path: 'Active/Projects/Kore/Roadmap.md', title: 'Roadmap' },
+      ]),
+    )
+    const { view } = await renderSidebar()
+    await expect.element(view.getByRole('button', { name: 'Expand CRM' })).toBeVisible()
+
+    await view.getByRole('searchbox', { name: 'Filter folders' }).fill('peo')
+    await expect.element(view.getByRole('button', { name: /^People/ })).toBeVisible()
+    await expectLocatorToHaveCount(view.getByRole('button', { name: 'Expand Active' }), 0)
+
+    await view.getByRole('searchbox', { name: 'Filter folders' }).fill('zzz')
+    await expect.element(view.getByText('No folder matches')).toBeVisible()
+  })
+
+  it('shows the type icon on a folder linked to a type', async () => {
+    getFolderTree.mockResolvedValue(buildFolderTree([{ path: 'CRM/People/Ada.md', title: 'Ada' }]))
+    listTagTypes.mockResolvedValue([
+      {
+        tagKey: 'type/person',
+        notePath: 'tags/type/person.md',
+        type: { properties: [], folder: 'CRM', icon: '👤' },
+      },
+    ])
+    const { view } = await renderSidebar()
+    const row = view.getByRole('button', { name: 'Expand CRM' })
+    await expect.element(row).toBeVisible()
+    await vi.waitFor(() => expect(row.element().closest('li')?.textContent).toContain('👤'))
   })
 
   it("opens a folder's page from its name, and caps a long folder's rows", async () => {
@@ -477,31 +509,11 @@ describe('Sidebar', () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ kind: 'chat' }))
   })
 
-  it('New note runs its command and shows active while the placeholder note is open', async () => {
-    // The route a ⌘N/new-note click lands on: a fresh ULID placeholder path.
-    const { view, navigate } = await renderSidebar(undefined, {
-      kind: 'note',
-      path: untitledNotePath(),
-    })
-    const newNote = view.getByRole('button', { name: /new note/i })
-
-    // Active like every other row whose route is current — until the birth
-    // rename moves the note onto a title slug.
-    await expect.element(newNote).toHaveAttribute('aria-current', 'page')
-
-    await newNote.click()
-    await vi.waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'note', path: expect.stringMatching(/^notes\/.+\.md$/) }),
-      ),
-    )
-  })
-
-  it('New note is inactive on slug-named note routes', async () => {
-    const { view } = await renderSidebar(undefined, { kind: 'note', path: 'notes/meeting.md' })
+  it('All notes stays active while a fresh untitled note is open', async () => {
+    const { view } = await renderSidebar(undefined, { kind: 'note', path: untitledNotePath() })
     await expect
-      .element(view.getByRole('button', { name: /new note/i }))
-      .not.toHaveAttribute('aria-current')
+      .element(view.getByRole('button', { name: /all notes/i }))
+      .toHaveAttribute('aria-current', 'page')
   })
 
   it('All notes stays active while editing a slug-named note', async () => {
@@ -521,29 +533,10 @@ describe('Sidebar', () => {
       .not.toHaveAttribute('aria-current')
   })
 
-  it('only "New note" — not "All notes" — lights for the untitled placeholder', async () => {
-    // A brand-new note is still an untitled placeholder, so the two rows must
-    // never light at once.
-    const { view } = await renderSidebar(undefined, { kind: 'note', path: untitledNotePath() })
-    await expect
-      .element(view.getByRole('button', { name: /new note/i }))
-      .toHaveAttribute('aria-current', 'page')
-    await expect
-      .element(view.getByRole('button', { name: /all notes/i }))
-      .not.toHaveAttribute('aria-current')
-  })
-
-  it('the search affordance is a lens icon that opens the palette', async () => {
+  it('the search field opens the palette', async () => {
     const { view, openPalette } = await renderSidebar()
-    expect(view.getByText('Search anything...').query()).toBeNull()
     await view.getByRole('button', { name: 'Search' }).click()
     expect(openPalette).toHaveBeenCalled()
-  })
-
-  it('primary nav icons sit in liquid-glass tiles', async () => {
-    const { view } = await renderSidebar()
-    const daily = view.getByRole('button', { name: /daily notes/i })
-    expect(daily.element().querySelector('.sidebar-icon-slot')).not.toBeNull()
   })
 
   it('has no Terminal or Agents row: the terminal opens as a tab from "+"', async () => {
@@ -554,14 +547,14 @@ describe('Sidebar', () => {
   })
 
   it('lists the nav rows in the stored order, leaving hidden ones out', async () => {
-    sidebarSections.nav = ['graph', 'daily', 'newNote', 'allNotes', 'tasks']
+    sidebarSections.nav = ['graph', 'daily', 'allNotes', 'tasks']
     sidebarSections.hidden = ['tasks']
     const { view } = await renderSidebar()
     await expect.element(view.getByRole('button', { name: /graph/i })).toBeVisible()
     const rows = [...view.container.querySelectorAll('[data-sidebar-nav]')].map((row) =>
       row.getAttribute('data-sidebar-nav'),
     )
-    expect(rows).toEqual(['graph', 'daily', 'newNote', 'allNotes'])
+    expect(rows).toEqual(['graph', 'daily', 'allNotes'])
 
     // The way back: the hidden line at the foot of the shelves.
     await view.getByRole('button', { name: '1 hidden item' }).click()
@@ -581,11 +574,11 @@ describe('Sidebar', () => {
     await expect.element(view.getByRole('button', { name: /Book\s*3/i })).toBeVisible()
 
     await view.getByRole('button', { name: 'Tags options' }).click()
-    // One step up passes the Pinned notes shelf right above it.
+    // One step up passes the Pinned shelf right above it.
     await page.getByRole('menuitem', { name: 'Move up' }).click()
     const update = updateSettingsWith.mock.lastCall?.[0]
     expect(update?.(DEFAULT_SETTINGS)).toEqual({
-      sidebarSections: ['tags', 'pinned', 'folders', 'library'],
+      sidebarSections: ['tags', 'folders', 'types', 'pinned', 'library'],
     })
   })
 
@@ -613,7 +606,7 @@ describe('Sidebar', () => {
     ])
     const { view } = await renderSidebar()
 
-    const pinnedSection = view.getByRole('region', { name: /pinned notes/i })
+    const pinnedSection = view.getByRole('region', { name: /^pinned$/i })
     await expect.element(pinnedSection).toHaveTextContent('Roadmap')
     await expectLocatorToHaveCount(view.getByRole('button', { name: 'Roadmap' }), 1)
 
@@ -644,7 +637,7 @@ describe('Sidebar', () => {
     ])
     const { view } = await renderSidebar()
 
-    const pinnedSection = view.getByRole('region', { name: /pinned notes/i })
+    const pinnedSection = view.getByRole('region', { name: /^pinned$/i })
     await expect.element(pinnedSection).toHaveTextContent('Meeting with Ada')
     expect(pinnedSection.element().textContent).not.toContain('[[Ada Lovelace|Ada]]')
     await expect.element(view.getByRole('button', { name: 'Meeting with Ada' })).toBeInTheDocument()
@@ -667,7 +660,7 @@ describe('Sidebar', () => {
     getPinnedNotes.mockResolvedValue([])
     const { view } = await renderSidebar()
     await vi.waitFor(() => expect(getPinnedNotes).toHaveBeenCalled())
-    expect(view.getByRole('region', { name: /pinned notes/i }).query()).toBeNull()
+    expect(view.getByRole('region', { name: /^pinned$/i }).query()).toBeNull()
   })
 
   it('right-click unpins a pinned row through the native context menu', async () => {
@@ -751,81 +744,11 @@ describe('Sidebar', () => {
     expect(revealItemInDir).toHaveBeenCalledWith('/notes')
   })
 
-  it('defaults to the Home rail and switches rails via the top-level rows', async () => {
+  it('has one surface: no Home, Chat or Meetings switcher above the nav', async () => {
     const { view } = await renderSidebar()
     await expect.element(view.getByRole('button', { name: /daily notes/i })).toBeVisible()
-
-    await view.getByRole('button', { name: 'Meetings' }).click()
-    expect(view.getByRole('button', { name: /daily notes/i }).query()).toBeNull()
-
-    await view.getByRole('button', { name: 'Home' }).click()
-    await expect.element(view.getByRole('button', { name: /daily notes/i })).toBeVisible()
-  })
-
-  it('picking Chat opens the chat screen alongside its rail', async () => {
-    const { view, navigate } = await renderSidebar()
-
-    await view.getByRole('button', { name: /^chat/i }).click()
-
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ kind: 'chat' }))
-    await expect.element(view.getByRole('button', { name: /new chat/i })).toBeVisible()
-    expect(view.getByRole('button', { name: /daily notes/i }).query()).toBeNull()
-  })
-
-  it('the Chat rail lists past conversations and opens one into the chat screen', async () => {
-    listChatConversations.mockResolvedValue([
-      { id: 'active-conversation', title: 'Roadmap questions', createdMs: 1, updatedMs: 2 },
-      { id: 'older', title: 'Older chat', createdMs: 1, updatedMs: 1 },
-    ])
-    const { view } = await renderSidebar()
-    await view.getByRole('button', { name: 'Chat' }).click()
-
-    await view.getByRole('button', { name: /^older chat/i }).click()
-
-    await vi.waitFor(() => expect(openConversation).toHaveBeenCalledWith('older'))
-    await expect.element(view.getByTestId('route-probe')).toHaveTextContent('chat')
-  })
-
-  it('the Chat rail starts a fresh conversation from New chat', async () => {
-    const { view } = await renderSidebar()
-    await view.getByRole('button', { name: 'Chat' }).click()
-
-    await view.getByRole('button', { name: /new chat/i }).click()
-
-    expect(newChat).toHaveBeenCalled()
-    await expect.element(view.getByTestId('route-probe')).toHaveTextContent('chat')
-  })
-
-  it('the Chat rail deletes a conversation from its hover affordance', async () => {
-    listChatConversations.mockResolvedValue([
-      { id: 'older', title: 'Older chat', createdMs: 1, updatedMs: 1 },
-    ])
-    const { view } = await renderSidebar()
-    await view.getByRole('button', { name: 'Chat' }).click()
-
-    await view.getByRole('button', { name: /delete “older chat”/i }).click({ force: true })
-
-    await vi.waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('older'))
-  })
-
-  it('the Meetings rail points at Settings while the integration is off', async () => {
-    const { view } = await renderSidebar()
-    await view.getByRole('button', { name: 'Meetings' }).click()
-
-    await expect.element(view.getByText(/connect your calendar/i)).toBeVisible()
-    // Exact case: the graph footer's gear is "Open settings", the rail's
-    // call-to-action "Open Settings".
-    await view.getByRole('button', { name: 'Open Settings', exact: true }).click()
-
-    await expect.element(view.getByTestId('route-probe')).toHaveTextContent('settings')
-  })
-
-  it('the picked rail persists for the session', async () => {
-    const { view } = await renderSidebar()
-    await view.getByRole('button', { name: 'Meetings' }).click()
-
-    // What the next mount reads back — the round-trip the rail restores from.
-    await vi.waitFor(() => expect(readSidebarSurface()).toBe('meetings'))
+    expect(view.getByRole('button', { name: 'Home' }).query()).toBeNull()
+    expect(view.getByRole('button', { name: 'Meetings' }).query()).toBeNull()
   })
 
   it('the graph footer recolors the current graph', async () => {

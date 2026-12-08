@@ -263,6 +263,7 @@ export {
   foldCrumbs,
   type FolderCrumb,
   hasOwnFolders,
+  filterFolderTree,
   isProtectedFolder,
   validateFolderName,
   type FolderTreeFolder,

@@ -108,6 +108,8 @@ const USED = [
   'Phone',
   'GithubMark',
   'ICloudMark',
+  'ArrowRight',
+  'SunDim',
 ]
 
 /**

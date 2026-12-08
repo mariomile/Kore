@@ -12,6 +12,9 @@ import XCTest
 /// The tests share one install and run in order (the provider added in the
 /// first is used by the next two, removed in the last). Never point
 /// KORE_VAULT at a real vault.
+/// Build signed ad hoc (`CODE_SIGN_IDENTITY=-`), not with CODE_SIGNING_ALLOWED=NO:
+/// an unsigned build has no entitlements, so KoreWidgets' controls crash
+/// ("Can't create CHSIntentReference") and keychain keys do not survive a relaunch.
 final class AIFlowTests: XCTestCase {
     let app = XCUIApplication()
     private var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -20,7 +23,7 @@ final class AIFlowTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     private func launch() {
-        app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17"]
+        app.launchArguments = ["-KoreVaultPath", vaultPath, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 25))
     }
@@ -34,10 +37,10 @@ final class AIFlowTests: XCTestCase {
 
     private func openAIPage() {
         app.buttons["Settings"].firstMatch.tap()
-        let ai = app.buttons["AI"].firstMatch
+        let ai = app.buttons["AI in Kore"].firstMatch
         XCTAssertTrue(ai.waitForExistence(timeout: 25))
         ai.tap()
-        XCTAssertTrue(app.navigationBars["AI"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.navigationBars["AI in Kore"].waitForExistence(timeout: 25))
     }
 
     private func read(_ path: String) -> String? { try? String(contentsOfFile: "\(vaultPath)/\(path)", encoding: .utf8) }
@@ -68,13 +71,13 @@ final class AIFlowTests: XCTestCase {
         shot("page-provider")
 
         // The provider's own sheet: models, default, remove.
-        app.buttons["ai-provider-openai"].tap()
+        openProviderActions()
         XCTAssertTrue(app.buttons["ai-remove-provider"].waitForExistence(timeout: 25))
         shot("provider-actions")
         app.buttons["Close"].firstMatch.tap()
 
         // A saved prompt.
-        app.buttons["ai-add-prompt"].tap()
+        reveal(app.buttons["ai-add-prompt"]).tap()
         let label = app.textFields["ai-prompt-label"]
         XCTAssertTrue(label.waitForExistence(timeout: 25))
         label.tap()
@@ -87,14 +90,14 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Translate to French"].waitForExistence(timeout: 25))
 
         // The system prompt.
-        app.buttons["ai-system-prompt"].tap()
+        reveal(app.buttons["ai-system-prompt"]).tap()
         let field = app.textFields["ai-system-prompt-field"].exists ? app.textFields["ai-system-prompt-field"] : app.textViews["ai-system-prompt-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 25))
         field.tap()
         field.typeText("Be concise.")
         shot("system-prompt")
         app.buttons["Save"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["ai-system-prompt"].staticTexts["Custom"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'ai-system-prompt' AND label CONTAINS 'Custom'")).firstMatch.waitForExistence(timeout: 25), "the Instructions row reads Custom")
 
         // Audio memos options.
         app.swipeUp()
@@ -106,11 +109,9 @@ final class AIFlowTests: XCTestCase {
 
     func test2_AskAI() {
         launch()
-        app.buttons["Folders"].firstMatch.exists ? app.buttons["Folders"].firstMatch.tap() : app.buttons["All notes"].firstMatch.tap()
-        let note = app.staticTexts["Writing well"].firstMatch
-        if !note.waitForExistence(timeout: 25) { app.staticTexts["Knowledge"].firstMatch.tap() }
-        XCTAssertTrue(note.waitForExistence(timeout: 25))
-        note.tap()
+        app.open(URL(string: "korenative://open?path=Knowledge/Writing%20well.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
         let text = app.textViews.firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 25))
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).doubleTap()
@@ -127,7 +128,9 @@ final class AIFlowTests: XCTestCase {
         shot("ask-ai-menu")
         fix.tap()
         let result = app.staticTexts["ask-ai-result"]
-        XCTAssertTrue(result.waitForExistence(timeout: 25))
+        let answered = result.waitForExistence(timeout: 25)
+        if !answered { shot("ask-ai-no-answer") }
+        XCTAssertTrue(answered)
         Thread.sleep(forTimeInterval: 1)
         shot("ask-ai-preview")
         XCTAssertTrue(result.label.contains("App Review demo mode"))
@@ -171,16 +174,36 @@ final class AIFlowTests: XCTestCase {
     func test4_AudioMemoOnDevice() {
         launch()
         openAIPage()
-        app.buttons["ai-provider-openai"].tap()
+        openProviderActions()
         let remove = app.buttons["ai-remove-provider"]
         XCTAssertTrue(remove.waitForExistence(timeout: 25))
         remove.tap()
         XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
+        // Back to the Settings list, then close it.
+        if !app.buttons["Close"].firstMatch.exists { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
         app.buttons["Close"].firstMatch.tap()
         recordMemo(tag: "on-device")
         Thread.sleep(forTimeInterval: 6)
         shot("memo-on-device-status")
+    }
+
+    /// Scrolls the page until the element is on screen: rows of a list exist only near it.
+    @discardableResult
+    private func reveal(_ element: XCUIElement) -> XCUIElement {
+        for _ in 0..<3 where !(element.exists && element.isHittable) { app.swipeDown(); Thread.sleep(forTimeInterval: 0.4) }
+        for _ in 0..<4 where !(element.exists && element.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.4) }
+        return element
+    }
+
+    /// The provider's sheet, scrolled to its actions (the model list comes first).
+    private func openProviderActions() {
+        app.buttons["ai-provider-openai"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        for _ in 0..<2 where !app.buttons["ai-remove-provider"].isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            Thread.sleep(forTimeInterval: 0.6)
+        }
     }
 
     /// Opens the capture sheet, records for a moment and stops.

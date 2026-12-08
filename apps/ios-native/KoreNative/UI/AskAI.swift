@@ -223,6 +223,7 @@ struct AskAISheet: View {
                             .contentShape(Rectangle())
                         }
                         .accessibilityIdentifier("ask-ai-prompt-\(prompt.id)")
+                        .listRowSeparator(.hidden)
                     }
                     if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                         Button { adHoc() } label: {

@@ -150,6 +150,10 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
 # non-Send Objective-C handles pinned to the main thread (`icloud/watch.rs`).
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 core-foundation = "0.10.1"
+# Raw SecItem calls in `secrets/` (already in the tree through keyring →
+# security-framework 2.11): iOS pins keys to this device, macOS files each key
+# owned by the signed app so its keychain ACL survives updates.
+security-framework-sys = "2.17.0"
 dispatch2 = "0.3.1"
 objc2 = "0.6.4"
 objc2-foundation = "0.3.2"
@@ -182,10 +186,6 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 # Finite-length execution assertions around iOS persistence. UIKit's begin/end
 # methods keep file and SQLite locks from surviving process suspension.
 [target.'cfg(target_os = "ios")'.dependencies]
-# Keychain writes pinned to this device (`secrets/ios.rs`): keyring's iOS
-# backend sets no accessibility, so keys would ride along in backups.
-# Already in the tree through keyring → security-framework 2.11.
-security-framework-sys = "2.17.0"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
   "std",
   "UIApplication",

@@ -23,14 +23,32 @@ export const hasMacosTitleBarOverlay: boolean =
   navigator.maxTouchPoints === 0
 
 /**
- * Whether chrome should reserve layout space for the overlaid traffic
- * lights (the dedicated 28px band in `WorkspaceContent`).
+ * Whether chrome should clear the overlaid traffic lights at the window's
+ * top-left (see {@link TRAFFIC_LIGHT_CLEARANCE}).
  *
  * The lights occupy the top-left only while the window is in the ordinary
  * windowed/zoomed state. Native fullscreen hides them (they reappear as a
- * hover overlay, not a layout reservation), so keeping the band would be a
- * blank strip across the window.
+ * hover overlay, not a layout reservation), so the chrome keeps its own
+ * left edge there.
  */
 export function needsMacosTrafficLightInset(overlay: boolean, isFullscreen: boolean): boolean {
   return overlay && !isFullscreen
 }
+
+/**
+ * Left padding that clears the traffic lights on the window's 44px title-bar
+ * line. The lights sit on that line rather than a band of their own:
+ * `trafficLightPosition` in the main window's tauri config ({ x: 15, y: 22 })
+ * centres them on it, and the three 14pt lights on a 23pt pitch end at 75pt.
+ * Content starts one light-gap (9pt) later, at 84pt from the window edge.
+ *
+ * - `sidebarRow`: the open sidebar's search row starts at the window edge.
+ * - `collapsedStrip`: with the sidebar collapsed, the tab strip starts after
+ *   the 44px collapsed rail, so it pads the remaining 40px.
+ *
+ * Change these together with `trafficLightPosition`.
+ */
+export const TRAFFIC_LIGHT_CLEARANCE = {
+  sidebarRow: 'pl-21',
+  collapsedStrip: 'pl-10',
+} as const

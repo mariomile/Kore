@@ -12,8 +12,8 @@ import { AllNotesScreen } from './all-notes-screen'
 
 /**
  * The All Notes screen over the real query layer and a fake IPC bridge: rows
- * from compiled SQL, tag tabs from settings, the Custom menu from the facet
- * query, and navigation through the real router.
+ * from compiled SQL, the Show pill's types from the (mocked) type shelves, and
+ * navigation through the real router.
  */
 
 const settingsState = vi.hoisted(
@@ -33,8 +33,8 @@ const updateSettings = vi.hoisted(() => vi.fn())
 const updateSettingsWith = vi.hoisted(() =>
   vi.fn<
     (
-      updater: (current: { folderPagesWithoutSubfolders: string[] }) => {
-        folderPagesWithoutSubfolders: string[]
+      updater: (current: { folderPagesWithSubfolders: string[] }) => {
+        folderPagesWithSubfolders: string[]
       },
     ) => void
   >(),
@@ -54,7 +54,6 @@ vi.mock('@/providers/settings-provider', () => ({
       theme: 'system',
       timeFormat: '12h',
       dateFormat: settingsState.dateFormat,
-      allNotesFilterTags: ['book', 'person'],
       collectionSorts: {},
       collectionGroups: {},
       collectionTableGroups: {},
@@ -65,13 +64,23 @@ vi.mock('@/providers/settings-provider', () => ({
       allNotesView: settingsState.allNotesView,
       allNotesSort: settingsState.allNotesSort,
       allNotesFileKind: settingsState.allNotesFileKind,
-      folderPagesWithoutSubfolders: [],
+      folderPagesWithSubfolders: [],
       uiDensity: 'default',
     },
     updateSettings,
     updateSettingsWith,
   }),
 }))
+vi.mock('@/hooks/use-type-shelves', () => ({
+  useTypeShelves: () => ({
+    types: [
+      { key: 'book', tag: 'book', name: 'Book', count: 3, children: [] },
+      { key: 'person', tag: 'person', name: 'Person', count: 2, children: [] },
+    ],
+    tags: [],
+  }),
+}))
+
 vi.mock('@/lib/windows/open-in-new-window', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/windows/open-in-new-window')>()),
   openRouteInNewWindow,
@@ -249,8 +258,16 @@ function probedRoute(view: Awaited<ReturnType<typeof renderScreen>>): unknown {
   return JSON.parse(view.getByTestId('route').element().textContent ?? 'null')
 }
 
+async function pickShow(
+  view: Awaited<ReturnType<typeof renderScreen>>,
+  option: string | RegExp,
+): Promise<void> {
+  await view.getByRole('combobox', { name: 'Show', exact: true }).click()
+  await page.getByRole('option', { name: option }).click()
+}
+
 describe('AllNotesScreen', () => {
-  it('keeps plain tags in Inbox and updates membership when the last supertag changes', async () => {
+  it('lists notes with no type and updates membership when the last supertag changes', async () => {
     const rows = [
       { ...noteRows[0]!, tags: 'link' },
       { ...noteRows[1]!, tags: 'PrOjEcT', tagSchemas: '["[]"]' },
@@ -263,27 +280,28 @@ describe('AllNotesScreen', () => {
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const view = await renderScreen(client)
-    await expect.element(view.getByRole('button', { name: 'Inbox · 1' })).toBeVisible()
-    await view.getByRole('button', { name: 'Inbox · 1' }).click()
+    await expect.element(view.getByText('Tokyo Gâteau')).toBeVisible()
+    await pickShow(view, /^No type\s*1$/)
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'inbox' } })
+    await expect
+      .element(view.getByRole('combobox', { name: 'Show', exact: true }))
+      .toHaveTextContent('No type')
     await expect.element(view.getByText('Health Stacked')).toBeVisible()
     expect(view.getByText('Tokyo Gâteau').query()).toBeNull()
-    await expect
-      .element(view.getByRole('button', { name: 'All', exact: true }))
-      .toHaveAttribute('aria-pressed', 'false')
+    // Never called Inbox: the page stays Notes.
+    await expect.element(view.getByRole('heading', { name: 'Notes' })).toBeVisible()
 
     rows[0]!.tags = 'link\u{1F}project'
     rows[0]!.tagSchemas = '[null,"[]"]'
     await client.invalidateQueries({ queryKey: [INDEX_QUERY_SCOPE] })
-    await expect.element(view.getByRole('button', { name: 'Inbox · 0' })).toBeVisible()
-    await expect.element(view.getByText('Inbox is empty.')).toBeVisible()
+    await expect.element(view.getByText('Every note has a type.')).toBeVisible()
 
     rows[0]!.tags = 'link'
     rows[0]!.tagSchemas = '[null]'
     await client.invalidateQueries({ queryKey: [INDEX_QUERY_SCOPE] })
-    await expect.element(view.getByRole('button', { name: 'Inbox · 1' })).toBeVisible()
     await expect.element(view.getByText('Health Stacked')).toBeVisible()
-    await view.getByRole('button', { name: 'All', exact: true }).click()
+    await pickShow(view, 'Everything')
+    expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
     await expect.element(view.getByText('Tokyo Gâteau')).toBeVisible()
     await view.unmount()
   })
@@ -447,25 +465,21 @@ describe('AllNotesScreen', () => {
       await view.unmount()
     })
 
-    it('keeps the pages off a tag’s list and the Inbox', async () => {
+    it('keeps the pages off a type’s list and No type', async () => {
       const view = await renderScreen(undefined, { kind: 'inbox' })
-      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
+      await expect
+        .element(view.getByRole('combobox', { name: 'Show', exact: true }))
+        .toHaveTextContent('No type')
       expect(view.getByText('alpha-page').query()).toBeNull()
       await view.unmount()
     })
 
-    it('keeps the File type menu on the Inbox', async () => {
-      const view = await renderScreen(undefined, { kind: 'inbox' })
-      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
-      await view.unmount()
-    })
-
-    it('turns a file kind back to notes when Inbox or a type chip narrows the notes', async () => {
+    it('turns a file kind back to notes when Show picks a type', async () => {
       settingsState.allNotesFileKind = 'html'
       const view = await renderScreen()
       await expect.element(view.getByText('alpha-page')).toBeVisible()
 
-      await view.getByRole('button', { name: '#person' }).click()
+      await pickShow(view, /^Person/)
       expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: null })
       expect(probedRoute(view)).toEqual({
         kind: 'allNotes',
@@ -474,10 +488,9 @@ describe('AllNotesScreen', () => {
       await view.unmount()
     })
 
-    it('lists the whole vault when a file kind is picked on the Inbox', async () => {
+    it('lists the whole vault when Show picks a file kind on No type', async () => {
       const view = await renderScreen(undefined, { kind: 'inbox' })
-      await view.getByRole('combobox', { name: 'File type' }).click()
-      await view.getByRole('option', { name: 'HTML pages' }).click()
+      await pickShow(view, 'HTML pages')
 
       expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: 'html' })
       expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
@@ -485,26 +498,27 @@ describe('AllNotesScreen', () => {
     })
   })
 
-  it('renders pinned tags from settings as tabs that filter All notes in place', async () => {
+  it('narrows All notes in place to one type from Show', async () => {
     const view = await renderScreen()
     await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
 
-    await expect.element(view.getByRole('button', { name: '#person' })).toBeInTheDocument()
-    await view.getByRole('button', { name: '#book' }).click()
+    await view.getByRole('combobox', { name: 'Show', exact: true }).click()
+    await expect.element(page.getByRole('option', { name: /^No type/ })).toBeVisible()
+    await expect.element(page.getByRole('option', { name: /^Person\s*2$/ })).toBeVisible()
+    await page.getByRole('option', { name: /^Book\s*3$/ }).click()
 
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all', tag: 'book' } })
-    // A chip only narrows the list: the page stays All notes, its filter tabs
-    // stay put with the chip lit, and the tag's own page is not opened.
+    // The pill only narrows the list: the page stays Notes, the pill names
+    // the type, and the tag's own page is not opened.
     await expect.element(view.getByRole('heading', { name: 'Notes' })).toBeInTheDocument()
-    await expect.element(view.getByRole('group', { name: 'Filter by type' })).toBeInTheDocument()
     await expect
-      .element(view.getByRole('button', { name: '#book' }))
-      .toHaveAttribute('aria-pressed', 'true')
+      .element(view.getByRole('combobox', { name: 'Show', exact: true }))
+      .toHaveTextContent('Book')
     expect(view.getByRole('button', { name: 'Configure #book' }).query()).toBeNull()
     await expect.element(view.getByText('No #book notes yet')).toBeInTheDocument()
     expect(view.getByText('Health Stacked').query()).toBeNull()
 
-    await view.getByRole('button', { name: 'All', exact: true }).click()
+    await pickShow(view, 'Everything')
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
     await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
     await view.unmount()
@@ -516,7 +530,7 @@ describe('AllNotesScreen', () => {
     // tabs stay behind on the unfiltered view.
     await expect.element(view.getByRole('heading', { name: 'Book' })).toBeInTheDocument()
     expect(view.getByRole('button', { name: 'All notes' }).query()).toBeNull()
-    expect(view.getByRole('group', { name: 'Filter by type' }).query()).toBeNull()
+    expect(view.getByRole('combobox', { name: 'Show', exact: true }).query()).toBeNull()
     await expect.element(view.getByText('No #book notes yet')).toBeInTheDocument()
     expect(view.getByText('Health Stacked').query()).toBeNull()
     await expect.element(view.getByRole('button', { name: 'New note' })).toBeInTheDocument()
@@ -593,12 +607,12 @@ describe('AllNotesScreen', () => {
     await expect.element(subfolder).toHaveTextContent('1 note')
     await expect.element(view.getByText('Tokyo Gâteau')).toBeInTheDocument()
     expect(listed.at(-1)).toContain('CRM/People/')
-    // Subfolders are included unless the folder's settings turn them off.
-    expect(listedSql.at(-1)).not.toContain('instr(')
+    // Only the folder's own notes unless its settings turn subfolders on.
+    expect(listedSql.at(-1)).toContain('instr(')
     await view.getByRole('button', { name: 'Folder settings' }).click()
     await page.getByRole('switch', { name: 'Include subfolders' }).click()
-    expect(updateSettingsWith.mock.lastCall?.[0]({ folderPagesWithoutSubfolders: [] })).toEqual({
-      folderPagesWithoutSubfolders: ['CRM/People'],
+    expect(updateSettingsWith.mock.lastCall?.[0]({ folderPagesWithSubfolders: [] })).toEqual({
+      folderPagesWithSubfolders: ['CRM/People'],
     })
     await userEvent.keyboard('{Escape}')
     // The filter box narrows by title, client-side.
@@ -707,71 +721,6 @@ describe('AllNotesScreen', () => {
     await view.unmount()
   })
 
-  it('offers unpinned tags in the Custom combobox and shows the chosen one', async () => {
-    const view = await renderScreen()
-
-    // `book` is pinned, so the combobox offers only `travel` (with its count).
-    await view.getByRole('button', { name: 'Custom' }).click()
-    const listbox = page.getByRole('listbox')
-    await expect.element(listbox).toHaveTextContent('#travel')
-    await expect.element(listbox).toHaveTextContent('2')
-    expect(listbox.element().textContent).not.toContain('#book')
-
-    await page.getByRole('option', { name: /#travel/ }).click()
-
-    expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all', tag: 'travel' } })
-    // The list narrows in place: the tagged daily is listed, the untagged
-    // notes are not, and the page is still All notes.
-    await expect.element(view.getByText('June 9, 2026')).toBeInTheDocument()
-    expect(view.getByText('Health Stacked').query()).toBeNull()
-    await expect.element(view.getByRole('heading', { name: 'Notes' })).toBeInTheDocument()
-    await expect.element(view.getByRole('button', { name: /#travel/ })).toBeInTheDocument()
-    await view.getByRole('button', { name: 'June 9, 2026' }).click()
-    expect(probedRoute(view)).toEqual({ kind: 'daily', date: '2026-06-09' })
-    await view.unmount()
-  })
-
-  it('filters by an arbitrary typed tag from the Custom combobox', async () => {
-    const view = await renderScreen()
-    await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
-
-    await view.getByRole('button', { name: 'Custom' }).click()
-    const input = page.getByPlaceholder('Filter by any type…')
-
-    // An exact existing tag isn't duplicated as a "Filter by" item.
-    await input.fill('travel')
-    expect(page.getByRole('option', { name: /Filter by/ }).query()).toBeNull()
-
-    // A leading `#` is accepted, and the tag need not exist in the index.
-    await input.fill('#zettel')
-    await page.getByRole('option', { name: 'Filter by #zettel' }).click()
-
-    expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all', tag: 'zettel' } })
-    await expect.element(view.getByText('No #zettel notes yet')).toBeInTheDocument()
-    await view.unmount()
-  })
-
-  it('matches facets case-insensitively in the Custom combobox', async () => {
-    const view = await renderScreen()
-    await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
-
-    await view.getByRole('button', { name: 'Custom' }).click()
-    const input = page.getByPlaceholder('Filter by any type…')
-    await input.fill('TRAVEL')
-
-    // cmdk's default filter (command-score) folds case like `foldTag` does,
-    // so a differently-cased query keeps the existing facet reachable instead
-    // of dead-ending with a hidden list and a suppressed "Filter by" offer.
-    await expect.element(page.getByRole('option', { name: /#travel/ })).toBeInTheDocument()
-    expect(page.getByRole('option', { name: /Filter by/ }).query()).toBeNull()
-
-    await page.getByRole('option', { name: /#travel/ }).click()
-    expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all', tag: 'travel' } })
-    await view.unmount()
-  })
-})
-
-describe('AllNotesScreen — selection and bulk trash', () => {
   it('selects a row on click and reveals the floating bulk actions', async () => {
     const view = await renderScreen()
     await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
@@ -921,11 +870,7 @@ describe('AllNotesScreen — selection and bulk trash', () => {
   })
 
   it('does not offer bulk trash for a tagged daily note', async () => {
-    const view = await renderScreen()
-    await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
-
-    await view.getByRole('button', { name: /Custom/ }).click()
-    await page.getByRole('option', { name: /#travel/ }).click()
+    const view = await renderScreen(undefined, { kind: 'all', tag: 'travel' })
     await expect.element(view.getByText('June 9, 2026')).toBeInTheDocument()
 
     await view.getByRole('button', { name: 'Select note' }).click()

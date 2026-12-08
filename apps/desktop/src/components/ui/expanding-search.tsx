@@ -2,26 +2,35 @@ import { useState, type ReactElement } from 'react'
 import { Search } from '@/components/icons'
 import { Input } from '@/components/ui/input'
 
-interface TaskSearchProps {
+interface ExpandingSearchProps {
   value: string
   onChange: (value: string) => void
+  /** The button's and the field's accessible name ("Search tasks"). */
+  label: string
+  placeholder: string
 }
 
 /**
- * The Tasks toolbar's search: a round icon button until it is used, so the
- * title, the view tabs and the controls share one row (Mario, 2026-12-06).
- * It opens into the filled pill on click and stays open while it holds a
- * query; emptied and left, it folds back to the icon. Esc clears and folds.
+ * A toolbar search that is a round icon button until it is used, so a
+ * title, view tabs and controls share one row (Mario, 2026-12-06): the
+ * Tasks bar and a type's table. It opens into the filled pill on click and
+ * stays open while it holds a query; emptied and left, it folds back to the
+ * icon. Esc clears and folds.
  */
-export function TaskSearch({ value, onChange }: TaskSearchProps): ReactElement {
+export function ExpandingSearch({
+  value,
+  onChange,
+  label,
+  placeholder,
+}: ExpandingSearchProps): ReactElement {
   const [open, setOpen] = useState(false)
 
   if (!open && value === '') {
     return (
       <button
         type="button"
-        aria-label="Search tasks"
-        title="Search or #tag"
+        aria-label={label}
+        title={placeholder}
         onClick={() => setOpen(true)}
         className="app-icon-button window-drag-control mx-1 text-text-muted hover:text-text"
       >
@@ -57,8 +66,8 @@ export function TaskSearch({ value, onChange }: TaskSearchProps): ReactElement {
             setOpen(false)
           }
         }}
-        placeholder="Search or #tag…"
-        aria-label="Search tasks"
+        placeholder={placeholder}
+        aria-label={label}
         className="h-7 rounded-full border-none bg-surface-hover pl-8 text-[13px] font-medium shadow-none dark:bg-surface-hover"
       />
     </div>

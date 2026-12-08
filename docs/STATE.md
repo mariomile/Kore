@@ -1,5 +1,17 @@
 # Kore working state
 
+## 2026-12-08 — 0.179.0
+
+- Shipped #879 iPhone Sync row shows Kore Cloud. #880 Mac keychain prompt fix (asks once per saved key, then never). #884 palette test race fix (tests only).
+
+## 2026-12-08 — 0.178.0
+
+- Shipped #883 Mac traffic lights on the sidebar search row, New chat in the tab + menu.
+
+## 2026-12-08 — 0.177.0
+
+- Shipped #868 attachments through Kore Cloud (R2, Worker 0.8.0) + space meter split and plan cap (folded #867).
+
 ## 2026-12-08 — 0.176.0
 
 - Shipped #874 Mac sidebar redesign (search on top, icon row, Types/Tags shelves, folder filter, type/view wording). #870 heavy-job guard (dev tooling only).

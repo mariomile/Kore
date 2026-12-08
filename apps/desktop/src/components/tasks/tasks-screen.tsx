@@ -23,7 +23,7 @@ import {
 } from '@kore/core'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { TaskSearch } from '@/components/tasks/task-search'
+import { ExpandingSearch } from '@/components/ui/expanding-search'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useRecentlyCompleted } from '@/lib/tasks/recently-completed'
@@ -455,7 +455,12 @@ export function TasksScreen(): ReactElement {
             <TaskToolbarCountBadge count={recentlyCompleted.length} />
           </Button>
         ) : null}
-        <TaskSearch value={query} onChange={setQuery} />
+        <ExpandingSearch
+          value={query}
+          onChange={setQuery}
+          label="Search tasks"
+          placeholder="Search or #tag…"
+        />
         <TaskLayoutToggle layout={layout} onLayoutChange={setLayout} />
         <span className="w-1" />
         <TaskFiltersMenu

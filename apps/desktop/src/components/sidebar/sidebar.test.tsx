@@ -69,6 +69,11 @@ const updateSettingsWith = vi.hoisted(() =>
   vi.fn<(updater: (current: Settings) => Partial<Settings>) => void>(),
 )
 
+const trafficLights = vi.hoisted(() => ({ inset: false }))
+vi.mock('@/lib/use-macos-traffic-light-inset', () => ({
+  useMacosTrafficLightInset: () => trafficLights.inset,
+}))
+
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   hasBridge: () => true,
@@ -169,6 +174,7 @@ const { registerAppCommands } = await import('@/lib/commands/app-commands')
 registerAppCommands()
 
 beforeEach(() => {
+  trafficLights.inset = false
   // Shelf disclosure state persists in sessionStorage: reset it per test.
   window.sessionStorage.clear()
   // The hoisted mock is shared module state — restore it so mic-related cases
@@ -367,7 +373,7 @@ describe('Sidebar', () => {
     await expect.element(view.getByTestId('route-probe')).toHaveTextContent('allNotes:type/project')
   })
 
-  it('nests unconfigured sub-tags under their configured parent on the Types shelf', async () => {
+  it('keeps types flat: a sub-tag of a type is listed on Tags under its full path', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([
         { key: 'book', tag: 'book', count: 5 },
@@ -382,9 +388,9 @@ describe('Sidebar', () => {
 
     const types = view.getByRole('region', { name: 'Types' })
     await expect.element(types.getByRole('button', { name: /^Book\s*5$/ })).toBeVisible()
-    expect(view.getByRole('button', { name: /^Book\s*5$/ }).elements()).toHaveLength(1)
-    await types.getByRole('button', { name: 'Expand #book' }).click()
-    await expect.element(types.getByRole('button', { name: /^Sci-fi\s*2$/i })).toBeVisible()
+    expect(types.getByRole('button', { name: 'Expand #book' }).query()).toBeNull()
+    const tags = view.getByRole('region', { name: 'Tags' })
+    await expect.element(tags.getByRole('button', { name: /^Book\/sci-fi\s*2$/i })).toBeVisible()
   })
 
   it('keeps a directly used unconfigured parent on Tags when its configured child moves to Types', async () => {
@@ -537,6 +543,21 @@ describe('Sidebar', () => {
     const { view, openPalette } = await renderSidebar()
     await view.getByRole('button', { name: 'Search' }).click()
     expect(openPalette).toHaveBeenCalled()
+  })
+
+  it('starts the search field past the macOS traffic lights only while they show', async () => {
+    const { view } = await renderSidebar()
+    const search = view.getByRole('button', { name: 'Search' })
+    const sidebarLeft = view.container.getBoundingClientRect().left
+    expect(search.element().getBoundingClientRect().left - sidebarLeft).toBe(10)
+    await view.unmount()
+
+    trafficLights.inset = true
+    const lit = await renderSidebar()
+    const litSearch = lit.view.getByRole('button', { name: 'Search' })
+    const litLeft = lit.view.container.getBoundingClientRect().left
+    // 84pt: past the three lights (they end at 75pt) plus one light-gap.
+    expect(litSearch.element().getBoundingClientRect().left - litLeft).toBe(84)
   })
 
   it('has no Terminal or Agents row: the terminal opens as a tab from "+"', async () => {

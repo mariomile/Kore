@@ -20,6 +20,7 @@ import type { CommandContext } from '@/lib/commands/types'
 import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { resolveTabDrop } from '@/lib/tab-drop'
 import { cn } from '@/lib/utils'
+import { TRAFFIC_LIGHT_CLEARANCE } from '@/lib/window-chrome'
 import { tabKey, tabsEqual } from '@/providers/open-tab'
 import { useOpenTabs } from '@/providers/open-tabs-provider'
 import { useOptionalPanes, usePaneId } from '@/providers/panes-provider'
@@ -57,6 +58,10 @@ export function WorkspaceTabsStrip({
   const items = useOpenTabItems()
   const { collapsed, toggleSidebar, contextCollapsed, toggleContextSidebar } = useSidebar()
   const tabsInSidebar = useTabsInSidebar()
+  // The frame hands a strip the sidebar toggle while the sidebar is collapsed
+  // only when the macOS traffic lights cover the collapsed rail's corner, so
+  // that strip sits under the lights and pads clear of them.
+  const clearTrafficLights = collapsed && showSidebarToggle
   const activeKey = activeTab === null ? null : tabKey(activeTab)
   // An inactive column still shows which tab it is on, but quietly: only the
   // active pane's selected pill reads as selected. No panes (the note window,
@@ -88,10 +93,11 @@ export function WorkspaceTabsStrip({
         // `surface-sunken` matches the two rails flanking the bar — the whole
         // chrome band reads as one color in every theme (several themes tint
         // `surface-app` differently, which left the strip a mismatched stripe).
-        // The traffic lights ride their own band above the whole window
-        // (see `WorkspaceContent`), so the bar keeps its left edge even with
-        // the rail collapsed.
-        'app-window-chrome flex h-11 w-full flex-none items-center gap-1 bg-surface-sunken pl-1 pr-2.5',
+        // In a macOS window the traffic lights share this line: with the
+        // sidebar collapsed they reach past the slim rail, so the strip
+        // nearest it pads clear of them.
+        'app-window-chrome flex h-11 w-full flex-none items-center gap-1 bg-surface-sunken pr-2.5',
+        clearTrafficLights ? TRAFFIC_LIGHT_CLEARANCE.collapsedStrip : 'pl-1',
       )}
     >
       <div className="window-drag-control flex items-center">

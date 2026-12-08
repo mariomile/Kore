@@ -9,6 +9,9 @@ import XCTest
 ///
 /// Grant the microphone first: `xcrun simctl privacy <udid> grant microphone app.kore.native.proto`.
 /// Never point KORE_VAULT at a real vault.
+/// Build signed ad hoc (`CODE_SIGN_IDENTITY=-`), not with CODE_SIGNING_ALLOWED=NO:
+/// an unsigned build has no entitlements, so KoreWidgets' controls crash
+/// ("Can't create CHSIntentReference") and keychain keys do not survive a relaunch.
 final class SystemTests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -40,16 +43,6 @@ final class SystemTests: XCTestCase {
         ((try? FileManager.default.contentsOfDirectory(atPath: "\(vaultPath)/audio-memos")) ?? []).filter { $0.hasSuffix(".m4a") }
     }
 
-    // MARK: Settle
-
-    /// A fresh install makes WidgetKit kill KoreWidgets once while the app's
-    /// intents are being registered ("Can't create CHSIntentReference", see
-    /// AddToTodayControl). XCTest fails whichever test is running then; this
-    /// one absorbs it so the tests below see a settled install.
-    func test0_SettleInstall() {
-        launch()
-        Thread.sleep(forTimeInterval: 6)
-    }
 
     // MARK: Quick actions
 

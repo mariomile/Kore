@@ -14,14 +14,7 @@ struct ConnectedAppsPage: View {
 
     var body: some View {
         List {
-            Section {
-                Text("Bring meetings, highlights and your calendar into your notes.")
-                    .font(.inter(15))
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space2, bottom: 0, trailing: Tokens.space2))
-            }
-            .listRowSeparator(.hidden)
+            PageIntro(page: .connected)
             Section {
                 Toggle("Show today's meetings", isOn: $calendarOn)
                     .tint(Color(token: Tokens.accent))

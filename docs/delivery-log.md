@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.177.0 (2026-12-08): #868 attachments via Kore Cloud, space meter.
 - 0.176.0 (2026-12-08): #874 simpler Mac sidebar.
 - 0.175.0 (2026-12-07): #783 GitHub connect for anyone; #869 Kore connector name/icon; #866 lag log; signed + notarized Mac build.
 - 0.174.0 (2026-12-07): #855 iPhone chat alive; #863 quiet location line; #854 Last opened sort; #862 AI settings split.

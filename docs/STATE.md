@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-08 — 0.177.0
+
+- Shipped #868 attachments through Kore Cloud (R2, Worker 0.8.0) + space meter split and plan cap (folded #867).
+
 ## 2026-12-08 — 0.176.0
 
 - Shipped #874 Mac sidebar redesign (search on top, icon row, Types/Tags shelves, folder filter, type/view wording). #870 heavy-job guard (dev tooling only).

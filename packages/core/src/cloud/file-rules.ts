@@ -15,8 +15,11 @@ import { isAttachmentPath } from '../graph/paths'
  */
 export const MAX_FILE_BYTES = 95_000_000
 
-/** R2's free tier: 10 GB-month of storage. The Settings meter compares against it. */
-export const FILES_FREE_LIMIT_BYTES = 10 * 1000 * 1000 * 1000
+/**
+ * R2's free tier: 10 GB-month of storage. Counted in 1024³-byte GB, like the
+ * database cap, so the Settings meter reads "10 GB". It compares against it.
+ */
+export const FILES_FREE_LIMIT_BYTES = 10 * 1024 * 1024 * 1024
 
 /** The R2 bucket setup creates for attachments, bound to the Worker as `FILES`. */
 export const FILES_BUCKET = 'kore-files'

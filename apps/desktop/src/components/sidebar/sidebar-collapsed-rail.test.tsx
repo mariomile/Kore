@@ -15,6 +15,10 @@ const navSettings = vi.hoisted(() => ({
   hiddenSidebarItems: [] as string[],
 }))
 
+const trafficLights = vi.hoisted(() => ({ inset: false }))
+vi.mock('@/lib/use-macos-traffic-light-inset', () => ({
+  useMacosTrafficLightInset: () => trafficLights.inset,
+}))
 vi.mock('@/components/audio-memo/audio-memo-button', () => ({
   AudioMemoButton: () => <button type="button" aria-label="Record audio memo" />,
 }))
@@ -55,9 +59,25 @@ beforeEach(() => {
   openPalette.mockClear()
   navigate.mockClear()
   navSettings.hiddenSidebarItems = []
+  trafficLights.inset = false
 })
 
 describe('SidebarCollapsedRail', () => {
+  it('leaves its top corner to the macOS traffic lights while they show', async () => {
+    trafficLights.inset = true
+    const view = await render(
+      <div className="h-[560px] w-11">
+        <TooltipProvider>
+          <RouterProvider initialRoute={{ kind: 'today' }}>
+            <SidebarCollapsedRail graph={GRAPH} context={makeContext()} />
+          </RouterProvider>
+        </TooltipProvider>
+      </div>,
+    )
+    await expect.element(view.getByRole('button', { name: 'Search' })).toBeVisible()
+    expect(view.getByRole('button', { name: 'Toggle sidebar' }).query()).toBeNull()
+  })
+
   it('renders visible nav icons, respects hidden items, and runs commands', async () => {
     navSettings.hiddenSidebarItems = ['graph']
     const view = await render(

@@ -9,6 +9,7 @@ import { useGraphColors } from '@/hooks/use-graph-colors'
 import { keybindingFor } from '@/lib/commands/app-commands'
 import { runCommand } from '@/lib/commands/registry'
 import type { CommandContext } from '@/lib/commands/types'
+import { useMacosTrafficLightInset } from '@/lib/use-macos-traffic-light-inset'
 import { cn } from '@/lib/utils'
 import { useSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
@@ -84,6 +85,7 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
   const { colorFor } = useGraphColors()
   const { toggleSidebar } = useSidebar()
   const visibleNav = useVisibleSidebarNav()
+  const trafficLights = useMacosTrafficLightInset()
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col items-center">
@@ -91,17 +93,22 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
         data-tauri-drag-region
         className="flex h-11 w-full flex-none items-center justify-center"
       >
-        <div className="window-drag-control flex items-center justify-center">
-          <RailIconButton
-            label="Toggle sidebar"
-            tooltip="Expand sidebar"
-            binding={TOGGLE_SIDEBAR_BINDING}
-            pressed={false}
-            onClick={toggleSidebar}
-          >
-            <PanelLeft className="size-4" />
-          </RailIconButton>
-        </div>
+        {/* In a macOS window the traffic lights sit over this corner, so
+            the band stays an empty drag region and the tab strip's own
+            sidebar toggle (just past the lights) expands the sidebar. */}
+        {trafficLights ? null : (
+          <div className="window-drag-control flex items-center justify-center">
+            <RailIconButton
+              label="Toggle sidebar"
+              tooltip="Expand sidebar"
+              binding={TOGGLE_SIDEBAR_BINDING}
+              pressed={false}
+              onClick={toggleSidebar}
+            >
+              <PanelLeft className="size-4" />
+            </RailIconButton>
+          </div>
+        )}
       </div>
 
       <div className="mt-3 flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto">

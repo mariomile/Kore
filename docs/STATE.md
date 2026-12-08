@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-08 — 0.179.0
+
+- Shipped #880 Mac keychain prompt fix (asks once per saved key, then never). #884 palette test race fix (tests only).
+
 ## 2026-12-08 — 0.178.0
 
 - Shipped #883 Mac traffic lights on the sidebar search row, New chat in the tab + menu.

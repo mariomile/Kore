@@ -81,12 +81,7 @@ export function useSyncControls(): SyncControls | null {
     }
   }, [access, round])
 
-  const backup = git?.backup ?? null
-  const primary = choosePrimary({
-    koreCloud: access !== null,
-    github: backup?.phase === 'connected',
-    icloud: graph !== null && isICloudRoot(graph.root),
-  })
+  const { primary, status } = useSyncState()
 
   const startPairing = useCallback(async () => {
     if (access?.role !== 'owner') {
@@ -99,12 +94,6 @@ export function useSyncControls(): SyncControls | null {
   return useMemo(() => {
     if (graph === null) {
       return null
-    }
-    let status: SyncControls['status'] = null
-    if (primary === 'kore-cloud' && cloud?.status != null) {
-      status = cloudOverviewStatus(cloud.status, null)
-    } else if (primary === 'github' && backup?.phase === 'connected') {
-      status = gitOverviewStatus(backup.status)
     }
     return {
       primary,
@@ -126,7 +115,30 @@ export function useSyncControls(): SyncControls | null {
         throw new Error('Connect links for agents are not available yet.')
       },
     }
-  }, [graph, primary, cloud, backup, git, fleet, startPairing, refreshDevices])
+  }, [graph, primary, status, cloud, git, fleet, startPairing, refreshDevices])
+}
+
+/**
+ * Which system carries this vault and how it is doing, without the Worker
+ * round trips {@link useSyncControls} makes for devices: what a Settings row
+ * needs to say "Kore Cloud" or "Off".
+ */
+export function useSyncState(): Pick<SyncControls, 'primary' | 'status'> {
+  const { graph } = useGraph()
+  const cloud = useCloudSync()
+  const backup = useSyncContext()?.backup ?? null
+  const primary = choosePrimary({
+    koreCloud: (cloud?.access ?? null) !== null,
+    github: backup?.phase === 'connected',
+    icloud: graph !== null && isICloudRoot(graph.root),
+  })
+  let status: SyncControls['status'] = null
+  if (primary === 'kore-cloud' && cloud?.status != null) {
+    status = cloudOverviewStatus(cloud.status, null)
+  } else if (primary === 'github' && backup?.phase === 'connected') {
+    status = gitOverviewStatus(backup.status)
+  }
+  return { primary, status }
 }
 
 function koreCloud(access: KoreCloudAccess): KoreCloud {

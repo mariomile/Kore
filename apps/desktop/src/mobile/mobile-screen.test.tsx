@@ -133,7 +133,7 @@ vi.mock('@/providers/settings-provider', () => ({
       dateFormat: 'mdy',
       weekStartDay: 'monday',
       allNotesSort: 'updated-desc',
-      folderPagesWithoutSubfolders: [],
+      folderPagesWithSubfolders: [],
       taskFilters: {
         pinned: true,
         current: true,

@@ -33,8 +33,8 @@ const updateSettings = vi.hoisted(() => vi.fn())
 const updateSettingsWith = vi.hoisted(() =>
   vi.fn<
     (
-      updater: (current: { folderPagesWithoutSubfolders: string[] }) => {
-        folderPagesWithoutSubfolders: string[]
+      updater: (current: { folderPagesWithSubfolders: string[] }) => {
+        folderPagesWithSubfolders: string[]
       },
     ) => void
   >(),
@@ -65,7 +65,7 @@ vi.mock('@/providers/settings-provider', () => ({
       allNotesView: settingsState.allNotesView,
       allNotesSort: settingsState.allNotesSort,
       allNotesFileKind: settingsState.allNotesFileKind,
-      folderPagesWithoutSubfolders: [],
+      folderPagesWithSubfolders: [],
       uiDensity: 'default',
     },
     updateSettings,
@@ -593,12 +593,12 @@ describe('AllNotesScreen', () => {
     await expect.element(subfolder).toHaveTextContent('1 note')
     await expect.element(view.getByText('Tokyo Gâteau')).toBeInTheDocument()
     expect(listed.at(-1)).toContain('CRM/People/')
-    // Subfolders are included unless the folder's settings turn them off.
-    expect(listedSql.at(-1)).not.toContain('instr(')
+    // Only the folder's own notes unless its settings turn subfolders on.
+    expect(listedSql.at(-1)).toContain('instr(')
     await view.getByRole('button', { name: 'Folder settings' }).click()
     await page.getByRole('switch', { name: 'Include subfolders' }).click()
-    expect(updateSettingsWith.mock.lastCall?.[0]({ folderPagesWithoutSubfolders: [] })).toEqual({
-      folderPagesWithoutSubfolders: ['CRM/People'],
+    expect(updateSettingsWith.mock.lastCall?.[0]({ folderPagesWithSubfolders: [] })).toEqual({
+      folderPagesWithSubfolders: ['CRM/People'],
     })
     await userEvent.keyboard('{Escape}')
     // The filter box narrows by title, client-side.

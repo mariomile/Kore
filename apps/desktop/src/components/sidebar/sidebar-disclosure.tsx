@@ -7,7 +7,9 @@ import {
   ChevronRight,
   Close,
   MoreHorizontal,
+  Search,
 } from '@/components/icons'
+import { SearchPill } from '@/components/ui/search-pill'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +35,14 @@ export interface SidebarDisclosureArrangement {
   hide: () => void
 }
 
+/** A shelf's filter, opened from the search button on its header. */
+export interface SidebarDisclosureSearch {
+  value: string
+  onChange: (value: string) => void
+  /** The field's accessible name and placeholder ("Filter folders"). */
+  label: string
+}
+
 interface SidebarDisclosureProps {
   /** Session-storage key suffix persisting this section's open state. */
   storageKey: string
@@ -43,6 +53,8 @@ interface SidebarDisclosureProps {
   handle?: SidebarDisclosureHandle
   /** Present when the header offers a "…" menu with Move up/down and Hide. */
   arrangement?: SidebarDisclosureArrangement | undefined
+  /** Present when the shelf can be filtered: a search button on the header opens the field. */
+  search?: SidebarDisclosureSearch | undefined
   children: ReactNode
 }
 
@@ -70,15 +82,27 @@ export function SidebarDisclosure({
   label,
   handle,
   arrangement,
+  search,
   children,
 }: SidebarDisclosureProps): ReactElement {
   const [open, setOpen] = useState(() => readOpenState(storageKey))
   const [menuOpen, setMenuOpen] = useState(false)
+  // The filter field stays out of the way until asked for, and stays up
+  // while it holds a query (Mario, 2026-12-08: "non sempre visibile").
+  const [searching, setSearching] = useState(false)
+  const searchShown = search !== undefined && (searching || search.value !== '')
 
   const toggle = (): void => {
     const next = !open
     setOpen(next)
     window.sessionStorage.setItem(STORAGE_PREFIX + storageKey, next ? 'open' : 'closed')
+  }
+
+  const startSearch = (): void => {
+    if (!open) {
+      toggle()
+    }
+    setSearching(true)
   }
 
   const Chevron = open ? ChevronDown : ChevronRight
@@ -102,6 +126,18 @@ export function SidebarDisclosure({
             <Chevron aria-hidden className="size-3" />
           </span>
         </button>
+        {/* The open field carries its own magnifier, so the header's steps aside. */}
+        {search === undefined || searchShown ? null : (
+          <button
+            type="button"
+            aria-label={`Search ${title}`}
+            title={`Search ${title}`}
+            onClick={startSearch}
+            className="flex-none rounded text-text-muted opacity-0 transition-colors duration-100 hover:text-text-secondary group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Search aria-hidden className="size-3.5" />
+          </button>
+        )}
         {arrangement === undefined ? null : (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
@@ -154,7 +190,35 @@ export function SidebarDisclosure({
           open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         )}
       >
-        <div className="min-h-0 overflow-hidden">{children}</div>
+        <div className="min-h-0 overflow-hidden">
+          {searchShown ? (
+            <div
+              onBlur={(event) => {
+                if (
+                  search.value === '' &&
+                  !event.currentTarget.contains(event.relatedTarget as Node | null)
+                ) {
+                  setSearching(false)
+                }
+              }}
+              onKeyDown={(event) => {
+                // Esc on an empty field folds it (the pill's own Esc clears it first).
+                if (event.key === 'Escape' && search.value === '') {
+                  setSearching(false)
+                }
+              }}
+            >
+              <SearchPill
+                value={search.value}
+                onValueChange={search.onChange}
+                label={search.label}
+                autoFocus={searching}
+                className="mx-0.5 mt-2 w-auto"
+              />
+            </div>
+          ) : null}
+          {children}
+        </div>
       </div>
     </section>
   )

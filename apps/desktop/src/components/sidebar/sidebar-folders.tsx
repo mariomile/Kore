@@ -25,7 +25,6 @@ import {
   Trash,
 } from '@/components/icons'
 import { TagIcon } from '@/components/tags/tag-icon'
-import { SearchPill } from '@/components/ui/search-pill'
 import { NOTE_PATH_ATTRIBUTE, NoteContextMenuItems } from '@/components/notes/note-context-menu'
 import {
   ContextMenu,
@@ -150,7 +149,10 @@ export function SidebarFolders(): ReactElement | null {
   }
 
   return (
-    <SidebarSortableSection id="folders">
+    <SidebarSortableSection
+      id="folders"
+      search={{ value: query, onChange: setQuery, label: 'Filter folders' }}
+    >
       <ContextMenu>
         <ContextMenuTrigger render={<div className="contents" />}>
           <div
@@ -172,12 +174,6 @@ export function SidebarFolders(): ReactElement | null {
               event.stopPropagation()
             }}
           >
-            <SearchPill
-              value={query}
-              onValueChange={setQuery}
-              label="Filter folders"
-              className="mx-2.5 mt-2 w-auto"
-            />
             {shown === null ? (
               <p
                 className="mt-2 text-xs text-text-muted"

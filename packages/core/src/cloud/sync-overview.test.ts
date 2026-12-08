@@ -4,6 +4,7 @@ import {
   cloudOverviewStatus,
   gitOverviewStatus,
   overviewDevices,
+  syncSummary,
 } from './sync-overview'
 
 describe('cloudOverviewStatus', () => {
@@ -77,5 +78,22 @@ describe('overviewDevices', () => {
     expect(overviewDevices([phone], { role: 'device', deviceId: 'd1' }, 7)[0]?.isThisDevice).toBe(
       true,
     )
+  })
+})
+
+describe('syncSummary', () => {
+  it('names the method that carries the vault, Off only when none does', () => {
+    expect(syncSummary('kore-cloud', null)).toBe('Kore Cloud')
+    expect(syncSummary('kore-cloud', { state: 'in-sync', lastChangeAt: 1 })).toBe('Kore Cloud')
+    expect(syncSummary('kore-cloud', { state: 'syncing', lastChangeAt: null })).toBe('Kore Cloud')
+    expect(syncSummary('github', { state: 'in-sync', lastChangeAt: null })).toBe('GitHub')
+    expect(syncSummary('icloud', null)).toBe('iCloud Drive')
+    expect(syncSummary('off', null)).toBe('Off')
+  })
+
+  it('shows the state instead when it needs the user', () => {
+    expect(syncSummary('kore-cloud', { state: 'offline', lastChangeAt: null })).toBe('Offline')
+    expect(syncSummary('kore-cloud', { state: 'paused', lastChangeAt: null })).toBe('Paused')
+    expect(syncSummary('github', { state: 'error', lastChangeAt: null })).toBe('Needs a look')
   })
 })

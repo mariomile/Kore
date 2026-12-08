@@ -7,7 +7,9 @@ import {
   getConflictedNotes,
   THEME_PREFERENCE_IDS,
   type AppPlatform,
+  type CloudSyncStatus,
   type GraphInfo,
+  type KoreCloudAccess,
   type Settings,
 } from '@kore/core'
 import type { BackupState } from '@/lib/backup-controller'
@@ -80,6 +82,13 @@ vi.mock('@/providers/sync-provider', () => ({
   useSyncContext: () => sync.value,
 }))
 
+const cloud = vi.hoisted(() => ({
+  value: null as { access: KoreCloudAccess | null; status: CloudSyncStatus | null } | null,
+}))
+vi.mock('@/providers/cloud-sync-provider', () => ({
+  useCloudSync: () => cloud.value,
+}))
+
 // The prompt editor's state and save wiring render through this open-state shell.
 vi.mock('@/components/ui/drawer', () => ({
   Drawer: ({ open, children }: { open?: boolean; children?: import('react').ReactNode }) =>
@@ -105,6 +114,10 @@ function connected(status: Extract<BackupState, { phase: 'connected' }>['status'
   }
 }
 
+function syncActions() {
+  return { disconnectGraph: vi.fn(async () => {}), signOut: vi.fn(async () => {}) }
+}
+
 let queryClient: QueryClient
 
 beforeEach(async () => {
@@ -115,11 +128,8 @@ beforeEach(async () => {
   settingsState.current = { ...DEFAULT_SETTINGS }
   graphState.mobileStorageKind = 'icloud'
   graphState.platform = undefined
-  sync.value = {
-    backup: connected({ state: 'idle' }),
-    disconnectGraph: vi.fn(async () => {}),
-    signOut: vi.fn(async () => {}),
-  }
+  cloud.value = null
+  sync.value = { ...syncActions(), backup: connected({ state: 'idle' }) }
   vi.mocked(getConflictedNotes).mockResolvedValue([])
   updateSettingsWith.mockImplementation((updater: (current: Settings) => Partial<Settings>) => {
     updateSettings(updater(settingsState.current))
@@ -165,6 +175,33 @@ describe('MobileSettings', () => {
       kind: 'settings',
       group: 'writing',
     })
+  })
+
+  it('names Kore Cloud on the Sync row when it carries the vault without GitHub', async () => {
+    cloud.value = {
+      access: {
+        url: 'https://kore.example',
+        key: 'k',
+        vaultRoot: '/g',
+        role: 'device',
+        deviceId: 'd1',
+      },
+      status: { state: 'idle', syncedAt: 1 },
+    }
+    sync.value = { ...syncActions(), backup: { phase: 'disconnected' } }
+    await mount()
+
+    await expect
+      .element(page.getByRole('button', { name: /^Sync/ }))
+      .toHaveTextContent(/Kore Cloud/)
+  })
+
+  it('says Off on the Sync row only when nothing syncs the vault', async () => {
+    graphState.mobileStorageKind = 'local'
+    sync.value = { ...syncActions(), backup: { phase: 'disconnected' } }
+    await mount()
+
+    await expect.element(page.getByRole('button', { name: /^Sync/ })).toHaveTextContent(/Off/)
   })
 
   it('keeps settings scrollable within the mobile viewport', async () => {

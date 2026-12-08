@@ -414,7 +414,7 @@ final class VaultStore {
         revision += 1
         written.insert(path)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName)
+        let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName, path: path, naming: NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily))
         var note = notes.firstIndex(where: { $0.path == path }).map { notes.remove(at: $0) }
             ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         note.title = summary.title

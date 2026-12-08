@@ -20,6 +20,16 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after mirroring Tauri #872 (2026-12-08)
+
+Notes in an Obsidian vault are named as Obsidian names them, as Tauri #872 (a4de718) does. Checked on the synthetic vault from `bench/make-naming-vault.py`, screenshots `screenshots/v25-naming-*` (light and dark).
+
+- **Name:** in a vault that names files after titles (its `.obsidian/app.json` reads as JSON), a note's name is its frontmatter `title:` or else its file name, never a first `#` heading that says something else. Daily notes and notes still on a ULID placeholder file name keep their heading. `N/Vault/NoteNaming.swift` (ports `fileNameNamesNote`), used by `NoteText.summarize` for the list, search fallback, links, tasks and saves.
+- **Inline title:** the open note draws its name above a leading `#` line that differs, and that line drops to Kore's `text-2xl` step (24 pt at the default text size). Decided on load, never per keystroke. `N/UI/NoteChrome.swift` (`note-inline-title`), `N/UI/MarkdownStyler.swift` (`demotesTitleLine`).
+- **Folder hint:** All notes and search show the last folder in muted 12 pt text beside notes whose names collide (`sameNameFolderHints`). `NoteNaming.folderHints`, `NoteRow.folderHint`.
+- Tests: `KoreNativeTests/NoteNamingTests` (8), `KoreNativeUITests/NamingTests` (3, light and dark).
+- Not mirrored: Tauri also draws the name when a note has no `#` line at all (its inline title from before #872); Native still shows no title then.
+
 ## Progress after the 2026-12-08 pass
 
 Branch `claude/project-thread-8mb9ds`, checked on a synthetic vault in the simulator, screenshots `screenshots/v24-*` (light and dark).

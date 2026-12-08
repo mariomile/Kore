@@ -374,6 +374,13 @@ struct NoteEditor: UIViewRepresentable {
             base = stored
             seedText = stored.isEmpty ? seedProvider?() : nil
             let text = seedText ?? Self.seeded(stored)
+            // Decided on load, never per keystroke: typing a new title would
+            // otherwise flash the old name above it until the rename settles.
+            let naming = vault.naming
+            let summary = NoteText.summarize(String(stored.prefix(4096)), fileName: NoteNaming.stem(path), path: path, naming: naming)
+            let inlineName = naming.titleLineDiffers(heading: NoteText.leadingHeading(stored), name: summary.title) ? summary.title : nil
+            if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
+            styler.demotesTitleLine = inlineName != nil
             let storage = view.textStorage
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))

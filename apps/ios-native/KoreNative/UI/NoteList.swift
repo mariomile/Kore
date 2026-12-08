@@ -738,9 +738,11 @@ struct NoteListScreen: View {
             }
             .padding(.horizontal, Tokens.space4)
         } else {
+            // Two notes with one name read the same: their folder tells them apart.
+            let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
             LazyVStack(spacing: 0) {
                 ForEach(notes) { note in
-                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query, type: store.types(of: note.path).first) }
+                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query, type: store.types(of: note.path).first, folderHint: hints[note.path]) }
                         .edgeFade()
                 }
             }
@@ -1120,6 +1122,8 @@ struct NoteRow: View {
     var highlight = ""
     /// The note's type, shown as its pill.
     var type: NoteType? = nil
+    /// The note's folder, shown only when another row shares its name (#872).
+    var folderHint: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -1128,6 +1132,15 @@ struct NoteRow: View {
                     .font(.inter(16, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
+                if let folderHint {
+                    // Never squeezed out by a long title, never longer than ~112 pt (Kore's max-w-28).
+                    Text(folderHint.count > 18 ? folderHint.prefix(17) + "…" : folderHint)
+                        .font(.inter(12))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityLabel("in \(folderHint)")
+                }
                 if note.pinned {
                     KoreIcon(name: "Pin", size: 14)
                         .foregroundStyle(Color(token: Tokens.textMuted))

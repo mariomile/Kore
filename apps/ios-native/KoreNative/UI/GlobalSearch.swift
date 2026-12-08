@@ -140,10 +140,11 @@ struct GlobalSearchSheet: View {
             .padding(.top, Tokens.space2)
             .padding(.bottom, Tokens.space3)
 
+            let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(notes) { note in
-                        NoteRowButton(note: note, zoom: zoom, open: open) { NoteRow(note: note, highlight: typed) }
+                        NoteRowButton(note: note, zoom: zoom, open: open) { NoteRow(note: note, highlight: typed, folderHint: hints[note.path]) }
                     }
                 }
                 .padding(.horizontal, Tokens.space2)

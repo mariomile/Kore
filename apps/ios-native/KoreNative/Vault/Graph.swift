@@ -128,13 +128,14 @@ extension Vault {
         guard let pattern = try? NSRegularExpression(pattern: #"\[\[(?:"# + names.joined(separator: "|") + #")(?:[#|][^\]]*)?\]\]"#, options: [.caseInsensitive]),
               let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
+        let naming = naming
         var sources: [Source] = []
         for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
             let relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
             guard relative != path, only.map({ $0.contains(relative) }) ?? true,
                   let text = try? String(contentsOf: url, encoding: .utf8),
                   let match = pattern.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) else { continue }
-            let summary = NoteText.summarize(String(text.prefix(4096)), fileName: url.deletingPathExtension().lastPathComponent)
+            let summary = NoteText.summarize(String(text.prefix(4096)), fileName: url.deletingPathExtension().lastPathComponent, path: relative, naming: naming)
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             sources.append(Source(
                 note: NoteSummary(path: relative, title: summary.title, preview: summary.preview, modified: modified, folder: (relative as NSString).deletingLastPathComponent),
@@ -206,9 +207,10 @@ extension Vault {
     func notes(tagged tag: String) -> [NoteSummary] {
         guard let db = openIndex() else {
             let paths = scanTags().filter { $0.key == tag || $0.key.hasPrefix(tag + "/") }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+            let naming = naming
             return paths.compactMap { path -> NoteSummary? in
                 guard let text = try? read(path) else { return nil }
-                let summary = NoteText.summarize(String(text.prefix(4096)), fileName: ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                let summary = NoteText.summarize(String(text.prefix(4096)), fileName: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, path: path, naming: naming)
                 let modified = (try? url(for: path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
                 return NoteSummary(path: path, title: summary.title, preview: summary.preview, modified: modified, folder: (path as NSString).deletingLastPathComponent, pinned: summary.pinned)
             }

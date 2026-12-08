@@ -35,6 +35,17 @@ struct NoteHeader: View {
                         chips
                         pills
                     }
+                    // The note's name above a first heading that says something else (#872).
+                    if let name = model.inlineName {
+                        Text(name)
+                            .font(Font(Tokens.prose(Tokens.subjectSize, .bold)))
+                            .kerning(-0.02 * Tokens.subjectSize)
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, Tokens.space2)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("note-inline-title")
+                    }
                 }
                 .padding(.horizontal, Tokens.space5)
             }

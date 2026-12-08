@@ -193,6 +193,9 @@ final class NoteChromeModel {
     var pastTitle = false
     /// The note has sections to jump between: the bar offers its outline.
     var hasOutline = false
+    /// The note's name, drawn above a leading `#` line that says something
+    /// else (an Obsidian vault names notes by file, #872). Nil otherwise.
+    var inlineName: String?
 
     @ObservationIgnored var vault: Vault?
     /// The app's store, for the note's types and pins (nil on a bare editor).

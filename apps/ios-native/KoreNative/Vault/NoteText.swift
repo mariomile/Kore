@@ -4,28 +4,56 @@ import Foundation
 /// crates/note-policy (frontmatter split, `title:` field, first H1) and the TS
 /// list preview. A real port would call those crates through UniFFI instead.
 enum NoteText {
-    struct Summary { let title: String; let preview: String; var pinned = false; var aliases: [String] = [] }
+    struct Summary {
+        let title: String
+        let preview: String
+        var pinned = false
+        var aliases: [String] = []
+        /// The note's first `# ` heading, named or not.
+        var heading: String? = nil
+    }
 
-    static func summarize(_ text: String, fileName: String) -> Summary {
+    /// A note's row from its first lines. With `naming` (and the note's
+    /// `path`), a vault that names files after titles names the note by its
+    /// file when its H1 says something else (#872).
+    static func summarize(_ text: String, fileName: String, path: String? = nil, naming: NoteNaming? = nil) -> Summary {
         let (frontmatter, body) = splitFrontmatter(text)
-        var title = frontmatter.flatMap(frontmatterTitle)
+        let fmTitle = frontmatter.flatMap(frontmatterTitle)
+        var title = fmTitle
+        var heading: String?
         var preview = ""
         var inFence = false
         for rawLine in body.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") { inFence.toggle(); continue }
             if inFence || line.isEmpty { continue }
-            if title == nil, line.hasPrefix("# ") {
+            if heading == nil, line.hasPrefix("# ") {
                 let h1 = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
-                if !h1.isEmpty { title = h1; continue }
+                if !h1.isEmpty {
+                    heading = h1
+                    if title == nil, !(naming.map { $0.fileNameNamesNote(heading: h1, frontmatterTitle: fmTitle, path: path ?? fileName + ".md") } ?? false) { title = h1 }
+                    continue
+                }
             }
             if line.hasPrefix("#") { continue }
             if preview.isEmpty {
                 preview = plain(line)
             }
-            if title != nil, !preview.isEmpty { break }
+            if heading != nil, !preview.isEmpty { break }
         }
-        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false, aliases: frontmatter.map { aliases($0, text) } ?? [])
+        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false, aliases: frontmatter.map { aliases($0, text) } ?? [], heading: heading)
+    }
+
+    /// The note's title line: its first line after the frontmatter, when
+    /// that line is a `# ` heading (Kore's `titleLineText`).
+    static func leadingHeading(_ text: String) -> String? {
+        let body = splitFrontmatter(text).1
+        guard let line = body.split(separator: "\n", omittingEmptySubsequences: true)
+            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("# ") else { return nil }
+        let heading = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        return heading.isEmpty ? nil : heading
     }
 
     /// `---\n...\n---\n` at the very top, as frontmatter.ts splits it.

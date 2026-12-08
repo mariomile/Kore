@@ -133,13 +133,14 @@ struct Vault: Sendable {
         }
         var notes = [NoteSummary?](repeating: nil, count: files.count)
         let rootPath = root.standardizedFileURL.path
+        let naming = naming
         notes.withUnsafeMutableBufferPointer { out in
             let buffer = out
             DispatchQueue.concurrentPerform(iterations: files.count) { i in
                 let (url, modified) = files[i]
                 let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
                 let head = Self.readHead(url)
-                let parsed = NoteText.summarize(head, fileName: url.deletingPathExtension().lastPathComponent)
+                let parsed = NoteText.summarize(head, fileName: url.deletingPathExtension().lastPathComponent, path: path, naming: naming)
                 buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
             }
         }
@@ -164,7 +165,7 @@ struct Vault: Sendable {
     func summary(of path: String) -> NoteSummary? {
         let target = url(for: path)
         guard let modified = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
-        let parsed = NoteText.summarize(Self.readHead(target), fileName: target.deletingPathExtension().lastPathComponent)
+        let parsed = NoteText.summarize(Self.readHead(target), fileName: target.deletingPathExtension().lastPathComponent, path: path, naming: naming)
         return NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
     }
 
@@ -179,6 +180,9 @@ struct Vault: Sendable {
     // MARK: Read and write
 
     func url(for path: String) -> URL { root.appendingPathComponent(path) }
+
+    /// How this vault names its notes (#872), read from its settings.
+    var naming: NoteNaming { NoteNaming.load(root: root) }
 
     func read(_ path: String) throws -> String {
         try String(contentsOf: url(for: path), encoding: .utf8)

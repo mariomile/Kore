@@ -1,7 +1,7 @@
 import { isMassDeletion } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
-import type { NoteStore, WriteOutcome, WriteRequest } from './store'
+import type { NoteStore, WriteRequest } from './store'
 
 /**
  * The Kore app's two-way sync over plain HTTP, authenticated with the vault's
@@ -47,10 +47,6 @@ export const MASS_DELETION_REASON = 'massDeletion'
 const DEFAULT_CHANGES = 200
 const MAX_CHANGES = 500
 
-export type PushResult =
-  | ({ path: string } & WriteOutcome)
-  | { path: string; status: 'rejected'; reason: string }
-
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -69,16 +65,22 @@ function nonNegativeInteger(value: string | null, fallback: number): number | nu
   return /^\d+$/.test(value) ? Number(value) : null
 }
 
-async function changes(url: URL, store: NoteStore): Promise<Response> {
+/**
+ * One page of a change feed (notes or files) after `?since=`, at most
+ * `?limit=` long: what a client pulls, with the cursor to ask from next.
+ */
+export async function feedPage<Change extends { seq: number }>(
+  url: URL,
+  read: (since: number, limit: number) => Promise<Change[]>,
+): Promise<Response> {
   const since = nonNegativeInteger(url.searchParams.get('since'), 0)
   const limit = nonNegativeInteger(url.searchParams.get('limit'), DEFAULT_CHANGES)
   if (since === null || limit === null || limit === 0) {
     return badRequest('`since` and `limit` must be non-negative integers (limit at least 1)')
   }
   const capped = Math.min(limit, MAX_CHANGES)
-  const page = await store.changes(since, capped)
-  const last = page.at(-1)
-  return json({ changes: page, cursor: last?.seq ?? since, more: page.length === capped })
+  const page = await read(since, capped)
+  return json({ changes: page, cursor: page.at(-1)?.seq ?? since, more: page.length === capped })
 }
 
 /** Why a write may not enter the store, or null when it may. */
@@ -147,19 +149,60 @@ function parsePush(body: unknown): ParsedPush | string {
   return { writes, confirmDeletions: parsed.data.confirmDeletions === true }
 }
 
-/** How many notes a push would delete, out of how many, when that needs the user's yes. */
-async function massDeletion(
-  writes: readonly WriteRequest[],
-  store: NoteStore,
-): Promise<{ deleted: number; tracked: number } | null> {
-  const incoming = writes.filter((write) => write.source === null).length
-  if (incoming === 0) {
-    return null
+/** A push's answer: one result per write, in order, and `paused` when deletions wait. */
+export interface PushResponse<Outcome> {
+  paused?: { deleted: number; tracked: number }
+  results: (({ path: string } & Outcome) | { path: string; status: 'rejected'; reason: string })[]
+}
+
+/**
+ * The shape every push shares (notes and files): writes refused up front
+ * keep their reason; deletions that would make a mass deletion (counted
+ * with those of the last hour) are held for the user's yes; the rest are
+ * applied together, and the results come back in the request's order.
+ */
+export async function applyPush<Write extends { path: string }, Outcome>(options: {
+  writes: readonly Write[]
+  /** Why each write is refused, or null when it may go in. */
+  rejections: readonly (string | null)[]
+  isDeletion: (write: Write) => boolean
+  confirmDeletions: boolean
+  pressure: () => Promise<{ live: number; recentlyDeleted: number }>
+  apply: (accepted: Write[]) => Promise<Outcome[]>
+}): Promise<PushResponse<Outcome>> {
+  const { writes } = options
+  const reasons = [...options.rejections]
+  let paused: { deleted: number; tracked: number } | null = null
+  const deletions = writes.filter(
+    (write, index) => reasons[index] === null && options.isDeletion(write),
+  ).length
+  if (!options.confirmDeletions && deletions > 0) {
+    const { live, recentlyDeleted } = await options.pressure()
+    const deleted = recentlyDeleted + deletions
+    const tracked = live + recentlyDeleted
+    if (isMassDeletion(deleted, tracked)) {
+      paused = { deleted, tracked }
+      for (const [index, write] of writes.entries()) {
+        if (reasons[index] === null && options.isDeletion(write)) {
+          reasons[index] = MASS_DELETION_REASON
+        }
+      }
+    }
   }
-  const { live, recentlyDeleted } = await store.deletionPressure(DELETION_WINDOW_MS)
-  const deleted = recentlyDeleted + incoming
-  const tracked = live + recentlyDeleted
-  return isMassDeletion(deleted, tracked) ? { deleted, tracked } : null
+  const outcomes = await options.apply(writes.filter((_, index) => reasons[index] === null))
+  let next = 0
+  return {
+    ...(paused === null ? {} : { paused }),
+    results: writes.map((write, index) => {
+      const reason = reasons[index]
+      if (reason !== null && reason !== undefined) {
+        return { path: write.path, status: 'rejected', reason }
+      }
+      const outcome = outcomes[next] as Outcome
+      next += 1
+      return { path: write.path, ...outcome }
+    }),
+  }
 }
 
 async function push(request: Request, store: NoteStore): Promise<Response> {
@@ -173,34 +216,16 @@ async function push(request: Request, store: NoteStore): Promise<Response> {
   if (typeof parsed === 'string') {
     return badRequest(parsed)
   }
-  const { writes } = parsed
-  const results: (PushResult | null)[] = writes.map((write) => {
-    const reason = rejectWrite(write)
-    return reason === null ? null : { path: write.path, status: 'rejected', reason }
-  })
-  const valid = writes.filter((_, index) => results[index] === null)
-  const paused = parsed.confirmDeletions ? null : await massDeletion(valid, store)
-  if (paused !== null) {
-    for (const [index, write] of writes.entries()) {
-      if (results[index] === null && write.source === null) {
-        results[index] = { path: write.path, status: 'rejected', reason: MASS_DELETION_REASON }
-      }
-    }
-  }
-  const accepted = writes.filter((_, index) => results[index] === null)
-  const outcomes = await store.writeMany(accepted)
-  let next = 0
-  return json({
-    ...(paused === null ? {} : { paused }),
-    results: results.map((result, index) => {
-      if (result !== null) {
-        return result
-      }
-      const outcome = outcomes[next] as WriteOutcome
-      next += 1
-      return { path: (writes[index] as WriteRequest).path, ...outcome }
+  return json(
+    await applyPush({
+      writes: parsed.writes,
+      rejections: parsed.writes.map(rejectWrite),
+      isDeletion: (write) => write.source === null,
+      confirmDeletions: parsed.confirmDeletions,
+      pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+      apply: (accepted) => store.writeMany(accepted),
     }),
-  })
+  )
 }
 
 const DEFAULT_VERSIONS = 50
@@ -243,7 +268,7 @@ export async function handleSync(request: Request, store: NoteStore): Promise<Re
   if (request.method === 'GET') {
     switch (url.pathname) {
       case '/sync/changes':
-        return await changes(url, store)
+        return await feedPage(url, (since, limit) => store.changes(since, limit))
       case '/sync/history':
         return await history(url, store)
       case '/sync/version':

@@ -8,6 +8,8 @@
 export * from './activate'
 export * from './client'
 export * from './cloudflare'
+export * from './file-sync-engine'
+export { FILES_FREE_LIMIT_BYTES, MAX_FILE_BYTES } from './file-rules'
 export * from './pairing'
 export * from './provision'
 export * from './sync-engine'

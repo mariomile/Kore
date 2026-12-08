@@ -4,6 +4,8 @@
  * (`{ success, errors, result }`); a failure throws with Cloudflare's message.
  */
 
+import type { CloudPlan } from './storage-plan'
+
 export const API = 'https://api.cloudflare.com/client/v4'
 
 /** Permission groups the token needs, as Cloudflare's token page names them. */
@@ -11,7 +13,11 @@ export const TOKEN_PERMISSIONS = [
   { key: 'workers_scripts', type: 'edit' },
   { key: 'd1', type: 'edit' },
   { key: 'workers_kv_storage', type: 'edit' },
+  // Attachments: the bucket setup creates. Optional: notes sync without it.
+  { key: 'workers_r2', type: 'edit' },
   { key: 'account_settings', type: 'read' },
+  // Only to read the plan, which sets Kore Cloud's space cap (`accountPlan`).
+  { key: 'billing', type: 'read' },
 ] as const
 
 /**
@@ -92,5 +98,39 @@ export class Cloudflare {
       throw new CloudflareError(`${method} ${path}: ${message}`, response.status)
     }
     return envelope.result as T
+  }
+}
+
+/** Subscription states that mean the plan is on (or about to be). */
+const ACTIVE_STATES = new Set(['Trial', 'Provisioned', 'Paid', 'AwaitingPayment'])
+
+interface Subscription {
+  state?: string
+  rate_plan?: { id?: string }
+}
+
+/**
+ * The account's Workers plan, which sets D1's cap per database: `paid` with
+ * an active Workers Paid subscription, `free` otherwise. Null when the token
+ * cannot read billing (tokens made before Kore asked for it) or Cloudflare
+ * does not answer: the caller keeps what it had.
+ */
+export async function accountPlan(cf: Cloudflare, accountId: string): Promise<CloudPlan | null> {
+  try {
+    const subscriptions = await cf.call<Subscription[]>(
+      'GET',
+      `/accounts/${encodeURIComponent(accountId)}/subscriptions`,
+    )
+    const paid = subscriptions.some(
+      (subscription) =>
+        subscription.rate_plan?.id === 'workers_paid' &&
+        ACTIVE_STATES.has(subscription.state ?? ''),
+    )
+    return paid ? 'paid' : 'free'
+  } catch (cause) {
+    if (cause instanceof CloudflareError) {
+      return null
+    }
+    throw cause
   }
 }

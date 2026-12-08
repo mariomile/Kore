@@ -1,4 +1,5 @@
 import type { Cloudflare } from './cloudflare'
+import { FILES_BUCKET } from './file-rules'
 
 /**
  * Create (or find again) everything Kore Cloud needs in the user's own
@@ -37,6 +38,12 @@ export interface Provisioned {
   databaseId: string
   /** True when the Worker did not exist before this run. */
   created: boolean
+  /**
+   * True when attachments sync: the R2 bucket exists and is bound. False
+   * while R2 is not turned on in the account, or the token lacks R2 access;
+   * notes sync either way.
+   */
+  files: boolean
 }
 
 interface Account {
@@ -103,6 +110,28 @@ async function ensureNamespace(cf: Cloudflare, account: string, title: string): 
 }
 
 /**
+ * The attachments bucket, created on first run, or null when the account
+ * cannot have one yet: R2 must be turned on once in the Cloudflare
+ * dashboard (a checkout, free up to 10 GB), and tokens made before Kore
+ * asked for R2 lack the permission. Notes sync without it.
+ */
+export async function ensureBucket(cf: Cloudflare, account: string): Promise<string | null> {
+  try {
+    const found = await cf.call<{ buckets: { name: string }[] }>(
+      'GET',
+      `/accounts/${account}/r2/buckets?name_contains=${FILES_BUCKET}`,
+    )
+    if (found.buckets.some((bucket) => bucket.name === FILES_BUCKET)) {
+      return FILES_BUCKET
+    }
+    await cf.call('POST', `/accounts/${account}/r2/buckets`, { name: FILES_BUCKET })
+    return FILES_BUCKET
+  } catch {
+    return null
+  }
+}
+
+/**
  * The Durable Object migration that creates the live channel (`VaultLive` in
  * `apps/cloud/src/live.ts`). Cloudflare applies a migration once per tag, so
  * an upload sends it only to a Worker that has not run it yet.
@@ -154,6 +183,8 @@ export function workerUpload(options: {
   pagesNamespace: string
   layout: string
   ownerKey: string | null
+  /** The attachments bucket to bind as `FILES`, or null to run without files. */
+  filesBucket?: string | null
   /** True when the Worker has not run {@link LIVE_MIGRATION_TAG} yet. */
   createLive: boolean
 }): FormData {
@@ -164,6 +195,9 @@ export function workerUpload(options: {
     { type: 'plain_text', name: 'KORE_VAULT_LAYOUT', text: options.layout },
     { type: 'durable_object_namespace', name: 'LIVE', class_name: 'VaultLive' },
   ]
+  if (options.filesBucket !== undefined && options.filesBucket !== null) {
+    bindings.push({ type: 'r2_bucket', name: 'FILES', bucket_name: options.filesBucket })
+  }
   if (options.ownerKey !== null) {
     bindings.push({ type: 'secret_text', name: 'KORE_OWNER_KEY', text: options.ownerKey })
   }
@@ -198,6 +232,8 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
   const oauthNamespace = await ensureNamespace(cf, account.id, OAUTH_NAMESPACE)
   const pagesNamespace = await ensureNamespace(cf, account.id, PAGES_NAMESPACE)
   log('Storage ready')
+  const filesBucket = await ensureBucket(cf, account.id)
+  log(filesBucket === null ? 'Files storage off (R2 not available yet)' : 'Files storage ready')
   const deployed = await deployedWorker(cf, account.id, workerName)
   const created = deployed === undefined
   await cf.call(
@@ -210,6 +246,7 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
       pagesNamespace,
       layout: options.layout,
       ownerKey: created || options.replaceKey ? options.ownerKey : null,
+      filesBucket,
       createLive: deployed?.migrationTag !== LIVE_MIGRATION_TAG,
     }),
   )
@@ -225,5 +262,6 @@ export async function provision(cf: Cloudflare, options: ProvisionOptions): Prom
     url: `https://${workerName}.${subdomain}.workers.dev`,
     databaseId,
     created,
+    files: filesBucket !== null,
   }
 }

@@ -211,7 +211,8 @@ export const sidebarSectionsSchema = z
 
 /**
  * `ordered` completed with every id of `defaults` it lacks, each inserted just
- * before the first present id that follows it in `defaults`, else at the end.
+ * before the first present id that follows it in `defaults`, else at the end,
+ * so a shelf or row added in a release lands beside its neighbours.
  */
 function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly T[]): T[] {
   const result = [...ordered]
@@ -227,13 +228,13 @@ function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly 
 
 /**
  * The workspace sidebar's primary navigation (Daily notes, All notes, Tasks,
- * Graph, and Memory, shown only in a cyber-brain vault), in the
+ * Chat, Graph, and Memory, shown only in a cyber-brain vault), in the
  * order the user dragged them into. Same closed-set contract as {@link sidebarSectionsSchema}: the rows live in the app, this
  * key only records their arrangement. The terminal is not a row: it opens as
  * a tab from the tab strip's "+" menu.
  */
 // No "New note" entry: the tab strip's "+" and Mod-N already create one.
-const sidebarNavEnum = z.enum(['daily', 'allNotes', 'tasks', 'graph', 'memory'])
+const sidebarNavEnum = z.enum(['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'])
 
 export type SidebarNavItem = z.infer<typeof sidebarNavEnum>
 
@@ -252,7 +253,7 @@ export const sidebarNavSchema = z
         ordered.push(parsed.data)
       }
     }
-    return [...ordered, ...SIDEBAR_NAV_IDS.filter((id) => !ordered.includes(id))]
+    return withMissingInDefaultPlace(ordered, SIDEBAR_NAV_IDS)
   })
 
 /**

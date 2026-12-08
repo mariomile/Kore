@@ -14,7 +14,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable'
 import { errorMessage, moveSidebarItem, SIDEBAR_NAV_IDS, type SidebarNavItem } from '@kore/core'
-import { Checklist, Graph, Note, Notebook, Pencil } from '@/components/icons'
+import { Chat, Checklist, Graph, Note, Notebook, Pencil } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keybindingFor } from '@/lib/commands/app-commands'
@@ -48,6 +48,7 @@ export const SIDEBAR_NAV_LABELS: Record<SidebarNavItem, string> = {
   daily: 'Daily notes',
   allNotes: 'All notes',
   tasks: 'Tasks',
+  chat: 'Chat',
   graph: 'Graph',
   memory: 'Memory',
 }
@@ -88,6 +89,14 @@ export function navRowSpec(
         icon: <Checklist className="size-4" />,
         commandId: 'nav.tasks',
         active: route.kind === 'tasks',
+      }
+    case 'chat':
+      // Past conversations live in the chat's own Recent chats menu.
+      return {
+        label,
+        icon: <Chat className="size-4" />,
+        commandId: 'chat.open',
+        active: route.kind === 'chat',
       }
     case 'graph':
       return {

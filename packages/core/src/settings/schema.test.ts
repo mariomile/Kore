@@ -31,7 +31,7 @@ describe('settingsSchema', () => {
       editorLineSpacing: 'normal',
       sidebarWidth: 260,
       sidebarSections: ['pinned', 'folders', 'types', 'tags', 'library'],
-      sidebarNav: ['daily', 'allNotes', 'tasks', 'graph', 'memory'],
+      sidebarNav: ['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'],
       hiddenSidebarItems: ['library'],
       sidebarTabs: false,
       libraryShelfDefaulted: true,
@@ -486,7 +486,7 @@ describe('settingsSchema', () => {
       editorLineSpacing: 'normal',
       sidebarWidth: 260,
       sidebarSections: ['pinned', 'folders', 'types', 'tags', 'library'],
-      sidebarNav: ['daily', 'allNotes', 'tasks', 'graph', 'memory'],
+      sidebarNav: ['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'],
       hiddenSidebarItems: ['library'],
       sidebarTabs: false,
       libraryShelfDefaulted: true,
@@ -877,8 +877,14 @@ describe('settingsSchema', () => {
       sidebarNav: ['graph', 'terminal', 'newNote', 'graph', 'daily'],
       hiddenSidebarItems: ['tasks', 'tags', 'ghost', 'tasks'],
     })
-    // The retired terminal and New note rows drop like any unknown id.
-    expect(parsed.sidebarNav).toEqual(['graph', 'daily', 'allNotes', 'tasks', 'memory'])
+    // The retired terminal and New note rows drop like any unknown id; a
+    // missing row joins just before its next default neighbour present.
+    expect(parsed.sidebarNav).toEqual(['allNotes', 'tasks', 'chat', 'graph', 'daily', 'memory'])
+    // An arrangement saved before Chat was a row gains it between Tasks and Graph.
+    expect(
+      settingsSchema.parse({ sidebarNav: ['daily', 'allNotes', 'tasks', 'graph', 'memory'] })
+        .sidebarNav,
+    ).toEqual(['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'])
     expect(parsed.hiddenSidebarItems).toEqual(['tasks', 'tags', 'library'])
     expect(settingsSchema.parse({ hiddenSidebarItems: 'tasks' }).hiddenSidebarItems).toEqual([
       'library',

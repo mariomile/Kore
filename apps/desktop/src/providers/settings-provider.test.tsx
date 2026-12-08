@@ -110,14 +110,14 @@ describe('SettingsProvider', () => {
   })
 
   it('an equal-but-rebuilt array value does not trigger a save', async () => {
-    stored = { allNotesFilterTags: ['book', 'person'] }
+    stored = { folderPagesWithSubfolders: ['book', 'person'] }
     const { result, act } = await renderHook(() => useSettings(), { wrapper })
     await loadSettled()
 
     // Same value, new instance — a consumer writing back what it read must
     // not count as a change (reference equality would).
     await act(() => {
-      result.current.updateSettings({ allNotesFilterTags: ['book', 'person'] })
+      result.current.updateSettings({ folderPagesWithSubfolders: ['book', 'person'] })
     })
     await act(async () => {
       await flushSettings()
@@ -126,10 +126,10 @@ describe('SettingsProvider', () => {
 
     // A genuinely changed array still persists.
     await act(() => {
-      result.current.updateSettings({ allNotesFilterTags: ['book'] })
+      result.current.updateSettings({ folderPagesWithSubfolders: ['book'] })
     })
     await vi.waitFor(() =>
-      expect(saved).toEqual([{ ...DEFAULT_SETTINGS, allNotesFilterTags: ['book'] }]),
+      expect(saved).toEqual([{ ...DEFAULT_SETTINGS, folderPagesWithSubfolders: ['book'] }]),
     )
   })
 

@@ -4,6 +4,7 @@ import { buildFileMarkdown, type EditorExtension } from '@meowdown/core'
 import { toPortableImageFile } from '@/lib/image-file'
 import { isTouchEditorSurface } from '@/lib/platform-surface'
 import { moveCaretBlock, type MoveDirection } from './block-move'
+import { hasLinkPicker, openLinkPicker, selectionLinkRange } from './link-selection'
 import { whenEditorMounted } from './when-editor-mounted'
 import {
   clearFormattingToolbar,
@@ -86,6 +87,7 @@ export function FormattingToolbarBridge({
           canMoveUp: canMove('up'),
           canMoveDown: canMove('down'),
           canAttachFiles,
+          canLinkSelection: hasLinkPicker(editor.view) && selectionLinkRange(editor.state) !== null,
         }
       }
 
@@ -107,6 +109,9 @@ export function FormattingToolbarBridge({
         moveDown: () => run(() => move('down')),
         insertTrigger: (text: FormattingTriggerText) =>
           run(() => editor.commands.insertTrigger(text)),
+        linkSelection: () => {
+          openLinkPicker(editor.view)
+        },
         dismissKeyboard: () => editor.blur(),
         attachFiles: async (files: File[]) => {
           const save = saveFileRef.current

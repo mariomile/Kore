@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactElement,
 } from 'react'
+import { foldTag } from '@kore/core'
 import { MobileScreen } from '@/mobile/mobile-screen'
 import type { AllNotesFilters } from '@/mobile/search-filters/filter-state'
 import { BACK_SWIPE_SETTLE_MS, useBackSwipe, type BackSwipeState } from '@/mobile/use-back-swipe'
@@ -33,23 +34,20 @@ interface StackLayer {
   role: LayerRole
 }
 
-/** A folder page, the vault's top level ("Folders") included. */
-function isFolderRoute(route: Route): boolean {
-  return route.kind === 'allNotes' && route.filter.kind === 'folder'
-}
-
 /**
  * Whether a route renders as a card pushed over a tab root. Note screens, HTML
- * pages, folder pages and the settings screens (Settings, its Graphs and
- * Memory sub-screens) stack; everything else (daily, All, search-as-All) is a
+ * pages, every Notes page past the home (All notes, search, folder and type
+ * pages) and the settings screens (Settings, its Graphs and Memory
+ * sub-screens) stack; everything else (daily, the Notes home, Tasks) is a
  * root.
  */
 function isStacked(route: Route): boolean {
   return (
     route.kind === 'note' ||
-    // A folder page is pushed from the Notes tab (or a parent folder), so it
-    // slides in and the edge swipe takes it back, like a note.
-    isFolderRoute(route) ||
+    // Every Notes page is pushed from the home (a folder page from its parent
+    // too), so it slides in and the edge swipe takes it back, like a note.
+    route.kind === 'allNotes' ||
+    route.kind === 'search' ||
     route.kind === 'file' ||
     route.kind === 'settings' ||
     route.kind === 'graphs' ||
@@ -95,9 +93,15 @@ function layerKey(route: Route): string {
       return 'chat'
     case 'allNotes':
       // Each folder page is its own card, so a subfolder slides over its parent.
-      return route.filter.kind === 'folder' ? `folder:${route.filter.folder}` : 'all'
+      return route.filter.kind === 'folder'
+        ? `folder:${route.filter.folder}`
+        : route.filter.kind === 'tag'
+          ? `type:${foldTag(route.filter.tag)}`
+          : 'all'
     case 'search':
       return 'all'
+    case 'notes':
+      return 'notes'
     default:
       return isDesktopOnlyRoute(route) ? route.kind : 'daily'
   }

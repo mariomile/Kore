@@ -388,22 +388,28 @@ describe('MobileShell', () => {
     expect(Array.from(indicator.classList)).toContain('top-0')
     expect(Array.from(indicator.classList)).toContain('left-0')
 
-    await userEvent.click(view.getByRole('button', { name: 'All', exact: true }))
+    await userEvent.click(view.getByRole('button', { name: 'Notes', exact: true }))
 
     await waitFor(() => expect(indicator.style.transform).not.toBe(initialTransform))
     expect(
-      view.getByRole('button', { name: 'All', exact: true }).element().getAttribute('aria-current'),
+      view
+        .getByRole('button', { name: 'Notes', exact: true })
+        .element()
+        .getAttribute('aria-current'),
     ).toBe('page')
   })
 
-  it.each(['Daily', 'All', 'Tasks'])('opens a new note from the %s capsule tab', async (label) => {
-    const view = await mount({ kind: 'today' })
-    await userEvent.click(view.getByRole('button', { name: label, exact: true }))
-    await userEvent.click(view.getByRole('button', { name: 'New' }))
-    await userEvent.click(view.getByRole('button', { name: 'Note', exact: true }))
-    await expect.element(view.getByRole('heading', { name: 'New note' })).toBeInTheDocument()
-    expect(editorProbe.focusCalls).toBeGreaterThan(0)
-  })
+  it.each(['Daily', 'Notes', 'Tasks'])(
+    'opens a new note from the %s capsule tab',
+    async (label) => {
+      const view = await mount({ kind: 'today' })
+      await userEvent.click(view.getByRole('button', { name: label, exact: true }))
+      await userEvent.click(view.getByRole('button', { name: 'New' }))
+      await userEvent.click(view.getByRole('button', { name: 'Note', exact: true }))
+      await expect.element(view.getByRole('heading', { name: 'New note' })).toBeInTheDocument()
+      expect(editorProbe.focusCalls).toBeGreaterThan(0)
+    },
+  )
 
   it('offers note, task, and recording from plus without duplicating Today', async () => {
     audioMemo.available = true
@@ -644,7 +650,7 @@ describe('MobileShell', () => {
     expect(editorProbe.selectionCalls).toEqual([])
   })
 
-  it('switches tabs: All shows the searchable list, Daily returns to the last-open day', async () => {
+  it('switches tabs: Notes opens its home, All notes the searchable list, Daily returns to the last-open day', async () => {
     const user = userEvent
     const today = todayIso()
     const other = otherDayInWeek(today)
@@ -658,7 +664,9 @@ describe('MobileShell', () => {
         .getAttribute('aria-current'),
     ).toBe('date')
 
-    await user.click(view.getByRole('button', { name: 'All' }))
+    await user.click(view.getByRole('button', { name: 'Notes', exact: true }))
+    await expect.element(view.getByRole('heading', { name: 'Pinned' })).toBeVisible()
+    await user.click(view.getByRole('button', { name: /^All notes/ }))
     await expect.element(view.getByRole('searchbox', { name: 'Search notes' })).toBeVisible()
     await expect.element(view.getByText('No notes yet')).toHaveTextContent('No notes yet')
 
@@ -678,7 +686,7 @@ describe('MobileShell', () => {
     const view = await mount({ kind: 'today' })
 
     await user.click(view.getByRole('button', { name: dayCellLabel(other) }))
-    await user.click(view.getByRole('button', { name: 'All' }))
+    await user.click(view.getByRole('button', { name: 'Notes', exact: true }))
     await expect.element(view.getByRole('searchbox', { name: 'Search notes' })).toBeVisible()
 
     let fakeNow = 1_000
@@ -862,9 +870,12 @@ describe('MobileShell', () => {
     await waitFor(() => {
       expect((box.element() as HTMLInputElement).value).toBe('meeting')
     })
-    expect(view.getByRole('button', { name: 'All' }).element().getAttribute('aria-current')).toBe(
-      'page',
-    )
+    expect(
+      view
+        .getByRole('button', { name: 'Notes', exact: true })
+        .element()
+        .getAttribute('aria-current'),
+    ).toBe('page')
 
     await user.click(view.getByRole('button', { name: 'Clear search' }))
 
@@ -974,7 +985,7 @@ describe('MobileStack transitions & back-swipe', () => {
     const view = await mount({ kind: 'today' })
     expect(stackLayers(view)).toHaveLength(1)
 
-    await user.click(view.getByRole('button', { name: 'All' }))
+    await user.click(view.getByRole('button', { name: 'Notes', exact: true }))
     const layers = stackLayers(view)
     expect(layers).toHaveLength(1)
     expect(layers[0]!.className).not.toContain('mobile-stack-slide-in')
@@ -1071,11 +1082,11 @@ describe('MobileStack transitions & back-swipe', () => {
 
   it('pushes a folder page as a card and takes it back with an edge swipe', async () => {
     const view = await mount(
-      { kind: 'allNotes', filter: { kind: 'all' } },
+      { kind: 'notes' },
       { kind: 'allNotes', filter: { kind: 'folder', folder: 'daily' } },
     )
     await pushProbeNote(view)
-    // The Notes tab stays mounted under the folder, ready to be revealed.
+    // The Notes home stays mounted under the folder, ready to be revealed.
     expect(stackLayers(view)).toHaveLength(2)
     await expect
       .element(page.elementLocator(visibleLayer(view)).getByRole('heading', { name: 'daily' }))
@@ -1117,7 +1128,7 @@ describe('MobileStack transitions & back-swipe', () => {
         strict: true,
       },
     )
-    await user.click(view.getByRole('button', { name: 'All' }))
+    await user.click(view.getByRole('button', { name: 'Notes', exact: true }))
     await pushProbeNote(view)
 
     const stack = view.container.querySelector('.mobile-stack')!

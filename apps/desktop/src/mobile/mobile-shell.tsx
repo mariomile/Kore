@@ -110,12 +110,14 @@ export function MobileShell(): ReactElement {
     const doubleTap = isDoubleTap(next)
 
     if (next === 'all') {
-      // The double-tap is a search gesture: land on the tab with its search
-      // input focused (the Daily tab's capture double-tap, All-flavored).
-      navigate(
-        { kind: 'allNotes', filter: { kind: 'all' } },
-        doubleTap ? { focusEditor: true } : undefined,
-      )
+      // The tab opens its home; the double-tap is a search gesture, landing
+      // on All notes with its search focused (the Daily tab's capture
+      // double-tap, Notes-flavored).
+      if (doubleTap) {
+        navigate({ kind: 'allNotes', filter: { kind: 'all' } }, { focusEditor: true })
+      } else {
+        navigate({ kind: 'notes' })
+      }
       return
     }
 

@@ -118,6 +118,33 @@ export function choosePrimary(setUp: {
   return setUp.icloud ? 'icloud' : 'off'
 }
 
+/** How each sync method is named wherever Kore shows it. */
+export const SYNC_METHOD_NAMES: Record<Exclude<SyncPrimary, 'off'>, string> = {
+  'kore-cloud': 'Kore Cloud',
+  github: 'GitHub',
+  icloud: 'iCloud Drive',
+}
+
+const SUMMARY_ATTENTION: Partial<Record<SyncOverviewStatus['state'], string>> = {
+  offline: 'Offline',
+  paused: 'Paused',
+  error: 'Needs a look',
+}
+
+/**
+ * The one or two words a Settings row shows for sync: what carries the vault
+ * ("Kore Cloud"), "Off" only when nothing does, and the state instead of the
+ * name when it needs the user (offline, paused, error).
+ */
+export function syncSummary(primary: SyncPrimary, status: SyncOverviewStatus | null): string {
+  if (primary === 'off') {
+    return 'Off'
+  }
+  return (
+    (status === null ? undefined : SUMMARY_ATTENTION[status.state]) ?? SYNC_METHOD_NAMES[primary]
+  )
+}
+
 /** GitHub sync's engine status in the provider-neutral shape. */
 export function gitOverviewStatus(status: SyncStatus): SyncOverviewStatus {
   switch (status.state) {

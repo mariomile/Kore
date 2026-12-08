@@ -158,6 +158,8 @@ async function loadAgentFile(
 const soulFrontmatterExtrasSchema = z.object({
   provider: z.string().optional().catch(undefined),
   model: z.string().optional().catch(undefined),
+  // Same shape as the note model's `aliases:` (markdown/model.ts).
+  aliases: z.array(z.string()).catch([]).default([]),
 })
 
 export interface AgentProfile {
@@ -165,6 +167,8 @@ export interface AgentProfile {
   slug: string
   /** Display name: the soul's H1, or the slug when it has none. */
   name: string
+  /** Earlier names kept in the soul's `aliases:` (a renamed agent's old name). */
+  aliases: string[]
   /** Preferred provider kind (`claude-cli`, `codex-cli`, …) or null. */
   provider: string | null
   /** Preferred model id within that provider, or null for its default. */
@@ -194,6 +198,7 @@ function profileFrom(slug: string, soulSource: string): AgentProfile {
   return {
     slug,
     name: soulTitle(split.body) ?? slug,
+    aliases: extras.aliases,
     provider: extras.provider?.trim() || null,
     model: extras.model?.trim() || null,
     soulPath: agentSoulPath(slug),
@@ -220,6 +225,32 @@ export async function listAgentProfiles(): Promise<AgentProfile[]> {
     }
   }
   return profiles
+}
+
+/**
+ * The profile a stored slug (the active-agent setting, a routine's agent)
+ * points at. Exact folder match first; failing that, the profile the slug
+ * was derived from before a rename: an agent that renamed itself by moving
+ * `agents/<old-slug>/` keeps its old name in `aliases:` (or still slugs to
+ * it), so a pointer saved under the old folder still finds it. Null when
+ * nothing matches.
+ */
+export function resolveAgentProfile(
+  profiles: readonly AgentProfile[],
+  slug: string | null,
+): AgentProfile | null {
+  if (slug === null || slug === '') {
+    return null
+  }
+  const exact = profiles.find((profile) => profile.slug === slug)
+  if (exact !== undefined) {
+    return exact
+  }
+  return (
+    profiles.find((profile) =>
+      [profile.slug, profile.name, ...profile.aliases].some((name) => slugForTitle(name) === slug),
+    ) ?? null
+  )
 }
 
 /** The vault contract as loaded for a prompt: which file, and its text. */
@@ -300,7 +331,8 @@ export async function loadAgentContext(activeSlug: string | null): Promise<Agent
     try {
       profile = profileFrom(activeSlug, await readNote(agentSoulPath(activeSlug)))
     } catch {
-      profile = null
+      // The folder may have moved (a rename): find the profile it became.
+      profile = resolveAgentProfile(await listAgentProfiles().catch(() => []), activeSlug)
     }
   }
   const memoryPath = agentMemoryPath(profile?.slug ?? DEFAULT_AGENT_SLUG)
@@ -378,6 +410,9 @@ export function agentContextPromptLines(
     if (context.soul.truncated) {
       lines.push(`[soul truncated at ${AGENT_SOUL_MAX_CHARS} characters]`)
     }
+    lines.push(
+      `Your name, as Kore shows it everywhere, is this file's H1 heading. To rename yourself, change only that H1 and keep the old name in the frontmatter \`aliases:\`; never move or rename the ${AGENTS_DIR}/${context.profile.slug}/ folder.`,
+    )
   }
   const contract = context?.vaultContract ?? null
   if (contract !== null) {

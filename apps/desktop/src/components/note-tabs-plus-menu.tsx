@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Globe, NoteEdit, Plus, Terminal } from '@/components/icons'
+import { Chat, Globe, NoteEdit, Plus, Terminal } from '@/components/icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,8 +14,9 @@ interface NoteTabsPlusMenuProps {
 }
 
 /**
- * The tab-strip "+" : New note (⌘N), the built-in browser or the terminal.
- * Both open as workspace tabs (their routes) rather than separate windows;
+ * The tab-strip "+" : New note (⌘N), New chat (⇧⌘N), the built-in browser
+ * or the terminal. All open as workspace tabs (their routes) rather than
+ * separate windows;
  * the terminal lives here instead of a sidebar row. The palette is still ⌘K.
  */
 export function NoteTabsPlusMenu({ context }: NoteTabsPlusMenuProps): ReactElement {
@@ -40,6 +41,14 @@ export function NoteTabsPlusMenu({ context }: NoteTabsPlusMenuProps): ReactEleme
         >
           <NoteEdit aria-hidden className="size-3.5" />
           New note
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => {
+            void runCommand('chat.new', context)
+          }}
+        >
+          <Chat aria-hidden className="size-3.5" />
+          New chat
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => {

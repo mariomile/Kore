@@ -2,7 +2,10 @@ import { memo, type ReactElement } from 'react'
 import type { GraphInfo } from '@kore/core'
 import { AudioMemoButton } from '@/components/audio-memo/audio-memo-button'
 import { usePinnedNotes } from '@/hooks/use-pinned-notes'
+import { useMacosTrafficLightInset } from '@/lib/use-macos-traffic-light-inset'
 import { useToday } from '@/lib/use-today'
+import { cn } from '@/lib/utils'
+import { TRAFFIC_LIGHT_CLEARANCE } from '@/lib/window-chrome'
 import type { CommandContext } from '@/lib/commands/types'
 import { notePathForRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
@@ -36,6 +39,7 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
   const pinned = usePinnedNotes()
   // With the setting on, the open tabs list under the nav instead of the strip.
   const tabsShelf = useTabsInSidebar() ? <SidebarTabs context={context} /> : null
+  const trafficLights = useMacosTrafficLightInset()
   const currentNotePath = notePathForRoute(route, today)
   const hasActivePinnedNote =
     currentNotePath !== null && pinned.some((note) => note.path === currentNotePath)
@@ -44,13 +48,20 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-none flex-col">
         {/* The title-bar band shares its 44px with the tab strip and the
-            context rail's switcher: one optical line across the window. The
-            macOS traffic lights ride their own band above the window (see
-            `WorkspaceContent`). The search field fills the band's left and
-            the mic sits at its right edge; the gap between them stays a
-            window-drag region, and both sit inside window-drag-control so
-            they stay clickable. */}
-        <div data-tauri-drag-region className="flex h-11 flex-none items-center gap-1 pl-2.5 pr-2">
+            context rail's switcher: one optical line across the window. In a
+            macOS window the traffic lights sit on that line too, so the
+            search field starts just past them and shortens; fullscreen hides
+            the lights and the field takes the band's left edge back. The mic
+            sits at the right edge; the gap between them stays a window-drag
+            region, and both sit inside window-drag-control so they stay
+            clickable. */}
+        <div
+          data-tauri-drag-region
+          className={cn(
+            'flex h-11 flex-none items-center gap-1 pr-2',
+            trafficLights ? TRAFFIC_LIGHT_CLEARANCE.sidebarRow : 'pl-2.5',
+          )}
+        >
           <div className="window-drag-control flex min-w-0 flex-1 items-center">
             <SidebarSearch onOpen={() => context.openPalette()} />
           </div>

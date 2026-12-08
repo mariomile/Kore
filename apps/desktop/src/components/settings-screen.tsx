@@ -14,7 +14,6 @@ import { AiChatSection } from './settings/ai-chat-section'
 import { settingsGroupHero } from './settings/ai-direction-hero'
 import { AiPromptsSection } from './settings/ai-prompts-section'
 import { AiProvidersSection } from './settings/ai-providers-section'
-import { AllNotesSection } from './settings/all-notes-section'
 import { AppearanceSection } from './settings/appearance-section'
 import { AudioMemosSection } from './settings/audio-memos-section'
 import { BrowserSection } from './settings/browser-section'
@@ -49,7 +48,6 @@ const SECTION_COMPONENTS: Record<SettingsSectionId, ComponentType> = {
   'daily-notes': DailyNotesSection,
   browser: BrowserSection,
   templates: TemplatesSection,
-  'all-notes': AllNotesSection,
   tasks: TasksSection,
   'pasted-resources': PastedResourcesSection,
   search: SearchSection,

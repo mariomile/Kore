@@ -16,16 +16,20 @@ jobs=4                   # Swift compilers at once, about 2 GB each
 
 gated() { [ "$(uname)" = Darwin ] && [ -z "${CI:-}" ]; }
 
-# Denies a tool call whose command names `$1` and not the gate. Claude Code
-# also runs a hook when it cannot split a command to apply the handler's `if`,
-# which is why the hook looks at the input again.
+# Stops a tool call whose command names `$1` and not the gate: a PreToolUse hook
+# that exits 2 blocks the call, and Claude Code gives the agent what it wrote to
+# stderr. Claude Code also runs a hook when it cannot split a command to apply
+# the handler's `if`, which is why the hook looks at the input again. The text
+# names this copy of the gate by its path: the desktop app takes the handlers
+# from the main checkout, and the worktree a session works in may not have the
+# script yet.
 hook() {
   gated && [ -n "$1" ] || return 0
   case $(cat) in
   *scripts/heavy*) ;;
   *"$1"*)
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
-      'On a Mac this is a heavy job, and heavy jobs go through one gate for the whole machine. Run the same command as: scripts/heavy <command> (path from the repo root; it replaces taskpolicy and nice). See AGENTS.md, Heavy jobs on a Mac.'
+    printf '%s\n' "On a Mac this is a heavy job, and heavy jobs go through one gate for the whole machine. Run the same command as: '$0' <command> (it replaces taskpolicy and nice). See AGENTS.md, Heavy jobs on a Mac." >&2
+    exit 2
     ;;
   esac
 }

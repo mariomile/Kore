@@ -5,7 +5,7 @@ import { hasMacosTitleBarOverlay, needsMacosTrafficLightInset } from '@/lib/wind
 /**
  * Live "should chrome reserve space for the traffic lights?" flag. False on
  * every non-overlay platform, and on macOS once the window is fullscreen so
- * the dedicated title-bar band can collapse.
+ * the title-bar line keeps its own left edge.
  */
 export function useMacosTrafficLightInset(): boolean {
   const isFullscreen = useSyncExternalStore(

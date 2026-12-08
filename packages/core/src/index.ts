@@ -58,6 +58,8 @@ export {
   cloudOverviewStatus,
   gitOverviewStatus,
   overviewDevices,
+  syncSummary,
+  SYNC_METHOD_NAMES,
   type AgentApp,
   type ConnectLink,
   type PairingCode,

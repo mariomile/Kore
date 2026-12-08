@@ -50,6 +50,9 @@ const searchNotes = vi.hoisted(() =>
   vi.fn<(query: string, limit?: number) => Promise<{ path: string; title: string }[]>>(),
 )
 const listPrivateNotePaths = vi.hoisted(() => vi.fn<() => Promise<string[]>>())
+const listAgentProfiles = vi.hoisted(() =>
+  vi.fn<() => Promise<import('@kore/core').AgentProfile[]>>(),
+)
 const resolveNoteMentions = vi.hoisted(() =>
   vi.fn<(text: string) => Promise<import('@kore/core').ResolvedNoteMention[]>>(),
 )
@@ -61,12 +64,14 @@ vi.mock('@kore/core', async (importOriginal) => ({
   loadChatGraphContext,
   searchNotes,
   listPrivateNotePaths,
+  listAgentProfiles,
   resolveNoteMentions,
 }))
 const settingsState = vi.hoisted(() => ({
   models: [] as AiProviderConfig[],
   defaultId: null as string | null,
   selection: null as ChatModelSelection | null,
+  activeAgent: null as string | null,
 }))
 const updatedSettings: Partial<Settings>[] = []
 
@@ -83,7 +88,7 @@ vi.mock('@/providers/settings-provider', async () => {
           defaultAiProviderId: settingsState.defaultId,
           chatModelSelection: selection,
           chatSystemPrompt: '',
-          activeAgentProfile: null,
+          activeAgentProfile: settingsState.activeAgent,
           mcpServers: [],
           ownMcpVaults: [],
         },
@@ -154,6 +159,9 @@ beforeEach(() => {
   settingsState.models = []
   settingsState.defaultId = null
   settingsState.selection = null
+  settingsState.activeAgent = null
+  updatedSettings.length = 0
+  listAgentProfiles.mockReset().mockResolvedValue([])
   streamChat.mockReset()
   aiApiKeyForConfig.mockReset().mockResolvedValue('sk-test')
   loadChatGraphContext.mockReset().mockResolvedValue(GRAPH_CONTEXT)
@@ -244,6 +252,29 @@ describe('ChatScreen', () => {
       .element(view.getByRole('button', { name: /add an ai provider/i }))
       .toBeInTheDocument()
     expect(view.getByLabelText('Chat message').query()).toBeNull()
+  })
+
+  it('names the active agent by its soul title and follows a renamed folder', async () => {
+    configureModel()
+    settingsState.activeAgent = 'test-agent'
+    listAgentProfiles.mockResolvedValue([
+      {
+        slug: 'Knowledge Manager',
+        name: 'Knowledge Manager',
+        aliases: ['Test Agent'],
+        provider: null,
+        model: null,
+        soulPath: 'agents/Knowledge Manager/soul.md',
+        memoryPath: 'agents/Knowledge Manager/memory.md',
+      },
+    ])
+    const view = await renderChat()
+    await expect
+      .element(view.getByRole('button', { name: 'Active agent' }))
+      .toHaveTextContent('Knowledge Manager')
+    await expect
+      .poll(() => updatedSettings)
+      .toContainEqual({ activeAgentProfile: 'Knowledge Manager' })
   })
 
   it('keeps the conversation controls in the header, out of the composer', async () => {

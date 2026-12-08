@@ -11,6 +11,7 @@ const {
   createAgentProfile,
   listAgentProfiles,
   loadAgentContext,
+  resolveAgentProfile,
   withMemoryTools,
 } = await import('./agent-profiles')
 
@@ -46,7 +47,48 @@ describe('listAgentProfiles', () => {
   })
 })
 
+describe('resolveAgentProfile', () => {
+  const profile = (slug: string, name: string, aliases: string[] = []) => ({
+    slug,
+    name,
+    aliases,
+    provider: null,
+    model: null,
+    soulPath: `agents/${slug}/soul.md`,
+    memoryPath: `agents/${slug}/memory.md`,
+  })
+
+  it('matches the folder exactly first', () => {
+    const profiles = [profile('riley', 'Riley'), profile('test-agent', 'Coach')]
+    expect(resolveAgentProfile(profiles, 'test-agent')?.slug).toBe('test-agent')
+    expect(resolveAgentProfile(profiles, null)).toBeNull()
+  })
+
+  it('follows an agent that renamed itself by moving its folder', () => {
+    const profiles = [profile('Knowledge Manager', 'Knowledge Manager', ['Test Agent'])]
+    expect(resolveAgentProfile(profiles, 'test-agent')?.slug).toBe('Knowledge Manager')
+    expect(resolveAgentProfile(profiles, 'someone-else')).toBeNull()
+  })
+})
+
 describe('loadAgentContext', () => {
+  it('still loads the soul of an active agent whose folder moved', async () => {
+    listFiles.mockResolvedValue([{ path: 'agents/Knowledge Manager/soul.md' }])
+    readNote.mockImplementation(async (path: string) => {
+      if (path === 'agents/Knowledge Manager/soul.md') {
+        return '---\naliases:\n  - Test Agent\n---\n# Knowledge Manager\n\nCurate.\n'
+      }
+      throw new Error('missing')
+    })
+    const context = await loadAgentContext('test-agent')
+    expect(context.profile).toMatchObject({
+      slug: 'Knowledge Manager',
+      name: 'Knowledge Manager',
+      aliases: ['Test Agent'],
+    })
+    expect(context.soul?.body).toBe('# Knowledge Manager\n\nCurate.')
+  })
+
   it('loads soul, shared user memory, and the profile memory', async () => {
     readNote.mockImplementation(async (path: string) => {
       if (path === 'agents/riley/soul.md') return SOUL
@@ -158,6 +200,7 @@ describe('agentContextPromptLines', () => {
     profile: {
       slug: 'riley',
       name: 'Riley',
+      aliases: [],
       provider: null,
       model: null,
       soulPath: 'agents/riley/soul.md',

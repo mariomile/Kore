@@ -297,13 +297,11 @@ describe('WorkspaceContent', () => {
     expect(contentCentre(rightRail, rightRect)).toBe((cardRect.right + window.innerWidth) / 2)
   })
 
-  it('reserves the traffic-light band only while the lights occupy the top', async () => {
-    const view = await render(<WorkspaceContent graph={GRAPH} />)
-    expect(view.getByTestId('macos-traffic-light-band').query()).toBeNull()
-
+  it('puts the title-bar line at the window top even while the traffic lights show', async () => {
     trafficLights.inset = true
-    await view.rerender(<WorkspaceContent graph={GRAPH} />)
-    await expect.element(view.getByTestId('macos-traffic-light-band')).toBeInTheDocument()
+    const view = await render(<WorkspaceContent graph={GRAPH} />)
+    const rail = view.getByRole('complementary', { name: 'Workspace' }).element()
+    expect(rail.getBoundingClientRect().top).toBe(0)
   })
 
   it('floats Settings over the workspace instead of replacing it', async () => {

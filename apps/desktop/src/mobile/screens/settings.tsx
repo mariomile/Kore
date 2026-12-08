@@ -4,6 +4,7 @@ import {
   aiProvider,
   aiProviderRequiresApiKey,
   listNotes,
+  syncSummary,
   normalizeChatSystemPrompt,
   configuredTranscriptionProviders,
   transcriptionModelFor,
@@ -50,6 +51,7 @@ import {
 } from '@/mobile/settings-list'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
+import { useSyncState } from '@/providers/sync-controls'
 import { settingsRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { SETTINGS_GROUPS, type SettingsGroupId } from '@/components/settings/sections'
@@ -140,6 +142,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   })
 
   const github = useGithubSyncSummary()
+  const sync = useSyncState()
   const { repo, status } = github
 
   const storageLabel =
@@ -201,7 +204,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const page = group === null ? null : (SETTINGS_GROUPS.find((entry) => entry.id === group) ?? null)
   const searching = settingsQuery.trim() !== ''
   const pageValues: Partial<Record<SettingsGroupId, string | undefined>> = {
-    sync: status?.label ?? (repo !== null ? 'GitHub' : 'Off'),
+    sync: syncSummary(sync.primary, sync.status),
     ai: defaultProvider === null ? undefined : aiProvider(defaultProvider.provider).label,
     about: version === null ? undefined : marketingVersion(version),
   }

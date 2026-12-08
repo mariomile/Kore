@@ -414,6 +414,7 @@ describe('claudeCliSystemPrompt', () => {
         profile: {
           slug: 'riley',
           name: 'Riley',
+          aliases: [],
           provider: null,
           model: null,
           soulPath: 'agents/riley/soul.md',

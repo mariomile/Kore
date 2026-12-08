@@ -1,4 +1,4 @@
-import type { AllNotesView, CollectionEntry, CollectionPageView, TagProperty } from '@kore/core'
+import type { AllNotesView, CollectionPageView, TagProperty } from '@kore/core'
 
 /** The layouts a type's page offers on the phone. */
 export type MobileTypeView = 'table' | 'board' | 'gallery' | 'calendar' | 'timeline'
@@ -50,28 +50,6 @@ export function mobileTypeView(view: AllNotesView): MobileTypeView {
 /** The stored view a phone layout writes back (`gallery` is the Mac's grid). */
 export function storedTypeView(view: MobileTypeView): AllNotesView & CollectionPageView {
   return view === 'gallery' ? 'grid' : view
-}
-
-/**
- * The rows whose title contains the search text (case- and accent-blind,
- * like the title filter on a folder page). An empty search keeps every row.
- */
-export function rowsMatchingTitle(
-  entries: readonly CollectionEntry[],
-  query: string,
-): readonly CollectionEntry[] {
-  const needle = foldForSearch(query.trim())
-  if (needle === '') {
-    return entries
-  }
-  return entries.filter((entry) => foldForSearch(entry.title).includes(needle))
-}
-
-function foldForSearch(text: string): string {
-  return text
-    .normalize('NFD')
-    .replaceAll(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase()
 }
 
 /** Table column widths (px) by property type: tight enough to show a peek of the next column on iPhone. */

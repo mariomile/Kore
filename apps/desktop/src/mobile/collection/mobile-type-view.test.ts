@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { CollectionEntry, TagProperty } from '@kore/core'
+import type { TagProperty } from '@kore/core'
 import {
   availableTypeViews,
   mobileColumnWidth,
   mobileTypeView,
-  rowsMatchingTitle,
   storedTypeView,
 } from './mobile-type-view'
-
-function entry(title: string): CollectionEntry {
-  return { path: `notes/${title}.md`, title, mtime: 0, isPinned: false, properties: {} }
-}
 
 describe('mobileTypeView', () => {
   it('opens the Mac’s board and grid as the phone’s board and gallery', () => {
@@ -27,19 +22,6 @@ describe('mobileTypeView', () => {
     expect(storedTypeView('gallery')).toBe('grid')
     expect(storedTypeView('board')).toBe('board')
     expect(storedTypeView('table')).toBe('table')
-  })
-})
-
-describe('rowsMatchingTitle', () => {
-  const rows = [entry('Città di Roma'), entry('Atlas launch'), entry('Kitchen')]
-
-  it('keeps every row for an empty search', () => {
-    expect(rowsMatchingTitle(rows, '  ')).toBe(rows)
-  })
-
-  it('matches titles ignoring case and accents', () => {
-    expect(rowsMatchingTitle(rows, 'citta').map((row) => row.title)).toEqual(['Città di Roma'])
-    expect(rowsMatchingTitle(rows, 'LAUNCH').map((row) => row.title)).toEqual(['Atlas launch'])
   })
 })
 

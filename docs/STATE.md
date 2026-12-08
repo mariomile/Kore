@@ -2,7 +2,7 @@
 
 ## 2026-12-08 — 0.179.0
 
-- Shipped #880 Mac keychain prompt fix (asks once per saved key, then never). #884 palette test race fix (tests only).
+- Shipped #879 iPhone Sync row shows Kore Cloud. #880 Mac keychain prompt fix (asks once per saved key, then never). #884 palette test race fix (tests only).
 
 ## 2026-12-08 — 0.178.0
 

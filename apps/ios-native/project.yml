@@ -14,8 +14,9 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    # The widget extension's version must match the app's.
-    MARKETING_VERSION: '0.1.0'
+    # The widget and share extensions' version must match the app's. Every
+    # TestFlight upload raises MARKETING_VERSION and CURRENT_PROJECT_VERSION.
+    MARKETING_VERSION: '0.2.0'
     CURRENT_PROJECT_VERSION: '10'
 targets:
   KoreNative:

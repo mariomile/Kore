@@ -9,18 +9,14 @@ import {
 } from '@dnd-kit/core'
 import {
   arrayMove,
+  horizontalListSortingStrategy,
   SortableContext,
   useSortable,
-  verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import {
-  errorMessage,
-  isUntitledNotePath,
-  moveSidebarItem,
-  SIDEBAR_NAV_IDS,
-  type SidebarNavItem,
-} from '@kore/core'
-import { Checklist, Graph, Note, NoteEdit, Notebook, Pencil } from '@/components/icons'
+import { errorMessage, moveSidebarItem, SIDEBAR_NAV_IDS, type SidebarNavItem } from '@kore/core'
+import { Chat, Checklist, Graph, Note, Notebook, Pencil } from '@/components/icons'
+import { ShortcutKeys } from '@/components/shortcut-keys'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keybindingFor } from '@/lib/commands/app-commands'
 import { runCommand } from '@/lib/commands/registry'
 import type { CommandContext } from '@/lib/commands/types'
@@ -30,7 +26,6 @@ import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/providers/settings-provider'
 import { isWeeklyNoteRoute, type Route } from '@/routing/route'
-import { SidebarItem } from './sidebar-item'
 import { useMemoryKitActive } from '@/hooks/use-memory-kit'
 import { DragHaptics } from '@/components/drag-haptics'
 
@@ -51,9 +46,9 @@ export interface NavRowState {
 /** The visible label of each row, also its name in the "hidden" menu. */
 export const SIDEBAR_NAV_LABELS: Record<SidebarNavItem, string> = {
   daily: 'Daily notes',
-  newNote: 'New note',
   allNotes: 'All notes',
   tasks: 'Tasks',
+  chat: 'Chat',
   graph: 'Graph',
   memory: 'Memory',
 }
@@ -74,21 +69,10 @@ export function navRowSpec(
           (route.kind === 'today' || route.kind === 'daily' || isWeeklyNoteRoute(route)) &&
           !hasActivePinnedNote,
       }
-    case 'newNote':
-      // Active while the open note is still on its ULID placeholder name, the
-      // state this row creates. The birth rename onto a title slug hands the
-      // note off to ordinary navigation, releasing the highlight.
-      return {
-        label,
-        icon: <NoteEdit className="size-4" />,
-        commandId: 'note.new',
-        active: route.kind === 'note' && isUntitledNotePath(route.path),
-      }
     case 'allNotes':
-      // A named note lives in the All Notes collection, so keep this row lit
-      // while editing one; a brand-new note belongs to "New note" until its
-      // birth rename. A routed tag or folder is that tag's or folder's own
-      // page: its row in the Types or Folders shelf lights instead.
+      // A note lives in All notes, so keep this lit while editing one. A
+      // routed tag or folder is that tag's or folder's own page: its row in
+      // the Types, Tags or Folders shelf lights instead.
       return {
         label,
         icon: <Note className="size-4" />,
@@ -97,10 +81,7 @@ export function navRowSpec(
           (route.kind === 'allNotes' &&
             route.filter.kind !== 'tag' &&
             route.filter.kind !== 'folder') ||
-          (route.kind === 'note' &&
-            !isUntitledNotePath(route.path) &&
-            !isWeeklyNoteRoute(route) &&
-            !hasActivePinnedNote),
+          (route.kind === 'note' && !isWeeklyNoteRoute(route) && !hasActivePinnedNote),
       }
     case 'tasks':
       return {
@@ -108,6 +89,14 @@ export function navRowSpec(
         icon: <Checklist className="size-4" />,
         commandId: 'nav.tasks',
         active: route.kind === 'tasks',
+      }
+    case 'chat':
+      // Past conversations live in the chat's own Recent chats menu.
+      return {
+        label,
+        icon: <Chat className="size-4" />,
+        commandId: 'chat.open',
+        active: route.kind === 'chat',
       }
     case 'graph':
       return {
@@ -135,13 +124,6 @@ interface SidebarNavProps extends NavRowState {
 }
 
 /**
- * The Home surface's primary navigation, in the user's arrangement: rows drag
- * into any order (the same 4px activation as the shelves, so a click still
- * navigates), and a right-click offers Move up, Move down and Hide. Hidden
- * rows come back from the "hidden" menu at the foot of the shelves. Order and
- * hidden set persist in the `sidebarNav` / `hiddenSidebarItems` settings.
- */
-/**
  * The visible primary navigation items in the user's configured order,
  * excluding hidden entries and gating `memory` on an active memory kit.
  */
@@ -156,6 +138,15 @@ export function useVisibleSidebarNav(): SidebarNavItem[] {
   )
 }
 
+/**
+ * The Home surface's primary navigation: one row of round icon buttons (a
+ * tooltip names each and teaches its shortcut), in the user's arrangement.
+ * Buttons drag into any order (the same 4px activation as the shelves, so a
+ * click still navigates), and a right-click offers Move left, Move right and
+ * Hide. Hidden buttons come back from the "hidden" menu at the foot of the
+ * shelves. Order and hidden set persist in the `sidebarNav` /
+ * `hiddenSidebarItems` settings.
+ */
 export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavProps): ReactElement {
   const { updateSettingsWith } = useSettings()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
@@ -193,8 +184,8 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
         }))
       }
       const items = [
-        ...(index > 0 ? [{ text: 'Move Up', action: move('up') }] : []),
-        ...(index < visible.length - 1 ? [{ text: 'Move Down', action: move('down') }] : []),
+        ...(index > 0 ? [{ text: 'Move Left', action: move('up') }] : []),
+        ...(index < visible.length - 1 ? [{ text: 'Move Right', action: move('down') }] : []),
         {
           text: `Hide ${SIDEBAR_NAV_LABELS[id]}`,
           action: () => {
@@ -215,10 +206,10 @@ export function SidebarNav({ context, route, hasActivePinnedNote }: SidebarNavPr
   )
 
   return (
-    <nav aria-label="Primary" className="mt-4 flex-none space-y-1 px-2">
+    <nav aria-label="Primary" className="mt-3 flex flex-none items-center gap-1 px-2.5">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <DragHaptics />
-        <SortableContext items={visible} strategy={verticalListSortingStrategy}>
+        <SortableContext items={visible} strategy={horizontalListSortingStrategy}>
           {visible.map((id, index) => (
             <SortableNavRow
               key={id}
@@ -246,6 +237,7 @@ interface SortableNavRowProps {
 
 function SortableNavRow({ id, spec, onRun, onContextMenu }: SortableNavRowProps): ReactElement {
   const { isDragging, listeners, setNodeRef, transform, transition } = useSortable({ id })
+  const binding = keybindingFor(spec.commandId) ?? undefined
   return (
     <div
       ref={setNodeRef}
@@ -255,15 +247,34 @@ function SortableNavRow({ id, spec, onRun, onContextMenu }: SortableNavRowProps)
       onContextMenu={onContextMenu}
       {...listeners}
     >
-      <SidebarItem
-        icon={spec.icon}
-        label={spec.label}
-        binding={keybindingFor(spec.commandId) ?? undefined}
-        active={spec.active}
-        onClick={() => {
-          onRun(spec.commandId)
-        }}
-      />
+      <Tooltip>
+        <TooltipTrigger
+          delay={500}
+          render={
+            <button
+              type="button"
+              aria-label={spec.label}
+              aria-current={spec.active ? 'page' : undefined}
+              onClick={() => {
+                onRun(spec.commandId)
+              }}
+              className={cn(
+                'flex size-8 items-center justify-center rounded-full outline-none select-none',
+                'transition-[background-color,color,scale] duration-150 ease-swift active:scale-[0.96]',
+                'focus-visible:ring-2 focus-visible:ring-accent/40',
+                spec.active
+                  ? 'bg-surface-active text-accent'
+                  : 'text-text-secondary hover:bg-surface-hover hover:text-text',
+              )}
+            >
+              {spec.icon}
+            </button>
+          }
+        />
+        <TooltipContent side="bottom">
+          {spec.label} {binding === undefined ? null : <ShortcutKeys binding={binding} />}
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }

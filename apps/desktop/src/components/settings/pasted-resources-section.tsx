@@ -17,7 +17,7 @@ export function PastedResourcesSection(): ReactElement {
     <SettingsSection id="pasted-resources">
       <SettingsSwitchField
         legend="Save pasted links"
-        description="A pasted web link also gets its own card in the Links collection, with every note it was pasted in."
+        description="A pasted web link also gets its own card under Links, with every note it was pasted in."
         checked={settings.pasteCollectLinks}
         onCheckedChange={(pasteCollectLinks) => updateSettings({ pasteCollectLinks })}
       />
@@ -31,19 +31,19 @@ export function PastedResourcesSection(): ReactElement {
       ) : null}
       <SettingsSwitchField
         legend="Save pasted images"
-        description="A pasted or dropped image also gets a card in the Images collection."
+        description="A pasted or dropped image also gets a card under Images."
         checked={settings.pasteCollectImages}
         onCheckedChange={(pasteCollectImages) => updateSettings({ pasteCollectImages })}
       />
       <SettingsSwitchField
         legend="Save pasted PDFs"
-        description="A pasted or dropped PDF also gets a card in the PDFs collection."
+        description="A pasted or dropped PDF also gets a card under PDFs."
         checked={settings.pasteCollectPdfs}
         onCheckedChange={(pasteCollectPdfs) => updateSettings({ pasteCollectPdfs })}
       />
       <SettingsSwitchField
         legend="Save other pasted files"
-        description="Any other pasted or dropped file also gets a card in the Files collection."
+        description="Any other pasted or dropped file also gets a card under Files."
         checked={settings.pasteCollectFiles}
         onCheckedChange={(pasteCollectFiles) => updateSettings({ pasteCollectFiles })}
       />

@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react'
 import type { GraphInfo } from '@kore/core'
 import { AudioMemoButton } from '@/components/audio-memo/audio-memo-button'
 import { GraphSwatch } from '@/components/graph-swatch'
-import { Chat, PanelLeft, Search, Settings } from '@/components/icons'
+import { PanelLeft, Search, Settings } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useGraphColors } from '@/hooks/use-graph-colors'
@@ -21,7 +21,6 @@ interface SidebarCollapsedRailProps {
 }
 
 const PALETTE_BINDING = keybindingFor('palette.open')
-const CHAT_BINDING = keybindingFor('chat.open')
 const SETTINGS_BINDING = keybindingFor('settings.open')
 const TOGGLE_SIDEBAR_BINDING = keybindingFor('sidebar.toggle')
 
@@ -76,9 +75,9 @@ function RailIconButton({
 
 /**
  * The collapsed left workspace rail: a slim vertical strip whose top band
- * owns the sidebar expand toggle, followed by search, primary navigation,
- * chat, audio capture, vault swatch, and settings — all centered on one
- * vertical axis.
+ * owns the sidebar expand toggle, followed by search and audio capture, the
+ * primary navigation (chat included), then the vault swatch and settings,
+ * all centered on one vertical axis.
  */
 export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailProps): ReactElement {
   const { route } = useRouter()
@@ -113,35 +112,28 @@ export function SidebarCollapsedRail({ graph, context }: SidebarCollapsedRailPro
         >
           <Search className="size-4" />
         </RailIconButton>
-
-        {visibleNav.map((id) => {
-          const spec = navRowSpec(id, { route, hasActivePinnedNote: false })
-          return (
-            <RailIconButton
-              key={id}
-              label={spec.label}
-              binding={keybindingFor(spec.commandId)}
-              active={spec.active}
-              onClick={() => void runCommand(spec.commandId, context)}
-            >
-              {spec.icon}
-            </RailIconButton>
-          )
-        })}
-
-        <div aria-hidden className="my-1 h-px w-5 bg-border" />
-
-        <RailIconButton
-          label="Chat"
-          binding={CHAT_BINDING}
-          active={route.kind === 'chat'}
-          onClick={() => void runCommand('chat.open', context)}
-        >
-          <Chat className="size-4" />
-        </RailIconButton>
-
         <div className="flex size-8 items-center justify-center">
           <AudioMemoButton />
+        </div>
+
+        {/* The same rows, in the same order, as the open sidebar's icon row:
+            nothing moves when the sidebar opens. Space, not a line, sets them
+            apart from search. */}
+        <div className="mt-3 flex flex-col items-center gap-1">
+          {visibleNav.map((id) => {
+            const spec = navRowSpec(id, { route, hasActivePinnedNote: false })
+            return (
+              <RailIconButton
+                key={id}
+                label={spec.label}
+                binding={keybindingFor(spec.commandId)}
+                active={spec.active}
+                onClick={() => void runCommand(spec.commandId, context)}
+              >
+                {spec.icon}
+              </RailIconButton>
+            )
+          })}
         </div>
       </div>
 

@@ -188,7 +188,7 @@ export function NewRoutineDialog({
               <SelectContent>
                 <SelectItem value="daily">Daily</SelectItem>
                 <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="event">On collection event</SelectItem>
+                <SelectItem value="event">When a note of a type changes</SelectItem>
               </SelectContent>
             </Select>
             {kind === 'weekly' ? (
@@ -213,19 +213,19 @@ export function NewRoutineDialog({
                     setEventKind(value === 'row-updated' ? 'row-updated' : 'row-created')
                   }}
                 >
-                  <SelectTrigger aria-label="Collection event" className="flex-1">
+                  <SelectTrigger aria-label="Event" className="flex-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="row-created">Row created</SelectItem>
-                    <SelectItem value="row-updated">Row updated</SelectItem>
+                    <SelectItem value="row-created">Note created</SelectItem>
+                    <SelectItem value="row-updated">Note updated</SelectItem>
                   </SelectContent>
                 </Select>
                 <Input
                   value={tag}
                   onChange={(change) => setTag(change.target.value)}
                   placeholder="type — e.g. books"
-                  aria-label="Collection type"
+                  aria-label="Type"
                   className="w-32"
                 />
               </>

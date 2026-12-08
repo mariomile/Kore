@@ -125,7 +125,7 @@ function RemoveCollectionButton({ onRemove }: { onRemove: () => void }): ReactEl
   return (
     <button
       type="button"
-      aria-label="Remove collection from note"
+      aria-label="Remove view from note"
       className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
       onClick={onRemove}
     >
@@ -267,7 +267,7 @@ function EmbeddedTagCollection({
 
   return (
     <section
-      aria-label={`Collection #${tag}`}
+      aria-label={`View #${tag}`}
       data-testid="collection-embed"
       data-collection-tag={foldTag(tag)}
       data-collection-view={view}
@@ -291,7 +291,7 @@ function EmbeddedTagCollection({
         {tagType !== undefined && tagType.properties.length > 0 && onChange ? (
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Collection columns"
+              aria-label="Columns"
               className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
             >
               <Sliders aria-hidden className="size-3.5" />
@@ -335,7 +335,7 @@ function EmbeddedTagCollection({
             }}
           >
             <SelectTrigger
-              aria-label="Collection view"
+              aria-label="Layout"
               size="sm"
               className="gap-1.5 border-transparent bg-surface-hover px-2 text-text dark:bg-surface-hover"
             >
@@ -368,7 +368,7 @@ function EmbeddedTagCollection({
                   : (groupProperties.find((property) => property.key === embed.group)?.key ?? null)
               }
               allowNone={view !== 'board'}
-              ariaLabel="Group collection"
+              ariaLabel="Group by"
               onChange={(key) => onChange({ ...embed, group: key })}
             />
           ) : null}
@@ -381,7 +381,7 @@ function EmbeddedTagCollection({
         )}
       >
         {tagType === undefined || visibleTagType === undefined ? (
-          <p className="px-3 py-6 text-sm text-text-muted">Loading collection…</p>
+          <p className="px-3 py-6 text-sm text-text-muted">Loading view…</p>
         ) : view === 'grid' ? (
           <AllNotesGrid
             notes={collectionGridNotes(entries)}
@@ -506,15 +506,15 @@ function EmbeddedReusableCollection({
   if (state.status !== 'resolved') {
     const message =
       state.status === 'loading'
-        ? 'Loading collection…'
+        ? 'Loading view…'
         : state.status === 'ambiguous'
-          ? `Collection reference “${state.reference}” is ambiguous: ${state.candidates.join(', ')}`
+          ? `Saved view “${state.reference}” is ambiguous: ${state.candidates.join(', ')}`
           : state.status === 'unresolved'
-            ? `Collection “${state.reference}” could not be resolved.`
+            ? `Saved view “${state.reference}” could not be found.`
             : `Couldn’t load this collection: ${state.message}`
     return (
       <section
-        aria-label="Reusable collection"
+        aria-label="Saved view"
         data-testid="collection-embed"
         data-collection-reference={reference}
         data-collection-view={embed.view}
@@ -598,7 +598,7 @@ function EmbeddedReusableCollection({
 
   return (
     <section
-      aria-label={`Collection ${state.definition.title}`}
+      aria-label={`View ${state.definition.title}`}
       data-testid="collection-embed"
       data-collection-reference={reference}
       data-collection-view={view}
@@ -636,7 +636,7 @@ function EmbeddedReusableCollection({
             }
           }}
         >
-          <SelectTrigger aria-label="Collection view" size="sm">
+          <SelectTrigger aria-label="Layout" size="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -652,13 +652,13 @@ function EmbeddedReusableCollection({
             properties={groupable}
             value={view === 'board' ? (boardProperty?.key ?? null) : embed.group}
             allowNone={view !== 'board'}
-            ariaLabel="Group collection"
+            ariaLabel="Group by"
             onChange={(key) => onChange?.({ ...embed, group: key })}
           />
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="Collection columns"
+            aria-label="Columns"
             className="app-icon-button text-text-muted hover:text-text"
           >
             <Sliders aria-hidden className="size-3.5" />
@@ -683,7 +683,7 @@ function EmbeddedReusableCollection({
         </DropdownMenu>
         <button
           type="button"
-          aria-label="Configure collection"
+          aria-label="Configure view"
           className="app-icon-button text-text-muted hover:text-text"
           onClick={() => setEditingDefinition(true)}
         >

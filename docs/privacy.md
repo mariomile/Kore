@@ -32,7 +32,7 @@ practice. Both are covered by tests.
   unreadable notes are excluded. Private mentions contribute only a refusal, and are dropped from every
   tool result — the model sees a refusal, not the content. That protection cannot
   identify note content you manually paste into a message or the configured prompt.
-- **Writes:** in Edit, Full Access, or Auto mode the model can *propose* changes —
+- **Writes:** the model can *propose* changes —
   one frontmatter property, or one passage of a note's body as a diff. A proposal
   is a card in the conversation; nothing is written until you accept it, and the
   decision is kept with the chat history. Private notes refuse proposals too: the
@@ -56,10 +56,13 @@ practice. Both are covered by tests.
 
 ## Semantic search (off by default)
 
-- Embeddings are computed **on-device** (a bundled ONNX runtime; `all-MiniLM-L6-v2`)
-  and stored in `.kore/`. Note content never leaves the machine for embedding.
-- Enabling it downloads the model (~90 MB) **from Hugging Face, once**. That request
-  carries no user data; the model is cached locally afterwards.
+- Embeddings are computed **on-device** (llama.cpp compiled into the app;
+  EmbeddingGemma 300M) and stored in `.kore/`. Note content never leaves the
+  machine for embedding.
+- Enabling it downloads the model (~330 MB) **from Hugging Face, once**, pinned
+  to one revision and checked against its SHA-256. That request carries no user
+  data; the model is kept locally afterwards. EmbeddingGemma is provided under
+  and subject to the Gemma Terms of Use (ai.google.dev/gemma/terms).
 
 ## Backup & sync (off until you connect)
 

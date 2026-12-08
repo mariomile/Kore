@@ -11,6 +11,7 @@ import {
   chatProviderCanSteer,
   deleteChatAttachmentFiles,
   deleteChatConversation,
+  renameChatConversation,
   errorMessage,
   hasBridge,
   loadChatMessages,
@@ -18,6 +19,7 @@ import {
   settleNoteEdit as settleNoteEditParts,
   type AiProviderConfig,
   type ChatConversation,
+  type ChatFocusNote,
   type ChatModelSelection,
   type ChatTurn,
   type GraphInfo,
@@ -29,7 +31,6 @@ import { useOwnMcp } from '@/hooks/use-own-mcp'
 import { toChatAttachment, type ChatAttachment } from '@/lib/chat-attachments'
 import { emitChatConversationDeleted } from '@/lib/chat-events'
 import { isNativeShell } from '@/lib/platform'
-import { isMobileSurface } from '@/lib/platform-surface'
 import { invalidateChatQueries } from '@/lib/query-client'
 import {
   ChatContext,
@@ -89,6 +90,9 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   // by New chat and by opening a past conversation, so tools are re-armed
   // only by an explicit user action each time.
   const [chatTools, setChatTools] = useState(false)
+  // The notes THIS conversation is focused on; session state like
+  // `instructions`, so a restored conversation starts on the whole vault.
+  const [focusNotes, setFocusNotes] = useState<ChatFocusNote[]>([])
   // Messages composed while a turn streams, waiting to ride after it. Ref
   // and state move together through `setQueue`: the auto-drain fires from a
   // stream's `finally`, which can run before React has re-rendered state.
@@ -125,22 +129,16 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
   const activeModelRef = useRef<AiProviderConfig | null>(activeModel)
   const conversationIdRef = useRef(conversationId)
   const generationRef = useRef<number | null>(indexGeneration)
-  // Semantic search never runs on the mobile surface — the embed runtime is
-  // desktop-only (Plan 23, contract 3) — and the tool must *say* it is
-  // lexical, not lean on hybrid's degrade-on-error to absorb the missing
-  // runtime. The settings document syncs no further than the device, but a
-  // stray enabled flag must still lose to the platform here.
-  const semanticSearchEnabled = settings.semanticSearchEnabled && !isMobileSurface()
+  const semanticSearchEnabled = settings.semanticSearchEnabled
   const semanticSearchEnabledRef = useRef(semanticSearchEnabled)
   const chatSystemPromptRef = useRef(settings.chatSystemPrompt)
-  const chatModeRef = useRef(settings.chatMode)
   const activeAgentProfileRef = useRef(settings.activeAgentProfile)
-  const memoryWriteApprovalRef = useRef(settings.memoryWriteApproval)
   const mcpServersRef = useRef(settings.mcpServers)
   const ownMcp = useOwnMcp().enabled
   const ownMcpRef = useRef(ownMcp)
   const instructionsRef = useRef(instructions)
   const chatToolsRef = useRef(chatTools)
+  const focusNotesRef = useRef(focusNotes)
   useEffect(() => {
     turnsRef.current = turns
     attachmentsRef.current = attachments
@@ -149,13 +147,12 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     generationRef.current = indexGeneration
     semanticSearchEnabledRef.current = semanticSearchEnabled
     chatSystemPromptRef.current = settings.chatSystemPrompt
-    chatModeRef.current = settings.chatMode
     activeAgentProfileRef.current = settings.activeAgentProfile
-    memoryWriteApprovalRef.current = settings.memoryWriteApproval
     mcpServersRef.current = settings.mcpServers
     ownMcpRef.current = ownMcp
     instructionsRef.current = instructions
     chatToolsRef.current = chatTools
+    focusNotesRef.current = focusNotes
   })
 
   // The in-flight send, tracked synchronously — the no-concurrent-sends
@@ -232,11 +229,10 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
           conversationIdRef,
           generationRef,
           instructionsRef,
+          focusNotesRef,
           chatSystemPromptRef,
-          chatModeRef,
           chatToolsRef,
           activeAgentProfileRef,
-          memoryWriteApprovalRef,
           mcpServersRef,
           ownMcpRef,
           semanticSearchEnabledRef,
@@ -399,6 +395,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     setTurns([])
     setAttachments([])
     setInstructions('')
+    setFocusNotes([])
     setChatTools(false)
     setQueue([])
     const nextConversationId = crypto.randomUUID()
@@ -417,6 +414,7 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       const session = sessionRef.current
       setAttachments([])
       setInstructions('')
+      setFocusNotes([])
       setChatTools(false)
       setQueue([])
       try {
@@ -496,6 +494,32 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
     [newChat],
   )
 
+  const renameConversation = useCallback(async (id: string, title: string): Promise<void> => {
+    const generation = generationRef.current
+    if (!hasBridge() || generation === null || deletedConversationsRef.current.has(id)) {
+      return
+    }
+    const queue = pendingSavesRef.current
+    const rename = (queue.get(id) ?? Promise.resolve()).then(() =>
+      renameChatConversation(id, title, generation),
+    )
+    queue.set(
+      id,
+      rename.catch(() => {}),
+    )
+    try {
+      await rename
+    } catch (cause) {
+      toast.add({
+        type: 'error',
+        title: "Couldn't rename the conversation",
+        description: errorMessage(cause),
+      })
+      return
+    }
+    invalidateChatQueries()
+  }, [])
+
   const selectModel = useCallback(
     (next: ChatModelSelection | null) => {
       updateSettings({ chatModelSelection: next })
@@ -554,11 +578,14 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       newChat,
       instructions,
       setInstructions,
+      focusNotes,
+      setFocusNotes,
       chatTools,
       setChatTools,
       activeConversationId: conversationId,
       openConversation,
       deleteConversation,
+      renameConversation,
     }),
     [
       turns,
@@ -581,10 +608,12 @@ export function ChatProvider({ graph, children }: ChatProviderProps): ReactEleme
       bindNoteEditDecision,
       newChat,
       instructions,
+      focusNotes,
       chatTools,
       conversationId,
       openConversation,
       deleteConversation,
+      renameConversation,
     ],
   )
   return <ChatContext value={value}>{children}</ChatContext>

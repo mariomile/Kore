@@ -1,11 +1,12 @@
-//! Bounds for the native embedding boundary. One library call must fit in one
-//! microbatch: fastembed retains raw outputs until the whole call is pooled.
+//! Bounds for the native embedding boundary: a small request cap keeps every
+//! IPC payload, and the time the model mutex is held, bounded.
 
 use std::sync::Arc;
 
-use fastembed::TextEmbedding;
+use kore_embed::Model;
 use tokio::sync::{Mutex, OwnedMutexGuard, OwnedSemaphorePermit, Semaphore};
 
+use crate::embed::EmbedPurpose;
 use crate::error::{AppError, AppResult};
 
 /// Mirrored by `EMBEDDING_BATCH_SIZE` in the TypeScript embedding bindings.
@@ -31,14 +32,20 @@ pub fn validate(texts: &[String]) -> AppResult<()> {
     Ok(())
 }
 
-/// Embed a single bounded request, releasing raw model outputs before return.
-pub fn embed(model: &mut TextEmbedding, texts: &[String]) -> AppResult<Vec<Vec<f32>>> {
+/// Embed a single bounded request, one text at a time.
+pub fn embed(
+    model: &mut Model,
+    purpose: EmbedPurpose,
+    texts: &[String],
+) -> AppResult<Vec<Vec<f32>>> {
     validate(texts)?;
-    if texts.is_empty() {
-        return Ok(Vec::new());
-    }
-    model
-        .embed(texts, Some(BATCH_SIZE))
+    texts
+        .iter()
+        .map(|text| match purpose {
+            EmbedPurpose::Query => model.embed_query(text),
+            EmbedPurpose::Document => model.embed_document(text),
+        })
+        .collect::<Result<_, _>>()
         .map_err(|error| AppError::io(format!("embedding failed: {error}")))
 }
 
@@ -59,7 +66,7 @@ impl Default for RequestQueue {
 }
 
 /// Move this lease into blocking work so cancellation cannot free its slot
-/// while ONNX is still using the model.
+/// while llama.cpp is still using the model.
 pub struct RequestLease {
     _request: OwnedSemaphorePermit,
     _execution: OwnedMutexGuard<()>,

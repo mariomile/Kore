@@ -17,6 +17,7 @@
   "bundle": {
     "externalBin": ["binaries/kore", "binaries/kore-capture-host"],
     "macOS": {
+      "minimumSystemVersion": "11.0",
       "entitlements": "Entitlements.plist",
       "files": {
         "embedded.provisionprofile": "Reflect.provisionprofile"

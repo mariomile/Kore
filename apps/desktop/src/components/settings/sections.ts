@@ -22,15 +22,33 @@ export const SETTINGS_GROUPS = [
     ],
   },
   {
-    id: 'agents',
-    title: 'Agents',
+    id: 'ai',
+    title: 'AI in Kore',
     description:
-      'Let Claude, ChatGPT and other agents read and write your notes. Notes marked private never leave your devices.',
+      'The AI that answers you inside Kore. It changes your notes for you, always one Undo away.',
     sections: [
-      // macOS only — one card per agent, each with one Connect.
+      { id: 'ai-providers', title: 'Who answers' },
+      // The custom instructions, under the always-on note editing line.
+      { id: 'ai-chat', title: 'How it works' },
+      { id: 'ai-prompts', title: 'Prompts' },
+      // Tools Kore's own chat can call — not how other AIs reach the vault.
+      { id: 'mcp', title: 'Tools' },
+      // Soul + memory profiles under agents/: who the AI is in a chat.
+      { id: 'ai-personalities', title: 'Personalities' },
+      { id: 'ai-automations', title: 'Automations' },
+      { id: 'audio-memos', title: 'Voice memos' },
+    ],
+  },
+  {
+    id: 'agents',
+    title: 'Other AIs',
+    description:
+      'Give your other AIs your Kore memory. Notes marked private never leave your devices.',
+    sections: [
+      // macOS only: the Kore link on top, then one list of agents with their status.
       { id: 'agents', title: 'Add Kore to' },
-      // Profiles, memory, and automations — the former workspace Agents screen.
-      { id: 'agent-workspace', title: 'Profiles and routines' },
+      // The About you profile and the shared memory every AI reads and keeps.
+      { id: 'agent-knowledge', title: 'What they know about you' },
       // macOS only, folded by default — skills, MCP config, remote access, repo.
       { id: 'agents-advanced', title: 'Advanced' },
     ],
@@ -50,19 +68,6 @@ export const SETTINGS_GROUPS = [
     ],
   },
   {
-    id: 'ai',
-    title: 'AI',
-    description: 'The AI inside Kore: which model answers, the chat, your prompts and voice memos.',
-    sections: [
-      { id: 'ai-providers', title: 'AI providers' },
-      { id: 'ai-chat', title: 'AI chat' },
-      { id: 'ai-prompts', title: 'AI prompts' },
-      { id: 'audio-memos', title: 'Audio memos' },
-      // Tools Kore's own chat can call — not how other agents reach the vault.
-      { id: 'mcp', title: 'Chat tools' },
-    ],
-  },
-  {
     id: 'appearance',
     title: 'Appearance',
     description: 'Theme, color, font and how dense Kore feels.',
@@ -75,6 +80,7 @@ export const SETTINGS_GROUPS = [
     sections: [
       { id: 'editor', title: 'Editor' },
       { id: 'date-time', title: 'Date & time' },
+      { id: 'daily-notes', title: 'Daily notes' },
       { id: 'templates', title: 'Note templates' },
       { id: 'tasks', title: 'Tasks' },
       // Whether a paste also files a resource card in Links / Images / PDFs / Files.

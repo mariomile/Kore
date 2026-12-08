@@ -51,13 +51,16 @@ export type AssistantPart =
   | { kind: 'notice'; tone: 'error' | 'info'; text: string }
   /** Notes an edit-mode agent run touched (vs its pre-run snapshot). */
   | { kind: 'changes'; paths: string[] }
-  /** The note context actually included with this turn, kept for inspection. */
-  | {
-      kind: 'context'
-      notes: { path: string; title: string; excerpt: string; source: 'mention' | 'recall' }[]
-    }
+  /** The `[[mentioned]]` notes whose content rode along with this turn. */
+  | { kind: 'context'; notes: { path: string; title: string; excerpt: string }[] }
   /** A user message steered into the live turn mid-run. */
   | { kind: 'steer'; text: string }
+  /**
+   * The model reasoning before it acts: the provider's readable summary of
+   * its thinking (possibly empty — some providers think without one).
+   * `durationMs` is null while the model is still thinking.
+   */
+  | { kind: 'thinking'; text: string; durationMs: number | null }
   /** A tool call a CLI engine ran in its own loop; `outcome` null while running. */
   | { kind: 'step'; step: AgentStep; outcome: AgentStepOutcome | null }
 
@@ -89,8 +92,7 @@ export function conversationContextNotes(turns: readonly ChatTurn[]): ContextNot
         continue
       }
       for (const note of part.notes) {
-        const seen = byPath.get(note.path)
-        if (seen === undefined || (seen.source === 'recall' && note.source === 'mention')) {
+        if (!byPath.has(note.path)) {
           byPath.set(note.path, note)
         }
       }
@@ -134,6 +136,15 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
       }
       return [...parts, { kind: 'text', text: event.text }]
     }
+    case 'reasoning-delta': {
+      const last = parts.at(-1)
+      if (last?.kind === 'thinking' && last.durationMs === null) {
+        return [...parts.slice(0, -1), { ...last, text: last.text + event.text }]
+      }
+      return [...parts, { kind: 'thinking', text: event.text, durationMs: null }]
+    }
+    case 'reasoning-end':
+      return settleThinking(parts, event.durationMs)
     case 'tool-call':
       return [...parts, { kind: 'tool', call: event.call, result: null, error: null }]
     case 'tool-result':
@@ -167,7 +178,7 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
       // A terminal event settles every still-pending tool call — a chip must
       // never keep spinning after its turn is over.
       return [
-        ...settleSteps(settleTools(parts, message), message),
+        ...settleSteps(settleTools(settleThinking(parts, null), message), message),
         { kind: 'notice', tone: 'error', text: message },
       ]
     }
@@ -178,7 +189,7 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
       return [...settleTools(parts, STEER_INTERRUPTED), { kind: 'steer', text: event.text }]
     case 'aborted':
       return [
-        ...settleSteps(settleTools(parts, 'Stopped.'), 'Stopped.'),
+        ...settleSteps(settleTools(settleThinking(parts, null), 'Stopped.'), 'Stopped.'),
         { kind: 'notice', tone: 'info', text: 'Stopped.' },
       ]
     case 'complete':
@@ -188,8 +199,11 @@ export function appendEvent(parts: AssistantPart[], event: ChatStreamEvent): Ass
       // A step whose result line never came (the CLI's own bookkeeping)
       // stops spinning: the run finished cleanly around it.
       return hasRenderableReply(parts)
-        ? settleSteps(parts, null)
-        : [...settleSteps(parts, null), { kind: 'notice', tone: 'info', text: NO_REPLY_NOTICE }]
+        ? settleSteps(settleThinking(parts, null), null)
+        : [
+            ...settleSteps(settleThinking(parts, null), null),
+            { kind: 'notice', tone: 'info', text: NO_REPLY_NOTICE },
+          ]
   }
 }
 
@@ -198,6 +212,7 @@ function isProposal(
   result: NoteToolResult,
 ): result is Extract<NoteToolResult, { decision: NoteEditDecision }> {
   return (
+    result.tool === 'setProperty' ||
     result.tool === 'editNote' ||
     result.tool === 'setTagIcon' ||
     result.tool === 'setTagSchema' ||
@@ -228,6 +243,19 @@ export function settleNoteEdit(
     }
     return { ...part, result: { ...part.result, decision } }
   })
+}
+
+/**
+ * Close the thinking block still open: with how long it ran, or — when the
+ * turn ended under it — with no duration (0, so it reads as settled).
+ */
+function settleThinking(parts: AssistantPart[], durationMs: number | null): AssistantPart[] {
+  return parts.map(
+    (part): AssistantPart =>
+      part.kind === 'thinking' && part.durationMs === null
+        ? { ...part, durationMs: durationMs ?? 0 }
+        : part,
+  )
 }
 
 /**

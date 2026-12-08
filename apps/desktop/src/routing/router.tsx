@@ -11,7 +11,7 @@ import {
 import { createRouterStore, type NavigateOptions, type RouterStore } from './router-store'
 import type { Route } from './route'
 
-export type { NavigateOptions } from './router-store'
+export type { NavigateOptions, SavedCaret } from './router-store'
 
 interface RouterValue {
   route: Route
@@ -74,6 +74,10 @@ interface RouterValue {
   clearScrollState: () => void
   /** The current entry's recorded offset (present when revisited), or `null`. */
   savedScroll: () => number | null
+  /** See {@link RouterStore.saveCaret}. */
+  saveCaret: RouterStore['saveCaret']
+  /** See {@link RouterStore.savedCaret}. */
+  savedCaret: RouterStore['savedCaret']
 }
 
 const RouterContext = createContext<RouterValue | null>(null)
@@ -131,6 +135,8 @@ export function RouterProvider({
       saveScrollState: bound.saveScrollState,
       clearScrollState: bound.clearScrollState,
       savedScroll: bound.savedScroll,
+      saveCaret: bound.saveCaret,
+      savedCaret: bound.savedCaret,
     }),
     [snapshot, bound],
   )

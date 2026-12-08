@@ -1,5 +1,6 @@
 import { slugForTitle, titleFileStem } from '../markdown/slug'
-import { getVaultLayout, parseDailyFormat, type VaultLayout } from './vault-layout'
+import { compileDailyPathCodec, type DailyPathCodec } from './daily-format'
+import { getVaultLayout, type VaultLayout } from './vault-layout'
 
 /**
  * Pure helpers for the graph's on-disk path conventions (Plan 02). These build
@@ -133,71 +134,21 @@ export function isCalendarDate(date: string): boolean {
   )
 }
 
-/** A layout's daily-path codec, compiled once per layout. */
-interface DailyCodec {
-  readonly format: (year: string, month: string, day: string) => string
-  readonly pattern: RegExp
-  /** Capture-group order of the date fields in {@link pattern}. */
-  readonly fields: readonly ('year' | 'month' | 'day')[]
+let codecCache: { layout: VaultLayout; codec: DailyPathCodec } | null = null
+
+/** The layout's daily-path codec, compiled once per layout. */
+function dailyCodec(layout: VaultLayout = getVaultLayout()): DailyPathCodec {
+  if (codecCache?.layout !== layout) {
+    codecCache = { layout, codec: compileDailyPathCodec(layout.dailyFolder, layout.dailyFormat) }
+  }
+  return codecCache.codec
 }
 
-let codecCache: { layout: VaultLayout; codec: DailyCodec } | null = null
-
-function escapeRegExp(text: string): string {
-  return text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`)
-}
-
-function dailyCodec(layout: VaultLayout = getVaultLayout()): DailyCodec {
-  if (codecCache?.layout === layout) {
-    return codecCache.codec
-  }
-  // `vaultLayoutFromObsidian` only installs formats that parse; the ISO
-  // fallback covers a hand-built layout that slipped one through.
-  const parts = parseDailyFormat(layout.dailyFormat) ?? parseDailyFormat('YYYY-MM-DD') ?? []
-  const prefix = layout.dailyFolder === '' ? '' : `${layout.dailyFolder}/`
-  const fields: ('year' | 'month' | 'day')[] = []
-  let source = `^${escapeRegExp(prefix)}`
-  for (const part of parts) {
-    if (part.kind === 'literal') {
-      source += escapeRegExp(part.text)
-    } else {
-      fields.push(part.kind)
-      source +=
-        part.kind === 'year'
-          ? String.raw`(\d{4})`
-          : part.padded
-            ? String.raw`(\d{2})`
-            : String.raw`(\d{1,2})`
-    }
-  }
-  source += String.raw`\.md$`
-  const codec: DailyCodec = {
-    pattern: new RegExp(source),
-    fields,
-    format: (year, month, day) => {
-      const body = parts
-        .map((part) => {
-          switch (part.kind) {
-            case 'literal':
-              return part.text
-            case 'year':
-              return year
-            case 'month':
-              return part.padded ? month : String(Number(month))
-            case 'day':
-              return part.padded ? day : String(Number(day))
-          }
-        })
-        .join('')
-      return `${prefix}${body}.md`
-    },
-  }
-  codecCache = { layout, codec }
-  return codec
-}
-
-/** Graph-relative path to a daily note for an ISO `YYYY-MM-DD` date. */
-export function dailyPath(date: string): string {
+/**
+ * Graph-relative path to a daily note for an ISO `YYYY-MM-DD` date. `layout`
+ * defaults to the open graph's, as in {@link dateFromDailyPath}.
+ */
+export function dailyPath(date: string, layout: VaultLayout = getVaultLayout()): string {
   if (!ISO_DATE_RE.test(date)) {
     throw new Error(`dailyPath expects an ISO YYYY-MM-DD date, got: ${date}`)
   }
@@ -205,7 +156,7 @@ export function dailyPath(date: string): string {
     throw new Error(`dailyPath expects a valid calendar date, got: ${date}`)
   }
   const [year, month, day] = date.split('-') as [string, string, string]
-  return dailyCodec().format(year, month, day)
+  return dailyCodec(layout).path(year, month, day)
 }
 
 /**
@@ -422,19 +373,7 @@ export function dateFromDailyPath(
   path: string,
   layout: VaultLayout = getVaultLayout(),
 ): string | null {
-  const codec = dailyCodec(layout)
-  const match = codec.pattern.exec(path)
-  if (match === null) {
-    return null
-  }
-  const values: Record<'year' | 'month' | 'day', string> = { year: '', month: '', day: '' }
-  for (const [index, field] of codec.fields.entries()) {
-    values[field] = (match[index + 1] ?? '').padStart(2, '0')
-  }
-  if (codec.format(values.year, values.month, values.day) !== path) {
-    return null
-  }
-  return `${values.year}-${values.month}-${values.day}`
+  return dailyCodec(layout).date(path)
 }
 
 /**

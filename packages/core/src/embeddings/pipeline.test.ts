@@ -69,7 +69,8 @@ function fakePipelineBridge(options: {
         return options.storedRows
       }
       if (command === 'embed_texts') {
-        const texts = (args as { texts: string[] }).texts
+        const { texts, purpose } = args as { texts: string[]; purpose: string }
+        expect(purpose).toBe('document') // note chunks take the document prompt
         embedded.push(texts)
         return options.embed ? await options.embed(texts) : texts.map(() => [0.5, 0.5])
       }
@@ -258,6 +259,52 @@ describe('embedNote', () => {
     })
     expect(count).toBe(0)
     expect(embedded).toHaveLength(1)
+    expect(applied).toHaveLength(0)
+  })
+
+  it('waits for the host before the note is read and before each inference batch', async () => {
+    const content = Array.from({ length: 5 }, (_, index) => `# Section ${index}\n\nText.\n\n`).join(
+      '',
+    )
+    const steps: string[] = []
+    const { applied } = fakePipelineBridge({
+      content,
+      storedRows: [],
+      embed: (texts) => {
+        steps.push(`embed ${texts.length}`)
+        return texts.map(() => [0.5, 0.5])
+      },
+    })
+    const count = await embedNote({
+      path: 'notes/a.md',
+      generation: 1,
+      modelId: MODEL,
+      yieldToUser: async () => {
+        steps.push('wait')
+      },
+    })
+    expect(count).toBe(5)
+    expect(steps).toEqual(['wait', 'wait', 'embed 4', 'wait', 'embed 1'])
+    expect(applied).toHaveLength(1)
+  })
+
+  it('checks for a superseded pass after the wait, which can be long', async () => {
+    let stale = false
+    const { embedded, applied } = fakePipelineBridge({
+      content: '# One\n\nAlpha.\n',
+      storedRows: [],
+    })
+    const count = await embedNote({
+      path: 'notes/a.md',
+      generation: 1,
+      modelId: MODEL,
+      isStale: () => stale,
+      yieldToUser: async () => {
+        stale = true
+      },
+    })
+    expect(count).toBe(0)
+    expect(embedded).toHaveLength(0)
     expect(applied).toHaveLength(0)
   })
 
@@ -485,5 +532,40 @@ describe('backfillEmbeddings', () => {
     const commands = fakeBackfillBridge(projectionStamp())
     expect(await backfillEmbeddings({ generation: 3, modelId: MODEL })).toBe('completed')
     expect(commands).toEqual(['orphan-query', 'remove:notes/gone.md', 'remove:notes/also-gone.md'])
+  })
+
+  it('hands the host’s wait to every note it walks', async () => {
+    setBridge({
+      invoke: async (command, args) => {
+        if (command === 'db_query') {
+          const { sql } = args as { sql: string }
+          if (sql.includes('"index_meta"')) {
+            return [{ value: projectionStamp() }]
+          }
+          if (sql.includes('"embedding_chunks"')) {
+            return [] // no orphans, and no stored chunks for either note
+          }
+          return [{ path: 'notes/a.md' }, { path: 'notes/b.md' }]
+        }
+        if (command === 'note_read_local') {
+          return { kind: 'content', content: '# One\n\nAlpha.\n' }
+        }
+        if (command === 'embed_texts') {
+          return (args as { texts: string[] }).texts.map(() => [0.5, 0.5])
+        }
+        return null
+      },
+      listen: async () => () => {},
+    })
+    let waits = 0
+    const outcome = await backfillEmbeddings({
+      generation: 3,
+      modelId: MODEL,
+      yieldToUser: async () => {
+        waits += 1
+      },
+    })
+    expect(outcome).toBe('completed')
+    expect(waits).toBe(4) // each note: before its read, then before its one batch
   })
 })

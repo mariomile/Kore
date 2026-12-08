@@ -58,7 +58,7 @@ describe('GraphFooter update button', () => {
     expect(idleView.getByRole('button', { name: /update/i }).query()).toBeNull()
     await idleView.unmount()
 
-    update.state = { phase: 'available', version: '0.129.0' }
+    update.state = { phase: 'available', version: '0.129.0', dismissed: false }
     const availableView = await renderFooter()
     const button = availableView.getByRole('button', { name: 'Install update 0.129.0' })
     await expect.element(button).toBeVisible()
@@ -67,9 +67,9 @@ describe('GraphFooter update button', () => {
   })
 
   it('restarts when ready and retries when an install fails', async () => {
-    update.state = { phase: 'ready', version: '0.129.0' }
+    update.state = { phase: 'ready', version: '0.129.0', dismissed: false }
     const readyView = await renderFooter()
-    await readyView.getByRole('button', { name: 'Restart to update to 0.129.0' }).click()
+    await readyView.getByRole('button', { name: 'Restart to open Kore 0.129.0' }).click()
     expect(update.restart).toHaveBeenCalledTimes(1)
     await readyView.unmount()
 
@@ -77,5 +77,16 @@ describe('GraphFooter update button', () => {
     const failedView = await renderFooter()
     await failedView.getByRole('button', { name: 'Retry update install' }).click()
     expect(update.install).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays hidden during a background install and after a dismissed prompt', async () => {
+    update.state = { phase: 'downloading', version: '0.129.0', percent: 40, silent: true }
+    const silentView = await renderFooter()
+    expect(silentView.getByRole('button', { name: /update/i }).query()).toBeNull()
+    await silentView.unmount()
+
+    update.state = { phase: 'ready', version: '0.129.0', dismissed: true }
+    const dismissedView = await renderFooter()
+    expect(dismissedView.getByRole('button', { name: /restart/i }).query()).toBeNull()
   })
 })

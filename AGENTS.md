@@ -241,6 +241,38 @@ Drawn from the product docs — read these for deeper context:
   open a normal ready-for-review PR, and wait for CI/checks, Bugbot, review
   comments, merge conflicts, and other blockers to settle.
 
+### Heavy jobs on a Mac
+
+Someone is working on the Mac your session runs on, and agent builds have
+frozen it: ten simulators left booted for a day (2026-12-06), then six
+`xcodebuild` runs at once (2026-12-07, load 853 on 12 cores). So on a Mac
+every **heavy job** (a compile, a full check, a simulator run) goes through one
+gate:
+
+```bash
+scripts/heavy xcodebuild test -scheme …
+scripts/heavy cargo clippy --workspace --all-targets -- -D warnings
+scripts/heavy pnpm tauri:ios:dev:sim
+scripts/heavy pnpm check
+```
+
+The gate runs one heavy job at a time across every checkout and agent on the
+machine, below the priority of the person's apps, and prints what it waits for
+or why it refuses. Its limits are at the top of `scripts/heavy`. Three things
+stay with you:
+
+- **Queue heavy steps.** Sub-agents and worktrees share the one gate, so give
+  them their heavy steps in sequence, and run in the background a job that may
+  wait.
+- **One simulator.** Use the booted one (`xcrun simctl list devices booted`),
+  else boot the device your command names. When your run ends, shut down by
+  UDID the one you booted.
+- **Release the gate.** A dev session (`tauri dev`, `tauri ios dev`) holds it
+  until it exits: stop the ones you started.
+
+Claude Code is sent to the gate by the `PreToolUse` handlers in
+`.claude/settings.json`: a new heavy command gets a handler there.
+
 ### Development workflow
 
 Development happens on `master` (the only long-lived branch); branch from it and
@@ -305,8 +337,10 @@ retry the notarized **Release** workflow.
 4. Watch the **Release DMG** workflow (`.github/workflows/release-dmg.yml`).
    That build creates the `v<version>` tag and publishes `Kore v<version>`
    (Apple Silicon DMG, Developer ID signed and notarized when the
-   `APPLE_CERTIFICATE` secrets are set, plus updater `latest.json`). That is the bump;
-   it is done when that run succeeds.
+   `APPLE_CERTIFICATE` secrets are set, plus updater `latest.json`); its
+   `windows` job then adds the unsigned Windows x64 installer to the same
+   release and `latest.json`. That is the bump; it is done when that run
+   succeeds.
 
 Publishing lives entirely in step 4. The Release PR workflow deliberately
 creates no release and no tag (`skip-github-release`): when it also created

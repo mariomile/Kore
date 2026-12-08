@@ -11,9 +11,15 @@ describe('vaultMediaKind', () => {
     expect(vaultMediaKind('take.mp3#t=10')).toBe('audio')
   })
 
+  it('shows a vault PDF as its first page', () => {
+    expect(vaultMediaKind('assets/Q3 report.pdf')).toBe('pdf')
+    expect(vaultMediaKind('Scan.PDF#page=3')).toBe('pdf')
+    expect(vaultMediaKind('https://example.com/paper.pdf')).toBeNull()
+  })
+
   it('leaves other files, and remote links, to their pill or card', () => {
     expect(vaultMediaKind('movie.mkv')).toBeNull()
-    expect(vaultMediaKind('notes.pdf')).toBeNull()
+    expect(vaultMediaKind('notes.docx')).toBeNull()
     expect(vaultMediaKind('photo.png')).toBeNull()
     expect(vaultMediaKind('https://example.com/clip.mp4')).toBeNull()
   })

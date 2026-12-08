@@ -162,8 +162,10 @@ notarized **Release** workflow.
 4. Watch the **Release DMG** workflow (`.github/workflows/release-dmg.yml`).
    That build creates the `v<version>` tag and publishes `Kore v<version>`
    (Apple Silicon DMG, Developer ID signed and notarized when the
-   `APPLE_CERTIFICATE` secrets are set, plus updater `latest.json`). That is the bump;
-   it is done when that run succeeds. The Release PR workflow deliberately
+   `APPLE_CERTIFICATE` secrets are set, plus updater `latest.json`); its
+   `windows` job then adds the unsigned Windows x64 installer to the same
+   release and `latest.json`. That is the bump; it is done when that run
+   succeeds. The Release PR workflow deliberately
    tags and publishes nothing.
 
 Do not run `pnpm release:macos` or wait for `.github/workflows/release.yml`. See

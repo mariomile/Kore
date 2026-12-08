@@ -25,6 +25,6 @@ export const SETTINGS_GROUP_ICONS: Record<SettingsGroupId, Icon> = {
 
 /**
  * Pages that start a new cluster in the list: what connects to the vault
- * (sync, agents, apps), how Kore looks and behaves, then the vault itself.
+ * (sync, the AIs, apps), how Kore looks and behaves, then the vault itself.
  */
-export const SETTINGS_GROUP_BREAKS: ReadonlySet<SettingsGroupId> = new Set(['ai', 'vault'])
+export const SETTINGS_GROUP_BREAKS: ReadonlySet<SettingsGroupId> = new Set(['appearance', 'vault'])

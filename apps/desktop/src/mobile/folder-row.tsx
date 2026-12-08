@@ -1,24 +1,36 @@
 import type { ReactElement } from 'react'
-import { Check, Folder } from '@/components/icons'
+import { Check, ChevronRight, Folder } from '@/components/icons'
 import { cn } from '@/lib/utils'
+
+/** How far each tree level steps in, in px: half the folder tile. */
+const TREE_INDENT = 18
 
 /**
  * One folder as an iPhone list row, the Files app's shape: a tile with the
  * glyph, the name over a muted detail line, then a check or a trailing mark.
- * Shared by the folder page's subfolder list and the Move to… sheet, so every
- * folder row on the phone is the same height and type.
+ * Shared by the folder page's subfolder list and the folder pickers, so every
+ * folder row on the phone is the same height and type. In a picker's tree it
+ * steps in by its depth and ends with a disclosure that opens its subfolders.
  */
 interface FolderRowProps {
   /** The tile's glyph; a folder unless the row offers something else. */
   icon?: ReactElement
   name: string
   /** The parent folder's path under the name; hidden at the root. */
-  detail?: string
+  detail?: string | undefined
   /** The current folder: highlighted and checked. */
   checked?: boolean
+  /** What the check says to assistive tech (a picked note, not a folder). */
+  checkedLabel?: string
   /** What sits at the row's end when it isn't checked (a chevron that drills in). */
   trailing?: ReactElement
   onPress: () => void
+  /**
+   * A row of a picker's tree: its depth, and whether its subfolders show.
+   * `onToggle` is absent on a folder without subfolders, which keeps the
+   * disclosure's room so names and checks line up down the tree.
+   */
+  tree?: { depth: number; expanded: boolean; onToggle?: (() => void) | undefined }
 }
 
 export function FolderRow({
@@ -26,17 +38,22 @@ export function FolderRow({
   name,
   detail,
   checked = false,
+  checkedLabel = 'Current folder',
   trailing,
   onPress,
+  tree,
 }: FolderRowProps): ReactElement {
   return (
-    <li>
+    <li
+      className="flex items-center"
+      style={tree === undefined ? undefined : { paddingInlineStart: tree.depth * TREE_INDENT }}
+    >
       <button
         type="button"
         onClick={onPress}
         aria-current={checked ? 'true' : undefined}
         className={cn(
-          'flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors active:bg-surface-hover',
+          'flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left transition-colors active:bg-surface-hover',
           checked && 'bg-surface-hover',
         )}
       >
@@ -50,11 +67,30 @@ export function FolderRow({
           ) : null}
         </span>
         {checked ? (
-          <Check aria-label="Current folder" className="size-4 shrink-0 text-accent" />
+          <Check aria-label={checkedLabel} className="size-4 shrink-0 text-accent" />
         ) : (
           trailing
         )}
       </button>
+      {tree === undefined ? null : tree.onToggle === undefined ? (
+        <span aria-hidden className="size-11 shrink-0" />
+      ) : (
+        <button
+          type="button"
+          onClick={tree.onToggle}
+          aria-expanded={tree.expanded}
+          aria-label={`${tree.expanded ? 'Hide' : 'Show'} folders in ${name}`}
+          className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors active:bg-surface-hover"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-4 transition-transform duration-150 ease-swift motion-reduce:transition-none',
+              tree.expanded && 'rotate-90',
+            )}
+          />
+        </button>
+      )}
     </li>
   )
 }

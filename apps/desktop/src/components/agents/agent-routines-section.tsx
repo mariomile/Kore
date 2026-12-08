@@ -47,7 +47,7 @@ interface AgentRoutinesSectionProps {
 }
 
 /**
- * The Automations section of Settings → Agents: scheduled agent runs over
+ * The Automations card of Settings → AI in Kore: scheduled agent runs over
  * the vault. Definitions live in settings; the workspace's
  * `AgentRoutinesRunner` executes due ones while the app is open. "Run now"
  * clears the routine's last-run stamp and pokes the runner, so it fires
@@ -127,11 +127,10 @@ export function AgentRoutinesSection({ profiles }: AgentRoutinesSectionProps): R
         : dialog.kind
 
   return (
-    <section className="mt-3 rounded-xl border border-border bg-surface p-4">
+    <div className="p-3">
       <div className="flex flex-wrap items-center gap-3">
         <CalendarClock aria-hidden className="size-5 text-text-muted" />
         <div className="min-w-0 flex-1 basis-72">
-          <h2 className="text-sm font-medium text-text">Automations</h2>
           <p className="text-xs text-text-muted">
             Automations run only in {graph?.name ?? 'this vault'}, while it is open in Kore. The
             window can stay closed. Runs and their changes appear here. Suggested templates are
@@ -161,12 +160,9 @@ export function AgentRoutinesSection({ profiles }: AgentRoutinesSectionProps): R
       </div>
 
       {routines.length > 0 ? (
-        <ul className="mt-3 space-y-2 border-t border-border pt-3">
+        <ul className="mt-3 space-y-1.5">
           {routines.map((routine) => (
-            <li
-              key={routine.id}
-              className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3"
-            >
+            <li key={routine.id} className="flex items-center gap-3 rounded-xl bg-surface p-3">
               <div className="min-w-0 flex-1">
                 <span className="text-sm font-medium text-text">{routine.name}</span>
                 <p className="truncate text-xs text-text-muted">
@@ -306,7 +302,7 @@ export function AgentRoutinesSection({ profiles }: AgentRoutinesSectionProps): R
           }}
         />
       ) : null}
-    </section>
+    </div>
   )
 }
 

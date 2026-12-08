@@ -5,6 +5,7 @@ import { installVaultLayout } from './layout'
 import { callerFromProps } from './caller'
 import { DeviceRegistry, handleDevices } from './devices'
 import { LIVE_INSTANCE, liveKey } from './live'
+import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
@@ -132,6 +133,9 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
           if (url.pathname === '/agents' || url.pathname.startsWith('/agents/')) {
             return await handleAgents(request, env)
           }
+          if (url.pathname === '/icon.png' || url.pathname === '/favicon.ico') {
+            return iconResponse()
+          }
           if (url.pathname === '/') {
             return consentPage(
               '<h1>Kore Cloud is running.</h1><p class="muted">Connect an agent to <code>/mcp</code>.</p>',
@@ -175,9 +179,17 @@ async function maySync(key: string | null, request: Request, env: Env): Promise<
   return (await devices.authenticate(key)) !== null
 }
 
-/** `GET /agents` lists connected agents; `DELETE /agents/<grant>` disconnects one. */
+/**
+ * `GET /agents` lists connected agents, for the owner and paired devices (a
+ * phone shows which agents have Kore); `DELETE /agents/<grant>` disconnects
+ * one, for the owner only.
+ */
 async function handleAgents(request: Request, env: Env): Promise<Response> {
-  if (!(await isOwner(bearer(request), env))) {
+  const key = bearer(request)
+  const allowed =
+    (await isOwner(key, env)) ||
+    (request.method === 'GET' && (await new DeviceRegistry(env.DB).authenticate(key)) !== null)
+  if (!allowed) {
     return Response.json({ error: 'unauthorized' }, { status: 401 })
   }
   const url = new URL(request.url)

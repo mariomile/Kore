@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { connectorsSchema, type ConnectorSettings } from '../settings/schema'
 import { granolaConnector } from './granola'
-import { connectorRunSettings, isConnectorSyncDue } from './schedule'
+import { KoreError } from '../errors'
+import { HttpStatusError } from './http'
+import { connectorRunSettings, isConnectorSyncDue, isQuietConnectorFailure } from './schedule'
 
 const base: ConnectorSettings = connectorsSchema.parse({}).granola
 const at = (iso: string): number => Date.parse(iso)
@@ -49,5 +51,16 @@ describe('connectorRunSettings', () => {
     })
     expect(linked.dailyHeading).toBe('Meetings')
     expect(linked.since).toEqual(new Date('2026-11-17T09:00:00.000Z'))
+  })
+})
+
+describe('isQuietConnectorFailure', () => {
+  it('stays quiet only while offline', () => {
+    expect(isQuietConnectorFailure(new KoreError('network', 'offline'))).toBe(true)
+    expect(isQuietConnectorFailure(new HttpStatusError(500, 'Granola: request failed (500)'))).toBe(
+      false,
+    )
+    expect(isQuietConnectorFailure(new KoreError('auth', 'rejected'))).toBe(false)
+    expect(isQuietConnectorFailure(new KoreError('parse', 'unexpected shape'))).toBe(false)
   })
 })

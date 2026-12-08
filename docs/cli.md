@@ -136,10 +136,10 @@ Hybrid by default, the same search the in-app AI chat's `search_notes` runs
 ranking below fused by reciprocal rank (K = 60) with semantic neighbors, so a
 plain-language question ("what did I decide about pricing") finds notes that
 discuss it without its exact words. The semantic leg embeds the query with
-the app's own model (all-MiniLM-L6-v2, read from the app's model cache, or
+the app's own model (EmbeddingGemma, read from the app's `models` folder, or
 `$KORE_MODEL_DIR`; the CLI never downloads it), runs a KNN over the chunk
 vectors the app stored in `embedding_chunks`, drops neighbors past cosine
-distance 0.7 and keeps each note's best chunk. Search filters constrain both
+distance 0.6 and keeps each note's best chunk. Search filters constrain both
 legs. Before it trusts the model, the CLI re-embeds one stored chunk and
 compares it with the app's vector; below 0.99 cosine, semantic search stays
 off. When the app has no vectors (semantic search off in Settings → AI), the
@@ -147,8 +147,10 @@ model is not on this machine, or that check fails, hybrid serves lexical
 results only, says why on stderr, and reports it in `semanticUnavailable`.
 `--mode lexical` runs the lexical leg alone; `--mode semantic` the semantic
 leg alone, and fails (exit `1`) when it is unavailable. `mode` in the JSON
-names the legs that ran. The model runs on `tract`, a pure-Rust ONNX runtime,
-so the binary needs no native library.
+names the legs that ran. The model is EmbeddingGemma on llama.cpp, through the
+same `kore-embed` crate the app embeds with; it is compiled into the binary, so
+there is no native library to ship (building from source needs CMake and a C++
+compiler).
 
 The lexical leg searches note titles and bodies, ranked like the app: exact, prefix, and
 per-term title matches lead, followed by title-boosted bm25 matches. Title
@@ -164,8 +166,18 @@ snippet; title-prefix recall scores `0`, while tokenizer-normalized title matche
 retain their bm25 score. Requires the index: if `.kore/index.sqlite` is missing
 the exit code is `4` — open the graph in Reflect to build it; the CLI never runs the
 indexer. If files on disk diverge from the index (checked by mtime, then content
-hash), a staleness warning goes to stderr and `"stale": true` is set — results
+hash), a staleness warning goes to stderr. A plain word query (no operators)
+then reads the notes the index is behind on from disk, up to 300 of them:
+their outdated index hits are dropped, the ones holding every word come
+first with `"fresh": true` (score `0`, snippet = the line with the most
+query words), and `"stale"` stays `false`, so an agent finds what it has
+just written even when the app has not indexed it yet (or is not running).
+With operators, or a longer backlog, `"stale": true` is set and results
 still return.
+
+As in `kore grep`, the memory kit's run log and transit (`System/runs/`,
+`System/memory/inbox/`) are left out of every search, by meaning too,
+unless a `path:` operator reaches into them (`path:System/runs`).
 
 The query speaks the same filter grammar as the app's search palette, so a
 query typed in either place returns the same notes:
@@ -205,7 +217,16 @@ score `0`. Quote the whole query in the shell so `#` and `"` reach the CLI.
 // Without semantic search: "mode": "lexical", "semanticUnavailable": "<why>".
 ```
 
-### `kore show <note> [--json]`
+### `kore read <note>... [--frontmatter] [--json]`
+
+Several notes in one call (at most 50), each resolved like `show`. `--json`
+prints `{ notes: [{ date?, path, title, content }], missing: [{ note, error }] }`;
+with `--frontmatter`, each note carries `frontmatter` (the YAML between the
+fences, `""` when it has none) in place of `content`. A note that does not
+resolve, or is private, goes under `missing` and the rest are still read.
+MCP: `read_notes` (`notes`, `frontmatter_only`).
+
+### `kore show <note> [--max-tokens=N] [--from-line=N] [--json]`
 
 Resolves `<note>` and prints the raw markdown. Resolution order:
 
@@ -221,6 +242,12 @@ Resolves `<note>` and prints the raw markdown. Resolution order:
 Works with or without the index — when the index is missing, titles/aliases
 are derived by scanning the files. Ambiguous matches resolve to the first path
 alphabetically and list the others on stderr.
+
+`--max-tokens` reads a long note a page at a time: the content stops at the
+line that would pass about N tokens (four characters each), and the JSON
+gains `nextLine`; `--from-line` reads on from there. `kore read
+--max-tokens` caps each note the same way. Over MCP, `read_note` returns
+8,000 tokens and `read_notes` 2,000 per note unless the agent asks for more.
 
 ```jsonc
 // kore show "Project X" --json   ("date" is null for non-dailies)
@@ -843,7 +870,7 @@ resolution (exit 4). Private notes are neither drawn nor linked. At most
 
 `--json` prints `{ path, notes, groups, edges, omitted? }`.
 
-### `kore grep <text> [-i] [--limit N] [--json]`
+### `kore grep <text> [-i] [--limit N] [--path P]... [--exclude P]... [--cursor C] [--json]`
 
 Every line, in every note on disk, that contains the text literally, with
 its 1-based line number (frontmatter counts). For the cases ranked `search`
@@ -851,6 +878,15 @@ cuts short: every task naming a person, every mention of an amount. `-i`
 ignores case; `--limit` (default 200) stops early and sets `truncated`.
 Walks the files, so it never needs the index. Private notes and iCloud
 placeholders are skipped.
+
+`--path` keeps only notes under a folder (`CRM`) or matching a glob
+(`CRM/**/*.md`, `*` stays within one folder); `--exclude` leaves some out,
+and wins over `--path`. Both repeat. The memory kit's run log and transit
+(`System/runs/`, `System/memory/inbox/`) are left out unless a `--path`
+reaches into them, since they repeat what the notes already say; `--json`
+lists the ones in force as `excluded`. Matches come in path then line
+order: a cut-short page carries `nextCursor`, which `--cursor` resumes
+after.
 
 ### `kore skills [name] [--json]`
 
@@ -1058,7 +1094,7 @@ fails (not found, private, no index) comes back as a tool result with
 | Tool | Runs |
 |---|---|
 | `vault_guide` | `guide` |
-| `search`, `read_note`, `today`, `backlinks`, `links`, `note_properties` | `search`, `show`, `today`, `backlinks`, `links`, `properties` |
+| `search`, `read_note`, `read_notes`, `today`, `backlinks`, `links`, `note_properties` | `search`, `show`, `read`, `today`, `backlinks`, `links`, `properties` |
 | `list_notes`, `recent_notes`, `list_tags`, `collection`, `list_tasks`, `graph_info` | `list`, `recent`, `tags`, `collection`, `tasks`, `info` |
 | `explain_note`, `path_between_notes`, `grep_notes`, `list_skills`, `load_skill`, `active_note` | `explain`, `route`, `grep`, `skills`, `skills <name>`, `active` |
 | `note_neighborhood`, `check_coverage` | `neighborhood`, `coverage` |
@@ -1076,9 +1112,25 @@ memory belongs to the vault's own kit, so the memory tools change:
 `record_decision` each run `kore brain`, which runs the vault's
 `brain.mjs`. The result is the kit's own: the same fact line, run record
 and commit as Claude Code writes, signed with the calling agent's name.
-`--memory-only` lists only `vault_guide` and these tools (the Kore chat
+The note tools (`create_note`, `append_to_note`, `edit_note`,
+`set_properties`) also leave a run record there through the kit's `log`
+command, in the line formats Kore Cloud uses, so an episode claims them;
+writes inside the kit's own system folder log themselves.
+`--memory-only` lists only `vault_guide`, these tools and `commit` (the Kore chat
 attaches the server this way, beside its own file tools), and `--agent
 <name>` names a stdio client for the run records.
+
+On a vault that is a git repository, the stdio server commits in batches:
+each write tool call (kit or CLI alike, `set_properties` included) adds
+the files it changed to the session's pending batch, the kit is told not
+to commit on its own (`--no-commit`), and the batch becomes one commit,
+signed with the agent's name and a `Kore-Agent:` trailer, when the agent
+calls `commit` (optional `message`), when it calls `log_episode`, after
+five minutes without a write, or when the client disconnects. A write's
+answer says how many files wait. Which files a call changed is read from
+`git status` before and after it, so files someone else left dirty stay
+out, and `.kore/` (bar `proposals/`) is never committed. `--http`,
+`--sync` (which commits every write itself) and `--read-only` don't batch.
 
 `remember` is the shared-memory verb: one fact as a signed bullet,
 `[likely] The fact (previously: old) — Grok bot, 2026-11-04`. The
@@ -1094,6 +1146,8 @@ reaches the vault, never your home folder.
 `search` takes an optional `mode` (`hybrid` by default, `lexical`,
 `semantic`), so an agent searches the way the in-app chat does.
 `edit_note` takes `note`, `oldText` and `newText` (the chat tool's names).
+`grep_notes` takes `path` and `exclude` lists and a `cursor`, and pages at
+50 matches unless `limit` says otherwise.
 
 `vault_guide` is the tool to call first. The server's `initialize`
 `instructions` carry the vault's contract too (up to 12,000 characters,

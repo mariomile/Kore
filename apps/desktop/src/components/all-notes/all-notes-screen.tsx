@@ -11,7 +11,7 @@ import {
   filterLooseFiles,
   filterLooseFilesByKind,
   fileKindShowsNotes,
-  sortLooseFiles,
+  pagesBesideNotes,
   sortNoteList,
   type ClassifiedNoteListEntry,
   type FileKindFilter,
@@ -21,6 +21,7 @@ import {
   type SavedCollectionView,
   type TagPropertyType,
   type LooseFile,
+  type FolderTreeFolder,
 } from '@kore/core'
 import { Check, Settings, Sliders } from '@/components/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -44,16 +45,15 @@ import { useListSelection } from '@/lib/selection/use-list-selection'
 import { useScrollRestoration } from '@/lib/use-scroll-restoration'
 import { useScrollToIndexBridge } from '@/lib/use-scroll-to-index-bridge'
 import { useGraph } from '@/providers/graph-provider'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { FileKindMenu } from './file-kind-menu'
 import { useLooseFilesQuery } from './folder-files'
-import { FolderFilesSection } from './folder-files-section'
 import { useSettings } from '@/providers/settings-provider'
 import { routeForPath } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { AllNotesBulkBar } from './all-notes-bulk-bar'
-import { AllNotesFileTable } from './all-notes-file-table'
 import { AllNotesFilters } from './all-notes-filters'
 import { AllNotesGrid } from './all-notes-grid'
 import { AllNotesTable } from './all-notes-table'
@@ -103,8 +103,8 @@ const NO_NOTES: ClassifiedNoteListEntry[] = []
 
 const NO_LOOSE_FILES: readonly LooseFile[] = []
 
-/** How many lines of file rows a folder page shows above its notes. */
-const FOLDER_FILE_LINES = 2
+/** A folder with no subfolders, or a page that isn't a folder's. */
+const NO_SUBFOLDERS: readonly FolderTreeFolder[] = []
 
 /**
  * The All Notes screen (a routed view, like settings): every non-daily note,
@@ -299,6 +299,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
     enabled,
   })
   const allNotesSort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(allNotesSort)
   const inboxNotes = useMemo(() => allNotes?.filter((note) => note.isInbox), [allNotes])
   const titleNeedle = titleQuery.trim().toLocaleLowerCase()
   const matchingNotes = useMemo(
@@ -310,8 +311,8 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
   )
   const unsortedNotes = filesOnly ? NO_NOTES : inbox ? inboxNotes : matchingNotes
   const notes = useMemo(
-    () => (unsortedNotes ? sortNoteList(unsortedNotes, allNotesSort) : unsortedNotes),
-    [unsortedNotes, allNotesSort],
+    () => (unsortedNotes ? sortNoteList(unsortedNotes, allNotesSort, openedAt) : unsortedNotes),
+    [unsortedNotes, allNotesSort, openedAt],
   )
 
   // The grid isn't a collection view, but on a typed tag its cards carry
@@ -355,9 +356,11 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
 
   // A folder's loose files share its title filter and File type; a property
   // filter asks about notes, which a file never matches. On the Notes page a
-  // file kind lists the whole vault's.
+  // file kind lists the whole vault's, and with no File type its PDFs and
+  // HTML pages are listed among the notes, the way a folder's files are.
+  const showsPages = folderPath === null && kindFilter === null && listTag === null && !inbox
   const { files: looseFilesHere, loading: looseFilesLoading } = useLooseFilesQuery(
-    folderPath ?? (filesOnly ? '' : null),
+    folderPath ?? (filesOnly || showsPages ? '' : null),
     folderPath === null || includeSubfolders,
   )
   const folderFiles = useMemo(
@@ -367,12 +370,20 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
         : filterLooseFilesByKind(filterLooseFiles(looseFilesHere, titleNeedle), kindFilter),
     [looseFilesHere, collectionFilters, titleNeedle, kindFilter],
   )
-  // The list view's rows, in the page's sort (the grid sorts its own cards).
-  const listedFiles = useMemo(
+  // The files listed with the notes, rows or cards like them, in one order.
+  const filesAmongNotes = useMemo(
     () =>
-      filesOnly && view !== 'grid' ? sortLooseFiles(folderFiles, allNotesSort) : NO_LOOSE_FILES,
-    [filesOnly, view, folderFiles, allNotesSort],
+      folderPath !== null || filesOnly
+        ? folderFiles
+        : showsPages
+          ? pagesBesideNotes(folderFiles)
+          : NO_LOOSE_FILES,
+    [folderPath, filesOnly, folderFiles, showsPages],
   )
+  // A folder's subfolders take the view's shape: cards above the grid, the
+  // first rows of the list.
+  const subfolders = folderNode?.folders ?? NO_SUBFOLDERS
+  const subfoldersAsRows = view !== 'grid'
   const openLooseFile = useCallback(
     (path: string) => {
       void openFile(path)
@@ -577,16 +588,16 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
         onRequestTrash={openTrashConfirm}
         onDone={selection.clear}
       />
-      <header className="flex flex-none flex-wrap items-center justify-between gap-3 py-5 pl-12 pr-7">
+      <header className="flex h-14 flex-none items-center justify-between gap-3 pl-12 pr-7">
         {folderPath !== null ? (
-          <FolderPathTitle folder={folderPath} />
+          <FolderPathTitle folder={folderPath} className="flex-1" />
         ) : tag === null ? (
-          <h1 className="app-page-title text-text">{inbox ? 'Inbox' : 'Notes'}</h1>
+          <h1 className="app-bar-title text-text">{inbox ? 'Inbox' : 'Notes'}</h1>
         ) : (
           <TagPageTitle tag={tag} icon={tagType?.icon} />
         )}
         {tag === null ? (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-none items-center gap-2">
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (
@@ -783,46 +794,30 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
             {/* A folder's subfolders scroll away with its notes: above the
                 scroller, a folder of many folders left the notes no room. */}
             <div ref={setSubfoldersElement}>
-              <FolderSubfolders folder={folderNode} />
-              {filesOnly ? null : (
-                // The folder's notes come first: its files keep a couple of
-                // lines above them, all of them when there are no notes.
-                <FolderFilesSection
-                  key={folderPath}
-                  files={folderFiles}
-                  onOpen={openLooseFile}
-                  lines={notes?.length === 0 ? null : FOLDER_FILE_LINES}
-                />
-              )}
+              {subfoldersAsRows ? null : <FolderSubfolders folder={folderNode} />}
             </div>
             {filesOnly && folderFiles.length === 0 ? (
               // Files alone, none of them: say so once they've loaded.
               looseFilesLoading ? null : (
                 <p className="py-8 pl-12 pr-7 text-sm text-text-muted">No matching files.</p>
               )
-            ) : filesOnly && view !== 'grid' ? (
-              <AllNotesFileTable
-                files={listedFiles}
-                onOpen={openLooseFile}
-                startMargin={subfoldersHeight}
-              />
             ) : inbox && notes?.length === 0 ? (
               <p className="py-8 pl-12 pr-7 text-sm text-text-muted">Inbox is empty.</p>
-            ) : folderPath !== null && notes?.length === 0 ? (
-              // A folder of files alone is its files section, nothing under it.
-              folderFiles.length > 0 ? null : (
-                <p className="py-8 pl-12 pr-7 text-sm text-text-muted">
-                  {titleNeedle !== ''
-                    ? 'No notes match the filter.'
-                    : includeSubfolders
-                      ? 'No notes in this folder.'
-                      : 'No notes directly in this folder.'}
-                </p>
-              )
+            ) : folderPath !== null &&
+              notes?.length === 0 &&
+              filesAmongNotes.length === 0 &&
+              (!subfoldersAsRows || subfolders.length === 0) ? (
+              <p className="py-8 pl-12 pr-7 text-sm text-text-muted">
+                {titleNeedle !== ''
+                  ? 'No notes match the filter.'
+                  : includeSubfolders
+                    ? 'No notes in this folder.'
+                    : 'No notes directly in this folder.'}
+              </p>
             ) : view === 'grid' ? (
               <AllNotesGrid
                 notes={gridNotes}
-                files={filesOnly ? folderFiles : NO_LOOSE_FILES}
+                files={filesAmongNotes}
                 onOpenFile={openLooseFile}
                 tag={listTag}
                 type={collectionAvailable ? tagType : null}
@@ -894,6 +889,9 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
                 onOpen={openNote}
                 registerScrollToIndex={registerScrollToIndex}
                 startMargin={subfoldersHeight}
+                folders={subfoldersAsRows ? subfolders : NO_SUBFOLDERS}
+                files={filesAmongNotes}
+                onOpenFile={openLooseFile}
               />
             )}
           </div>

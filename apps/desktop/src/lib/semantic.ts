@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import {
   backfillEmbeddings,
   embedEnsure,
@@ -7,7 +8,7 @@ import {
 } from '@kore/core'
 
 /**
- * Semantic-search loading (Plan 09). The model is ~90MB and downloads from
+ * Semantic-search loading (Plan 09). The model is ~330MB and downloads from
  * the network, so it is **opt-in**: the `semanticSearchEnabled` setting flips
  * the persisted opt-in and `EmbeddingsSync` kicks the first download; later
  * launches auto-load from the local cache because the flag is set.
@@ -89,6 +90,34 @@ export async function ensureEmbeddingsVisibly(): Promise<EmbedStatus> {
   }
 }
 
+/** How far the running backfill got: notes visited of all notes. */
+export interface EmbeddingBackfillProgress {
+  readonly done: number
+  readonly total: number
+}
+
+let backfillProgress: EmbeddingBackfillProgress | null = null
+const progressListeners = new Set<() => void>()
+
+function publishBackfillProgress(next: EmbeddingBackfillProgress | null): void {
+  backfillProgress = next
+  for (const listener of progressListeners) {
+    listener()
+  }
+}
+
+function subscribeBackfillProgress(listener: () => void): () => void {
+  progressListeners.add(listener)
+  return () => {
+    progressListeners.delete(listener)
+  }
+}
+
+/** The running backfill's progress, `null` while none runs. */
+export function useEmbeddingBackfillProgress(): EmbeddingBackfillProgress | null {
+  return useSyncExternalStore(subscribeBackfillProgress, () => backfillProgress)
+}
+
 /** Embed every indexed note (incremental — the hash-skip makes re-runs cheap). */
 export async function backfillEmbeddingsVisibly(options: {
   generation: number
@@ -96,10 +125,17 @@ export async function backfillEmbeddingsVisibly(options: {
   isStale?: () => boolean
   /** The vault's folders kept out of the semantic index (`lib/semantic-exclusions`). */
   excludedFolders: readonly string[]
+  /** Set for a backfill nobody asked for: it waits while the user types or scrolls. */
+  yieldToUser?: () => Promise<void>
 }): Promise<'completed' | 'aborted' | 'failed'> {
   try {
-    return await backfillEmbeddings(options)
+    return await backfillEmbeddings({
+      ...options,
+      onProgress: (done, total) => publishBackfillProgress({ done, total }),
+    })
   } catch {
     return 'failed'
+  } finally {
+    publishBackfillProgress(null)
   }
 }

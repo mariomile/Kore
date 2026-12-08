@@ -52,6 +52,7 @@ const READS: &[&str] = &[
     "today",
     "search",
     "show",
+    "read",
     "path",
     "open",
     "tasks",

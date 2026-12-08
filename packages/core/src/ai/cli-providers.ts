@@ -51,7 +51,7 @@ export function cliProviderSupportsEdits(id: CliAgentProviderId): boolean {
 /**
  * Whether the engine can mount the app's MCP servers on a run. Cursor cannot:
  * its per-run `.cursor/cli.json` denies MCP by design (read-only posture),
- * and BYOK engines never reach this predicate. Chat tools and Full Access use
+ * and BYOK engines never reach this predicate. The chat Tools toggle uses
  * this predicate before mounting configured MCP servers.
  */
 export function cliProviderSupportsMcp(id: CliAgentProviderId): boolean {

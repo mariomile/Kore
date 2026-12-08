@@ -429,8 +429,96 @@ fn search_warns_when_the_index_is_stale_but_still_returns_rows() {
     assert!(stderr(&output).contains("stale"));
     assert!(stdout(&output).contains("notes/a.md"));
 
+    // Plain words read the note the index is behind on from disk instead.
     let value = json(&kore(&fixture, &["search", "alpha", "--json"]));
-    assert_eq!(value["stale"], true);
+    assert_eq!(value["stale"], false);
+    assert_eq!(value["results"][0]["path"], "notes/a.md");
+    assert_eq!(value["results"][0]["fresh"], true);
+    // Operators filter on indexed fields, so the answer stays stale.
+    let filtered = json(&kore(&fixture, &["search", "alpha path:notes/", "--json"]));
+    assert_eq!(filtered["stale"], true);
+}
+
+#[test]
+fn search_finds_a_note_written_after_the_index_was_built() {
+    let fixture = graph();
+    fixture.write_note("notes/a.md", "# A\n\nold pricing notes\n");
+    fixture.build_index();
+    fixture.write_note("CRM/Ada.md", "# Ada\n\nAda leads pricing at Acme\n");
+    let value = json(&kore(
+        &fixture,
+        &["search", "ada pricing", "--mode", "lexical", "--json"],
+    ));
+    assert_eq!(value["stale"], false);
+    assert_eq!(value["results"][0]["path"], "CRM/Ada.md");
+    assert_eq!(value["results"][0]["snippet"], "Ada leads pricing at Acme");
+    assert_eq!(value["results"][0]["fresh"], true);
+}
+
+#[test]
+fn show_reads_a_long_note_a_page_at_a_time() {
+    let fixture = graph();
+    let body: String = (1..=40)
+        .map(|n| format!("line number {n:02} of the log\n"))
+        .collect();
+    fixture.write_note("Log.md", &format!("# Log\n{body}"));
+    let first = json(&kore(
+        &fixture,
+        &["show", "Log.md", "--max-tokens", "50", "--json"],
+    ));
+    let next = first["nextLine"].as_u64().unwrap();
+    assert!(first["content"].as_str().unwrap().starts_with("# Log\n"));
+    assert!(next > 2 && next < 41);
+    let rest = json(&kore(
+        &fixture,
+        &["show", "Log.md", "--from-line", &next.to_string(), "--json"],
+    ));
+    assert!(rest.get("nextLine").is_none());
+    let whole = format!(
+        "{}{}",
+        first["content"].as_str().unwrap(),
+        rest["content"].as_str().unwrap()
+    );
+    assert_eq!(whole, format!("# Log\n{body}"));
+
+    let many = json(&kore(
+        &fixture,
+        &["read", "Log.md", "--max-tokens", "50", "--json"],
+    ));
+    assert_eq!(many["notes"][0]["nextLine"], next);
+}
+
+#[test]
+fn search_leaves_out_the_run_log_unless_a_path_reaches_in() {
+    let fixture = graph();
+    fixture.write_note("notes/a.md", "# A\n\npricing plan\n");
+    fixture.write_note(
+        "System/runs/2026-12.md",
+        "# Runs\n\nremember: pricing plan\n",
+    );
+    fixture.build_index();
+    // Written after the index: read from disk, and still left out.
+    fixture.write_note(
+        "System/memory/inbox/codex/2026-12-06.md",
+        "# T\n\npricing plan\n",
+    );
+    let paths = |query: &str| -> Vec<String> {
+        let value = json(&kore(
+            &fixture,
+            &["search", query, "--mode", "lexical", "--json"],
+        ));
+        value["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| hit["path"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(paths("pricing plan"), ["notes/a.md"]);
+    assert_eq!(
+        paths("pricing path:System/runs"),
+        ["System/runs/2026-12.md"]
+    );
 }
 
 #[test]
@@ -1879,6 +1967,115 @@ fn grep_finds_every_line_and_skips_private_notes() {
             .len(),
         2
     );
+}
+
+#[test]
+fn grep_narrows_by_folder_skips_the_run_log_and_pages_with_a_cursor() {
+    let fixture = agent_fixture();
+    fixture.write_note("System/runs/2026-12.md", "- remember: the budget is 40k\n");
+    fixture.write_note(
+        "System/memory/inbox/grok/2026-12-06.md",
+        "- fact: budget 40k\n",
+    );
+    fixture.write_note("notes/Archive/Old.md", "# Old\n\nthe old budget\n");
+    let paths = |body: &serde_json::Value| -> Vec<String> {
+        body["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| format!("{}:{}", hit["path"].as_str().unwrap(), hit["line"]))
+            .collect()
+    };
+
+    let everywhere = json(&kore(&fixture, &["--json", "grep", "budget"]));
+    assert_eq!(
+        paths(&everywhere),
+        [
+            "notes/Acme.md:7",
+            "notes/Ada.md:3",
+            "notes/Archive/Old.md:3"
+        ]
+    );
+    assert_eq!(
+        everywhere["excluded"],
+        serde_json::json!(["System/runs/", "System/memory/inbox/"])
+    );
+
+    let narrowed = json(&kore(
+        &fixture,
+        &[
+            "--json",
+            "grep",
+            "--path",
+            "notes",
+            "--exclude",
+            "notes/Archive",
+            "budget",
+        ],
+    ));
+    assert_eq!(paths(&narrowed), ["notes/Acme.md:7", "notes/Ada.md:3"]);
+
+    let runs = json(&kore(
+        &fixture,
+        &["--json", "grep", "--path=System/runs", "budget"],
+    ));
+    assert_eq!(paths(&runs), ["System/runs/2026-12.md:1"]);
+    assert_eq!(
+        runs["excluded"],
+        serde_json::json!(["System/memory/inbox/"])
+    );
+
+    let first = json(&kore(&fixture, &["--json", "grep", "--limit=2", "budget"]));
+    assert_eq!(first["truncated"], true);
+    assert_eq!(first["nextCursor"], "notes/Ada.md#3");
+    let rest = json(&kore(
+        &fixture,
+        &[
+            "--json",
+            "grep",
+            "--limit=2",
+            "--cursor=notes/Ada.md#3",
+            "budget",
+        ],
+    ));
+    assert_eq!(paths(&rest), ["notes/Archive/Old.md:3"]);
+    assert_eq!(rest["truncated"], false);
+    assert!(rest.get("nextCursor").is_none());
+}
+
+#[test]
+fn read_takes_several_notes_whole_or_only_their_frontmatter() {
+    let fixture = agent_fixture();
+    let whole = json(&kore(
+        &fixture,
+        &["--json", "read", "Ada", "notes/Acme.md", "Secret", "Nobody"],
+    ));
+    let paths: Vec<&str> = whole["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| note["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["notes/Ada.md", "notes/Acme.md"]);
+    assert!(whole["notes"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("call Ada"));
+    let missing: Vec<&str> = whole["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|miss| miss["note"].as_str().unwrap())
+        .collect();
+    assert_eq!(missing, ["Secret", "Nobody"]);
+
+    let heads = json(&kore(
+        &fixture,
+        &["--json", "read", "--frontmatter", "Acme", "Ada"],
+    ));
+    assert_eq!(heads["notes"][0]["frontmatter"], "status: active");
+    assert_eq!(heads["notes"][1]["frontmatter"], "");
+    assert!(heads["notes"][0].get("content").is_none());
 }
 
 #[test]

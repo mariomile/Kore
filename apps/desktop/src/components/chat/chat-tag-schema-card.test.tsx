@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { userEvent } from 'vitest/browser'
 import type { AssistantPart, NoteToolResult, TagProperty } from '@kore/core'
 
 const applyTagSchema = vi.hoisted(() => vi.fn<() => Promise<void>>())
@@ -55,19 +54,12 @@ beforeEach(() => {
 })
 
 describe('ChatTagSchemaCard', () => {
-  it('shows what the proposal adds and keeps, and accepts from the keyboard', async () => {
-    const view = await render(<ChatToolChip part={schemaPart()} turnStatus="done" />)
+  it('lands the schema once the reply settles, and Undo writes the old one back', async () => {
+    const view = await render(<ChatToolChip part={schemaPart()} turnStatus="streaming" />)
     await expect.element(view.getByText(/Read on \(read-on\) · Date/)).toBeVisible()
     await expect.element(view.getByText(/Author \(author\) · Text/)).toBeVisible()
 
-    const card = view.getByRole('group', { name: 'Proposed properties for Book' })
-    const element = card.element()
-    if (!(element instanceof HTMLElement)) {
-      throw new TypeError('expected an HTMLElement')
-    }
-    element.focus()
-    await userEvent.keyboard('{Enter}')
-
+    await view.rerender(<ChatToolChip part={schemaPart()} turnStatus="done" />)
     await vi.waitFor(() => {
       expect(applyTagSchema).toHaveBeenCalledWith({
         tag: 'book',
@@ -79,6 +71,35 @@ describe('ChatTagSchemaCard', () => {
       expect(recordDecision).toHaveBeenCalledWith('accepted')
     })
     await view.unmount()
+  })
+
+  it('undoes a rename by moving the values back', async () => {
+    const renamed: TagProperty = { name: 'Written by', key: 'written-by', type: 'text' }
+    const landed = await render(
+      <ChatToolChip
+        part={schemaPart({
+          properties: [renamed],
+          previousProperties: [AUTHOR],
+          renames: [{ from: 'author', to: 'written-by' }],
+          decision: 'accepted',
+        })}
+        turnStatus="done"
+      />,
+    )
+    await expect
+      .element(landed.getByRole('group', { name: 'Changed the properties of Book' }))
+      .toBeVisible()
+    await landed.getByRole('button', { name: 'Undo' }).click()
+    await vi.waitFor(() => {
+      expect(applyTagSchema).toHaveBeenCalledWith({
+        tag: 'book',
+        properties: [AUTHOR],
+        previousProperties: [renamed],
+        renames: [{ from: 'written-by', to: 'author' }],
+      })
+      expect(recordDecision).toHaveBeenCalledWith('rejected')
+    })
+    await landed.unmount()
   })
 
   it('spells out a removal and the values a rename would move', async () => {
@@ -108,26 +129,18 @@ describe('ChatTagSchemaCard', () => {
     await renaming.unmount()
   })
 
-  it('rejects without writing, and keeps a failed accept pending with its reason', async () => {
-    const rejected = await render(<ChatToolChip part={schemaPart()} turnStatus="done" />)
-    await rejected.getByRole('button', { name: 'Reject' }).click()
-    expect(recordDecision).toHaveBeenCalledWith('rejected')
-    expect(applyTagSchema).not.toHaveBeenCalled()
-    await rejected.unmount()
-
-    recordDecision.mockClear()
-    applyTagSchema.mockRejectedValue(
-      new Error('The type’s properties changed since this was proposed.'),
-    )
+  it('leaves an older pending schema to Apply, and keeps a failed write pending with its reason', async () => {
+    applyTagSchema.mockRejectedValue(new Error('The type’s properties changed since this change.'))
     const failed = await render(<ChatToolChip part={schemaPart()} turnStatus="done" />)
-    await failed.getByRole('button', { name: 'Accept' }).click()
+    expect(applyTagSchema).not.toHaveBeenCalled()
+    await failed.getByRole('button', { name: 'Apply' }).click()
     await expect.element(failed.getByRole('alert')).toHaveTextContent('properties changed')
     expect(recordDecision).not.toHaveBeenCalled()
-    await expect.element(failed.getByRole('button', { name: 'Accept' })).toBeVisible()
+    await expect.element(failed.getByRole('button', { name: 'Apply' })).toBeVisible()
     await failed.unmount()
   })
 
-  it('renders a refusal as a plain chip with nothing to accept', async () => {
+  it('renders a refusal as a plain chip with nothing to undo', async () => {
     const refused = await render(
       <ChatToolChip
         part={schemaPart({

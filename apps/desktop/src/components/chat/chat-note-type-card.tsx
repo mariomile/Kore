@@ -4,7 +4,7 @@ import { noteFileStem, type ChatTurn, type NoteToolResult } from '@kore/core'
 import { useApplyNoteType } from '@/hooks/use-apply-note-type'
 import { cn } from '@/lib/utils'
 import { useRouter } from '@/routing/router'
-import { ChatProposalCard } from './chat-proposal-card'
+import { ChatChangeCard } from './chat-change-card'
 
 interface ChatNoteTypeCardProps {
   result: Extract<NoteToolResult, { tool: 'setNoteType' }>
@@ -14,11 +14,11 @@ interface ChatNoteTypeCardProps {
 }
 
 /**
- * The review card for one proposed note type (the `set_note_type` tool):
- * the tag the note would carry, or lose, inside the shared
- * {@link ChatProposalCard} shell. Accept writes the membership through the
- * Type field's own writer (`useApplyNoteType`), re-checked against the note
- * as it is now.
+ * The card for one note type the chat set (the `set_note_type` tool): the
+ * tag the note gains, or loses, inside the shared {@link ChatChangeCard}
+ * shell. The membership lands through the Type field's own writer
+ * (`useApplyNoteType`), re-checked against the note as it is now; Undo
+ * writes the opposite membership the same way.
  */
 export function ChatNoteTypeCard({
   result,
@@ -34,13 +34,13 @@ export function ChatNoteTypeCard({
         ? 'Took a type off'
         : 'Set the type of'
       : result.decision === 'rejected'
-        ? 'Kept the type of'
+        ? 'Undid the type of'
         : result.remove
-          ? 'Proposed taking a type off'
-          : 'Proposed a type for'
+          ? 'Type to take off'
+          : 'New type for'
 
   return (
-    <ChatProposalCard
+    <ChatChangeCard
       toolCallId={result.toolCallId}
       decision={result.decision}
       turnStatus={turnStatus}
@@ -60,7 +60,8 @@ export function ChatNoteTypeCard({
           </span>
         </>
       }
-      onAccept={() => applyNoteType({ path: result.path, tag: result.tag, remove: result.remove })}
+      onApply={() => applyNoteType({ path: result.path, tag: result.tag, remove: result.remove })}
+      onUndo={() => applyNoteType({ path: result.path, tag: result.tag, remove: !result.remove })}
     >
       <div
         className={cn(
@@ -80,6 +81,6 @@ export function ChatNoteTypeCard({
           #{result.tag}
         </button>
       </div>
-    </ChatProposalCard>
+    </ChatChangeCard>
   )
 }

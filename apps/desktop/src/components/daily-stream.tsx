@@ -8,32 +8,32 @@ import {
   type ReactElement,
 } from 'react'
 import { Virtualizer, type VirtualizerHandle } from 'virtua'
-import { dailyPath, isIsoWeekStart } from '@kore/core'
+import { dailyPath } from '@kore/core'
 import { DailyDay } from '@/components/daily-day'
+import { DailyDayHeading } from '@/components/daily-day-heading'
 import { DailyDatePill } from '@/components/daily-date-pill'
-import { WeekEyebrow } from '@/components/weekly/week-entry-points'
 import { ScrollVeil } from '@/components/scroll-veil'
 import type { NoteEditorHandle } from '@/editor/note-editor'
-import { formatDayLabel, todayIso } from '@/lib/dates'
-import { cn } from '@/lib/utils'
-import { useSettings } from '@/providers/settings-provider'
+import { todayIso } from '@/lib/dates'
 import { useToday } from '@/lib/use-today'
 import { createDayWindow, dateAtIndex, indexOfDate, neighborDate } from '@/lib/day-window'
 import { useSetFocusedDailyDate } from '@/providers/focused-daily-provider'
 import { usePaneIsActive } from '@/providers/panes-provider'
 import { useRouter } from '@/routing/router'
-import { clamp } from '@ocavue/utils'
-
-/** Days are promoted to live editors once scroll rests (at most one primary day). */
-const LIVE_AFTER_REST_MS = 150
 
 /** Where a focus lands in a day: a document edge, or a pressed point. */
 type DayFocusPosition = 'start' | 'end' | { x: number; y: number }
 
+/** A day waiting for its editor, and where the caret lands once it mounts. */
+interface PendingDayFocus {
+  date: string
+  position: DayFocusPosition
+}
+
 /** The size guess virtua uses for a row it has not measured yet. */
 export const ESTIMATED_DAY_HEIGHT = 220
 
-interface DailyStreamProps {
+export interface DailyStreamProps {
   /** The day to anchor/scroll to, or the live local day for the `today` route. */
   target: { kind: 'today' } | { kind: 'date'; date: string }
 }
@@ -51,7 +51,7 @@ interface DailyStreamProps {
  * un-layered `.kore-editor` padding reset, which every `@layer utilities` rule
  * loses to regardless of order.
  */
-const CONTENT_GUTTER = 'kore-content-gutter'
+export const CONTENT_GUTTER = 'kore-content-gutter'
 
 /**
  * The daily stream (Plan 06b): a virtualized chronological run of days — past
@@ -75,14 +75,8 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
   // For the veil: the scroll element itself, in state, so its listener
   // attaches on the first real mount.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const scrollElementRef = useRef<HTMLDivElement | null>(null)
-  const attachScrollElement = useCallback((element: HTMLDivElement | null) => {
-    scrollElementRef.current = element
-    setScrollElement(element)
-  }, [])
   const today = useToday()
   const targetDate = target.kind === 'today' ? today : target.date
-  const { settings } = useSettings()
 
   // targetDate is read at arrival time, not reacted to. On the `today` route
   // it follows this component's live clock — the same value that paints the
@@ -137,19 +131,21 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
   // carries the target caret position, applied when the neighbor row mounts and
   // registers. This is independent of the `⌘D` autofocus path (`focusPending`).
   const dayHandlesRef = useRef(new Map<string, NoteEditorHandle>())
-  const pendingFocusRef = useRef<{ date: string; position: DayFocusPosition } | null>(null)
-
-  // Which days run an editor (see `DailyDay`). A day mounts as static text
-  // while the stream moves; once it rests, the days on screen go live.
-  const [live, setLive] = useState<ReadonlySet<number>>(() => new Set())
-  /** Give `date` its editor now, with a focus waiting for it. */
+  // The slot is state so the waiting day renders live; the ref mirrors it so
+  // `registerHandle` reads it without changing identity. Write it through
+  // `setPendingDayFocus`, which keeps the two in step. The one exception is an
+  // arrival, which voids the caret target from its layout effect (no setState
+  // there): the day may stay live until the next press, but it takes no focus.
+  const [pendingDayFocus, setPendingDayFocusState] = useState<PendingDayFocus | null>(null)
+  const pendingFocusRef = useRef<PendingDayFocus | null>(null)
+  const setPendingDayFocus = useCallback((next: PendingDayFocus | null) => {
+    pendingFocusRef.current = next
+    setPendingDayFocusState(next)
+  }, [])
+  /** Give `date` its editor, with the caret waiting for it at `position`. */
   const wakeDay = useCallback(
-    (date: string, position: DayFocusPosition) => {
-      pendingFocusRef.current = { date, position }
-      const index = indexOfDate(dayWindow, date)
-      setLive((current) => (current.has(index) ? current : new Set(current).add(index)))
-    },
-    [dayWindow],
+    (date: string, position: DayFocusPosition) => setPendingDayFocus({ date, position }),
+    [setPendingDayFocus],
   )
 
   const focusDay = useCallback((handle: NoteEditorHandle, position: DayFocusPosition) => {
@@ -175,11 +171,14 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
       dayHandlesRef.current.set(date, handle)
       const pending = pendingFocusRef.current
       if (pending?.date === date) {
-        pendingFocusRef.current = null
+        // The day taking the caret becomes the focused day in the same
+        // commit, so it stays live once the request is gone.
+        setFocusIndex(indexOfDate(dayWindow, date))
+        setPendingDayFocus(null)
         focusDay(handle, pending.position)
       }
     },
-    [focusDay],
+    [dayWindow, focusDay, setPendingDayFocus],
   )
 
   // The date heading is stream chrome outside the editor, so a click on it
@@ -219,15 +218,22 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
         focusDay(mounted, position)
         return true
       }
-      // The neighbor is virtualized away: queue the focus, then scroll its row
-      // into the rendered range so it mounts and `registerHandle` applies it.
-      pendingFocusRef.current = { date: target, position }
-      virtualizerRef.current?.scrollToIndex(indexOfDate(dayWindow, target), {
-        align: direction === 'up' ? 'end' : 'start',
-      })
+      // The neighbor has no editor: queue the focus so its row goes live and
+      // `registerHandle` applies it. A row already rendered (a static preview)
+      // mounts in place and `setSelection` scrolls the caret into view; only a
+      // row virtualized away needs the stream scrolled to it.
+      wakeDay(target, position)
+      const index = indexOfDate(dayWindow, target)
+      if (
+        scrollElement?.querySelector(`section[data-index="${CSS.escape(String(index))}"]`) == null
+      ) {
+        virtualizerRef.current?.scrollToIndex(index, {
+          align: direction === 'up' ? 'end' : 'start',
+        })
+      }
       return true
     },
-    [dayWindow, focusDay],
+    [dayWindow, focusDay, wakeDay, scrollElement],
   )
 
   // Re-anchor on every explicit arrival (`arrivalSeq` bumps even when ⌘D is
@@ -276,93 +282,19 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
     }
   }, [])
 
-  // The focused day and its direct neighbors stay mounted wherever the
-  // viewport goes: the caret (and an edit still flushing) lives in that
-  // editor, and ArrowUp/ArrowDown across a day boundary lands without a
-  // mount. Everything else is virtua's pixel-based range. Deliberately not
-  // anchored to the scroll position too: a day mounting above the viewport
-  // grows from its size estimate to its real height, virtua shifts the
-  // offset to compensate, the offset names a new row, and a window around
-  // that row mounts and unmounts more days, each growing again. With long
-  // days (an Obsidian vault's agent logs) that loop re-read and re-mounted
-  // the same notes hundreds of times in one scroll.
-  const keepMounted = useMemo(() => {
-    const keepMounted = new Set<number>()
-    for (let delta = -1; delta <= 1; delta++) {
-      keepMounted.add(clamp(focusIndex + delta, 0, dayWindow.count - 1))
-    }
-    return Array.from(keepMounted).sort((left, right) => left - right)
-  }, [focusIndex, dayWindow.count])
-
-  // Once the scroll rests, promote at most ONE primary visible day (the day
-  // spanning the viewport's upper reading anchor) instead of mounting 3–5 full
-  // ProseMirror editors simultaneously. Every other visible day stays static
-  // until clicked/focused (`wakeDay`), and off-screen days drop out of `live`
-  // so editors never pile up during long scroll sessions.
-  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const promoteVisible = useCallback(() => {
-    const scroller = scrollElementRef.current
-    if (scroller === null) {
-      return
-    }
-    const view = scroller.getBoundingClientRect()
-    const anchorY = view.top + Math.min(view.height * 0.3, 180)
-    let primary: number | null = null
-    let bestDistance = Infinity
-    for (const row of scroller.querySelectorAll<HTMLElement>('section[data-index]')) {
-      const index = Number(row.dataset.index)
-      const box = row.getBoundingClientRect()
-      if (box.bottom <= view.top || box.top >= view.bottom) {
-        continue
-      }
-      const distance =
-        box.top <= anchorY && box.bottom >= anchorY
-          ? 0
-          : Math.min(Math.abs(box.top - anchorY), Math.abs(box.bottom - anchorY))
-      if (distance < bestDistance) {
-        bestDistance = distance
-        primary = index
-      }
-    }
-    setLive((current) => {
-      const next = new Set<number>()
-      if (primary !== null) {
-        next.add(primary)
-      }
-      return next.size === current.size && [...next].every((index) => current.has(index))
-        ? current
-        : next
-    })
-  }, [])
-  const scheduleRest = useCallback(() => {
-    if (restTimer.current !== null) {
-      clearTimeout(restTimer.current)
-    }
-    restTimer.current = setTimeout(promoteVisible, LIVE_AFTER_REST_MS)
-  }, [promoteVisible])
-  useEffect(() => {
-    if (!warm) {
-      return
-    }
-    scheduleRest()
-    return () => {
-      if (restTimer.current !== null) {
-        clearTimeout(restTimer.current)
-      }
-    }
-  }, [warm, scheduleRest, arrivalSeq, entryId])
-  const keepMountedSet = useMemo(() => new Set(keepMounted), [keepMounted])
+  // The caret and any pending save belong to the focused editor. Its
+  // neighbours can stay static until cross-day arrow navigation requests one.
+  const keepMounted = useMemo(() => [focusIndex], [focusIndex])
   return (
     // The wrapper anchors the scroll veil to the stream's top edge; the
     // scrolling element itself keeps the testid and every handler.
     <div className="relative h-full">
       <div
-        ref={attachScrollElement}
+        ref={setScrollElement}
         data-testid="daily-stream"
         className="kore-daily-stream h-full overflow-auto"
         onScroll={(event) => {
           saveScrollState(event.currentTarget.scrollTop)
-          scheduleRest()
         }}
         // An explicit click/touch picks its own focus target — a focus still
         // pending for a day whose editor hasn't mounted yet must not steal the
@@ -370,7 +302,7 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
         // still land focus in today once its editor mounts.
         onPointerDownCapture={() => {
           focusPending.current = null
-          pendingFocusRef.current = null
+          setPendingDayFocus(null)
         }}
       >
         <Virtualizer
@@ -392,13 +324,7 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
             const focusSelection =
               pendingFocus !== null && pendingFocus.date === date ? pendingFocus.selection : null
             const autoFocus = focusSelection !== null
-            // The day the caret is in (or is about to be in) and its
-            // neighbors always run their editor, like `keepMounted`.
-            const isLive =
-              autoFocus ||
-              keepMountedSet.has(index) ||
-              live.has(index) ||
-              pendingFocusRef.current?.date === date
+            const isLive = autoFocus || index === focusIndex || pendingDayFocus?.date === date
             return (
               <section
                 key={date}
@@ -414,26 +340,12 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
                   setFocusIndex(index)
                 }}
               >
-                {/* Each week opens from its first day: a quiet eyebrow over
-                  Monday's subject, the stream's only week marker. */}
-                {isIsoWeekStart(date) ? (
-                  <WeekEyebrow date={date} className={cn('mb-2', CONTENT_GUTTER)} />
-                ) : null}
-                {/* The date is the day's display-sized subject, today tinted
-                  brand. The hairline under it belongs to the content column
-                  (the inner span), not the pane edge. */}
-                <h2
-                  className={cn(
-                    'kore-daily-subject mb-4',
-                    CONTENT_GUTTER,
-                    isToday && 'text-accent',
-                  )}
+                <DailyDayHeading
+                  date={date}
+                  isToday={isToday}
+                  gutterClassName={CONTENT_GUTTER}
                   onClick={() => handleSubjectClick(date)}
-                >
-                  <span className="block border-b border-border pb-3">
-                    {formatDayLabel(date, settings.dateFormat)}
-                  </span>
-                </h2>
+                />
                 <DailyDay
                   live={isLive}
                   onActivate={wakeDay}

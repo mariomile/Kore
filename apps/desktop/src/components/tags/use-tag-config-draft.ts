@@ -20,7 +20,6 @@ import {
   type PendingRename,
 } from '@/lib/tags/schema-renames'
 import { readTagDefinition, saveTagType } from '@/lib/tags/tag-type-write'
-import { useVaultFolders } from '@/hooks/use-vault-folders'
 import { useGraph } from '@/providers/graph-provider'
 import {
   draftsForNewSchema,
@@ -85,8 +84,6 @@ export interface TagConfigDraft {
   /** The type's home folder (`folder:`): where its new notes are born. */
   folder: string | null
   setFolder: (folder: string | null) => void
-  /** Every vault folder the Folder field offers, depth-first. */
-  folders: string[]
   templates: TemplateEntry[]
   parents: string[]
   setParents: (parents: string[]) => void
@@ -144,7 +141,6 @@ export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDr
   const [template, setTemplate] = useState<string | null>(null)
   const [templates, setTemplates] = useState<TemplateEntry[]>([])
   const [folder, setFolder] = useState<string | null>(null)
-  const folders = useVaultFolders()
   const [icon, setIcon] = useState<string | null>(null)
   // The tags this one builds on (Plan 33 B2) and the ones it may pick.
   const [parents, setParents] = useState<string[]>([])
@@ -424,7 +420,6 @@ export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDr
     templates,
     folder,
     setFolder,
-    folders,
     parents,
     setParents,
     parentCandidates,

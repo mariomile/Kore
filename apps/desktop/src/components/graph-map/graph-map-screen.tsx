@@ -114,7 +114,7 @@ export function GraphMapScreen({ focus = null }: GraphMapScreenProps): ReactElem
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-none items-baseline gap-3 py-5 pr-7 pl-12">
-        <h1 className="app-page-title text-text">Graph</h1>
+        <h1 className="app-bar-title text-text">Graph</h1>
         <span className="whitespace-nowrap text-xs text-text-muted">
           {shown.nodes.length} notes · {shown.edges.length} links
           {matches === null ? '' : ` · ${matches.size} highlighted`}

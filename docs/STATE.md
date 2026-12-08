@@ -1,32 +1,48 @@
 # Kore working state
 
-## 2026-12-07 — Kore Native parity pass (branch claude/project-thread-kx32n2, not on master)
+## 2026-12-07 — 0.175.0
 
-- Moved: keyboard toolbar with every Tauri tool, native swipe back, theme-coloured window (no black band on keyboard close), week strip follows the pager, phone-added tasks survive Mac edits. Merged parallel slices for settings (all pages, themes and accents repaint live), tasks (filters, archive, recurring `@repeat` spawns the next, due times), chrome (note header with icon, tag chips, properties, grouped backlinks, daily backlinks) and search (pull-down global sheet, `#tag` filtering, pinned on top). Every haptic goes through `Haptics` and respects the Settings switch.
-- Verified in the simulator on a synthetic vault: each feature above by hand, with screenshots in `apps/ios-native/bench/screenshots/v18-*`. Dark swipe back was recorded frame by frame and shows no black band. The device archive builds as 0.1.0 (2). It has not been uploaded to TestFlight.
-- Merged the editor slice: inline pictures with a lightbox, X post cards with round avatars, link cards, callouts, tables, date chips, wiki link create and aliases, paste of pictures and links, outline rail, `+ [ ]` tasks, tappable #tags. Cards now sit on the page margins. Checked in the simulator on a synthetic X note, in light and dark (`v18-10` to `v18-13`). The device archive was rebuilt after the merge. The audit with updated statuses is in `apps/ios-native/bench/parity.md`.
-- Fixed the editor bug where Return on a bullet hid the new line (owner report): with the keyboard up, UIKit scrolled to the end of the room below the text and threw every line out of view, and an empty `- ` item collapsed to zero height under the footer. `NoteTextView.scrollRectToVisible` now scrolls only to the laid-out text in the page left above the keyboard; list paragraphs keep a body-line minimum height; the footer sits at the laid-out text end. Checked Return on bullets, tasks, numbers, an empty item, a long list, a normal note, Paper and Space (`v18-14-*`).
-- Note page pass (owner report: properties not visible, no outline, the top bar vanished on scroll). The bar no longer minimizes on scroll and shows the note title once the header scrolls away. Properties are vertical rows as Tauri's note field list: kind glyph and name, wrapping value, dates in words, links in the accent, checkbox flips in place, empty fields fold behind "N empty", "Add a property" always there; the name opens Edit, Rename (loose keys) and Remove (typed fields clear). The properties sheet gets the same actions on long press and a remove menu in each editor. Outline: a bar button opens every heading indented with the current one marked, a tap jumps; the rail dashes are visible now; `[[#Heading]]` links drop the `#` and jump inside the note. Checked rename, remove, add, fold, checkbox, outline and heading jump on a synthetic note, Space and Light (`v18-15-*`).
-- Build 3 (branch claude/project-thread-nngeb2): the tab bar slides away when you scroll down a note, a day or a list. It comes back when you scroll up, at the end, and on every screen change. Only finger scrolls move it. Task metadata (`@16:30`, `@repeat(...)`, dates, `!!`/`!`) reads as chips in the editor, backlinks, list rows, cards and long-press previews (`MetaText`). The widget controls open the app through `korenative://capture` and `korenative://new` (`OpenURLIntent`), so a reinstall no longer crashes the widget extension. An X card that ends a note stops under its last line. `KoreNativeUITests/PageTests` covers the note page, the tab bar, lists, the X post card and Return at the end of a long bullet (`bench/make-page-vault.py` builds the vault). Shots in light and dark: `bench/screenshots/v19-*`. Not uploaded to TestFlight.
-- Feature parity push (owner, 2026-12-07: "non deve mancare nulla", native UX allowed; Tauri stays the main app). Landed on claude/project-thread-nngeb2:
-  - Writing settings: Start with a bullet (an untouched note stays empty on disk), Bullet after a heading, Smooth caret animation (an overlay caret, because iOS 27 keeps `cursorView` out of the view tree; the system caret is masked). `WritingTests`.
-  - Block selection, as Tauri's iPhone app: swipe a block left to select it, swipe right to complete a task or indent. Taps add or drop blocks. The action bar takes the tab bar's place with Turn into (styles, list kinds, move and indent steps, Duplicate, Copy), Date (becomes a dated to-do), Move to note (`[[Note#^id]]` links follow) and Delete. The navigation stack's swipe back from the content waits for the block swipe. `BlockTests` checks the file on disk, light and dark (`v20-blocks-*`).
-  - Merged agent slices: Vault (several vaults, onboarding, iCloud Drive, open from GitHub as a one-time copy, delete; `v20-vault-*`), Agents with real marks, Memory screen, Connected apps with Granola and Readwise syncing natively (`v20-agents-*`), AI settings with every provider, ChatGPT sign-in, saved prompts, Ask AI on a selection and audio memos (unit-tested; the UI flow and `v20-ai-*` shots are still to run).
-  - Unit tests moved to their own scheme `KoreNativeUnit` (Debug), since `@testable` breaks the main scheme's Release build.
-  - Unverified: real iCloud (needs the iCloud capability on the app, widget and share App IDs before the next TestFlight), real Granola/Readwise/provider keys, Keychain (unsigned simulator builds).
-- Still missing vs Tauri (agents at work): embeds, Mermaid, iframe, YouTube, block zoom; typed property editors, icon and cover, private, weekly note, templates; search operators, folder actions, task reminders; Sync page; chat steering and tools; share destination, record widget, quick actions. Collections deliberately deferred.
-- Gotchas: an `.id()` on the whole Settings NavigationStack pops to root on every theme tap, so put it on the list and the destination instead. Views hosted inside the UITextView (header, backlinks footer) need `.repaintsWithAppearance()`. `simctl spawn defaults write` does not change the app's theme while it runs, so switch themes through the UI. Never put the editor's bottom room in `contentInset`: taller than the page above the keyboard, it stops TextKit 2 from drawing new lines. When driving the simulator, wait for the keyboard before typing or the first keys are lost.
+- Shipped #783 GitHub connect for anyone (Kore Sync app public, token fallback; old app slug gone, so earlier builds can't grant access); #869 Claude connector prefilled as Kore (Worker 0.6.2); #866 lag over 100 ms logged locally. First release built signed + notarized from the start (#871 Developer ID identity only).
 
-## 2026-12-06 — Kore Native experiment (branch claude/project-thread-8mb9ds, not on master)
+## 2026-12-07 — 0.174.0
 
-- Overview video of the SwiftUI iPhone app: `apps/ios-native/bench/video/kore-native-overview.mp4` (4:55, captions in Italian, synthetic vault, demo chat). Walked by the new `KoreNativeUITests` XCUITest target (`TourTests.swift`). Verified by a still grid of the final cut.
-- Fixed: today's meetings often missing in Daily (one calendar reader shared by the three pager pages); each day page now reads its own (`TodayScreen.swift`).
-- Open in the native app: photo insert from the `/` menu does nothing on the simulator; numbered lists continue with "1."; no long-press link preview in the editor.
-- Gotchas: `simctl recordVideo` timestamps drift from wall clock under load, so caption timing was calibrated against the test's screenshots; XcodeGen generates the three `Info.plist` files (left untracked).
+- Shipped #855 iPhone chat alive (live thinking, 17pt, edge-to-edge sheet, focus on notes); #863 quiet one-line location in every bar; #854 Last opened sort + one shape per view; #862 AI in Kore / Other AIs settings, Approve memory writes removed.
+
+## 2026-12-06 — 0.173.0
+
+- Shipped the Mac lag fixes #861 (embedding no longer floods memory, yields to typing/scrolling) and #856 (short day no longer scrolls); #860 chat edits land with Undo; #858 searchable folder tree for type folder and Move to; #824 Mac fast launch skips the loading mark.
+
+## 2026-12-06 — 0.172.0
+
+- Shipped #857 chat can always edit notes (iPhone was read-only; mode picker removed); #853 Granola sync survives a failing meeting and shows errors; #848 HTML card live previews capped (iPhone reload); #851 cyber-brain 0.6; #849 + #852 CLI/MCP fresh search, read_notes, token budgets, eval gate.
+
+## 2026-12-06 — 0.171.0
+
+- Shipped #842 sync clears stale git locks (iPhone Sync now button); #843 iPhone folder pages list every note and swipe back; #808 Kore Cloud memory run record per agent write (Worker 0.6.0); #818 title-less notes show their name as title; #826 Mac background updates; #845 one Agents list (Worker 0.6.1); #827 caret restored on Back; #829 heading fold; #828 On this day; #830 focus mode; #839 daily setup in Settings; #846 kore grep by folder + batched MCP commits. The Mac app also links compiler-rt for ggml's @available checks. Mac DMG needed minimumSystemVersion 11.0 (llama.cpp needs macOS 10.15+). First Mac DMG since 0.169.0 (0.169.1 and 0.170.0 Mac builds blocked by the Developer ID .p12); Release DMG gains an `unsigned` dispatch switch for that case.
+
+## 2026-12-05 — 0.170.0
+
+- Shipped #840 daily notes one day per page on Mac (continuous stream in Settings); #800 PDFs and HTML pages open as pages and list on the Notes page; #835 multilingual semantic search (new on-device model); #836 semantic search on iPhone; #838 nested/named daily formats and Periodic Notes; #825 save retried once. Also first Mac build with #832 (0.169.1 never got a Mac DMG). CI: #831 Windows installer, #823 certificate preflight.
+
+## 2026-12-04 — 0.169.1
+
+- Shipped #832: the Details Outline follows the note on screen, not a hidden tab.
+
+## 2026-12-03 — 0.169.0
+
+- Shipped #809: incoming backlinks ••• menu (expand/collapse all, sort by title, date or mentions; N mentions count), Mac and iPhone. #817: daily stream keeps only the focused day as a live editor while scrolling; arrow-key day moves no longer jump.
+
+## 2026-12-03 — 0.168.0
+
+- Shipped #812: iPhone chat opens as a sheet growing from the Chat button; one conversation menu (recent, rename, copy, save as note, delete) on Mac and iPhone; replies stop listing unrelated search hits as notes used.
+
+## 2026-12-03 — 0.167.1
+
+- Shipped #814: overlay occlusion re-checks on transitionend/animationend, so a menu moved by top/left under reduced motion (0.01ms transitions) hides the browser page; overlay tests drive frames by hand (fixes the recurring WebKit failure). #813: vendored tao 0.35.3 keeps the iOS scene configuration alive under the iOS 27 SDK.
 
 ## 2026-12-02 — 0.167.0
 
-- Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac).
+- Shipped #801: Memory lists implicit sessions from run records (cyber-brain 0.5 SPEC 4.6.1) next to written episodes, Mac and iPhone. #804: one-tap Update memory on the Mac to the bundled kit 0.5. #799: iPhone icons drawn with one 1.5pt stroke at every size. #805: iPhone Memory gets the Overview (shared components with the Mac). #810: Memory drops the duplicated Next list from episode summaries; agent presence clock idles while agents only await Undo.
 
 ## 2026-12-02 — 0.166.2
 

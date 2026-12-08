@@ -5,11 +5,9 @@ import {
   activeAgentProfileSchema,
   aiProvidersSchema,
   aiPromptsSchema,
-  chatModeSchema,
   chatModelSelectionSchema,
   chatSystemPromptSchema,
   defaultAiProviderIdSchema,
-  memoryWriteApprovalSchema,
   transcriptionFormatSchema,
   transcriptionModelsSchema,
   transcriptionLanguageSchema,
@@ -40,6 +38,7 @@ import {
 import {
   allNotesFilterTagsSchema,
   allNotesSortSchema,
+  backlinkSortSchema,
   allNotesFileKindSchema,
   folderPagesWithoutSubfoldersSchema,
   allNotesViewSchema,
@@ -58,6 +57,7 @@ import {
   editorBulletAfterHeadingSchema,
   editorDefaultBulletSchema,
   editorFontFamilySchema,
+  dailyLayoutSchema,
   editorFullWidthSchema,
   editorLineAuthorsSchema,
   editorLineSpacingSchema,
@@ -94,7 +94,7 @@ export * from './schema-editor'
 
 /**
  * Whether semantic search is on. Off by default — turning it on downloads the
- * ~90MB embedding model, and that first network fetch is the user's call
+ * ~330MB embedding model, and that first network fetch is the user's call
  * (Plan 09). Later launches load the cached model because this flag is set.
  */
 export const semanticSearchEnabledSchema = z.boolean().catch(false)
@@ -108,6 +108,14 @@ export const semanticSearchEnabledSchema = z.boolean().catch(false)
  * entirely.
  */
 export const describeAssetsSchema = z.boolean().catch(true)
+
+/**
+ * Whether the desktop app downloads and installs a found update in the
+ * background. On by default: the new version is on disk before the user
+ * notices, and the next launch (or a restart they choose) runs it. Off keeps
+ * the old flow — the update waits for the user to install it.
+ */
+export const autoInstallUpdatesSchema = z.boolean().catch(true)
 
 /**
  * Whether the user has finished the mobile onboarding choice (Plan 19, step
@@ -364,6 +372,7 @@ const settingsDocumentSchema = z.looseObject({
   editorSmoothCaretAnimation: editorSmoothCaretAnimationSchema,
   editorTextSize: editorTextSizeSchema,
   editorFullWidth: editorFullWidthSchema,
+  dailyLayout: dailyLayoutSchema,
   editorLineAuthors: editorLineAuthorsSchema,
   editorFontFamily: editorFontFamilySchema,
   editorLineSpacing: editorLineSpacingSchema,
@@ -378,6 +387,7 @@ const settingsDocumentSchema = z.looseObject({
   hiddenDetailsSections: hiddenDetailsSectionsSchema,
   semanticSearchEnabled: semanticSearchEnabledSchema,
   describeAssets: describeAssetsSchema,
+  autoInstallUpdates: autoInstallUpdatesSchema,
   transcriptionFormat: transcriptionFormatSchema,
   transcriptionModels: transcriptionModelsSchema,
   transcriptionLanguage: transcriptionLanguageSchema,
@@ -400,6 +410,7 @@ const settingsDocumentSchema = z.looseObject({
   allNotesFilterTags: allNotesFilterTagsSchema,
   allNotesView: allNotesViewSchema,
   allNotesSort: allNotesSortSchema,
+  backlinksSort: backlinkSortSchema,
   allNotesFileKind: allNotesFileKindSchema,
   folderPagesWithoutSubfolders: folderPagesWithoutSubfoldersSchema,
   savedSearches: savedSearchesSchema,
@@ -433,9 +444,7 @@ const settingsDocumentSchema = z.looseObject({
   defaultAiProviderId: defaultAiProviderIdSchema,
   chatModelSelection: chatModelSelectionSchema,
   chatSystemPrompt: chatSystemPromptSchema,
-  chatMode: chatModeSchema,
   activeAgentProfile: activeAgentProfileSchema,
-  memoryWriteApproval: memoryWriteApprovalSchema,
   agentRoutines: agentRoutinesSchema,
   mcpServers: mcpServersSchema,
   ownMcpVaults: ownMcpVaultsSchema,

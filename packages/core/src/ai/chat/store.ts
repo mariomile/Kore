@@ -81,6 +81,14 @@ const toolCallSchema = z.discriminatedUnion('tool', [
   }),
 ])
 
+const propertyValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()),
+  z.null(),
+])
+
 const toolResultSchema = z.discriminatedUnion('tool', [
   z.object({
     tool: z.literal('search'),
@@ -147,7 +155,10 @@ const toolResultSchema = z.discriminatedUnion('tool', [
     path: z.string(),
     key: z.string(),
     error: z.string().nullable(),
-    value: z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+    value: propertyValueSchema,
+    previous: propertyValueSchema.optional(),
+    // Transcripts saved before property changes took a decision read as pending.
+    decision: z.enum(['pending', 'accepted', 'rejected']).default('pending'),
   }),
   z.object({
     tool: z.literal('editNote'),
@@ -204,16 +215,14 @@ const partSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('changes'), paths: z.array(z.string()) }),
   z.object({
     kind: z.literal('context'),
-    notes: z.array(
-      z.object({
-        path: z.string(),
-        title: z.string(),
-        excerpt: z.string(),
-        source: z.enum(['mention', 'recall']),
-      }),
-    ),
+    notes: z.array(z.object({ path: z.string(), title: z.string(), excerpt: z.string() })),
   }),
   z.object({ kind: z.literal('steer'), text: z.string() }),
+  z.object({
+    kind: z.literal('thinking'),
+    text: z.string(),
+    durationMs: z.number().nullable(),
+  }),
   z.object({
     kind: z.literal('step'),
     step: z.object({
@@ -265,8 +274,10 @@ function upgradeLegacyReadPart(part: unknown): unknown {
     const { path, title, error, ...rest } = rawResult
     upgraded['result'] = { ...rest, notes: [{ path, title: title ?? null, error: error ?? null }] }
   }
+  // A property chip from before proposals: the tool had already written it,
+  // so it reads as landed (there is nothing to apply, and no value to undo to).
   if (isRecord(rawResult) && rawResult['tool'] === 'setProperty' && !('value' in rawResult)) {
-    upgraded['result'] = { ...rawResult, value: null }
+    upgraded['result'] = { ...rawResult, value: null, decision: 'accepted' }
   }
   return upgraded
 }
@@ -294,8 +305,23 @@ function upgradeLegacyStepPart(part: unknown): unknown {
   }
 }
 
+/**
+ * Drop the notes automatic recall attached to turns saved before it was
+ * removed: they were search hits, not context the user chose, and showing
+ * them as "notes used" read as random. `[[mentions]]` stay.
+ */
+function upgradeLegacyContextPart(part: unknown): unknown {
+  if (!isRecord(part) || part['kind'] !== 'context' || !Array.isArray(part['notes'])) {
+    return part
+  }
+  return {
+    ...part,
+    notes: part['notes'].filter((note: unknown) => !isRecord(note) || note['source'] !== 'recall'),
+  }
+}
+
 function upgradeLegacyPart(part: unknown): unknown {
-  return upgradeLegacyStepPart(upgradeLegacyReadPart(part))
+  return upgradeLegacyContextPart(upgradeLegacyStepPart(upgradeLegacyReadPart(part)))
 }
 
 const partsSchema: z.ZodType<AssistantPart[]> = z.array(z.preprocess(upgradeLegacyPart, partSchema))
@@ -368,6 +394,15 @@ export async function saveChatMessage(input: {
 /** Delete a conversation and its messages (for `generation`). */
 export async function deleteChatConversation(id: string, generation: number): Promise<void> {
   await call('chat_conversation_delete', { id, generation }, voidSchema)
+}
+
+/** Rename a conversation (for `generation`). */
+export async function renameChatConversation(
+  id: string,
+  title: string,
+  generation: number,
+): Promise<void> {
+  await call('chat_conversation_rename', { id, title, generation }, voidSchema)
 }
 
 /** The most recently active conversations, newest first. */

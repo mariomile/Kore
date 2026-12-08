@@ -64,7 +64,7 @@ export function McpSection(): ReactElement {
     <SettingsSection id="mcp">
       <SettingsField
         legend="MCP servers"
-        description="Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to the OS keychain. To let other agents use this vault, see Agents → Agent access."
+        description="Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to the OS keychain. To let your other AIs use this vault, see Other AIs."
       >
         <ul className="mt-3 space-y-2">
           {servers.map((server) => (

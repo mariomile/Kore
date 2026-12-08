@@ -4,14 +4,13 @@ import { Note, SearchOff, SortVertical } from '@/components/icons'
 import {
   fileKindShowsNotes,
   foldTag,
+  pagesBesideNotes,
   listNoteTags,
-  sortLooseFiles,
   sortNoteList,
   type AllNotesSort,
   type NoteTagFacet,
 } from '@kore/core'
 import { useLooseFilesQuery } from '@/components/all-notes/folder-files'
-import { FileRowList } from '@/mobile/file-row-list'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -36,6 +35,7 @@ import { SearchInput } from '@/mobile/search-input'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
 import { AllNotesSortDrawer, allNotesSortSummary } from '@/mobile/all-notes-sort-drawer'
+import { useNoteOpensFor } from '@/lib/note-opens'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -115,30 +115,36 @@ export function MobileAllNotes({
   // The index already returns the default order (pinned, then newest), so
   // only another sort pays for a client-side pass.
   const sort = settings.allNotesSort
+  const openedAt = useNoteOpensFor(sort)
   const rows = useMemo(() => {
     const ordered =
-      feed?.recall === true && sort !== 'updated-desc' ? sortNoteList(feed.hits, sort) : hits
+      feed?.recall === true && sort !== 'updated-desc'
+        ? sortNoteList(feed.hits, sort, openedAt)
+        : hits
     return (ordered ?? []).map(rowForHit)
-  }, [feed, hits, sort])
+  }, [feed, hits, sort, openedAt])
   // A file-type badge lists the vault's loose files of that kind in place of
-  // the notes: the cards a folder page shows, from every folder.
+  // the notes: the cards a folder page shows, from every folder. With no
+  // badge, the PDFs and HTML pages are listed among the notes, as on the Mac.
   const filesOnly = !fileKindShowsNotes(filters.fileKind)
+  const showsPages = filters.fileKind === null
   const { files: vaultFiles, loading: filesLoading } = useLooseFilesQuery(
-    filesOnly ? '' : null,
+    filesOnly || showsPages ? '' : null,
     true,
   )
   const files = useMemo(
     () => filesForFilters(vaultFiles, parsed.text, filters),
     [vaultFiles, parsed.text, filters],
   )
-  // The list layout's rows, in the persisted sort (the grid sorts its cards).
-  const listedFiles = useMemo(() => sortLooseFiles(files, sort), [files, sort])
+  const pages = useMemo(() => (showsPages ? pagesBesideNotes(files) : []), [showsPages, files])
   const { resolveImageUrl, openAsset } = useAssetPersistence(graph?.generation ?? null)
   const { openAsset: openFile, viewer: fileViewer } = useAssetOpener({
     resolveUrl: resolveImageUrl,
     openExternally: openAsset,
   })
   const openVaultFile = (path: string): void => void openFile(path)
+  // Search results keep their relevance order, with the pages after them.
+  const ranked = feed?.recall !== true
   const [sorting, setSorting] = useState(false)
   const pristine = parsed.text === '' && !parsed.filtered
   const view: NotesLayout = settings.allNotesView === 'grid' ? 'grid' : 'list'
@@ -211,7 +217,13 @@ export function MobileAllNotes({
             onOpenFile={openVaultFile}
           />
         ) : (
-          <FileRowList files={listedFiles} onOpen={openVaultFile} />
+          <NoteRowList
+            rows={NO_ROWS}
+            onOpen={openVaultFile}
+            onDeleted={removeDeletedRow}
+            files={files}
+            onOpenFile={openVaultFile}
+          />
         )
       ) : isError ? (
         <div
@@ -233,19 +245,28 @@ export function MobileAllNotes({
         >
           <Spinner className="size-5 text-text-muted" />
         </div>
-      ) : (hits ?? []).length === 0 ? (
+      ) : (hits ?? []).length === 0 && pages.length === 0 ? (
         pristine ? (
           <Empty icon={<Note className="size-6" />} message="No notes yet" />
         ) : (
           <Empty icon={<SearchOff className="size-6" />} message="No matches" />
         )
       ) : view === 'grid' ? (
-        <NoteCardGrid rows={rows} onOpen={(path) => navigate(routeForPath(path))} />
+        <NoteCardGrid
+          rows={rows}
+          onOpen={(path) => navigate(routeForPath(path))}
+          files={pages}
+          onOpenFile={openVaultFile}
+          ranked={ranked}
+        />
       ) : (
         <NoteRowList
           rows={rows}
           onOpen={(path) => navigate(routeForPath(path))}
           onDeleted={removeDeletedRow}
+          files={pages}
+          onOpenFile={openVaultFile}
+          ranked={ranked}
         />
       )}
       <AllNotesSortDrawer

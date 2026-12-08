@@ -7,7 +7,17 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.167.0 (2026-12-02): #801 Memory shows every agent session; #804 one-tap memory kit update on the Mac; #799 lighter iPhone icons; #805 iPhone Memory Overview.
+- 0.175.0 (2026-12-07): #783 GitHub connect for anyone; #869 Kore connector name/icon; #866 lag log; signed + notarized Mac build.
+- 0.174.0 (2026-12-07): #855 iPhone chat alive; #863 quiet location line; #854 Last opened sort; #862 AI settings split.
+- 0.173.0 (2026-12-06): #861 + #856 Mac lag fixes; #860 chat edits with Undo; #858 folder tree picker; #824 fast Mac launch.
+- 0.172.0 (2026-12-06): #857 chat edits on iPhone; #853 Granola sync errors; #848 HTML previews; #851 cyber-brain 0.6; #849 #852 MCP reads.
+- 0.171.0 (2026-12-06): #842 sync lock cleanup; #843 iPhone folder pages; #808 Kore Cloud memory run records; #818 title-less notes titled by name; #826 background updates; #845 Agents list; #827 caret on Back; #829 heading fold; #828 On this day; #830 focus mode; #839 daily setup; #846 CLI grep/MCP commits.
+- 0.170.0 (2026-12-05): #840 daily one day per page; #800 PDFs/HTML as pages; #835 multilingual semantic search; #836 iPhone semantic search; #838 Obsidian daily formats; #825 save retry.
+- 0.169.1 (2026-12-04): #832 Outline follows the visible note.
+- 0.169.0 (2026-12-03): #809 backlinks menu with sort and expand/collapse; #817 smoother daily scrolling.
+- 0.168.0 (2026-12-03): #812 chat as a sheet from its button with one conversation menu.
+- 0.167.1 (2026-12-03): #814 browser page hides under menus with reduced motion; #813 iOS 27 SDK launch crash fix.
+- 0.167.0 (2026-12-02): #801 Memory shows every agent session; #804 one-tap memory kit update on the Mac; #799 lighter iPhone icons; #805 iPhone Memory Overview; #810 quieter agent clock, no duplicate Next list.
 - 0.166.2 (2026-12-02): #798 iPhone Memory explains when the kit is too old for episodes.
 - 0.166.1 (2026-12-02): #782 smooth scrolling on long notes.
 - 0.166.0 (2026-12-01): #787 Agents page with one Connect per agent; #686 ChatGPT sign-in and iPhone keys kept local; #794 iPhone stays on Kore Cloud after updates; #793 Kore Cloud agent brief so work continues across agents.

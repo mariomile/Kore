@@ -28,6 +28,16 @@ describe('UpdateField', () => {
     expect(update.checkNow).not.toHaveBeenCalled()
   })
 
+  it('offers a restart once the update is installed — never required', async () => {
+    update.state = { phase: 'ready', version: '0.170.0', dismissed: false }
+    await render(<UpdateField />)
+    expect(page.getByRole('status').element().textContent).toMatch(
+      /0\.170\.0 is installed and opens on next launch/,
+    )
+    await userEvent.click(page.getByRole('button', { name: 'Restart now' }))
+    expect(update.restart).toHaveBeenCalledTimes(1)
+  })
+
   it('re-checks after a check failure', async () => {
     update.state = { phase: 'error', message: 'release endpoint unreachable', during: 'check' }
     await render(<UpdateField />)

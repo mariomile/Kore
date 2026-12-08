@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { OWNER, type Caller } from './caller'
+import { ICON_DATA_URI } from './icon'
 import type { NoteStore } from './store'
 import {
   INSTRUCTIONS,
@@ -19,7 +20,13 @@ import {
 /** Protocol revisions this server speaks, newest first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 
-export const SERVER_INFO = { name: 'kore-cloud', title: 'Kore', version: '0.1.0' } as const
+/** Name, title and icon (2025-11-25 `Implementation.icons`) a client may show for this server. */
+export const SERVER_INFO = {
+  name: 'kore-cloud',
+  title: 'Kore',
+  version: '0.1.0',
+  icons: [{ src: ICON_DATA_URI, mimeType: 'image/png', sizes: ['64x64'] }],
+} as const
 
 const rpcRequestSchema = z.object({
   jsonrpc: z.literal('2.0').optional(),

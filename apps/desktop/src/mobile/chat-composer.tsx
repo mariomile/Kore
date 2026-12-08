@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactElement, type RefObject } from 'react'
 import { aiModelLabel, CHAT_ATTACHMENT_ACCEPT } from '@kore/core'
-import { ArrowUp, ChevronDown, Close, Notebook, Plus, Stop } from '@/components/icons'
+import { ArrowUp, ChevronDown, Close, Note, Paperclip, Plus, Stop } from '@/components/icons'
 import {
   Attachment,
   AttachmentAction,
@@ -8,12 +8,19 @@ import {
   AttachmentGroup,
 } from '@/components/ui/attachment'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ChatAttachmentThumb } from '@/components/chat/chat-attachment-thumb'
 import { useComposerHeightVar } from '@/components/chat/use-composer-height'
+import { ChatFocusChip, ChatFocusDrawer } from '@/mobile/chat-focus-drawer'
 import { ChatModelDrawer } from '@/mobile/chat-model-drawer'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
+import { haptic } from '@/lib/haptics'
 import { useChatSession } from '@/providers/chat-provider'
-import { useGraph } from '@/providers/graph-provider'
 import { useRouter } from '@/routing/router'
 
 /**
@@ -52,7 +59,6 @@ export function MobileChatComposer({
   textareaRef: externalTextareaRef,
 }: MobileChatComposerProps): ReactElement {
   const { arrivalSeq, arrivalFocusEditor } = useRouter()
-  const { graph } = useGraph()
   const {
     turns,
     status,
@@ -65,8 +71,10 @@ export function MobileChatComposer({
     send,
     canSteer,
     stop,
+    focusNotes,
   } = useChatSession()
   const [modelOpen, setModelOpen] = useState(false)
+  const [focusOpen, setFocusOpen] = useState(false)
   const composerRef = useComposerHeightVar()
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const textareaRef = externalTextareaRef ?? localTextareaRef
@@ -83,6 +91,7 @@ export function MobileChatComposer({
     if ((streaming && !steering) || empty) {
       return
     }
+    haptic('action')
     void send(draft)
   }
 
@@ -92,29 +101,18 @@ export function MobileChatComposer({
     // clears, and the card lands on the keyboard's top edge.
     <div
       ref={composerRef}
-      className="absolute inset-x-0 z-10 px-3 pb-2"
-      style={{ bottom: 'var(--mobile-tab-bar-height, 0px)' }}
+      className="absolute inset-x-0 z-10 px-3"
+      style={{
+        bottom: 'var(--mobile-tab-bar-height, 0px)',
+        // On the chat sheet the foot clears the display's round corners.
+        paddingBottom: 'var(--sheet-foot-inset, 0.5rem)',
+      }}
     >
       <div className="rounded-2xl border border-border bg-popover shadow-md">
-        {turns.length === 0 && !steering && graph !== null ? (
-          // What the question runs over, before the first one is asked (once
-          // a conversation runs, each reply carries its own "Used N notes" pill).
-          // A label, not a control: there is one scope today, the vault.
-          <div className="px-2.5 pt-2.5">
-            <div
-              className="inline-flex max-w-full items-center gap-2.5 rounded-xl bg-surface-hover py-1.5 pr-3.5 pl-1.5"
-              aria-label={`Context: all notes in ${graph.name}`}
-              role="note"
-            >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-text">
-                <Notebook aria-hidden className="size-4" />
-              </span>
-              <span className="flex min-w-0 flex-col leading-tight" aria-hidden>
-                <span className="truncate text-sm font-semibold text-text">All notes</span>
-                <span className="truncate text-xs text-text-muted">{graph.name}</span>
-              </span>
-            </div>
-          </div>
+        {(turns.length === 0 || focusNotes.length > 0) && !steering ? (
+          // What the question runs over. Shown before the first question,
+          // and for the whole conversation once it is focused.
+          <ChatFocusChip onPress={() => setFocusOpen(true)} />
         ) : null}
         {steering ? (
           <p className="px-3.5 pt-2.5 text-xs text-text-muted">
@@ -152,7 +150,7 @@ export function MobileChatComposer({
           aria-label="Chat message"
           rows={1}
           data-slot="textarea"
-          className="field-sizing-content max-h-40 w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-base text-text outline-none placeholder:text-text-muted"
+          className="field-sizing-content max-h-40 w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[17px] text-text outline-none placeholder:text-text-muted"
         />
         <div className="flex items-center gap-2 px-2.5 pb-2.5">
           <input
@@ -172,15 +170,41 @@ export function MobileChatComposer({
               event.target.value = ''
             }}
           />
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className={`rounded-full border border-border text-text-secondary ${HIT_AREA}`}
-            aria-label="Attach a photo or file"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Plus aria-hidden />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  className={`rounded-full border border-border text-text-secondary ${HIT_AREA}`}
+                  aria-label="Add to the chat"
+                >
+                  <Plus aria-hidden />
+                </Button>
+              }
+            />
+            <DropdownMenuContent
+              side="top"
+              align="start"
+              sideOffset={10}
+              className="w-64 rounded-2xl p-1.5"
+            >
+              <DropdownMenuItem
+                className="gap-3 rounded-xl px-3 py-2.5 text-base"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Paperclip aria-hidden className="size-5" />
+                Photo or file
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="gap-3 rounded-xl px-3 py-2.5 text-base"
+                onClick={() => setFocusOpen(true)}
+              >
+                <Note aria-hidden className="size-5" />
+                Chat about notes
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <button
             type="button"
             aria-label="Model"
@@ -231,6 +255,7 @@ export function MobileChatComposer({
         </div>
       </div>
       <ChatModelDrawer open={modelOpen} onOpenChange={setModelOpen} />
+      <ChatFocusDrawer open={focusOpen} onOpenChange={setFocusOpen} />
     </div>
   )
 }

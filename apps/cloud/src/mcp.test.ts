@@ -27,8 +27,17 @@ describe('MCP endpoint', () => {
         method: 'initialize',
         params: { protocolVersion: '2025-06-18' },
       })
-    ).json()) as { result: { protocolVersion: string; instructions: string } }
+    ).json()) as {
+      result: {
+        protocolVersion: string
+        instructions: string
+        serverInfo: { title: string; icons: { src: string; mimeType: string }[] }
+      }
+    }
     expect(response.result.protocolVersion).toBe('2025-06-18')
+    expect(response.result.serverInfo.title).toBe('Kore')
+    expect(response.result.serverInfo.icons[0]?.mimeType).toBe('image/png')
+    expect(response.result.serverInfo.icons[0]?.src).toMatch(/^data:image\/png;base64,iVBOR/)
     expect(response.result.instructions).toContain('Memory goes in Memory/.')
   })
 

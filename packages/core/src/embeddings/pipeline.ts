@@ -37,6 +37,17 @@ export interface EmbedNoteOptions {
   isStale?: () => boolean
   /** The vault's excluded folders ({@link isInExcludedFolder}). */
   excludedFolders?: readonly string[]
+  /**
+   * Awaited before the note is read and before each inference batch. The
+   * host resolves it once the user has stopped typing and scrolling, so
+   * background embedding never runs on top of their input.
+   */
+  yieldToUser?: () => Promise<void>
+}
+
+/** The `yieldToUser` of embedding the user is waiting for. */
+function noWait(): Promise<void> {
+  return Promise.resolve()
 }
 
 /**
@@ -45,7 +56,15 @@ export interface EmbedNoteOptions {
  * skipped, or the pass was cancelled before it wrote anything.
  */
 export async function embedNote(options: EmbedNoteOptions): Promise<number> {
-  const { path, generation, modelId, isStale = () => false, excludedFolders = [] } = options
+  const {
+    path,
+    generation,
+    modelId,
+    isStale = () => false,
+    excludedFolders = [],
+    yieldToUser = noWait,
+  } = options
+  await yieldToUser()
   if (isTemplatePath(path) || isStale()) {
     return 0 // templates are boilerplate — never embedded, never retrieved
   }
@@ -145,11 +164,15 @@ export async function embedNote(options: EmbedNoteOptions): Promise<number> {
   // chunk set, so applying half the vectors would drop the rest.
   const vectors: number[][] = []
   for (let offset = 0; offset < toEmbed.length; offset += EMBEDDING_BATCH_SIZE) {
+    await yieldToUser()
     if (isStale()) {
       return 0
     }
     const batch = toEmbed.slice(offset, offset + EMBEDDING_BATCH_SIZE)
-    const embedded = await embedTexts(batch.map((chunk) => chunk.text))
+    const embedded = await embedTexts(
+      batch.map((chunk) => chunk.text),
+      'document',
+    )
     if (embedded.length !== batch.length) {
       throw new Error('the embedding runtime returned an incomplete batch')
     }
@@ -187,8 +210,17 @@ export async function backfillEmbeddings(options: {
   isStale?: () => boolean
   /** The vault's excluded folders: their notes are skipped, their vectors dropped. */
   excludedFolders?: readonly string[]
+  /** Passed to every note's {@link embedNote}: a backfill nobody asked for waits for the user. */
+  yieldToUser?: () => Promise<void>
 }): Promise<'completed' | 'aborted'> {
-  const { generation, modelId, onProgress, isStale = () => false, excludedFolders = [] } = options
+  const {
+    generation,
+    modelId,
+    onProgress,
+    isStale = () => false,
+    excludedFolders = [],
+    yieldToUser = noWait,
+  } = options
   await pruneOrphanedEmbeddings(generation, isStale)
   await pruneExcludedEmbeddings(generation, isStale, excludedFolders)
   const indexed = await db
@@ -207,7 +239,7 @@ export async function backfillEmbeddings(options: {
       return 'aborted'
     }
     try {
-      await embedNote({ path: row.path, generation, modelId, isStale })
+      await embedNote({ path: row.path, generation, modelId, isStale, yieldToUser })
       if (isStale()) {
         return 'aborted'
       }

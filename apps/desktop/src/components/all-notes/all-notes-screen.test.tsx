@@ -424,8 +424,6 @@ describe('AllNotesScreen', () => {
       settingsState.allNotesSort = 'title-asc'
       const view = await renderScreen()
 
-      await expect.element(view.getByText('Name', { exact: true })).toBeVisible()
-      await expect.element(view.getByText('Folder', { exact: true })).toBeVisible()
       const rows = (): string[] =>
         view
           .getByRole('button', { name: /alpha-page|zeta-deck/ })
@@ -434,6 +432,25 @@ describe('AllNotesScreen', () => {
       await expect.poll(rows).toEqual(['alpha-page.html', 'Decks/zeta-deck.html'])
       expect(view.getByTestId('file-card-cover').query()).toBeNull()
       expect(view.getByText('Health Stacked').query()).toBeNull()
+      await view.unmount()
+    })
+
+    it('lists the PDFs and HTML pages among the notes with no File type', async () => {
+      const view = await renderScreen()
+      await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
+      // No section of their own: the pages are rows of the notes' list,
+      // the older ones after the notes in the default newest-first sort.
+      expect(view.getByRole('region', { name: 'Files' }).query()).toBeNull()
+      const row = view.getByRole('button', { name: /alpha-page/ })
+      await expect.element(row).toBeInTheDocument()
+      await expect.element(view.getByRole('button', { name: /zeta-deck/ })).toBeInTheDocument()
+      await view.unmount()
+    })
+
+    it('keeps the pages off a tag’s list and the Inbox', async () => {
+      const view = await renderScreen(undefined, { kind: 'inbox' })
+      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
+      expect(view.getByText('alpha-page').query()).toBeNull()
       await view.unmount()
     })
 
@@ -507,6 +524,38 @@ describe('AllNotesScreen', () => {
     await view.unmount()
   })
 
+  it('deals a folder page’s subfolders as cards in the grid view', async () => {
+    settingsState.allNotesView = 'grid'
+    mockInvoke.mockImplementation(async (command, args) => {
+      if (command !== 'db_query') {
+        return null
+      }
+      const sql = String(args['sql'])
+      if (sql.includes('"preview"')) {
+        return [{ ...noteRows[0], path: 'CRM/People/health.md' }]
+      }
+      if (sql.includes('"notes"."title"') && !sql.includes('where')) {
+        return [
+          { path: 'CRM/People/health.md', title: 'Health Stacked' },
+          { path: 'CRM/People/Team/ada.md', title: 'Ada' },
+        ]
+      }
+      if (sql.includes('row_number()')) {
+        return [{ folder: 'CRM/People/Team', path: 'CRM/People/Team/ada.md', title: 'Ada' }]
+      }
+      return []
+    })
+    const view = await renderScreen(undefined, { kind: 'folder', folder: 'CRM/People' })
+
+    // Each subfolder is a card peeking at its newest notes, with its counts.
+    const subfolders = view
+      .getByTestId('all-notes-scroll')
+      .getByRole('list', { name: 'Subfolders' })
+    await expect.element(subfolders.getByText('Ada')).toBeInTheDocument()
+    await expect.element(subfolders.getByText('1 note')).toBeInTheDocument()
+    await view.unmount()
+  })
+
   it('renders a folder as its own page: breadcrumb, subfolders, filtered notes', async () => {
     const folderRows = [
       { ...noteRows[0], path: 'CRM/People/health.md' },
@@ -537,15 +586,11 @@ describe('AllNotesScreen', () => {
     const view = await renderScreen(undefined, { kind: 'folder', folder: 'CRM/People' })
 
     await expect.element(view.getByRole('heading', { name: 'People' })).toBeInTheDocument()
-    // Each subfolder is a card peeking at its newest notes, with its counts.
-    // They scroll with the notes: above the scroller, many folders left the
-    // notes no room.
-    const subfolders = view
-      .getByTestId('all-notes-scroll')
-      .getByRole('list', { name: 'Subfolders' })
-    await expect.element(subfolders.getByText('Ada')).toBeInTheDocument()
-    await expect.element(subfolders.getByText('1 note')).toBeInTheDocument()
-    await expect.element(subfolders.getByRole('button', { name: 'Team' })).toBeInTheDocument()
+    // In the list view each subfolder is a row of the table, above the notes,
+    // with its counts (the grid deals them as cards).
+    const subfolder = view.getByTestId('all-notes-scroll').getByRole('button', { name: /^Team/ })
+    await expect.element(subfolder).toBeInTheDocument()
+    await expect.element(subfolder).toHaveTextContent('1 note')
     await expect.element(view.getByText('Tokyo Gâteau')).toBeInTheDocument()
     expect(listed.at(-1)).toContain('CRM/People/')
     // Subfolders are included unless the folder's settings turn them off.
@@ -561,7 +606,7 @@ describe('AllNotesScreen', () => {
     await expect.element(view.getByText('Health Stacked')).not.toBeInTheDocument()
     await expect.element(view.getByText('Tokyo Gâteau')).toBeInTheDocument()
 
-    await subfolders.getByRole('button', { name: 'Team' }).click()
+    await subfolder.click()
     expect(probedRoute(view)).toEqual({
       kind: 'allNotes',
       filter: { kind: 'folder', folder: 'CRM/People/Team' },

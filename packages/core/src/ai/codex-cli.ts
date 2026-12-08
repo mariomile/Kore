@@ -106,7 +106,6 @@ export function codexCliSystemPrompt(options: {
   customSystemPrompt: string
   allowEdits?: boolean | undefined
   agentContext?: AgentPromptContext | null | undefined
-  memoryWriteApproval?: boolean | undefined
   /** Names of MCP servers riding this run; the prompt must name them. */
   mcpServerNames?: string[] | undefined
 }): string {
@@ -121,7 +120,6 @@ export function codexCliSystemPrompt(options: {
     'Tasks in notes are round checkboxes: `+ [ ]` open, `+ [x]` done; a leading ! (medium) or !! (high) marks priority, and a [[YYYY-MM-DD]] wiki link at the end of an item is its due date (a date link mid-sentence, like a source citation, is only a link). Square `- [ ]` checkboxes are plain checklists, not tasks.',
     ...agentContextPromptLines(options.agentContext ?? null, {
       canEdit: allowEdits,
-      writeApproval: options.memoryWriteApproval === true,
     }),
     '',
     'Grounding rules:',
@@ -267,7 +265,6 @@ export function streamCodexCliChat(options: StreamCliChatOptions): AsyncGenerato
     customSystemPrompt: options.customSystemPrompt,
     allowEdits: options.allowEdits,
     agentContext: options.agentContext,
-    memoryWriteApproval: options.memoryWriteApproval,
     mcpServerNames: (options.mcpServers ?? []).map((server) => server.name),
   })
   // Codex app-server takes images as `image` input items; PDFs have no

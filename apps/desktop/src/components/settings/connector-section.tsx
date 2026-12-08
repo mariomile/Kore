@@ -25,6 +25,7 @@ import { openUrlSync } from '@/lib/open-url'
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/providers/settings-provider'
 import { CommitInput } from './commit-input'
+import { InlineRow } from './inline-row'
 import { ConnectedBadge, IntegrationCard } from './integration-card'
 import { SettingsSwitchField } from './switch-field'
 
@@ -281,7 +282,6 @@ interface RowProps {
   label: string
   description: string
   children: ReactNode
-  className?: string
 }
 
 /** A card row: copy on the left, one control pinned right. */
@@ -291,19 +291,6 @@ function Row({ label, description, children }: RowProps): ReactElement {
       <InlineRow label={label} description={description}>
         {children}
       </InlineRow>
-    </div>
-  )
-}
-
-/** The label/control pair of a {@link Row}, without the row's own padding. */
-function InlineRow({ label, description, children, className }: RowProps): ReactElement {
-  return (
-    <div className={cn('flex items-center justify-between gap-6', className)}>
-      <div className="min-w-0">
-        <div className="text-sm font-medium text-text">{label}</div>
-        <p className="mt-0.5 text-xs text-text-muted">{description}</p>
-      </div>
-      {children}
     </div>
   )
 }

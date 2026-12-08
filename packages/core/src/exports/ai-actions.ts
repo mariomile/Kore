@@ -111,6 +111,7 @@ export {
   type ReadAssetSummary,
   type ReadNoteSummary,
   type SearchNotesOutput,
+  type SetNotePropertyValue,
   type SetTagSchemaOutput,
 } from '../ai/chat/tools'
 export {
@@ -143,18 +144,11 @@ export {
   noteMentionTargets,
   previewNoteMentions,
   resolveNoteMentions,
+  type ChatFocusNote,
   type NoteMentionDeps,
   type NoteMentionPreview,
   type ResolvedNoteMention,
 } from '../ai/chat/mentions'
-export {
-  recallContextBlock,
-  recallForMessage,
-  recallTermsFromMessage,
-  RECALL_MAX_HITS,
-  type RecallDeps,
-} from '../ai/chat/recall'
-export { type RecallHit } from '../indexing'
 export {
   loadChatGraphContext,
   MAX_CONTEXT_TAGS,
@@ -187,13 +181,10 @@ export {
   agentSoulPath,
   agentMemoryPath,
   ensureSharedMemoryNotes,
-  parsePendingMemory,
-  withoutPendingProposal,
   AGENTS_DIR,
   AGENT_USER_MEMORY_PATH,
   AGENT_SHARED_FACTS_PATH,
   AGENT_SHARED_LOG_PATH,
-  AGENT_PENDING_MEMORY_PATH,
   DEFAULT_AGENT_SLUG,
   AGENT_SOUL_MAX_CHARS,
   AGENT_USER_MEMORY_MAX_CHARS,
@@ -201,7 +192,6 @@ export {
   type AgentFile,
   type AgentProfile,
   type AgentPromptContext,
-  type PendingMemoryProposal,
 } from '../ai/agent-profiles'
 export {
   agentRoutineSchema,
@@ -355,6 +345,7 @@ export {
 } from '../ai/chat/transcript'
 export {
   deleteChatConversation,
+  renameChatConversation,
   listChatConversations,
   loadChatMessages,
   saveChatMessage,

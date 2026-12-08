@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, type ReactElement } from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
-import { DailyStream } from '@/components/daily-stream'
+import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
 import { WarmNoteViews } from '@/components/warm-note-views'
 import { useRouter } from '@/routing/router'
@@ -32,9 +32,9 @@ const CanvasScreen = lazy(() =>
     default: module.CanvasScreen,
   })),
 )
-const HtmlFileScreen = lazy(() =>
-  import('@/components/html-file/html-file-screen').then((module) => ({
-    default: module.HtmlFileScreen,
+const FileScreen = lazy(() =>
+  import('@/components/file-screen/file-screen').then((module) => ({
+    default: module.FileScreen,
   })),
 )
 const BrowserPane = lazy(() =>
@@ -140,11 +140,11 @@ function RouteView(): ReactElement | null {
   const { route } = useRouter()
   switch (route.kind) {
     case 'today':
-      return <DailyStream target={{ kind: 'today' }} />
+      return <DailyView target={{ kind: 'today' }} />
     case 'daily':
       // The router normalizes daily routes (see normalizeRoute), so the date
       // is a real calendar day by the time it reaches a view.
-      return <DailyStream target={{ kind: 'date', date: route.date }} />
+      return <DailyView target={{ kind: 'date', date: route.date }} />
     case 'note':
       // Drawn by WarmNoteViews, beside this switch.
       return null
@@ -199,9 +199,9 @@ function RouteView(): ReactElement | null {
     case 'localGraph':
       // Owns its surface, like the full graph map.
       return <LocalGraphScreen key={route.path} path={route.path} />
-    case 'html':
+    case 'file':
       // Owns its surface: the page scrolls inside its own frame.
-      return <HtmlFileScreen key={route.path} path={route.path} />
+      return <FileScreen key={route.path} path={route.path} />
     case 'library':
       // Owns its scroll container, like a base.
       return <LibraryFileScreen root={route.root} path={route.path} />

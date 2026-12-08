@@ -62,4 +62,27 @@ describe('createRouterStore', () => {
     emitNoteMoved('notes/b.md', 'notes/c.md')
     expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'notes/b.md' })
   })
+
+  it('keeps a note page caret per entry until an explicit arrival or truncation', () => {
+    const store = createRouterStore({ kind: 'note', path: 'a.md' })
+    const caret = { path: 'a.md', selection: { type: 'text', anchor: 4, head: 4 } }
+    const first = store.getSnapshot().entryId
+    store.navigate({ kind: 'note', path: 'b.md' })
+    store.saveCaret(first, caret)
+    store.back()
+    expect(store.savedCaret(first)).toEqual(caret)
+    // Re-navigating to the note on screen is a fresh arrival.
+    store.navigate({ kind: 'note', path: 'a.md' })
+    expect(store.savedCaret(first)).toBeNull()
+
+    store.navigate({ kind: 'note', path: 'b.md' })
+    const second = store.getSnapshot().entryId
+    store.saveCaret(second, { path: 'b.md', selection: caret.selection })
+    store.back()
+    store.navigate({ kind: 'search', query: 'x' }) // truncates b.md's entry
+    expect(store.savedCaret(second)).toBeNull()
+    // A late save onto a dropped entry is ignored.
+    store.saveCaret(second, { path: 'b.md', selection: caret.selection })
+    expect(store.savedCaret(second)).toBeNull()
+  })
 })

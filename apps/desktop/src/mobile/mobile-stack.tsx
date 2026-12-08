@@ -33,19 +33,43 @@ interface StackLayer {
   role: LayerRole
 }
 
+/** A folder page, the vault's top level ("Folders") included. */
+function isFolderRoute(route: Route): boolean {
+  return route.kind === 'allNotes' && route.filter.kind === 'folder'
+}
+
 /**
  * Whether a route renders as a card pushed over a tab root. Note screens, HTML
- * pages and the settings screens (Settings, its Graphs and Memory sub-screens) stack;
- * everything else (daily, All, search-as-All) is a root.
+ * pages, folder pages and the settings screens (Settings, its Graphs and
+ * Memory sub-screens) stack; everything else (daily, All, search-as-All) is a
+ * root.
  */
 function isStacked(route: Route): boolean {
   return (
     route.kind === 'note' ||
-    route.kind === 'html' ||
+    // A folder page is pushed from the Notes tab (or a parent folder), so it
+    // slides in and the edge swipe takes it back, like a note.
+    isFolderRoute(route) ||
+    route.kind === 'file' ||
     route.kind === 'settings' ||
     route.kind === 'graphs' ||
     route.kind === 'memory'
   )
+}
+
+/**
+ * Whether a route presents as a sheet over the screen it opened from: Chat
+ * grows out of its tab-bar button and shrinks back into it, with the screen
+ * underneath still visible, dimmed. A sheet pushes and pops like a stacked
+ * card; only its frame and its animation differ (and it has no back-swipe).
+ */
+function isSheet(route: Route): boolean {
+  return route.kind === 'chat'
+}
+
+/** Whether a route sits on top of another screen: a stacked card or a sheet. */
+function isLayered(route: Route): boolean {
+  return isStacked(route) || isSheet(route)
 }
 
 /**
@@ -58,8 +82,8 @@ function layerKey(route: Route): string {
   switch (route.kind) {
     case 'note':
       return `note:${route.path}`
-    case 'html':
-      return `html:${route.path}`
+    case 'file':
+      return `file:${route.path}`
     case 'settings':
       // The list and each page are their own cards, so a page slides over the list.
       return `settings:${route.group ?? ''}`
@@ -67,7 +91,11 @@ function layerKey(route: Route): string {
       return 'graphs'
     case 'memory':
       return 'memory'
+    case 'chat':
+      return 'chat'
     case 'allNotes':
+      // Each folder page is its own card, so a subfolder slides over its parent.
+      return route.filter.kind === 'folder' ? `folder:${route.filter.folder}` : 'all'
     case 'search':
       return 'all'
     default:
@@ -84,8 +112,8 @@ function transitionFor(
   from: { route: Route; entryId: number },
   to: { route: Route; entryId: number },
 ): StackTransition {
-  const fromStacked = isStacked(from.route)
-  const toStacked = isStacked(to.route)
+  const fromStacked = isLayered(from.route)
+  const toStacked = isLayered(to.route)
   const pop: StackTransition = {
     kind: 'pop',
     exiting: { key: layerKey(from.route), route: from.route },
@@ -118,6 +146,9 @@ function presentLayer(
   const shadow = isStacked(layerRoute) ? CARD_SHADOW : undefined
   if (role === 'below') {
     return { style: { zIndex: 0 } }
+  }
+  if (isSheet(layerRoute)) {
+    return presentSheet(role, transition)
   }
   if (role === 'exiting') {
     return {
@@ -160,6 +191,19 @@ function presentLayer(
   // layer into the containing block for `position: fixed` descendants (the
   // daily screen's new-note button, floating editor UI) and shift them.
   return { style: base }
+}
+
+/** A sheet's frame never slides: it grows in on a push and shrinks out on a pop. */
+function presentSheet(role: 'current' | 'exiting', transition: StackTransition): LayerPresentation {
+  if (role === 'exiting') {
+    return {
+      className: 'mobile-stack-sheet-out',
+      style: { opacity: 0, zIndex: 20, willChange: 'transform, opacity' },
+    }
+  }
+  return transition.kind === 'push'
+    ? { className: 'mobile-stack-sheet-in', style: { zIndex: 10, willChange: 'transform' } }
+    : { style: { zIndex: 10 } }
 }
 
 /**
@@ -313,7 +357,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
   const currentKey = layerKey(route)
   // What the back gesture reveals. A cold note entry has no history below
   // it, so it sits over today — where its back button lands too.
-  const belowRoute: Route | null = isStacked(route) ? (backRoute ?? { kind: 'today' }) : null
+  const belowRoute: Route | null = isLayered(route) ? (backRoute ?? { kind: 'today' }) : null
   const belowKey = belowRoute === null ? null : layerKey(belowRoute)
 
   const layers: StackLayer[] = []
@@ -335,6 +379,10 @@ export function MobileStack(props: MobileStackProps): ReactElement {
 
   const showScrim = belowRoute !== null || transition.kind === 'pop'
   const scrim = showScrim ? presentScrim(transition, swipe.state) : null
+  // A sheet dims what it covers harder than a pushed card does: it is a
+  // separate surface floating over the screen, not the next page.
+  const topRoute = transition.kind === 'pop' ? transition.exiting.route : route
+  const scrimTone = isSheet(topRoute) ? 'bg-scrim/50 dark:bg-scrim/75' : 'bg-scrim/25'
 
   return (
     <div
@@ -345,10 +393,15 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {layers.map((layer) => {
         const { className, style } = presentLayer(layer.role, layer.route, transition, swipe.state)
         const hidden = layer.role !== 'current'
+        // The sheet is a raised surface over the dimmed screen, one step up
+        // the ramp from the page, the way Craft lifts its chat sheet.
+        const frame = isSheet(layer.route)
+          ? 'mobile-stack-sheet bg-surface'
+          : 'absolute inset-0 bg-background'
         return (
           <div
             key={layer.key}
-            className={`mobile-stack-layer absolute inset-0 bg-background ${className ?? ''}`}
+            className={`mobile-stack-layer ${frame} ${className ?? ''}`}
             style={style}
             aria-hidden={hidden || undefined}
             inert={hidden}
@@ -365,7 +418,7 @@ export function MobileStack(props: MobileStackProps): ReactElement {
       {scrim ? (
         <div
           aria-hidden
-          className={`mobile-stack-scrim pointer-events-none absolute inset-0 bg-scrim/25 ${scrim.className ?? ''}`}
+          className={`mobile-stack-scrim pointer-events-none absolute inset-0 ${scrimTone} ${scrim.className ?? ''}`}
           style={scrim.style}
         />
       ) : null}

@@ -36,7 +36,7 @@ const turn: ChatTurn = {
   parts: [
     {
       kind: 'context',
-      notes: [{ path: 'notes/a.md', title: 'Cats', excerpt: 'A cat', source: 'recall' }],
+      notes: [{ path: 'notes/a.md', title: 'Cats', excerpt: 'A cat' }],
     },
     {
       kind: 'tool',
@@ -282,6 +282,23 @@ describe('loadChatMessages', () => {
     ])
   })
 
+  it('drops the notes automatic recall attached to older turns, keeping mentions', async () => {
+    const legacyParts = [
+      {
+        kind: 'context',
+        notes: [
+          { path: 'notes/a.md', title: 'A', excerpt: 'a', source: 'mention' },
+          { path: 'notes/b.md', title: 'B', excerpt: 'b', source: 'recall' },
+        ],
+      },
+    ]
+    invoke.mockResolvedValue([messageRow({ parts: JSON.stringify(legacyParts) })])
+    const [restored] = await loadChatMessages('conv-1')
+    expect(restored?.parts).toEqual([
+      { kind: 'context', notes: [{ path: 'notes/a.md', title: 'A', excerpt: 'a' }] },
+    ])
+  })
+
   it('upgrades an agent step persisted before steps carried a kind and note path', async () => {
     const legacyStep = (id: string, tool: string, detail: string | null) => ({
       kind: 'step',
@@ -308,7 +325,7 @@ describe('loadChatMessages', () => {
     ])
   })
 
-  it('loads a legacy setProperty result that has no proposed value', async () => {
+  it('loads a legacy setProperty result that has no value as already landed', async () => {
     const parts = [
       {
         kind: 'tool',
@@ -336,6 +353,7 @@ describe('loadChatMessages', () => {
           key: 'rating',
           error: null,
           value: null,
+          decision: 'accepted',
         },
         error: null,
       },

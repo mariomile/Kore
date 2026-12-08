@@ -6,7 +6,7 @@ import { diffTagSchema, type SchemaDiffRow } from '@/lib/tags/schema-diff'
 import { cn } from '@/lib/utils'
 import { useRouter } from '@/routing/router'
 import { PROPERTY_TYPE_LABELS } from '@/components/tags/tag-config-drafts'
-import { ChatProposalCard } from './chat-proposal-card'
+import { ChatChangeCard } from './chat-change-card'
 
 interface ChatTagSchemaCardProps {
   result: Extract<NoteToolResult, { tool: 'setTagSchema' }>
@@ -28,12 +28,13 @@ const ROW_STYLE: Record<SchemaDiffRow['kind'], { marker: string; className: stri
 }
 
 /**
- * The review card for one proposed tag schema (the `set_tag_schema` tool):
- * the resulting property list as a diff against the tag's current one,
- * inside the shared {@link ChatProposalCard} shell. Accept writes the schema
- * onto the tag's definition note through the Configure-tag dialog's own
- * writer and migrates any renamed key's stored values (`useApplyTagSchema`),
- * re-checked against the definition as it is now.
+ * The card for one tag schema the chat set (the `set_tag_schema` tool): the
+ * new property list as a diff against the old one, inside the shared
+ * {@link ChatChangeCard} shell. The schema lands on the tag's definition
+ * note through the Configure-tag dialog's own writer, migrating any renamed
+ * key's stored values (`useApplyTagSchema`), re-checked against the
+ * definition as it is now; Undo writes the old schema back and moves the
+ * values home.
  */
 export function ChatTagSchemaCard({ result, turnStatus }: ChatTagSchemaCardProps): ReactElement {
   const applyTagSchema = useApplyTagSchema()
@@ -45,11 +46,11 @@ export function ChatTagSchemaCard({ result, turnStatus }: ChatTagSchemaCardProps
     result.decision === 'accepted'
       ? 'Changed the properties of'
       : result.decision === 'rejected'
-        ? 'Kept the properties of'
-        : 'Proposed properties for'
+        ? 'Undid the properties of'
+        : 'New properties for'
 
   return (
-    <ChatProposalCard
+    <ChatChangeCard
       toolCallId={result.toolCallId}
       decision={result.decision}
       turnStatus={turnStatus}
@@ -71,12 +72,20 @@ export function ChatTagSchemaCard({ result, turnStatus }: ChatTagSchemaCardProps
           </span>
         </>
       }
-      onAccept={() =>
+      onApply={() =>
         applyTagSchema({
           tag: result.tag,
           properties: result.properties,
           previousProperties: result.previousProperties,
           renames: result.renames,
+        })
+      }
+      onUndo={() =>
+        applyTagSchema({
+          tag: result.tag,
+          properties: result.previousProperties,
+          previousProperties: result.properties,
+          renames: result.renames.map(({ from, to }) => ({ from: to, to: from })),
         })
       }
     >
@@ -113,11 +122,11 @@ export function ChatTagSchemaCard({ result, turnStatus }: ChatTagSchemaCardProps
       </div>
       {result.renames.length > 0 ? (
         <p className="px-1 pt-1.5 text-2xs text-text-muted">
-          Accepting also moves every note’s stored value to the new{' '}
+          Also moves every note’s stored value to the new{' '}
           {result.renames.length === 1 ? 'key' : 'keys'}:{' '}
           {result.renames.map((rename) => `${rename.from} → ${rename.to}`).join(', ')}.
         </p>
       ) : null}
-    </ChatProposalCard>
+    </ChatChangeCard>
   )
 }

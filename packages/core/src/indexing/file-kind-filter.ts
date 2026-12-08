@@ -58,3 +58,12 @@ export function filterLooseFilesByKind(
   const kinds = KINDS[kind]
   return files.filter((file) => kinds.includes(file.kind))
 }
+
+/**
+ * The files the Notes page lists with no File type chosen: the PDFs and HTML
+ * pages, which Kore opens as pages of their own, the way it opens a note.
+ * Images, sheets and the other attachments wait for their File type.
+ */
+export function pagesBesideNotes(files: readonly LooseFile[]): readonly LooseFile[] {
+  return files.filter((file) => file.kind === 'pdf' || file.kind === 'html')
+}

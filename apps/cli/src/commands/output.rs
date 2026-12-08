@@ -16,6 +16,10 @@ pub struct NoteJson<'a> {
     pub absolute_path: String,
     pub title: &'a str,
     pub content: &'a str,
+    /// The line to read on from (`--from-line`) when a token budget cut
+    /// the content short.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_line: Option<usize>,
 }
 
 /// `path` / `today --path`: a resolved location (the file may not exist yet
@@ -77,8 +81,12 @@ pub struct HitJson {
     pub heading: Option<String>,
     /// `lexical`: bm25 rank (more negative = better match; `0` for title-only
     /// substring hits). `hybrid`: reciprocal-rank-fusion score (higher =
-    /// better). `semantic`: cosine similarity.
+    /// better). `semantic`: cosine similarity. `0` for a fresh hit.
     pub score: f64,
+    /// Read from disk because the index has not caught up with the note yet
+    /// (an agent just wrote it): such hits come first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
 }
 
 /// `tasks`: the graph's tasks plus the staleness signal.
@@ -401,6 +409,11 @@ pub struct GrepJson<'a> {
     pub text: &'a str,
     /// True when `--limit` cut the matches short.
     pub truncated: bool,
+    /// Pass as `--cursor` for the next page; set only when `truncated`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    /// The folders left out by default (the kit's run log and transit).
+    pub excluded: Vec<&'static str>,
     pub matches: Vec<GrepMatchJson>,
 }
 

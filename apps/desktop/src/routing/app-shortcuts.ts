@@ -24,6 +24,7 @@ import { useSettings } from '@/providers/settings-provider'
 import { useVaultReplaceDialog } from '@/providers/vault-replace-provider'
 import { useShortcuts } from '@/providers/shortcuts-provider'
 import { useSidebar } from '@/providers/sidebar-provider'
+import { toggleFocusMode } from '@/lib/focus-mode'
 import { isDarkResolvedTheme, useTheme } from '@/providers/theme-provider'
 import { focusedNotePathForRoute } from './route'
 import { useRouter } from './router'
@@ -252,6 +253,7 @@ export function useAppShortcuts(): CommandContext {
       toggleTheme: () => setTheme(isDarkResolvedTheme(resolvedTheme) ? 'light' : 'dark'),
       toggleSidebar,
       toggleContextSidebar,
+      toggleFocusMode,
       newChat,
       openNoteFind: () => {
         activeFindActions?.()?.openForPath(

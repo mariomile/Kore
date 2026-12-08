@@ -83,7 +83,6 @@ vi.mock('@/providers/settings-provider', async () => {
           defaultAiProviderId: settingsState.defaultId,
           chatModelSelection: selection,
           chatSystemPrompt: '',
-          chatMode: 'ask',
           activeAgentProfile: null,
           mcpServers: [],
           ownMcpVaults: [],
@@ -136,6 +135,8 @@ vi.mock('@/editor/markdown-preview', () => ({
   },
 }))
 vi.mock('@/lib/provider-fetch', () => ({ providerFetch: vi.fn() }))
+const applyTagIcon = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock('@/hooks/use-apply-tag-icon', () => ({ useApplyTagIcon: () => applyTagIcon }))
 
 const GRAPH: GraphInfo = { root: '/graphs/test', name: 'test-graph', generation: 1 }
 
@@ -253,24 +254,24 @@ describe('ChatScreen', () => {
     ])
     const view = await renderChat()
 
-    // Before a first message: instructions and history only — nothing to leave
-    // and nothing to save yet.
-    // (The history menu itself is index-gated and stays out of this harness,
-    // which runs with no open index — chat-history-menu owns that rule.)
+    // Before a first message: instructions and the "New chat" name, nothing
+    // to leave yet. (The conversation menu is index-gated and stays out of
+    // this harness, which runs with no open index.)
     const header = page.getByRole('banner')
     await expect.element(header.getByRole('button', { name: 'Chat instructions' })).toBeVisible()
+    await expect.element(header.getByText('New chat')).toBeVisible()
     expect(header.getByRole('button', { name: 'New chat' }).query()).toBeNull()
+    expect(header.getByRole('button', { name: 'Chat menu' }).query()).toBeNull()
 
     await probedSend?.('hello')
 
     await expect.element(header.getByRole('button', { name: 'New chat' })).toBeVisible()
-    await expect
-      .element(header.getByRole('button', { name: 'Save chat as note' }))
-      .toBeInTheDocument()
+    // The conversation takes its first message as its name.
+    await expect.element(header.getByText('hello')).toBeVisible()
     // The composer keeps only what is about the message being written.
     const composer = view.getByLabelText('Chat message').element().closest('div')
     expect(composer?.querySelector('[aria-label="New chat"]')).toBeNull()
-    expect(composer?.querySelector('[aria-label="Chat history"]')).toBeNull()
+    expect(composer?.querySelector('[aria-label="Chat menu"]')).toBeNull()
   })
 
   it('edits both instruction layers from the chat, not only from Settings', async () => {
@@ -311,7 +312,8 @@ describe('ChatScreen', () => {
 
     await userEvent.type(view.getByLabelText('Chat message'), 'when does atlas ship?{Enter}')
 
-    await expect.element(view.getByText('when does atlas ship?')).toBeInTheDocument()
+    // The header's title repeats the first message; the bubble is last.
+    await expect.element(view.getByText('when does atlas ship?').last()).toBeInTheDocument()
     await expect.element(view.getByText(/Searched “atlas” · 1 note/)).toBeInTheDocument()
     // The turn settled, so the answer renders as markdown (not plain text).
     await expect
@@ -327,7 +329,7 @@ describe('ChatScreen', () => {
     expect(options?.messages.at(-1)).toEqual({ role: 'user', content: 'when does atlas ship?' })
   })
 
-  it('renders a proposed tag icon as a review card once the turn settles', async () => {
+  it('sets a tag icon by itself once the turn settles, one Undo away', async () => {
     configureModel()
     scriptTurn([
       { type: 'tool-call', call: { tool: 'tags', toolCallId: 'tool-1' } },
@@ -348,10 +350,10 @@ describe('ChatScreen', () => {
           decision: 'pending',
         },
       },
-      { type: 'text-delta', text: 'Proposed the buildings symbol for #company — accept to apply.' },
+      { type: 'text-delta', text: 'Gave #company the buildings symbol.' },
       {
         type: 'complete',
-        messages: [{ role: 'assistant', content: 'Proposed the buildings symbol for #company.' }],
+        messages: [{ role: 'assistant', content: 'Gave #company the buildings symbol.' }],
       },
     ])
     const view = await renderChat()
@@ -365,11 +367,16 @@ describe('ChatScreen', () => {
     await expect
       .element(view.getByText(/Looked up the app’s icons · 217 icons/))
       .toBeInTheDocument()
-    const card = view.getByRole('group', { name: 'Proposed an icon for Company' })
+    const card = view.getByRole('group', { name: 'Changed the icon of Company' })
     await expect.element(card).toBeVisible()
     await expect.element(card.getByText('buildings')).toBeVisible()
-    await expect.element(card.getByRole('button', { name: 'Accept' })).toBeVisible()
-    await expect.element(card.getByRole('button', { name: 'Reject' })).toBeVisible()
+    await expect.element(card.getByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(applyTagIcon).toHaveBeenCalledOnce()
+    expect(applyTagIcon).toHaveBeenCalledWith({
+      tag: 'company',
+      icon: 'icon:buildings',
+      previousIcon: null,
+    })
   })
 
   it('copies a settled reply as the markdown the model wrote', async () => {
@@ -719,7 +726,8 @@ describe('ChatScreen', () => {
 
     await vi.waitFor(() => expect(streamChat).toHaveBeenCalledTimes(2))
     // Exact match: the assistant's reply ("One.") also contains this text.
-    await expect.element(view.getByText('one', { exact: true })).toBeInTheDocument()
+    // The header's title repeats the first message; the bubble is last.
+    await expect.element(view.getByText('one', { exact: true }).last()).toBeInTheDocument()
     await expect.element(view.getByText('two', { exact: true })).toBeInTheDocument()
   })
 
@@ -741,7 +749,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'first{Enter}')
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
     await userEvent.type(view.getByLabelText('Chat message'), 'second')
     // The composer promises what Enter will do before it is pressed.
     await expect
@@ -757,7 +765,7 @@ describe('ChatScreen', () => {
     expect(view.getByText(/Queued —/).query()).toBeNull()
     await expect.element(view.getByLabelText('Chat message')).toHaveValue('')
     await expect.element(view.getByText('second', { exact: true })).toBeInTheDocument()
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
   })
 
   it('⌘-Enter mid-stream parks the message as a queued card, discarded on demand', async () => {
@@ -772,7 +780,7 @@ describe('ChatScreen', () => {
     const view = await renderChat()
 
     await userEvent.type(view.getByLabelText('Chat message'), 'first{Enter}')
-    await expect.element(view.getByText('Thinking…')).toBeInTheDocument()
+    await expect.element(view.getByText('Thinking')).toBeInTheDocument()
     await userEvent.type(view.getByLabelText('Chat message'), 'second')
     await userEvent.keyboard(
       /Mac|iPhone|iPad/.test(navigator.platform)
@@ -906,14 +914,11 @@ describe('ChatScreen', () => {
     expect(streamChat).not.toHaveBeenCalled()
   })
 
-  it('the chat mode selector starts in Ask and persists Edit', async () => {
+  it('has no chat mode selector: the assistant can always change notes', async () => {
     configureModel()
     const view = await renderChat()
-    const selector = view.getByRole('combobox', { name: 'Chat mode' })
-    await expect.element(selector).toHaveTextContent('Ask')
-    await selector.click()
-    await view.getByRole('option', { name: 'Edit' }).click()
-    expect(updatedSettings).toContainEqual({ chatMode: 'edit' })
+    await expect.element(view.getByLabelText('Chat message')).toBeVisible()
+    expect(view.getByRole('combobox', { name: 'Chat mode' }).query()).toBeNull()
   })
 
   it('promotes a ::note directive to a card that opens the note', async () => {
@@ -980,7 +985,8 @@ describe('ChatScreen', () => {
     await expect
       .element(view.getByRole('button', { name: /Open note Atlas/ }))
       .toHaveAttribute('title', expect.stringContaining('Ships in June.'))
-    await expect.element(view.getByText('tell me about [[Atlas]]')).toBeInTheDocument()
+    // The header's title repeats the first message; the bubble is last.
+    await expect.element(view.getByText('tell me about [[Atlas]]').last()).toBeInTheDocument()
   })
 
   it('New chat clears the conversation', async () => {

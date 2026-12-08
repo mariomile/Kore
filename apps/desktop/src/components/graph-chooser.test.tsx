@@ -72,6 +72,9 @@ beforeEach(() => {
           return { notes: 0, attachments: 0, skipped: 0 }
         case 'obsidian_config_read':
           return { dailyNotes: null, app: null, templates: null }
+        // A vault without `.kore.json`, as the host reports it.
+        case 'vault_settings_read':
+          throw { kind: 'notFound', message: 'no .kore.json' }
         case 'list_attachments':
           return []
         case 'note_create':

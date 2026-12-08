@@ -20,8 +20,8 @@ export interface MobileSettingsHomeProps {
  * row: the vault card above the list is its way in.
  */
 const PAGE_CLUSTERS: readonly (readonly SettingsGroupId[])[] = [
-  ['sync', 'agents', 'integrations'],
-  ['ai', 'appearance', 'writing'],
+  ['sync', 'ai', 'agents', 'integrations'],
+  ['appearance', 'writing'],
   ['about'],
 ]
 

@@ -55,8 +55,12 @@ struct TypedNoteHeader: View {
                         .frame(minHeight: 44)
                     }
                     .buttonStyle(PressScaleStyle())
+                    .contextMenu {
+                        Button(role: .destructive) { model.removeTag(tag) } label: { Label("Remove tag", image: "Close") }
+                    }
                     .accessibilityLabel("Tag \(tag)")
                     .accessibilityHint("Shows the notes with this tag")
+                    .accessibilityAction(named: "Remove tag") { model.removeTag(tag) }
                 }
                 Menu {
                     Button { model.present(.types) } label: { Label(types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }

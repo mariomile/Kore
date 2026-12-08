@@ -107,6 +107,8 @@ struct WeekHeader: View {
                     Button { model.openNote(thisWeek.summary) } label: {
                         Text("This week")
                             .font(.inter(14, .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
                             .foregroundStyle(Color(token: week == thisWeek ? Tokens.textMuted : Tokens.accent))
                             .padding(.horizontal, Tokens.space3)
                             .frame(minHeight: 36)

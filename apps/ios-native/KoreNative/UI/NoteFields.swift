@@ -251,6 +251,11 @@ final class NoteChromeModel {
         return true
     }
 
+    func removeTag(_ tag: String) {
+        edit { NoteText.removingTag($0, tag: tag) }
+        Haptics.impact(.light)
+    }
+
     func togglePrivate() {
         let next: FrontmatterValue? = isPrivate ? nil : .bool(true)
         edit { NoteText.settingProperty($0, key: "private", value: next) }

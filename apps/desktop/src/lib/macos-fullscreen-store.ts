@@ -3,9 +3,9 @@ import { hasMacosTitleBarOverlay } from '@/lib/window-chrome'
 
 /**
  * Live macOS-window fullscreen as a module-level store. The traffic-light
- * band keys off this: overlay title-bar chrome still reports
+ * clearance keys off this: overlay title-bar chrome still reports
  * {@link hasMacosTitleBarOverlay} in fullscreen, but the lights themselves
- * are gone, so layout must drop the reserved strip.
+ * are gone, so layout must drop the reserved space.
  *
  * One resize listener + one `isFullscreen` reader per window, not per
  * mounted hook. Resize is the signal native fullscreen actually sends
@@ -36,7 +36,7 @@ async function readFullscreen(started: number): Promise<void> {
   } catch {
     // No Tauri window internals (browser tests, a missing injection). Leave
     // the last snapshot: assuming windowed keeps the inset up rather than
-    // sliding the Home pill under still-visible lights.
+    // sliding the search field under still-visible lights.
   }
 }
 

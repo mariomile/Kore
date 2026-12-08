@@ -91,23 +91,9 @@ export function WorkspaceContent({ graph }: WorkspaceContentProps): ReactElement
         .catch(() => undefined)
     }
   }, [])
-  const trafficLightBand = useMacosTrafficLightInset()
 
   return (
     <div className="app-window-ground flex h-screen w-screen flex-col overflow-hidden bg-surface-sunken text-text">
-      {/* The macOS traffic lights get a band of their own across the whole
-          window, rather than an inset carved out of whichever pane reaches
-          the left edge. That inset cost the workspace rail 80 of its 260
-          points — enough that the surface pills, the lens and the mic could
-          not share a line. `WindowDragRegion` (28px, mounted at the desktop
-          root) already covers this strip, so it needs no drag handler of
-          its own; it only has to reserve the height — and only while the
-          lights are actually on screen. Native fullscreen hides them, and
-          keeping the band would be a blank 28px gap across the window. */}
-      {trafficLightBand ? (
-        <div aria-hidden data-testid="macos-traffic-light-band" className="h-7 flex-none" />
-      ) : null}
-
       {/* Settings floats over the workspace as a modal, so the frame stays
           mounted beneath it showing where the user came from. */}
       <BeneathSettings>
@@ -183,6 +169,10 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
   commandContext,
 }: WorkspaceFrameProps): ReactElement {
   const { collapsed, contextCollapsed, setContextRailAvailable } = useSidebar()
+  // The collapsed rail normally owns the expand toggle; in a macOS window the
+  // traffic lights cover its corner, so the first strip keeps the toggle,
+  // padded clear of them.
+  const trafficLights = useMacosTrafficLightInset()
   // The rail is available on every route (Mario, 2026-11-17: "la right
   // sidebar deve essere sempre disponibile"). Details describes the note,
   // the day, the peeked row or the chat's context, and offers the other
@@ -281,7 +271,9 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
                     <WorkspacePane
                       pane={pane}
                       commandContext={commandContext}
-                      showSidebarToggle={!collapsed && columnIndex === 0 && rowIndex === 0}
+                      showSidebarToggle={
+                        (!collapsed || trafficLights) && columnIndex === 0 && rowIndex === 0
+                      }
                       showContextToggle={columnIndex === columns.length - 1 && rowIndex === 0}
                     />
                   </Fragment>

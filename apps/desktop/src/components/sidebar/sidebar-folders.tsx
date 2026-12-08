@@ -20,6 +20,8 @@ import {
   Locate,
   NoteEdit,
   Pencil,
+  Pin,
+  PinOff,
   Trash,
 } from '@/components/icons'
 import { TagIcon } from '@/components/tags/tag-icon'
@@ -35,6 +37,7 @@ import {
 import { useFolderTree } from '@/hooks/use-folder-tree'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useTagTypes } from '@/hooks/use-tag-icons'
+import { useVaultPins } from '@/hooks/use-vault-pins'
 import { FolderDialogs, type FolderDialogState } from '@/components/folders/folder-dialogs'
 import { runCopyFolderPath } from '@/lib/folders/folder-actions'
 import { openMoveTo } from '@/lib/folders/move-to-store'
@@ -93,6 +96,7 @@ export function SidebarFolders(): ReactElement | null {
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null)
   const [dialog, setDialog] = useState<FolderDialogState | null>(null)
   const [query, setQuery] = useState('')
+  const pins = useVaultPins()
   const tagTypes = useTagTypes()
   const typeIcons = useMemo(() => typeFolderIcons(tagTypes), [tagTypes])
   const filtered = useMemo(
@@ -192,6 +196,8 @@ export function SidebarFolders(): ReactElement | null {
         {contextTarget?.kind === 'folder' ? (
           <FolderContextMenuItems
             folderPath={contextTarget.path}
+            pinned={pins.isPinned({ folder: contextTarget.path })}
+            onTogglePin={() => pins.toggle({ folder: contextTarget.path })}
             onNewNote={() => setDialog({ kind: 'newNote', folderPath: contextTarget.path })}
             onNewSubfolder={() =>
               setDialog({ kind: 'newSubfolder', folderPath: contextTarget.path })
@@ -214,6 +220,9 @@ export function SidebarFolders(): ReactElement | null {
 
 interface FolderContextMenuItemsProps {
   folderPath: string
+  /** The folder sits in the Pinned shelf. */
+  pinned: boolean
+  onTogglePin: () => void
   onNewNote: () => void
   onNewSubfolder: () => void
   onRename: () => void
@@ -225,6 +234,8 @@ interface FolderContextMenuItemsProps {
 
 function FolderContextMenuItems({
   folderPath,
+  pinned,
+  onTogglePin,
   onNewNote,
   onNewSubfolder,
   onRename,
@@ -243,6 +254,10 @@ function FolderContextMenuItems({
       <ContextMenuItem onClick={onNewSubfolder}>
         <FolderPlus aria-hidden />
         New subfolder…
+      </ContextMenuItem>
+      <ContextMenuItem onClick={onTogglePin}>
+        {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+        {pinned ? 'Unpin from Sidebar' : 'Pin to Sidebar'}
       </ContextMenuItem>
 
       {locked ? null : (

@@ -2,7 +2,7 @@
 
 ## 2026-12-08 — 0.180.0
 
-- Notes for #881 flat types/table search/folder children and #882 agent rename (code shipped in 0.179.0; 0.178.0 Mac DMG never got a runner, so #883 first ships to Mac in 0.179.0).
+- Shipped #888 one Show pill on Notes. Notes for #881 flat types/table search/folder children and #882 agent rename (code shipped in 0.179.0; 0.178.0 Mac DMG never got a runner, so #883 first ships to Mac in 0.179.0).
 
 ## 2026-12-08 — 0.179.0
 

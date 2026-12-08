@@ -3,6 +3,7 @@ import { siIcloud } from 'simple-icons'
 import { encode } from 'uqr'
 import {
   errorMessage,
+  SYNC_METHOD_NAMES,
   type PairingCode,
   type SyncDevice,
   type SyncOverviewStatus,
@@ -41,12 +42,6 @@ import { BrandMark } from './provider-brands'
  * pieces in their own section idiom.
  */
 
-const METHOD_NAMES: Record<Exclude<SyncPrimary, 'off'>, string> = {
-  'kore-cloud': 'Kore Cloud',
-  github: 'GitHub',
-  icloud: 'iCloud Drive',
-}
-
 interface Tone {
   icon: Icon
   ink: string
@@ -83,7 +78,7 @@ function statusDetail(
   if (primary === 'off') {
     return 'Your notes stay on this device. Pick a way to sync below.'
   }
-  const method = METHOD_NAMES[primary]
+  const method = SYNC_METHOD_NAMES[primary]
   if (status === null) {
     return `With ${method}`
   }
@@ -211,7 +206,7 @@ export function SyncMethodTiles({
                 {method.mark}
               </span>
               <span className="flex flex-col">
-                <span className="text-sm font-semibold">{METHOD_NAMES[method.id]}</span>
+                <span className="text-sm font-semibold">{SYNC_METHOD_NAMES[method.id]}</span>
                 <span className={cn('text-xs', active ? 'opacity-80' : 'text-text-muted')}>
                   {active ? 'On' : method.note}
                 </span>

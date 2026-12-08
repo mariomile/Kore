@@ -12,7 +12,7 @@ import { AllNotesScreen } from './all-notes-screen'
 
 /**
  * The All Notes screen over the real query layer and a fake IPC bridge: rows
- * from compiled SQL, the Type pill from the (mocked) type shelves, and
+ * from compiled SQL, the Show pill's types from the (mocked) type shelves, and
  * navigation through the real router.
  */
 
@@ -258,11 +258,11 @@ function probedRoute(view: Awaited<ReturnType<typeof renderScreen>>): unknown {
   return JSON.parse(view.getByTestId('route').element().textContent ?? 'null')
 }
 
-async function pickType(
+async function pickShow(
   view: Awaited<ReturnType<typeof renderScreen>>,
   option: string | RegExp,
 ): Promise<void> {
-  await view.getByRole('combobox', { name: 'Type', exact: true }).click()
+  await view.getByRole('combobox', { name: 'Show', exact: true }).click()
   await page.getByRole('option', { name: option }).click()
 }
 
@@ -281,10 +281,10 @@ describe('AllNotesScreen', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const view = await renderScreen(client)
     await expect.element(view.getByText('Tokyo Gâteau')).toBeVisible()
-    await pickType(view, /^No type\s*1$/)
+    await pickShow(view, /^No type\s*1$/)
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'inbox' } })
     await expect
-      .element(view.getByRole('combobox', { name: 'Type', exact: true }))
+      .element(view.getByRole('combobox', { name: 'Show', exact: true }))
       .toHaveTextContent('No type')
     await expect.element(view.getByText('Health Stacked')).toBeVisible()
     expect(view.getByText('Tokyo Gâteau').query()).toBeNull()
@@ -300,7 +300,7 @@ describe('AllNotesScreen', () => {
     rows[0]!.tagSchemas = '[null]'
     await client.invalidateQueries({ queryKey: [INDEX_QUERY_SCOPE] })
     await expect.element(view.getByText('Health Stacked')).toBeVisible()
-    await pickType(view, 'All notes')
+    await pickShow(view, 'Everything')
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
     await expect.element(view.getByText('Tokyo Gâteau')).toBeVisible()
     await view.unmount()
@@ -467,23 +467,19 @@ describe('AllNotesScreen', () => {
 
     it('keeps the pages off a type’s list and No type', async () => {
       const view = await renderScreen(undefined, { kind: 'inbox' })
-      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
+      await expect
+        .element(view.getByRole('combobox', { name: 'Show', exact: true }))
+        .toHaveTextContent('No type')
       expect(view.getByText('alpha-page').query()).toBeNull()
       await view.unmount()
     })
 
-    it('keeps the File type menu on No type', async () => {
-      const view = await renderScreen(undefined, { kind: 'inbox' })
-      await expect.element(view.getByRole('combobox', { name: 'File type' })).toBeVisible()
-      await view.unmount()
-    })
-
-    it('turns a file kind back to notes when the Type pill narrows the notes', async () => {
+    it('turns a file kind back to notes when Show picks a type', async () => {
       settingsState.allNotesFileKind = 'html'
       const view = await renderScreen()
       await expect.element(view.getByText('alpha-page')).toBeVisible()
 
-      await pickType(view, /^Person/)
+      await pickShow(view, /^Person/)
       expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: null })
       expect(probedRoute(view)).toEqual({
         kind: 'allNotes',
@@ -492,10 +488,9 @@ describe('AllNotesScreen', () => {
       await view.unmount()
     })
 
-    it('lists the whole vault when a file kind is picked on No type', async () => {
+    it('lists the whole vault when Show picks a file kind on No type', async () => {
       const view = await renderScreen(undefined, { kind: 'inbox' })
-      await view.getByRole('combobox', { name: 'File type' }).click()
-      await view.getByRole('option', { name: 'HTML pages' }).click()
+      await pickShow(view, 'HTML pages')
 
       expect(updateSettings).toHaveBeenCalledWith({ allNotesFileKind: 'html' })
       expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
@@ -503,11 +498,11 @@ describe('AllNotesScreen', () => {
     })
   })
 
-  it('narrows All notes in place to one type from the Type pill', async () => {
+  it('narrows All notes in place to one type from Show', async () => {
     const view = await renderScreen()
     await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
 
-    await view.getByRole('combobox', { name: 'Type', exact: true }).click()
+    await view.getByRole('combobox', { name: 'Show', exact: true }).click()
     await expect.element(page.getByRole('option', { name: /^No type/ })).toBeVisible()
     await expect.element(page.getByRole('option', { name: /^Person\s*2$/ })).toBeVisible()
     await page.getByRole('option', { name: /^Book\s*3$/ }).click()
@@ -517,13 +512,13 @@ describe('AllNotesScreen', () => {
     // the type, and the tag's own page is not opened.
     await expect.element(view.getByRole('heading', { name: 'Notes' })).toBeInTheDocument()
     await expect
-      .element(view.getByRole('combobox', { name: 'Type', exact: true }))
+      .element(view.getByRole('combobox', { name: 'Show', exact: true }))
       .toHaveTextContent('Book')
     expect(view.getByRole('button', { name: 'Configure #book' }).query()).toBeNull()
     await expect.element(view.getByText('No #book notes yet')).toBeInTheDocument()
     expect(view.getByText('Health Stacked').query()).toBeNull()
 
-    await pickType(view, 'All notes')
+    await pickShow(view, 'Everything')
     expect(probedRoute(view)).toEqual({ kind: 'allNotes', filter: { kind: 'all' } })
     await expect.element(view.getByText('Health Stacked')).toBeInTheDocument()
     await view.unmount()
@@ -535,7 +530,7 @@ describe('AllNotesScreen', () => {
     // tabs stay behind on the unfiltered view.
     await expect.element(view.getByRole('heading', { name: 'Book' })).toBeInTheDocument()
     expect(view.getByRole('button', { name: 'All notes' }).query()).toBeNull()
-    expect(view.getByRole('combobox', { name: 'Type', exact: true }).query()).toBeNull()
+    expect(view.getByRole('combobox', { name: 'Show', exact: true }).query()).toBeNull()
     await expect.element(view.getByText('No #book notes yet')).toBeInTheDocument()
     expect(view.getByText('Health Stacked').query()).toBeNull()
     await expect.element(view.getByRole('button', { name: 'New note' })).toBeInTheDocument()

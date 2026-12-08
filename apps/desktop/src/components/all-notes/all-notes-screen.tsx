@@ -72,7 +72,7 @@ import {
 } from './collection-filter-menu'
 import { ExpandingSearch } from '@/components/ui/expanding-search'
 import { CollectionGroupMenu } from './collection-group-menu'
-import { TypeFilterMenu } from './type-filter-menu'
+import { ShowMenu, type NotesShown } from './show-menu'
 import { searchCollectionEntries } from './collection-search'
 import { CollectionBoard, tableGroupRows } from './collection-board'
 import { CollectionCalendar } from './collection-calendar'
@@ -499,35 +499,19 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
       }),
     [navigateNoteLink],
   )
-  // The Notes page's two filters compose: Inbox and the type chips narrow
-  // the notes, File type picks notes or one kind of loose file. A loose file
-  // has no type and is never in the Inbox, so a file kind lists the whole
-  // vault's (All) and a narrowing chip lists notes: each control always
-  // says what the list shows, and neither hides the other.
-  const handleFilterSelect = useCallback(
-    (next: NoteListFilter) => {
-      const narrowsNotes = next.kind === 'inbox' || (next.kind === 'all' && next.tag != null)
-      if (narrowsNotes && !fileKindShowsNotes(fileKind)) {
-        updateSettings({ allNotesFileKind: null })
+  // The Notes page's Show pill names one list: which notes, or one kind of
+  // loose file (a file has no type, so a file kind lists the whole vault's).
+  const handleShow = useCallback(
+    (next: NotesShown) => {
+      if (next.fileKind !== fileKind) {
+        updateSettings({ allNotesFileKind: next.fileKind })
       }
-      navigate({ kind: 'allNotes', filter: next })
-    },
-    [navigate, fileKind, updateSettings],
-  )
-  const handleFileKindChange = useCallback(
-    (next: FileKindFilter | null) => {
-      if (folderPath !== null) {
-        setFolderFileKind(next)
-        return
-      }
-      updateSettings({ allNotesFileKind: next })
-      if (!fileKindShowsNotes(next) && (inbox || listTag !== null)) {
-        navigate({ kind: 'allNotes', filter: { kind: 'all' } })
+      if (JSON.stringify(next.filter) !== JSON.stringify(filter)) {
+        navigate({ kind: 'allNotes', filter: next.filter })
       }
     },
-    [folderPath, updateSettings, inbox, listTag, navigate],
+    [navigate, filter, fileKind, updateSettings],
   )
-
   // The bulk-trash confirm: the screen owns whether it's open and which paths it
   // acts on (snapshotted at open time, since the delete prunes the live
   // selection); the dialog owns the delete and its error. Daily rows remain
@@ -619,13 +603,15 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (
-              <TypeFilterMenu
-                filter={filter}
+              <ShowMenu
+                shown={{ filter, fileKind }}
                 noTypeCount={noTypeCount}
-                onSelect={handleFilterSelect}
+                onShow={handleShow}
               />
             )}
-            <FileKindMenu value={fileKind} onChange={handleFileKindChange} />
+            {folderPath !== null ? (
+              <FileKindMenu value={fileKind} onChange={setFolderFileKind} />
+            ) : null}
             <AllNotesViewControls view={view} onViewChange={setViewMode} />
             {folderPath !== null ? (
               <>

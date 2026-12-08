@@ -20,6 +20,15 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after mirroring Tauri #881 (2026-12-08, build 9)
+
+Tauri #881 (flat types, table search, folder pages with direct children) on the iPhone. Checked on `bench/make-types-vault.py`'s vault, screenshots `screenshots/v28-*` (light and dark). `TypePageTests` (2).
+
+- **Flat types:** already the case on Native. The Types list has no children, and tags are listed by their full path (`project/job-search-2026` is its own tag row), so a type's sub-tag shows once.
+- **Type search:** the type page (and a type's home folder) gets a round search button first in the toolbar. It opens a field under the title that narrows the rows as you type: every word must appear, ignoring case and accents, in the title or in a field as the row shows it. Closing it keeps every row. `TypeSearch`, `TypeSearchTests` (4) (`v28-type-search-*`).
+- **Folder pages:** a folder shows its subfolders as cards and only its own notes; a subfolder's notes appear once you open it. Include subfolders is opt-in per folder (`kore.folder.withSubfolders`); the old opt-out key is ignored (`v28-folder-direct-*`).
+- **Sticky table header:** not applicable. The iPhone type page is a list of rows with no sticky header, so nothing shows through.
+
 ## Progress after mirroring Tauri #876 (2026-12-08, build 8)
 
 Pinned folders and types follow the `.kore.json` contract of Tauri #876 (3b0c3e4). Checked on a copy of `bench/make-types-vault.py`'s vault, screenshots `screenshots/v27-*` (light and dark).

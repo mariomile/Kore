@@ -77,7 +77,12 @@ struct NoteListScreen: View {
     @State private var expanded: Set<String> = []
     /// Folders whose subfolders' notes stay off their page, one per line
     /// (the default lists them, as Kore's folder page does).
-    @AppStorage("kore.folder.excludeSubfolders") private var excludedSubfolders = ""
+    /// Folders whose page also lists their subfolders' notes (Kore's
+    /// `folderPagesWithSubfolders`). The old opt-out key is ignored.
+    @AppStorage("kore.folder.withSubfolders") private var withSubfolders = ""
+    @State private var typeSearching = false
+    @State private var typeQuery = ""
+    @FocusState private var typeSearchFocused: Bool
     /// Notes close in meaning to the query that the words alone missed.
     @State private var related: [NoteSummary] = []
     @FocusState private var searchFocused: Bool
@@ -471,13 +476,15 @@ struct NoteListScreen: View {
     @ViewBuilder private func folderScreen(_ current: String, notes: [NoteSummary], files: [VaultFile]) -> some View {
         topBar(back: true) {
             if let type = store.type(homedIn: current) {
+                typeSearchButton(type)
                 newNoteButton(type, in: nil)
             }
             pinMenu(VaultPin(kind: .folder, target: current), extra: true)
         }
         folderTitle(current)
         if let type = store.type(homedIn: current) {
-            TypeNotesView(type: type, zoom: zoomID, open: { path.append($0) }, openFolder: { go(folder: $0) })
+            typeSearchField(type)
+            TypeNotesView(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
             if !files.isEmpty { fileList(files) }
         } else {
             SearchPill(placeholder: "Search in \(current.isEmpty ? "the vault" : (current as NSString).lastPathComponent)", text: $query, focused: $searchFocused)
@@ -524,6 +531,7 @@ struct NoteListScreen: View {
     @ViewBuilder private func typeScreen(_ key: String) -> some View {
         if let type = store.type(key) {
             topBar(back: true) {
+                typeSearchButton(type)
                 newNoteButton(type, in: nil)
                 pinMenu(VaultPin(kind: .type, target: key), extra: false, type: type)
             }
@@ -537,11 +545,40 @@ struct NoteListScreen: View {
             .padding(.horizontal, Tokens.space4)
             .padding(.top, Tokens.space3)
             .padding(.bottom, Tokens.space4)
-            TypeNotesView(type: type, zoom: zoomID, open: { path.append($0) }, openFolder: { go(folder: $0) })
+            typeSearchField(type)
+            TypeNotesView(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
         } else {
             topBar(back: true) { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
                 .padding(.top, 80)
+        }
+    }
+
+    /// The type page's search, first in the toolbar: it opens a field under
+    /// the title that narrows the rows as you type (TypeSearch).
+    private func typeSearchButton(_ type: NoteType) -> some View {
+        Button {
+            withAnimation(.snappy) {
+                typeSearching.toggle()
+                if !typeSearching { typeQuery = "" }
+            }
+            typeSearchFocused = typeSearching
+        } label: {
+            KoreIcon(name: "Search", size: 20)
+                .foregroundStyle(Color(token: typeSearching ? Tokens.accentSoftText : Tokens.text))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(token: typeSearching ? Tokens.accentSoft : Tokens.surfaceActive)))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Search \(type.name)")
+    }
+
+    @ViewBuilder private func typeSearchField(_ type: NoteType) -> some View {
+        if typeSearching {
+            SearchPill(placeholder: "Search \(type.name.lowercased())", text: $typeQuery, focused: $typeSearchFocused)
+                .padding(.horizontal, Tokens.space4)
+                .padding(.bottom, Tokens.space4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 
@@ -685,15 +722,17 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Whether the folder page also lists the notes of its subfolders (the
-    /// default, as Kore's folder page does); remembered per folder.
+    /// Whether the folder page also lists the notes of its subfolders. Off
+    /// unless turned on for that folder: a folder shows its subfolders as
+    /// cards and its own notes, and a subfolder's notes appear once it is
+    /// opened. Remembered per folder.
     private var includeSubfolders: Binding<Bool> {
         Binding(
-            get: { !excludedSubfolders.split(separator: "\n").contains { String($0) == folder } },
+            get: { withSubfolders.split(separator: "\n").contains { String($0) == folder } },
             set: { include in
-                var excluded = Set(excludedSubfolders.split(separator: "\n").map(String.init))
-                if let folder { if include { excluded.remove(folder) } else { excluded.insert(folder) } }
-                excludedSubfolders = excluded.sorted().joined(separator: "\n")
+                var included = Set(withSubfolders.split(separator: "\n").map(String.init))
+                if let folder { if include { included.insert(folder) } else { included.remove(folder) } }
+                withSubfolders = included.sorted().joined(separator: "\n")
             }
         )
     }
@@ -885,8 +924,8 @@ struct NoteListScreen: View {
 
     private var shown: [NoteSummary] {
         var notes = searching ? (store.searchResults ?? []) : store.notes
-        // A folder page lists its own notes, and its subfolders' unless its
-        // settings say otherwise; search looks through the folder and below.
+        // A folder page lists its own notes, and its subfolders' only when
+        // its settings say so; search looks through the folder and below.
         if let folder {
             let below = searching || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }

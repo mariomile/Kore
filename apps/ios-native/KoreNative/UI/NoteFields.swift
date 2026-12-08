@@ -196,6 +196,9 @@ final class NoteChromeModel {
     /// The note's name, drawn above a leading `#` line that says something
     /// else (an Obsidian vault names notes by file, #872). Nil otherwise.
     var inlineName: String?
+    /// The type, tags and fields sit under the note's own `#` title line
+    /// rather than above the text.
+    var fieldsBelowTitle = false
 
     @ObservationIgnored var vault: Vault?
     /// The app's store, for the note's types and pins (nil on a bare editor).

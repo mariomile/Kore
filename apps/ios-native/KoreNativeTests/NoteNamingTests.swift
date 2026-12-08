@@ -78,4 +78,26 @@ final class NoteNamingTests: XCTestCase {
         ])
         XCTAssertEqual(hints, ["Captoo/Meetings.md": "Captoo", "DeepAgent/Meetings.md": "DeepAgent"])
     }
+
+    func testNoteWithNoTitleLineShowsItsName() throws {
+        let kore = NoteNaming.load(root: root)
+        // No `#` line at all: the page draws the name, in any vault.
+        XCTAssertEqual(title("Notes from the call.\n", "Calls/Weekly sync.md"), "Weekly sync")
+        XCTAssertEqual(kore.inlineTitle(text: "Notes from the call.\n", name: "Weekly sync", path: "Calls/Weekly sync.md"), "Weekly sync")
+        XCTAssertEqual(kore.inlineTitle(text: "---\ntitle: Sync\n---\nBody", name: "Sync", path: "Calls/Weekly sync.md"), "Sync")
+        XCTAssertEqual(kore.inlineTitle(text: "", name: "Weekly sync", path: "Calls/Weekly sync.md"), "Weekly sync")
+        // A title line that names the note, or one still being typed: none.
+        XCTAssertNil(kore.inlineTitle(text: "# Weekly sync\nBody", name: "Weekly sync", path: "Calls/Weekly sync.md"))
+        XCTAssertNil(kore.inlineTitle(text: "# ", name: "Untitled", path: "Untitled.md"))
+        // A Kore vault keeps a differing heading as the name: none either.
+        XCTAssertNil(kore.inlineTitle(text: "# Ada Lovelace\n", name: "Ada Lovelace", path: "CVs/CV Atlas.md"))
+        // Daily notes and placeholder names draw their own header.
+        XCTAssertNil(kore.inlineTitle(text: "Body", name: "2026-12-08", path: "daily/2026-12-08.md"))
+        XCTAssertNil(kore.inlineTitle(text: "Body", name: "01jf0zq4x8m2n3p4q5r6s7t8v9", path: "01jf0zq4x8m2n3p4q5r6s7t8v9.md"))
+
+        try obsidian()
+        let obsidian = NoteNaming.load(root: root)
+        XCTAssertEqual(obsidian.inlineTitle(text: "Notes from the call.\n", name: "Weekly sync", path: "Calls/Weekly sync.md"), "Weekly sync")
+        XCTAssertEqual(obsidian.inlineTitle(text: "# Ada Lovelace\n", name: "CV Atlas", path: "CVs/CV Atlas.md"), "CV Atlas")
+    }
 }

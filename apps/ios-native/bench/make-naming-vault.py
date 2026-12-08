@@ -14,6 +14,8 @@ notes = {
     "Globex/Meetings.md": "# Meetings\n\nMonthly review with Globex.\n",
     "Reading list.md": "---\ntitle: Books to read\n---\n# Reading list\n\n- Dune\n- The Left Hand of Darkness\n",
     "Garden plan.md": "# Garden plan\n\nTomatoes on the left, herbs by the door.\n",
+    # No # line at all: the page draws the file's name as the title.
+    "Calls/Weekly sync.md": "Notes from the call. Ship the beta on Friday.\n\n- [ ] Send the invite list\n",
 }
 for path, text in notes.items():
     full = os.path.join(root, path)

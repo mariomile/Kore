@@ -20,6 +20,16 @@ Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vau
 
 Still ❌: onboarding and vault switcher, iCloud/GitHub vaults, sync and operation pills, weekly note, daily template, embedded notes and collections, iframe and Mermaid, block action bar, swipe and zoom, Ask AI, templates, property editors by type, unlinked mentions, note history, folder actions, the advanced search operators, chat providers, memory, agents, audio.
 
+## Progress after the build 7 pass (2026-12-08)
+
+Leftovers from earlier passes, checked on the synthetic vaults, screenshots `screenshots/v26-*` (light and dark).
+
+- **Settings, Sync row:** names what syncs the vault as the Sync page hero chooses it (`choosePrimary`, `syncSummary`): Kore Cloud, then GitHub, then iCloud Drive. It says Offline, Paused or Needs a look when sync needs you, and Off only when nothing syncs. Before, a device on Kore Cloud could read Off. `SyncRow` in `N/Sync/SyncStatus.swift`, `SyncRowTests` (4).
+- **No title line:** a note with no `#` line draws its file name (or `title:`) as its title, in any vault. A `#` still being typed, daily notes and placeholder names draw none. `NoteNaming.inlineTitle`, `NoteNamingTests` (9), `NamingTests/test4` (`v26-no-title-line-*`).
+- **Title first:** on a note page the type, tags and fields sit under the title, as in the vault v2 mock. When the title is the text's own `#` line they are laid under that line, and the text continues below them. `NoteTextView.belowTitle`, `NoteHeader(part: .fields)` (`v26-typed-note-title-first-*`).
+- **Widget and share accent:** the appearance choices are copied to the App Group, so the widgets and the share sheet paint with the accent picked in the app, not the default indigo (`v26-share-accent-*`).
+- **Updated filter:** the custom range rows have no separators (`v26-updated-sheet-*`).
+
 ## Progress after mirroring Tauri #872 (2026-12-08)
 
 Notes in an Obsidian vault are named as Obsidian names them, as Tauri #872 (a4de718) does. Checked on the synthetic vault from `bench/make-naming-vault.py`, screenshots `screenshots/v25-naming-*` (light and dark).
@@ -28,7 +38,7 @@ Notes in an Obsidian vault are named as Obsidian names them, as Tauri #872 (a4de
 - **Inline title:** the open note draws its name above a leading `#` line that differs, and that line drops to Kore's `text-2xl` step (24 pt at the default text size). Decided on load, never per keystroke. `N/UI/NoteChrome.swift` (`note-inline-title`), `N/UI/MarkdownStyler.swift` (`demotesTitleLine`).
 - **Folder hint:** All notes and search show the last folder in muted 12 pt text beside notes whose names collide (`sameNameFolderHints`). `NoteNaming.folderHints`, `NoteRow.folderHint`.
 - Tests: `KoreNativeTests/NoteNamingTests` (8), `KoreNativeUITests/NamingTests` (3, light and dark).
-- Not mirrored: Tauri also draws the name when a note has no `#` line at all (its inline title from before #872); Native still shows no title then.
+- A note with no `#` line at all now draws its name too, as Tauri's inline title does (see the next section).
 
 ## Progress after the 2026-12-08 pass
 

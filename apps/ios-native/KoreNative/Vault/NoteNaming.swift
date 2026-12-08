@@ -39,6 +39,22 @@ struct NoteNaming: Sendable {
         return Self.fold(Self.display(heading)) != Self.fold(Self.display(name))
     }
 
+    /// The name the page draws as its title above the text (Kore's inline
+    /// title, `inline-title-plugin.ts`): when the note has no `#` title line
+    /// (its name lives in its file or its `title:`), or, in a vault that
+    /// names files after titles, one that says something else. Nil while a
+    /// title line is still being typed, for a daily note and for a note
+    /// still on its placeholder file name.
+    func inlineTitle(text: String, name: String, path: String) -> String? {
+        guard daily.date(of: path) == nil, !Self.hasPlaceholderFileName(path) else { return nil }
+        let body = NoteText.splitFrontmatter(text).1
+        guard let line = body.split(separator: "\n").first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return name }
+        let first = line.trimmingCharacters(in: .whitespaces)
+        guard first == "#" || first.hasPrefix("# ") else { return name }
+        let heading = first.dropFirst(1).trimmingCharacters(in: .whitespaces)
+        return heading.isEmpty ? nil : titleLineDiffers(heading: heading, name: name) ? name : nil
+    }
+
     // MARK: Keys
 
     /// `foldKey`: NFC, trimmed, lowercased.

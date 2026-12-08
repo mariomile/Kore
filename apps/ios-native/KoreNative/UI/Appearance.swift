@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 // Settings, Appearance (apps/desktop/src/mobile/settings-appearance-group.tsx):
 // the theme, accent, corners, font, line spacing and haptics, applied to the
@@ -74,22 +75,32 @@ enum SpacingChoice: String, CaseIterable, AppearanceChoice {
 /// The saved choices, read by the tokens and by every haptic. Static, like
 /// `EditorPrefs`; `AppearanceSignal` tells SwiftUI when one changed.
 enum Appearance {
+    /// The app's own defaults, and a copy in the App Group so the widgets
+    /// and the share sheet paint with the accent and theme picked in the
+    /// app rather than the default indigo.
     private static let defaults = UserDefaults.standard
+    private static let group = Vault.shared
 
-    static var theme = ThemeChoice(rawValue: defaults.string(forKey: "appearance.theme") ?? "") ?? .system
-    static var accent = AccentChoice(rawValue: defaults.string(forKey: "appearance.accent") ?? "") ?? .indigo
-    static var corners = CornerChoice(rawValue: defaults.string(forKey: "appearance.corners") ?? "") ?? .standard
-    static var font = FontChoice(rawValue: defaults.string(forKey: "appearance.font") ?? "") ?? .sans
-    static var spacing = SpacingChoice(rawValue: defaults.string(forKey: "appearance.spacing") ?? "") ?? .normal
-    static var haptics = defaults.object(forKey: "appearance.haptics") as? Bool ?? true
+    private static func stored(_ key: String) -> Any? {
+        defaults.object(forKey: key) ?? group?.object(forKey: key)
+    }
+
+    static var theme = ThemeChoice(rawValue: stored("appearance.theme") as? String ?? "") ?? .system
+    static var accent = AccentChoice(rawValue: stored("appearance.accent") as? String ?? "") ?? .indigo
+    static var corners = CornerChoice(rawValue: stored("appearance.corners") as? String ?? "") ?? .standard
+    static var font = FontChoice(rawValue: stored("appearance.font") as? String ?? "") ?? .sans
+    static var spacing = SpacingChoice(rawValue: stored("appearance.spacing") as? String ?? "") ?? .normal
+    static var haptics = stored("appearance.haptics") as? Bool ?? true
 
     static func save() {
-        defaults.set(theme.rawValue, forKey: "appearance.theme")
-        defaults.set(accent.rawValue, forKey: "appearance.accent")
-        defaults.set(corners.rawValue, forKey: "appearance.corners")
-        defaults.set(font.rawValue, forKey: "appearance.font")
-        defaults.set(spacing.rawValue, forKey: "appearance.spacing")
-        defaults.set(haptics, forKey: "appearance.haptics")
+        for store in [defaults, group].compactMap({ $0 }) {
+            store.set(theme.rawValue, forKey: "appearance.theme")
+            store.set(accent.rawValue, forKey: "appearance.accent")
+            store.set(corners.rawValue, forKey: "appearance.corners")
+            store.set(font.rawValue, forKey: "appearance.font")
+            store.set(spacing.rawValue, forKey: "appearance.spacing")
+            store.set(haptics, forKey: "appearance.haptics")
+        }
     }
 }
 
@@ -107,6 +118,12 @@ final class AppearanceSignal {
     private(set) var sheetRevision = 0
     private var pending = false
 
+    /// The app opening copies the choices to the App Group, so one saved
+    /// before the widgets read them there reaches them too.
+    private init() {
+        Appearance.save()
+    }
+
     /// Saves the choices; `repaintSheet` also redraws Settings in the new colours.
     func apply(repaintSheet: Bool = false) {
         Appearance.save()
@@ -120,6 +137,7 @@ final class AppearanceSignal {
         guard pending else { return }
         pending = false
         revision += 1
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 

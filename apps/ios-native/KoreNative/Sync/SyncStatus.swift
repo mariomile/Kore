@@ -69,3 +69,39 @@ struct SyncStatusLine: Equatable {
         self.detail = detail
     }
 }
+
+/// Settings' Sync row, as the Sync page's hero chooses
+/// (sync-overview.ts `choosePrimary`, `syncSummary`): the source that syncs
+/// this vault, Kore Cloud before GitHub before iCloud Drive, or what needs
+/// the user on it. "Off" only when nothing syncs.
+enum SyncRow {
+    enum Need: Equatable { case offline, paused, error }
+
+    static func value(koreCloud: Bool, github: Bool, icloud: Bool, need: Need?) -> String {
+        guard koreCloud || github || icloud else { return "Off" }
+        switch need {
+        case .offline: return "Offline"
+        case .paused: return "Paused"
+        case .error: return "Needs a look"
+        case nil: return koreCloud ? "Kore Cloud" : github ? "GitHub" : "iCloud Drive"
+        }
+    }
+
+    static func need(_ status: KoreCloudSync.Status) -> Need? {
+        switch status {
+        case .offline: .offline
+        case .paused: .paused
+        case .failed: .error
+        case .off, .syncing, .synced: nil
+        }
+    }
+
+    static func need(_ status: GitHubSync.Status) -> Need? {
+        switch status {
+        case .offline: .offline
+        case .paused: .paused
+        case .failed: .error
+        case .idle, .syncing: nil
+        }
+    }
+}

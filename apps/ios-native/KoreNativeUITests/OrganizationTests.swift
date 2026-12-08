@@ -86,7 +86,7 @@ final class OrganizationTests: XCTestCase {
     func testTypedNote() {
         open("Active/Projects/Atlas/Atlas.md")
         shot("v24-typed-note")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 174)).tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 206)).tap()
         p(1)
         shot("v24-type-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7)).tap()

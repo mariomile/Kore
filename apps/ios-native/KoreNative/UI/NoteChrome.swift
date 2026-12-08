@@ -7,12 +7,31 @@ import UIKit
 // that link to it below the last line. Both scroll with the text, inside the
 // editor's own scroll view.
 
-/// Cover and icon, folder path, tag chips and property rows, above the title.
+/// Cover and icon, folder path and the note's name above the text; its
+/// type, tags and fields under the title (vault v2), as `part: .fields`
+/// when the title is the text's own `#` line.
 struct NoteHeader: View {
+    enum Part { case top, fields }
+
     let folder: String
     let model: NoteChromeModel
+    var part: Part = .top
 
     var body: some View {
+        switch part {
+        case .top: top
+        case .fields:
+            if model.fieldsBelowTitle, model.week == nil {
+                fields
+                    .padding(.horizontal, Tokens.space5)
+                    .padding(.top, Tokens.space2)
+                    .padding(.bottom, Tokens.space3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder private var top: some View {
         if let week = model.week {
             WeekHeader(week: week, model: model)
         } else {
@@ -29,28 +48,35 @@ struct NoteHeader: View {
                             .accessibilityHidden(true)
                     }
                     if !folder.isEmpty { breadcrumb }
-                    if let store = model.store {
-                        TypedNoteHeader(model: model, folder: folder).environment(store)
-                    } else {
-                        chips
-                        pills
-                    }
-                    // The note's name above a first heading that says something else (#872).
+                    // The note's name, when the text has no title line of its
+                    // own or one that says something else (#872).
                     if let name = model.inlineName {
                         Text(name)
                             .font(Font(Tokens.prose(Tokens.subjectSize, .bold)))
                             .kerning(-0.02 * Tokens.subjectSize)
                             .foregroundStyle(Color(token: Tokens.text))
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, Tokens.space2)
+                            .padding(.vertical, Tokens.space1)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("note-inline-title")
                     }
+                    if !model.fieldsBelowTitle { fields }
                 }
                 .padding(.horizontal, Tokens.space5)
             }
             .padding(.top, Tokens.space1)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        if let store = model.store {
+            TypedNoteHeader(model: model, folder: folder).environment(store)
+        } else {
+            VStack(alignment: .leading, spacing: Tokens.space2) {
+                chips
+                pills
+            }
         }
     }
 
@@ -137,6 +163,10 @@ struct NoteHeader: View {
 /// footer below it that scroll along with it.
 final class NoteTextView: UITextView {
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }
+    /// The type, tags and fields, laid under the note's `#` title line
+    /// (`titleLine`) with the text after it flowing below them.
+    var belowTitle: UIView? { didSet { oldValue?.removeFromSuperview(); belowTitle.map(addSubview) } }
+    var titleLine: NSRange? { didSet { setNeedsLayout() } }
     var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview) } }
     /// The text's own insets, before room for the header and footer.
     var baseInsets = UIEdgeInsets.zero
@@ -216,6 +246,7 @@ final class NoteTextView: UITextView {
             insets.bottom += height
         }
         if textContainerInset != insets { textContainerInset = insets }
+        placeBelowTitle(width: width)
         placeOutline()
         webEmbeds?.place()
         if let zoomBar {
@@ -224,6 +255,39 @@ final class NoteTextView: UITextView {
             bringSubviewToFront(zoomBar)
         }
         updateCaret()
+    }
+
+    /// Leaves room under the title line for `belowTitle`: an exclusion as
+    /// wide as the text, so the next line starts under the fields.
+    private func placeBelowTitle(width: CGFloat) {
+        guard let belowTitle else { return }
+        var room: CGRect?
+        if let titleLine, let bottom = lineBottom(titleLine) {
+            let height = belowTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            if height > 0 {
+                room = CGRect(x: 0, y: bottom, width: textContainer.size.width, height: height)
+                belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: height)
+            }
+        }
+        belowTitle.isHidden = room == nil
+        let current = textContainer.exclusionPaths.first?.bounds
+        if current != room {
+            textContainer.exclusionPaths = room.map { [UIBezierPath(rect: $0)] } ?? []
+        }
+    }
+
+    /// Where the laid-out line holding `range` ends, in the text container.
+    private func lineBottom(_ range: NSRange) -> CGFloat? {
+        guard let manager = textLayoutManager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        var bottom: CGFloat?
+        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            // The title's paragraph without the room already left under it.
+            bottom = frame.minY + (fragment.textLineFragments.last.map { $0.typographicBounds.maxY } ?? frame.height)
+            return false
+        }
+        return bottom
     }
 
     // MARK: Smooth caret

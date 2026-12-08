@@ -10,6 +10,12 @@ final class VaultStore {
     private(set) var notes: [NoteSummary] = []
     private(set) var loaded = false
     private(set) var source: Vault.ListSource = .walk
+    /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
+    var types: [NoteType] = []
+    /// Each note's frontmatter tags, folded: its types are the typed ones.
+    var noteTags: [String: [String]] = [:]
+    /// The folders and types pinned on the Notes home (`.kore.json`).
+    var pins: [VaultPin] = []
 
     @ObservationIgnored let vault: Vault
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
@@ -41,6 +47,7 @@ final class VaultStore {
         Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
+        await loadOrganization()
     }
 
     /// Full-text results for the current query; nil while there is no query.
@@ -303,6 +310,11 @@ final class VaultStore {
             moved.append(next)
             return next
         }
+        noteTags = Dictionary(noteTags.map { key, tags in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, tags) }, uniquingKeysWith: { a, _ in a })
+        if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { savePins(pins.map { pin in
+            guard pin.kind == .folder, pin.target == folder || pin.target.hasPrefix(prefix) else { return pin }
+            return VaultPin(kind: .folder, target: destination + pin.target.dropFirst(folder.count), label: pin.label)
+        }) }
         revision += 1
         onLocalChange?()
         let gone = prefix
@@ -331,6 +343,7 @@ final class VaultStore {
     /// A file moved: the old row goes, the new one comes in at the top.
     private func replace(_ old: String, with new: String) {
         notes.removeAll { $0.path == old }
+        noteTags[old] = nil
         Task.detached(priority: .background) { await NoteSearchIndex.remove(old) }
         noteChangedOnDisk(new)
     }
@@ -358,6 +371,16 @@ final class VaultStore {
         guard let path = try? vault.createNote(in: folder) else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
+        onLocalChange?()
+        return note
+    }
+
+    /// A new note of `type`, in its home (or `folder`), already carrying the type.
+    func newNote(of type: NoteType, in folder: String? = nil) -> NoteSummary? {
+        guard let path = try? vault.createNote(of: type, titled: "Untitled", in: folder) else { return nil }
+        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
+        notes.insert(note, at: 0)
+        noteTags[path] = [type.key]
         onLocalChange?()
         return note
     }
@@ -393,6 +416,7 @@ final class VaultStore {
         note.aliases = summary.aliases
         note.modified = Date()
         notes.insert(note, at: 0)
+        noteTagsChanged(path: path, text: text)
         Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         // Today's tasks may have changed: the widget redraws from the file.
         WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)

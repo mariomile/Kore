@@ -1,0 +1,316 @@
+import Foundation
+
+// Vault v2: Note, Folder, Type. The same rules the Tauri app keeps in
+// packages/core/src/tags (tag-type.ts, type-folder.ts), read straight from the
+// vault so they hold without an index:
+//
+// - A type is a tag with a definition note at `tags/<name>.md` whose
+//   frontmatter says `kore: tag` (the older `lore: tag` still reads). Its
+//   `properties:` are the type's fields, `icon:` its glyph (an emoji or
+//   `icon:<symbol>`), `folder:` its home: new notes of the type are born
+//   there, `…/{title}` giving each note a folder of its own. Existing notes
+//   never move by themselves.
+// - A note's type is a typed tag in its frontmatter `tags:` (the top field).
+//   A `#tag` in the body stays a tag.
+
+/// A type: a tag with a definition note.
+struct NoteType: Identifiable, Hashable, Sendable {
+    /// The tag as the definition's path names it (`person`, `type/person`).
+    let tag: String
+    /// Folded: lower-cased, NFC, no `#`.
+    let key: String
+    /// `icon:` on the definition: an emoji, or `icon:<name>`.
+    let icon: String?
+    /// `folder:` on the definition, graph-relative, maybe ending `/{title}`.
+    let folder: String?
+    /// `description:` on the definition, when it has one.
+    let summary: String?
+    let properties: [SchemaProperty]
+    /// The definition note's path.
+    let path: String
+
+    var id: String { key }
+
+    static let titleSegment = "{title}"
+
+    /// "Person" for `person` or `type/person`: the last segment, first letter up.
+    var name: String {
+        let last = tag.split(separator: "/").last.map(String.init) ?? tag
+        return last.prefix(1).uppercased() + last.dropFirst()
+    }
+
+    /// One note per folder (`Active/Projects/{title}`).
+    var isFolderNoteHome: Bool { folder?.split(separator: "/").last == Substring(Self.titleSegment) }
+
+    /// The folder part of the home, without a trailing `{title}`.
+    var homeFolder: String? {
+        guard let folder else { return nil }
+        return isFolderNoteHome ? folder.split(separator: "/").dropLast().joined(separator: "/") : folder
+    }
+
+    /// The folder a new note titled `stem` of this type is created in.
+    func folder(forNew stem: String) -> String {
+        guard let home = homeFolder else { return "" }
+        return isFolderNoteHome ? (home.isEmpty ? stem : home + "/" + stem) : home
+    }
+
+    /// Whether a note in `folder` sits where the type keeps its notes.
+    func holds(folder noteFolder: String) -> Bool {
+        guard let home = homeFolder else { return true }
+        let a = NoteType.fold(noteFolder), b = NoteType.fold(home)
+        return isFolderNoteHome ? a.hasPrefix(b + "/") || (b.isEmpty && !a.isEmpty) : a == b
+    }
+
+    /// The Kore glyph asset for a symbol icon (`icon:users-group` → `Sym-users-group`).
+    var symbol: String? {
+        guard let icon, icon.hasPrefix("icon:") else { return nil }
+        return "Sym-" + icon.dropFirst(5)
+    }
+
+    /// An emoji icon.
+    var glyph: String? {
+        guard let icon, !icon.hasPrefix("icon:"), !icon.isEmpty else { return nil }
+        return icon
+    }
+
+    static func fold(_ s: String) -> String {
+        s.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).precomposedStringWithCanonicalMapping.lowercased()
+    }
+}
+
+extension Vault {
+    /// Every type in the vault, by name. Reads `tags/` (a few small files).
+    func noteTypes() -> [NoteType] {
+        let base = root.appendingPathComponent("tags", isDirectory: true)
+        guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        let basePath = base.standardizedFileURL.path
+        var raw: [(tag: String, path: String, map: [String: Any])] = []
+        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { continue }
+            let map = TypeYAML.parse(yaml)
+            let marker = (map["kore"] as? String) ?? (map["lore"] as? String)
+            guard marker == "tag" else { continue }
+            let relative = String(url.standardizedFileURL.deletingPathExtension().path.dropFirst(basePath.count + 1))
+            raw.append((relative, "tags/" + relative + ".md", map))
+        }
+        let byKey = Dictionary(raw.map { (NoteType.fold($0.tag), $0) }, uniquingKeysWith: { a, _ in a })
+        // `extends:` carries a parent's fields over, the child's own first.
+        func properties(_ key: String, seen: Set<String>) -> [SchemaProperty] {
+            guard let entry = byKey[key], !seen.contains(key) else { return [] }
+            var own = Self.schemaProperties(entry.map["properties"])
+            let parents: [String] = (entry.map["extends"] as? [Any])?.compactMap { $0 as? String } ?? (entry.map["extends"] as? String).map { [$0] } ?? []
+            for parent in parents {
+                for property in properties(NoteType.fold(parent), seen: seen.union([key])) where !own.contains(where: { $0.key == property.key }) {
+                    own.append(property)
+                }
+            }
+            return own
+        }
+        return raw.map { entry in
+            let key = NoteType.fold(entry.tag)
+            let folder = (entry.map["folder"] as? String).flatMap(Self.typeFolder)
+            return NoteType(tag: entry.tag, key: key, icon: (entry.map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                            folder: folder, summary: entry.map["description"] as? String,
+                            properties: properties(key, seen: []), path: entry.path)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// A `folder:` value as core's `parseTypeFolder` reads it.
+    static func typeFolder(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty, !trimmed.contains("\\") else { return nil }
+        let segments = trimmed.split(separator: "/", omittingEmptySubsequences: false)
+        for (i, s) in segments.enumerated() {
+            if s.isEmpty || s == "." || s == ".." { return nil }
+            if s.contains("{"), !(s == Substring(NoteType.titleSegment) && i == segments.count - 1) { return nil }
+        }
+        return trimmed
+    }
+
+    private static func schemaProperties(_ value: Any?) -> [SchemaProperty] {
+        var claimed = Set<String>()
+        return ((value as? [Any]) ?? []).compactMap { item in
+            guard let map = item as? [String: Any], let key = map["key"] as? String, let type = map["type"] as? String,
+                  !key.isEmpty, !NoteField.reserved.contains(key), !claimed.contains(key) else { return nil }
+            claimed.insert(key)
+            let options = (map["options"] as? [Any])?.compactMap { $0 as? String } ?? []
+            return SchemaProperty(name: (map["name"] as? String) ?? key, key: key, type: type, options: options, target: map["target"] as? String)
+        }
+    }
+
+    /// The folded frontmatter tags of each note, read from the first 4 KB of
+    /// its file. Only notes with frontmatter tags are in the map.
+    func frontmatterTags(of paths: [String]) -> [String: [String]] {
+        var out = [[String]?](repeating: nil, count: paths.count)
+        out.withUnsafeMutableBufferPointer { buffer in
+            let buffer = buffer
+            DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+                guard let handle = try? FileHandle(forReadingFrom: url(for: paths[i])) else { return }
+                defer { try? handle.close() }
+                let head = String(decoding: (try? handle.read(upToCount: 4096)) ?? Data(), as: UTF8.self)
+                guard head.hasPrefix("---") else { return }
+                let tags = Self.typedTags(head)
+                if !tags.isEmpty { buffer[i] = tags }
+            }
+        }
+        var map: [String: [String]] = [:]
+        for (i, tags) in out.enumerated() { if let tags { map[paths[i]] = tags } }
+        return map
+    }
+
+    /// A note's frontmatter `tags:`, folded, in order.
+    static func typedTags(_ text: String) -> [String] {
+        (NoteText.frontmatterValues(text).first { $0.key == "tags" }?.value.items ?? [])
+            .map(NoteType.fold)
+            .filter { !$0.isEmpty }
+    }
+
+    /// A new note of `type` titled `title`: `tags: [type]` in the frontmatter,
+    /// in the type's home (its own folder under a `{title}` home). Returns its path.
+    func createNote(of type: NoteType, titled title: String, in folder: String? = nil) throws -> String {
+        let stem = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
+        let place = folder ?? type.folder(forNew: stem.isEmpty ? "Untitled" : stem)
+        let path = try createNote(named: stem.isEmpty ? "Untitled" : stem, in: place)
+        let text = (try? read(path)) ?? ""
+        let typed = NoteText.settingProperty(text, key: "tags", value: .list([type.tag]))
+        try typed.write(to: url(for: path), atomically: true, encoding: .utf8)
+        return path
+    }
+}
+
+/// The small part of YAML frontmatter Kore writes: block and flow maps and
+/// lists of scalars, nested by indentation. Enough to read a definition's
+/// `properties:`; anything else reads as a plain string.
+enum TypeYAML {
+    static func parse(_ text: String) -> [String: Any] {
+        let lines = text.components(separatedBy: "\n").map { line -> (Int, String) in
+            let indent = line.prefix { $0 == " " }.count
+            return (indent, String(line.dropFirst(indent)))
+        }.filter { !$0.1.trimmingCharacters(in: .whitespaces).isEmpty && !$0.1.hasPrefix("#") }
+        var i = 0
+        return (block(lines, &i, indent: 0) as? [String: Any]) ?? [:]
+    }
+
+    /// A map or a list starting at `i`, made of the lines indented `indent` or more.
+    private static func block(_ lines: [(Int, String)], _ i: inout Int, indent: Int) -> Any {
+        guard i < lines.count else { return [String: Any]() }
+        let start = lines[i].0
+        if lines[i].1.hasPrefix("- ") || lines[i].1 == "-" {
+            var list: [Any] = []
+            while i < lines.count, lines[i].0 == start, lines[i].1.hasPrefix("- ") || lines[i].1 == "-" {
+                let rest = lines[i].1 == "-" ? "" : String(lines[i].1.dropFirst(2))
+                if rest.isEmpty {
+                    i += 1
+                    list.append(i < lines.count && lines[i].0 > start ? block(lines, &i, indent: lines[i].0) : "")
+                } else if !rest.hasPrefix("{"), let colon = keyColon(rest) {
+                    // `- key: value` opens a map whose other keys sit under `key`.
+                    var map: [String: Any] = [:]
+                    let inner = start + 2
+                    entry(String(rest[..<colon]), String(rest[rest.index(after: colon)...]), lines, &i, indent: inner, into: &map)
+                    while i < lines.count, lines[i].0 == inner, !lines[i].1.hasPrefix("- "), let c = keyColon(lines[i].1) {
+                        let line = lines[i].1
+                        entry(String(line[..<c]), String(line[line.index(after: c)...]), lines, &i, indent: inner, into: &map)
+                    }
+                    list.append(map)
+                } else {
+                    list.append(scalar(rest))
+                    i += 1
+                }
+            }
+            return list
+        }
+        var map: [String: Any] = [:]
+        while i < lines.count, lines[i].0 == start, let c = keyColon(lines[i].1) {
+            let line = lines[i].1
+            entry(String(line[..<c]), String(line[line.index(after: c)...]), lines, &i, indent: start, into: &map)
+        }
+        // A line this block cannot read is skipped so parsing moves on.
+        if i < lines.count, lines[i].0 > indent, keyColon(lines[i].1) == nil, !lines[i].1.hasPrefix("- ") { i += 1 }
+        return map
+    }
+
+    /// `key: value` at line `i`; an empty value takes the deeper block below.
+    private static func entry(_ rawKey: String, _ rawValue: String, _ lines: [(Int, String)], _ i: inout Int, indent: Int, into map: inout [String: Any]) {
+        let key = unquote(rawKey.trimmingCharacters(in: .whitespaces))
+        let value = rawValue.trimmingCharacters(in: .whitespaces)
+        i += 1
+        if value.isEmpty {
+            // A list may sit at the key's own indent (`key:\n- a`).
+            if i < lines.count, lines[i].0 > indent || (lines[i].0 == indent && lines[i].1.hasPrefix("- ")) {
+                map[key] = block(lines, &i, indent: lines[i].0)
+            } else {
+                map[key] = ""
+            }
+        } else {
+            map[key] = scalar(value)
+        }
+    }
+
+    /// Where `key:` ends in a line, outside quotes and brackets.
+    private static func keyColon(_ line: String) -> String.Index? {
+        var quote: Character?
+        var idx = line.startIndex
+        while idx < line.endIndex {
+            let c = line[idx]
+            if let q = quote { if c == q { quote = nil } }
+            else if c == "\"" || c == "'" { quote = c }
+            else if c == "[" || c == "{" { return nil }
+            else if c == ":" {
+                let next = line.index(after: idx)
+                if next == line.endIndex || line[next] == " " { return idx }
+            }
+            idx = line.index(after: idx)
+        }
+        return nil
+    }
+
+    static func scalar(_ raw: String) -> Any {
+        var s = raw.trimmingCharacters(in: .whitespaces)
+        if let hash = s.range(of: " #"), !s.hasPrefix("\""), !s.hasPrefix("'") { s = String(s[..<hash.lowerBound]) }
+        if s.hasPrefix("[["), s.hasSuffix("]]") { return s }
+        if s.hasPrefix("["), s.hasSuffix("]") { return split(String(s.dropFirst().dropLast())).map(scalar) }
+        if s.hasPrefix("{"), s.hasSuffix("}") {
+            var map: [String: Any] = [:]
+            for part in split(String(s.dropFirst().dropLast())) {
+                guard let c = keyColon(part) else { continue }
+                map[unquote(String(part[..<c]).trimmingCharacters(in: .whitespaces))] = scalar(String(part[part.index(after: c)...]))
+            }
+            return map
+        }
+        let lower = s.lowercased()
+        if lower == "true" { return true }
+        if lower == "false" { return false }
+        if s.hasPrefix("\"") || s.hasPrefix("'") { return unquote(s) }
+        if let n = Double(s), n.isFinite { return n }
+        return s
+    }
+
+    /// Splits a flow collection's inside on its top-level commas.
+    private static func split(_ s: String) -> [String] {
+        var parts: [String] = [], current = "", depth = 0
+        var quote: Character?
+        for c in s {
+            if let q = quote { if c == q { quote = nil } }
+            else if c == "\"" || c == "'" { quote = c }
+            else if c == "[" || c == "{" { depth += 1 }
+            else if c == "]" || c == "}" { depth -= 1 }
+            else if c == ",", depth == 0 {
+                parts.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+                continue
+            }
+            current.append(c)
+        }
+        let last = current.trimmingCharacters(in: .whitespaces)
+        if !last.isEmpty { parts.append(last) }
+        return parts
+    }
+
+    private static func unquote(_ s: String) -> String {
+        if s.count >= 2, s.hasPrefix("\""), s.hasSuffix("\"") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "\\\"", with: "\"") }
+        if s.count >= 2, s.hasPrefix("'"), s.hasSuffix("'") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'") }
+        return s
+    }
+}

@@ -7,12 +7,11 @@ enum AppTab: Hashable, CaseIterable {
     /// Settings, Notes, "Open on folders": the second tab starts on the
     /// folder page, for people who think in folders.
     static let foldersKey = "list.openOnFolders"
-    private static var foldersFirst: Bool { UserDefaults.standard.bool(forKey: foldersKey) }
 
     var title: String {
         switch self {
         case .daily: "Daily"
-        case .all: Self.foldersFirst ? "Folders" : "All notes"
+        case .all: "Notes"
         case .tasks: "Tasks"
         }
     }
@@ -20,7 +19,7 @@ enum AppTab: Hashable, CaseIterable {
     var icon: String {
         switch self {
         case .daily: "NoteEdit"
-        case .all: Self.foldersFirst ? "Folder" : "Notes"
+        case .all: "Notes"
         case .tasks: "CheckCircle"
         }
     }

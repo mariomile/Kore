@@ -239,6 +239,11 @@ struct KoreNativeApp: App {
                     tab = .all
                     allPath = []
                 }
+                // A type pill's "Open all": that type's page on Notes.
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { _ in
+                    tab = .all
+                    allPath = []
+                }
             }
 
             // Pings miss a suspended app: catch up on what the widget did.
@@ -354,7 +359,9 @@ struct KoreNativeApp: App {
     private func popToRoot(_ item: AppTab) {
         switch item {
         case .daily: dailyPath = []
-        case .all: allPath = []
+        case .all:
+            if allPath.isEmpty { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
+            allPath = []
         case .tasks: tasksPath = []
         }
     }

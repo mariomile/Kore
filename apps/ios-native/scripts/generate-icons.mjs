@@ -135,7 +135,8 @@ const EXTRAS = {
 
 /** Brand marks filled rather than stroked (simple-icons 14.0.0, CC0): iCloud Drive's tile in Settings, Sync. */
 const BRANDS = {
-  ICloudMark: '<path fill="#000" stroke="none" d="M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z"/>',
+  ICloudMark:
+    '<path fill="#000" stroke="none" d="M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z"/>',
 }
 
 /** `createIcon('Name', <JSX>)` bodies from a component file, as SVG markup. */
@@ -160,7 +161,33 @@ function bodies(file) {
   return found
 }
 
-const all = { ...bodies('solar-icons.gen.tsx'), ...bodies('custom-icons.tsx'), ...EXTRAS, ...BRANDS }
+const all = {
+  ...bodies('solar-icons.gen.tsx'),
+  ...bodies('custom-icons.tsx'),
+  ...EXTRAS,
+  ...BRANDS,
+}
+
+// Every symbol a type can name as `icon:<name>` (Tauri's tag symbol set),
+// written as `Sym-<name>`, so a type's icon reads the same on both apps.
+const symbols = join(here, '../../desktop/src/lib/tags/tag-symbol-icons.gen.tsx')
+for (const [, name, jsx] of readFileSync(symbols, 'utf8').matchAll(
+  /'([\w-]+)': createIcon\(\s*'[\w-]+',\s*([\s\S]*?)\s*,?\s*\),\n/g,
+)) {
+  if (jsx.includes('{')) continue
+  const key = `Sym-${name}`
+  all[key] = jsx
+    .replace(/^<>|<\/>$/g, '')
+    .replace(
+      /\s+([a-z]+[A-Z][\w]*)=/g,
+      (_, attr) => ` ${attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=`,
+    )
+    .replace(/currentColor/g, '#000')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/>\s+</g, '><')
+    .trim()
+  USED.push(key)
+}
 const missing = USED.filter((name) => !all[name])
 if (missing.length) throw new Error(`No static body for: ${missing.join(', ')}`)
 

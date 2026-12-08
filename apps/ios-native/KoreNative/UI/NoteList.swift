@@ -1,37 +1,46 @@
 import QuickLook
 import SwiftUI
 
-/// All notes, laid out like Kore's iPhone All notes (mobile/screens/all-notes.tsx):
-/// a search pill with the sort button and the list/cards toggle, filter chips
-/// under it (Folders, File type, Pinned, Tags, Linked to, Linked by, Updated,
-/// Daily notes, and Reset once any is on), then the notes as rows or as a
-/// two-column grid of cards. Folders opens the folder page right here, as
-/// Kore's does: the folder's subfolders, its notes, then its files.
+/// The Notes tab, vault v2 (bench/spec/vault-v2): a home with search, the
+/// pinned folders, types and notes, and one row "All notes". All notes has
+/// three views, Notes | Folders | Types, and one control row (list or cards,
+/// sort, Filter). A folder opens its page; a folder that is a type's home
+/// shows that type's notes, and "+" makes a new one there. A type opens the
+/// list of its notes.
 struct NoteListScreen: View {
     @Environment(VaultStore.self) private var store
     @Binding var path: [NoteSummary]
     @AppStorage("kore.allNotes.layout") private var layout = Layout.list
     @AppStorage("kore.allNotes.sort") private var sort = Sort.updatedDesc
     @State private var query = ""
-    /// The folder page on screen ("" is the vault's top); nil for all notes.
+    /// The home is on screen (search, Pinned, All notes).
+    @State private var home = true
+    @State private var segment = Segment.notes
+    /// The folder page on screen ("" is the vault's top); nil for none.
     @State private var folder: String?
-    /// Settings, Notes: the tab opens on the folders instead of every note.
+    /// The type page on screen: a folded type key.
+    @State private var typeKey: String?
+    /// Where Back goes: each screen left for another.
+    @State private var trail: [Place] = []
+    /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
     @State private var placed = false
-    @State private var pinnedOnly = false
-    @State private var dailyOnly = false
     /// Lower-cased tags the notes must all carry.
     @State private var tags: [String] = []
     @State private var tagged: Set<String>?
     @State private var tagFacets: [TagCount] = []
-    @State private var fileKind: VaultFile.Kind?
+    /// Notes and files, only notes, only files; nil is the screen's default.
+    @State private var show: Show?
+    /// A frontmatter key the notes must hold a value for.
+    @State private var property: String?
+    @State private var withProperty: Set<String>?
     @State private var updated: UpdatedRange?
     @State private var linkedTo: NoteSummary?
-    @State private var linkedBy: NoteSummary?
     @State private var linked: Set<String>?
     @State private var files: [VaultFile] = []
     @State private var preview: URL?
     @State private var picking: Picking?
+    @State private var filtering = false
     @State private var naming = false
     @State private var newFolder = ""
     @State private var sorting = false
@@ -42,6 +51,9 @@ struct NoteListScreen: View {
     @State private var movingFolder = false
     @State private var trashing = false
     @State private var folderError: String?
+    @State private var editingPins = false
+    /// Folders open in the tree.
+    @State private var expanded: Set<String> = []
     /// Folders whose subfolders' notes stay off their page, one per line
     /// (the default lists them, as Kore's folder page does).
     @AppStorage("kore.folder.excludeSubfolders") private var excludedSubfolders = ""
@@ -51,6 +63,16 @@ struct NoteListScreen: View {
     @Namespace private var zoom
 
     enum Layout: String { case list, grid }
+    enum Segment: String, CaseIterable { case notes, folders, types }
+    enum Show: String, CaseIterable { case both, notes, files }
+    /// One screen of the tab, for Back.
+    struct Place: Equatable {
+        var home: Bool
+        var segment: Segment
+        var folder: String?
+        var typeKey: String?
+    }
+
     /// The sort sheet's field and direction, stored as Kore stores them.
     enum Sort: String {
         case updatedDesc = "updated-desc", updatedAsc = "updated-asc", titleAsc = "title-asc", titleDesc = "title-desc"
@@ -78,9 +100,9 @@ struct NoteListScreen: View {
             }
         }
     }
-    enum Picking: String, Identifiable { case fileKind, tags, linkedTo, linkedBy, updated; var id: String { rawValue } }
+    enum Picking: String, Identifiable { case tags, property, linkedTo, updated; var id: String { rawValue } }
 
-    /// The Updated chip's range: a preset or a custom from and to, the last
+    /// The Updated filter's range: a preset or a custom from and to, the last
     /// day counting whole.
     struct UpdatedRange: Equatable {
         let label: String
@@ -124,25 +146,22 @@ struct NoteListScreen: View {
         let shownFiles = filesShown
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
-                if let folder { folderBar(folder) }
-                chipRow
-                    .padding(.top, Tokens.space3)
-                    .padding(.bottom, Tokens.space4)
-                if let folder, fileKind == nil {
-                    subfolders(of: folder)
-                }
-                if fileKind == nil {
-                    noteList(notes)
-                    if !related.isEmpty { relatedList }
-                }
-                if !shownFiles.isEmpty {
-                    fileList(shownFiles)
+                if let typeKey {
+                    typeScreen(typeKey)
+                } else if home && folder == nil {
+                    homeScreen(notes)
+                } else if let folder {
+                    folderScreen(folder, notes: notes, files: shownFiles)
+                } else {
+                    allNotesScreen(notes, files: shownFiles)
                 }
             }
             .padding(.bottom, Tokens.space4)
             .animation(.snappy, value: layout)
             .animation(.snappy, value: folder)
+            .animation(.snappy, value: segment)
+            .animation(.snappy, value: home)
+            .animation(.snappy, value: typeKey)
         }
         .scrollDismissesKeyboard(.immediately)
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
@@ -168,10 +187,10 @@ struct NoteListScreen: View {
         .onAppear {
             guard !placed else { return }
             placed = true
-            if openOnFolders { folder = "" }
+            if openOnFolders { home = false; segment = .folders }
         }
         .onChange(of: openOnFolders) { _, on in
-            withAnimation(.snappy) { folder = on ? "" : nil }
+            withAnimation(.snappy) { goHome(); if on { home = false; segment = .folders } }
         }
         .task(id: query) {
             // Meaning is searched for the words alone, not the operators.
@@ -197,18 +216,28 @@ struct NoteListScreen: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .koreOpenTag)) { note in
             guard let opened = note.object as? String else { return }
-            reset()
-            folder = nil
-            tags = [opened]
+            openTag(opened)
+        }
+        // "Open all" on a note's type pill: that type's page.
+        .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { note in
+            guard let key = note.object as? String else { return }
+            withAnimation(.snappy) {
+                trail = [Place(home: true, segment: .notes)]
+                home = false
+                folder = nil
+                typeKey = key
+            }
+        }
+        // The Notes tab tapped while on its root: back to the home.
+        .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
+            withAnimation(.snappy) { goHome() }
         }
         // A #tag tapped in a note: every note carrying it.
         .task(id: IntentInbox.shared.tag) {
             guard let tapped = IntentInbox.shared.tag else { return }
             IntentInbox.shared.tag = nil
-            reset()
             query = ""
-            folder = nil
-            tags = [tapped]
+            openTag(tapped)
         }
         .task(id: tags) {
             guard !tags.isEmpty else { tagged = nil; return }
@@ -219,14 +248,19 @@ struct NoteListScreen: View {
             }
             tagged = carrying
         }
+        .task(id: property) {
+            guard let property else { withProperty = nil; return }
+            let vault = store.vault, paths = store.notes.map(\.path)
+            withProperty = await Task.detached(priority: .userInitiated) { vault.paths(holding: property, among: paths) }.value
+        }
         // Typing `#` offers the vault's tags, so they are read when it starts.
         .task(id: ParsedSearchQuery.pendingTag(in: query) != nil) {
             guard ParsedSearchQuery.pendingTag(in: query) != nil else { return }
             tagFacets = await store.tags() ?? []
         }
-        .task(id: LinkFilter(to: linkedTo?.path, by: linkedBy?.path)) { await loadLinked() }
-        .task(id: FileReload(revision: store.revision, wanted: folder != nil || fileKind != nil)) {
-            guard folder != nil || fileKind != nil else { return }
+        .task(id: linkedTo?.path) { await loadLinked() }
+        .task(id: FileReload(revision: store.revision, wanted: wantsFiles)) {
+            guard wantsFiles else { return }
             let vault = store.vault
             files = await Task.detached(priority: .userInitiated) { vault.files() }.value
         }
@@ -236,19 +270,32 @@ struct NoteListScreen: View {
                 TagPicker(selected: tags) { tag in
                     if let at = tags.firstIndex(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { tags.remove(at: at) } else { tags.append(tag) }
                 }
-            case .fileKind:
-                FilterPicker(title: "File type", icon: "Paperclip", items: VaultFile.Kind.allCases.map { .init(value: $0.title, count: fileCount($0)) },
-                             selected: fileKind?.title, allLabel: "Notes") { title in
-                    fileKind = VaultFile.Kind.allCases.first { $0.title == title }
-                }
+            case .property:
+                FilterPicker(title: "Property", icon: "Sliders", items: propertyKeys.map { .init(value: $0, count: 0) }, selected: property, allLabel: "Any property") { property = $0 }
             case .updated:
                 UpdatedPicker(current: updated, count: { count(updatedIn: $0) }) { updated = $0 }
             case .linkedTo:
                 NotePicker(title: "Linked to") { linkedTo = $0 }
-            case .linkedBy:
-                NotePicker(title: "Linked by") { linkedBy = $0 }
             }
         }
+        .sheet(isPresented: $filtering) {
+            NotesFilterSheet(show: Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
+                             tags: tags, property: property, linkedTo: linkedTo?.displayTitle, updated: updated?.label,
+                             pick: { kind in
+                                 filtering = false
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { picking = kind }
+                             },
+                             clear: { kind in
+                                 switch kind {
+                                 case .tags: tags = []
+                                 case .property: property = nil
+                                 case .linkedTo: linkedTo = nil
+                                 case .updated: updated = nil
+                                 }
+                             },
+                             reset: { withAnimation(.snappy) { resetFilters() } })
+        }
+        .sheet(isPresented: $editingPins) { PinsEditor().environment(store) }
         .alert("New folder", isPresented: $naming) {
             TextField("Name", text: $newFolder)
             Button("Cancel", role: .cancel) {}
@@ -289,6 +336,282 @@ struct NoteListScreen: View {
         }
     }
 
+    // MARK: Places
+
+    private var place: Place { Place(home: home, segment: segment, folder: folder, typeKey: typeKey) }
+
+    private func go(home toHome: Bool = false, segment toSegment: Segment? = nil, folder toFolder: String? = nil, type toType: String? = nil) {
+        withAnimation(.snappy) {
+            trail.append(place)
+            home = toHome
+            if let toSegment { segment = toSegment }
+            folder = toFolder
+            typeKey = toType
+        }
+    }
+
+    private func back() {
+        withAnimation(.snappy) {
+            guard let last = trail.popLast() else { goHome(); return }
+            home = last.home
+            segment = last.segment
+            folder = last.folder
+            typeKey = last.typeKey
+        }
+    }
+
+    private func goHome() {
+        trail = []
+        home = true
+        folder = nil
+        typeKey = nil
+        query = ""
+    }
+
+    private func openTag(_ tag: String) {
+        resetFilters()
+        trail = [Place(home: true, segment: .notes)]
+        home = false
+        segment = .notes
+        folder = nil
+        typeKey = nil
+        tags = [tag]
+    }
+
+    // MARK: Home
+
+    @ViewBuilder private func homeScreen(_ notes: [NoteSummary]) -> some View {
+        topBar(back: false) { EmptyView() }
+        largeTitle("Notes")
+        SearchPill(placeholder: "Search", text: $query, focused: $searchFocused)
+            .padding(.horizontal, Tokens.space4)
+            .padding(.bottom, Tokens.space5)
+        if searching {
+            if let pending = ParsedSearchQuery.pendingTag(in: query) {
+                tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
+            }
+            noteList(notes)
+            if !related.isEmpty { relatedList }
+        } else {
+            NotesHomeList(open: openPin, allNotes: { go(segment: .notes) }, edit: { editingPins = true }, openNote: { path.append($0) })
+        }
+    }
+
+    private func openPin(_ pin: VaultPin) {
+        switch pin.kind {
+        case .folder: go(folder: pin.target)
+        case .type: go(type: pin.target)
+        }
+    }
+
+    // MARK: All notes
+
+    @ViewBuilder private func allNotesScreen(_ notes: [NoteSummary], files: [VaultFile]) -> some View {
+        topBar(back: true) { EmptyView() }
+        largeTitle("All notes")
+        SegmentedPicker(selection: $segment)
+            .padding(.horizontal, Tokens.space4)
+            .padding(.bottom, Tokens.space4)
+        switch segment {
+        case .notes:
+            SearchPill(placeholder: "Search", text: $query, focused: $searchFocused)
+                .padding(.horizontal, Tokens.space4)
+            controlRow
+                .padding(.top, Tokens.space3)
+                .padding(.bottom, Tokens.space4)
+            if let pending = ParsedSearchQuery.pendingTag(in: query) {
+                tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
+            }
+            if (show ?? defaultShow) != .files {
+                noteList(notes)
+                if !related.isEmpty { relatedList }
+            }
+            if !files.isEmpty { fileList(files) }
+        case .folders:
+            FolderTreeView(expanded: $expanded) { go(folder: $0) }
+        case .types:
+            TypesListView { go(type: $0) }
+        }
+    }
+
+    /// List or cards, sort, and Filter (with how many filters are on).
+    private var controlRow: some View {
+        HStack(spacing: Tokens.space2) {
+            LayoutToggle(layout: $layout)
+            Button { sorting = true } label: {
+                KoreIcon(name: "SortVertical", size: 20)
+                    .foregroundStyle(Color(token: sort == .updatedDesc ? Tokens.text : Tokens.accentSoftText))
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(Color(token: sort == .updatedDesc ? Tokens.surfaceActive : Tokens.accentSoft)))
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Sort")
+            .accessibilityValue(sort.summary)
+            Spacer(minLength: 0)
+            FilterChip(title: filterCount == 0 ? "Filter" : "Filter · \(filterCount)", icon: "Sym-filter", active: filterCount > 0, menu: false) {
+                filtering = true
+            }
+            .accessibilityLabel(filterCount == 0 ? "Filter" : "Filter, \(filterCount) on")
+        }
+        .padding(.horizontal, Tokens.space4)
+    }
+
+    // MARK: Folder page
+
+    @ViewBuilder private func folderScreen(_ current: String, notes: [NoteSummary], files: [VaultFile]) -> some View {
+        topBar(back: true) {
+            if let type = store.type(homedIn: current) {
+                newNoteButton(type, in: nil)
+            }
+            pinMenu(VaultPin(kind: .folder, target: current), extra: true)
+        }
+        folderTitle(current)
+        if let type = store.type(homedIn: current) {
+            TypeNotesView(type: type, zoom: zoom, open: { path.append($0) }, openFolder: { go(folder: $0) })
+            if !files.isEmpty { fileList(files) }
+        } else {
+            SearchPill(placeholder: "Search in \(current.isEmpty ? "the vault" : (current as NSString).lastPathComponent)", text: $query, focused: $searchFocused)
+                .padding(.horizontal, Tokens.space4)
+            controlRow
+                .padding(.top, Tokens.space3)
+                .padding(.bottom, Tokens.space4)
+            subfolders(of: current)
+            if (show ?? defaultShow) != .files {
+                noteList(notes)
+                if !related.isEmpty { relatedList }
+            }
+            if !files.isEmpty { fileList(files) }
+        }
+    }
+
+    /// The folder's name, its icon when it is pinned or a type's home, and
+    /// the folders above it.
+    private func folderTitle(_ current: String) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            if current.contains("/") {
+                Text((current as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: " / "))
+                    .font(.inter(13, .medium))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            HStack(spacing: Tokens.space3) {
+                PlaceIcon(symbol: store.folderIcon(current), glyph: store.type(homedIn: current)?.glyph, size: 56)
+                Text(store.folderLabel(current))
+                    .font(.inter(32, .bold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space3)
+        .padding(.bottom, Tokens.space4)
+    }
+
+    // MARK: Type page
+
+    @ViewBuilder private func typeScreen(_ key: String) -> some View {
+        if let type = store.type(key) {
+            topBar(back: true) {
+                newNoteButton(type, in: nil)
+                pinMenu(VaultPin(kind: .type, target: key), extra: false, type: type)
+            }
+            HStack(spacing: Tokens.space3) {
+                PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: 56)
+                Text(type.name)
+                    .font(.inter(32, .bold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, Tokens.space4)
+            .padding(.top, Tokens.space3)
+            .padding(.bottom, Tokens.space4)
+            TypeNotesView(type: type, zoom: zoom, open: { path.append($0) }, openFolder: { go(folder: $0) })
+        } else {
+            topBar(back: true) { EmptyView() }
+            EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
+                .padding(.top, 80)
+        }
+    }
+
+    private func newNoteButton(_ type: NoteType, in place: String?) -> some View {
+        Button {
+            if let note = store.newNote(of: type, in: place) {
+                Haptics.impact(.light)
+                path.append(note)
+            }
+        } label: {
+            KoreIcon(name: "Plus", size: 20)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("New \(type.name)")
+    }
+
+    /// The page's ••• menu: pin or unpin, and the folder's own actions.
+    private func pinMenu(_ pin: VaultPin, extra: Bool, type: NoteType? = nil) -> some View {
+        let pinned = store.pins.contains { $0.id == pin.id }
+        return Menu {
+            Button {
+                Haptics.impact(.light)
+                if pinned { store.unpin(pin.id) } else { store.pin(pin) }
+            } label: { Label(pinned ? "Unpin" : "Pin to Notes", image: pinned ? "PinOff" : "Pin") }
+            if let type, let home = type.homeFolder {
+                Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }
+            }
+            if let type {
+                Button {
+                    if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { path.append(definition) }
+                } label: { Label("Edit \(type.name) fields", image: "Sliders") }
+            }
+            if extra {
+                Button { folderActions = true } label: { Label("Folder actions", image: "Folder") }
+            }
+        } label: {
+            KoreIcon(name: "MoreHorizontal", size: 20)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+        }
+        .accessibilityLabel("More")
+    }
+
+    // MARK: Chrome
+
+    /// Back on the left, the page's round buttons on the right.
+    private func topBar<Trailing: View>(back showsBack: Bool, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: Tokens.space2) {
+            if showsBack {
+                Button { back() } label: {
+                    KoreIcon(name: "ChevronLeft", size: 20)
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Back")
+            }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space2)
+    }
+
+    private func largeTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.inter(32, .bold))
+            .foregroundStyle(Color(token: Tokens.text))
+            .padding(.horizontal, Tokens.space4)
+            .padding(.top, Tokens.space2)
+            .padding(.bottom, Tokens.space4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     // MARK: Folder actions
 
     enum FolderAction { case newNote, newFolder, rename, move, trash }
@@ -300,7 +623,8 @@ struct NoteListScreen: View {
         folderAction = nil
         switch action {
         case .newNote:
-            if let note = store.newNote(in: current) { path.append(note) }
+            if let type = store.type(homedIn: current), let note = store.newNote(of: type, in: nil) { path.append(note) }
+            else if let note = store.newNote(in: current) { path.append(note) }
         case .newFolder:
             newFolder = ""
             naming = true
@@ -341,7 +665,7 @@ struct NoteListScreen: View {
         Task {
             do {
                 try await store.trashFolder(current)
-                withAnimation(.snappy) { folder = (current as NSString).deletingLastPathComponent }
+                back()
             } catch {
                 folderError = error.localizedDescription
             }
@@ -361,82 +685,6 @@ struct NoteListScreen: View {
         )
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: Tokens.space2) {
-            SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
-
-            // Tinted while the order is not the default, so an alphabetical
-            // list never reads as "recent first".
-            Button { sorting = true } label: {
-                KoreIcon(name: "SortVertical", size: 20)
-                    .foregroundStyle(Color(token: sort == .updatedDesc ? Tokens.text : Tokens.accentSoftText))
-                    .frame(width: 48, height: 48)
-                    .background(Circle().fill(Color(token: sort == .updatedDesc ? Tokens.surfaceActive : Tokens.accentSoft)))
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Sort")
-            .accessibilityValue(sort.summary)
-
-            LayoutToggle(layout: $layout)
-        }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space2)
-    }
-
-    /// The folder page's title row: back up one level, the folder's name,
-    /// and its actions.
-    private func folderBar(_ current: String) -> some View {
-        HStack(spacing: Tokens.space2) {
-            Button {
-                withAnimation(.snappy) { folder = current.isEmpty ? nil : (current as NSString).deletingLastPathComponent }
-            } label: {
-                KoreIcon(name: "ChevronLeft", size: 20)
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel(current.isEmpty ? "All notes" : "Up one folder")
-            VStack(alignment: .leading, spacing: 0) {
-                Text(current.isEmpty ? "Folders" : (current as NSString).lastPathComponent)
-                    .font(.inter(20, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                if current.contains("/") {
-                    Text((current as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: " / "))
-                        .font(.inter(13))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-            }
-            Spacer(minLength: 0)
-            Button { folderActions = true } label: {
-                KoreIcon(name: "MoreHorizontal", size: 20)
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Folder actions")
-        }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space4)
-        .transition(.opacity)
-    }
-
-    /// The filter chips, or the tags matching a half-typed `#…` while one is
-    /// being typed.
-    @ViewBuilder private var chipRow: some View {
-        if let pending = ParsedSearchQuery.pendingTag(in: query) {
-            tagSuggestions(for: pending)
-        } else {
-            chips
-        }
-    }
-
     private func tagSuggestions(for pending: ParsedSearchQuery.PendingTag) -> some View {
         let needle = pending.partial.lowercased()
         let matching = tagFacets.filter { needle.isEmpty || $0.tag.lowercased().contains(needle) }
@@ -453,6 +701,7 @@ struct NoteListScreen: View {
                             withAnimation(.snappy) {
                                 if !tags.contains(where: { $0.caseInsensitiveCompare(facet.tag) == .orderedSame }) { tags.append(facet.tag) }
                                 query = pending.rest
+                                if home { home = false; segment = .notes }
                             }
                         } label: {
                             HStack(spacing: Tokens.space1) {
@@ -462,10 +711,7 @@ struct NoteListScreen: View {
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .padding(.horizontal, Tokens.space4)
                             .frame(height: 44)
-                            .background {
-                                Capsule().fill(Color(token: Tokens.surfaceApp))
-                                Capsule().strokeBorder(Color(token: Tokens.rule), lineWidth: 1)
-                            }
+                            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                             .contentShape(Capsule())
                         }
                         .buttonStyle(PressScaleStyle())
@@ -477,52 +723,13 @@ struct NoteListScreen: View {
         .accessibilityLabel("Matching tags")
     }
 
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Tokens.space2) {
-                if anyFilter {
-                    FilterChip(title: "Reset", icon: "Close", active: false, menu: false) { withAnimation(.snappy) { reset() } }
-                }
-                if folder == nil {
-                    FilterChip(title: "Folders", icon: "Folder", active: false, menu: false) {
-                        withAnimation(.snappy) { folder = "" }
-                    }
-                }
-                FilterChip(title: fileKind?.title ?? "File type", icon: fileKind?.icon ?? "Paperclip", active: fileKind != nil, menu: true) {
-                    picking = .fileKind
-                }
-                FilterChip(title: "Pinned", icon: "Pin", active: pinnedOnly, menu: false) {
-                    withAnimation(.snappy) { pinnedOnly.toggle() }
-                }
-                FilterChip(title: tags.first.map { tags.count == 1 ? "#" + $0 : "#\($0) +\(tags.count - 1)" } ?? "Tags", icon: "Hash", active: !tags.isEmpty, menu: true) {
-                    picking = .tags
-                }
-                FilterChip(title: linkedTo.map { "Linked to \($0.displayTitle)" } ?? "Linked to", icon: "WikiLink", active: linkedTo != nil, menu: true) {
-                    if linkedTo != nil { linkedTo = nil } else { picking = .linkedTo }
-                }
-                FilterChip(title: linkedBy.map { "Linked by \($0.displayTitle)" } ?? "Linked by", icon: "Link", active: linkedBy != nil, menu: true) {
-                    if linkedBy != nil { linkedBy = nil } else { picking = .linkedBy }
-                }
-                FilterChip(title: updated?.label ?? "Updated", icon: "History", active: updated != nil, menu: true) {
-                    picking = .updated
-                }
-                FilterChip(title: "Daily notes", icon: "Calendar", active: dailyOnly, menu: false) {
-                    withAnimation(.snappy) { dailyOnly.toggle() }
-                }
-            }
-            .padding(.horizontal, Tokens.space4)
-        }
-        .koreFeedback(.selection, trigger: pinnedOnly)
-        .koreFeedback(.selection, trigger: dailyOnly)
-    }
-
     // MARK: Sections
 
     @ViewBuilder private func noteList(_ notes: [NoteSummary]) -> some View {
         if layout == .grid {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
                 ForEach(notes) { note in
-                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteCard(note: note) }
+                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
                         .edgeFade()
                 }
             }
@@ -530,7 +737,7 @@ struct NoteListScreen: View {
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(notes) { note in
-                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query) }
+                    NoteRowButton(note: note, zoom: zoom, open: { path.append($0) }, swipe: true) { NoteRow(note: note, highlight: query, type: store.types(of: note.path).first) }
                         .edgeFade()
                 }
             }
@@ -567,11 +774,9 @@ struct NoteListScreen: View {
         if !children.isEmpty {
             VStack(spacing: 0) {
                 ForEach(children, id: \.path) { child in
-                    Button {
-                        withAnimation(.snappy) { folder = child.path }
-                    } label: {
+                    Button { go(folder: child.path) } label: {
                         HStack(spacing: Tokens.space3) {
-                            KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                            KoreIcon(name: store.folderIcon(child.path), size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                             Text((child.path as NSString).lastPathComponent)
                                 .font(.inter(16, .medium))
                                 .foregroundStyle(Color(token: Tokens.text))
@@ -588,6 +793,7 @@ struct NoteListScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
+                    .contextMenu { FolderPinMenu(path: child.path) }
                 }
             }
             .padding(.horizontal, Tokens.space2)
@@ -598,12 +804,10 @@ struct NoteListScreen: View {
     /// Files that are not notes, opened in Quick Look.
     private func fileList(_ shown: [VaultFile]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if fileKind == nil {
-                SectionTitle(text: shown.count == 1 ? "1 file" : "\(shown.count) files")
-                    .padding(.horizontal, Tokens.space5)
-                    .padding(.top, Tokens.space5)
-                    .padding(.bottom, Tokens.space2)
-            }
+            SectionTitle(text: shown.count == 1 ? "1 file" : "\(shown.count) files")
+                .padding(.horizontal, Tokens.space5)
+                .padding(.top, Tokens.space5)
+                .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
                     Button { preview = store.vault.url(for: file.path) } label: {
@@ -633,19 +837,30 @@ struct NoteListScreen: View {
 
     // MARK: Data
 
-    private var anyFilter: Bool {
-        folder != nil || pinnedOnly || dailyOnly || !tags.isEmpty || fileKind != nil || updated != nil || linkedTo != nil || linkedBy != nil
+    private var searching: Bool { !searchText(query).trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// A folder page lists its files with its notes; All notes, only notes.
+    private var defaultShow: Show { folder == nil ? .notes : .both }
+
+    private var wantsFiles: Bool { folder != nil || (!home && typeKey == nil && segment == .notes && (show ?? defaultShow) != .notes) }
+
+    private var filterCount: Int {
+        [show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
     }
 
-    private func reset() {
-        folder = openOnFolders ? "" : nil
-        pinnedOnly = false
-        dailyOnly = false
+    private func resetFilters() {
+        show = nil
         tags = []
-        fileKind = nil
+        property = nil
         updated = nil
         linkedTo = nil
-        linkedBy = nil
+    }
+
+    /// Every field a type declares, then any other key the notes use, for the Property filter.
+    private var propertyKeys: [String] {
+        var keys: [String] = []
+        for property in store.types.flatMap(\.properties) where !keys.contains(property.key) { keys.append(property.key) }
+        return keys
     }
 
     /// The query the index sees: a `#tag` still being typed is held out.
@@ -654,7 +869,6 @@ struct NoteListScreen: View {
     }
 
     private var shown: [NoteSummary] {
-        let searching = !searchText(query).trimmingCharacters(in: .whitespaces).isEmpty
         var notes = searching ? (store.searchResults ?? []) : store.notes
         // A folder page lists its own notes, and its subfolders' unless its
         // settings say otherwise; search looks through the folder and below.
@@ -662,9 +876,8 @@ struct NoteListScreen: View {
             let below = searching || (!folder.isEmpty && includeSubfolders.wrappedValue)
             notes = notes.filter { below ? folder.isEmpty || $0.folder == folder || $0.folder.hasPrefix(folder + "/") : $0.folder == folder }
         }
-        if pinnedOnly { notes = notes.filter(\.pinned) }
-        if dailyOnly { notes = notes.filter { TaskDates.daily($0.path, layout: store.daily) != nil } }
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
+        if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
         if let linked { notes = notes.filter { linked.contains($0.path) } }
         if let updated { notes = notes.filter { updated.contains($0.modified) } }
         // Search keeps the index's ranking; the list follows the sort, pinned notes on top.
@@ -684,14 +897,14 @@ struct NoteListScreen: View {
         a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
     }
 
-    /// Files for the File type filter, or the folder page's own files.
+    /// Files for the Show filter, or the folder page's own files.
     private var filesShown: [VaultFile] {
-        guard fileKind != nil || folder != nil else { return [] }
+        guard !home || folder != nil, typeKey == nil, (show ?? defaultShow) != .notes else { return [] }
         let typed = query.trimmingCharacters(in: .whitespaces)
         return files.filter { file in
-            (fileKind == nil || file.kind == fileKind)
-                && (folder.map { file.folder == $0 } ?? true)
+            (folder.map { file.folder == $0 } ?? true)
                 && (typed.isEmpty || file.name.localizedStandardContains(typed))
+                && (updated.map { $0.contains(file.modified) } ?? true)
         }
         .sorted { first, second in
             switch sort.field {
@@ -700,8 +913,6 @@ struct NoteListScreen: View {
             }
         }
     }
-
-    private func fileCount(_ kind: VaultFile.Kind) -> Int { files.filter { $0.kind == kind }.count }
 
     private func count(updatedIn range: UpdatedRange) -> Int {
         store.notes.filter { range.contains($0.modified) }.count
@@ -720,46 +931,39 @@ struct NoteListScreen: View {
     }
 
     private func loadLinked() async {
-        let vault = store.vault
-        var sets: [Set<String>] = []
-        if let linkedTo {
-            sets.append(Set(await store.backlinks(to: linkedTo).map(\.note.path)))
-        }
-        if let linkedBy {
-            let path = linkedBy.path
-            sets.append(await Task.detached(priority: .userInitiated) { vault.outgoingLinks(of: path) }.value)
-        }
-        linked = sets.isEmpty ? nil : sets.dropFirst().reduce(sets[0]) { $0.intersection($1) }
+        guard let linkedTo else { linked = nil; return }
+        linked = Set(await store.backlinks(to: linkedTo).map(\.note.path))
     }
 
     private func createFolder() {
         guard let parent = folder ?? Optional(""), let made = try? store.vault.createFolder(newFolder, in: parent) else { return }
-        withAnimation(.snappy) { folder = made }
+        go(folder: made)
     }
 
     private func emptyState(_ notes: [NoteSummary], files: [VaultFile]) -> EmptyState? {
-        guard store.loaded, notes.isEmpty || fileKind != nil, files.isEmpty else { return nil }
+        guard store.loaded, typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
+        if let folder, store.type(homedIn: folder) != nil { return nil }
+        guard notes.isEmpty || (show ?? defaultShow) == .files, files.isEmpty else { return nil }
         let typed = query.trimmingCharacters(in: .whitespaces)
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
             guard store.searchResults != nil, related.isEmpty else { return nil }
             return EmptyState(title: "No results", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
         }
-        if let fileKind {
-            return EmptyState(title: "No \(fileKind.title.lowercased())", icon: fileKind.icon, message: "Files you add to the vault show here.")
+        if (show ?? defaultShow) == .files {
+            return EmptyState(title: "No files", icon: "Paperclip", message: "Files you add to the vault show here.")
         }
         if let folder {
             guard childFolders(of: folder).isEmpty else { return nil }
             return EmptyState(title: "Empty folder", icon: "Folder", message: "Tap ••• to write a note here.")
         }
-        if anyFilter {
+        if filterCount > 0 {
             return EmptyState(title: "No notes here", icon: "Notes", message: "No note matches these filters.")
         }
         return EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
     }
 }
 
-private struct LinkFilter: Equatable { let to: String?; let by: String? }
 private struct FileReload: Equatable { let revision: Int; let wanted: Bool }
 
 /// Kore's search field (mobile/search-input.tsx): a white pill with the
@@ -899,6 +1103,8 @@ struct NoteRow: View {
     /// The search query: its words are marked in the title and the preview,
     /// as Kore's search results mark them.
     var highlight = ""
+    /// The note's type, shown as its pill.
+    var type: NoteType? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -912,6 +1118,7 @@ struct NoteRow: View {
                         .foregroundStyle(Color(token: Tokens.textMuted))
                 }
                 Spacer(minLength: Tokens.space2)
+                if let type { TypePill(type: type, compact: true) }
                 Text(note.modified.koreShort)
                     .font(.inter(13))
                     .foregroundStyle(Color(token: Tokens.textMuted))
@@ -954,6 +1161,7 @@ struct NoteRow: View {
 /// lines, the day at the foot, on a rounded page.
 struct NoteCard: View {
     let note: NoteSummary
+    var type: NoteType? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
@@ -975,9 +1183,13 @@ struct NoteCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // The last lines fade out instead of cutting off on a word.
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            Text(note.modified.koreShort)
-                .font(.inter(12))
-                .foregroundStyle(Color(token: Tokens.textMuted))
+            if let type {
+                TypePill(type: type, compact: true)
+            } else {
+                Text(note.modified.koreShort)
+                    .font(.inter(12))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+            }
         }
         .padding(Tokens.space4)
         .frame(maxWidth: .infinity, minHeight: 216, maxHeight: 216, alignment: .topLeading)

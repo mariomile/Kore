@@ -29,8 +29,12 @@ struct NoteHeader: View {
                             .accessibilityHidden(true)
                     }
                     if !folder.isEmpty { breadcrumb }
-                    chips
-                    pills
+                    if let store = model.store {
+                        TypedNoteHeader(model: model, folder: folder).environment(store)
+                    } else {
+                        chips
+                        pills
+                    }
                 }
                 .padding(.horizontal, Tokens.space5)
             }

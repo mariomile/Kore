@@ -144,7 +144,7 @@ extension NoteText {
 
 /// A property a tag declares (`properties:` on its definition note, read from
 /// the index's `tag_types`).
-struct SchemaProperty: Sendable, Equatable {
+struct SchemaProperty: Sendable, Hashable {
     let name: String
     let key: String
     let type: String

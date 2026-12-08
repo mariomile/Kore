@@ -39,6 +39,7 @@ struct NoteEditorScreen: View {
                 }
             }
             .onAppear { configureChrome() }
+            .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .task {
                 let found = await store.backlinks(to: note)
                 withAnimation(.snappy) { backlinks = found }
@@ -130,6 +131,14 @@ struct NoteEditorScreen: View {
         chrome.path = note.path
         chrome.title = note.title
         chrome.vault = store.vault
+        chrome.store = store
+        chrome.fileTypes = store.types
+        chrome.addTag = { addingTag = true }
+        let current = note
+        chrome.moveTo = { folder in
+            let store = self.store
+            fileAction { try await store.move(current, toFolder: folder) }
+        }
         let store = self.store, open = openNote
         chrome.openNote = { target in
             Perf.shared.begin("note_open")

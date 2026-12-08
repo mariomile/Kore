@@ -156,9 +156,12 @@ enum ChromeSheet: Identifiable, Equatable {
     /// The note's sections, to jump to one.
     case outline
     case icon, cover
+    /// The vault's types, to add one to the note.
+    case types
 
     var id: String {
         switch self {
+        case .types: "types"
         case let .properties(key): "properties-\(key ?? "")"
         case .addProperty: "add-property"
         case .outline: "outline"
@@ -192,6 +195,15 @@ final class NoteChromeModel {
     var hasOutline = false
 
     @ObservationIgnored var vault: Vault?
+    /// The app's store, for the note's types and pins (nil on a bare editor).
+    @ObservationIgnored var store: VaultStore?
+    /// The vault's types as read from `tags/`: when set, the note's fields
+    /// come from them rather than from the index.
+    var fileTypes: [NoteType]? { didSet { if fileTypes != oldValue { reloadSchemas(force: true) } } }
+    /// Opens the note's Add tag picker.
+    @ObservationIgnored var addTag: () -> Void = {}
+    /// Moves the note to a folder (its type's home).
+    @ObservationIgnored var moveTo: (String) -> Void = { _ in }
     /// The note's section headings as the text has them now.
     @ObservationIgnored var headings: () -> [OutlineRail.Entry] = { [] }
     /// The section on screen, an index into `headings()`.
@@ -244,10 +256,22 @@ final class NoteChromeModel {
         edit { NoteText.settingProperty($0, key: "private", value: next) }
     }
 
+    /// The note's types, in the order its frontmatter lists them.
+    var types: [NoteType] {
+        guard let fileTypes else { return [] }
+        return tags.map(NoteType.fold).compactMap { key in fileTypes.first { $0.key == key } }
+    }
+
     /// Reads the schemas of the note's tags when the tags change.
     func reloadSchemas(force: Bool = false) {
         let tags = tags
-        guard let vault, force || tags != loadedTags else { return }
+        guard force || tags != loadedTags else { return }
+        if fileTypes != nil {
+            loadedTags = tags
+            schemas = types.map { TagSchema(tag: $0.tag, icon: $0.icon, properties: $0.properties) }
+            return
+        }
+        guard let vault else { return }
         loadedTags = tags
         Task { [weak self] in
             let found = await Task.detached(priority: .userInitiated) { vault.tagSchemas(for: tags) }.value

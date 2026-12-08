@@ -21,6 +21,7 @@ struct NoteChromeSheets: ViewModifier {
                 case .outline: OutlineSheet(model: model)
                 case .icon: NoteAppearanceSheet(part: .icon, model: model)
                 case .cover: NoteAppearanceSheet(part: .cover, model: model)
+                case .types: TypePickerSheet(model: model)
                 }
             }
     }

@@ -228,6 +228,10 @@ struct NoteEditor: UIViewRepresentable {
                 header.view.backgroundColor = .clear
                 c.hosts.append(header)
                 view.header = header.view
+                let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
+                fields.view.backgroundColor = .clear
+                c.hosts.append(fields)
+                view.belowTitle = fields.view
             }
         }
         view.keyboardDismissMode = .interactive
@@ -378,7 +382,7 @@ struct NoteEditor: UIViewRepresentable {
             // otherwise flash the old name above it until the rename settles.
             let naming = vault.naming
             let summary = NoteText.summarize(String(stored.prefix(4096)), fileName: NoteNaming.stem(path), path: path, naming: naming)
-            let inlineName = naming.titleLineDiffers(heading: NoteText.leadingHeading(stored), name: summary.title) ? summary.title : nil
+            let inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
             if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
             styler.demotesTitleLine = inlineName != nil
             let storage = view.textStorage
@@ -386,6 +390,7 @@ struct NoteEditor: UIViewRepresentable {
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
             storage.endEditing()
+            placeTitleLine()
             placeholder?.isHidden = !text.isEmpty
             refreshProperties(text)
             refreshOutline()
@@ -515,7 +520,18 @@ struct NoteEditor: UIViewRepresentable {
                 }
             }
             updateSuggestions(in: textView)
+            placeTitleLine()
             scheduleSave()
+        }
+
+        /// The note's own `#` title line, which the type, tags and fields sit
+        /// under (vault v2: the title first). A note with an inline title has
+        /// them under that instead, above the text.
+        private func placeTitleLine() {
+            guard let view = textView as? NoteTextView, view.belowTitle != nil else { return }
+            let line = chrome.inlineName == nil ? styler.titleLineRange(in: view.textStorage.string as NSString) : nil
+            if view.titleLine != line { view.titleLine = line }
+            if chrome.fieldsBelowTitle != (line != nil) { chrome.fieldsBelowTitle = line != nil }
         }
 
         // MARK: Link suggestions

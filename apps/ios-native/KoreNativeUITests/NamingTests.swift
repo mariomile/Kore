@@ -73,4 +73,14 @@ final class NamingTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertFalse(app.staticTexts["note-inline-title"].exists)
     }
+
+    func test4_InlineTitleForANoteWithNoTitleLine() {
+        app.open(URL(string: "korenative://open?path=Calls/Weekly%20sync.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        let title = app.staticTexts["note-inline-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the file name as the title of a note with no # line")
+        XCTAssertEqual(title.label, "Weekly sync")
+        shot("no-title")
+    }
 }

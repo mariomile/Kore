@@ -206,9 +206,8 @@ struct SettingsSheet: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var cloudValue: String {
-        if cloud.connected { return SyncStatusLine(cloud.status, step: cloud.step, connected: true)?.label ?? "On" }
-        guard github.connected else { return "Off" }
-        return SyncStatusLine(github.status, step: github.step, connected: true, lastSyncedAt: github.lastSyncedAt)?.label ?? "GitHub"
+        let need = cloud.connected ? SyncRow.need(cloud.status) : github.connected ? SyncRow.need(github.status) : nil
+        return SyncRow.value(koreCloud: cloud.connected, github: github.connected, icloud: session.icloud != nil, need: need)
     }
 
     private func value(_ page: SettingsPage) -> String? {

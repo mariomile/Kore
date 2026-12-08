@@ -387,6 +387,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // Indented too: Obsidian clippings nest quotes inside list items.
     private static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
 
+    /// The note's `#` title line: its first line after the frontmatter, when
+    /// that line is a level 1 heading (or a bare `#` being typed).
+    func titleLineRange(in text: NSString) -> NSRange? {
+        let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
+        guard start <= text.length else { return nil }
+        let first = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: NSRange(location: start, length: text.length - start))
+        guard first.location != NSNotFound else { return nil }
+        let line = text.lineRange(for: NSRange(location: first.location, length: 0))
+        let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        return content == "#" || content.hasPrefix("# ") ? line : nil
+    }
+
     /// Is `line` the note's first line after its frontmatter?
     private func isTitleLine(_ text: NSString, _ line: NSRange) -> Bool {
         let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0

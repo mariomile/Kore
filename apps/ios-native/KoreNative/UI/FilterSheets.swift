@@ -114,6 +114,7 @@ struct UpdatedPicker: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .disabled(from == nil && to == nil)
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color(token: Tokens.surface))
                 } header: { SectionTitle(text: "Custom range") }
                 if current != nil {
@@ -161,6 +162,7 @@ struct UpdatedPicker: View {
                     .frame(minHeight: 44)
             }
         }
+        .listRowSeparator(.hidden)
         .listRowBackground(Color(token: Tokens.surface))
     }
 

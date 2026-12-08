@@ -184,9 +184,10 @@ struct TaskButton: View {
 /// The buttons open a `korenative://` link through the system's
 /// `OpenURLIntent` rather than one of our own intents: WidgetKit builds a
 /// control's template by asking the system for the intent's metadata, and
-/// for an app intent that lookup fails while the app is being reinstalled
-/// (every run from Xcode), which WidgetKit answers with a fatal error
-/// ("Can't create CHSIntentReference"). The system intent is always known.
+/// in a build without a code signature (the simulator's test builds) the
+/// system has no metadata for our app intents, which WidgetKit answers with
+/// a fatal error ("Can't create CHSIntentReference"). The system intent is
+/// always known.
 struct AddToTodayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: TodayWidgetKind.addToToday) {

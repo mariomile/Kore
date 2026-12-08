@@ -9,6 +9,8 @@ final class SlashMenu: UIView {
         case heading1, heading2, heading3, todo, bullet, numbered, quote, code, link, page, date, now, image, table, divider, embedLink, embedHTML
         /// An Obsidian callout of one kind (`> [!NOTE]`).
         case callout(String)
+        /// A note template (its path and name), inserted at the caret.
+        case template(String, String)
 
         static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider, .embedLink, .embedHTML]
             + EditorSyntax.calloutKinds.map { .callout($0) }
@@ -16,6 +18,7 @@ final class SlashMenu: UIView {
         var title: String {
             switch self {
             case .callout(let kind): "Callout: " + kind.prefix(1).uppercased() + kind.dropFirst()
+            case .template(_, let name): name
             case .heading1: "Heading 1"
             case .heading2: "Heading 2"
             case .heading3: "Heading 3"
@@ -54,6 +57,7 @@ final class SlashMenu: UIView {
             case .embedLink: "Globe"
             case .embedHTML: "Layers"
             case .callout(let kind): MarkdownStyler.calloutIcons[kind] ?? "Quote"
+            case .template: "Note"
             }
         }
 
@@ -75,6 +79,7 @@ final class SlashMenu: UIView {
             case .divider: "---"
             case .embedLink, .embedHTML: "```"
             case .callout: "> [!"
+            case .template: "Template"
             }
         }
 
@@ -99,14 +104,15 @@ final class SlashMenu: UIView {
             case .embedLink: ["embed", "link", "url", "video", "youtube", "preview", "bookmark"]
             case .embedHTML: ["embed", "html", "iframe", "widget", "raw"]
             case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
+            case .template: ["template"]
             }
         }
 
         /// Matches when a word of the title or a keyword starts with the query.
-        /// The thirteen callouts wait for a query, so the bare `/` list stays short.
+        /// The thirteen callouts and the templates wait for a query, so the bare `/` list stays short.
         func matches(_ query: String) -> Bool {
             let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-            if case .callout = self, q.isEmpty { return false }
+            if q.isEmpty { switch self { case .callout, .template: return false; default: break } }
             guard !q.isEmpty else { return true }
             let title = title.lowercased()
             if title.hasPrefix(q) { return true }

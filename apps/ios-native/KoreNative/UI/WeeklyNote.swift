@@ -58,17 +58,11 @@ struct IsoWeek: Equatable {
         IsoWeek(date: Self.calendar.date(byAdding: .day, value: weeks * 7, to: start) ?? start)
     }
 
-    /// `Dec 1 – 7, 2026`, as Kore's `formatWeekRange`.
+    /// `Dec 1 – 7, 2026`, as Kore's `formatWeekRange`, in the phone's
+    /// locale (`7–13 Dec 2026` in British English). An interval format, so a
+    /// same-month week never prints a bare "day and year" pattern.
     var range: String {
-        let first = start, last = days.last ?? start
-        let calendar = Self.calendar
-        if !calendar.isDate(first, equalTo: last, toGranularity: .year) {
-            return "\(first.formatted(.dateTime.month(.abbreviated).day().year())) – \(last.formatted(.dateTime.month(.abbreviated).day().year()))"
-        }
-        if !calendar.isDate(first, equalTo: last, toGranularity: .month) {
-            return "\(first.formatted(.dateTime.month(.abbreviated).day())) – \(last.formatted(.dateTime.month(.abbreviated).day().year()))"
-        }
-        return "\(first.formatted(.dateTime.month(.abbreviated).day())) – \(last.formatted(.dateTime.day().year()))"
+        (start..<(days.last ?? start)).formatted(.interval.month(.abbreviated).day().year())
     }
 }
 

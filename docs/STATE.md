@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-09 — 0.181.0
+
+- Shipped #891 sidebar section search (Folders, Types, Tags).
+
 ## 2026-12-08 — 0.180.0
 
 - Shipped #888 one Show pill on Notes. Notes for #881 flat types/table search/folder children and #882 agent rename (code shipped in 0.179.0; 0.178.0 Mac DMG never got a runner, so #883 first ships to Mac in 0.179.0).

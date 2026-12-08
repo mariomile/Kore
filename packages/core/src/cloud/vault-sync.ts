@@ -262,7 +262,7 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   void engine
     .reconcile()
     .finally(schedulePoll)
-    .then(() => fileEngine.reconcile())
+    .finally(() => fileEngine.reconcile())
   const closeLive = openLiveChannel({
     url: options.access.url,
     key: options.access.key,

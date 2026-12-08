@@ -98,4 +98,22 @@ export const SCHEMA: readonly string[] = [
     code_hash TEXT PRIMARY KEY,
     expires_at TEXT NOT NULL
   )`,
+  // Attachments (see `files.ts`): one row per path naming its blob in R2,
+  // and every blob stored, with its size, for the storage meter.
+  `CREATE TABLE IF NOT EXISTS files (
+    path TEXT PRIMARY KEY,
+    hash TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    author TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS files_seq ON files(seq)`,
+  `CREATE TABLE IF NOT EXISTS blobs (
+    hash TEXT PRIMARY KEY,
+    size INTEGER NOT NULL,
+    stored_at TEXT NOT NULL
+  )`,
 ]

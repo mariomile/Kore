@@ -297,4 +297,20 @@ describe('devices', () => {
     expect(bad.status).toBe(400)
     expect((await fetchWorker('/devices')).status).toBe(401)
   })
+
+  it('lets only the owner set the plan, which the storage line then follows', async () => {
+    const put = (headers: Record<string, string>) =>
+      fetchWorker('/storage/plan', {
+        method: 'PUT',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ plan: 'paid' }),
+      })
+    expect((await put({})).status).toBe(401)
+    expect((await put(owner)).status).toBe(200)
+    const listed = (await (await fetchWorker('/devices', { headers: owner })).json()) as {
+      storage: { plan: string; limitBytes: number; usedBytes: number; parts: object }
+    }
+    expect(listed.storage).toMatchObject({ plan: 'paid', limitBytes: 10 * 1024 ** 3 })
+    expect(listed.storage.usedBytes).toBeGreaterThan(0)
+  })
 })

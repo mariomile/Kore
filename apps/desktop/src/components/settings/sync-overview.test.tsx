@@ -2,13 +2,8 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { describe, expect, it, vi } from 'vitest'
 import type { SyncDevice } from '@kore/core'
-import {
-  AddDeviceDialog,
-  SyncDeviceList,
-  SyncMethodTiles,
-  SyncStatusHero,
-  SyncStorageMeter,
-} from './sync-overview'
+import { AddDeviceDialog, SyncDeviceList, SyncMethodTiles, SyncStatusHero } from './sync-overview'
+import { SyncStorageMeter } from './sync-storage-meter'
 
 const now = Date.now()
 
@@ -107,7 +102,57 @@ describe('SyncStorageMeter', () => {
     await expect
       .element(page.getByRole('meter', { name: 'Space used' }))
       .toHaveAttribute('aria-valuenow', String(42 * 1024 * 1024))
-    await expect.element(page.getByText(/Nothing is lost or charged/)).toBeVisible()
+    await expect.element(page.getByText(/nothing is lost or charged/)).toBeVisible()
+  })
+
+  it('splits the space into notes, history and trash', async () => {
+    const mb = 1024 * 1024
+    await render(
+      <SyncStorageMeter
+        storage={{
+          usedBytes: 142 * mb,
+          limitBytes,
+          plan: 'free',
+          parts: { notes: 96 * mb, history: 46 * mb, trash: 0 },
+        }}
+      />,
+    )
+    await expect.element(page.getByText('96 MB')).toBeVisible()
+    await expect.element(page.getByText('46 MB')).toBeVisible()
+    await expect.element(page.getByText('empty')).toBeVisible()
+    await expect.element(page.getByText(/grows to 10 GB by itself/)).toBeVisible()
+  })
+
+  it('follows a Workers Paid cap in gigabytes', async () => {
+    const gb = 1024 * 1024 * 1024
+    await render(
+      <SyncStorageMeter storage={{ usedBytes: 1.4 * gb, limitBytes: 10 * gb, plan: 'paid' }} />,
+    )
+    await expect.element(page.getByText('1.4 GB of 10 GB')).toBeVisible()
+    await expect.element(page.getByText(/^Workers Paid on your Cloudflare/)).toBeVisible()
+  })
+
+  it('shows PDFs and images on their own bar once R2 is on', async () => {
+    const gb = 1024 * 1024 * 1024
+    await render(
+      <SyncStorageMeter
+        storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }}
+        files={{ usedBytes: 1.2 * gb, limitBytes: 10 * gb }}
+      />,
+    )
+    await expect.element(page.getByText('1.2 GB of 10 GB')).toBeVisible()
+    await expect
+      .element(page.getByRole('meter', { name: 'PDFs and images' }))
+      .toHaveAttribute('aria-valuenow', String(1.2 * gb))
+    await expect.element(page.getByText(/R2 file storage is on/)).not.toBeInTheDocument()
+  })
+
+  it('says PDFs and images wait for R2 while it is off', async () => {
+    await render(<SyncStorageMeter storage={{ usedBytes: 42 * 1024 * 1024, limitBytes }} />)
+    await expect.element(page.getByText(/sync once R2 file storage is on/)).toBeVisible()
+    await expect
+      .element(page.getByRole('meter', { name: 'PDFs and images' }))
+      .not.toBeInTheDocument()
   })
 
   it('says when the database is nearly full', async () => {

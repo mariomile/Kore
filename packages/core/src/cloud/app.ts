@@ -4,8 +4,9 @@ import { getVaultLayout } from '../graph/vault-layout'
 import { deleteSecret, getJsonSecret, setJsonSecret } from '../secrets/keychain'
 import { activateKoreCloud, updateKoreCloudWorker, type Activated } from './activate'
 import { KoreCloud, type DeviceKind } from './client'
-import type { Fetch } from './cloudflare'
+import { Cloudflare, accountPlan, type Fetch } from './cloudflare'
 import { isNotePath } from './note-rules'
+import { ensureBucket } from './provision'
 import type { PairingInvite } from './pairing'
 import type { LocalNote } from './upload'
 import { WORKER_VERSION, isOlderVersion } from './worker-version'
@@ -253,8 +254,10 @@ export type WorkerRefresh = 'current' | 'updated' | 'needs-token' | 'unreachable
 
 /**
  * On the Mac that set Kore Cloud up: install the app's newer Worker when the
- * running one is older, with the token kept at activation. The bundle is
- * loaded only when an update is due (it is a large module).
+ * running one is older, with the token kept at activation. A current Worker
+ * running without attachments is installed again once R2 becomes available
+ * (turned on in the account, token given R2 access), which binds the
+ * bucket. The bundle is loaded only when an update is due (a large module).
  */
 export async function refreshKoreCloudWorker(options: {
   fetch: Fetch
@@ -269,11 +272,19 @@ export async function refreshKoreCloudWorker(options: {
   if (info === null) {
     return 'unreachable'
   }
-  if (!isOlderVersion(info.version, WORKER_VERSION)) {
+  const older = isOlderVersion(info.version, WORKER_VERSION)
+  const filesOff = info.files === false
+  if (!older && !filesOff) {
     return 'current'
   }
   if (stored.token === undefined || stored.token === '') {
-    return 'needs-token'
+    return older ? 'needs-token' : 'current'
+  }
+  if (!older) {
+    const cf = new Cloudflare(stored.token, options.fetch)
+    if ((await ensureBucket(cf, stored.accountId)) === null) {
+      return 'current'
+    }
   }
   try {
     await updateKoreCloudWorker({
@@ -289,6 +300,23 @@ export async function refreshKoreCloudWorker(options: {
     return 'needs-token'
   }
   return 'updated'
+}
+
+/**
+ * On the Mac that set Kore Cloud up: read the account's Workers plan from
+ * Cloudflare with the kept token and tell the Worker, so the space meter's
+ * cap (500 MB free, 10 GB paid) follows an upgrade on every device. Does
+ * nothing without a kept token or when Cloudflare does not say.
+ */
+export async function refreshKoreCloudPlan(options: { fetch: Fetch }): Promise<void> {
+  const stored = await loadKoreCloud()
+  if (stored?.token === undefined || stored.token === '') {
+    return
+  }
+  const plan = await accountPlan(new Cloudflare(stored.token, options.fetch), stored.accountId)
+  if (plan !== null) {
+    await koreCloudClient(stored, options.fetch).setPlan(plan)
+  }
 }
 
 /** The saved Kore Cloud as a client: agents, revoking one, pairing, sync. */

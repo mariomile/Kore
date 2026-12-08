@@ -16,30 +16,38 @@ export interface SyncedNote {
   modifiedMs: number
 }
 
-/** The host's persistent store for {@link SyncedNote}s and the cursor. */
-export interface CloudSyncState {
+/** A feed cursor plus one remembered record per path: what each sync engine persists. */
+export interface CloudPathState<T> {
   cursor(): Promise<number>
   setCursor(seq: number): Promise<void>
-  all(): Promise<Map<string, SyncedNote>>
-  set(path: string, note: SyncedNote): Promise<void>
+  all(): Promise<Map<string, T>>
+  set(path: string, value: T): Promise<void>
   delete(path: string): Promise<void>
 }
 
-/** An in-memory {@link CloudSyncState}, for tests and plain-browser dev. */
-export function memoryCloudSyncState(): CloudSyncState {
+/** The host's persistent store for {@link SyncedNote}s and the notes' cursor. */
+export type CloudSyncState = CloudPathState<SyncedNote>
+
+/** An in-memory {@link CloudPathState}, for tests and plain-browser dev. */
+export function memoryCloudPathState<T>(): CloudPathState<T> {
   let cursor = 0
-  const notes = new Map<string, SyncedNote>()
+  const records = new Map<string, T>()
   return {
     cursor: async () => cursor,
     setCursor: async (seq) => {
       cursor = seq
     },
-    all: async () => new Map(notes),
-    set: async (path, note) => {
-      notes.set(path, note)
+    all: async () => new Map(records),
+    set: async (path, value) => {
+      records.set(path, value)
     },
     delete: async (path) => {
-      notes.delete(path)
+      records.delete(path)
     },
   }
+}
+
+/** An in-memory {@link CloudSyncState}. */
+export function memoryCloudSyncState(): CloudSyncState {
+  return memoryCloudPathState<SyncedNote>()
 }

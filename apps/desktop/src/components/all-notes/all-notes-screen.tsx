@@ -68,13 +68,13 @@ import { AllNotesTable } from './all-notes-table'
 import { AllNotesViewControls } from './all-notes-view-controls'
 import {
   applyCollectionFilters,
-  searchCollectionEntries,
   CollectionFilterMenu,
   type CollectionFilter,
   type CollectionFilterMatch,
 } from './collection-filter-menu'
 import { ExpandingSearch } from '@/components/ui/expanding-search'
 import { CollectionGroupMenu } from './collection-group-menu'
+import { searchCollectionEntries } from './collection-search'
 import { CollectionBoard, tableGroupRows } from './collection-board'
 import { CollectionCalendar } from './collection-calendar'
 import { CollectionTimeline } from './collection-timeline'

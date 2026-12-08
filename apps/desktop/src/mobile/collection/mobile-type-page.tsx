@@ -16,10 +16,8 @@ import {
   type TagType,
   type TimelineZoom,
 } from '@kore/core'
-import {
-  applyCollectionFilters,
-  searchCollectionEntries,
-} from '@/components/all-notes/collection-filter-menu'
+import { applyCollectionFilters } from '@/components/all-notes/collection-filter-menu'
+import { searchCollectionEntries } from '@/components/all-notes/collection-search'
 import type {
   CollectionFilter,
   CollectionFilterMatch,

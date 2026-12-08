@@ -4,7 +4,6 @@ import type { CollectionEntry, CollectionValue, TagType } from '@kore/core'
 import {
   applyCollectionFilters,
   CollectionFilterMenu,
-  searchCollectionEntries,
   type CollectionFilter,
 } from './collection-filter-menu'
 
@@ -93,27 +92,6 @@ describe('applyCollectionFilters', () => {
         { key: 'status', operator: 'contains', text: 'read' },
       ]),
     ).toEqual(['b'])
-  })
-})
-
-describe('searchCollectionEntries', () => {
-  const search = (query: string): string[] =>
-    searchCollectionEntries(BOOK_TYPE, ROWS, query).map((row) => row.path)
-
-  it('keeps every row for an empty query', () => {
-    expect(search('  ')).toEqual(['a', 'b', 'c'])
-  })
-
-  it('matches the title and the cells as shown, case-insensitively', () => {
-    expect(search('herbert')).toEqual(['b'])
-    expect(search('B')).toEqual(['b', 'c'])
-    expect(search('DONE')).toEqual(['a'])
-    expect(searchCollectionEntries(BOOK_TYPE, [entry('Città')], 'citta')).toHaveLength(1)
-  })
-
-  it('needs every word to match somewhere in the row', () => {
-    expect(search('le guin done')).toEqual(['a'])
-    expect(search('guin to-read')).toEqual([])
   })
 })
 

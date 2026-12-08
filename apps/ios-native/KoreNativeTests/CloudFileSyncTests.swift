@@ -51,7 +51,16 @@ private actor FakeFileCloud: CloudFileAPI {
         blobs[hash] = bytes
     }
 
-    func downloadBlob(_ hash: String) async throws -> Data { blobs[hash]! }
+    func downloadBlob(_ hash: String) async throws -> Data {
+        guard let bytes = blobs[hash] else { throw CloudError.http(404, "") }
+        return bytes
+    }
+
+    /// A row pointing at a blob Kore Cloud no longer has.
+    func putBroken(_ path: String) {
+        seq += 1
+        rows[path] = Row(hash: String(repeating: "0", count: 64), size: 1, version: 1, seq: seq)
+    }
 }
 
 final class CloudFileSyncTests: XCTestCase {
@@ -158,5 +167,26 @@ final class CloudFileSyncTests: XCTestCase {
         _ = try await engine(cloud).sync()
         let rows = await cloud.rows
         XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testAFailingDownloadStillUploadsThisDevicesFiles() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.putBroken("broken.pdf")
+        try write("photo.jpg", "jpeg")
+        do { _ = try await engine(cloud).sync(); XCTFail("the broken download is reported") } catch {}
+        let rows = await cloud.rows
+        XCTAssertNotNil(rows["photo.jpg"]?.hash, "this iPhone's photo went up anyway")
+    }
+
+    func testAnOffloadedICloudFileIsNotADeletion() async throws {
+        let cloud = FakeFileCloud()
+        await cloud.put("img/cat.png", Data("cat".utf8))
+        let sync = engine(cloud)
+        _ = try await sync.sync()
+        try FileManager.default.removeItem(at: root.appendingPathComponent("img/cat.png"))
+        try write("img/.cat.png.icloud", "placeholder")
+        _ = try await sync.sync()
+        let row = await cloud.rows["img/cat.png"]
+        XCTAssertNotNil(row?.hash, "still in Kore Cloud")
     }
 }

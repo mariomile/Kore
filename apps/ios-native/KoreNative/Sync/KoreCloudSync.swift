@@ -35,6 +35,9 @@ final class KoreCloudSync {
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
     @ObservationIgnored private var confirmNext = false
+    /// Which engine's held deletion the user was shown: a yes confirms only that one.
+    @ObservationIgnored private var shownPause: ShownPause?
+    private enum ShownPause { case notes, files }
     @ObservationIgnored private var pushTimer: Task<Void, Never>?
     @ObservationIgnored private var pollTimer: Task<Void, Never>?
     @ObservationIgnored private var liveUp = false
@@ -145,7 +148,7 @@ final class KoreCloudSync {
         if case .paused = status {} else { status = .syncing }
         let outcome: Status
         do {
-            let paused = try await engine.sync(confirmDeletions: confirm) { [weak self] step in
+            let paused = try await engine.sync(confirmDeletions: confirm && shownPause == .notes) { [weak self] step in
                 Task { @MainActor in self?.step = step }
             }
             outcome = paused.map(Status.paused) ?? .synced(Date())
@@ -160,7 +163,7 @@ final class KoreCloudSync {
         var filesOutcome: Status?
         if let fileEngine {
             do {
-                if let held = try await fileEngine.sync(confirmDeletions: confirm) { filesOutcome = .paused(held) }
+                if let held = try await fileEngine.sync(confirmDeletions: confirm && shownPause == .files) { filesOutcome = .paused(held) }
             } catch {
                 print("[kore-native] file sync: \(error.localizedDescription)")
             }
@@ -169,6 +172,7 @@ final class KoreCloudSync {
         guard self.engine === engine else { return }
         step = nil
         if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
+        if case .paused = outcome { shownPause = .notes } else if case .paused = status { shownPause = .files } else { shownPause = nil }
         notesInSync = await engine.trackedCount
         await show(engine.takeDiskChanges())
         if let touched = await fileEngine?.takeTouched(), !touched.isEmpty {

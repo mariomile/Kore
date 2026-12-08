@@ -110,7 +110,17 @@ actor CloudFileSyncEngine {
             confirmed = false
             state.save()
         }
-        guard try await pullAll() else { return nil }
+        // A change that fails to download must not stop this iPhone's own
+        // files going up (the Mac's flush pushes when its pull fails too).
+        let filesOn: Bool
+        do {
+            filesOn = try await pullAll()
+        } catch {
+            scan()
+            try? await pushPending()
+            throw error
+        }
+        guard filesOn else { return nil }
         scan()
         try await pushPending()
         return paused
@@ -124,6 +134,14 @@ actor CloudFileSyncEngine {
     }
 
     // MARK: Disk
+
+    /// An iCloud vault keeps an offloaded file as a hidden `.name.icloud`
+    /// placeholder: the file is still there, only not downloaded.
+    private func evicted(_ path: String) -> Bool {
+        let url = vault.url(for: path)
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+        return FileManager.default.fileExists(atPath: placeholder.path)
+    }
 
     private func stat(_ path: String) -> (modifiedMs: Int64, size: Int)? {
         let url = vault.url(for: path)
@@ -178,6 +196,7 @@ actor CloudFileSyncEngine {
     private func outgoing(_ path: String) async throws -> Outgoing? {
         let base = state.synced(path)
         guard let s = stat(path) else {
+            if evicted(path) { return nil }
             return base.map { Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0) }
         }
         if s.size > CloudFileRules.maxBytes { return nil }
@@ -330,6 +349,6 @@ actor CloudFileSyncEngine {
             let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
             if state.synced(file.path)?.modifiedMs != mtime { pending.insert(file.path) }
         }
-        for path in state.paths where !onDisk.contains(path) { pending.insert(path) }
+        for path in state.paths where !onDisk.contains(path) && !evicted(path) { pending.insert(path) }
     }
 }

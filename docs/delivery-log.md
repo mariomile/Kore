@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.179.0 (2026-12-08): #880 no keychain prompt after updates; #879 iPhone Sync row shows Kore Cloud.
 - 0.178.0 (2026-12-08): #883 traffic lights on the search row, New chat in tab menu.
 - 0.177.0 (2026-12-08): #868 attachments via Kore Cloud, space meter.
 - 0.176.0 (2026-12-08): #874 simpler Mac sidebar.

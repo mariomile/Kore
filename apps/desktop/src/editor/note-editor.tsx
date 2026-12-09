@@ -45,6 +45,7 @@ import { EditorInputTraits } from '@/editor/editor-input-traits'
 import { FocusedEditorTracker } from './focused-editor'
 import { SelectionShape } from './selection-shape'
 import { BlockActionToolbar } from '@/editor/block-action-toolbar'
+import { LinkPicker } from '@/editor/link-picker'
 import { FormattingToolbarBridge } from '@/editor/formatting-toolbar-bridge'
 import {
   IMAGE_LIGHTBOX_TRANSITION_NAME,
@@ -722,6 +723,9 @@ export function NoteEditor({
           {...(onWikilinkSearch !== undefined ? { onWikilinkSearch } : {})}
           {...(onTagSearch !== undefined ? { onTagSearch } : {})}
           {...(onSelectionMenuSearch !== undefined ? { onSelectionMenuSearch } : {})}
+          // Where the Link picker runs on Mac, its selection bubble carries
+          // the AI button next to Link; elsewhere meowdown's own stays.
+          selectionMenuAffordance={isTouchEditorSurface() || onWikilinkSearch === undefined}
           {...(pendingReplacementActions !== undefined ? { pendingReplacementActions } : {})}
           {...(onPendingReplacementResolve !== undefined ? { onPendingReplacementResolve } : {})}
           {...(onSlashMenuSearch !== undefined ? { onSlashMenuSearch } : {})}
@@ -745,6 +749,14 @@ export function NoteEditor({
           <FormattingToolbarBridge
             {...(saveFile !== undefined ? { saveFile: handleFilePaste } : {})}
           />
+          {/* An editor that links notes can also link selected text. */}
+          {onWikilinkSearch !== undefined ? (
+            <LinkPicker
+              dateFormat={dateFormat}
+              aiEnabled={onSelectionMenuSearch !== undefined}
+              onOpenAi={() => innerRef.current?.openSelectionMenu()}
+            />
+          ) : null}
           {blockHandle && !isTouchEditorSurface() ? (
             <BlockActionToolbar
               aiEnabled={onSelectionMenuSearch !== undefined}

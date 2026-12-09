@@ -361,7 +361,9 @@ export async function handleFiles(
     }
   }
   if (url.pathname === '/sync/files/changes' && request.method === 'GET') {
-    return await feedPage(url, (since, limit) => store.changes(since, limit))
+    return await feedPage(url, async (since, limit) => ({
+      changes: await store.changes(since, limit),
+    }))
   }
   if (url.pathname === '/sync/files/push' && request.method === 'POST') {
     return await push(request, store, bucket)

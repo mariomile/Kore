@@ -203,6 +203,32 @@ describe('Kore Cloud Worker', () => {
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'ping' }, token)).status).toBe(401)
   })
 
+  it('names a spent D1 allowance instead of crashing with 1101', async () => {
+    const spent = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === 'prepare') {
+          return (sql: string) => {
+            if (sql.includes('WHERE seq >')) {
+              throw new Error('D1_ERROR: Exceeded maximum daily rows read: SQLITE_ERROR')
+            }
+            return target.prepare(sql)
+          }
+        }
+        const value = Reflect.get(target, prop) as unknown
+        return typeof value === 'function' ? (value as () => unknown).bind(target) : value
+      },
+    })
+    const response = await worker.fetch(
+      new Request(`${ORIGIN}/sync/changes?since=0`, {
+        headers: { authorization: `Bearer ${KEY}` },
+      }) as never,
+      { ...env, DB: spent } as Env,
+      ctx,
+    )
+    expect(response.status).toBe(503)
+    expect(((await response.json()) as { error: string }).error).toMatch(/daily database allowance/)
+  })
+
   it('reports its version publicly', async () => {
     const info = (await (await fetchWorker('/info')).json()) as { version: string }
     expect(info.version).toBe(WORKER_VERSION)

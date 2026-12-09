@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { buildIndexedNote, parseNote, setBridge } from '@kore/core'
+import { createDevIndexDb, type DevIndexDb } from '@/dev/dev-index-db'
+import '@/test-utils/locator'
+import { NoteEditor, type NoteEditorHandle } from './note-editor'
+
+const TODAY = ['# Today', '', 'Ship the startup pitch.', ''].join('\n')
+const FILES: Record<string, string> = {
+  'notes/today.md': TODAY,
+  'Projects/Captoo/Captoo.md': ['---', 'tags: [company]', '---', '# Captoo', ''].join('\n'),
+  'Areas/Captoo.md': ['# Captoo', ''].join('\n'),
+  'tags/company.md': ['---', 'kore: tag', 'icon: 🏢', '---', '# company', ''].join('\n'),
+}
+
+const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control'
+const pmRoot = page.locate('.ProseMirror')
+
+let db: DevIndexDb
+
+beforeEach(async () => {
+  db = await createDevIndexDb()
+  for (const [path, source] of Object.entries(FILES)) {
+    db.applyNote(
+      buildIndexedNote(parseNote({ path, source }), { fileHash: path, mtime: 1, source }),
+    )
+  }
+  // The index pass resolves each type's schema; this test seeds its result.
+  const company = JSON.stringify({ icon: '🏢', properties: [] })
+  db.setTagTypeResolutions([
+    {
+      tagKey: 'company',
+      resolvedJson: company,
+      publicResolvedJson: company,
+      descendantsJson: '[]',
+      publicDescendantsJson: '[]',
+    },
+  ])
+  setBridge({
+    invoke: async (command, args) => {
+      const record = args as Record<string, unknown>
+      if (command === 'db_query') {
+        return db.query(String(record['sql']), (record['params'] as readonly unknown[]) ?? [])
+      }
+      return null
+    },
+    listen: async () => () => {},
+  })
+})
+
+afterEach(() => {
+  setBridge(null)
+})
+
+async function renderToday(): Promise<NoteEditorHandle> {
+  let handle: NoteEditorHandle | null = null
+  await render(
+    <NoteEditor
+      initialContent={TODAY}
+      onWikilinkSearch={async () => []}
+      handleRef={(grabbed) => {
+        handle = grabbed
+      }}
+    />,
+  )
+  await expect.element(pmRoot.getByText('Ship the startup pitch.')).toBeVisible()
+  return handle!
+}
+
+/** Select `word` in the paragraph by double-clicking it. */
+async function selectWord(word: string): Promise<void> {
+  await pmRoot.getByText('Ship the startup pitch.').click()
+  const node = document.querySelector('.ProseMirror p')!.firstChild!
+  const text = node.textContent ?? ''
+  const range = document.createRange()
+  range.setStart(node, text.indexOf(word))
+  range.setEnd(node, text.indexOf(word) + word.length)
+  const selection = window.getSelection()!
+  selection.removeAllRanges()
+  selection.addRange(range)
+  document.dispatchEvent(new Event('selectionchange'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
+describe('link the selected text', () => {
+  it('⌘K turns the selection into a wikilink to the picked note, keeping the text', async () => {
+    const handle = await renderToday()
+    await selectWord('startup')
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`)
+    const input = page.getByPlaceholder('Search notes or paste a link')
+    await expect.element(input).toHaveValue('startup')
+    await userEvent.keyboard('Captoo')
+    // Same-name notes read apart by type and folder.
+    await expect.element(page.getByText('Company · Projects › Captoo')).toBeVisible()
+    await expect.element(page.getByText('Areas', { exact: true })).toBeVisible()
+    await page.getByText('Company · Projects › Captoo').click()
+    await expect
+      .poll(() => handle.getMarkdown())
+      .toMatch(/Ship the \[\[Projects\/Captoo\/Captoo\|startup\]\] pitch\./)
+  })
+
+  it('links the selection to a pasted web address', async () => {
+    const handle = await renderToday()
+    await selectWord('pitch')
+    await userEvent.keyboard(`{${mod}>}k{/${mod}}`)
+    await expect.element(page.getByPlaceholder('Search notes or paste a link')).toBeVisible()
+    await userEvent.keyboard('craft.do')
+    await expect.element(page.getByText('Link to web page')).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect
+      .poll(() => handle.getMarkdown())
+      .toContain('Ship the startup [pitch](https://craft.do).')
+  })
+
+  it('shows the Link bubble under a selection and opens the picker from it', async () => {
+    await renderToday()
+    await selectWord('Ship')
+    const bubble = page.getByRole('button', { name: 'Link' })
+    await expect.element(bubble).toBeVisible()
+    await bubble.click()
+    await expect.element(page.getByPlaceholder('Search notes or paste a link')).toHaveValue('Ship')
+  })
+})

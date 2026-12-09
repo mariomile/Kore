@@ -25,6 +25,7 @@ function makeToolbar(
       canMoveUp: true,
       canMoveDown: true,
       canAttachFiles: true,
+      canLinkSelection: false,
       ...capabilities,
     },
     commands: {
@@ -35,6 +36,7 @@ function makeToolbar(
       moveUp: vi.fn(),
       moveDown: vi.fn(),
       insertTrigger: vi.fn(),
+      linkSelection: vi.fn(),
       dismissKeyboard: vi.fn(),
       attachFiles: vi.fn(),
       scrollCaretIntoView: vi.fn(),
@@ -113,6 +115,15 @@ describe('MobileFormattingToolbar', () => {
 
     fireEvent.click(page.getByRole('button', { name: 'Hide keyboard' }))
     expect(toolbar.commands.dismissKeyboard).toHaveBeenCalledOnce()
+  })
+
+  it('links the selected text instead of typing [[ while text is selected', async () => {
+    const toolbar = makeToolbar({ canLinkSelection: true })
+    await render(<MobileFormattingToolbar />)
+    await act(() => publishFormattingToolbar(owner, toolbar))
+    fireEvent.click(page.getByRole('button', { name: 'Link selection' }))
+    expect(toolbar.commands.linkSelection).toHaveBeenCalledOnce()
+    expect(toolbar.commands.insertTrigger).not.toHaveBeenCalled()
   })
 
   it('opens the native tag picker instead of inserting # when an active note registers one', async () => {

@@ -80,6 +80,7 @@ describe('FormattingToolbarBridge', () => {
       canMoveUp: true,
       canMoveDown: false,
       canAttachFiles: false,
+      canLinkSelection: false,
     })
   })
 

@@ -242,8 +242,11 @@ final class NoteTextView: UITextView {
     /// arrived): the footer moves to the new end.
     override var contentSize: CGSize {
         didSet {
-            if oldValue.height != contentSize.height { ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", oldValue.height, contentSize.height, contentOffset.y, isTracking || isDecelerating ? 1 : 0)) }
-            if footer != nil, oldValue.height != contentSize.height { chromeChanged() }
+            guard oldValue.height != contentSize.height else { return }
+            ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", oldValue.height, contentSize.height, contentOffset.y, isTracking || isDecelerating ? 1 : 0))
+            // The chrome key holds the content height: a new layout pass
+            // measures the footer again.
+            if footer != nil { setNeedsLayout() }
         }
     }
 

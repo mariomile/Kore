@@ -173,6 +173,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// Zooms into `range` (nil: back out) and restyles the whole note.
+    /// Room under the note's title line for the fields drawn there (type,
+    /// tags, properties), as that line's spacing after. An exclusion path did
+    /// this before, and made TextKit lay out the whole note again on every
+    /// key (80 ms a key on a long note).
+    private(set) var titleRoom: CGFloat = 0
+
+    func setTitleRoom(_ height: CGFloat, in storage: NSTextStorage) {
+        guard height != titleRoom else { return }
+        titleRoom = height
+        guard let line = titleLineRange(in: storage.string as NSString) else { return }
+        storage.beginEditing()
+        style(storage, in: line)
+        storage.endEditing()
+    }
+
     func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
         zoom = range
         storage.beginEditing()
@@ -516,8 +531,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let p = NSMutableParagraphStyle()
             // Tauri's `1.25em 0 0.4em`, none above a heading that opens the
             // note (after its frontmatter, when it has one).
-            p.paragraphSpacingBefore = isTitleLine(text, line) ? 0 : (1.25 * size).rounded()
-            p.paragraphSpacing = (0.4 * size).rounded()
+            let title = isTitleLine(text, line)
+            p.paragraphSpacingBefore = title ? 0 : (1.25 * size).rounded()
+            p.paragraphSpacing = title && level == 1 && titleRoom > 0 ? titleRoom : (0.4 * size).rounded()
             p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / Tokens.prose(size, weight).lineHeight
             s.addAttributes([
                 .font: Tokens.prose(size, weight),

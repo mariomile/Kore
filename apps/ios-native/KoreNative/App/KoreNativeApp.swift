@@ -17,6 +17,7 @@ struct KoreNativeApp: App {
     @State private var reportedLaunch = false
     /// Timings sheet, for the bench harness: `korenative://perf`.
     @State private var showPerf = false
+    @State private var showWhatsNew = WhatsNew.shouldShow
     @State private var showCapture = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
@@ -152,6 +153,10 @@ struct KoreNativeApp: App {
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
                 .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
+                // Once after an update: what this version adds.
+                .sheet(isPresented: Binding(get: { showWhatsNew && session.phase == .ready }, set: { showWhatsNew = $0 })) {
+                    WhatsNewView(inSheet: true)
+                }
                 .fullScreenCover(isPresented: $showSearch) {
                     GlobalSearchSheet { note in
                         showSearch = false

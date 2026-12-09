@@ -45,15 +45,25 @@ final class KoreCloudSync {
     @ObservationIgnored private var pushTimer: Task<Void, Never>?
     @ObservationIgnored private var pollTimer: Task<Void, Never>?
     @ObservationIgnored private var liveUp = false
-    /// Failed runs in a row: the poll backs off (3 s, 6 s… up to 5 min) so a
+    /// Failed runs in a row: sync backs off (3 s, 6 s… up to 5 min) so a
     /// Kore Cloud that is down isn't asked every few seconds.
     @ObservationIgnored private var failures = 0
+    /// Until when a failed run holds back the runs nobody asked for (an edit's
+    /// push, a live notice): only the poll and the user's own asks go sooner.
+    @ObservationIgnored private var retryAt: ContinuousClock.Instant?
     /// True while this sync's own disk writes reach the store: not local edits.
     @ObservationIgnored private var applying = false
 
     private static let pushDelay: Duration = .milliseconds(300)
     private static let activePoll: Duration = .seconds(3)
     private static let idlePoll: Duration = .seconds(30)
+    private static let maxBackoff: Duration = .seconds(300)
+
+    /// The wait after `failures` failed runs in a row: doubling from the
+    /// active poll, never past five minutes.
+    private static func backoff(_ failures: Int) -> Duration {
+        min(activePoll * (1 << min(failures, 7)), maxBackoff)
+    }
 
     init(store: VaultStore) {
         self.store = store
@@ -83,7 +93,7 @@ final class KoreCloudSync {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
                                onConnected: { [weak self] up in self?.liveUp = up })
         }
-        syncSoon()
+        syncSoon(force: true)
         schedulePoll()
     }
 
@@ -107,9 +117,12 @@ final class KoreCloudSync {
         }
     }
 
-    /// Sync now; a request during a sync folds into one more after it.
-    func syncSoon() {
+    /// Sync now; a request during a sync folds into one more after it. After
+    /// a failure only a forced run (the poll, the user's own ask) goes before
+    /// the backoff is over.
+    func syncSoon(force: Bool = false) {
         guard engine != nil else { return }
+        if !force, let retryAt, ContinuousClock.now < retryAt { return }
         if running != nil {
             again = true
             return
@@ -145,7 +158,7 @@ final class KoreCloudSync {
     /// The user's yes to a paused mass deletion.
     func confirmDeletions() {
         confirmNext = true
-        syncSoon()
+        syncSoon(force: true)
     }
 
     private func runOnce() async {
@@ -182,6 +195,7 @@ final class KoreCloudSync {
         // Disconnected meanwhile: this run's answer no longer applies.
         guard self.engine === engine else { return }
         if case .failed = outcome { failures += 1 } else { failures = 0 }
+        retryAt = failures == 0 ? nil : ContinuousClock.now + Self.backoff(failures)
         step = nil
         if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
         if case .paused = outcome { shownPause = .notes } else if case .paused = status { shownPause = .files } else { shownPause = nil }
@@ -212,11 +226,11 @@ final class KoreCloudSync {
         pollTimer = Task { [weak self] in
             while !Task.isCancelled {
                 let base = (self?.liveUp ?? true) ? Self.idlePoll : Self.activePoll
-                let failures = min(self?.failures ?? 0, 7)
-                let delay = failures == 0 ? base : min(max(base, Self.activePoll * (1 << failures)), .seconds(300))
+                let failures = self?.failures ?? 0
+                let delay = failures == 0 ? base : max(base, Self.backoff(failures))
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
-                self?.syncSoon()
+                self?.syncSoon(force: true)
             }
         }
     }

@@ -72,6 +72,8 @@ private struct PullPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
+            // A held block moves with the finger, downward too: never a pull.
+            guard !BlockDrag.holding else { return false }
             let v = pan.velocity(in: root)
             guard v.y > 0, v.y > abs(v.x) else { return false }
             // The scroller under the finger, or none (a header): at its top.
@@ -104,7 +106,15 @@ private struct PullPan: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         switch recognizer.state {
-        case .changed: changed(recognizer.translation(in: recognizer.view).y)
+        case .changed:
+            // A block lifted after the pull began: the pull lets go.
+            if BlockDrag.holding {
+                changed(0)
+                recognizer.isEnabled = false
+                recognizer.isEnabled = isEnabled
+            } else {
+                changed(recognizer.translation(in: recognizer.view).y)
+            }
         case .ended, .cancelled, .failed: ended()
         default: break
         }

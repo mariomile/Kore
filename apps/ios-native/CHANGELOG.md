@@ -6,6 +6,10 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.2.9
+
+- Holding a block and dragging it down moves the block. It no longer opens search.
+
 ## 0.2.8
 
 - On an empty day, "Write about your day" sits on the first line under the day's title instead of over it.

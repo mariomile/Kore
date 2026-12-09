@@ -240,8 +240,14 @@ final class NoteTextView: UITextView {
 
     /// The text's laid-out height changed (a card measured, a picture
     /// arrived): the footer moves to the new end.
+    /// While a note reloads from disk the page keeps its height: TextKit
+    /// first estimates the new text short, and the page would jump up to
+    /// that end and back (Coordinator.load lays it all out at once).
+    var holdsHeight = false
+
     override var contentSize: CGSize {
         didSet {
+            if holdsHeight, contentSize.height < oldValue.height { contentSize.height = oldValue.height }
             guard oldValue.height != contentSize.height else { return }
             ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", oldValue.height, contentSize.height, contentOffset.y, isTracking || isDecelerating ? 1 : 0))
             // The chrome key holds the content height: a new layout pass

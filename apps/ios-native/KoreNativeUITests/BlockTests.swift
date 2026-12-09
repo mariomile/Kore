@@ -115,6 +115,11 @@ final class BlockTests: XCTestCase {
         pt(200, 640).tap()
         p(0.6)
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a tap below the text clears the selection")
+        swipe(row: 2, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
+        pt(6, row(2)).tap()
+        p(0.6)
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a tap in the margin beside a block clears the selection")
     }
 
     func testQuickActionAndDelete() {

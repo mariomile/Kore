@@ -102,6 +102,17 @@ enum Tokens {
     static var radiusXl: CGFloat { Appearance.corners.radius + 4 }
     static var radius2xl: CGFloat { Appearance.corners.radius + 8 }
 
+    // MARK: Motion (spacing.css)
+
+    /// `--duration-base`.
+    static let durationBase: TimeInterval = 0.15
+    /// `--duration-fast`.
+    static let durationFast: TimeInterval = 0.1
+    /// `--ease-swift`: cubic-bezier(0.22, 1, 0.36, 1).
+    static var easeSwift: UICubicTimingParameters {
+        UICubicTimingParameters(controlPoint1: CGPoint(x: 0.22, y: 1), controlPoint2: CGPoint(x: 0.36, y: 1))
+    }
+
     // MARK: Helpers
 
     private static func rgb(_ hex: UInt32) -> UIColor {

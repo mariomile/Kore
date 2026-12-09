@@ -438,10 +438,18 @@ struct NoteEditor: UIViewRepresentable {
             if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
             styler.demotesTitleLine = inlineName != nil
             let storage = view.textStorage
+            let page = view as? NoteTextView
+            page?.holdsHeight = storage.length > 0
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
             storage.endEditing()
+            if page?.holdsHeight == true, let layout = view.textLayoutManager, let content = layout.textContentManager {
+                // A reload, the page scrolled: the real height, not an estimate.
+                layout.ensureLayout(for: content.documentRange)
+                page?.holdsHeight = false
+                view.setNeedsLayout()
+            }
             // A new text from disk: nothing typed before it can be undone into it.
             view.undoManager?.removeAllActions()
             placeTitleLine()

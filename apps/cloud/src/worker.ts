@@ -225,71 +225,103 @@ async function handleAgents(request: Request, env: Env): Promise<Response> {
 
 export { VaultLive } from './live'
 
+/**
+ * A thrown error would reach the apps as Cloudflare's bare "error code: 1101";
+ * this names the cause instead. D1 refuses every query once the free plan's
+ * daily reads or writes are spent, until 00:00 UTC.
+ */
+function failure(cause: unknown): Response {
+  const message = cause instanceof Error ? cause.message : String(cause)
+  if (/daily|exceeded|limit/i.test(message) && /D1|row|read|write/i.test(message)) {
+    return Response.json(
+      {
+        error:
+          "Kore Cloud used up Cloudflare's free daily database allowance. It starts again at 00:00 UTC, or right away on Workers Paid.",
+      },
+      { status: 503, headers: { 'retry-after': '3600' } },
+    )
+  }
+  // The details stay in the Worker's logs: a caller may not have signed in.
+  return Response.json(
+    { error: 'Kore Cloud hit an error; the Worker logs have the details.' },
+    { status: 500 },
+  )
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url)
-    if (url.pathname === '/info' && request.method === 'GET') {
-      return Response.json({
-        name: 'kore-cloud',
-        version: WORKER_VERSION,
-        pages: env.PAGES !== undefined,
-        files: env.FILES !== undefined,
-      })
+    try {
+      return await route(request, env, ctx)
+    } catch (cause) {
+      console.error(cause)
+      return failure(cause)
     }
-    if (url.pathname === '/sync/live') {
-      const channel = live(env)
-      if (channel === null) {
-        return Response.json({ error: 'not found' }, { status: 404 })
-      }
-      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
-        return Response.json({ error: 'expected a WebSocket upgrade' }, { status: 426 })
-      }
-      await storeFor(env)
-      if (!(await maySync(liveKey(request), request, env))) {
-        return Response.json({ error: 'unauthorized' }, { status: 401 })
-      }
-      return await channel.fetch(request)
-    }
-    if (url.pathname.startsWith('/sync/files/')) {
-      await storeFor(env)
-      if (!(await maySync(bearer(request), request, env))) {
-        return Response.json({ error: 'unauthorized' }, { status: 401 })
-      }
-      const files = new FileStore(env.DB, undefined, notifyLive(env, ctx))
-      return await handleFiles(request, files, env.FILES)
-    }
-    if (url.pathname.startsWith('/sync/')) {
-      const store = await storeFor(env, notifyLive(env, ctx))
-      if (!(await maySync(bearer(request), request, env))) {
-        return Response.json({ error: 'unauthorized' }, { status: 401 })
-      }
-      return await handleSync(request, store)
-    }
-    if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
-      await storeFor(env)
-      const key = bearer(request)
-      return await handleDevices(
-        request,
-        env.DB,
-        key,
-        await isOwner(key, env),
-        env.FILES !== undefined,
-      )
-    }
-    if (url.pathname === '/storage/plan') {
-      await storeFor(env)
-      return (await isOwner(bearer(request), env))
-        ? await handleStoragePlan(request, env.DB)
-        : Response.json({ error: 'unauthorized' }, { status: 401 })
-    }
-    const key = bearer(request)
-    if (
-      url.pathname === '/mcp' &&
-      key !== null &&
-      (await accessKeyMatches(key, env.KORE_OWNER_KEY))
-    ) {
-      return await handleMcp(request, await storeFor(env, notifyLive(env, ctx)))
-    }
-    return await providerFor(url.origin, env).fetch(request, env, ctx)
   },
 } satisfies ExportedHandler<Env>
+
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url)
+  if (url.pathname === '/info' && request.method === 'GET') {
+    return Response.json({
+      name: 'kore-cloud',
+      version: WORKER_VERSION,
+      pages: env.PAGES !== undefined,
+      files: env.FILES !== undefined,
+    })
+  }
+  if (url.pathname === '/sync/live') {
+    const channel = live(env)
+    if (channel === null) {
+      return Response.json({ error: 'not found' }, { status: 404 })
+    }
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+      return Response.json({ error: 'expected a WebSocket upgrade' }, { status: 426 })
+    }
+    await storeFor(env)
+    if (!(await maySync(liveKey(request), request, env))) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await channel.fetch(request)
+  }
+  if (url.pathname.startsWith('/sync/files/')) {
+    await storeFor(env)
+    if (!(await maySync(bearer(request), request, env))) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    const files = new FileStore(env.DB, undefined, notifyLive(env, ctx))
+    return await handleFiles(request, files, env.FILES)
+  }
+  if (url.pathname.startsWith('/sync/')) {
+    const store = await storeFor(env, notifyLive(env, ctx))
+    if (!(await maySync(bearer(request), request, env))) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleSync(request, store)
+  }
+  if (url.pathname === '/devices' || url.pathname.startsWith('/devices/')) {
+    await storeFor(env)
+    const key = bearer(request)
+    return await handleDevices(
+      request,
+      env.DB,
+      key,
+      await isOwner(key, env),
+      env.FILES !== undefined,
+    )
+  }
+  if (url.pathname === '/storage/plan') {
+    await storeFor(env)
+    return (await isOwner(bearer(request), env))
+      ? await handleStoragePlan(request, env.DB)
+      : Response.json({ error: 'unauthorized' }, { status: 401 })
+  }
+  const key = bearer(request)
+  if (
+    url.pathname === '/mcp' &&
+    key !== null &&
+    (await accessKeyMatches(key, env.KORE_OWNER_KEY))
+  ) {
+    return await handleMcp(request, await storeFor(env, notifyLive(env, ctx)))
+  }
+  return await providerFor(url.origin, env).fetch(request, env, ctx)
+}

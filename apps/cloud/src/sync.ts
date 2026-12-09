@@ -46,6 +46,12 @@ export const MASS_DELETION_REASON = 'massDeletion'
 
 const DEFAULT_CHANGES = 200
 const MAX_CHANGES = 500
+/**
+ * Note text one page of changes may carry. Notes go up to 1 MB each, and a
+ * full page of big ones would outgrow the Worker's 128 MB; the first note of
+ * a page always comes, whatever its size.
+ */
+export const PAGE_BYTES = 8 * 1024 * 1024
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -65,13 +71,19 @@ function nonNegativeInteger(value: string | null, fallback: number): number | nu
   return /^\d+$/.test(value) ? Number(value) : null
 }
 
+/** A page read from a feed; `trimmed` when it stopped short of `limit` with more to come. */
+export interface FeedRead<Change> {
+  changes: Change[]
+  trimmed?: boolean
+}
+
 /**
  * One page of a change feed (notes or files) after `?since=`, at most
  * `?limit=` long: what a client pulls, with the cursor to ask from next.
  */
 export async function feedPage<Change extends { seq: number }>(
   url: URL,
-  read: (since: number, limit: number) => Promise<Change[]>,
+  read: (since: number, limit: number) => Promise<FeedRead<Change>>,
 ): Promise<Response> {
   const since = nonNegativeInteger(url.searchParams.get('since'), 0)
   const limit = nonNegativeInteger(url.searchParams.get('limit'), DEFAULT_CHANGES)
@@ -79,8 +91,12 @@ export async function feedPage<Change extends { seq: number }>(
     return badRequest('`since` and `limit` must be non-negative integers (limit at least 1)')
   }
   const capped = Math.min(limit, MAX_CHANGES)
-  const page = await read(since, capped)
-  return json({ changes: page, cursor: page.at(-1)?.seq ?? since, more: page.length === capped })
+  const { changes: page, trimmed = false } = await read(since, capped)
+  return json({
+    changes: page,
+    cursor: page.at(-1)?.seq ?? since,
+    more: trimmed || page.length === capped,
+  })
 }
 
 /** Why a write may not enter the store, or null when it may. */
@@ -268,7 +284,7 @@ export async function handleSync(request: Request, store: NoteStore): Promise<Re
   if (request.method === 'GET') {
     switch (url.pathname) {
       case '/sync/changes':
-        return await feedPage(url, (since, limit) => store.changes(since, limit))
+        return await feedPage(url, (since, limit) => store.changes(since, limit, PAGE_BYTES))
       case '/sync/history':
         return await history(url, store)
       case '/sync/version':

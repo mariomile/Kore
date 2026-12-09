@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-09 — 0.183.0
+
+- Shipped #900 Kore Cloud Worker 0.8.2 (mass-deletion guard no longer full-counts the vault; stays under D1 free reads).
+
 ## 2026-12-09 — 0.182.0
 
 - Shipped #896 Kore Cloud Worker 0.8.1 (D1 daily-read outage fix, readable errors, paged large notes).

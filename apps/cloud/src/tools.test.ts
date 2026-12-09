@@ -49,6 +49,35 @@ describe('agent tools', () => {
     expect(created.value).toMatchObject({ path: 'Inbox/Plan 2.md' })
   })
 
+  it('creates a note in a nested folder, suffixing a collision inside it', async () => {
+    await store.write({ path: 'projects/acme/plan.md', source: '# Other\n', baseVersion: 0 })
+    const created = await call('create_note', { title: 'Plan', folder: 'projects/acme/' })
+    expect(created.value).toEqual({ path: 'projects/acme/plan-2.md', title: 'Plan' })
+    const fresh = await call('create_note', { title: 'Brief', folder: 'projects/acme' })
+    expect(fresh.value).toMatchObject({ path: 'projects/acme/brief.md' })
+    expect((await store.get('projects/acme/brief.md'))?.source).toContain('# Brief')
+  })
+
+  it('refuses a folder that could escape or hide the note', async () => {
+    for (const folder of [
+      '../x',
+      'a/../x',
+      '/abs',
+      String.raw`a\b`,
+      '.kore',
+      'a/.hidden',
+      'a//b',
+      'assets',
+      'Audio-Memos/x',
+      '',
+    ]) {
+      const refused = await call('create_note', { title: 'Nope', folder })
+      expect(refused.error, folder).toBe(true)
+    }
+    expect((await call('create_note', { title: 'Nope', folder: 3 })).error).toBe(true)
+    expect(await store.byTitle('Nope')).toBeNull()
+  })
+
   it('reads a note by date, path or title', async () => {
     await store.write({ path: 'daily/2026-11-09.md', source: 'Met Dana\n', baseVersion: 0 })
     await store.write({ path: 'notes/a.md', source: '# Alpha\n', baseVersion: 0 })

@@ -141,10 +141,10 @@ extension CloudError {
         let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("{"), let data = text.data(using: .utf8),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let error = json["error"] as? String {
-            return String(error.prefix(100))
+            return String(error.prefix(240))
         }
         guard !text.isEmpty, !text.contains("<"), !text.contains("\n"), cloudflareCode(text) == nil else { return nil }
-        return String(text.prefix(100))
+        return String(text.prefix(240))
     }
 
     /// Cloudflare's own error number in a Worker failure ("error code: 1101",

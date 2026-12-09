@@ -18,8 +18,17 @@ import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { useSyncContext } from '@/providers/sync-provider'
 
-/** How often the device list is asked for again while Settings shows it. */
+/**
+ * How often the device list is asked for again while Settings shows it and
+ * the window is in front. A hidden or unfocused window skips the tick (every
+ * request reads the Worker's D1, whose free plan caps rows read per day);
+ * focusing it again refreshes at once.
+ */
 const DEVICES_REFRESH_MS = 30_000
+
+function windowInFront(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus()
+}
 
 /**
  * What Settings → Sync reads and does (Plan 34, slice 4), over the providers
@@ -50,7 +59,11 @@ export function useSyncControls(): SyncControls | null {
     if (access === null) {
       return
     }
-    const timer = window.setInterval(refreshDevices, DEVICES_REFRESH_MS)
+    const timer = window.setInterval(() => {
+      if (windowInFront()) {
+        refreshDevices()
+      }
+    }, DEVICES_REFRESH_MS)
     window.addEventListener('focus', refreshDevices)
     return () => {
       window.clearInterval(timer)

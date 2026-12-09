@@ -206,9 +206,10 @@ export class NoteStore {
     this.#onWrite = onWrite
   }
 
-  /** Create or upgrade the tables. Idempotent. */
+  /** Create or upgrade the tables (idempotent), then refresh only missing or stale planner stats. */
   async ensureSchema(): Promise<void> {
     await this.#db.batch(SCHEMA.map((statement) => this.#db.prepare(statement)))
+    await this.#db.prepare('PRAGMA optimize').run()
   }
 
   /**
@@ -317,16 +318,13 @@ export class NoteStore {
     return results.map(toStored)
   }
 
-  /** Live note counts per top-level folder (`''` is the vault root). */
+  /** Live note counts per top-level folder (`''` is the vault root), from the trigger-kept tally. */
   async folders(): Promise<{ folder: string; notes: number }[]> {
     const { results } = await this.#db
-      .prepare(
-        `SELECT CASE WHEN instr(path, '/') > 0 THEN substr(path, 1, instr(path, '/') - 1) ELSE '' END
-           AS folder, count(*) AS notes
-         FROM notes WHERE deleted = 0 GROUP BY folder ORDER BY notes DESC`,
-      )
+      .prepare('SELECT folder, notes FROM note_folders WHERE notes > 0')
       .all<{ folder: string; notes: number }>()
-    return results
+    // Sorted here: an ORDER BY in SQL would count every row twice (D1 bills the sorter's reads).
+    return results.sort((a, b) => b.notes - a.notes || a.folder.localeCompare(b.folder))
   }
 
   /** Writes after `since`, oldest first: what a client pulls to catch up. */
@@ -481,7 +479,7 @@ export class NoteStore {
     const since = before(this.#now(), windowMs)
     const row = await this.#db
       .prepare(
-        `SELECT (SELECT count(*) FROM notes WHERE deleted = 0) AS live,
+        `SELECT (SELECT coalesce(sum(notes), 0) FROM note_folders) AS live,
            (SELECT count(*) FROM notes WHERE deleted = 1 AND updated_at > ?1) AS recentlyDeleted`,
       )
       .bind(since)

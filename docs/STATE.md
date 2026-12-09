@@ -1,5 +1,13 @@
 # Kore working state
 
+## 2026-12-09 — Kore Native 0.2.5 (branch claude/project-thread-8mb9ds, not master)
+
+- Tauri iPhone dev app and Native compared side by side on one simulator and one synthetic vault; findings and pairs in `apps/ios-native/bench/visual-parity.md` (section 0.2.5) and `bench/parity-v31/`.
+- Native editor now follows Tauri: filled ticked box with no strike, tag pills, neutral absolute date chips (`EEE, MMM d`), callout hues with a left bar, `[[#Heading]]` keeps `#`, tables as a bordered full-width grid, lazy continuation lines inside their list item, fold chevrons only on the caret's or a folded heading. Daily month title truly centred; Sync page intro.
+- Discovery: the KoreWidgets simulator crash is WidgetKit failing to build any control intent (even `OpenURLIntent`) when the sim's Siri intents XPC is down. Controls are now compiled out of simulator builds only.
+- Verified: KoreNativeUnit 145 tests green (new `ParityTests` for date labels and lazy continuation); editor UI tests run serially (EditorParityTests, NotePageTests, WritingTests, BlockTests).
+- Kept as deliberate differences: pinned notes on Notes home, Notes/Folders/Types tree, task metadata chips.
+
 ## 2026-12-08 — 0.179.0
 
 - Shipped #879 iPhone Sync row shows Kore Cloud. #880 Mac keychain prompt fix (asks once per saved key, then never). #884 palette test race fix (tests only).

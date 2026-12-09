@@ -23,19 +23,6 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 | Chat | (no Tauri shot) | `N09-chat.png` | None visible: greeting, suggestions, composer with scope and model | Checked |
 | Sync | (no Tauri shot) | `N10-sync.png` | None visible; errors show path, status and Cloudflare code | Checked |
 | Keyboard toolbar | (no Tauri shot) | `N11-keyboard-toolbar.png` | Icons were 22pt in the body ink; Tauri's are 20px in the muted ink | Fixed in 0.2.4 |
-| `/head` then Heading 2 writes `## ` and the caret waits after it | Same | `EditorParityTests.testSlashHeadingThenTyping` | Pass |
-| `/todo` finds To-do and writes `- [ ] ` | Same | `EditorParityTests.testSlashToDoAndEscapeClose` | Fixed in 0.2.4 (`todo` keyword) |
-| `/meet` inserts the Meeting template, merging its properties | Same | `NotePageTests.testSlashTemplate` | Fixed in 0.2.4 (app froze in a layout loop) |
-| `[[Area` offers the note; picking it closes the link, caret after `]]` | Same | `EditorParityTests.testWikiLinkPicker` | Pass |
-| `#dom` offers `domain/places`; picking adds the tag and a space | Same | `EditorParityTests.testTagPicker` | Fixed in 0.2.4 (tag list loads when the note opens) |
-| A URL pasted over selected words links them: `[Kore](url)` | Same | `EditorParityTests.testPasteLinkOverWords` | Pass |
-| Undo after Return in a list takes back the typing, then the new item | Same | `EditorParityTests.testUndoAfterListReturn` | Fixed in 0.2.4 |
-| Undo after a slash command gives back `/todo` | Same | `EditorParityTests.testUndoSlashCommand` | Fixed in 0.2.4 |
-| Undo after a picked link gives back the `[[` query | Same | `EditorParityTests.testUndoPickedLink` | Fixed in 0.2.4 |
-| Swipe a block to select, tap to add, Turn into, date; swipe a task right to complete | Selection via handle | `BlockTests` | Pass |
-| Start with a bullet, bullet after a heading, empty notes stay empty | Same | `WritingTests` | Pass |
-
-There is no `@` picker in the Tauri editor (only `[[` and `#`), so Native has none either.
 
 ## Editor (0.2.4)
 
@@ -60,6 +47,30 @@ Measured from Tauri's iPhone CSS (`src/styles/index.css`, meowdown `style.css`, 
 | Backspace at start of an item | Unwraps it | Same | Matches |
 | Toolbar order | Slash, list, checklist, link, tag, outdent, indent, up, down, image, then dismiss | Same | Matches; the last three scroll in on a 402pt screen |
 
+## Side by side on one simulator (0.2.5)
+
+Both apps on the same simulator (iPhone 17 Pro) reading the same synthetic vault (`make-page-vault.py` + `make-types-vault.py` + `make-scroll-vault.py`, Tauri's dev app pointed at its Documents folder). Pairs in `parity-v31/` (Tauri left, Native right); `before-` shots are Native 0.2.4.
+
+| Screen | Pair | Differences found | Status |
+|---|---|---|---|
+| Daily, ticked task | `daily.png`, `before-daily.png` (dark) | Outline check and a strike (Tauri: a filled accent circle with a check, muted text, no strike) | Fixed |
+| Daily, tags | `daily.png` | `#atlas` was plain accent text (Tauri: meowdown's accent pill, 6pt corners, 6pt room each side) | Fixed |
+| Daily, dates | `daily.png` | Accent pill with a relative day ("Tomorrow", "Friday") (Tauri: neutral chip, `EEE, MMM d`, `MMM d, yyyy` in another year) | Fixed (`ParityTests.testDateChipsReadAsTauriDates`) |
+| Daily, line under a task | `daily.png` | "Lunch with…" right under a task sat at the margin with a gap (Tauri: lazy continuation, inside the item, no gap) | Fixed (`ParityTests.testLazyContinuationTakesTheItemAbove`) |
+| Daily, header | `daily.png` | Month title 11pt left of centre (the hidden Today pill kept its room); day title 16pt closer to the first heading | Fixed |
+| Headings | `daily.png`, `note-table.png` | A fold chevron on every heading (Tauri: on hover, so on the caret's heading, and on a folded one) | Fixed |
+| Note, callout | `note.png`, `before-note.png` (dark) | `[!tip]` in the accent, rounded wash, sparkles (Tauri: cyan, 3pt bar on the left, 9% wash, flame); category hues for abstract, question, example, quote | Fixed |
+| Note, `[[#Risks]]` | `note.png` | Read "Risks" (Tauri: "#Risks") | Fixed |
+| Note, table | `note-table.png` | Compact grey card (Tauri: full-width bordered grid, padded cells) | Fixed |
+| Sync | `sync.png` | No intro sentence (Tauri: "Keep your notes the same on every device…") | Fixed |
+| Settings, Appearance, Writing | `settings.png` | Same groups, rows and values | Checked |
+| Tasks: Inbox, Today, Upcoming, Projects | `tasks.png` | Same groups and counts; Native draws dates and repeats as chips, Tauri raw | Kept (chips are Native's reading of task metadata, as in the editor) |
+| Keyboard toolbar | `keyboard.png` | Same actions in Tauri's order; Native's glass pill scrolls the last three in | Checked |
+| Dark | `daily-dark.png`, `note-dark.png`, `notes-dark.png` | Same as light | Fixed with light |
+| Notes home | `notes.png` | Native lists notes pinned in their frontmatter under the pinned folders and types (Tauri: only `.kore.json` pins) | Kept (vault organisation v2) |
+| Folders | `folders.png` | Native: tree under Notes / Folders / Types; Tauri: a card grid page | Kept (vault organisation v2) |
+| Widgets in simulator tests | (crash log) | `KoreWidgets` stopped with "Can't create CHSIntentReference from OpenURLIntent": the simulator's Siri intents service was unreachable | Fixed: the two Control Center controls are left out of simulator builds; devices keep them |
+
 ## Editor behaviour checklist
 
 Each row is checked by a UI test on the simulator (synthetic vaults only).
@@ -67,6 +78,19 @@ Each row is checked by a UI test on the simulator (synthetic vaults only).
 | Behaviour | Tauri | Test | Status |
 |---|---|---|---|
 | A long note scrolls down and back without the page jumping, reloading or opening blank stretches, also while sync keeps reporting the note | Holds still | `EditorScrollTests.testLongNoteScrollsWithoutJumpsOrGaps` (bench/make-scroll-vault.py; findings: `feedback/2026-12-09/scroll-jump/FINDINGS.md`) | Fixed in 0.2.4 |
+| `/head` then Heading 2 writes `## ` and the caret waits after it | Same | `EditorParityTests.testSlashHeadingThenTyping` | Pass |
+| `/todo` finds To-do and writes `- [ ] ` | Same | `EditorParityTests.testSlashToDoAndEscapeClose` | Fixed in 0.2.4 (`todo` keyword) |
+| `/meet` inserts the Meeting template, merging its properties | Same | `NotePageTests.testSlashTemplate` | Fixed in 0.2.4 (app froze in a layout loop) |
+| `[[Area` offers the note; picking it closes the link, caret after `]]` | Same | `EditorParityTests.testWikiLinkPicker` | Pass |
+| `#dom` offers `domain/places`; picking adds the tag and a space | Same | `EditorParityTests.testTagPicker` | Fixed in 0.2.4 (tag list loads when the note opens) |
+| A URL pasted over selected words links them: `[Kore](url)` | Same | `EditorParityTests.testPasteLinkOverWords` | Pass |
+| Undo after Return in a list takes back the typing, then the new item | Same | `EditorParityTests.testUndoAfterListReturn` | Fixed in 0.2.4 |
+| Undo after a slash command gives back `/todo` | Same | `EditorParityTests.testUndoSlashCommand` | Fixed in 0.2.4 |
+| Undo after a picked link gives back the `[[` query | Same | `EditorParityTests.testUndoPickedLink` | Fixed in 0.2.4 |
+| Swipe a block to select, tap to add, Turn into, date; swipe a task right to complete | Selection via handle | `BlockTests` | Pass |
+| Start with a bullet, bullet after a heading, empty notes stay empty | Same | `WritingTests` | Pass |
+
+There is no `@` picker in the Tauri editor (only `[[` and `#`), so Native has none either.
 
 ## Deliberate Native differences
 

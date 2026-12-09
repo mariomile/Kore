@@ -29,6 +29,7 @@ struct SyncPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                PageIntro(page: .sync)
                 Section { hero }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)

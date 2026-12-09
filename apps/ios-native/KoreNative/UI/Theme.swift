@@ -32,6 +32,14 @@ enum Tokens {
     /// `--warning`: offline, needs review, a nearly full space.
     static let warning = dynamic(light: rgb(0x9A4A0A), dark: rgb(0xFBBF24))
     static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))
+    /// A date chip's fill (Tauri's `--text` at 7%): neutral, so the tag keeps the accent.
+    static let chip = UIColor { Palette.color(.text, $0).withAlphaComponent(0.07) }
+    /// The callout category hues (`--cyan-500`, `--amber-500`, `--purple-500`,
+    /// `--coolgray-400`): tip and abstract, question, example, quote.
+    static let cyan = rgb(0x06B6D4)
+    static let amber = rgb(0xF59E0B)
+    static let purple = rgb(0xA855F7)
+    static let coolgray = rgb(0x9CA3AF)
     /// The accent glow (`--indigo-400`, `--purple-light`, `--indigo-600`,
     /// `--purple-glow`, `--indigo-300`): the chat's thinking light, the same
     /// in both themes.

@@ -170,8 +170,9 @@ struct TodayScreen: View {
             .accessibilityLabel("Pick a day, \(day.formatted(.dateTime.month(.wide).year()))")
 
             HStack(spacing: 6) {
-                // Away from today, a pill brings you back. It keeps its room
-                // on today (only fades), so the month never moves.
+                // Away from today, a pill brings you back. The month stays
+                // centred either way (`HeaderColumns`), so it never moves.
+                if !onToday {
                 Button { go(to: .now) } label: {
                     Text("Today")
                         .font(.inter(14, .medium))
@@ -185,10 +186,8 @@ struct TodayScreen: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
-                .opacity(onToday ? 0 : 1)
-                .disabled(onToday)
-                .accessibilityHidden(onToday)
-                .animation(.easeOut(duration: 0.15), value: onToday)
+                .transition(.opacity)
+                }
                 // The week, Kore's W pill: opens the weekly note of the week under the strip.
                 Button { openNote(IsoWeek(date: heading ?? day).summary) } label: {
                     Text("W\(week)")
@@ -212,8 +211,8 @@ struct TodayScreen: View {
 }
 
 /// Three columns, Tauri's `grid-cols-[1fr_auto_1fr]`: the leading and
-/// trailing views at their own size, the middle one centred on the row
-/// when it fits, else moved into the room between them, never over them.
+/// trailing views at their own size, the middle one always centred on the
+/// row, shrinking before it runs under either side.
 private struct HeaderColumns: Layout {
     var spacing: CGFloat = Tokens.space2
 
@@ -226,13 +225,12 @@ private struct HeaderColumns: Layout {
         guard subviews.count == 3 else { return }
         let leading = subviews[0].sizeThatFits(.unspecified)
         let trailing = subviews[2].sizeThatFits(.unspecified)
-        // The room between the two sides; the middle sits on the row's
-        // centre when it fits there, else slides toward the narrower side.
-        let lo = bounds.minX + leading.width + spacing
-        let hi = bounds.maxX - trailing.width - spacing
-        let room = max(0, hi - lo)
+        // The two `1fr` columns are equal, so the middle always sits on the
+        // row's centre, as wide as the wider side leaves on both.
+        let side = max(leading.width, trailing.width) + spacing
+        let room = max(0, bounds.width - 2 * side)
         let width = min(subviews[1].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
-        let x = min(max(bounds.midX - width / 2, lo), hi - width)
+        let x = bounds.midX - width / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
         subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
@@ -276,7 +274,8 @@ private struct DayPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
-                .padding(.bottom, Tokens.space1)
+                // Tauri's room under the day before the note's first block.
+                .padding(.bottom, Tokens.space5)
         }
         .environment(store)
         VStack(spacing: 0) {

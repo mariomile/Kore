@@ -54,4 +54,51 @@ final class ParityTests: XCTestCase {
         let note = NoteSummary(path: "daily/2026-12-07.md", title: "2026-12-07", preview: "", modified: .now, folder: "daily")
         XCTAssertEqual(note.displayTitle, "Monday, December 7")
     }
+
+    /// Tauri's `formatDateChip`: an absolute date, the weekday this year.
+    func testDateChipsReadAsTauriDates() {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let today = f.date(from: "2026-12-09")!
+        XCTAssertEqual(EditorSyntax.dateChipLabel("2026-12-10", today: today), "Thu, Dec 10")
+        XCTAssertEqual(EditorSyntax.dateChipLabel("2026-12-09", today: today), "Wed, Dec 9")
+        XCTAssertEqual(EditorSyntax.dateChipLabel("2027-01-04", today: today), "Jan 4, 2027")
+        XCTAssertNil(EditorSyntax.dateChipLabel("2026-13-40", today: today))
+    }
+
+    /// A line right under a list item, with no blank line, belongs to it
+    /// (CommonMark lazy continuation); a blank line or a heading ends it.
+    func testLazyContinuationTakesTheItemAbove() {
+        let text = "- [ ] Check numbers\nLunch with Ada\nand Grace\n\nPlain\n  - nested\nmore\n## H\nafter" as NSString
+        let line = { (s: String) in text.paragraphRange(for: text.range(of: s)) }
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("Lunch with Ada")), 0)
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("and Grace")), 0)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("Plain")))
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, line("more")), 1)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("after")))
+        XCTAssertTrue(MarkdownStyler.continues(text, line("- [ ] Check")))
+        XCTAssertFalse(MarkdownStyler.continues(text, line("and Grace")))
+    }
+
+    /// A 5xx shows the server's short reason, never an HTML page.
+    func testServerReasonInTheSyncError() {
+        XCTAssertEqual(CloudError.reason("{\"error\":\"D1 is overloaded\"}"), "D1 is overloaded")
+        XCTAssertEqual(CloudError.reason("Service Unavailable"), "Service Unavailable")
+        XCTAssertNil(CloudError.reason("<!DOCTYPE html><h1>Error 1102</h1>"))
+        XCTAssertNil(CloudError.reason("error code: 1101"))
+        XCTAssertEqual(CloudError.http(503, "{\"error\":\"D1 is overloaded\"}", path: "/sync/changes?since=1").errorDescription,
+                       "Kore Cloud had a problem (/sync/changes: 503: D1 is overloaded). Kore tries again in a moment.")
+    }
+
+    /// A line under a list item that is a table row, rule or heading is not
+    /// its continuation, and the item keeps its gap.
+    func testLazyContinuationStopsAtBlocks() {
+        let text = "- item\n## Heading\n- two\n| a | b |\n---\ntags:\n  - x\n---\nText" as NSString
+        let line = { (s: String) in text.paragraphRange(for: text.range(of: s)) }
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("## Heading")))
+        XCTAssertFalse(MarkdownStyler.continues(text, line("- item")))
+        XCTAssertFalse(MarkdownStyler.continues(text, line("- two")))
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, line("Text")))
+    }
 }

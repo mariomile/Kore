@@ -121,7 +121,7 @@ enum CloudError: LocalizedError {
         case .expiredCode: "This code expired or was already used. Show a new one on your Mac."
         // The body (often a Cloudflare HTML page) goes to the log, never on screen.
         case .http(let code, _, _) where code == 401: "This iPhone was disconnected from Kore Cloud. Connect it again from your Mac."
-        case .http(let code, let body, let path) where code >= 500: "Kore Cloud had a problem (\(Self.where_(path))\(code)\(Self.cloudflareCode(body).map { ", Cloudflare \($0)" } ?? "")). Kore tries again in a moment."
+        case .http(let code, let body, let path) where code >= 500: "Kore Cloud had a problem (\(Self.where_(path))\(code)\(Self.cloudflareCode(body).map { ", Cloudflare \($0)" } ?? "")\(Self.reason(body).map { ": \($0)" } ?? "")). Kore tries again in a moment."
         case .http(let code, _, let path): "Kore Cloud answered with an error (\(Self.where_(path))\(code))."
         case .badLink: "That isn't a Kore Cloud pairing link. On your Mac, open Settings, Sync, Add iPhone."
         }
@@ -133,6 +133,18 @@ extension CloudError {
     fileprivate static func where_(_ path: String) -> String {
         let route = path.split(separator: "?").first.map(String.init) ?? ""
         return route.isEmpty ? "" : route + ": "
+    }
+
+    /// The server's own short reason: a JSON `error`, or a plain one-line
+    /// body. Never an HTML page.
+    static func reason(_ body: String) -> String? {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("{"), let data = text.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let error = json["error"] as? String {
+            return String(error.prefix(100))
+        }
+        guard !text.isEmpty, !text.contains("<"), !text.contains("\n"), cloudflareCode(text) == nil else { return nil }
+        return String(text.prefix(100))
     }
 
     /// Cloudflare's own error number in a Worker failure ("error code: 1101",

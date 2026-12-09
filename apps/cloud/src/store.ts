@@ -1,5 +1,6 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
 import { folderMap, type FolderCount } from './folder-map'
+import { type FactLine, factLines, fillFacts, matchingFacts } from './facts'
 import { describeNote } from './note'
 import { HISTORY_DAYS, SCHEMA } from './schema'
 import type { FeedRead } from './sync'
@@ -173,6 +174,19 @@ const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
+/**
+ * Hands the batch's written notes' fact lines to the facts index
+ * (`facts_sync` in `schema.ts`) in one statement, whatever the batch size:
+ * `?1` is `[path, seq offset, lines]` per note. A note joins only when it now
+ * carries the `seq` its write in this batch took, so a write that lost its
+ * compare-and-swap leaves the index alone. CROSS JOIN keeps the notes
+ * lookup on the path index (one row per note).
+ */
+const FACTS_SYNC = `INSERT INTO facts_sync(path, seq, lines)
+  SELECT n.path, n.seq, json_extract(j.value, '$[2]')
+  FROM json_each(?1) AS j CROSS JOIN notes n ON n.path = json_extract(j.value, '$[0]')
+  WHERE n.deleted = 0 AND n.seq = ${seqAt("json_extract(j.value, '$[1]')")}`
+
 /** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
 export function ftsQuery(query: string): string {
   const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
@@ -218,6 +232,7 @@ export class NoteStore {
   /** Create or upgrade the tables. Idempotent. */
   async ensureSchema(): Promise<void> {
     await this.#db.batch(SCHEMA.map((statement) => this.#db.prepare(statement)))
+    await fillFacts(this.#db)
   }
 
   /**
@@ -313,21 +328,10 @@ export class NoteStore {
     return results.map(toStored)
   }
 
-  /** Live notes holding cyber-brain fact lines (`[source: …]`) and every word, best first. */
-  async withFactLines(query: string, limit: number): Promise<StoredNote[]> {
-    const words = ftsQuery(query)
-    const { results } = await this.#db
-      .prepare(
-        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author
-         FROM (
-           SELECT rowid, rank
-           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
-         ) hits CROSS JOIN notes n ON n.id = hits.rowid
-         WHERE n.deleted = 0 ORDER BY hits.rank`,
-      )
-      .bind(`"source" ${words}`.trim(), limit)
-      .all<NoteRow>()
-    return results.map(toStored)
+  /** Up to `limit` cyber-brain fact lines holding every word of `query`, newest `since` first. */
+  async facts(query: string, limit: number): Promise<FactLine[]> {
+    const match = ftsQuery(query)
+    return match === '' ? [] : await matchingFacts(this.#db, match, limit)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */
@@ -421,6 +425,14 @@ export class NoteStore {
             ),
         )
       }
+    }
+    // The written notes' fact lines, after the writes (whose results are read by position).
+    const facts = requests.flatMap((request, index) => {
+      const lines = request.source === null ? [] : factLines(request.source)
+      return lines.length === 0 ? [] : [[request.path, requests.length - 1 - index, lines]]
+    })
+    if (facts.length > 0) {
+      statements.push(this.#db.prepare(FACTS_SYNC).bind(JSON.stringify(facts)))
     }
     // Retention rides every write batch: one indexed range delete, no cron to provision.
     statements.push(

@@ -23,6 +23,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// A block is held or being dragged: pull to search and the page's
     /// other pulls stay out of it.
     private(set) static var holding = false
+    /// Points a hold leaves alone (a link's own menu).
+    var skip: ((CGPoint) -> Bool)?
 
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
@@ -59,6 +61,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return false }
         let point = g.location(in: view)
         if view.isFirstResponder, point.x > view.textContainerInset.left + 20 { return false }
+        // A hold on a link asks how it reads (LinkLookMenu), never lifts its block.
+        if skip?(point) == true { return false }
         return collect(at: point, in: view)
     }
 

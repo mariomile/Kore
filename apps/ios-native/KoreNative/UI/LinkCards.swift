@@ -13,6 +13,10 @@ struct LinkPreview: Codable {
     var handle: String?
     var avatarURL: String?
     var fetched: Date
+    /// The site's own icon (`<link rel="icon">`), for a mention's pill.
+    var iconURL: String? = nil
+    /// A post's replies and likes, as X counts them: "1.2K replies · 48K likes".
+    var stats: String? = nil
 }
 
 /// Link previews by URL: fetched once (a page's OpenGraph tags, an X post
@@ -130,13 +134,44 @@ final class LinkPreviews {
         let host = (url.host ?? "").replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression)
         let image = (meta("og:image") ?? meta("twitter:image")).flatMap { URL(string: $0, relativeTo: url)?.absoluteURL.absoluteString }
         return LinkPreview(kind: .page, title: title, description: meta("og:description") ?? meta("description"),
-                           site: meta("og:site_name") ?? host, imageURL: image, fetched: Date())
+                           site: meta("og:site_name") ?? host, imageURL: image, fetched: Date(), iconURL: icon(html, url: url))
     }
 
     /// The post id an X (or twitter.com) status link addresses.
-    static func xPostID(_ url: URL) -> String? {
-        guard let host = url.host?.lowercased(), ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].contains(host) else { return nil }
-        return url.path.firstMatch(#"^/(?:\w{1,15}|i(?:/web)?)/status(?:es)?/(\d{1,20})(?:/|$)"#)
+    static func xPostID(_ url: URL) -> String? { LinkLooks.xPostID(url) }
+
+    /// The page's touch icon or favicon, else the site's `/favicon.ico`.
+    static func icon(_ html: String, url: URL) -> String? {
+        for rel in ["apple-touch-icon", "icon", "shortcut icon"] {
+            for pattern in [#"<link[^>]+rel=["']\#(rel)["'][^>]*href=["']([^"']+)["']"#, #"<link[^>]+href=["']([^"']+)["'][^>]*rel=["']\#(rel)["']"#] {
+                if let r = html.range(of: pattern, options: [.regularExpression, .caseInsensitive]),
+                   let href = String(html[r]).firstMatch(#"href=["']([^"']+)["']"#),
+                   let resolved = URL(string: decodeEntities(href), relativeTo: url)?.absoluteURL, resolved.scheme?.hasPrefix("http") == true {
+                    return resolved.absoluteString
+                }
+            }
+        }
+        guard let scheme = url.scheme, let host = url.host else { return nil }
+        return "\(scheme)://\(host)/favicon.ico"
+    }
+
+    /// The post or video a snapshot comment Tauri saved describes, so a
+    /// Preview reads offline before (or without) a fetch.
+    func seed(_ url: String, snapshot line: String) {
+        guard previews[url] == nil, let (kind, data) = LinkLooks.snapshot(line) else { return }
+        switch kind {
+        case "x-post":
+            let author = data["author"] as? [String: Any] ?? [:]
+            let words = ((data["body"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined()
+            let photo = ((data["media"] as? [[String: Any]])?.first).flatMap { ($0["url"] as? String) ?? ($0["thumbnail"] as? String) }
+            previews[url] = LinkPreview(kind: .post, title: author["name"] as? String ?? "", description: words, site: "x.com", imageURL: photo,
+                                        handle: author["handle"] as? String, avatarURL: author["avatar"] as? String, fetched: .distantPast)
+        case "youtube-video":
+            guard let title = data["title"] as? String else { return }
+            previews[url] = LinkPreview(kind: .video, title: title, description: nil, site: "YouTube", imageURL: data["thumbnail_url"] as? String,
+                                        handle: data["author_name"] as? String, avatarURL: nil, fetched: .distantPast)
+        default: return
+        }
     }
 
     /// A positive number in base 36 as JavaScript's `toString(36)` writes
@@ -209,8 +244,22 @@ final class LinkPreviews {
         let photo = ((json["photos"] as? [[String: Any]])?.first?["url"] as? String)
             ?? ((json["mediaDetails"] as? [[String: Any]])?.first?["media_url_https"] as? String)
         let avatar = (user["profile_image_url_https"] as? String)?.replacingOccurrences(of: "_normal.", with: "_bigger.")
+        let counts = [(json["conversation_count"] as? Int, "replies"), (json["favorite_count"] as? Int, "likes")]
+            .compactMap { n, word in n.map { "\(Self.count($0)) \(word)" } }
         return LinkPreview(kind: .post, title: name, description: decodeEntities(words).trimmingCharacters(in: .whitespacesAndNewlines),
-                           site: "x.com", imageURL: photo, handle: handle, avatarURL: avatar, fetched: Date())
+                           site: "x.com", imageURL: photo, handle: handle, avatarURL: avatar, fetched: Date(),
+                           stats: counts.isEmpty ? nil : counts.joined(separator: "   "))
+    }
+
+    /// 1234 → "1.2K", 48000 → "48K", as X writes counts.
+    static func count(_ n: Int) -> String {
+        func short(_ v: Double, _ unit: String) -> String {
+            let text = v < 10 ? String(format: "%.1f", v) : String(format: "%.0f", v)
+            return (text.hasSuffix(".0") ? String(text.dropLast(2)) : text) + unit
+        }
+        if n >= 1_000_000 { return short(Double(n) / 1_000_000, "M") }
+        if n >= 1_000 { return short(Double(n) / 1_000, "K") }
+        return "\(n)"
     }
 
     private static func decodeEntities(_ text: String) -> String {
@@ -233,59 +282,78 @@ private extension String {
 }
 
 /// A link card laid out at one width: the room it takes above its line and
-/// how it draws there. A page: title, description and site, its picture on
-/// the right. A post: the face, name and handle, then the words and photo.
+/// how it draws there. A card (`.card`) is one row: the thumbnail on the
+/// left, the title and the site beside it. `compact` is one line. A preview
+/// (`.large`) is the real thing: a page's picture across the top, the whole
+/// X post, the video with its saved moments under it.
 final class LinkCard: NSObject {
     let url: String
     let preview: LinkPreview
     let size: CGSize
     let indent: CGFloat
-    /// `compact` is one row, `large` puts the picture across the top (an `embed` fence says which).
     let layout: EmbedSyntax.Layout
+    /// A video preview's saved moments (`- [7:05](https://youtu.be/ID?t=425) words`).
+    let moments: [(seconds: Int, label: String)]
 
     private static let pad = Tokens.space3
     private static let thumb: CGFloat = 64
     private static let face: CGFloat = 36
+    static let chipHeight: CGFloat = 32
 
-    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat, layout: EmbedSyntax.Layout = .card) {
+    init(url: String, preview: LinkPreview, width: CGFloat, indent: CGFloat, layout: EmbedSyntax.Layout = .card, moments: [(seconds: Int, label: String)] = []) {
         self.url = url
         self.preview = preview
         self.indent = indent
-        self.layout = preview.kind == .page ? layout : .card
-        let text = Self.textWidth(preview, width, self.layout)
+        self.layout = layout
+        self.moments = preview.kind == .video && layout == .large ? moments : []
+        let inner = width - Self.pad * 2
         var height = Self.pad * 2
-        switch preview.kind {
-        case .page where self.layout == .compact:
+        switch (preview.kind, layout) {
+        case (_, .compact):
             height += 20
-        case .page where self.layout == .large && preview.imageURL != nil:
-            height += (width - Self.pad * 2) * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
+        case (.page, .large) where preview.imageURL != nil:
+            let text = inner
+            height += inner * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
             if let d = Self.description(preview) { height += Tokens.space1 + Self.measure(d, text) }
-        case .page:
-            height += Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
-            if let d = Self.description(preview) { height += Tokens.space1 + Self.measure(d, text) }
-            if preview.imageURL != nil { height = max(height, Self.thumb + Self.pad * 2) }
-        case .post:
+        case (.post, .large):
             height += Self.face
-            if let d = Self.description(preview) { height += Tokens.space2 + Self.measure(d, text) }
-            if preview.imageURL != nil { height += Tokens.space2 + (width - Self.pad * 2) * 9 / 16 }
-        case .video:
-            // The thumbnail across the top, the title and the channel under it.
-            height += (width - Self.pad * 2) * 9 / 16 + Tokens.space2 + Self.measure(Self.title(preview), text)
-            if preview.handle != nil { height += Tokens.space1 + Self.measure(Self.site(preview), text) }
+            if let d = Self.description(preview) { height += Tokens.space2 + Self.measure(d, inner) }
+            if preview.imageURL != nil { height += Tokens.space2 + inner * 9 / 16 }
+            height += Tokens.space3 + 18
+        case (.video, .large):
+            height += inner * 9 / 16 + Tokens.space3 + Self.measure(Self.title(preview), inner) + Tokens.space3
+                + (Self.chipRows(self.moments, inner).map(\.rect.maxY).max() ?? Self.chipHeight)
+        default:
+            let text = Self.rowText(preview, width)
+            height += Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
+            if let d = Self.rowDescription(preview) { height += Tokens.space1 + Self.measure(d, text) }
+            if Self.rowPicture(preview) != nil { height = max(height, Self.thumb + Self.pad * 2) }
         }
         size = CGSize(width: width, height: ceil(height))
     }
 
-    private static func textWidth(_ p: LinkPreview, _ width: CGFloat, _ layout: EmbedSyntax.Layout) -> CGFloat {
-        width - pad * 2 - (p.kind == .page && p.imageURL != nil && layout == .card ? thumb + pad : 0)
+    /// The picture a row shows on its left: the page's image, the post's
+    /// photo (else the author's face), the video's thumbnail.
+    private static func rowPicture(_ p: LinkPreview) -> String? {
+        p.kind == .post ? (p.imageURL ?? p.avatarURL) : p.imageURL
+    }
+
+    private static func rowText(_ p: LinkPreview, _ width: CGFloat) -> CGFloat {
+        width - pad * 2 - (rowPicture(p) != nil ? thumb + pad : 0)
     }
 
     private static func measure(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
         ceil(s.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil).height)
     }
 
+    /// A row's title: a post reads as its words.
     private static func title(_ p: LinkPreview) -> NSAttributedString {
         NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
+    }
+
+    private static func rowTitle(_ p: LinkPreview) -> NSAttributedString {
+        guard p.kind == .post, let words = p.description, !words.isEmpty else { return title(p) }
+        return NSAttributedString(string: limited(words, lines: 2, chars: 110), attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
     }
 
     private static func description(_ p: LinkPreview) -> NSAttributedString? {
@@ -296,8 +364,18 @@ final class LinkCard: NSObject {
         ])
     }
 
+    private static func rowDescription(_ p: LinkPreview) -> NSAttributedString? {
+        p.kind == .page ? description(p) : nil
+    }
+
+    /// The source line: "stripe.com", "Ada Lovelace · @ada · x.com", "YouTube · Channel".
     private static func site(_ p: LinkPreview) -> NSAttributedString {
-        NSAttributedString(string: p.site, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
+        let text: String = switch p.kind {
+        case .page: p.site
+        case .post: [p.title, p.handle.map { "@" + $0 }, "x.com"].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        case .video: ["YouTube", p.handle].compactMap { $0 }.joined(separator: " · ")
+        }
+        return NSAttributedString(string: text, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
     }
 
     /// Long text cut at a word with an ellipsis, so the card's height is known.
@@ -311,12 +389,48 @@ final class LinkCard: NSObject {
     /// The card's frame from the top-left of its paragraph's fragment.
     var frame: CGRect { CGRect(x: indent, y: Tokens.space1, width: size.width, height: size.height) }
 
+    /// A video preview's picture, from the card's top-left: where its player plays.
+    var playerRect: CGRect? {
+        guard preview.kind == .video, layout == .large else { return nil }
+        let w = size.width - Self.pad * 2
+        return CGRect(x: Self.pad, y: Self.pad, width: w, height: w * 9 / 16)
+    }
+
+    /// What a video preview's chips do: play from a moment, or save one.
+    enum Chip: Equatable { case moment(Int), save }
+
+    /// The chips under a video preview, from the card's top-left.
+    var chips: [(chip: Chip, label: String, rect: CGRect)] {
+        guard preview.kind == .video, layout == .large else { return [] }
+        let laid = Self.chipRows(moments, size.width - Self.pad * 2)
+        let top = size.height - Self.pad - (laid.map(\.rect.maxY).max() ?? 0)
+        return laid.map { ($0.chip, $0.label, $0.rect.offsetBy(dx: Self.pad, dy: top)) }
+    }
+
+    /// Every saved moment, then Save moment, wrapping onto new rows: from
+    /// the row's top-left, `width` wide.
+    static func chipRows(_ moments: [(seconds: Int, label: String)], _ width: CGFloat) -> [(chip: Chip, label: String, rect: CGRect)] {
+        let font = Tokens.inter(13, .medium)
+        var x: CGFloat = 0, y: CGFloat = 0
+        var out: [(Chip, String, CGRect)] = []
+        let items = moments.map { (Chip.moment($0.seconds), ([LinkLooks.clock($0.seconds), $0.label].filter { !$0.isEmpty }).joined(separator: " ")) } + [(Chip.save, "+ Save moment")]
+        for (chip, label) in items {
+            let w = min(ceil((label as NSString).size(withAttributes: [.font: font]).width) + Tokens.space3 * 2, width)
+            if x > 0, x + w > width {
+                x = 0
+                y += chipHeight + Tokens.space2
+            }
+            out.append((chip, label, CGRect(x: x, y: y, width: w, height: chipHeight)))
+            x += w + Tokens.space2
+        }
+        return out
+    }
+
     func draw(at origin: CGPoint, images: EditorImages?, traits: UITraitCollection) {
         let rect = frame.offsetBy(dx: origin.x, dy: origin.y)
         Tokens.surfaceHover.resolvedColor(with: traits).setFill()
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()
         let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
-        let textWidth = Self.textWidth(preview, size.width, layout)
         func picture(_ source: String?, in frame: CGRect, round: Bool, initials: String? = nil) {
             let path = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: Tokens.radiusLg)
             guard let source, let image = images?.image(source, width: frame.width) else {
@@ -336,58 +450,86 @@ final class LinkCard: NSObject {
             image.draw(in: CGRect(x: frame.midX - drawn.width / 2, y: frame.midY - drawn.height / 2, width: drawn.width, height: drawn.height))
             UIGraphicsGetCurrentContext()?.restoreGState()
         }
-        func text(_ s: NSAttributedString, at y: CGFloat, x: CGFloat = inner.minX, width: CGFloat = textWidth) -> CGFloat {
+        func text(_ s: NSAttributedString, at y: CGFloat, x: CGFloat = inner.minX, width: CGFloat = inner.width) -> CGFloat {
             let h = Self.measure(s, width)
             s.draw(with: CGRect(x: x, y: y, width: width, height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
             return y + h
         }
-        switch preview.kind {
-        case .page where layout == .compact:
+        func play(in frame: CGRect, size d: CGFloat) {
+            let disc = CGRect(x: frame.midX - d / 2, y: frame.midY - d / 2, width: d, height: d)
+            Tokens.scrim.withAlphaComponent(0.55).setFill()
+            UIBezierPath(ovalIn: disc).fill()
+            let g = d * 0.46
+            UIImage.kore("Play", size: g)?.withTintColor(Tokens.textOnAccent, renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: disc.midX - g / 2 + d * 0.03, y: disc.midY - g / 2, width: g, height: g))
+        }
+        switch (preview.kind, layout) {
+        case (_, .compact):
             let line = NSMutableParagraphStyle()
             line.lineBreakMode = .byTruncatingTail
             let site = Self.site(preview)
             let room = inner.width - min(site.size().width, 110) - Tokens.space2
-            NSAttributedString(string: preview.title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text, .paragraphStyle: line])
+            NSAttributedString(string: preview.kind == .post ? (preview.description ?? preview.title) : preview.title,
+                               attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text, .paragraphStyle: line])
                 .draw(with: CGRect(x: inner.minX, y: inner.minY, width: room, height: 20), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-            site.draw(at: CGPoint(x: inner.maxX - min(site.size().width, 110), y: inner.minY + 2))
-        case .page where layout == .large && preview.imageURL != nil:
+            site.draw(with: CGRect(x: inner.maxX - min(site.size().width, 110), y: inner.minY + 2, width: 110, height: 18), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        case (.page, .large) where preview.imageURL != nil:
             let thumb = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: inner.width * 9 / 16)
             picture(preview.imageURL, in: thumb, round: false)
             var y = text(Self.title(preview), at: thumb.maxY + Tokens.space2) + Tokens.space1
             if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space1 }
             _ = text(Self.site(preview), at: y)
-        case .page:
-            var y = text(Self.title(preview), at: inner.minY) + Tokens.space1
-            if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space1 }
-            _ = text(Self.site(preview), at: y)
-            if preview.imageURL != nil {
-                picture(preview.imageURL, in: CGRect(x: inner.maxX - Self.thumb, y: inner.minY, width: Self.thumb, height: Self.thumb), round: false)
-            }
-        case .video:
+        case (.video, .large):
             let thumb = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: inner.width * 9 / 16)
             picture(preview.imageURL, in: thumb, round: false)
-            // A play button over the picture: a round scrim with the glyph.
-            let disc = CGRect(x: thumb.midX - 26, y: thumb.midY - 26, width: 52, height: 52)
-            Tokens.scrim.withAlphaComponent(0.55).setFill()
-            UIBezierPath(ovalIn: disc).fill()
-            UIImage.kore("Play", size: 24)?.withTintColor(Tokens.textOnAccent, renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: disc.midX - 11, y: disc.midY - 12, width: 24, height: 24))
-            let after = text(Self.title(preview), at: thumb.maxY + Tokens.space2) + Tokens.space1
-            if let author = preview.handle {
-                _ = text(NSAttributedString(string: author + " · YouTube", attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted]), at: after)
+            play(in: thumb, size: 56)
+            _ = text(Self.title(preview), at: thumb.maxY + Tokens.space3)
+            let chipFont = Tokens.inter(13, .medium)
+            for (chip, label, r) in chips {
+                let chipRect = r.offsetBy(dx: rect.minX, dy: rect.minY)
+                (chip == .save ? Tokens.surfaceActive : Tokens.accentSoft).resolvedColor(with: traits).setFill()
+                UIBezierPath(roundedRect: chipRect, cornerRadius: chipRect.height / 2).fill()
+                let ink = (chip == .save ? Tokens.text : Tokens.accentSoftText).resolvedColor(with: traits)
+                let s = NSAttributedString(string: label, attributes: [.font: chipFont, .foregroundColor: ink])
+                let sz = s.size()
+                s.draw(with: CGRect(x: chipRect.minX + Tokens.space3, y: chipRect.midY - sz.height / 2, width: chipRect.width - Tokens.space3 * 2, height: sz.height),
+                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
             }
-        case .post:
+        case (.post, .large):
             picture(preview.avatarURL, in: CGRect(x: inner.minX, y: inner.minY, width: Self.face, height: Self.face), round: true, initials: Initials.of(preview.title.isEmpty ? (preview.handle ?? "") : preview.title))
             let name = NSAttributedString(string: preview.title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
             let handle = NSAttributedString(string: "@" + (preview.handle ?? ""), attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
             let x = inner.minX + Self.face + Tokens.space2
-            let after = text(name, at: inner.minY, x: x, width: inner.width - Self.face - Tokens.space2)
-            _ = text(handle, at: after, x: x, width: inner.width - Self.face - Tokens.space2)
+            let after = text(name, at: inner.minY, x: x, width: inner.width - Self.face - Tokens.space2 - 28)
+            _ = text(handle, at: after, x: x, width: inner.width - Self.face - Tokens.space2 - 28)
+            // X's mark, top right, as the post reads on X.
+            NSAttributedString(string: "𝕏", attributes: [.font: Tokens.inter(18, .semibold), .foregroundColor: Tokens.textMuted.resolvedColor(with: traits)])
+                .draw(at: CGPoint(x: inner.maxX - 16, y: inner.minY + 6))
             var y = inner.minY + Self.face + Tokens.space2
             if let d = Self.description(preview) { y = text(d, at: y) + Tokens.space2 }
             if preview.imageURL != nil {
-                picture(preview.imageURL, in: CGRect(x: inner.minX, y: y, width: inner.width, height: inner.width * 9 / 16), round: false)
+                let photo = CGRect(x: inner.minX, y: y, width: inner.width, height: inner.width * 9 / 16)
+                picture(preview.imageURL, in: photo, round: false)
             }
+            let foot = inner.maxY - 18
+            if let stats = preview.stats {
+                NSAttributedString(string: stats, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted]).draw(at: CGPoint(x: inner.minX, y: foot))
+            }
+            let open = NSAttributedString(string: "Open in X", attributes: [.font: Tokens.inter(13, .medium), .foregroundColor: Tokens.accent])
+            open.draw(at: CGPoint(x: inner.maxX - open.size().width, y: foot))
+        default:
+            // A row: the picture on the left, the words beside it.
+            var x = inner.minX
+            if let source = Self.rowPicture(preview) {
+                let thumb = CGRect(x: inner.minX, y: inner.minY, width: Self.thumb, height: Self.thumb)
+                picture(source, in: thumb, round: false)
+                if preview.kind == .video { play(in: thumb, size: 28) }
+                x += Self.thumb + Self.pad
+            }
+            let width = inner.maxX - x
+            var y = text(Self.rowTitle(preview), at: inner.minY, x: x, width: width) + Tokens.space1
+            if let d = Self.rowDescription(preview) { y = text(d, at: y, x: x, width: width) + Tokens.space1 }
+            _ = text(Self.site(preview), at: y, x: x, width: width)
         }
     }
 }

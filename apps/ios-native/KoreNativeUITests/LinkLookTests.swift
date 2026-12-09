@@ -1,0 +1,74 @@
+import XCTest
+
+/// Links (bench/links-*.png): hold a link to change how it reads, and a
+/// YouTube preview plays in the note and saves moments under itself. Uses the
+/// synthetic vault's `Research/Voice AI market.md` and writes
+/// `$KORE_SHOTS/links-<tag>-<light|dark>.png`.
+final class LinkLookTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var note: String { (env["KORE_VAULT"] ?? "") + "/Research/Voice AI market.md" }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.open(URL(string: "korenative://open?path=Research/Voice%20AI%20market.md")!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        p(3)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func pt(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/links-\(tag)-\(scheme).png"))
+    }
+
+    private var text: String { (try? String(contentsOfFile: note, encoding: .utf8)) ?? "" }
+
+    /// Hold the Stripe mention, pick Plain link: the file holds `<url>`.
+    func testHoldAMentionToChangeItsLook() {
+        shot("note")
+        pt(215, 198).press(forDuration: 0.8)
+        let plain = app.buttons["link-look-plain"].firstMatch
+        XCTAssertTrue(plain.waitForExistence(timeout: 3), "the Show link as menu opens on a held mention")
+        shot("menu")
+        plain.tap()
+        p(1.5)
+        XCTAssertTrue(text.contains("<https://stripe.com/pricing>"), text)
+        XCTAssertFalse(text.contains("[Stripe pricing]("))
+        shot("plain")
+    }
+
+    /// Hold the video, pick Card: the preview becomes a bare address.
+    func testHoldAPreviewToShowItAsACard() {
+        pt(200, 430).press(forDuration: 0.8)
+        let card = app.buttons["link-look-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        card.tap()
+        p(1.5)
+        XCTAssertTrue(text.contains("\nhttps://www.youtube.com/watch?v=aircAruvnKk\n"), text)
+        shot("video-card")
+    }
+
+    /// Tap the video: it plays in the note. Save moment writes a line under
+    /// it (only a playing video saves one: not playing, the chip starts it).
+    func testVideoPlaysInTheNoteAndSavesAMoment() {
+        pt(200, 430).tap()
+        p(8)
+        shot("playing")
+        pt(182, 607).tap()
+        p(1.5)
+        XCTAssertNotNil(text.range(of: #"\n- \[\d+:\d\d\]\(https://youtu\.be/aircAruvnKk\?t=\d+\) "#, options: .regularExpression), text)
+        shot("moment")
+    }
+}

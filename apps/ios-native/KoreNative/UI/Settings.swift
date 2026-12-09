@@ -392,6 +392,9 @@ private struct WritingPage: View {
     @State private var autocorrect = EditorPrefs.autocorrect
     @State private var spellCheck = EditorPrefs.spellCheck
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
+    @AppStorage("links.youtube") private var youtubeLook = LinkLook.preview.rawValue
+    @AppStorage("links.x") private var xLook = LinkLook.preview.rawValue
+    @AppStorage("links.other") private var otherLook = LinkLook.card.rawValue
 
     var body: some View {
         List {
@@ -414,6 +417,15 @@ private struct WritingPage: View {
                     .frame(minHeight: 44)
             } header: { SectionTitle(text: "Editor") } footer: {
                 Text("Notes you open next use these.").font(.inter(13))
+            }
+            .tint(Color(token: Tokens.accent))
+            .listRowSeparator(.hidden)
+            Section {
+                linkPicker("YouTube videos", selection: $youtubeLook)
+                linkPicker("X posts", selection: $xLook)
+                linkPicker("Other links", selection: $otherLook)
+            } header: { SectionTitle(text: "Links") } footer: {
+                Text("How a link you paste on its own line reads. Hold any link to change it.").font(.inter(13))
             }
             .tint(Color(token: Tokens.accent))
             .listRowSeparator(.hidden)
@@ -719,4 +731,13 @@ private struct DailyNotesSheet: View {
             failure = error.localizedDescription
         }
     }
+}
+
+/// One site's default look for a pasted link: a menu of the four looks.
+private func linkPicker(_ title: String, selection: Binding<String>) -> some View {
+    Picker(title, selection: selection) {
+        ForEach(LinkLook.allCases, id: \.rawValue) { look in Text(look.title).tag(look.rawValue) }
+    }
+    .pickerStyle(.menu)
+    .frame(minHeight: 44)
 }

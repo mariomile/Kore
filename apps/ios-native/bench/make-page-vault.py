@@ -116,3 +116,8 @@ with open(V + "/X posts.md", "w") as f:
 with open(V + f"/daily/{d(0)}.md", "a") as f:
     f.write("- For Atlas I could change the brand, find a new name, maybe a person's name, and use my own as the first one to launch the platform from zero\n")
 print("page vault ready in", V)
+os.makedirs(V + "/Research", exist_ok=True)
+with open(V + "/Research/Voice AI market.md", "w") as f:
+    f.write("# Voice AI market\n\nPricing reference: [Stripe pricing](https://stripe.com/pricing) and the [speech page](https://en.wikipedia.org/wiki/Speech_synthesis) on usage billing.\n\n"
+            "https://en.wikipedia.org/wiki/Speech_recognition\n\n![](https://www.youtube.com/watch?v=aircAruvnKk)\n\n- [0:00](https://youtu.be/aircAruvnKk?t=0) Intro\n\n"
+            "Takeaway: the report <https://example.com/report> stays a plain link.\n\n![](https://x.com/jack/status/20)\n\n## Notes\n\n" + "".join(f"- Finding {i}: usage pricing beats seats for voice minutes.\n" for i in range(1, 25)))

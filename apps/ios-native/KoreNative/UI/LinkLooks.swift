@@ -1,0 +1,227 @@
+import Foundation
+
+/// How one web link reads in a note. The look is the Markdown's own shape
+/// (links-storage.md), so the file stays readable in Tauri and Obsidian:
+///
+/// - **Mention** `[Title](url)`: a pill with the site's icon, inside a sentence.
+/// - **Card** a bare URL on its own line: title, site and thumbnail.
+/// - **Preview** `![](url)` for an X post or a YouTube video (the real
+///   post, the playable video), an ` ```embed ` fence with `layout: large`
+///   for any other page (its picture across the top).
+/// - **Plain** `<url>`: the address as a link, never a card.
+enum LinkLook: String, CaseIterable {
+    case mention, card, preview, plain
+
+    var title: String {
+        switch self {
+        case .mention: "Mention"
+        case .card: "Card"
+        case .preview: "Preview"
+        case .plain: "Plain link"
+        }
+    }
+}
+
+/// One link found in a note: where its Markdown sits and how it reads now.
+struct LinkSpot: Equatable {
+    var url: String
+    /// A mention's own words.
+    var title: String?
+    /// The characters the link's Markdown takes (a fence's every line).
+    var range: NSRange
+    var look: LinkLook
+    /// Nothing else on its line but a list or quote marker: it may become a card.
+    var ownLine: Bool
+    /// The line starts with a list or quote marker (a fence cannot live there).
+    var marked: Bool
+}
+
+enum LinkLooks {
+    /// A video or a post Kore can show as the real thing.
+    static func isPreviewable(_ url: String) -> Bool {
+        EmbedSyntax.youtubeId(url) != nil || URL(string: url).flatMap(xPostID) != nil
+    }
+
+    /// The post id an X (or twitter.com) status link addresses.
+    static func xPostID(_ url: URL) -> String? {
+        guard let host = url.host?.lowercased(), ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].contains(host) else { return nil }
+        let path = url.path as NSString
+        guard let m = try! NSRegularExpression(pattern: #"^/(?:\w{1,15}|i(?:/web)?)/status(?:es)?/(\d{1,20})(?:/|$)"#)
+            .firstMatch(in: url.path, range: NSRange(location: 0, length: path.length)) else { return nil }
+        return path.substring(with: m.range(at: 1))
+    }
+
+    /// `![](url)` of a video or a post, alone on its line, with the snapshot
+    /// comment Tauri writes right after it (`<!-- {"snapshot":…} -->`).
+    /// Returns the URL and where the comment starts (NSNotFound without one).
+    static func preview(_ line: String) -> (url: String, comment: Int)? {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        let ns = text as NSString
+        guard let m = previewPattern.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let url = ns.substring(with: m.range(at: 1))
+        guard isPreviewable(url) else { return nil }
+        let comment = m.range(at: 2).location == NSNotFound ? NSNotFound : (line as NSString).range(of: "<!--").location
+        return (url, comment)
+    }
+    private static let previewPattern = try! NSRegularExpression(pattern: #"^!\[\]\((https?://[^)\s]+)\)(<!--\s*\{"snapshot".*-->)?$"#, options: .caseInsensitive)
+
+    /// The JSON inside a snapshot comment: its kind (`x-post`, `youtube-video`) and data.
+    static func snapshot(_ line: String) -> (kind: String, data: [String: Any])? {
+        guard let start = line.range(of: "<!--"), let end = line.range(of: "-->", options: .backwards), start.upperBound <= end.lowerBound else { return nil }
+        let body = line[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespaces)
+        guard let data = body.data(using: .utf8),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let snapshot = json["snapshot"] as? [String: Any],
+              let kind = snapshot["kind"] as? String, let payload = snapshot["data"] as? [String: Any] else { return nil }
+        return (kind, payload)
+    }
+
+    /// `<https://…>`: an address that reads as a plain link.
+    static let plain = try! NSRegularExpression(pattern: #"<(https?://[^>\s]+)>"#, options: .caseInsensitive)
+    /// `[words](https://…)`, not a picture.
+    static let mention = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+)\)"#, options: .caseInsensitive)
+    /// A list or quote marker in front of a line's words.
+    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:[-*+] (?:\[[ xX]\] )?|\d+\. |> )?"#)
+
+    /// The link at `offset` (or just before it), and how it reads.
+    static func spot(in text: NSString, at offset: Int) -> LinkSpot? {
+        guard text.length > 0 else { return nil }
+        let at = min(max(0, offset), text.length - 1)
+        let line = text.lineRange(for: NSRange(location: at, length: 0))
+        var content = line
+        while content.length > 0, [10, 13].contains(text.character(at: NSMaxRange(content) - 1)) { content.length -= 1 }
+        if let fence = fence(in: text, around: content) { return fence }
+        let lineText = text.substring(with: content)
+        let local = lineText as NSString
+        let leadLength = lead.firstMatch(in: lineText, range: NSRange(location: 0, length: local.length))?.range.length ?? 0
+        let words = NSRange(location: content.location + leadLength, length: content.length - leadLength)
+        let rest = text.substring(with: words)
+        let trimmed = rest.trimmingCharacters(in: .whitespaces)
+        let wordsTrimmed = NSRange(location: words.location + ((rest as NSString).range(of: trimmed).location), length: (trimmed as NSString).length)
+        let marked = leadLength > 0 && local.substring(to: leadLength).trimmingCharacters(in: .whitespaces) != ""
+        if let found = preview(rest) {
+            return LinkSpot(url: found.url, title: nil, range: wordsTrimmed, look: .preview, ownLine: true, marked: marked)
+        }
+        if let url = EditorSyntax.cardURL(rest) {
+            return LinkSpot(url: url, title: nil, range: wordsTrimmed, look: .card, ownLine: true, marked: marked)
+        }
+        let inLine = at - content.location
+        func hit(_ r: NSRange) -> Bool { NSLocationInRange(inLine, r) || (inLine == NSMaxRange(r) && inLine > 0) }
+        let all = NSRange(location: 0, length: local.length)
+        let alone = { (r: NSRange) in NSEqualRanges(NSRange(location: r.location + content.location, length: r.length), wordsTrimmed) }
+        for m in mention.matches(in: lineText, range: all) where hit(m.range) {
+            return LinkSpot(url: local.substring(with: m.range(at: 2)), title: local.substring(with: m.range(at: 1)),
+                            range: NSRange(location: content.location + m.range.location, length: m.range.length), look: .mention, ownLine: alone(m.range), marked: marked)
+        }
+        for m in plain.matches(in: lineText, range: all) where hit(m.range) {
+            return LinkSpot(url: local.substring(with: m.range(at: 1)), title: nil,
+                            range: NSRange(location: content.location + m.range.location, length: m.range.length), look: .plain, ownLine: alone(m.range), marked: marked)
+        }
+        for m in EditorSyntax.bareURL.matches(in: lineText, range: all) where hit(m.range) {
+            return LinkSpot(url: local.substring(with: m.range), title: nil,
+                            range: NSRange(location: content.location + m.range.location, length: m.range.length), look: .plain, ownLine: alone(m.range), marked: marked)
+        }
+        return nil
+    }
+
+    /// The ` ```embed ` fence holding one URL that `line` belongs to.
+    private static func fence(in text: NSString, around line: NSRange) -> LinkSpot? {
+        var lines: [NSRange] = []
+        var start = line.location
+        // Up to the fence's opening line (a link fence is a few lines long).
+        for _ in 0..<5 {
+            let r = text.lineRange(for: NSRange(location: start, length: 0))
+            lines.insert(r, at: 0)
+            if text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines) == "```embed" || r.location == 0 { break }
+            start = r.location - 1
+        }
+        guard let open = lines.first, text.substring(with: open).trimmingCharacters(in: .whitespacesAndNewlines) == "```embed" else { return nil }
+        var end = NSMaxRange(open)
+        var body: [String] = []
+        for _ in 0..<5 where end < text.length {
+            let r = text.lineRange(for: NSRange(location: end, length: 0))
+            let t = text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines)
+            end = NSMaxRange(r)
+            if t == "```" {
+                var whole = NSRange(location: open.location, length: end - open.location)
+                while whole.length > 0, text.character(at: NSMaxRange(whole) - 1) == 10 { whole.length -= 1 }
+                guard NSLocationInRange(line.location, whole) || line.location == NSMaxRange(whole),
+                      case .url(let url, let layout)? = EmbedSyntax.embedFence(body.joined(separator: "\n")) else { return nil }
+                return LinkSpot(url: url, title: nil, range: whole, look: layout == .large ? .preview : .card, ownLine: true, marked: false)
+            }
+            body.append(t)
+        }
+        return nil
+    }
+
+    /// Whether `spot` may take `look`: a card or a preview needs the link on
+    /// its own line, and a page's preview (a fence) a line with no list marker.
+    static func allows(_ look: LinkLook, for spot: LinkSpot) -> Bool {
+        switch look {
+        case .mention, .plain: true
+        case .card: spot.ownLine
+        case .preview: spot.ownLine && (isPreviewable(spot.url) || !spot.marked)
+        }
+    }
+
+    /// The Markdown that draws `spot` as `look`. A mention's words are its
+    /// own, else the page's title, else the site.
+    static func markdown(_ spot: LinkSpot, as look: LinkLook, title: String?) -> String {
+        switch look {
+        case .mention:
+            let words = [spot.title, title].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? host(spot.url)
+            return "[\(words.replacingOccurrences(of: #"([\[\]\\])"#, with: #"\\$1"#, options: .regularExpression))](\(spot.url))"
+        case .card:
+            return spot.url
+        case .preview:
+            return isPreviewable(spot.url) ? "![](\(spot.url))" : "```embed\n\(spot.url)\nlayout: large\n```"
+        case .plain:
+            return "<\(spot.url)>"
+        }
+    }
+
+    /// `stripe.com` for `https://www.stripe.com/pricing`.
+    static func host(_ url: String) -> String {
+        (URL(string: url)?.host ?? url).replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression)
+    }
+
+    /// The look a pasted address takes on a line of its own, by site
+    /// (Settings, Links): YouTube and X read as the real thing by default.
+    static func defaultLook(for url: String, defaults: UserDefaults = .standard) -> LinkLook {
+        let key = EmbedSyntax.youtubeId(url) != nil ? "links.youtube" : URL(string: url).flatMap(xPostID) != nil ? "links.x" : "links.other"
+        let fallback: LinkLook = key == "links.other" ? .card : .preview
+        return defaults.string(forKey: key).flatMap(LinkLook.init(rawValue:)) ?? fallback
+    }
+
+    // MARK: Saved moments
+
+    /// `- [7:05](https://youtu.be/ID?t=425) Latency`: a moment saved under a video.
+    static func momentLine(id: String, seconds: Int) -> String {
+        "- [\(clock(seconds))](https://youtu.be/\(id)?t=\(seconds)) "
+    }
+
+    /// `7:05`, `1:02:03`.
+    static func clock(_ seconds: Int) -> String {
+        let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    /// The moments saved in `text` for the video `id`, in order: their time and words.
+    static func moments(in text: String, id: String) -> [(seconds: Int, label: String)] {
+        guard text.contains(id) else { return [] }
+        let pattern = try! NSRegularExpression(pattern: #"(?m)^\s*[-*+] \[[\d:]+\]\(https://youtu\.be/"# + NSRegularExpression.escapedPattern(for: id) + #"\?t=(\d+)\)[ \t]*(.*)$"#)
+        let ns = text as NSString
+        return pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard let seconds = Int(ns.substring(with: m.range(at: 1))) else { return nil }
+            return (seconds, ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces))
+        }
+    }
+
+    /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=N`) link names.
+    static func moment(_ url: String) -> (id: String, seconds: Int)? {
+        guard let id = EmbedSyntax.youtubeId(url), let parts = URLComponents(string: url),
+              let t = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }
+        let digits = t.hasSuffix("s") ? String(t.dropLast()) : t
+        return Int(digits).map { (id, $0) }
+    }
+}

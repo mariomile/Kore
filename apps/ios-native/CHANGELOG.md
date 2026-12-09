@@ -6,6 +6,15 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.1
+
+- Links read four ways, and you choose: a mention (a pill with the site's icon inside your sentence), a card, the real thing (a YouTube video or an X post as it looks there), or a plain link. Hold any link and pick "Show link as". The note's text stays plain Markdown.
+- YouTube videos play inside the note. Scroll away and the video keeps playing in a small player in the corner; tap it to come back.
+- Save moment writes the time you're at as a line under the video, ready for your words. Each saved moment shows as a chip on the video: tap it to jump there.
+- X posts show the author, the words, the photo and the replies and likes.
+- Paste an address on an empty line and it takes its site's look. Settings, Writing, Links sets the look for YouTube, X and other sites.
+- Card pictures and site icons are kept on your iPhone, so cards show at once and offline.
+
 ## 0.3.0
 
 - Drag a task onto a day: hold a task on Daily and lift it, the week strip wakes up, the day under your finger swells to catch it with a tick, and letting go moves the task into that day's note. A glass Undo brings it back.

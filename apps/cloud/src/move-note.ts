@@ -12,12 +12,10 @@ import type { NoteStore, StoredNote, WriteRequest } from './store'
  */
 export const MAX_LINK_REWRITES = 5
 
-/** Further notes that may link to the old path, named in `failed` so the agent can fix them. */
-const MAX_UNCHECKED = 20
-
 /**
  * Search hits read per move. Unranked FTS stops at the limit, so this bounds
- * the rows a move reads however many notes mention the path.
+ * the rows a move reads however many notes mention the path; the hits past
+ * the rewrite cap are named in `failed` so the agent can fix them.
  */
 const MAX_CANDIDATES = 50
 
@@ -115,9 +113,7 @@ export async function moveNote(
     rewrites.push({ path, source, baseVersion: linker.version, author })
   }
   // A vault-root destination is linked by name, which the move leaves alone.
-  const unchecked = to.includes('/')
-    ? others.slice(MAX_LINK_REWRITES, MAX_LINK_REWRITES + MAX_UNCHECKED)
-    : []
+  const unchecked = to.includes('/') ? others.slice(MAX_LINK_REWRITES) : []
   for (const other of unchecked) {
     failed.push({
       path: other.path,

@@ -2,7 +2,7 @@
 
 ## 2026-12-10 — 0.184.0
 
-- Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone).
+- Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone). #887 note pickers with type/folder and link-on-selection.
 
 ## 2026-12-09 — 0.183.0
 

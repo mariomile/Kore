@@ -7,7 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.184.0 (2026-12-10): #904 link display modes, YouTube in the note.
+- 0.184.0 (2026-12-10): #904 link display modes, YouTube in the note; #887 pickers + link selection.
 - 0.183.0 (2026-12-09): #900 Kore Cloud D1 reads fix 2 (Worker 0.8.2).
 - 0.182.0 (2026-12-09): #896 Kore Cloud D1 reads fix (Worker 0.8.1).
 - 0.181.0 (2026-12-09): #891 sidebar section search.

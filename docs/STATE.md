@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-09 — 0.182.0
+
+- Shipped #896 Kore Cloud Worker 0.8.1 (D1 daily-read outage fix, readable errors, paged large notes).
+
 ## 2026-12-09 — 0.181.0
 
 - Shipped #891 sidebar section search (Folders, Types, Tags).

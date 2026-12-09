@@ -17,6 +17,11 @@ repo="$(cd "$here/../.." && pwd)"
 build="$(date -u +%Y%m%d%H%M)"
 out="${TMPDIR:-/tmp}/kore-native-$build"
 
+# Every build says what it adds: the version's CHANGELOG.md section is the
+# in-app What's new and the TestFlight "What to Test" text.
+notes="$(awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on && /^- /' "$here/CHANGELOG.md")"
+[ -n "$notes" ] || { echo "error: apps/ios-native/CHANGELOG.md has no '## $version' section with '- ' lines" >&2; exit 1; }
+
 cd "$here"
 sed -i '' "s/^    MARKETING_VERSION: '.*'/    MARKETING_VERSION: '$version'/; s/^    CURRENT_PROJECT_VERSION: '.*'/    CURRENT_PROJECT_VERSION: '$build'/" project.yml
 xcodegen -q
@@ -37,4 +42,7 @@ done
 scripts/heavy xcodebuild -exportArchive -archivePath "$out/KoreNative.xcarchive" \
   -exportOptionsPlist apps/ios-native/scripts/export-upload.plist -exportPath "$out/export" \
   -allowProvisioningUpdates
+printf '%s\n' "$notes" > "$out/what-to-test.txt"
 echo "Uploaded Kore Native $version ($build). Commit apps/ios-native/project.yml."
+echo "What to Test (App Store Connect, TestFlight, build $build, Test Details): $out/what-to-test.txt"
+printf '%s\n' "$notes"

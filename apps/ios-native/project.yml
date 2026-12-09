@@ -25,6 +25,9 @@ targets:
     platform: iOS
     sources:
       - path: KoreNative
+      # What's new: the app reads its own version's section.
+      - path: CHANGELOG.md
+        buildPhase: resources
     dependencies:
       - target: KoreWidgets
       - target: KoreShare

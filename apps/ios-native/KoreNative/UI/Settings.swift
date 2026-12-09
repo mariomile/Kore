@@ -465,6 +465,7 @@ struct AboutPage: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
+                NavigationLink("What's new") { WhatsNewView() }
                 NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
             } header: { SectionTitle(text: "About Kore Native") } footer: {
                 Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))

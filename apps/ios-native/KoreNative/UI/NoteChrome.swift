@@ -345,39 +345,34 @@ final class NoteTextView: UITextView {
         placeBelowTitle(width: width)
     }
 
-    /// Leaves room under the title line for `belowTitle`: an exclusion as
-    /// wide as the text, so the next line starts under the fields.
+    /// Places `belowTitle` under the title line and asks for that much room
+    /// there (`onTitleRoom`: the title's spacing after).
     private func placeBelowTitle(width: CGFloat) {
         guard let belowTitle else { return }
-        var room: CGRect?
-        if let titleLine, var bottom = lineBottom(titleLine) {
-            // A title line below the room's top was pushed down by the room
-            // itself: measured as is, the room would chase it (0, 160, 0,
-            // 160...) and lay the note out forever. Take that push back out.
-            if let current = textContainer.exclusionPaths.first?.bounds, bottom > current.minY + 1 { bottom -= current.height }
+        var room: CGFloat = 0
+        if let titleLine, let bottom = lineBottom(titleLine) {
             let height = belowTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
             if height > 0 {
-                // On whole pixels: the title's bottom came back 68.76 one pass
-                // and 68.7599999 the next, and every new exclusion path throws
-                // away the layout of the whole note, mid-scroll.
+                // On whole pixels: a fraction off each pass would restyle the
+                // title and move the note under it every time.
                 let scale = max(1, traitCollection.displayScale)
-                room = CGRect(x: 0, y: (bottom * scale).rounded() / scale, width: textContainer.size.width, height: (height * scale).rounded() / scale)
-                belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: height)
+                room = (height * scale).rounded() / scale
+                belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: room)
             }
         }
-        belowTitle.isHidden = room == nil
-        let current = textContainer.exclusionPaths.first?.bounds
-        if current != room {
-            ScrollProbe.log("exclusion \(String(describing: current)) -> \(String(describing: room)) offset=\(contentOffset.y)")
-            textContainer.exclusionPaths = room.map { [UIBezierPath(rect: $0)] } ?? []
-            // The text below moved: the footer's place is measured again,
-            // and the lines on screen are laid out now, so none blank out
-            // for a frame while TextKit catches up.
+        belowTitle.isHidden = room == 0
+        if room != titleRoom {
+            titleRoom = room
+            onTitleRoom?(room)
+            // The text below moved: the footer's place is measured again.
             measuredKey = nil
-            textLayoutManager?.textViewportLayoutController.layoutViewport()
             chromeChanged()
         }
     }
+
+    /// The room asked under the title line, and who makes it (the styler).
+    private var titleRoom: CGFloat = 0
+    var onTitleRoom: ((CGFloat) -> Void)?
 
     /// Where the laid-out line holding `range` ends, in the text container.
     private func lineBottom(_ range: NSRange) -> CGFloat? {
@@ -386,7 +381,7 @@ final class NoteTextView: UITextView {
         var bottom: CGFloat?
         manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
-            // The title's paragraph without the room already left under it.
+            // The title's line, without the room left under it.
             bottom = frame.minY + (fragment.textLineFragments.last.map { $0.typographicBounds.maxY } ?? frame.height)
             return false
         }

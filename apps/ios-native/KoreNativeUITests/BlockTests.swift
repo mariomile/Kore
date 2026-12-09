@@ -92,6 +92,31 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "Done brings the tab bar back")
     }
 
+    /// A tap on a selected block deselects it; a second swipe does too.
+    func testTapAndSwipeDeselect() {
+        swipe(row: 2, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
+        pt(200, row(5)).tap()
+        p(0.6)
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].exists, "a tap on another block adds it")
+        pt(200, row(2)).tap()
+        p(0.6)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].exists, "a tap on a selected block deselects it")
+        swipe(row: 5, left: true)
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a swipe on the last selected block deselects it")
+    }
+
+    /// A tap off the blocks clears the whole selection.
+    func testTapOutsideClears() {
+        swipe(row: 1, left: true)
+        swipe(row: 4, left: true)
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].firstMatch.waitForExistence(timeout: 4), "two swipes selected two blocks")
+        shot("v32-block-select-two")
+        pt(200, 640).tap()
+        p(0.6)
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a tap below the text clears the selection")
+    }
+
     func testQuickActionAndDelete() {
         swipe(row: 4, left: false)
         XCTAssertTrue(waitForFile { $0.contains("- [x] Call Anna") }, "swiping a task right completes it: \(file)")

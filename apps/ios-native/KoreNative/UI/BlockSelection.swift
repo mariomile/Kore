@@ -206,18 +206,18 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func end(_ dx: CGFloat, commit: Bool) {
         guard let current = swipe else { return }
         swipe = nil
+        let selecting = commit && current.committed && dx < 0
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
             current.snapshot.frame = current.rect
         } completion: { _ in
             current.snapshot.removeFromSuperview()
             current.cover.removeFromSuperview()
+            // Once the block is back in place, so its card shows whole at
+            // once: never as strips around a sliding copy of the line.
+            if selecting { self.swiped(current.range.location) }
         }
-        guard commit, current.committed else { return }
-        if dx < 0 {
-            select(current.range.location)
-        } else {
-            quickAction(at: current.range.location)
-        }
+        guard commit, current.committed, !selecting else { return }
+        quickAction(at: current.range.location)
     }
 
     /// Swiped right: a task completes or reopens, any other block steps in one level.
@@ -242,6 +242,23 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Selection
 
+    /// Swiped left: the block joins, or leaves when it is already selected.
+    private func swiped(_ location: Int) {
+        if let index = index(of: location) {
+            starts.remove(at: index)
+            Haptics.selection()
+            refresh()
+        } else {
+            select(location)
+        }
+    }
+
+    /// The selected block holding `location`.
+    private func index(of location: Int) -> Int? {
+        guard let editor else { return nil }
+        return starts.firstIndex { NSLocationInRange(location, editor.blockRange(at: $0)) || $0 == location }
+    }
+
     /// Adds the block at `location` (a swipe), the keyboard going down.
     func select(_ location: Int) {
         guard let view else { return }
@@ -254,13 +271,15 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
-    /// A tap while selecting: the block under it joins or leaves.
+    /// A tap while selecting: a selected block leaves, another block joins
+    /// (as on Tauri), and a tap off the blocks clears them all, as Done does.
     func toggle(at point: CGPoint) {
-        guard let view, let line = blockLine(at: point) else { return }
-        if let index = starts.firstIndex(where: { start in
-            guard let editor else { return false }
-            return NSLocationInRange(line.location, editor.blockRange(at: start)) || start == line.location
-        }) {
+        guard let line = blockLine(at: point) else {
+            Haptics.selection()
+            clear()
+            return
+        }
+        if let index = index(of: line.location) {
             starts.remove(at: index)
             Haptics.selection()
         } else {
@@ -268,7 +287,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             starts.sort()
             Haptics.impact(.light)
         }
-        _ = view
         refresh()
     }
 
@@ -283,6 +301,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let view, let editor else { return }
         let length = view.textStorage.length
         starts = starts.filter { $0 < max(length, 1) }
+        let shown = Set(tints.map(\.tag))
         tints.forEach { $0.removeFromSuperview() }
         tints = []
         // No caret, no keyboard and no text selection while blocks are selected.
@@ -298,8 +317,14 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             tint.layer.cornerRadius = 10
             tint.layer.cornerCurve = .continuous
             tint.isUserInteractionEnabled = false
+            tint.tag = start + 1
             view.insertSubview(tint, at: 0)
             tints.append(tint)
+            // A new card fades in whole, one shape at once.
+            if !shown.contains(tint.tag) {
+                tint.alpha = 0
+                UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { tint.alpha = 1 }
+            }
         }
         BlockSelectionModel.shared.publish(state(in: view), from: self)
     }

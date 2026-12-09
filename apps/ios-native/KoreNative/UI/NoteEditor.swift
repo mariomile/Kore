@@ -259,6 +259,14 @@ struct NoteEditor: UIViewRepresentable {
                 fields.safeAreaRegions = []
                 c.hosts.append(fields)
                 view.belowTitle = fields.view
+                // The room under the title is its spacing after, set by the
+                // styler; on the next turn, not inside the layout pass asking.
+                view.onTitleRoom = { [weak c, weak view] height in
+                    DispatchQueue.main.async {
+                        guard let c, let view else { return }
+                        c.styler.setTitleRoom(height, in: view.textStorage)
+                    }
+                }
             }
         }
         view.keyboardDismissMode = .interactive

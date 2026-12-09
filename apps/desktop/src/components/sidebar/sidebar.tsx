@@ -11,6 +11,7 @@ import { notePathForRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
 import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { GraphFooter } from './graph-footer'
+import { SidebarDayDrop } from './sidebar-day-drop'
 import { SidebarNav } from './sidebar-nav'
 import { SidebarSearch } from './sidebar-search'
 import { SidebarSections } from './sidebar-sections'
@@ -72,9 +73,12 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
       </div>
 
       <SidebarNav context={context} route={route} hasActivePinnedNote={hasActivePinnedNote} />
-      <div className="mt-1 min-h-0 flex-1 overflow-y-auto pb-2">
-        {tabsShelf}
-        <SidebarSections />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <SidebarDayDrop today={today} />
+        <div className="mt-1 min-h-0 flex-1 overflow-y-auto pb-2">
+          {tabsShelf}
+          <SidebarSections />
+        </div>
       </div>
 
       <GraphFooter graph={graph} context={context} />

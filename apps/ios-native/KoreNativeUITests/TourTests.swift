@@ -481,7 +481,7 @@ final class TourTests: XCTestCase {
         app.swipeUp()
         p(2.2)
         shot("07-about")
-        app.buttons["Close"].firstMatch.tap()
+        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
         p(1)
         mark("La seconda tab ora apre le cartelle")
         app.buttons["Folders"].firstMatch.tap()

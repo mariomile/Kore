@@ -192,6 +192,9 @@ enum SettingsSection: CaseIterable {
 struct SettingsSheet: View {
     /// A page to open straight away (the sync pill opens Sync).
     var start: SettingsPage?
+    /// Pushed onto the Daily stack with a back button, as Tauri's settings
+    /// screen, instead of a sheet: `close` pops it.
+    var pushed: (() -> Void)?
 
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
@@ -220,80 +223,122 @@ struct SettingsSheet: View {
         }
     }
 
+    private var list: some View {
+        Group {
+            if searching { List { found } } else { cards }
+        }
+        .id(signal.sheetRevision)
+        .font(.inter(15))
+        .koreList()
+        // Tauri's rows: 44pt, the vault card close under the search field.
+        .environment(\.defaultMinListRowHeight, 44)
+        .contentMargins(.top, Tokens.space2, for: .scrollContent)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
+        .navigationDestination(for: SettingsPage.self) { page in
+            destination(page).id(signal.sheetRevision)
+        }
+    }
+
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                if searching { found } else { home }
-            }
-            .id(signal.sheetRevision)
-            .font(.inter(15))
-            .koreList()
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
-            .navigationDestination(for: SettingsPage.self) { page in
-                destination(page).id(signal.sheetRevision)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Close") }
-                        .accessibilityLabel("Close")
+        if let pushed {
+            // On the Daily stack: the system back button, as Tauri. The pages
+            // under it follow a theme change once it is popped (TodayScreen).
+            list
+                .toolbar(.visible, for: .navigationBar)
+                .environment(\.closeSettings, pushed)
+        } else {
+            NavigationStack(path: $path) {
+                list.toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { dismiss() } label: { Label("Done", image: "Close") }
+                            .accessibilityLabel("Close")
+                    }
                 }
             }
+            // A theme or accent repaints Settings itself at once (the list and the
+            // open page rebuild in place, so the page stays open); the pages under
+            // it follow when it closes.
+            .preferredColorScheme(signal.scheme)
+            .environment(\.closeSettings, { dismiss() })
+            .onAppear { if let start, path.isEmpty { path = [start] } }
+            .onDisappear { signal.commit() }
         }
-        // A theme or accent repaints Settings itself at once (the list and the
-        // open page rebuild in place, so the page stays open); the pages under
-        // it follow when it closes.
-        .preferredColorScheme(signal.scheme)
-        .environment(\.closeSettings, { dismiss() })
-        .onAppear { if let start, path.isEmpty { path = [start] } }
-        .onDisappear { signal.commit() }
     }
 
     // MARK: Home
 
-    @ViewBuilder private var home: some View {
-        Section {
-            NavigationLink(value: SettingsPage.vault) {
-                HStack(spacing: Tokens.space3) {
-                    ZStack {
-                        Circle().fill(Color(token: Tokens.surfaceActive))
-                        KoreIcon(name: "Folder", size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
-                    }
-                    .frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.vault.root.lastPathComponent)
-                            .font(.inter(17, .semibold))
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .lineLimit(1)
-                        Text(vaultDetail)
-                            .font(.inter(14))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .lineLimit(1)
-                    }
-                }
-                .frame(minHeight: 56)
-            }
-            .listRowInsets(EdgeInsets(top: Tokens.space3, leading: Tokens.space4, bottom: Tokens.space3, trailing: Tokens.space4))
-            .accessibilityIdentifier("vault-card")
-        }
-        .listRowSeparator(.hidden)
-        ForEach(SettingsPage.clusters, id: \.first) { cluster in
-            Section {
-                ForEach(cluster) { page in
-                    NavigationLink(value: page) {
-                        Label { Text(page.title) } icon: {
-                            KoreIcon(name: page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+    /// Tauri's settings home: the vault card, then the clusters, each a
+    /// bordered card of 44pt rows (mobile/screens/settings.tsx).
+    private var cards: some View {
+        ScrollView {
+            VStack(spacing: Tokens.space4) {
+                Card {
+                    NavigationLink(value: SettingsPage.vault) {
+                        HStack(spacing: Tokens.space3) {
+                            ZStack {
+                                Circle().fill(Color(token: Tokens.surfaceActive))
+                                KoreIcon(name: "Folder", size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+                            }
+                            .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.vault.root.lastPathComponent)
+                                    .font(.inter(17, .semibold))
+                                    .foregroundStyle(Color(token: Tokens.text))
+                                    .lineLimit(1)
+                                Text(vaultDetail)
+                                    .font(.inter(14))
+                                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .badge(value(page).map { Text($0) })
-                        .frame(minHeight: 44)
+                        .padding(.horizontal, Tokens.space3)
+                        .padding(.vertical, Tokens.space2)
+                        .frame(minHeight: 56)
+                        .contentShape(Rectangle())
                     }
-                    // Tauri's rows: 44pt, no extra padding above and below.
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space4))
+                    .buttonStyle(RowPressStyle())
+                    .accessibilityIdentifier("vault-card")
+                }
+                ForEach(SettingsPage.clusters, id: \.first) { cluster in
+                    Card {
+                        ForEach(cluster) { page in
+                            NavigationLink(value: page) {
+                                HStack(spacing: Tokens.space3) {
+                                    KoreIcon(name: page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                                        .frame(width: 24)
+                                    Text(page.title)
+                                        .font(.inter(16))
+                                        .foregroundStyle(Color(token: Tokens.text))
+                                        .lineLimit(1)
+                                    Spacer(minLength: Tokens.space2)
+                                    if let shown = value(page) {
+                                        Text(shown)
+                                            .font(.inter(15))
+                                            .foregroundStyle(Color(token: Tokens.textMuted))
+                                            .lineLimit(1)
+                                    }
+                                    KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                                }
+                                .padding(.horizontal, Tokens.space3)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(RowPressStyle())
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(page.title)
+                            .accessibilityValue(value(page) ?? "")
+                            .accessibilityAddTraits(.isButton)
+                        }
+                    }
                 }
             }
-            .listRowSeparator(.hidden)
+            .padding(.top, Tokens.space2)
         }
+        .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
     }
 
     /// Notes, then where they live (mobile/screens/settings.tsx).

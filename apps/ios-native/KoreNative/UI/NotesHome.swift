@@ -151,7 +151,8 @@ struct SegmentedPicker: View {
 }
 
 /// A rounded card of rows, the home's and the tree's surface.
-private struct Card<Content: View>: View {
+/// A rounded card with Tauri's thin border (Notes home, Settings).
+struct Card<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {

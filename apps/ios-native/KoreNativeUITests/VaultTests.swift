@@ -53,8 +53,9 @@ final class VaultTests: XCTestCase {
         p(1)
     }
 
+    /// Settings is a pushed page: back until the Daily gear shows.
     private func closeSettings() {
-        app.buttons["Close"].firstMatch.tap()
+        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
         p(1)
     }
 

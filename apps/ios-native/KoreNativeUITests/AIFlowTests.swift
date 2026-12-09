@@ -180,9 +180,8 @@ final class AIFlowTests: XCTestCase {
         remove.tap()
         XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
-        // Back to the Settings list, then close it.
-        if !app.buttons["Close"].firstMatch.exists { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
-        app.buttons["Close"].firstMatch.tap()
+        // Settings is a pushed page: back until the Daily gear shows.
+        for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
         recordMemo(tag: "on-device")
         Thread.sleep(forTimeInterval: 6)
         shot("memo-on-device-status")

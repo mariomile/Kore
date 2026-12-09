@@ -84,6 +84,13 @@ actor CloudSyncEngine {
 
     private func writeLocal(_ path: String, _ source: String?) throws {
         if let source {
+            // Already on disk as is (a pull of our own push, a retried page):
+            // no write, and no "changed" notice that would make the lists and
+            // an open editor redo their work for nothing.
+            if case .text(let current, _) = read(path), current == source {
+                removed.remove(path)
+                return
+            }
             let url = vault.url(for: path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try source.write(to: url, atomically: true, encoding: .utf8)

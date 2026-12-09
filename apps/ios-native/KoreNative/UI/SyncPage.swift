@@ -256,7 +256,7 @@ struct SyncPage: View {
             LabeledContent("This iPhone", value: access.deviceName).frame(minHeight: 44)
         }
         LabeledContent("Notes in sync", value: "\(cloud.notesInSync)").frame(minHeight: 44)
-        actionRow("Sync now", icon: "Refresh") { cloud.syncSoon() }
+        actionRow("Sync now", icon: "Refresh") { cloud.syncSoon(force: true) }
             .disabled(cloud.status == .syncing)
         Button(role: .destructive) { confirmCloudDisconnect = true } label: {
             HStack(spacing: Tokens.space3) {

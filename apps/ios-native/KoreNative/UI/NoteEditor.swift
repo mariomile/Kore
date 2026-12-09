@@ -1770,18 +1770,28 @@ struct NoteBreadcrumb: View {
     let folder: String
 
     var body: some View {
-        let parts = folder.split(separator: "/").map(String.init).suffix(2)
+        let all = folder.split(separator: "/").map(String.init)
+        // Each crumb with the folder path it opens.
+        let crumbs = all.indices.suffix(2).map { (name: all[$0], path: all[...$0].joined(separator: "/")) }
         // Tauri's NoteFolderBreadcrumb with `nearest={2}`: the two nearest
-        // folders, all quiet, a fainter slash between them.
-        HStack(spacing: Tokens.space2) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text("/").foregroundStyle(Color(token: Tokens.textMuted).opacity(0.5)) }
-                Text(part).lineLimit(1)
+        // folders, all quiet, a fainter slash between them; each opens its folder.
+        HStack(spacing: 0) {
+            ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
+                if index > 0 { Text("/").foregroundStyle(Color(token: Tokens.textMuted).opacity(0.5)).accessibilityHidden(true) }
+                Button {
+                    NotificationCenter.default.post(name: .koreOpenFolder, object: crumb.path)
+                } label: {
+                    Text(crumb.name)
+                        .lineLimit(1)
+                        .padding(.horizontal, Tokens.space1)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open folder \(crumb.name)")
             }
         }
-        .foregroundStyle(Color(token: Tokens.textMuted))
         .font(.inter(13))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("In \(folder)")
+        .foregroundStyle(Color(token: Tokens.textMuted))
     }
 }

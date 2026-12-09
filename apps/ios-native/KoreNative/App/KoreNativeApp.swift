@@ -244,6 +244,16 @@ struct KoreNativeApp: App {
                     tab = .all
                     allPath = NavigationPath()
                 }
+                // A breadcrumb segment in a note's bar: that folder's page,
+                // pushed over the note on Notes, from another tab on Notes.
+                .onReceive(NotificationCenter.default.publisher(for: .koreOpenFolder)) { note in
+                    guard let folder = note.object as? String else { return }
+                    if tab != .all {
+                        tab = .all
+                        allPath = NavigationPath()
+                    }
+                    allPath.append(NoteListScreen.Place(folder: folder))
+                }
                 // A type pill's "Open all": that type's page on Notes.
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenType)) { _ in
                     tab = .all

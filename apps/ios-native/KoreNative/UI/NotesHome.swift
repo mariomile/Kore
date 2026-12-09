@@ -7,6 +7,8 @@ import SwiftUI
 extension Notification.Name {
     /// Opens a type's page on the Notes tab (`object`: its folded key).
     static let koreOpenType = Notification.Name("koreOpenType")
+    /// Opens a folder's page on the Notes tab (`object`: its vault path).
+    static let koreOpenFolder = Notification.Name("koreOpenFolder")
     /// The Notes tab tapped while on its root: back to its home.
     static let koreNotesHome = Notification.Name("koreNotesHome")
 }

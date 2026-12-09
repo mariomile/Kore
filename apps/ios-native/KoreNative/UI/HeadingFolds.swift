@@ -1,0 +1,157 @@
+import UIKit
+
+/// Folding a heading, as Tauri's heading-fold plugin: its section (down to
+/// the next heading at its level or above) folds away behind a chevron at
+/// the end of the heading line. Only the drawing changes, never the file.
+/// A fold is remembered by the heading's key (level, words and how many
+/// identical headings come before it), so it survives edits elsewhere,
+/// reloads and syncs; renaming a folded heading unfolds it.
+enum HeadingFolds {
+    struct Section: Equatable {
+        /// The heading's line.
+        let line: NSRange
+        /// The lines under it, up to the next heading at its level or above.
+        let body: NSRange
+        let key: String
+    }
+
+    /// Every heading's section, fences skipped. The note's title line (a
+    /// leading `# `) folds nothing worth folding, so it has none.
+    static func sections(_ text: NSString) -> [Section] {
+        var heads: [(line: NSRange, level: Int, key: String)] = []
+        var seen: [String: Int] = [:]
+        var fenced = false
+        var location = 0
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(line)
+            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
+            if raw.hasPrefix("```") { fenced.toggle(); continue }
+            guard !fenced, let level = level(raw) else { continue }
+            if level == 1, line.location == 0 { continue }
+            let words = raw.dropFirst(level).trimmingCharacters(in: .whitespaces)
+            let base = "\(level):\(words)"
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            heads.append((line, level, "\(base):\(n)"))
+        }
+        return heads.enumerated().map { i, head in
+            let start = NSMaxRange(head.line)
+            let end = heads[(i + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
+            return Section(line: head.line, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
+        }
+    }
+
+    private static func level(_ line: String) -> Int? {
+        let hashes = line.prefix { $0 == "#" }.count
+        guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
+        return hashes
+    }
+
+    // MARK: Memory
+
+    private static let storageKey = "kore.headingFolds"
+
+    /// The keys folded in `path`, as last left.
+    static func read(_ path: String) -> Set<String> {
+        let all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
+        return Set(all[path] ?? [])
+    }
+
+    static func write(_ folded: Set<String>, for path: String) {
+        var all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] ?? [:]
+        all[path] = folded.isEmpty ? nil : folded.sorted()
+        UserDefaults.standard.set(all, forKey: storageKey)
+    }
+}
+
+/// On a heading's paragraph: its chevron, and whether its section is folded.
+final class FoldMark: NSObject {
+    let key: String
+    let folded: Bool
+    init(key: String, folded: Bool) {
+        self.key = key
+        self.folded = folded
+    }
+}
+
+/// An X post's byline as X and Tauri draw it: the round face, the name in
+/// ink over the @handle, the day and an "X posts" pill on the right. Read
+/// from the line Kore writes:
+/// `- ![|40](assets/x-avatar-me.jpg) **Name** [@me](…) [8 Dec 2026](…) [[X posts]]`.
+final class XByline: NSObject {
+    let avatar: String?
+    let name: String
+    let handle: String
+    let date: String?
+    let pill: String?
+
+    static let height: CGFloat = 48
+    private static let face: CGFloat = 40
+    private static let pattern = try! NSRegularExpression(pattern:
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\(([^)\s]+)\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
+
+    init?(_ line: String) {
+        let ns = line as NSString
+        guard let m = Self.pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
+        avatar = group(1)
+        name = group(2) ?? ""
+        handle = group(3) ?? ""
+        date = group(4)
+        pill = group(6) ?? group(5)
+    }
+
+    func draw(in rect: CGRect, images: EditorImages?, traits: UITraitCollection) {
+        let ink = { (c: UIColor) in c.resolvedColor(with: traits) }
+        var x = rect.minX
+        // The face, or a quiet disc until its picture arrives.
+        let face = CGRect(x: x, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
+        let disc = UIBezierPath(ovalIn: face)
+        if let avatar, images?.size(avatar) != nil, let image = images?.image(avatar, width: Self.face) {
+            UIGraphicsGetCurrentContext()?.saveGState()
+            disc.addClip()
+            let scale = max(face.width / image.size.width, face.height / image.size.height)
+            let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: CGRect(x: face.midX - drawn.width / 2, y: face.midY - drawn.height / 2, width: drawn.width, height: drawn.height))
+            UIGraphicsGetCurrentContext()?.restoreGState()
+        } else {
+            ink(Tokens.surfaceActive).setFill()
+            disc.fill()
+        }
+        x = face.maxX + Tokens.space3
+
+        // Right to left: the pill, then the day.
+        var right = rect.maxX
+        if let pill {
+            let font = Tokens.inter(12, .medium)
+            let label = NSAttributedString(string: pill, attributes: [.font: font, .foregroundColor: ink(Tokens.textSecondary)])
+            let size = label.size()
+            let frame = CGRect(x: right - size.width - 2 * Tokens.space2, y: rect.midY - 12, width: size.width + 2 * Tokens.space2, height: 24)
+            ink(Tokens.surfaceActive).setFill()
+            UIBezierPath(roundedRect: frame, cornerRadius: 12).fill()
+            label.draw(at: CGPoint(x: frame.minX + Tokens.space2, y: frame.midY - size.height / 2))
+            right = frame.minX - Tokens.space2
+        }
+        if let date {
+            let label = NSAttributedString(string: date, attributes: [.font: Tokens.inter(13), .foregroundColor: ink(Tokens.textMuted)])
+            let size = label.size()
+            if right - size.width > x + 60 {
+                label.draw(at: CGPoint(x: right - size.width, y: rect.midY - size.height / 2))
+                right -= size.width + Tokens.space2
+            }
+        }
+
+        // The name over the handle, cut short before the day.
+        let truncating = NSMutableParagraphStyle()
+        truncating.lineBreakMode = .byTruncatingTail
+        let nameFont = Tokens.inter(Tokens.bodySize - 1, .semibold)
+        let handleFont = Tokens.inter(13)
+        let width = max(0, right - x)
+        let top = rect.midY - (nameFont.lineHeight + handleFont.lineHeight) / 2
+        NSAttributedString(string: name, attributes: [.font: nameFont, .foregroundColor: ink(Tokens.text), .paragraphStyle: truncating])
+            .draw(with: CGRect(x: x, y: top, width: width, height: nameFont.lineHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        NSAttributedString(string: handle, attributes: [.font: handleFont, .foregroundColor: ink(Tokens.textMuted), .paragraphStyle: truncating])
+            .draw(with: CGRect(x: x, y: top + nameFont.lineHeight, width: width, height: handleFont.lineHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+    }
+}

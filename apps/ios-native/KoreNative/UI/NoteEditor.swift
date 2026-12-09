@@ -244,6 +244,7 @@ struct NoteEditor: UIViewRepresentable {
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
         c.styler.images = c.images
+        c.styler.folded = HeadingFolds.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
         view.images = c.images
         c.images.onChange = { [weak c] in c?.restyleEmbeds() }
@@ -933,6 +934,16 @@ struct NoteEditor: UIViewRepresentable {
             fragment(at: point, in: view).flatMap { $0.fragment.linkCardURL(at: $0.point) }
         }
 
+        /// Folds or unfolds a heading's section, remembered for this note.
+        private func toggleFold(_ key: String, in view: UITextView) {
+            if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
+            HeadingFolds.write(styler.folded, for: path)
+            Haptics.selection()
+            view.textStorage.beginEditing()
+            styler.restyleAll(view.textStorage)
+            view.textStorage.endEditing()
+        }
+
         /// The drawn paragraph under `point`, and the point in its own coordinates.
         private func fragment(at point: CGPoint, in view: UITextView) -> (fragment: MarkerFragment, point: CGPoint)? {
             guard let layout = view.textLayoutManager else { return nil }
@@ -1459,6 +1470,10 @@ struct NoteEditor: UIViewRepresentable {
             let point = g.location(in: view)
             if let selector = blockSelector, selector.active {
                 selector.toggle(at: point)
+                return
+            }
+            if let hit = fragment(at: point, in: view), let key = hit.fragment.foldKey(at: hit.point) {
+                toggleFold(key, in: view)
                 return
             }
             if let source = image(at: point, in: view) {

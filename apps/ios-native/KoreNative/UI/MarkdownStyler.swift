@@ -34,6 +34,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// Where embedded pictures come from; nil draws embeds as their syntax.
     var images: EditorImages?
+    /// The headings folded in this note, by `HeadingFolds.key`: their
+    /// sections fold away behind the chevron (Tauri's heading-fold plugin).
+    var folded: Set<String> = []
     /// The text's width, which pictures fit into.
     var contentWidth: CGFloat = 320
 
@@ -95,7 +98,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
         if let zoomed = zoom { zoom = Blocks.moved(zoomed, at: editedRange.location, by: delta) }
-        if needsFullRestyle || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
+        if needsFullRestyle || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage)
         } else {
@@ -158,6 +161,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         guard text.length > 0, range.length > 0 else { return }
         storage.setAttributes(baseAttributes, range: range)
+        // Sections cost a pass over the note: only when a heading is in
+        // reach or something is folded.
+        let sections = folded.isEmpty && !text.substring(with: range).contains("#") ? [] : HeadingFolds.sections(text)
+        // A folded section folds away, unless the caret went into it.
+        let hiddenBodies = sections.filter { folded.contains($0.key) && $0.body.length > 0 }
+            .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
         var location = range.location
         let end = NSMaxRange(range)
         while location < end {
@@ -167,6 +176,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if let zoom, !NSLocationInRange(line.location, zoom) {
                 storage.addAttributes(Self.hidden, range: line)
                 storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
+            } else if hiddenBodies.contains(where: { NSLocationInRange(line.location, $0) }) {
+                collapse(storage, line)
             } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
                 // A card stands for this fence or page.
             } else if let fm = blocks.frontmatter, NSIntersectionRange(fm, line).length > 0 {
@@ -190,6 +201,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 styleLine(storage, text, content, active: active)
                 hidePageId(storage, text, content, active: active)
+                if let section = sections.first(where: { $0.line.location == line.location }) {
+                    storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
+                }
             }
             location = NSMaxRange(line)
         }
@@ -211,14 +225,38 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.minimumLineHeight = 8
             p.maximumLineHeight = 8
         }
-        s.addAttribute(.paragraphStyle, value: p, range: line)
         s.addAttribute(.koreCard, value: CardPart(first: card.first, last: card.last), range: line)
-        guard content.length > 0 else { return }
+        guard content.length > 0 else {
+            s.addAttribute(.paragraphStyle, value: p, range: line)
+            return
+        }
         let lineText = text.substring(with: content)
-        if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
+        // Away from the caret the byline draws as X does: the face, the name
+        // over the handle, the day and the X posts pill on the right.
+        if card.first, !active, let byline = XByline(lineText) {
+            p.minimumLineHeight = XByline.height
+            p.maximumLineHeight = XByline.height
+            s.addAttribute(.paragraphStyle, value: p, range: line)
+            s.addAttributes(Self.hidden, range: content)
+            s.addAttribute(.koreByline, value: byline, range: line)
+            return
+        }
+        if let m = lineText.range(of: #"^\s*> ?[-*+] "#, options: .regularExpression) {
+            // A list in the post: a real bullet, its lines hanging under it.
+            let length = (String(lineText[m]) as NSString).length
+            s.addAttributes(Self.hidden, range: NSRange(location: content.location, length: length))
+            p.firstLineHeadIndent = Tokens.space4 + 22
+            p.headIndent = Tokens.space4 + 22
+            s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: length), range: line)
+        } else if let m = lineText.range(of: #"^\s*([-*+] |> ?)"#, options: .regularExpression) {
             marker(s, NSRange(location: content.location, length: (String(lineText[m]) as NSString).length), active: active)
         }
+        s.addAttribute(.paragraphStyle, value: p, range: line)
         styleInline(s, lineText, content, active: active, inCard: true)
+        // Links in a post read as links: underlined, as Tauri's card.
+        s.enumerateAttribute(.koreURL, in: content) { value, range, _ in
+            if value != nil { s.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+        }
         guard card.first else { return }
         // The byline: the name in ink, the handle, day and pill quiet.
         let local = NSRange(location: 0, length: content.length)
@@ -954,6 +992,10 @@ extension NSAttributedString.Key {
     static let koreBlock = NSAttributedString.Key("app.kore.block")
     /// On a web link's text: the address a tap opens outside Kore.
     static let koreURL = NSAttributedString.Key("app.kore.url")
+    /// On a heading's paragraph: its fold chevron.
+    static let koreFold = NSAttributedString.Key("app.kore.fold")
+    /// On an X post's byline, away from the caret: the byline drawn instead of its text.
+    static let koreByline = NSAttributedString.Key("app.kore.byline")
     /// On a `#tag`: the tag without its `#`.
     static let koreTag = NSAttributedString.Key("app.kore.tag")
     /// On a paragraph with `[[YYYY-MM-DD]]` links: the chips drawn for them.
@@ -1069,7 +1111,9 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let linkCard = first[.koreLinkCard] as? LinkCard
             let chips = first[.koreChips] as? DateChips
             let block = first[.koreBlock] as? EmbedBlock
-            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil {
+            let fold = first[.koreFold] as? FoldMark
+            let byline = first[.koreByline] as? XByline
+            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
@@ -1077,6 +1121,8 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 fragment.linkCard = linkCard
                 fragment.block = block
                 fragment.chips = chips
+                fragment.fold = fold
+                fragment.byline = byline
                 fragment.host = host
                 return fragment
             }
@@ -1097,6 +1143,8 @@ final class MarkerFragment: NSTextLayoutFragment {
     var linkCard: LinkCard?
     var block: EmbedBlock?
     var chips: DateChips?
+    var fold: FoldMark?
+    var byline: XByline?
     weak var host: UITextView?
 
     private static let box: CGFloat = 20
@@ -1123,6 +1171,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         if let linkCard { bounds = bounds.union(linkCard.frame) }
         if let blockFrame { bounds = bounds.union(blockFrame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
+        if let foldFrame { bounds = bounds.union(foldFrame) }
+        if byline != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
         return bounds
     }
 
@@ -1163,6 +1213,25 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// The heading's fold chevron, just after its last word.
+    var foldFrame: CGRect? {
+        guard fold != nil, let line = textLineFragments.last else { return nil }
+        let text = line.attributedString.string as NSString
+        var end = NSMaxRange(line.characterRange)
+        while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
+              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
+        let bounds = line.typographicBounds
+        let x = bounds.minX + line.locationForCharacter(at: end).x + Tokens.space2
+        let size: CGFloat = 24
+        return CGRect(x: x, y: bounds.midY - size / 2, width: size, height: size)
+    }
+
+    /// The folded heading's key when `point` is on its chevron (a 44pt target).
+    func foldKey(at point: CGPoint) -> String? {
+        guard let fold, let frame = foldFrame, frame.insetBy(dx: -10, dy: -10).contains(point) else { return nil }
+        return fold.key
+    }
+
     /// The card's frame from this fragment's top-left, at the text column.
     var blockFrame: CGRect? {
         block.map { CGRect(x: columnLeft, y: Tokens.space1, width: $0.size.width, height: $0.size.height) }
@@ -1187,6 +1256,23 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIGraphicsPopContext()
         }
         super.draw(at: point, in: context)
+        if let byline, let line = textLineFragments.first {
+            UIGraphicsPushContext(context)
+            let bounds = line.typographicBounds
+            byline.draw(in: CGRect(x: point.x + columnLeft + Tokens.space4, y: point.y + bounds.minY,
+                                   width: textWidth - 2 * Tokens.space4, height: bounds.height),
+                        images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
+            UIGraphicsPopContext()
+        }
+        if let fold, let frame = foldFrame {
+            UIGraphicsPushContext(context)
+            let traits = host?.traitCollection ?? UITraitCollection.current
+            let r = frame.offsetBy(dx: point.x, dy: point.y)
+            UIImage.kore(fold.folded ? "ChevronRight" : "ChevronDown", size: 16)?
+                .withTintColor(Tokens.textMuted.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16))
+            UIGraphicsPopContext()
+        }
         if images != nil {
             UIGraphicsPushContext(context)
             drawImages(at: point)

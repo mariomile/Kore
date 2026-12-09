@@ -131,10 +131,13 @@ targets:
         CFBundleDisplayName: $(KORE_DISPLAY_NAME)
         # No UIScene manifest here: the "Adopt the scene lifecycle on the
         # iOS 27 SDK" build phase below adds it per build, only when the SDK
-        # requires it. Shipped builds use the Xcode 26 SDK (macos-26 runner,
-        # iPhoneOS 26.5) and keep the app-delegate launch path, because the
-        # scene lifecycle (0.120/0.121) crashed the TestFlight build on
-        # launch on a real iPhone.
+        # requires it. TestFlight builds on the xcode-27 runner (Xcode 27.2,
+        # iPhoneOS 27.2), so they get the manifest. The scene lifecycle
+        # crashed the TestFlight build on launch on a real iPhone in
+        # 0.120/0.121; #813 traced that to tao freeing the scene
+        # configuration and fixed it in the vendored tao, verified on the
+        # iOS 27.2 simulator only. Builds on an older SDK keep the
+        # app-delegate launch path.
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:

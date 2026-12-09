@@ -836,6 +836,7 @@ describe('MobileShell', () => {
           canMoveUp: true,
           canMoveDown: true,
           canAttachFiles: false,
+          canLinkSelection: false,
         },
         commands: {
           cycleBulletOrderedList: vi.fn(),
@@ -845,6 +846,7 @@ describe('MobileShell', () => {
           moveUp: vi.fn(),
           moveDown: vi.fn(),
           insertTrigger: vi.fn(),
+          linkSelection: vi.fn(),
           dismissKeyboard: vi.fn(),
           attachFiles: vi.fn(),
           scrollCaretIntoView: vi.fn(),

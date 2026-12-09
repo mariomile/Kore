@@ -108,4 +108,21 @@ final class ParityTests: XCTestCase {
         XCTAssertFalse(MarkdownStyler.continues(text, line("- two")))
         XCTAssertNil(MarkdownStyler.lazyDepth(text, line("Text")))
     }
+
+    /// A styling pass shares its lazy walks: every line reads the same with
+    /// the shared walks as alone, in order, the 30-line cap included.
+    func testSharedLazyWalksMatchSingleWalks() {
+        let tail = (1...34).map { "line \($0)" }.joined(separator: "\n")
+        let text = "- [ ] Check\nLunch\nand Grace\n\nPlain\n  - nested\nmore\n## H\nafter\n- top\n\(tail)\n- next\nend" as NSString
+        var lines: [NSRange] = []
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byParagraphs) { _, range, _, _ in lines.append(range) }
+        let walks = LazyWalks()
+        for line in lines {
+            XCTAssertEqual(MarkdownStyler.lazyDepth(text, line, walks: walks), MarkdownStyler.lazyDepth(text, line), text.substring(with: line))
+            XCTAssertEqual(MarkdownStyler.continues(text, line, walks: walks), MarkdownStyler.continues(text, line), text.substring(with: line))
+        }
+        // The cap: 30 lines under an item still belong to it, the 31st does not.
+        XCTAssertEqual(MarkdownStyler.lazyDepth(text, text.paragraphRange(for: text.range(of: "line 30\n"))), 0)
+        XCTAssertNil(MarkdownStyler.lazyDepth(text, text.paragraphRange(for: text.range(of: "line 31\n"))))
+    }
 }

@@ -6,7 +6,7 @@ import { writeCyberBrainEpisode } from './cyber-brain-episode'
 import { logNoteWrite, type NoteWrite } from './cyber-brain-runs'
 import { cyberBrainSystemPath, queueCyberBrainMemory } from './cyber-brain-tools'
 import { isTagName, newNoteSource, patchProperties, replacePassage, appendBlock } from './edits'
-import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
+import { MAX_SOURCE_BYTES, byteLength, isNoteFolder, isNotePath, isPrivateSource } from './note'
 import type { NoteStore, StoredNote } from './store'
 
 export { cyberBrainSystemPath }
@@ -77,6 +77,21 @@ function string(args: Args, key: string): string | undefined {
     throw new ToolError(`\`${key}\` must be a string`)
   }
   return value
+}
+
+/** `create_note`'s `folder`, trimmed of a trailing `/`, or undefined for the vault's new-note folder. */
+function noteFolder(args: Args): string | undefined {
+  const value = string(args, 'folder')
+  if (value === undefined) {
+    return undefined
+  }
+  const folder = value.trim().replace(/\/$/, '')
+  if (!isNoteFolder(folder)) {
+    throw new ToolError(
+      `\`folder\` must be a vault-relative path such as "projects/acme": no "..", leading "/", backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got "${value}".`,
+    )
+  }
+  return folder
 }
 
 function required(args: Args, key: string): string {
@@ -338,7 +353,7 @@ export const TOOLS: readonly Tool[] = [
   {
     name: 'create_note',
     description:
-      'Create a new note with a title, optional Markdown body, tags and properties, in the folder the vault creates notes in. Fails if a note with that title already exists.',
+      'Create a new note with a title, optional Markdown body, tags and properties. It goes in the folder the vault creates notes in, or in `folder` when you pass one (created as needed). Fails if a note with that title already exists.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -346,6 +361,11 @@ export const TOOLS: readonly Tool[] = [
         body: { type: 'string', description: 'Markdown placed under the title' },
         tags: { type: 'array', items: { type: 'string' } },
         properties: { type: 'object', description: 'Frontmatter values by key; lists as arrays' },
+        folder: {
+          type: 'string',
+          description:
+            "Vault-relative folder for the note instead of the vault's new-note folder, such as `projects/acme`. No `..`, leading `/`, backslash, hidden (dot) segment, or `assets`/`audio-memos`",
+        },
       },
       required: ['title'],
     },
@@ -359,6 +379,7 @@ export const TOOLS: readonly Tool[] = [
           `"${bad}" is not a tag name (a letter, then letters, digits, /, _ or -)`,
         )
       }
+      const folder = noteFolder(args)
       if ((await store.byTitle(title)) !== null) {
         throw new ToolError(
           `A note titled "${title}" already exists. Use append_to_note or edit_note.`,
@@ -373,7 +394,8 @@ export const TOOLS: readonly Tool[] = [
       guardSource(source)
       const stem = noteFileStemForTitle(title)
       for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
-        const path = notePath(collisionStem(stem, ordinal))
+        const name = collisionStem(stem, ordinal)
+        const path = folder === undefined ? notePath(name) : `${folder}/${name}.md`
         const outcome = await store.write({ path, source, baseVersion: 0, author: caller.agent })
         if (outcome.status === 'ok') {
           await logWrite(store, { kind: 'create', path, title }, caller)

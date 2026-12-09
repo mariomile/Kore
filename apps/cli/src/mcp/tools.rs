@@ -80,6 +80,21 @@ pub(super) fn string_arg(args: &Map<String, Value>, key: &str) -> Result<Option<
     }
 }
 
+/// `create_note`'s `folder`, trimmed of a trailing `/`, or `None` for the
+/// folder `kore new` picks. Checked by the same rule `kore new --folder` uses.
+fn note_folder_arg(args: &Map<String, Value>) -> Result<Option<String>, String> {
+    let Some(value) = string_arg(args, "folder")? else {
+        return Ok(None);
+    };
+    let folder = value.trim().strip_suffix('/').unwrap_or(value.trim());
+    if !kore_graph_paths::is_note_folder(folder) {
+        return Err(format!(
+            "`folder` must be a vault-relative path such as \"projects/acme\": no \"..\", leading \"/\", backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got \"{value}\"."
+        ));
+    }
+    Ok(Some(folder.to_string()))
+}
+
 pub(super) fn required_string(args: &Map<String, Value>, key: &str) -> Result<String, String> {
     match string_arg(args, key)? {
         Some(text) if !text.trim().is_empty() => Ok(text),
@@ -691,17 +706,22 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "create_note",
-            description: "Create a new note with a title, optional Markdown body, tags and properties. Fails if a note with that title already exists.",
+            description: "Create a new note with a title, optional Markdown body, tags and properties. It goes in `notes/` (or a tag type's home folder), or in `folder` when you pass one (created as needed). If a note already has that file path, the new one gets a number suffix (`-2`, `-3`…) instead of replacing it.",
             effect: Effect::Add,
             properties: || json!({
                 "title": { "type": "string" },
                 "body": { "type": "string", "description": "Markdown placed under the title" },
                 "tags": { "type": "array", "items": { "type": "string" }, "description": "A tag whose type has a home folder places the note there" },
-                "properties": { "type": "object", "description": "Frontmatter values by key; lists as arrays" }
+                "properties": { "type": "object", "description": "Frontmatter values by key; lists as arrays" },
+                "folder": {
+                    "type": "string",
+                    "description": "Vault-relative folder for the note instead of `notes/`, such as `projects/acme`. No `..`, leading `/`, backslash, hidden (dot) segment, or `assets`/`audio-memos`"
+                }
             }),
             required: &["title"],
             build: |args| {
-                let mut invocation = Invocation::new("new");
+                let mut invocation =
+                    Invocation::new("new").option("folder", note_folder_arg(args)?);
                 for tag in string_list(args, "tags")? {
                     invocation = invocation.option("tag", Some(tag));
                 }

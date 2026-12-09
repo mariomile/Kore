@@ -95,6 +95,16 @@ pub fn may_contain_notes(path: &str) -> bool {
     }
 }
 
+/// Whether `folder` is a graph-relative folder notes may be created in:
+/// every segment passes [`is_note`]'s rules (no `..`, leading `/`, backslash,
+/// empty or hidden segment) and the root tree is not one the vault keeps
+/// attachments in (`assets/`, `audio-memos/`). Asks those same two functions
+/// about a note inside the folder, like core's `isNoteFolder`, so no rule is
+/// copied.
+pub fn is_note_folder(folder: &str) -> bool {
+    is_note(&format!("{folder}/note.md")) && may_contain_notes(folder)
+}
+
 /// Convert a native relative path into its canonical wire form.
 ///
 /// Fails closed on everything that cannot round-trip the IPC boundary:
@@ -320,5 +330,33 @@ mod tests {
         assert_eq!(icloud_placeholder_target("a.md.icloud"), None);
         assert_eq!(icloud_placeholder_target(".a.md"), None);
         assert_eq!(icloud_placeholder_target(".icloud"), None);
+    }
+}
+
+#[cfg(test)]
+mod note_folder_tests {
+    use super::is_note_folder;
+
+    #[test]
+    fn accepts_visible_folders_and_rejects_escaping_hidden_or_reserved_ones() {
+        for folder in ["projects", "projects/acme", "tags", "templates"] {
+            assert!(is_note_folder(folder), "{folder}");
+        }
+        for folder in [
+            "../x",
+            "a/../x",
+            "/abs",
+            r"a\b",
+            ".kore",
+            "a/.hidden",
+            "a//b",
+            "a/",
+            "",
+            "assets",
+            "Audio-Memos/x",
+            "C:/x",
+        ] {
+            assert!(!is_note_folder(folder), "{folder}");
+        }
     }
 }

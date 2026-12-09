@@ -124,15 +124,31 @@ struct TodayScreen: View {
     private var header: some View {
         let week = IsoWeek(date: heading ?? day).week
         let onToday = Calendar.current.isDateInToday(day)
-        return ZStack {
+        // Tauri's three columns: the month centred in the room the settings
+        // button and the pills leave, shrinking or truncating before it
+        // ever runs under them.
+        return HeaderColumns {
+            Button { showSettings = true } label: {
+                KoreIcon(name: "Settings", size: 22)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Settings")
+
             Button { showMonth = true } label: {
                 HStack(spacing: Tokens.space1) {
                     Text(day.formatted(.dateTime.month(.wide).year()))
                         .font(.inter(19, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .truncationMode(.tail)
                         .contentTransition(.identity)
                     KoreIcon(name: "ChevronDown", size: 16)
                         .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .layoutPriority(1)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -140,52 +156,75 @@ struct TodayScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Pick a day, \(day.formatted(.dateTime.month(.wide).year()))")
 
-            HStack {
-                Button { showSettings = true } label: {
-                    KoreIcon(name: "Settings", size: 22)
+            HStack(spacing: Tokens.space2) {
+                // Away from today, a pill brings you back. It keeps its room
+                // on today (only fades), so the month never moves.
+                Button { go(to: .now) } label: {
+                    Text("Today")
+                        .font(.inter(15, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Settings")
-                Spacer()
-                HStack(spacing: Tokens.space2) {
-                    // Away from today, a pill brings you back.
-                    if !onToday {
-                        Button { go(to: .now) } label: {
-                            Text("Today")
-                                .font(.inter(15, .semibold))
-                                .foregroundStyle(Color(token: Tokens.accent))
-                                .padding(.horizontal, Tokens.space3)
-                                .frame(minWidth: 44, minHeight: 36)
-                                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                    }
-                    // The week, Kore's W pill: opens the weekly note of the week under the strip.
-                    Button { openNote(IsoWeek(date: heading ?? day).summary) } label: {
-                        Text("W\(week)")
-                            .font(.inter(15, .semibold))
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .contentTransition(.numericText())
-                            .padding(.horizontal, Tokens.space3)
-                            .frame(minWidth: 44, minHeight: 36)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel("Open week \(week)")
+                .opacity(onToday ? 0 : 1)
+                .disabled(onToday)
+                .accessibilityHidden(onToday)
+                .animation(.easeOut(duration: 0.15), value: onToday)
+                // The week, Kore's W pill: opens the weekly note of the week under the strip.
+                Button { openNote(IsoWeek(date: heading ?? day).summary) } label: {
+                    Text("W\(week)")
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, Tokens.space3)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .animation(.snappy, value: onToday)
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Open week \(week)")
             }
         }
     }
 
+}
+
+/// Three columns, Tauri's `grid-cols-[1fr_auto_1fr]`: the leading and
+/// trailing views at their own size, the middle one centred on the row
+/// when it fits, else moved into the room between them, never over them.
+private struct HeaderColumns: Layout {
+    var spacing: CGFloat = Tokens.space2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = subviews.map { $0.sizeThatFits(.unspecified).height }
+        return CGSize(width: proposal.width ?? 0, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let leading = subviews[0].sizeThatFits(.unspecified)
+        let trailing = subviews[2].sizeThatFits(.unspecified)
+        // The room between the two sides; the middle sits on the row's
+        // centre when it fits there, else slides toward the narrower side.
+        let lo = bounds.minX + leading.width + spacing
+        let hi = bounds.maxX - trailing.width - spacing
+        let room = max(0, hi - lo)
+        let width = min(subviews[1].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
+        let x = min(max(bounds.midX - width / 2, lo), hi - width)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+    }
 }
 
 /// Page-by-page paging that tells where a flick will land the moment the
@@ -202,7 +241,7 @@ private struct ReportingPaging: ScrollTargetBehavior {
     }
 }
 
-/// One day's page: the day in the accent, its meetings, then the daily note.
+/// One day's page: the day (in the accent on today), its meetings, then the daily note.
 private struct DayPage: View {
     let day: Date
     /// Each page reads its own day: one shared reader showed whichever of
@@ -216,10 +255,11 @@ private struct DayPage: View {
     var body: some View {
         let path = store.daily.path(for: day)
         VStack(spacing: 0) {
-            Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+            // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today.
+            Text(day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day()))
                 .font(.inter(30, .bold))
                 .kerning(-0.02 * 30)
-                .foregroundStyle(Color(token: Tokens.accent))
+                .foregroundStyle(Color(token: Calendar.current.isDateInToday(day) ? Tokens.accent : Tokens.text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -385,8 +425,11 @@ struct WeekStrip: View {
                                         .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
+                        // A daily note takes the marker; otherwise today keeps
+                        // its accent dot while another day is selected (Tauri's week row).
                         Circle()
-                            .fill(Color(token: hasNote(day) ? Tokens.textMuted : .clear))
+                            .fill(Color(token: hasNote(day) ? Tokens.textMuted : (isToday && !isSelected) ? Tokens.accent : .clear))
+                            .opacity(hasNote(day) ? 0.5 : 1)
                             .frame(width: 4, height: 4)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)

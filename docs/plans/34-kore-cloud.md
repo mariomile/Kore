@@ -35,7 +35,7 @@ in the user's account; Kore operates nothing.
 - **Agents** use `/mcp`: stateless JSON-RPC (no session), the same tool names
   and arguments as `kore mcp` for the subset Kore Cloud serves (`vault_guide`,
   `search`, `read_note`, `recent_notes`, `append_to_note`, `edit_note`,
-  `create_note`, `set_properties`) and the vault's `AGENTS.md` (else
+  `create_note`, `set_properties`, plus Cloud-only `move_note`) and the vault's `AGENTS.md` (else
   `CLAUDE.md`) inlined in `instructions` up to 12,000 characters. Claude and
   ChatGPT sign in through OAuth (`@cloudflare/workers-oauth-provider`: DCR,
   client metadata documents, PKCE); the consent page asks for the owner key and names the agent.

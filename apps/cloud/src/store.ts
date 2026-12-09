@@ -164,6 +164,27 @@ const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
+/**
+ * What a guarded batch requires before it writes anything: the note at
+ * `path` is live at exactly `version`, or, with `version` 0, is not live.
+ */
+export interface WritePrecondition {
+  path: string
+  version: number
+}
+
+/**
+ * Aborts the batch it is in when a precondition fails: it inserts a NULL
+ * into a NOT NULL column exactly when the note's live version is not the
+ * one required, and D1 rolls back a batch whose statement fails. One indexed
+ * row read; nothing is inserted when the precondition holds.
+ */
+const PRECONDITION = `INSERT INTO counters(name, value) SELECT 'precondition', NULL
+  WHERE coalesce((SELECT version FROM notes WHERE path = ?1 AND deleted = 0), 0) <> ?2`
+
+/** How D1 (and SQLite) report the {@link PRECONDITION} that aborted a batch. */
+const PRECONDITION_FAILED = /NOT NULL constraint failed: counters\.value/
+
 /** Quote every term so input is never FTS5 syntax; the last one matches as a prefix. */
 export function ftsQuery(query: string): string {
   const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
@@ -318,6 +339,26 @@ export class NoteStore {
     return results.map(toStored)
   }
 
+  /**
+   * Live notes whose search text holds `path` (without `.md`) as one phrase:
+   * every note that may link to it by path. A superset, since the phrase can
+   * also occur in prose or inside a longer path, so callers confirm each one
+   * by parsing it. An FTS lookup, never a walk of the notes table; unranked,
+   * so it stops after `limit` matches instead of scoring them all.
+   */
+  async mentioning(path: string, limit: number): Promise<StoredNote[]> {
+    const phrase = path.replace(/\.md$/, '').replaceAll('"', '""')
+    const { results } = await this.#db
+      .prepare(
+        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author
+         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+         WHERE notes_fts MATCH ?1 AND n.deleted = 0 LIMIT ?2`,
+      )
+      .bind(`text : "${phrase}"`, limit)
+      .all<NoteRow>()
+    return results.map(toStored)
+  }
+
   /** Live note counts per top-level folder (`''` is the vault root), from the trigger-kept tally. */
   async folders(): Promise<{ folder: string; notes: number }[]> {
     const { results } = await this.#db
@@ -359,11 +400,30 @@ export class NoteStore {
    * succeeds with its current version.
    */
   async writeMany(requests: readonly WriteRequest[]): Promise<WriteOutcome[]> {
+    return (await this.writeManyIf([], requests)) ?? []
+  }
+
+  /**
+   * {@link writeMany}, all or nothing on `preconditions`: when any fails,
+   * the whole batch rolls back and this returns null, having written
+   * nothing. The requests' own version checks still decide each write alone,
+   * as in `writeMany`, once the preconditions hold.
+   */
+  async writeManyIf(
+    preconditions: readonly WritePrecondition[],
+    requests: readonly WriteRequest[],
+  ): Promise<WriteOutcome[] | null> {
     if (requests.length === 0) {
       return []
     }
     const now = this.#now()
-    const statements: D1PreparedStatement[] = [this.#db.prepare(RESERVE_SEQ).bind(requests.length)]
+    const guards = preconditions.map(({ path, version }) =>
+      this.#db.prepare(PRECONDITION).bind(path, version),
+    )
+    const statements: D1PreparedStatement[] = [
+      ...guards,
+      this.#db.prepare(RESERVE_SEQ).bind(requests.length),
+    ]
     for (const [index, request] of requests.entries()) {
       const offset = requests.length - 1 - index
       if (request.source === null) {
@@ -401,9 +461,17 @@ export class NoteStore {
         .prepare('DELETE FROM note_versions WHERE replaced_at < ?1')
         .bind(before(now, HISTORY_DAYS * 86_400_000)),
     )
-    const results = await this.#db.batch<{ version: number; seq: number }>(statements)
+    let results: D1Result<{ version: number; seq: number }>[]
+    try {
+      results = await this.#db.batch<{ version: number; seq: number }>(statements)
+    } catch (error) {
+      if (guards.length > 0 && error instanceof Error && PRECONDITION_FAILED.test(error.message)) {
+        return null
+      }
+      throw error
+    }
     const outcomes: (WriteOutcome | null)[] = requests.map((_, index) => {
-      const row = results[index + 1]?.results[0]
+      const row = results[guards.length + index + 1]?.results[0]
       return row === undefined ? null : { status: 'ok', version: row.version, seq: row.seq }
     })
     const newest = Math.max(

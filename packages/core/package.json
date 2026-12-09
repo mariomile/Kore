@@ -21,6 +21,7 @@
     "./cloud/storage-plan": "./src/cloud/storage-plan.ts",
     "./cloud/upload": "./src/cloud/upload.ts",
     "./sync/mass-deletion": "./src/sync/mass-deletion.ts",
+    "./indexing/rename": "./src/indexing/rename.ts",
     "./cyber-brain/brief": "./src/cyber-brain/brief.ts",
     "./cyber-brain/episode": "./src/cyber-brain/episode.ts",
     "./cyber-brain/format": "./src/cyber-brain/format.ts",

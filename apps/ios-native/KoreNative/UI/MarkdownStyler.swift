@@ -49,6 +49,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         .kern: 0,
     ]
 
+    /// A list line's own marker (`- `, `- [ ] `), invisible and taking no
+    /// room, but in the body font: an empty item keeps a body-text line, so
+    /// its caret is text height and its dot sits on the text's centre.
+    /// The nesting indent before it stays plain hidden (tabs have no width
+    /// of their own to cancel).
+    private func collapseMarker(_ s: NSMutableAttributedString, _ range: NSRange) {
+        let text = s.string as NSString
+        for i in range.location..<NSMaxRange(range) {
+            let one = NSRange(location: i, length: 1)
+            let width = text.substring(with: one).size(withAttributes: [.font: body]).width
+            s.addAttributes([.font: body, .foregroundColor: UIColor.clear, .kern: -width], range: one)
+        }
+    }
+
     private lazy var paragraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
         p.lineHeightMultiple = Tokens.lineHeight(1.15)
@@ -484,7 +498,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let done = (lineText as NSString).substring(with: m.range(at: 3)).lowercased() == "x"
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
             // The marker stays drawn on the caret's line too: the text never jumps.
-            s.addAttributes(Self.hidden, range: at(m.range))
+            s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
+            collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
             s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gutter: 30), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
@@ -498,7 +513,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.bullet.firstMatch(in: lineText, range: local) {
             // The marker stays drawn on the caret's line too: the text never jumps.
-            s.addAttributes(Self.hidden, range: at(m.range))
+            s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
+            collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
             s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gutter: 22), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
@@ -601,7 +617,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // footer, with a dot for a caret.
         p.minimumLineHeight = (body.lineHeight * p.lineHeightMultiple).rounded(.up)
         p.paragraphSpacing = 4
+        Self.collapseTabs(p)
         return p
+    }
+
+    /// A nesting tab is hidden but would still jump to the next tab stop
+    /// (28pt stops pushed a level out by up to 56pt): with stops every half
+    /// point it takes no room, and the indent comes from the depth alone.
+    private static func collapseTabs(_ p: NSMutableParagraphStyle) {
+        p.tabStops = []
+        p.defaultTabInterval = 0.5
     }
 
     /// While editing a list line, it wraps under its text, not under the marker.
@@ -612,6 +637,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.headIndent = p.firstLineHeadIndent + width
         p.lineHeightMultiple = Tokens.lineHeight(1.15)
         p.paragraphSpacing = 4
+        Self.collapseTabs(p)
         return p
     }
 
@@ -1353,10 +1379,12 @@ final class MarkerFragment: NSTextLayoutFragment {
         guard let marker, let line = textLineFragments.first else { return }
         let traits = host?.traitCollection ?? UITraitCollection.current
         let bounds = line.typographicBounds
-        let textStart = line.locationForCharacter(at: marker.hiddenLength)
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
-        let centerY = baseline - Tokens.prose(Tokens.bodySize).capHeight / 2
-        let textX = point.x + bounds.minX + textStart.x
+        let centerY = baseline - Tokens.prose(Tokens.bodySize).xHeight / 2
+        // From the paragraph's indent, not the glyphs: an empty item's
+        // collapsed marker would otherwise shift its dot off the column.
+        let indent = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        let textX = point.x + columnLeft + (indent?.firstLineHeadIndent ?? 0)
 
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }

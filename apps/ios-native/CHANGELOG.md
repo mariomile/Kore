@@ -6,6 +6,10 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.2.8
+
+- On an empty day, "Write about your day" sits on the first line under the day's title instead of over it.
+
 ## 0.2.7
 
 - Typing in a long note is fast again: every key used to lay out the whole note.

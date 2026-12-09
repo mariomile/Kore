@@ -39,6 +39,41 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(a.frame.maxX <= b.frame.minX || b.frame.maxX <= a.frame.minX, message)
     }
 
+    /// An empty day: "Write about your day" sits on the first line under
+    /// the day's title, never over it (device feedback on 0.2.7,
+    /// bench/feedback/2026-12-09/native-027-daily-placeholder-overlap.png).
+    func testEmptyDayPlaceholderUnderTitle() {
+        // A day of this week two days from today, with no note.
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        let weekday = (calendar.component(.weekday, from: .now) + 5) % 7
+        let date = calendar.date(byAdding: .day, value: weekday >= 2 ? -2 : 2, to: .now)!
+        let iso = date.formatted(.iso8601.year().month().day())
+        try? FileManager.default.removeItem(atPath: (env["KORE_VAULT"] ?? "") + "/daily/\(iso).md")
+        // Without the seeded bullet an empty day shows the placeholder, at a large text size.
+        launch(["-editor.defaultBullet", "NO", "-editor.textSize", "21"])
+        let day = app.buttons[date.formatted(date: .complete, time: .omitted)].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 4))
+        day.tap()
+        p(1.5)
+        // The pager keeps the days beside it alive: the one on screen.
+        XCTAssertTrue(app.staticTexts["editor-placeholder"].firstMatch.waitForExistence(timeout: 4), "the empty day shows its placeholder")
+        let placeholder = try! XCTUnwrap(app.staticTexts.matching(identifier: "editor-placeholder").allElementsBoundByIndex
+            .first { $0.frame.minX >= 0 && $0.frame.width > 0 }, "a placeholder on screen")
+        // The day's title, as "Monday, December 7" in any locale's order.
+        let titleText = date.formatted(.dateTime.weekday(.wide))
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", titleText, date.formatted(.dateTime.month(.wide)))).firstMatch
+        XCTAssertTrue(title.exists, "the day's title \(titleText) shows")
+        shot("v33-daily-empty-placeholder")
+        XCTAssertGreaterThanOrEqual(placeholder.frame.minY, title.frame.maxY, "the placeholder is drawn over the title: \(placeholder.frame) vs \(title.frame)")
+        // A tap on it puts the caret on that line, and the first letter replaces it.
+        placeholder.tap()
+        p(0.8)
+        app.typeText("H")
+        p(0.6)
+        XCTAssertFalse(placeholder.isHittable, "the placeholder hides once there is text")
+    }
+
     func testHeaderAndXCard() {
         launch()
         shot("v30-daily-today")

@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.181.0 (2026-12-09): #891 sidebar section search.
 - 0.180.0 (2026-12-08): #881 flat types, table search, folder children; #882 agent names; #888 Show pill.
 - 0.179.0 (2026-12-08): #880 no keychain prompt after updates; #879 iPhone Sync row shows Kore Cloud.
 - 0.178.0 (2026-12-08): #883 traffic lights on the search row, New chat in tab menu.

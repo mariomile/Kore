@@ -28,7 +28,7 @@ final class BlockTests: XCTestCase {
     }
 
     private func row(_ n: Int) -> CGFloat {
-        CGFloat(Double(env["KORE_ROW_\(n)"] ?? "") ?? [0, 191, 219, 247, 275, 302][n])
+        CGFloat(Double(env["KORE_ROW_\(n)"] ?? "") ?? [0, 241, 274, 307, 341, 373][n])
     }
 
     private func swipe(row n: Int, left: Bool) {

@@ -325,7 +325,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         if !endsWithNewline, joined.hasSuffix("\n") { joined.removeLast() }
         let heldStart = span.location + pieces.prefix(order.firstIndex(of: held) ?? 0).reduce(0) { $0 + ($1 as NSString).length }
         let editing = view.isFirstResponder
-        view.textStorage.replaceCharacters(in: span, with: joined)
+        view.edit(span, joined)
         if editing {
             let now = view.textStorage.string as NSString
             let line = now.lineRange(for: NSRange(location: min(heldStart, max(0, now.length - 1)), length: 0))

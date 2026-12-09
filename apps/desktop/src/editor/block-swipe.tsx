@@ -34,6 +34,7 @@ import {
   type BlockSwipe,
 } from './block-swipe-gestures'
 import { createSwipeMark, type SwipeMark } from './block-swipe-mark'
+import { blockElementAt, TAP_SLOP_PX, tapSelection, watchOutsideTaps } from './block-selection-taps'
 import { slideBack } from './block-drag-motion'
 import { whenEditorMounted } from './when-editor-mounted'
 
@@ -53,9 +54,6 @@ const LONG_PRESS_SELECTED_MS = 200
 const PRESS_GUARD_MS = 100
 const PRESS_GUARD_RELEASE_MS = 400
 
-/** Finger travel under which a touch on a selecting editor counts as a tap. */
-const TAP_SLOP_PX = 10
-
 /** Finger travel that turns a held block into a dragged one. */
 const DRAG_SLOP_PX = 6
 
@@ -66,10 +64,11 @@ const DRAG_SLOP_PX = 6
  * it off on the touch surface. Craft's answer is the sideways swipe: drag a
  * block left and it follows the finger; past the commit point it ticks and
  * shows selected at once, and on release it springs back into line, with
- * the action bar taking the tab bar's place. Drag right to complete a task
- * or nest the block under the one above. While blocks are selected the
- * keyboard stays down and a tap on any block adds it to the selection or
- * drops it.
+ * the action bar taking the tab bar's place. The same swipe on a selected
+ * block lets it go. Drag right to complete a task or nest the block under
+ * the one above. While blocks are selected the keyboard stays down, a tap on
+ * any block adds it to the selection or drops it, and a tap anywhere else on
+ * the page (blank space under the text included) clears the selection.
  *
  * Reordering is the hold: keep a finger on a block and it is selected, keep
  * it down and move, and the selected blocks lift and follow the finger to
@@ -145,9 +144,9 @@ export function BlockSwipeGestures({
       let startBox: DOMRect | null = null
       // What the swipe would do if let go now; null below the commit point.
       let committed: BlockSwipe | null = null
-      // The start block was selected before this swipe (it stays selected).
+      // The start block was selected before this swipe: the swipe lets it go.
       let wasSelected = false
-      // A committed select already shows its block as selected.
+      // A committed swipe already shows its block toggled.
       let selectShown = false
       let swept = 0
       let pressTimer: ReturnType<typeof setTimeout> | null = null
@@ -209,16 +208,14 @@ export function BlockSwipeGestures({
         drag = null
       }
 
-      const blockElement = (position: number): HTMLElement | null => {
-        const range = blockRangeAt(view.state.doc, position)
-        if (range === null) return null
-        const node = view.nodeDOM(range.from)
-        return node instanceof HTMLElement ? node : null
-      }
-
       const isSelectedAt = (position: number): boolean => {
         const from = blockRangeAt(view.state.doc, position)?.from
         return selectedBlocks(view.state).some((block) => block.from === from)
+      }
+
+      const toggleStart = (): void => {
+        if (startPosition === null) return
+        view.dispatch(withBlockSelection(view.state.tr, { type: 'toggle', anchor: startPosition }))
       }
 
       const selectStart = (): void => {
@@ -229,30 +226,26 @@ export function BlockSwipeGestures({
 
       /**
        * The swipe crossed its commit point, either way: a tick, and a select
-       * shows its block selected at once (Craft's way) unless the keyboard
-       * is up, where dropping it mid-gesture would shift the note under the
-       * finger; that select lands on release.
+       * shows its block toggled at once (Craft's way: selected, or let go
+       * when it already was) unless the keyboard is up, where dropping it
+       * mid-gesture would shift the note under the finger; that select lands
+       * on release.
        */
       const setCommitted = (next: BlockSwipe | null): void => {
         if (next === committed) return
         // Coming back under the commit point lets go: a lighter tick than
         // the one that took hold.
         if (next === null) haptic('selection')
-        if (committed === 'select' && selectShown && !wasSelected && startPosition !== null) {
-          view.dispatch(
-            withBlockSelection(view.state.tr, { type: 'toggle', anchor: startPosition }),
-          )
-        }
+        // Take back what the commit showed.
+        if (committed === 'select' && selectShown) toggleStart()
         selectShown = false
         committed = next
         if (next === null) return
         if (next === 'select' && !view.hasFocus()) {
           selectShown = true
+          toggleStart()
           // A block joining the selection ticks through the action bar.
-          if (!wasSelected) {
-            selectStart()
-            return
-          }
+          if (!wasSelected) return
         }
         haptic('selection')
       }
@@ -300,10 +293,10 @@ export function BlockSwipeGestures({
       /** Claim the drag as a swipe on the block under its start. */
       const claim = (): void => {
         claimed = true
-        followed = startPosition === null ? null : blockElement(startPosition)
+        followed = startPosition === null ? null : blockElementAt(view, startPosition)
         startBox = followed?.getBoundingClientRect() ?? null
         wasSelected = startPosition !== null && isSelectedAt(startPosition)
-        if (startBox !== null) mark = createSwipeMark(startBox, SELECT_DIRECTION)
+        if (startBox !== null) mark = createSwipeMark(startBox, SELECT_DIRECTION, wasSelected)
         if (followed !== null && typeof followed.animate === 'function') {
           follow = followed.animate(
             [
@@ -328,7 +321,7 @@ export function BlockSwipeGestures({
         if (startBox !== null && y >= startBox.top && y <= startBox.bottom) return
         const over = view.posAtCoords({ left: x, top: y })?.pos
         if (over === undefined || isSelectedAt(over)) return
-        if (swept === 0 && !selectShown && !wasSelected) selectStart()
+        if (swept === 0 && !selectShown) selectStart()
         selectShown = true
         swept += 1
         view.dispatch(withBlockSelection(view.state.tr, { type: 'add', anchor: over }))
@@ -380,7 +373,8 @@ export function BlockSwipeGestures({
           if (follow !== null) follow.currentTime = ((offset + FOLLOW_MAX_PX) / FOLLOW_MAX_PX) * 500
           mark?.update(Math.max(0, selectTravel(offset)), committed === 'select')
         }
-        if (committed === 'select') sweep(touch.clientX, touch.clientY, deltaY)
+        // Only a swipe that selects sweeps; one that lets a block go stays on it.
+        if (committed === 'select' && !wasSelected) sweep(touch.clientX, touch.clientY, deltaY)
       }
 
       const onTouchCancel = (): void => {
@@ -416,13 +410,15 @@ export function BlockSwipeGestures({
         }
         clearGuard()
 
-        // A tap while selecting adds or drops the block under it, and must
-        // not land a caret (which would raise the keyboard).
+        // A tap while selecting adds or drops the block under it, or clears
+        // the selection when it lands beside every block (the blank page
+        // under the text), and must not land a caret (which would raise the
+        // keyboard).
         if (!claimed && hasBlockSelection(view.state)) {
           reset()
-          if (Math.hypot(deltaX, deltaY) <= TAP_SLOP_PX && position !== null) {
+          if (Math.hypot(deltaX, deltaY) <= TAP_SLOP_PX) {
             if (event.cancelable) event.preventDefault()
-            view.dispatch(withBlockSelection(view.state.tr, { type: 'toggle', anchor: position }))
+            tapSelection(view, position, touch.clientY)
           }
           return
         }
@@ -438,22 +434,24 @@ export function BlockSwipeGestures({
         if (swipe === null || position === null) return
 
         if (swipe === 'select') {
-          // Swipe left: the block is selected as a block (already, unless
-          // the keyboard was up).
+          // Swipe left: the block is selected as a block, or let go (already,
+          // unless the keyboard was up).
           if (!shown) {
             if (view.hasFocus()) editor.blur()
-            view.dispatch(
-              withBlockSelection(view.state.tr, {
-                type: 'add',
-                anchor: position,
-              }),
-            )
+            view.dispatch(withBlockSelection(view.state.tr, { type: 'toggle', anchor: position }))
           }
           return
         }
         // Swipe right, the quick action.
         runSwipeAction(editor, position)
       }
+
+      // A tap on the page around the editor clears the selection, as Done does.
+      const stopOutsideTaps = watchOutsideTaps(dom, () => {
+        if (!view.isDestroyed && hasBlockSelection(view.state)) {
+          view.dispatch(withBlockSelection(view.state.tr, { type: 'clear' }))
+        }
+      })
 
       // While a block is held, dragged or selected, iOS must not start its
       // own drag of the text under the finger: it took over Kore's drag
@@ -472,6 +470,7 @@ export function BlockSwipeGestures({
       window.addEventListener('touchcancel', onTouchCancel, { passive: true })
       window.addEventListener('dragstart', onDragStart, { capture: true })
       cleanup = () => {
+        stopOutsideTaps()
         dom.removeEventListener('touchstart', onTouchStart)
         window.removeEventListener('touchmove', onTouchMove)
         window.removeEventListener('touchend', onTouchEnd)

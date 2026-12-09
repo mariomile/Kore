@@ -2159,10 +2159,14 @@ html[data-sidebar-resizing] aside {
 .ProseMirror table.kore-block-selected {
   overflow: visible;
 }
+/* The card comes in whole: only its tint fades, never its opacity or size.
+   An opacity or transform animation gets a compositing layer of its own in
+   WebKit, which on iPhone drew the card's edges above and below the block a
+   beat before the part over the block, so the selection arrived in strips
+   (Mario, 2026-12-09). A colour change repaints the card as one shape. */
 @keyframes kore-block-select-in {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    background-color: transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {

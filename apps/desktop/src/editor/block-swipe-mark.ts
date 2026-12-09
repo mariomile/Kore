@@ -11,7 +11,7 @@ import { SWIPE_COMMIT_PX } from './block-swipe-gestures'
  * claimed swipe keeps the page from scrolling, so a fixed place stays put.
  */
 export interface SwipeMark {
-  /** The block is `offset` pixels along toward selecting; `committed` once it is past the commit point. */
+  /** The block is `offset` pixels along toward toggling; `committed` once it is past the commit point. */
   update: (offset: number, committed: boolean) => void
   /** Take the mark away. */
   remove: () => void
@@ -36,9 +36,10 @@ const FIRST_LINE_PX = 44
 /**
  * A mark beside `box` (the swiped block's place at rest), on the side the
  * block uncovers: `direction` is -1 when the block slides left, so the mark
- * sits by its right edge.
+ * sits by its right edge. On a block that is already selected (`selected`)
+ * the swipe lets it go, so the ring starts filled and empties at the commit.
  */
-export function createSwipeMark(box: DOMRect, direction: -1 | 1): SwipeMark {
+export function createSwipeMark(box: DOMRect, direction: -1 | 1, selected = false): SwipeMark {
   const mark = document.createElement('div')
   mark.className = 'kore-swipe-mark'
   mark.innerHTML = CHECK_SVG
@@ -46,7 +47,8 @@ export function createSwipeMark(box: DOMRect, direction: -1 | 1): SwipeMark {
   mark.style.top = `${box.top + Math.min(box.height, FIRST_LINE_PX) / 2}px`
   mark.style.opacity = '0'
   document.body.appendChild(mark)
-  let shownCommitted = false
+  if (selected) mark.toggleAttribute('data-committed', true)
+  let shownChecked = selected
 
   return {
     update(offset, committed) {
@@ -59,9 +61,10 @@ export function createSwipeMark(box: DOMRect, direction: -1 | 1): SwipeMark {
       mark.style.left = `${edge + direction * (travel / 2)}px`
       mark.style.opacity = String(progress)
       mark.style.transform = `scale(${MIN_SCALE + (1 - MIN_SCALE) * (committed ? 1 : progress)})`
-      if (committed !== shownCommitted) {
-        shownCommitted = committed
-        mark.toggleAttribute('data-committed', committed)
+      const checked = committed !== selected
+      if (checked !== shownChecked) {
+        shownChecked = checked
+        mark.toggleAttribute('data-committed', checked)
       }
     },
     remove() {

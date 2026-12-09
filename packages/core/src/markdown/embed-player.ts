@@ -87,6 +87,48 @@ function youtubeId(host: string, parts: readonly string[], url: URL): string | n
   return null
 }
 
+/** One YouTube video a link addresses, and the second it starts at. */
+export interface YouTubeVideoRef {
+  readonly videoId: string
+  readonly startSeconds: number | null
+}
+
+/** The YouTube video `url` addresses (any of its URL shapes), or null. */
+export function youtubeVideoRef(url: string): YouTubeVideoRef | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
+  const videoId = youtubeId(host, parsed.pathname.split('/').filter(Boolean), parsed)
+  if (videoId === null || videoId.length < 6 || !SAFE_SEGMENT.test(videoId)) {
+    return null
+  }
+  const time = parsed.searchParams.get('t') ?? parsed.searchParams.get('start') ?? ''
+  return { videoId, startSeconds: startSeconds(time) }
+}
+
+/**
+ * The player a host drives itself: YouTube's no-cookie embed with its
+ * JavaScript API on, so the page can read the playing second (to save a
+ * moment) and seek it (a moment's link). Loaded only on Play, like every
+ * player here.
+ */
+export function youtubeApiPlayerUrl(video: YouTubeVideoRef, origin: string): string {
+  const player = new URL(`https://www.youtube-nocookie.com/embed/${video.videoId}`)
+  player.searchParams.set('autoplay', '1')
+  player.searchParams.set('rel', '0')
+  player.searchParams.set('playsinline', '1')
+  player.searchParams.set('enablejsapi', '1')
+  player.searchParams.set('origin', origin)
+  if (video.startSeconds !== null) {
+    player.searchParams.set('start', String(video.startSeconds))
+  }
+  return player.href
+}
+
 /**
  * YouTube resolves through `youtube-nocookie.com`, and Vimeo with `dnt=1`:
  * the player loads only on a click, so the request says the reader pressed

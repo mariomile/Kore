@@ -152,6 +152,9 @@ async function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
 /** One in-flight or settled lookup per URL, for the life of the session. */
 const previews = new Map<string, Promise<LinkPreview | null>>()
 
+/** The previews {@link previews} settled to, readable without waiting. */
+const settled = new Map<string, LinkPreview>()
+
 /** Bound concurrent outbound fetches + DOMParser parses during link-heavy scroll. */
 const MAX_CONCURRENT_PREVIEWS = 3
 let activePreviewFetches = 0
@@ -299,6 +302,7 @@ export function loadLinkPreview(
     if (saved !== null) {
       const ready = Promise.resolve(saved)
       previews.set(url, ready)
+      settled.set(url, saved)
       return ready
     }
   }
@@ -307,6 +311,7 @@ export function loadLinkPreview(
     (preview) => {
       if (preview !== null) {
         savePreview(url, preview, now())
+        settled.set(url, preview)
       }
       return preview
     },
@@ -317,4 +322,22 @@ export function loadLinkPreview(
   )
   previews.set(url, pending)
   return pending
+}
+
+/**
+ * The preview for `url` already on hand, fetched this session or saved on
+ * the device, or null. Never fetches: a surface that only decorates a link
+ * (a Mention's mark, a title to name it by) reads what is known and asks
+ * no host.
+ */
+export function knownLinkPreview(url: string, now: number = Date.now()): LinkPreview | null {
+  const known = settled.get(url)
+  if (known !== undefined) {
+    return known
+  }
+  const saved = savedPreview(url, now)
+  if (saved !== null) {
+    settled.set(url, saved)
+  }
+  return saved
 }

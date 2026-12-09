@@ -143,7 +143,7 @@
   width: 0.95rem;
   color: var(--text-secondary);
 }
-.kore-editor .kore-link-card-icon[data-brand='linkedin'] {
+.kore-editor :is(.kore-link-card-icon, .kore-mention-icon)[data-brand='linkedin'] {
   color: #0a66c2;
 }
 
@@ -169,6 +169,7 @@
 }
 .kore-editor .kore-link-card-name {
   overflow: hidden;
+  background-color: var(--surface);
   color: var(--text);
   font-weight: 650;
   text-overflow: ellipsis;
@@ -533,4 +534,201 @@
   & > blockquote img {
     border-radius: var(--radius-lg, 10px);
   }
+}
+
+/* Mentions (link-mention-plugin): a titled web link in a line reads as a
+   pill, the site's mark then the link's words, sized to sit in the line
+   like a date chip. The link's own characters stay in the text behind it
+   until the caret touches them. */
+.kore-editor .kore-mention {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.35em;
+  margin: 0 0.05em;
+  padding: 0.1em 0.6em 0.1em 0.2em;
+  border-radius: 999px;
+  background-color: var(--surface-hover);
+  color: var(--text);
+  line-height: 1.35;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kore-editor .kore-mention:hover {
+  background-color: var(--surface-active);
+}
+.kore-editor .kore-mention-mark {
+  display: inline-flex;
+  width: 1.3em;
+  height: 1.3em;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--surface);
+  color: var(--text-secondary);
+}
+.kore-editor .kore-mention-icon {
+  display: inline-flex;
+  width: 0.8em;
+  height: 0.8em;
+  align-items: center;
+  justify-content: center;
+}
+.kore-editor .kore-mention-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.kore-editor .kore-mention-favicon {
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  object-fit: contain;
+}
+.kore-editor .kore-mention-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kore-editor .kore-mention-source {
+  font-size: 0;
+  letter-spacing: 0;
+  opacity: 0;
+}
+/* The same pill in a read-only rendering (use-mention-dom): the link itself
+   takes the pill's shape, its favicon drawn in the mark's circle. */
+.kore-editor a.md-link.kore-mention-static {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  margin: 0 0.05em;
+  padding: 0.1em 0.6em 0.1em calc(1.65em);
+  border-radius: 999px;
+  background-color: var(--surface-hover);
+  color: var(--text);
+  line-height: 1.35;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.kore-editor a.md-link.kore-mention-static::before {
+  position: absolute;
+  top: 50%;
+  left: 0.2em;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 999px;
+  background: var(--kore-mention-favicon, none) center / 0.9em no-repeat var(--surface);
+  content: '';
+  translate: 0 -50%;
+}
+
+/* A YouTube Preview playing in the note (youtube-preview.ts): the video,
+   then a bar with the playing second and "Save moment". Scrolled out of
+   view it docks to the corner as a small player and keeps going; its slot
+   keeps the room so the note does not jump. */
+.kore-editor .kore-yt-slot {
+  display: block;
+}
+.kore-editor .kore-yt-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--meowdown-embed-radius, 0.75rem);
+  background-color: var(--surface-hover);
+}
+.kore-editor .kore-yt-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  /* The stage rounds the video and its bar as one card. */
+  border-radius: 0;
+  background-color: var(--surface-sunken);
+}
+.kore-editor .kore-yt-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.6rem 0.75rem;
+}
+.kore-editor .kore-yt-status,
+.kore-editor .kore-yt-clock {
+  color: var(--text-secondary);
+  font-size: 0.85em;
+}
+.kore-editor .kore-yt-clock {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.kore-editor .kore-yt-clock::before {
+  content: '· ';
+}
+/* The poster's title overlay would sit on the playing video, and the
+   resize corner on its bar. */
+.kore-editor .kore-yt-slot ~ [data-details],
+.kore-editor meowdown-embed-youtube:has(.kore-yt-slot) + .md-image-resize-handle {
+  display: none;
+}
+.kore-editor .kore-yt-save {
+  min-height: 2rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  background-color: var(--surface-active);
+  color: var(--text);
+  font-size: 0.85em;
+  font-weight: 550;
+  cursor: pointer;
+}
+.kore-editor .kore-yt-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: none;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--scrim) 55%, transparent);
+  color: var(--on-scrim);
+  cursor: pointer;
+}
+.kore-editor .kore-yt-close svg {
+  width: 1rem;
+  height: 1rem;
+}
+.kore-editor .kore-yt-stage[data-docked] {
+  position: fixed;
+  z-index: 40;
+  /* The popover's own box (youtube-preview.ts docks into the top layer). */
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background-color: var(--surface);
+  color: var(--text);
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, calc(env(safe-area-inset-bottom) + 4.5rem));
+  /* A corner of the window, never most of a phone's screen. */
+  width: min(20rem, 60vw);
+  border-radius: var(--radius-xl, 12px);
+  box-shadow: var(--shadow-pop);
+}
+.kore-editor .kore-yt-stage[data-docked] .kore-yt-close {
+  display: inline-flex;
+}
+.kore-editor .kore-yt-stage[data-docked] .kore-yt-bar {
+  padding: 0.4rem 0.6rem;
+}
+.kore-editor .kore-yt-stage[data-docked] .kore-yt-status {
+  display: none;
+}
+.kore-editor .kore-yt-stage[data-docked] .kore-yt-clock::before {
+  content: none;
 }

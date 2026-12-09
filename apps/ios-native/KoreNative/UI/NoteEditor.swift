@@ -1101,7 +1101,8 @@ struct NoteEditor: UIViewRepresentable {
             refreshOutline()
         }
 
-        /// Return in a list item starts the next item; return on an empty item ends the list.
+        /// Return in a list item starts the next item; on an empty nested item it
+        /// goes up a level, and on an empty top-level item it ends the list.
         private func continueList(in view: UITextView, at range: NSRange) -> Bool {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: range.location, length: 0))
@@ -1121,8 +1122,11 @@ struct NoteEditor: UIViewRepresentable {
             for (kind, pattern) in patterns.enumerated() {
                 guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
                 let marker = String(current[m])
-                if current.count == marker.count {
-                    // Empty item: drop the marker.
+                if current.count == marker.count, marker.first == " " || marker.first == "\t" {
+                    // Empty nested item: up a level, as Tauri's lists do.
+                    shiftIndent(by: -1, in: view)
+                } else if current.count == marker.count {
+                    // Empty top-level item: drop the marker.
                     view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (marker as NSString).length), with: "")
                     view.selectedRange = NSRange(location: line.location, length: 0)
                 } else {
@@ -1383,6 +1387,13 @@ struct NoteEditor: UIViewRepresentable {
         /// The caret's line shows its Markdown; when the caret changes line,
         /// the old line goes clean and the new one opens up.
         func textViewDidChangeSelection(_ textView: UITextView) {
+            // An empty last line takes its look from the typing attributes,
+            // which keep the line above's (a list's indent): plain text there.
+            let length = textView.textStorage.length
+            if textView.selectedRange == NSRange(location: length, length: 0),
+               length == 0 || (textView.textStorage.string as NSString).character(at: length - 1) == 10 {
+                textView.typingAttributes = styler.baseAttributes
+            }
             (textView as? NoteTextView)?.updateCaret()
             guard textView.isFirstResponder else { return }
             // The caret never rests inside a hidden list marker.

@@ -63,18 +63,28 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,
+    /// and list markers in a column one line high.
+    private lazy var lineMultiple: CGFloat = Tokens.lineHeight(Tokens.leadingRelaxed * body.pointSize / body.lineHeight)
+    private lazy var blockGap: CGFloat = (0.4 * body.pointSize).rounded()
+    /// `1lh`: the marker column, and each nesting step.
+    private lazy var listStep: CGFloat = (Tokens.leadingRelaxed * body.pointSize).rounded()
+
     private lazy var paragraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
-        p.lineHeightMultiple = Tokens.lineHeight(1.15)
-        p.paragraphSpacing = 2
+        p.lineHeightMultiple = lineMultiple
+        p.paragraphSpacing = blockGap
         return p
     }()
 
-    /// A blank line between blocks: a short gap, not a full empty line.
+    /// A blank line between blocks: markdown's block break, which Tauri
+    /// draws as no line at all (the block gap is the space). The caret's
+    /// own blank line stays full height.
     private lazy var blankParagraph: NSParagraphStyle = {
         let p = NSMutableParagraphStyle()
-        p.minimumLineHeight = 10
-        p.maximumLineHeight = 10
+        p.minimumLineHeight = 0.01
+        p.maximumLineHeight = 0.01
+        p.lineHeightMultiple = 0.01
         return p
     }()
 
@@ -475,14 +485,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let (size, weight): (CGFloat, Tokens.Weight) = switch level {
             case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .bold)
             // Tauri's section steps: H2 text-lg (18), H3 text-base (16), weight 650.
-            case 2: (19 + Tokens.bodySize - 17, .semibold)
-            case 3: (17 + Tokens.bodySize - 17, .semibold)
+            case 2: (18 + Tokens.bodySize - 17, .semibold)
+            case 3: (16 + Tokens.bodySize - 17, .semibold)
             default: (Tokens.bodySize, .semibold)
             }
             let p = NSMutableParagraphStyle()
-            p.paragraphSpacingBefore = level == 1 ? 0 : 6
-            p.paragraphSpacing = 4
-            p.lineHeightMultiple = 1.05
+            // Tauri's `1.25em 0 0.4em`, none above a heading that opens the note.
+            p.paragraphSpacingBefore = line.location == 0 ? 0 : (1.25 * size).rounded()
+            p.paragraphSpacing = (0.4 * size).rounded()
+            p.lineHeightMultiple = level == 1 ? 1.2 * size / Tokens.prose(size, weight).lineHeight : 1.25 * size / Tokens.prose(size, weight).lineHeight
             s.addAttributes([
                 .font: Tokens.prose(size, weight),
                 .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size,
@@ -500,7 +511,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gutter: 30), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             if done {
@@ -515,12 +526,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gutter: 22), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1))), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             // A bullet that is nothing but a web link draws as its card too,
             // inset with the list; the dot gives way to the card.
-            let indent = 22 + CGFloat(Self.depth(lineText, m.range(at: 1))) * 22
+            let indent = listStep + CGFloat(Self.depth(lineText, m.range(at: 1))) * listStep
             let rest = (lineText as NSString).substring(from: m.range.length)
             if styleLinkCard(s, rest, line, active: active, indent: indent), !active {
                 s.removeAttribute(.koreMarker, range: line)
@@ -530,7 +541,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.ordered.firstMatch(in: lineText, range: local) {
             let lead = m.range(at: 1)
-            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(m.range))
+            // Tauri's numbers are the item's own text: body size and ink.
+            s.addAttributes([.foregroundColor: Tokens.text, .font: body], range: at(m.range))
             // Nesting shows as indent, never as the raw tab or spaces.
             if lead.length > 0 { s.addAttributes(Self.hidden, range: at(lead)) }
             let number = (lineText as NSString).substring(with: NSRange(location: lead.length, length: m.range.length - lead.length))
@@ -544,9 +556,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let p = NSMutableParagraphStyle()
             p.firstLineHeadIndent = Tokens.space4
             p.headIndent = Tokens.space4
-            p.lineHeightMultiple = Tokens.lineHeight(1.15)
-            p.paragraphSpacing = 2
-            s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: Tokens.proseItalic(Tokens.bodySize)], range: line)
+            p.lineHeightMultiple = lineMultiple
+            p.paragraphSpacing = blockGap
+            s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: body], range: line)
             s.addAttribute(.paragraphStyle, value: p, range: line)
             marker(s, at(m.range), active: active)
             styleInline(s, lineText, line, active: active)
@@ -607,16 +619,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// List items with a drawn marker: the gutter holds the checkbox or dot.
-    private func listIndent(depth: Int, gutter: CGFloat) -> NSParagraphStyle {
+    private func listIndent(depth: Int) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
-        p.firstLineHeadIndent = gutter + CGFloat(depth) * 22
+        p.firstLineHeadIndent = CGFloat(depth + 1) * listStep
         p.headIndent = p.firstLineHeadIndent
-        p.lineHeightMultiple = Tokens.lineHeight(1.15)
+        p.lineHeightMultiple = lineMultiple
         // An empty item ("- " just after Return) holds only its hidden
         // marker: without this its line collapsed to nothing, under the
         // footer, with a dot for a caret.
         p.minimumLineHeight = (body.lineHeight * p.lineHeightMultiple).rounded(.up)
-        p.paragraphSpacing = 4
+        p.paragraphSpacing = blockGap
         Self.collapseTabs(p)
         return p
     }
@@ -631,12 +643,15 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// While editing a list line, it wraps under its text, not under the marker.
     private func hanging(prefix: String, depth: Int = 0) -> NSParagraphStyle {
+        // Tauri right-aligns "N. " in the one-line marker column, so the
+        // text starts where a bullet's does.
         let width = (prefix as NSString).size(withAttributes: [.font: body]).width
         let p = NSMutableParagraphStyle()
-        p.firstLineHeadIndent = CGFloat(depth) * 22
-        p.headIndent = p.firstLineHeadIndent + width
-        p.lineHeightMultiple = Tokens.lineHeight(1.15)
-        p.paragraphSpacing = 4
+        let column = CGFloat(depth) * listStep
+        p.firstLineHeadIndent = column + max(0, listStep - width)
+        p.headIndent = column + max(listStep, width)
+        p.lineHeightMultiple = lineMultiple
+        p.paragraphSpacing = blockGap
         Self.collapseTabs(p)
         return p
     }
@@ -1206,7 +1221,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var byline: XByline?
     weak var host: UITextView?
 
-    private static let box: CGFloat = 20
+    private static let box: CGFloat = 17
 
     /// The text's width (the card spans it).
     private var textWidth: CGFloat {
@@ -1385,6 +1400,8 @@ final class MarkerFragment: NSTextLayoutFragment {
         // collapsed marker would otherwise shift its dot off the column.
         let indent = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         let textX = point.x + columnLeft + (indent?.firstLineHeadIndent ?? 0)
+        // Tauri's marker column is one line (`1lh`) wide; markers centre in it.
+        let column = (Tokens.leadingRelaxed * Tokens.bodySize).rounded()
 
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
@@ -1398,15 +1415,16 @@ final class MarkerFragment: NSTextLayoutFragment {
             // Kore's task glyphs, as in the Tasks tab and on the Mac.
             let image = UIImage.kore(done ? "CheckCircle" : "Circle", size: Self.box)?
                 .withTintColor(color, renderingMode: .alwaysOriginal)
-            image?.draw(in: CGRect(x: textX - Self.box / 2 - 8 - size / 2, y: centerY - size / 2, width: size, height: size))
+            image?.draw(in: CGRect(x: textX - column / 2 - size / 2, y: centerY - size / 2, width: size, height: size))
             if done {
                 let p = age.map { min(1, max(0, ($0 - 0.04) / 0.3)) } ?? 1
                 strike(upTo: 1 - (1 - p) * (1 - p), from: marker.hiddenLength, at: point, in: context, color: Tokens.textMuted.resolvedColor(with: traits))
             }
         case .bullet:
-            let d: CGFloat = 6
+            // Tauri's 5px dot, centred in the one-line marker column.
+            let d: CGFloat = 5
             context.setFillColor(Tokens.textMuted.resolvedColor(with: traits).cgColor)
-            context.fillEllipse(in: CGRect(x: textX - 14 - d / 2, y: centerY - d / 2, width: d, height: d))
+            context.fillEllipse(in: CGRect(x: textX - column / 2 - d / 2, y: centerY - d / 2, width: d, height: d))
         }
     }
 

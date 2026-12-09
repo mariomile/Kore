@@ -290,8 +290,21 @@ final class NoteTextView: UITextView {
         setNeedsLayout()
     }
 
+    /// "Write about your day": where the first line's caret is, wherever
+    /// the header above the text has pushed it.
+    var placeholderLabel: UILabel? { didSet { oldValue?.removeFromSuperview(); placeholderLabel.map(addSubview) } }
+
+    private func placePlaceholder() {
+        guard let label = placeholderLabel, !label.isHidden else { return }
+        let caret = caretRect(for: beginningOfDocument)
+        let size = label.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
+        label.frame = CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: caret.midY - size.height / 2,
+                             width: max(0, bounds.width - textContainerInset.left - textContainerInset.right), height: size.height)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        placePlaceholder()
         let width = bounds.width
         let key = ChromeKey(size: bounds.size, edits: editGeneration, chrome: chromeRevision, content: contentSize.height)
         if key != chromeKey {

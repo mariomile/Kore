@@ -316,12 +316,9 @@ struct NoteEditor: UIViewRepresentable {
             label.text = placeholder
             label.font = Tokens.prose(Tokens.bodySize)
             label.textColor = Tokens.textMuted
-            label.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.topAnchor.constraint(equalTo: view.topAnchor, constant: view.textContainerInset.top),
-                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: view.textContainerInset.left + view.textContainer.lineFragmentPadding),
-            ])
+            label.isUserInteractionEnabled = false
+            label.accessibilityIdentifier = "editor-placeholder"
+            view.placeholderLabel = label
             c.placeholder = label
         }
 
@@ -454,6 +451,7 @@ struct NoteEditor: UIViewRepresentable {
             view.undoManager?.removeAllActions()
             placeTitleLine()
             placeholder?.isHidden = !text.isEmpty
+            view.setNeedsLayout()
             refreshProperties(text)
             refreshOutline()
             if text == "# " {

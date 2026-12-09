@@ -889,7 +889,7 @@ struct NoteListScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, Tokens.space4)
+            .padding(.horizontal, Tokens.screenMargin)
         } else {
             // Two notes with one name read the same: their folder tells them apart.
             let hints = NoteNaming.folderHints(notes.map { ($0.path, $0.displayTitle) })

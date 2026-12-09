@@ -176,7 +176,7 @@ private struct PlaceRow: View {
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
-    /// Pinned's Edit: an unpin button leads, the drag handle trails.
+    /// Pinned's Edit: an unpin button and the drag handle trail.
     var editing = false
     var unpin: (() -> Void)? = nil
     var handle: AnyView? = nil
@@ -184,16 +184,6 @@ private struct PlaceRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if editing, let unpin {
-                Button(action: unpin) {
-                    KoreIcon(name: "PinOff", size: 18)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: Tokens.rowMinHeight, height: Tokens.rowMinHeight)
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Unpin \(title)")
-                .transition(.move(edge: .leading).combined(with: .opacity))
-            }
             Button(action: action) {
                 HStack(spacing: Tokens.iconGap) {
                     ZStack {
@@ -229,6 +219,18 @@ private struct PlaceRow: View {
             }
             .buttonStyle(RowPressStyle())
             .disabled(editing)
+            // Trailing, where the chevron was: the icon and the title keep
+            // their keylines in Edit, so the rows never jump sideways.
+            if editing, let unpin {
+                Button(action: unpin) {
+                    KoreIcon(name: "PinOff", size: 18)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(width: Tokens.rowMinHeight, height: Tokens.rowMinHeight)
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Unpin \(title)")
+                .transition(.opacity)
+            }
             if editing, let handle {
                 handle.transition(.opacity)
             }
@@ -453,29 +455,18 @@ struct PinPickerSheet: View {
         }
     }
 
+    /// A folder or type on the keylines: the icon column on the card's
+    /// content edge, the title after it, the tick and a sub-folder's
+    /// disclosure at the trailing end (as iOS outlines), so a deeper folder
+    /// only indents and nothing else moves.
     private func row(icon: String, glyph: String?, title: String, detail: String?, depth: Int, folder: String?, disclosure: Bool?, pinned: Bool, toggle: @escaping () -> Void) -> some View {
-        HStack(spacing: Tokens.space2) {
-            if let disclosure, let folder {
-                Button {
-                    withAnimation(.snappy) {
-                        if disclosure { expanded.remove(folder) } else { expanded.insert(folder) }
-                    }
-                } label: {
-                    KoreIcon(name: disclosure ? "ChevronDown" : "ChevronRight", size: 16)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: 32, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(disclosure ? "Close \(title)" : "Open \(title)")
-            } else {
-                Color.clear.frame(width: 32, height: 44)
-            }
+        HStack(spacing: 0) {
             Button {
                 Haptics.selection()
                 toggle()
             } label: {
-                HStack(spacing: Tokens.space3) {
-                    PlaceIcon(symbol: icon, glyph: glyph, size: 32, muted: !pinned)
+                HStack(spacing: Tokens.iconGap) {
+                    PlaceIcon(symbol: icon, glyph: glyph, size: Tokens.iconColumn, muted: !pinned)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                         if let detail {
@@ -487,13 +478,28 @@ struct PinPickerSheet: View {
                         KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
                     }
                 }
-                .frame(minHeight: 44)
+                .padding(.leading, CGFloat(depth) * Tokens.space6)
+                .frame(minHeight: Tokens.rowMinHeight + Tokens.space2)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(pinned ? "Pinned" : "")
+            if let disclosure, let folder {
+                Button {
+                    withAnimation(.snappy) {
+                        if disclosure { expanded.remove(folder) } else { expanded.insert(folder) }
+                    }
+                } label: {
+                    KoreIcon(name: disclosure ? "ChevronDown" : "ChevronRight", size: 16)
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(width: 32, height: Tokens.rowMinHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(disclosure ? "Close \(title)" : "Open \(title)")
+            }
         }
-        .padding(.leading, CGFloat(depth) * Tokens.space4)
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.rowPadding))
         .listRowSeparator(.hidden)
         .listRowBackground(Color(token: Tokens.surface))
     }
@@ -899,8 +905,10 @@ struct NotesFilterSheet: View {
     private func filter(_ kind: NoteListScreen.Picking, _ title: String, icon: String, value: String?) -> some View {
         HStack(spacing: Tokens.space2) {
             Button { pick(kind) } label: {
-                HStack(spacing: Tokens.space2) {
+                HStack(spacing: Tokens.iconGap) {
+                    // The icon column every list shares, so the label sits on the text edge.
                     KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: value == nil ? Tokens.textSecondary : Tokens.accent))
+                        .frame(width: Tokens.iconColumn)
                     Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
                     Spacer(minLength: Tokens.space2)
                     Text(value ?? "Any")

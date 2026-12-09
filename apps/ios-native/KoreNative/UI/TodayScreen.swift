@@ -37,6 +37,8 @@ struct TodayScreen: View {
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space2)
                 .padding(.top, Tokens.space2)
+                // The "Move to" chip hangs below the strip, over the page.
+                .zIndex(1)
             // The day's meetings sit here, above the pages, as on Tauri:
             // they stay put while the note scrolls.
             DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
@@ -90,6 +92,30 @@ struct TodayScreen: View {
             go(to: request.day)
         }
         .onChange(of: toToday) { _, _ in go(to: .now) }
+        // A task lifted on the page may go to a day of the strip.
+        .onAppear {
+            let drop = DayDrop.shared
+            drop.enabled = true
+            drop.source = day
+            drop.move = { [store] block, day in await store.moveBlock(block, toDay: day) }
+            drop.takeBack = { [store] block, path in await store.takeBack(block, from: path) }
+        }
+        .onDisappear { DayDrop.shared.enabled = false }
+        .onChange(of: day) { _, now in DayDrop.shared.source = now }
+        .overlay(alignment: .bottom) {
+            if let moved = DayDrop.shared.moved {
+                GlassToast(text: moved.text, icon: "Calendar", action: ("Undo", {
+                    moved.undo()
+                    withAnimation(.smooth) { DayDrop.shared.moved = nil }
+                }))
+                .id(moved.id)
+                .task(id: moved.id) {
+                    try? await Task.sleep(for: .seconds(5))
+                    withAnimation(.smooth) { if DayDrop.shared.moved == moved { DayDrop.shared.moved = nil } }
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: DayDrop.shared.moved)
         .onAppear { Perf.shared.end("today_open") }
     }
 
@@ -164,6 +190,8 @@ struct TodayScreen: View {
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
+                // A task held here moves the strip on a week at a time.
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.monthRect = $0 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Pick a day, \(day.formatted(.dateTime.month(.wide).year()))")
@@ -406,12 +434,16 @@ struct WeekStrip: View {
 
     var body: some View {
         let calendar = Calendar.current
-        let start = calendar.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
+        let drop = DayDrop.shared
+        // A held task over the month moves the strip on, a week at a time.
+        let shown = drop.active ? calendar.date(byAdding: .weekOfYear, value: drop.weekOffset, to: selected) ?? selected : selected
+        let start = calendar.dateInterval(of: .weekOfYear, for: shown)?.start ?? shown
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
         HStack(spacing: 0) {
-            ForEach(days, id: \.self) { day in
+            ForEach(Array(days.enumerated()), id: \.element) { index, day in
                 let isSelected = calendar.isDate(day, inSameDayAs: selected)
                 let isToday = calendar.isDateInToday(day)
+                let isHovered = drop.active && drop.hover == day
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
@@ -422,6 +454,17 @@ struct WeekStrip: View {
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                             .contentTransition(.numericText())
                             .frame(width: 36, height: 36)
+                            .background {
+                                // Awake under a held task: every day a soft disc
+                                // to aim at; the day under the finger swells
+                                // with an accent ring to catch it.
+                                if drop.active, !isSelected {
+                                    Circle()
+                                        .fill(Color(token: isHovered ? Tokens.surfaceActive : Tokens.surfaceHover))
+                                        .overlay { if isHovered { Circle().strokeBorder(Color(token: Tokens.accent), lineWidth: 2) } }
+                                        .transition(.opacity)
+                                }
+                            }
                             .background {
                                 // One accent circle that slides from day to day. Not
                                 // glass: inside a GlassEffectContainer the glass is
@@ -439,14 +482,36 @@ struct WeekStrip: View {
                             .opacity(hasNote(day) ? 0.5 : 1)
                             .frame(width: 4, height: 4)
                     }
+                    .scaleEffect(isHovered && !reduceMotion ? 1.12 : 1)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { DayDrop.shared.cells[index] = $0 }
+                    .overlay(alignment: index < 2 ? .bottomLeading : index > 4 ? .bottomTrailing : .bottom) {
+                        if isHovered {
+                            Text(drop.source.map { calendar.isDate($0, inSameDayAs: day) } == true ? "Already here" : "Move to \(DayDrop.name(of: day))")
+                                .font(.inter(13, .medium))
+                                .foregroundStyle(Color(token: Tokens.accent))
+                                .fixedSize()
+                                .padding(.horizontal, Tokens.space3)
+                                .frame(height: 32)
+                                // Glass tinted with the surface: legible over the
+                                // page's heading as it passes under.
+                                .glassEffect(.regular.tint(Color(token: Tokens.surface).opacity(0.85)), in: .capsule)
+                                .offset(y: 32 + Tokens.space2)
+                                .transition(.opacity)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .zIndex(isHovered ? 1 : 0)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .onChange(of: start, initial: true) { DayDrop.shared.days = days }
+        .animation(reduceMotion ? .easeInOut(duration: 0.12) : .smooth(duration: 0.18), value: drop.hover)
+        .animation(.easeInOut(duration: 0.2), value: drop.active)
         // The circle slides however the day changed: a tap here, a page
         // swiped below, a jump from the month.
         .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.78), value: selected)

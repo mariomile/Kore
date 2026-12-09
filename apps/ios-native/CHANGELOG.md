@@ -6,6 +6,12 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.0
+
+- Drag a task onto a day: hold a task on Daily and lift it, the week strip wakes up, the day under your finger swells to catch it with a tick, and letting go moves the task into that day's note. A glass Undo brings it back.
+- Rest the task on the month name and the strip moves on a week at a time, to reach any day.
+- Notes in cards, Pinned in Edit and Add to Pinned now sit on the same edges as every other screen.
+
 ## 0.2.10
 
 - Every screen lines up: one margin, cards with the same padding, icons in one column and text on one edge, section titles over the content they name (Apple's layout guidelines).

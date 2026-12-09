@@ -61,13 +61,52 @@ final class LinkPreviews {
     private static func fetch(_ url: URL) async -> LinkPreview? {
         if let id = xPostID(url) { return await fetchPost(id) }
         if EmbedSyntax.youtubeId(url.absoluteString) != nil { return await fetchVideo(url) }
+        // A LinkedIn feed link goes to the sign-in wall; its embed page is public.
+        let url = linkedInEmbed(url) ?? url
+        guard var preview = await fetchPage(url) else { return nil }
+        if isLinkedIn(url) {
+            preview.title = cleanLinkedInTitle(preview.title)
+            preview.site = "LinkedIn"
+        }
+        return preview
+    }
+
+    private static func fetchPage(_ url: URL) async -> LinkPreview? {
         var request = URLRequest(url: url, timeoutInterval: 15)
         // Pages answer a browser with their tags; a bare client often gets less.
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
         let html = String(decoding: data.prefix(512 * 1024), as: UTF8.self)
+        // A `lnkd.in` short link that leaves LinkedIn answers with a "you are
+        // leaving" page: the card is for the page it points to.
+        if url.host?.lowercased() == "lnkd.in",
+           let target = html.firstMatch(#"data-tracking-control-name="external_url_click"[^>]*href="([^"]+)""#) ?? html.firstMatch(#"href="([^"]+)"[^>]*data-tracking-control-name="external_url_click""#),
+           let next = URL(string: decodeEntities(target)), next.host?.lowercased() != "lnkd.in" {
+            return await fetchPage(next)
+        }
         return parsePage(html, url: response.url ?? url)
+    }
+
+    /// LinkedIn, including its `lnkd.in` short links (Kore's isLinkedInUrl).
+    static func isLinkedIn(_ url: URL) -> Bool {
+        let host = url.host?.lowercased() ?? ""
+        return host == "linkedin.com" || host.hasSuffix(".linkedin.com") || host == "lnkd.in"
+    }
+
+    /// The public embed page for a `/feed/update/urn:li:…` link.
+    static func linkedInEmbed(_ url: URL) -> URL? {
+        guard isLinkedIn(url), let urn = url.path.firstMatch(#"^/feed/update/(urn:li:(?:activity|share|ugcPost):\d+)/?$"#) else { return nil }
+        return URL(string: "https://www.linkedin.com/embed/feed/update/\(urn)")
+    }
+
+    /// LinkedIn titles carry their own chrome ("<post> | <name> posted on the topic | LinkedIn").
+    static func cleanLinkedInTitle(_ title: String) -> String {
+        var parts = title.components(separatedBy: " | ")
+        if parts.count > 1, parts.last?.trimmingCharacters(in: .whitespaces) == "LinkedIn" { parts.removeLast() }
+        if parts.count > 1, parts.last?.hasSuffix(" posted on the topic") == true { parts.removeLast() }
+        let joined = parts.joined(separator: " | ").trimmingCharacters(in: .whitespaces)
+        return joined.isEmpty ? title : joined
     }
 
     /// `og:title` (else `<title>`), `og:description`, `og:site_name` (else
@@ -278,11 +317,17 @@ final class LinkCard: NSObject {
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()
         let inner = rect.insetBy(dx: Self.pad, dy: Self.pad)
         let textWidth = Self.textWidth(preview, size.width, layout)
-        func picture(_ source: String?, in frame: CGRect, round: Bool) {
+        func picture(_ source: String?, in frame: CGRect, round: Bool, initials: String? = nil) {
             let path = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: Tokens.radiusLg)
             guard let source, let image = images?.image(source, width: frame.width) else {
                 Tokens.surfaceActive.resolvedColor(with: traits).setFill()
                 path.fill()
+                // No picture yet (or none at all): the author's initials, never an empty circle.
+                if let initials, !initials.isEmpty {
+                    let mark = NSAttributedString(string: initials, attributes: [.font: Tokens.inter(frame.height * 0.4, .semibold), .foregroundColor: Tokens.textSecondary.resolvedColor(with: traits)])
+                    let size = mark.size()
+                    mark.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+                }
                 return
             }
             UIGraphicsGetCurrentContext()?.saveGState()
@@ -333,7 +378,7 @@ final class LinkCard: NSObject {
                 _ = text(NSAttributedString(string: author + " · YouTube", attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted]), at: after)
             }
         case .post:
-            picture(preview.avatarURL, in: CGRect(x: inner.minX, y: inner.minY, width: Self.face, height: Self.face), round: true)
+            picture(preview.avatarURL, in: CGRect(x: inner.minX, y: inner.minY, width: Self.face, height: Self.face), round: true, initials: Initials.of(preview.title.isEmpty ? (preview.handle ?? "") : preview.title))
             let name = NSAttributedString(string: preview.title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text])
             let handle = NSAttributedString(string: "@" + (preview.handle ?? ""), attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
             let x = inner.minX + Self.face + Tokens.space2
@@ -345,5 +390,13 @@ final class LinkCard: NSObject {
                 picture(preview.imageURL, in: CGRect(x: inner.minX, y: y, width: inner.width, height: inner.width * 9 / 16), round: false)
             }
         }
+    }
+}
+
+/// One or two letters for a person with no picture: "Ada Lovelace" → "AL".
+enum Initials {
+    static func of(_ name: String) -> String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        return String(words.prefix(2).compactMap(\.first)).uppercased()
     }
 }

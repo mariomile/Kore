@@ -58,6 +58,9 @@ final class PageTests: XCTestCase {
     func testNotePage() {
         open("Projects/Atlas Launch Plan.md")
         shot("v19-note-top")
+        // Outline and backlinks sit at the top of the ••• menu.
+        app.buttons["Note actions"].firstMatch.tap()
+        p(0.8)
         app.buttons["Outline"].firstMatch.tap()
         p(1.2)
         shot("v19-outline")
@@ -69,6 +72,8 @@ final class PageTests: XCTestCase {
         for _ in 0..<6 { drag(200, 700, 200, 150, velocity: .fast); p(0.5) }
         p(1)
         shot("v19-note-end")
+        app.buttons["Note actions"].firstMatch.tap()
+        p(0.8)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Linked from'")).firstMatch.tap()
         p(1.2)
         shot("v19-backlinks-sheet")
@@ -96,8 +101,10 @@ final class PageTests: XCTestCase {
         drag(200, 650, 200, 300, hold: 0.4)
         p(0.6)
         shot("v19-daily-scrolled")
-        app.buttons["Daily"].firstMatch.tap()
-        app.buttons["All notes"].firstMatch.tap()
+        app.buttons["Notes"].firstMatch.tap()
+        p(0.8)
+        let all = app.buttons["All notes"].firstMatch
+        if all.waitForExistence(timeout: 3) { all.tap() } else { app.staticTexts["All notes"].firstMatch.tap() }
         p(1.2)
         shot("v19-notes")
         drag(200, 650, 200, 350, hold: 0.4)

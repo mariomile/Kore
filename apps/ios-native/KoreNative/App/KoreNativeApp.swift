@@ -113,14 +113,11 @@ struct KoreNativeApp: App {
                             }
                     }
                 }
-                // Sync has something to say: a pill above the tab bar.
+                // A voice memo in progress: a pill above the tab bar.
                 .overlay(alignment: .bottom) {
                     if !keyboard.visible, !blocks.active {
-                        VStack(spacing: Tokens.space2) {
-                            AudioMemoPill()
-                            SyncStatusPill { showSyncSettings = true }
-                        }
-                        .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
+                        AudioMemoPill()
+                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
                 .id(appearance.revision)
@@ -306,7 +303,7 @@ struct KoreNativeApp: App {
         KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; showChat = true }
-                   }, vertical: vertical, chatZoom: chatZoom)
+                   }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 

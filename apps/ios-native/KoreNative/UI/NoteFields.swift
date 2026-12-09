@@ -200,6 +200,11 @@ final class NoteChromeModel {
     /// The note's name, drawn above a leading `#` line that says something
     /// else (an Obsidian vault names notes by file, #872). Nil otherwise.
     var inlineName: String?
+    /// The note shows as its own page (not a day in Daily).
+    @ObservationIgnored var isPage = false
+    /// Lays the page out again now: the header or the fields under the
+    /// title changed height (a fold opened, a field added).
+    @ObservationIgnored var relayout: () -> Void = {}
     /// The type, tags and fields sit under the note's own `#` title line
     /// rather than above the text.
     var fieldsBelowTitle = false

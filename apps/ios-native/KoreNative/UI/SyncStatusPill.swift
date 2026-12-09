@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// The sync indicator (mobile/sync-status-pill.tsx): a small round glass
-/// button above the tab bar that appears only while sync has something to
-/// say, and nothing in the quiet "Synced" state. The label is its accessible
-/// name; a tap opens Settings, Sync, where the detail lives.
+/// button in the tab bar, between the tabs and Chat, so it never sits over
+/// the note. It appears only while sync has something to say, and nothing in
+/// the quiet "Synced" state. The label is its accessible name; a tap opens
+/// Settings, Sync, where the detail lives.
 struct SyncStatusPill: View {
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
@@ -13,6 +14,10 @@ struct SyncStatusPill: View {
     private var line: SyncStatusLine? {
         let cloudLine = SyncStatusLine(cloud.status, step: cloud.step, connected: cloud.connected)
         let githubLine = SyncStatusLine(github.status, step: github.step, connected: github.connected, lastSyncedAt: github.lastSyncedAt)
+        // Harness only, `-KoreDemoSyncStatus error|review|offline`: shows that state.
+        if let demo = UserDefaults.standard.string(forKey: "KoreDemoSyncStatus"), let kind = SyncStatusLine.Kind(demo) {
+            return SyncStatusLine(demo: kind)
+        }
         return [cloudLine, githubLine].compactMap { $0 }.first { !$0.quiet }
     }
 

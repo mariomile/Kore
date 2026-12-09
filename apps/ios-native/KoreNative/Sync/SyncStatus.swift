@@ -17,7 +17,14 @@ enum SyncStep: Sendable {
 /// (sync-status.ts `mobileSyncStatus`): never git words, just what the
 /// notes are doing.
 struct SyncStatusLine: Equatable {
-    enum Kind { case synced, syncing, review, error, offline }
+    enum Kind: String { case synced, syncing, review, error, offline
+        init?(_ name: String) { self.init(rawValue: name) }
+    }
+
+    /// Harness only: a state shown without a sync behind it (`-KoreDemoSyncStatus`).
+    init(demo kind: Kind) {
+        self.init(kind, kind == .error ? "Needs attention" : kind == .review ? "Needs review" : kind == .offline ? "Offline" : "Syncing", nil)
+    }
 
     let kind: Kind
     let label: String

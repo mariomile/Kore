@@ -150,6 +150,97 @@ describe.skipIf(!CAN_SYNTHESIZE_TOUCH)('BlockSwipeGestures', () => {
     expect(editable.getAttribute('contenteditable')).toBe('true')
   })
 
+  it('lets a selected block go with the same swipe, without sweeping its neighbours', async () => {
+    const { view, editable } = await renderList(vi.fn())
+    swipe(editable, -(SWIPE_COMMIT_PX + 20), 2, view.getByText('first').element())
+    swipe(editable, 0, 0, view.getByText('second').element())
+    await vi.waitFor(() => {
+      expect(currentBlockSelection()?.state.count).toBe(2)
+    })
+
+    const first = view.getByText('first').element().getBoundingClientRect()
+    const second = view.getByText('second').element().getBoundingClientRect()
+    const x = editable.getBoundingClientRect().right - 20
+    const y = first.top + first.height / 2
+    editable.dispatchEvent(touchEventOn(editable, 'touchstart', x, y))
+    editable.dispatchEvent(touchEventOn(editable, 'touchmove', x - 20, y))
+    // The ring of a selected block starts filled: the swipe empties it.
+    const mark = document.querySelector('.kore-swipe-mark')
+    expect(mark?.hasAttribute('data-committed')).toBe(true)
+    editable.dispatchEvent(touchEventOn(editable, 'touchmove', x - (SWIPE_COMMIT_PX + 10), y))
+    expect(mark?.hasAttribute('data-committed')).toBe(false)
+    expect(currentBlockSelection()?.state.count).toBe(1)
+    // Sliding over the selected neighbour leaves it alone.
+    editable.dispatchEvent(
+      touchEventOn(editable, 'touchmove', x - 60, second.top + second.height / 2),
+    )
+    editable.dispatchEvent(
+      touchEventOn(editable, 'touchend', x - 60, second.top + second.height / 2),
+    )
+    expect(currentBlockSelection()?.state.count).toBe(1)
+    expect(document.querySelector('.kore-block-selected')?.textContent).toBe('second')
+
+    // Swiping the last one away ends the selection.
+    swipe(editable, -(SWIPE_COMMIT_PX + 20), 2, view.getByText('second').element())
+    await vi.waitFor(() => {
+      expect(currentBlockSelection()).toBeNull()
+    })
+  })
+
+  it('clears the selection on a tap beside every block', async () => {
+    const { view, editable } = await renderList(vi.fn())
+    swipe(editable, -(SWIPE_COMMIT_PX + 20), 2, view.getByText('first').element())
+    await vi.waitFor(() => {
+      expect(currentBlockSelection()?.state.count).toBe(1)
+    })
+    // Blank page under the last block, still inside the editor.
+    const editorBox = editable.getBoundingClientRect()
+    const second = view.getByText('second').element().getBoundingClientRect()
+    const below = (editable as HTMLElement).style
+    below.paddingBottom = '120px'
+    const x = editorBox.left + 40
+    const y = second.bottom + 60
+    const end = touchEventOn(editable, 'touchend', x, y)
+    editable.dispatchEvent(touchEventOn(editable, 'touchstart', x, y))
+    editable.dispatchEvent(end)
+    expect(end.defaultPrevented).toBe(true)
+    expect(currentBlockSelection()).toBeNull()
+    below.paddingBottom = ''
+  })
+
+  it('clears the selection on a tap on the page around the editor, not on the bar', async () => {
+    await render(
+      <div data-testid="page" style={{ height: '400px', overflowY: 'auto', paddingTop: '80px' }}>
+        <NoteEditor initialContent={BASE_LIST} onChange={vi.fn()}>
+          <BlockSwipeGestures />
+        </NoteEditor>
+      </div>,
+    )
+    const editable = document.querySelector('[contenteditable="true"]')
+    const page = document.querySelector('[data-testid="page"]')
+    if (editable === null || page === null) throw new Error('editor did not mount')
+    const first = [...editable.querySelectorAll('p')].find((node) => node.textContent === 'first')
+    if (first === undefined) throw new Error('no first block')
+    swipe(editable, -(SWIPE_COMMIT_PX + 20), 2, first)
+    await vi.waitFor(() => {
+      expect(currentBlockSelection()?.state.count).toBe(1)
+    })
+
+    // A tap outside the note's page (the action bar lives there) keeps it.
+    const bar = document.createElement('button')
+    document.body.appendChild(bar)
+    bar.dispatchEvent(touchEventOn(bar, 'touchstart', 10, 10))
+    bar.dispatchEvent(touchEventOn(bar, 'touchend', 10, 10))
+    expect(currentBlockSelection()?.state.count).toBe(1)
+    bar.remove()
+
+    // A tap in the page's margin above the text clears it.
+    const box = page.getBoundingClientRect()
+    page.dispatchEvent(touchEventOn(page, 'touchstart', box.left + 20, box.top + 20))
+    page.dispatchEvent(touchEventOn(page, 'touchend', box.left + 20, box.top + 20))
+    expect(currentBlockSelection()).toBeNull()
+  })
+
   it('selects every block a leftward sweep crosses', async () => {
     const onChange = vi.fn<(markdown: string) => void>()
     const { view, editable } = await renderList(onChange)

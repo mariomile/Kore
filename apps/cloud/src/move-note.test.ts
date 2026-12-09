@@ -163,7 +163,9 @@ describe('move_note', () => {
     expect(value.rewritten).toHaveLength(MAX_LINK_REWRITES)
     expect(value.failed).toHaveLength(2)
     expect(value.failed[0]?.reason).toContain('edit_note')
-    expect([...value.rewritten, ...value.failed.map(({ path }) => path)].sort()).toEqual(linkers)
+    expect([...value.rewritten, ...value.failed.map(({ path }) => path)].sort()).toEqual(
+      [...linkers].sort(),
+    )
   })
 
   it('logs the move and its link rewrites in the run log', async () => {

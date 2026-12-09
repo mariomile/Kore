@@ -43,7 +43,6 @@ struct TodayScreen: View {
                 store.noteChangedOnDisk(meeting)
                 if let note = store.vault.summary(of: meeting) { openNote(note) }
             }
-            .environment(store)
 
             // The days as pages: a sideways drag anywhere on the page pulls
             // the day before or after in under the finger and snaps. Only the

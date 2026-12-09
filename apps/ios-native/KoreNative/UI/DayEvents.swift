@@ -74,7 +74,7 @@ struct DayEventsStrip: View {
                         Button { add(event) } label: { row(event) }
                             .buttonStyle(RowPressStyle())
                             .disabled(pending != nil)
-                            .accessibilityLabel("\(event.title ?? "Event") at \(event.startDate.formatted(date: .omitted, time: .shortened)). Add to daily note")
+                            .accessibilityLabel("\(Self.title(event) ?? "Untitled event") at \(Self.time(event)). Add to daily note")
                     }
                 }
                 .padding(.horizontal, Tokens.space4)
@@ -88,12 +88,12 @@ struct DayEventsStrip: View {
         HStack(spacing: Tokens.space2) {
             KoreIcon(name: "Calendar", size: 16)
                 .foregroundStyle(Color(token: Tokens.textMuted))
-            Text((event.title ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled event" : event.title ?? "")
+            Text(Self.title(event) ?? "Untitled event")
                 .font(.inter(15, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(pending == event.eventIdentifier ? "Saving…" : event.startDate.formatted(date: .omitted, time: .shortened))
+            Text(pending == event.eventIdentifier ? "Saving…" : Self.time(event))
                 .font(.inter(13))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textMuted))
@@ -103,11 +103,20 @@ struct DayEventsStrip: View {
         .contentShape(Rectangle())
     }
 
+    /// The event's title, nil when it is blank.
+    private static func title(_ event: EKEvent) -> String? {
+        let title = (event.title ?? "").trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? nil : title
+    }
+
+    private static func time(_ event: EKEvent) -> String {
+        event.startDate.formatted(date: .omitted, time: .shortened)
+    }
+
     private func add(_ event: EKEvent) {
         let vault = store.vault
         // As Tauri: a blank title is "Meeting", never an empty note name.
-        let trimmed = (event.title ?? "").trimmingCharacters(in: .whitespaces)
-        let title = trimmed.isEmpty ? "Meeting" : trimmed
+        let title = Self.title(event) ?? "Meeting"
         let people = (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name)
         let time = event.startDate.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
         let day = self.day

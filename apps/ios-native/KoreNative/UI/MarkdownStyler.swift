@@ -518,7 +518,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // note (after its frontmatter, when it has one).
             p.paragraphSpacingBefore = isTitleLine(text, line) ? 0 : (1.25 * size).rounded()
             p.paragraphSpacing = (0.4 * size).rounded()
-            p.lineHeightMultiple = level == 1 ? 1.2 * size / Tokens.prose(size, weight).lineHeight : 1.25 * size / Tokens.prose(size, weight).lineHeight
+            p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / Tokens.prose(size, weight).lineHeight
             s.addAttributes([
                 .font: Tokens.prose(size, weight),
                 .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size,
@@ -535,7 +535,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let rest = NSRange(location: line.location + m.range.length, length: line.length - m.range.length)
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
-            collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
+            collapseMarker(s, at(Self.afterIndent(m)))
             s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
@@ -550,7 +550,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         if let m = Self.bullet.firstMatch(in: lineText, range: local) {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
-            collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
+            collapseMarker(s, at(Self.afterIndent(m)))
             s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gap: !Self.continues(text, line)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
@@ -619,8 +619,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let above = text.paragraphRange(for: NSRange(location: start - 1, length: 0))
             let aboveText = text.substring(with: above).trimmingCharacters(in: .newlines)
             if endsLazy(aboveText) { return nil }
-            let local = NSRange(location: 0, length: (aboveText as NSString).length)
-            if let m = task.firstMatch(in: aboveText, range: local) ?? bullet.firstMatch(in: aboveText, range: local) ?? ordered.firstMatch(in: aboveText, range: local) {
+            if let m = listItem(aboveText) {
                 return depth(aboveText, m.range(at: 1))
             }
             start = above.location
@@ -635,14 +634,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return t.isEmpty || ["#", ">", "```", "---", "***", "|", "!["].contains { t.hasPrefix($0) }
     }
 
+    /// A list match's marker without its leading indent (group 1).
+    private static func afterIndent(_ m: NSTextCheckingResult) -> NSRange {
+        NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)
+    }
+
+    /// The list item a line opens (a task, a bullet or a number), nil when none.
+    private static func listItem(_ lineText: String) -> NSTextCheckingResult? {
+        let local = NSRange(location: 0, length: (lineText as NSString).length)
+        return task.firstMatch(in: lineText, range: local) ?? bullet.firstMatch(in: lineText, range: local) ?? ordered.firstMatch(in: lineText, range: local)
+    }
+
     /// Whether the paragraph under `line` is a lazy continuation of it.
     static func continues(_ text: NSString, _ line: NSRange) -> Bool {
         let next = NSMaxRange(text.paragraphRange(for: line))
         guard next < text.length else { return false }
         let below = text.paragraphRange(for: NSRange(location: next, length: 0))
         let belowText = text.substring(with: below).trimmingCharacters(in: .newlines)
-        let local = NSRange(location: 0, length: (belowText as NSString).length)
-        if endsLazy(belowText) || task.firstMatch(in: belowText, range: local) != nil || bullet.firstMatch(in: belowText, range: local) != nil || ordered.firstMatch(in: belowText, range: local) != nil { return false }
+        if endsLazy(belowText) || listItem(belowText) != nil { return false }
         return lazyDepth(text, below) != nil
     }
 
@@ -760,11 +769,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
+        let wikis = Self.wiki.matches(in: lineText, range: local)
+        let links = Self.link.matches(in: lineText, range: local)
+        let urls = EditorSyntax.bareURL.matches(in: lineText, range: local)
+        // Inside a link, code or a URL a date, `@` or `#` is part of that:
+        // matched once here for the meta chips and the tags.
+        let taken = (wikis + Self.code.matches(in: lineText, range: local) + links + urls).map(\.range)
         var chips: [DateChip] = []
         // A link in a heading keeps the heading's size and weight (Tauri's
         // `## [[Links]]` reads bold); in body text it reads medium.
         let linkFont = headingFont ?? Tokens.prose(Tokens.bodySize, .medium)
-        for m in Self.wiki.matches(in: lineText, range: local) {
+        for m in wikis {
             let target = (lineText as NSString).substring(with: m.range(at: 1))
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
@@ -782,12 +797,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 chips.append(chip)
             }
         }
-        if !active { chips += metaChips(s, lineText, line) }
+        if !active { chips += metaChips(s, lineText, line, taken: taken) }
         // A tag is meowdown's `.md-tag`: an accent pill behind its text,
         // 6pt of room each side.
-        let taken = (Self.wiki.matches(in: lineText, range: local) + Self.code.matches(in: lineText, range: local)
-            + Self.link.matches(in: lineText, range: local) + EditorSyntax.bareURL.matches(in: lineText, range: local)).map(\.range)
-        for m in Self.tag.matches(in: lineText, range: local) where !taken.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
+        let tags = lineText.contains("#") ? Self.tag.matches(in: lineText, range: local) : []
+        for m in tags where !taken.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
             let name = (lineText as NSString).substring(with: NSRange(location: m.range.location + 1, length: m.range.length - 1))
             s.addAttributes([.foregroundColor: Tokens.accentSoftText, .koreTag: name], range: at(m.range))
             // Added to any kern already there (a collapsed list marker's).
@@ -800,11 +814,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             chips.append(DateChip(label: "", index: m.range.location, tone: .tag, length: m.range.length))
         }
         if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
-        for m in EditorSyntax.bareURL.matches(in: lineText, range: local) {
+        for m in urls {
             let url = (lineText as NSString).substring(with: m.range)
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
         }
-        for m in Self.link.matches(in: lineText, range: local) {
+        for m in links {
             let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
             s.removeAttribute(.koreURL, range: at(m.range))
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreURL: href], range: at(m.range(at: 1)))
@@ -818,7 +832,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// rows and the snippets (`MetaText`): a bare date, `@16:30`,
     /// `@repeat(weekly)`, and a task's leading `!!` / `!`. The caret on the
     /// line shows the syntax again to edit it.
-    private func metaChips(_ s: NSTextStorage, _ lineText: String, _ line: NSRange) -> [DateChip] {
+    private func metaChips(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, taken: [NSRange]) -> [DateChip] {
         let ns = lineText as NSString
         let local = NSRange(location: 0, length: ns.length)
         var chips: [DateChip] = []
@@ -829,9 +843,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.kern, value: made.width + Tokens.space1, range: NSRange(location: NSMaxRange(at) - 1, length: 1))
             chips.append(made)
         }
-        // Inside a link, code or a URL a date or `@` is part of that.
-        let taken = (Self.wiki.matches(in: lineText, range: local) + Self.code.matches(in: lineText, range: local)
-            + Self.link.matches(in: lineText, range: local) + EditorSyntax.bareURL.matches(in: lineText, range: local)).map(\.range)
         let free = { (r: NSRange) in !taken.contains { NSIntersectionRange($0, r).length > 0 } }
         for m in Self.bareDate.matches(in: lineText, range: local) where free(m.range) {
             if let label = EditorSyntax.dateChipLabel(ns.substring(with: m.range)) { chip(m.range, label) }

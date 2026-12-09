@@ -18,7 +18,7 @@ settings:
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
     MARKETING_VERSION: '0.2.0'
-    CURRENT_PROJECT_VERSION: '10'
+    CURRENT_PROJECT_VERSION: '202612090202'
 targets:
   KoreNative:
     type: application

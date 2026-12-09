@@ -16,8 +16,15 @@ function factsSkip(system: string): readonly string[] {
   return ['archive', 'runs', 'memory/inbox', 'skills'].map((folder) => `${system}/${folder}/`)
 }
 
-/** Notes `facts` and the brief scan: the best full-text matches holding fact lines. */
-const FACT_NOTES = 50
+/**
+ * Fact lines the brief looks at for its topic, newest `since` first (the
+ * order it shows them in), so a broad topic costs the same small read as a
+ * narrow one (`facts.ts`). The brief shows fewer within its token budget.
+ */
+const BRIEF_FACT_LINES = 30
+
+/** Fact lines the `facts` tool returns at most, when an agent asks for them by name. */
+const FACTS_TOOL_LINES = 100
 
 /** Fact lines true on `at` (default today) that contain every word of `query`. */
 export async function cyberBrainFacts(
@@ -25,6 +32,7 @@ export async function cyberBrainFacts(
   query: string,
   at: string | undefined,
   refuse: Refuse,
+  limit: number = FACTS_TOOL_LINES,
 ): Promise<BriefFact[]> {
   const { system } = await requirePaths(store, refuse)
   if (at !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(at)) {
@@ -32,10 +40,15 @@ export async function cyberBrainFacts(
   }
   const date = at ?? clock().today
   const skip = factsSkip(system)
-  const notes = await store.withFactLines(query, FACT_NOTES)
-  return notes
-    .filter((note) => !skip.some((prefix) => note.path.startsWith(prefix)))
-    .flatMap((note) => factsInNote(note.path, note.source, query, date))
+  const lines = await store.facts(query, limit)
+  return lines
+    .filter((fact) => !skip.some((prefix) => fact.path.startsWith(prefix)))
+    .flatMap((fact) =>
+      factsInNote(fact.path, fact.text, query, date).map((found) => ({
+        ...found,
+        line: fact.line,
+      })),
+    )
 }
 
 /** The start-of-session brief (SPEC 4.9) over the vault in Kore Cloud. */
@@ -54,7 +67,9 @@ export async function cyberBrainBrief(
     read('identity/USER.md'),
     read('memory/loops.md'),
     store.inFolder(paths.episodes, BRIEF_EPISODES),
-    topic === '' ? Promise.resolve([]) : cyberBrainFacts(store, topic, undefined, refuse),
+    topic === ''
+      ? Promise.resolve([])
+      : cyberBrainFacts(store, topic, undefined, refuse, BRIEF_FACT_LINES),
   ])
   return buildBrief({
     today: clock().today,

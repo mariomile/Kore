@@ -1,3 +1,5 @@
+import { factId } from './facts'
+
 /** While one writer keeps editing a note, its history keeps one snapshot per this many minutes. */
 export const SNAPSHOT_MINUTES = 10
 
@@ -148,6 +150,50 @@ export const SCHEMA: readonly string[] = [
   `CREATE TRIGGER IF NOT EXISTS notes_live_ad AFTER DELETE ON notes WHEN old.deleted = 0 BEGIN
     UPDATE counters SET value = value - 1 WHERE name = 'live_notes';
   END`,
+  // The facts index (`facts.ts`). A note's lines go when it is deleted,
+  // moved or left without fact lines; otherwise the write batch hands its
+  // lines to `facts_sync`, whose trigger drops the lines that changed and
+  // adds the new ones, so appending a fact to a long note writes one line,
+  // not all of them. `facts_fill` is the resumable fill of notes written
+  // before the index existed.
+  `CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    UNIQUE(path, line)
+  )`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(
+    path, text, content='facts', content_rowid='id',
+    tokenize='unicode61 remove_diacritics 2', prefix='1 2'
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS facts_ai AFTER INSERT ON facts BEGIN
+    INSERT INTO facts_fts(rowid, path, text) VALUES (new.id, new.path, new.text);
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS facts_ad AFTER DELETE ON facts BEGIN
+    INSERT INTO facts_fts(facts_fts, rowid, path, text) VALUES ('delete', old.id, old.path, old.text);
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_facts_au AFTER UPDATE ON notes
+    WHEN new.deleted = 1 OR old.path <> new.path OR instr(new.source, '[source:') = 0
+  BEGIN
+    DELETE FROM facts WHERE path = old.path;
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_facts_ad AFTER DELETE ON notes BEGIN
+    DELETE FROM facts WHERE path = old.path;
+  END`,
+  `CREATE TABLE IF NOT EXISTS facts_sync (path TEXT NOT NULL, seq INTEGER NOT NULL, lines TEXT NOT NULL)`,
+  `CREATE TRIGGER IF NOT EXISTS facts_sync_ai AFTER INSERT ON facts_sync BEGIN
+    DELETE FROM facts WHERE path = new.path AND line || char(10) || text NOT IN (
+      SELECT json_extract(j.value, '$[0]') || char(10) || json_extract(j.value, '$[1]')
+      FROM json_each(new.lines) AS j
+    );
+    INSERT OR IGNORE INTO facts(id, path, line, text)
+      SELECT ${factId("json_extract(j.value, '$[2]')", 'new.seq', 'j.key')},
+        new.path, json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]')
+      FROM json_each(new.lines) AS j;
+    DELETE FROM facts_sync WHERE rowid = new.rowid;
+  END`,
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('facts_fill', 0)`,
   `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ai AFTER INSERT ON blobs BEGIN
     UPDATE counters SET value = value + new.size WHERE name = 'blob_bytes';
   END`,
@@ -161,4 +207,22 @@ export const COUNTS_ROLLBACK: readonly string[] = [
   'DROP TRIGGER IF EXISTS notes_live_ad',
   'DROP TRIGGER IF EXISTS blobs_bytes_ai',
   `DELETE FROM counters WHERE name IN ('live_notes', 'blob_bytes', 'counts_filled')`,
+]
+
+/**
+ * Undoes the facts index. Run it when rolling the Worker back below 0.9.1:
+ * an older Worker's edits never hand their lines to `facts_sync`, so the
+ * index would keep stale lines and miss new ones. The next `SCHEMA` run
+ * rebuilds and refills it.
+ */
+export const FACTS_ROLLBACK: readonly string[] = [
+  'DROP TRIGGER IF EXISTS notes_facts_au',
+  'DROP TRIGGER IF EXISTS notes_facts_ad',
+  'DROP TRIGGER IF EXISTS facts_ai',
+  'DROP TRIGGER IF EXISTS facts_ad',
+  'DROP TRIGGER IF EXISTS facts_sync_ai',
+  'DROP TABLE IF EXISTS facts_sync',
+  'DROP TABLE IF EXISTS facts_fts',
+  'DROP TABLE IF EXISTS facts',
+  `DELETE FROM counters WHERE name = 'facts_fill'`,
 ]

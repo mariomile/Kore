@@ -199,18 +199,26 @@ struct TypedFieldsCard: View {
             .padding(.horizontal, Tokens.space4)
             .padding(.vertical, Tokens.space3)
             .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
-            HStack(spacing: Tokens.space1) {
-                if !empty.isEmpty {
-                    fold(showEmpty ? "Hide empty" : "\(empty.count) empty", icon: "ChevronRight", turned: showEmpty) {
-                        withAnimation(.snappy) { showEmpty.toggle() }
+            // Tauri's footer: Add a property, then the folds. A fold opens in
+            // one step, the text below moving with it (an animated card
+            // would grow over the text first).
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Tokens.space1) {
+                    fold("Add a property", icon: "Plus", turned: false) { model.present(.addProperty) }
+                        .accessibilityIdentifier("add-property")
+                    if !empty.isEmpty {
+                        fold(showEmpty ? "Hide empty" : "\(empty.count) empty", icon: "ChevronRight", turned: showEmpty) {
+                            showEmpty.toggle()
+                        }
                     }
-                }
-                if !agentLoose.isEmpty {
-                    fold(showAgents ? "Hide agent fields" : "\(agentLoose.count) from agents", icon: "Bot", turned: false) {
-                        withAnimation(.snappy) { showAgents.toggle() }
+                    if !agentLoose.isEmpty {
+                        fold(showAgents ? "Hide agent fields" : "\(agentLoose.count) from agents", icon: "Bot", turned: false) {
+                            showAgents.toggle()
+                        }
                     }
                 }
             }
+            .scrollClipDisabled()
         }
         .renamesProperty($renaming, model: model)
     }

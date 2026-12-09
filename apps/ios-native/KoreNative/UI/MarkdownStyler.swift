@@ -502,6 +502,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gutter: 22), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
+            // A bullet that is nothing but a web link draws as its card too,
+            // inset with the list; the dot gives way to the card.
+            let indent = 22 + CGFloat(Self.depth(lineText, m.range(at: 1))) * 22
+            let rest = (lineText as NSString).substring(from: m.range.length)
+            if styleLinkCard(s, rest, line, active: active, indent: indent), !active {
+                s.removeAttribute(.koreMarker, range: line)
+            }
             return
         }
 
@@ -543,14 +550,29 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A paragraph that is nothing but a web link draws as a card for that
     /// page or post above its line (Tauri's link-card-plugin); the link
     /// itself shows only on the caret's line.
-    private func styleLinkCard(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) {
-        guard let url = EditorSyntax.cardURL(lineText), let preview = LinkPreviews.shared.preview(url) else { return }
-        let card = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0)
+    @discardableResult
+    private func styleLinkCard(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, indent: CGFloat = 0) -> Bool {
+        guard let url = EditorSyntax.cardURL(lineText), let preview = LinkPreviews.shared.preview(url) else { return false }
+        // The fragment already starts at a list's indent: the card is drawn
+        // from there, as wide as the room left.
+        let card = LinkCard(url: url, preview: preview, width: contentWidth - indent, indent: 0)
         if !active { s.addAttributes(Self.hidden, range: line) }
-        let p = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph).mutableCopy() as! NSMutableParagraphStyle
+        let current = s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph
+        // Off the caret's line a list item's own line folds away under its
+        // card (its minimum height would leave a blank line).
+        let base: NSParagraphStyle = {
+            guard !active, indent > 0 else { return current }
+            let folded = collapsedParagraph.mutableCopy() as! NSMutableParagraphStyle
+            folded.firstLineHeadIndent = current.firstLineHeadIndent
+            folded.headIndent = current.headIndent
+            folded.paragraphSpacing = current.paragraphSpacing
+            return folded
+        }()
+        let p = base.mutableCopy() as! NSMutableParagraphStyle
         p.paragraphSpacingBefore += card.size.height + Tokens.space1 + Tokens.space2
         s.addAttribute(.paragraphStyle, value: p, range: line)
         s.addAttribute(.koreLinkCard, value: card, range: line)
+        return true
     }
 
     /// Syntax on the caret's line is muted; elsewhere it takes no space.
@@ -1179,7 +1201,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         var bounds = super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
         if card != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height + (card?.last == true ? Tokens.space4 : 1))) }
-        if let linkCard { bounds = bounds.union(linkCard.frame) }
+        if let linkCard { bounds = bounds.union(linkCard.frame.offsetBy(dx: 0, dy: linkCardDrop)) }
         if let blockFrame { bounds = bounds.union(blockFrame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
         if let foldFrame { bounds = bounds.union(foldFrame) }
@@ -1256,8 +1278,16 @@ final class MarkerFragment: NSTextLayoutFragment {
 
     /// The page of the link card under `point` (in this fragment's own coordinates).
     func linkCardURL(at point: CGPoint) -> String? {
-        guard let linkCard, linkCard.frame.contains(point) else { return nil }
+        guard let linkCard, linkCard.frame.offsetBy(dx: 0, dy: linkCardDrop).contains(point) else { return nil }
         return linkCard.url
+    }
+
+    /// How far the link card sits below the fragment's top: it rides just
+    /// above its line, so when the line is pushed down (by the fields under
+    /// the title) the card moves with it instead of drawing over them.
+    private var linkCardDrop: CGFloat {
+        guard let linkCard, let line = textLineFragments.first else { return 0 }
+        return max(0, line.typographicBounds.minY - (linkCard.size.height + Tokens.space1 + Tokens.space2))
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
@@ -1291,7 +1321,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
         if let linkCard {
             UIGraphicsPushContext(context)
-            linkCard.draw(at: point, images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
+            linkCard.draw(at: CGPoint(x: point.x, y: point.y + linkCardDrop), images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
         if let block, let frame = blockFrame {

@@ -18,17 +18,23 @@ struct NoteHeader: View {
     var part: Part = .top
 
     var body: some View {
-        switch part {
-        case .top: top
-        case .fields:
-            if model.fieldsBelowTitle, model.week == nil {
-                fields
-                    .padding(.horizontal, Tokens.space4)
-                    .padding(.top, Tokens.space2)
-                    .padding(.bottom, Tokens.space3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            switch part {
+            case .top: top
+            case .fields:
+                if model.fieldsBelowTitle, model.week == nil {
+                    fields
+                        .padding(.horizontal, Tokens.space4)
+                        .padding(.top, Tokens.space2)
+                        .padding(.bottom, Tokens.space3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
+        // The text sits under this view: when its height changes (a fold
+        // opens, a field arrives) the text moves in the same frame, never
+        // drawn over or left behind.
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _ in model.relayout() }
     }
 
     @ViewBuilder private var top: some View {
@@ -47,7 +53,6 @@ struct NoteHeader: View {
                             .font(.system(size: 48))
                             .accessibilityHidden(true)
                     }
-                    if !folder.isEmpty { breadcrumb }
                     // The note's name, when the text has no title line of its
                     // own or one that says something else (#872).
                     if let name = model.inlineName {
@@ -78,19 +83,6 @@ struct NoteHeader: View {
                 pills
             }
         }
-    }
-
-    /// Kore's breadcrumb: on one line, never wrapping.
-    private var breadcrumb: some View {
-        HStack(spacing: Tokens.space1) {
-            KoreIcon(name: "Folder", size: 14)
-            Text(folder.replacingOccurrences(of: "/", with: " / "))
-                .lineLimit(1)
-                .truncationMode(.head)
-        }
-        .font(.inter(13, .medium))
-        .foregroundStyle(Color(token: Tokens.textMuted))
-        .accessibilityLabel("In \(folder)")
     }
 
     /// The note's tags, a tap shows All notes filtered by that tag; the icon
@@ -315,8 +307,11 @@ final class NoteTextView: UITextView {
         let current = textContainer.exclusionPaths.first?.bounds
         if current != room {
             textContainer.exclusionPaths = room.map { [UIBezierPath(rect: $0)] } ?? []
-            // The text below moved: the footer's place is measured again.
+            // The text below moved: the footer's place is measured again,
+            // and the lines on screen are laid out now, so none blank out
+            // for a frame while TextKit catches up.
             measuredKey = nil
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
             setNeedsLayout()
         }
     }

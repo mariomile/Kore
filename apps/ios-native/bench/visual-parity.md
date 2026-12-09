@@ -14,6 +14,10 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 | All notes | (Tauri source `mobile/screens/all-notes.tsx`) | `N06-all-notes.png`, `N06-all-notes-dark.png`, `N06b-filter-show.png` | Large title (Tauri: back + search in one row); Show pill (#888, Tauri has none) | Fixed: Show moved into Filter's first section |
 | Tasks | `3-tasks-inbox-xcard.png` | `N07-tasks.png`, `N07b-tasks-inbox.png`, `N13-tasks-inbox-dark.png` | Inbox was split per note (Tauri: one "Inbox N" group, newest first); headers without the kind icon; note title under each row (Tauri: the daily's date on the right); round filter button (Tauri: bare glyph) | Fixed (rows stay in a rounded card, design system) |
 | Settings | `5-settings.png` | `N08-settings.png`, `N14-settings-pushed-light.png`, `N14-settings-pushed-dark.png` | Opened as a sheet with a close button (Tauri: pushed page with back, tab bar visible); rows ~52pt (Tauri ~40pt); gap under the search; cards without Tauri's thin border | Fixed: pushed from Daily, bordered cards, 44pt rows (touch target) |
+| All notes cards (0.2.2) | `feedback/2026-12-09/native-021-all-notes-cards.png` (device, 0.2.1) | `N17-all-notes-cards.png`, `N17-all-notes-cards-dark.png`, `N17b-all-notes-cards-scrolled.png` | Cards showed a one-line plain snippet (Tauri: the note's real blocks); every card the same height; X posts as raw syntax; no picture | Fixed: two-column masonry, cards size to their content up to a 180pt body with a fade; tasks, bullets, quotes, tables, X posts (avatar or initials), link cards and the first picture, the daily's date as its title |
+| Note page with properties (0.2.2) | `feedback/2026-12-09/tauri-note-properties.png` | `N18-note-properties-dark.png`, `N19-note-menu-dark.png` | Text jumped under the panel on "N empty" (video `video/2026-12-09-props-before.mp4`); folder breadcrumb above the title; separate outline and backlinks buttons; no "Add a property" | Fixed: text moves with the panel (`video/2026-12-09-props-after.mp4`); breadcrumb centred in the bar, the title replaces it on scroll; one ••• menu with Outline and "Linked from N notes"; "+ Add a property" before "N empty" |
+| Link cards in lists (0.2.2) | `feedback/2026-12-09/tauri-links-xcard.png` | `N16-links-bullet-cards.png` | A bare URL in a bullet stayed a blue link (lnkd.in included) | Fixed: card inset at the list's indent, dot hidden off the caret's line; lnkd.in resolves to the target page, LinkedIn titles cleaned |
+| Sync warning (0.2.2) | `feedback/2026-12-09/native-sync-500.png` | `N17-all-notes-cards.png` | Warning pill floated over the note text | Fixed: sits in the tab bar's gap, taps open Sync |
 | Type page | `4-type-table-concept.png` | `N15-type-table-dark.png` | None left: header with type, count, search, settings; Table pill and options; `#`, Title, field columns with glyphs, link chips, gridlines, fields scroll under a frozen Title | Checked |
 | Search | (Tauri: All notes search) | `N06-all-notes.png` | Placeholder "Search" (Tauri "Search anything…"); field below a title | Fixed with All notes |
 | Chat | (no Tauri shot) | `N09-chat.png` | None visible: greeting, suggestions, composer with scope and model | Checked |
@@ -22,10 +26,10 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 
 ## Deliberate Native differences
 
-- Folder breadcrumb above a note's title.
-- "+" property row under the title.
-- "[[]] N" backlinks pill in the note toolbar.
+- Folder breadcrumb in the note bar (Tauri shows the folder above the title).
+- "+" property row under the title of a note without properties.
 - Smaller gap between the title and a first-line heading.
+- An X post without its avatar file shows the author's initials (Tauri leaves the circle empty).
 - Notes home search field keeps the magnifier icon.
 - All notes keeps the Notes / Folders / Types segment (Tauri reaches folders through a chip and has no types list).
 - Task rows sit in a rounded card (Tauri: full-width rows), per the design system's no full-bleed rule.

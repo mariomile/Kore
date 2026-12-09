@@ -66,39 +66,34 @@ struct NoteEditorScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
-            // The title, once the page has scrolled past it (Kore's large-title pattern).
+            // Where the note lives, centred in the bar (Tauri's two nearest
+            // folders, #863); the title takes its place once the page has
+            // scrolled past it.
             ToolbarItem(placement: .principal) {
-                Text(note.displayTitle)
-                    .font(.inter(15, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                    .opacity(chrome.pastTitle ? 1 : 0)
-                    .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
-                    .accessibilityHidden(!chrome.pastTitle)
-            }
-            // The note's sections, one tap from any of them.
-            if chrome.hasOutline {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { chrome.present(.outline) } label: { KoreIcon(name: "List") }
-                        .accessibilityLabel("Outline")
+                ZStack {
+                    NoteBreadcrumb(folder: note.folder)
+                        .opacity(chrome.pastTitle ? 0 : 1)
+                        .accessibilityHidden(chrome.pastTitle)
+                    Text(note.displayTitle)
+                        .font(.inter(16, .semibold))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .opacity(chrome.pastTitle ? 1 : 0)
+                        .accessibilityHidden(!chrome.pastTitle)
                 }
-            }
-            // How many notes point here, one tap from the list of them.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showBacklinks = true } label: {
-                    HStack(spacing: Tokens.space1) {
-                        KoreIcon(name: "WikiLink")
-                        if let count = backlinks?.count, count > 0 {
-                            Text("\(count)")
-                                .font(.inter(14, .semibold))
-                                .contentTransition(.numericText())
-                        }
-                    }
-                }
-                .accessibilityLabel(backlinks.map { "Linked from \($0.count) notes" } ?? "Linked from")
+                .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
             }
             ToolbarItem(placement: .topBarTrailing) {
+                // One button, as on Tauri: the outline and the notes linking
+                // here are in its menu with the note's actions.
                 Menu {
+                    if chrome.hasOutline {
+                        Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
+                    }
+                    Button { showBacklinks = true } label: {
+                        Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
+                    }
+                    Divider()
                     Button {
                         Task { await store.setPinned(!pinned, note: note) }
                     } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
@@ -243,6 +238,12 @@ struct NoteEditor: UIViewRepresentable {
                 view.header = header.view
             }
             if let folder {
+                c.chrome.isPage = true
+                c.chrome.relayout = { [weak view] in
+                    guard let view, view.window != nil else { return }
+                    view.setNeedsLayout()
+                    view.layoutIfNeeded()
+                }
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
                 // Laid in the text, not the screen: the keyboard must not push it up.
@@ -415,7 +416,12 @@ struct NoteEditor: UIViewRepresentable {
             // otherwise flash the old name above it until the rename settles.
             let naming = vault.naming
             let summary = NoteText.summarize(String(stored.prefix(4096)), fileName: NoteNaming.stem(path), path: path, naming: naming)
-            let inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
+            var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
+            // A daily note opened as a page (from its folder, a search) has
+            // no Daily header above it: its date is its title, as on Tauri.
+            if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
+                inlineName = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+            }
             if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
             styler.demotesTitleLine = inlineName != nil
             let storage = view.textStorage
@@ -1755,5 +1761,27 @@ private struct NoteFileActions: ViewModifier {
             .alert("Couldn't do that", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
                 Button("OK") {}
             } message: { Text(fileError ?? "") }
+    }
+}
+
+/// The note's two nearest folders, centred in the note bar: parents muted,
+/// the nearest semibold, "/" between them (Tauri's NoteFolderBreadcrumb).
+struct NoteBreadcrumb: View {
+    let folder: String
+
+    var body: some View {
+        let parts = folder.split(separator: "/").map(String.init).suffix(2)
+        HStack(spacing: Tokens.space1) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 { Text("/").foregroundStyle(Color(token: Tokens.textMuted)) }
+                Text(part)
+                    .fontWeight(index == parts.count - 1 ? .semibold : .regular)
+                    .foregroundStyle(Color(token: index == parts.count - 1 ? Tokens.textSecondary : Tokens.textMuted))
+                    .lineLimit(1)
+            }
+        }
+        .font(.inter(13))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("In \(folder)")
     }
 }

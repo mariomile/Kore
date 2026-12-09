@@ -153,7 +153,7 @@ struct AddPropertySheet: View {
                 } header: { SectionTitle(text: "Type") }
             }
             .koreList()
-            .navigationTitle("New property")
+            .navigationTitle("Add a property")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -539,7 +539,7 @@ struct NoteFieldList: View {
                     footerButton("Add a property", icon: "Plus") { model.present(.addProperty) }
                     if folded > 0 {
                         footerButton(unfolded ? "Show less" : "\(folded) empty", icon: "ChevronDown", turned: !unfolded) {
-                            withAnimation(.snappy) { unfolded.toggle() }
+                            unfolded.toggle()
                         }
                     }
                 }

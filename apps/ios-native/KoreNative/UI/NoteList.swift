@@ -877,10 +877,16 @@ struct NoteListScreen: View {
 
     @ViewBuilder private func noteList(_ notes: [NoteSummary]) -> some View {
         if layout == .grid {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
-                ForEach(notes) { note in
-                    NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
-                        .edgeFade()
+            // Two columns of cards, each as tall as its note (Kore's masonry),
+            // dealt row by row so the order still reads left to right.
+            HStack(alignment: .top, spacing: Tokens.space3) {
+                ForEach(0..<2, id: \.self) { column in
+                    LazyVStack(spacing: Tokens.space3) {
+                        ForEach(Array(notes.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { note in
+                            NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteCard(note: note, type: store.types(of: note.path).first) }
+                                .edgeFade()
+                        }
+                    }
                 }
             }
             .padding(.horizontal, Tokens.space4)
@@ -1340,45 +1346,6 @@ struct NoteRow: View {
 
 /// A Kore card (mobile/note-card-grid.tsx): the title, the note's opening
 /// lines, the day at the foot, on a rounded page.
-struct NoteCard: View {
-    let note: NoteSummary
-    var type: NoteType? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            HStack(alignment: .firstTextBaseline, spacing: Tokens.space1) {
-                Text(note.displayTitle)
-                    .font(.inter(15, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                if note.pinned {
-                    Spacer(minLength: 0)
-                    KoreIcon(name: "Pin", size: 14)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                }
-            }
-            MetaLine(line: note.preview, color: Color(token: Tokens.text))
-                .lineSpacing(4)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                // The last lines fade out instead of cutting off on a word.
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            if let type {
-                TypePill(type: type, compact: true)
-            } else {
-                Text(note.modified.koreShort)
-                    .font(.inter(12))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-            }
-        }
-        .padding(Tokens.space4)
-        .frame(maxWidth: .infinity, minHeight: 216, maxHeight: 216, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
-        .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous))
-    }
-}
-
 /// Picks one value to filter by (a folder), with how many notes each holds.
 struct FilterPicker: View {
     struct Item: Identifiable, Hashable { let value: String; let count: Int; var id: String { value } }

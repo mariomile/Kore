@@ -62,6 +62,8 @@ struct KoreTabBar: View {
     var vertical = false
     /// Where the chat zooms from: the Chat button.
     let chatZoom: Namespace.ID
+    /// Opens Settings, Sync from the sync indicator in the bar.
+    var openSync: (() -> Void)? = nil
     static let chatSource = "chat"
 
     /// Redraws the bar when "Open on folders" changes its second icon.
@@ -106,7 +108,13 @@ struct KoreTabBar: View {
                 // with: remake the tabs when "Open on folders" renames one.
                 .id(foldersFirst)
 
+                // Sync has something to say: in the gap of the bar, never over the page.
                 Spacer(minLength: 0)
+                    .overlay {
+                        if let openSync, !vertical {
+                            GlassEffectContainer { SyncStatusPill(open: openSync) }
+                        }
+                    }
 
                 pair {
                     Menu {

@@ -110,7 +110,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private static let followMax: CGFloat = 88
     private static let resistance: CGFloat = 0.3
 
-    private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, committed: Bool)?
+    private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, mark: SwipeMark, committed: Bool)?
 
     var active: Bool { !starts.isEmpty }
 
@@ -187,7 +187,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         snapshot.frame = rect
         view.addSubview(cover)
         view.addSubview(snapshot)
-        swipe = (range, rect, snapshot, cover, false)
+        // A selected block's ring starts filled: the swipe takes it away.
+        let mark = SwipeMark(selected: index(of: range.location) != nil)
+        mark.center = CGPoint(x: rect.maxX, y: rect.minY + 2 + min(rect.height - 4, 44) / 2)
+        view.addSubview(mark)
+        swipe = (range, rect, snapshot, cover, mark, false)
     }
 
     private func follow(_ dx: CGFloat) {
@@ -196,6 +200,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let shown = travel <= Self.commit ? travel : min(Self.followMax, Self.commit + (travel - Self.commit) * Self.resistance)
         current.snapshot.frame.origin.x = current.rect.minX + (dx < 0 ? -shown : shown)
         let committed = current.committed ? travel > Self.uncommit : travel >= Self.commit
+        // Only a selecting swipe (to the left) uncovers the ring.
+        current.mark.update(travel: dx < 0 ? shown : 0, committed: dx < 0 && committed, at: current.rect.maxX)
         if committed != current.committed {
             Haptics.impact(committed ? .medium : .light)
             current.committed = committed
@@ -209,9 +215,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let selecting = commit && current.committed && dx < 0
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
             current.snapshot.frame = current.rect
+            current.mark.alpha = 0
         } completion: { _ in
             current.snapshot.removeFromSuperview()
             current.cover.removeFromSuperview()
+            current.mark.removeFromSuperview()
             // Once the block is back in place, so its card shows whole at
             // once: never as strips around a sliding copy of the line.
             if selecting { self.swiped(current.range.location) }
@@ -274,7 +282,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// A tap while selecting: a selected block leaves, another block joins
     /// (as on Tauri), and a tap off the blocks clears them all, as Done does.
     func toggle(at point: CGPoint) {
-        guard let line = blockLine(at: point) else {
+        // The margins beside the text column are blank page too.
+        let inColumn = view.map { point.x >= $0.textContainerInset.left - Tokens.space2 && point.x <= $0.bounds.width - $0.textContainerInset.right + Tokens.space2 } ?? false
+        guard inColumn, let line = blockLine(at: point) else {
             Haptics.selection()
             clear()
             return
@@ -323,7 +333,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             // A new card fades in whole, one shape at once.
             if !shown.contains(tint.tag) {
                 tint.alpha = 0
-                UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { tint.alpha = 1 }
+                let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+                fade.addAnimations { tint.alpha = 1 }
+                fade.isUserInteractionEnabled = true
+                fade.startAnimation()
             }
         }
         BlockSelectionModel.shared.publish(state(in: view), from: self)
@@ -559,6 +572,62 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         }
         let bottom = max(view.caretRect(for: end).maxY, top + 20)
         return CGRect(x: 0, y: top - 2, width: view.bounds.width, height: bottom - top + 4)
+    }
+}
+
+// MARK: - The swipe mark
+
+/// The ring a selecting swipe uncovers beside its block (block-swipe-mark.ts):
+/// empty, it fills with the accent and a check at the commit point; on a
+/// selected block it starts filled and empties there.
+private final class SwipeMark: UIView {
+    private let selected: Bool
+    private let check = UIImageView(image: UIImage(named: KoreIcon.asset("Check", size: 14))?.withRenderingMode(.alwaysTemplate))
+    private var shownFilled: Bool?
+
+    /// Travel before the ring shows; its size at first showing.
+    private static let showFrom: CGFloat = 8
+    private static let minScale: CGFloat = 0.6
+    private static let commit: CGFloat = 44
+
+    init(selected: Bool) {
+        self.selected = selected
+        super.init(frame: CGRect(x: 0, y: 0, width: 24, height: 24))
+        layer.cornerRadius = 12
+        isUserInteractionEnabled = false
+        alpha = 0
+        check.tintColor = Tokens.textOnAccent
+        check.frame = bounds.insetBy(dx: 5, dy: 5)
+        addSubview(check)
+        accessibilityIdentifier = "swipe-mark"
+        paint(filled: selected, animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Centred in the strip the block uncovered at the right edge `edge`.
+    func update(travel: CGFloat, committed: Bool, at edge: CGFloat) {
+        let progress = min(1, max(0, (travel - Self.showFrom) / (Self.commit - Self.showFrom)))
+        center.x = edge - travel / 2
+        alpha = progress
+        let scale = Self.minScale + (1 - Self.minScale) * (committed ? 1 : progress)
+        transform = CGAffineTransform(scaleX: scale, y: scale)
+        paint(filled: selected != committed, animated: true)
+    }
+
+    private func paint(filled: Bool, animated: Bool) {
+        guard filled != shownFilled else { return }
+        shownFilled = filled
+        let apply = {
+            self.backgroundColor = filled ? Tokens.accentFill : .clear
+            self.layer.borderWidth = filled ? 0 : 2
+            self.layer.borderColor = Tokens.textMuted.resolvedColor(with: self.traitCollection).cgColor
+            self.check.alpha = filled ? 1 : 0
+        }
+        guard animated else { apply(); return }
+        let animator = UIViewPropertyAnimator(duration: Tokens.durationFast, timingParameters: Tokens.easeSwift)
+        animator.addAnimations(apply)
+        animator.startAnimation()
     }
 }
 

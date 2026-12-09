@@ -73,7 +73,7 @@ struct WhatsNewView: View {
                 .background(RoundedRectangle(cornerRadius: Tokens.radiusLg).fill(Color(token: Tokens.surface)))
             }
             .padding(.horizontal, Tokens.space5)
-            .padding(.top, inSheet ? Tokens.space8 : Tokens.space4)
+            .padding(.top, inSheet ? Tokens.space6 : Tokens.space4)
             .padding(.bottom, Tokens.space6)
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
@@ -90,7 +90,7 @@ struct WhatsNewView: View {
                 .padding(.bottom, Tokens.space4)
             }
         }
-        .navigationTitle(inSheet ? "" : "What's new")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { if inSheet { WhatsNew.markSeen() } }
     }

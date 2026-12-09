@@ -16,6 +16,10 @@ works better. Lines start with "- ".
 - No extra gap above a note's title.
 - Lists say Today and Tomorrow again; the editor shows the full date.
 - A meeting with no title becomes a note called "Meeting".
+- Selecting blocks feels smooth: a swiped block's highlight shows whole at once, and a ring beside it fills when the swipe has gone far enough.
+- Deselect a block by tapping it or swiping it again; tap the empty page to clear the selection.
+- A note changed by sync while you read it keeps your place.
+- Sync stays quiet while Kore Cloud is down, and checking for changes no longer rewrites unchanged notes.
 - What's new: after each update Kore tells you what changed.
 
 ## 0.2.6

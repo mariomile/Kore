@@ -60,7 +60,24 @@ export {
   type LinkKind,
   type LinkKindInfo,
 } from './link-kind'
-export { embedPlayer, startSeconds, type EmbedPlayer } from './embed-player'
+export {
+  embedPlayer,
+  startSeconds,
+  youtubeApiPlayerUrl,
+  youtubeVideoRef,
+  type EmbedPlayer,
+  type YouTubeVideoRef,
+} from './embed-player'
+export {
+  clockLabel,
+  isBlockLook,
+  isPostEmbedUrl,
+  LINK_LOOKS,
+  linkLookMarkdown,
+  mentionMarkdown,
+  youtubeMomentMarkdown,
+  type LinkLook,
+} from './link-look'
 export { vaultMediaKind, type VaultMediaKind } from './vault-media'
 export { parseIframeEmbed, type IframeEmbed } from './iframe-embed'
 export {

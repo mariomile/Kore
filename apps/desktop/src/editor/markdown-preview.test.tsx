@@ -3,7 +3,8 @@ import { render } from 'vitest-browser-react'
 import { formatDateChip } from '@/lib/dates'
 import { MarkdownPreview } from './markdown-preview'
 
-vi.mock('@/editor/open-external-link', () => ({
+vi.mock('@/editor/open-external-link', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./open-external-link')>()),
   useOpenExternalLink: () => vi.fn(),
 }))
 

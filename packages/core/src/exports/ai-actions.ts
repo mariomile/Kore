@@ -453,6 +453,7 @@ export { parsePageMeta, scrapePageMeta, type PageMeta } from '../actions/meta-sc
 export {
   parseLinkPreview,
   parseXLinkPreview,
+  knownLinkPreview,
   loadLinkPreview,
   setLinkPreviewStore,
   LINK_PREVIEW_MAX_AGE_MS,
@@ -462,7 +463,7 @@ export {
   type PageLinkPreview,
   type PostLinkPreview,
 } from '../actions/link-preview'
-export { xPostId, type LinkPreviewProvider } from '../actions/link-preview-providers'
+export { linkProvider, xPostId, type LinkPreviewProvider } from '../actions/link-preview-providers'
 export { resolveXPostEmbed, resolveYouTubeEmbed } from '../actions/post-embed'
 export { linkUnlinkedMention, type LinkMentionOutcome } from '../actions/link-mention'
 export {

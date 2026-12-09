@@ -20,10 +20,15 @@ import { element, strokeGlyph } from './widget-dom'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /** Brand marks, so a card names its source the way the reference does. */
-const BRAND_PATHS: Record<LinkPreviewProvider, string> = {
+/** A site Kore draws with its own mark: the preview providers, and YouTube. */
+export type BrandName = LinkPreviewProvider | 'youtube'
+
+const BRAND_PATHS: Record<BrandName, string> = {
   x: 'M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z',
   linkedin:
     'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z',
+  youtube:
+    'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
 }
 
 /**
@@ -31,7 +36,7 @@ const BRAND_PATHS: Record<LinkPreviewProvider, string> = {
  * refuses: no broken-image glyph, and no empty slot left for a favicon a site
  * never had.
  */
-function image(className: string, src: string): HTMLImageElement {
+export function image(className: string, src: string): HTMLImageElement {
   const img = element('img', className)
   img.alt = ''
   img.decoding = 'async'
@@ -48,11 +53,12 @@ function image(className: string, src: string): HTMLImageElement {
   return img
 }
 
-function brandMark(provider: LinkPreviewProvider): SVGSVGElement {
+/** The site's own mark, drawn in `currentColor`. */
+export function brandMark(provider: BrandName, className = 'kore-link-card-icon'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
   svg.setAttribute('aria-hidden', 'true')
-  svg.setAttribute('class', 'kore-link-card-icon')
+  svg.setAttribute('class', className)
   svg.dataset.brand = provider
   const path = document.createElementNS(SVG_NS, 'path')
   path.setAttribute('d', BRAND_PATHS[provider])
@@ -94,22 +100,13 @@ export function hostOf(url: string): string {
 
 /**
  * The event a card's appearance button fires, bubbling to the editor, where
- * `LinkLayoutMenu` opens the Inline link / Compact / Card / Large menu.
+ * `LinkLayoutMenu` opens the "Show link as" menu for the link drawn there.
  */
 export const LINK_LAYOUT_EVENT = 'kore-link-layout'
 
-export interface LinkLayoutRequest {
-  readonly url: string
-  /** The page's title when known: what an inline link is named after. */
-  readonly title: string | null
-  readonly layout: EmbedLayout
-}
-
-/** Ask the editor for the appearance menu, anchored on `button`. */
-export function requestLinkLayout(button: HTMLElement, request: LinkLayoutRequest): void {
-  button.dispatchEvent(
-    new CustomEvent<LinkLayoutRequest>(LINK_LAYOUT_EVENT, { bubbles: true, detail: request }),
-  )
+/** Ask the editor for the "Show link as" menu for the link drawn at `button`. */
+export function requestLinkLayout(button: Element): void {
+  button.dispatchEvent(new CustomEvent(LINK_LAYOUT_EVENT, { bubbles: true }))
 }
 
 /** A footer button: a 28px glyph with a 44px hit area (see link-cards.css). */
@@ -142,12 +139,7 @@ function layoutGlyph(): SVGSVGElement {
  * buttons. Open is the only way to open the link with a thumb: a plain press
  * on the card puts the caret on its source instead.
  */
-function siteLine(
-  preview: LinkPreview,
-  extras: readonly string[],
-  layout: EmbedLayout,
-  appearance = true,
-): HTMLElement {
+function siteLine(preview: LinkPreview, extras: readonly string[], appearance = true): HTMLElement {
   const line = element('div', 'kore-link-card-site')
   if (preview.provider !== null) {
     line.append(brandMark(preview.provider))
@@ -162,11 +154,7 @@ function siteLine(
     button.dataset.linkCardLayout = ''
     button.addEventListener('click', (event) => {
       event.preventDefault()
-      requestLinkLayout(button, {
-        url: preview.url,
-        title: preview.kind === 'page' ? preview.title : null,
-        layout,
-      })
+      requestLinkLayout(button)
     })
     line.append(button)
   }
@@ -176,7 +164,7 @@ function siteLine(
   return line
 }
 
-function postCard(card: HTMLElement, preview: PostLinkPreview, layout: EmbedLayout): void {
+function postCard(card: HTMLElement, preview: PostLinkPreview): void {
   const header = element('div', 'kore-link-card-author')
   if (preview.avatarUrl !== null) {
     header.append(image('kore-link-card-avatar', preview.avatarUrl))
@@ -203,7 +191,7 @@ function postCard(card: HTMLElement, preview: PostLinkPreview, layout: EmbedLayo
   if (preview.replies !== null) counts.push(countLabel(preview.replies, 'reply', 'replies'))
   if (preview.reposts !== null) counts.push(countLabel(preview.reposts, 'repost', 'reposts'))
   if (preview.likes !== null) counts.push(countLabel(preview.likes, 'like', 'likes'))
-  card.append(siteLine(preview, counts, layout))
+  card.append(siteLine(preview, counts))
 }
 
 /**
@@ -362,8 +350,11 @@ export function linkCardElement(
     card.dataset.provider = preview.provider
   }
   card.title = preview.url
+  if (preview.kind === 'page') {
+    card.dataset.title = preview.title
+  }
   if (preview.kind === 'post') {
-    postCard(card, preview, layout)
+    postCard(card, preview)
     return card
   }
   const body = element('div', 'kore-link-card-body')
@@ -371,7 +362,7 @@ export function linkCardElement(
   if (preview.description !== null && preview.description !== preview.title) {
     body.append(element('div', 'kore-link-card-description', preview.description))
   }
-  const site = siteLine(preview, [], layout, appearance)
+  const site = siteLine(preview, [], appearance)
   if (player !== null) {
     // Compact has no image to put the button on: it sits in the footer.
     site.lastElementChild?.before(

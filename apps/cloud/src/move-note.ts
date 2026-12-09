@@ -5,19 +5,19 @@ import { MAX_SOURCE_BYTES, byteLength, isNotePath } from './note'
 import type { NoteStore, StoredNote, WriteRequest } from './store'
 
 /**
- * Most linking notes one move rewrites. Each costs two parses of the note
- * (find its links, then index it), about 1 ms of CPU each, and Workers Free
- * allows 10 ms per request; it also keeps the batch well under D1's
- * per-invocation query cap (the same bound as `MAX_UNPARSED_PUSH_WRITES`).
+ * Most linking notes one move rewrites, in the same atomic batch as the move.
+ * Each costs two parses of the note (find its links, then index it).
  */
-export const MAX_LINK_REWRITES = 5
+export const MAX_LINK_REWRITES = 50
 
 /**
  * Search hits read per move. Unranked FTS stops at the limit, so this bounds
  * the rows a move reads however many notes mention the path; the hits past
- * the rewrite cap are named in `failed` so the agent can fix them.
+ * the rewrite cap are named in `failed` so the agent can fix them. Twice the
+ * rewrite cap, so the moved note itself and prose mentions among the hits
+ * still leave room to name linking notes past the cap.
  */
-const MAX_CANDIDATES = 50
+const MAX_CANDIDATES = 100
 
 /** A linking note the move left pointing at the old path, and why. */
 export interface MoveFailure {

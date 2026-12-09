@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { moveNote } from './move-note'
 import { COUNTS_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
 
@@ -207,6 +208,18 @@ describe('NoteStore history', () => {
     fake.sqlite.prepare(`DELETE FROM notes WHERE path = 'c/two.md'`).run()
     expect(await tallied.folders()).toEqual([
       { folder: 'a', notes: 2 },
+      { folder: 'd', notes: 1 },
+    ])
+    expect(await tallied.folders()).toEqual(recount())
+    // move_note: to a new folder, then onto a tombstone at the root.
+    const refuse = (message: string): never => {
+      throw new Error(message)
+    }
+    await moveNote(tallied, 'a/one.md', 'e/one.md', null, refuse)
+    await moveNote(tallied, 'e/one.md', 'root.md', null, refuse)
+    expect(await tallied.folders()).toEqual([
+      { folder: '', notes: 1 },
+      { folder: 'a', notes: 1 },
       { folder: 'd', notes: 1 },
     ])
     expect(await tallied.folders()).toEqual(recount())

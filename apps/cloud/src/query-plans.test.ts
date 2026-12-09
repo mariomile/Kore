@@ -34,6 +34,7 @@ describe('frequent queries', () => {
       ['System/identity/NOW.md', '# NOW\n\n- Kore speed first\n'],
       ['System/memory/episodes/2026/12/2026-12-08-1000-a.md', '# A\n\nnext: ship\n'],
       ['Projects/Kore.md', '# Kore\n\n- Kore Cloud runs on D1 [source: chat; since: 2026-11-28]\n'],
+      ['Projects/Plan.md', '# Plan\n\nSee [[Projects/Kore]].\n'],
     ] as const) {
       await store.write({ path, source, baseVersion: 0 })
     }
@@ -49,13 +50,23 @@ describe('frequent queries', () => {
       return prepare(sql)
     }) as typeof fake.sqlite.prepare
     await callTool(store, 'vault_guide', {}, OWNER)
+    const moved = await callTool(
+      store,
+      'move_note',
+      { from: 'Projects/Kore.md', to: 'Projects/Kore Cloud.md' },
+      OWNER,
+    )
+    expect(moved.content[0]?.text).toContain('"rewritten": [\n    "Projects/Plan.md"\n  ]')
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
     await store.inFolder('System/memory/episodes', 3)
     await store.deletionPressure(60 * 60_000)
     await devices()
     fake.sqlite.prepare = prepare
 
-    const reads = [...new Set(executed)].filter((sql) => /^\s*SELECT/i.test(sql))
+    // Every statement that looks rows up, writes included: move_note's guards and tombstone too.
+    const reads = [...new Set(executed)].filter((sql) =>
+      /^\s*(?:SELECT|INSERT|UPDATE|DELETE)/i.test(sql),
+    )
     expect(reads.length).toBeGreaterThan(5)
     const scans = reads.flatMap((sql) => {
       const params = Object.fromEntries(

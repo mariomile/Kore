@@ -1,9 +1,10 @@
 # Kore Native (prototype)
 
 A throwaway, fully native iPhone Kore (SwiftUI shell, TextKit 2 editor) built
-to compare feel and timings with the Tauri iOS app. It covers only the core
-loop: note list, open a note, edit, save to the vault. Not shipped, not in CI,
-not on TestFlight; lives on its own branch until Mario decides.
+to compare feel and timings with the Tauri iOS app. Not in CI; lives on its
+own branch until Mario decides. Internal TestFlight builds go up with
+`scripts/testflight.sh <version>` (next: 0.2.0): it raises the version, sets a
+UTC date-based build number like the Tauri workflow, archives and uploads.
 
 What it shares with Kore today:
 

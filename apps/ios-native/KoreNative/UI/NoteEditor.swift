@@ -67,21 +67,21 @@ struct NoteEditorScreen: View {
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
             // Where the note lives, centred in the bar (Tauri's two nearest
-            // folders, #863); the title takes its place once the page has
-            // scrolled past it.
+            // folders, #863).
             ToolbarItem(placement: .principal) {
-                ZStack {
-                    NoteBreadcrumb(folder: note.folder)
-                        .opacity(chrome.pastTitle ? 0 : 1)
-                        .accessibilityHidden(chrome.pastTitle)
+                // As on Tauri the folder stays put while the page scrolls; a
+                // note at the vault's root shows its title once scrolled.
+                if note.folder.isEmpty {
                     Text(note.displayTitle)
                         .font(.inter(16, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .opacity(chrome.pastTitle ? 1 : 0)
                         .accessibilityHidden(!chrome.pastTitle)
+                        .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
+                } else {
+                    NoteBreadcrumb(folder: note.folder)
                 }
-                .animation(.easeOut(duration: 0.15), value: chrome.pastTitle)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 // One button, as on Tauri: the outline and the notes linking
@@ -1771,15 +1771,15 @@ struct NoteBreadcrumb: View {
 
     var body: some View {
         let parts = folder.split(separator: "/").map(String.init).suffix(2)
-        HStack(spacing: Tokens.space1) {
+        // Tauri's NoteFolderBreadcrumb with `nearest={2}`: the two nearest
+        // folders, all quiet, a fainter slash between them.
+        HStack(spacing: Tokens.space2) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text("/").foregroundStyle(Color(token: Tokens.textMuted)) }
-                Text(part)
-                    .fontWeight(index == parts.count - 1 ? .semibold : .regular)
-                    .foregroundStyle(Color(token: index == parts.count - 1 ? Tokens.textSecondary : Tokens.textMuted))
-                    .lineLimit(1)
+                if index > 0 { Text("/").foregroundStyle(Color(token: Tokens.textMuted).opacity(0.5)) }
+                Text(part).lineLimit(1)
             }
         }
+        .foregroundStyle(Color(token: Tokens.textMuted))
         .font(.inter(13))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("In \(folder)")

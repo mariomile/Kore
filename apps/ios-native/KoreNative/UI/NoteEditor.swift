@@ -500,7 +500,11 @@ struct NoteEditor: UIViewRepresentable {
                 // pull of our own push, a retried run). Reloading then threw
                 // the whole layout away under the reader's finger: blank
                 // stretches, and the page back at the top.
-                guard let disk = try? self.vault.read(self.path), disk != self.base else {
+                // A file that is gone reads as empty, as load() reads it: a
+                // note deleted elsewhere must leave this page, or the next
+                // keystroke would write it back on every device.
+                let disk = (try? self.vault.read(self.path)) ?? ""
+                guard disk != self.base else {
                     ScrollProbe.log("disk_change_ignored \(self.path)")
                     return
                 }

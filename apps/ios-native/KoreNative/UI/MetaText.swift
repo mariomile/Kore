@@ -64,7 +64,7 @@ enum MetaText {
             let whole = ns.substring(with: m.range)
             func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
             if let day = group(1) {
-                out.append(.date(EditorSyntax.dateChipLabel(day) ?? day))
+                out.append(.date(EditorSyntax.relativeDateLabel(day) ?? day))
                 if let time = group(2) { out.append(.time(time)) }
             } else if let target = group(3) {
                 // An embed (`![[picture.png]]`) reads as nothing; a heading
@@ -77,7 +77,7 @@ enum MetaText {
                 let label = group(5) ?? ""
                 if !whole.hasPrefix("!"), !label.isEmpty { out.append(.link(label)) }
             } else if let day = group(6) {
-                out.append(.date(EditorSyntax.dateChipLabel(day) ?? day))
+                out.append(.date(EditorSyntax.relativeDateLabel(day) ?? day))
             } else if let time = group(7) {
                 out.append(.time(time))
             } else if whole.lowercased().hasPrefix("@repeat") {

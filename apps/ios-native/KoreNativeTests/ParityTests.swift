@@ -65,6 +65,11 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(EditorSyntax.dateChipLabel("2026-12-09", today: today), "Wed, Dec 9")
         XCTAssertEqual(EditorSyntax.dateChipLabel("2027-01-04", today: today), "Jan 4, 2027")
         XCTAssertNil(EditorSyntax.dateChipLabel("2026-13-40", today: today))
+        // The lists keep relative words; only the editor chip is absolute.
+        XCTAssertEqual(EditorSyntax.relativeDateLabel("2026-12-10", today: today), "Tomorrow")
+        XCTAssertEqual(EditorSyntax.relativeDateLabel("2026-12-09", today: today), "Today")
+        XCTAssertEqual(EditorSyntax.relativeDateLabel("2026-12-12", today: today), "Saturday")
+        XCTAssertEqual(EditorSyntax.relativeDateLabel("2027-01-04", today: today), "Jan 4, 2027")
     }
 
     /// A line right under a list item, with no blank line, belongs to it

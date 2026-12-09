@@ -20,11 +20,14 @@ import { openSession } from '@/editor/open-documents'
  *
  * Shares the markdown **body** (frontmatter stripped, so the recipient never
  * sees the `id:` block), with the title (the readable filename) as the
- * subject for targets that use one (Mail).
+ * subject for targets that use one (Mail). A caller away from the note screen
+ * (the long-press peek) passes the `source` it already read instead.
  */
-export async function shareNote(path: string): Promise<void> {
-  const live = openSession(path)?.liveContent() ?? ''
-  const text = splitFrontmatter(live).body.trimStart()
+export async function shareNote(
+  path: string,
+  source: string = openSession(path)?.liveContent() ?? '',
+): Promise<void> {
+  const text = splitFrontmatter(source).body.trimStart()
   await navigator.share({ title: noteTitle(path), text })
 }
 

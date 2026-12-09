@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, type ReactElement } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { Chat, CheckCircle, NoteEdit, Notes, Plus } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/haptics'
 import { useSlidingIndicator } from '@/mobile/use-sliding-indicator'
 import { useTabBarScrolledAway } from '@/mobile/chrome-visibility'
+import { TabHoldMenu, type TabHold } from '@/mobile/tab-hold-menu'
+import { useLongPress } from '@/mobile/use-long-press'
 import type { Route } from '@/routing/route'
 
 export type MobileTab = 'daily' | 'all' | 'tasks'
@@ -58,6 +60,14 @@ export function MobileTabBar({
   const indicatorRef = useRef<HTMLSpanElement | null>(null)
 
   const scrolledAway = useTabBarScrolledAway()
+  // The last hold stays set after the menu closes, so it animates out.
+  const [hold, setHold] = useState<TabHold | null>(null)
+  const [holdOpen, setHoldOpen] = useState(false)
+  const openHold = (next: TabHold): void => {
+    setHold(next)
+    setHoldOpen(true)
+  }
+  const chatHold = useLongPress<HTMLButtonElement>((anchor) => openHold({ tab: 'chat', anchor }))
 
   useSlidingIndicator(navRef, indicatorRef, tab)
 
@@ -115,6 +125,7 @@ export function MobileTabBar({
             icon={<NoteEdit aria-hidden className="size-6" />}
             active={tab === 'daily'}
             onClick={() => onSelect('daily')}
+            onHold={(anchor) => openHold({ tab: 'daily', anchor })}
           />
           <TabButton
             tab="all"
@@ -122,6 +133,7 @@ export function MobileTabBar({
             icon={<Notes aria-hidden className="size-6" />}
             active={tab === 'all'}
             onClick={() => onSelect('all')}
+            onHold={(anchor) => openHold({ tab: 'all', anchor })}
           />
           <TabButton
             tab="tasks"
@@ -136,7 +148,11 @@ export function MobileTabBar({
             ref={chatRef}
             type="button"
             aria-label="Chat"
+            {...chatHold.handlers}
             onClick={(event) => {
+              if (chatHold.consumeClick()) {
+                return
+              }
               haptic('action')
               publishChatOrigin(event.currentTarget)
               onChat()
@@ -160,6 +176,14 @@ export function MobileTabBar({
           </button>
         </div>
       </div>
+      {hold !== null ? (
+        <TabHoldMenu
+          hold={hold}
+          open={holdOpen}
+          onClose={() => setHoldOpen(false)}
+          onChat={onChat}
+        />
+      ) : null}
     </nav>
   )
 }
@@ -181,22 +205,30 @@ function TabButton({
   icon,
   active,
   onClick,
+  onHold,
 }: {
   tab: MobileTab
   label: string
   icon: ReactElement
   active: boolean
   onClick: () => void
+  /** Hold the tab for its recent places (Tasks has none). */
+  onHold?: (anchor: HTMLElement) => void
 }): ReactElement {
+  const hold = useLongPress<HTMLButtonElement>((anchor) => onHold?.(anchor), onHold !== undefined)
   return (
     <button
       type="button"
       data-sliding-value={tab}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
+      {...hold.handlers}
       // A selection tick on every tab press, including the two taps
       // that make Daily's double-tap-to-today gesture.
       onClick={() => {
+        if (hold.consumeClick()) {
+          return
+        }
         haptic('selection')
         onClick()
       }}

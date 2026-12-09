@@ -1,0 +1,47 @@
+/*
+ * The held note's lift (note-peek.tsx). The stack rests clamped between the
+ * safe areas, as close to the pressed row as it fits; it starts at the row's
+ * own spot (--peek-from) a touch smaller and travels there, the way a Kore
+ * Native context-menu preview grows out of its row. The actions follow a
+ * beat later from the stack's leading corner. Hidden until measured, so the
+ * first frame is never the settled one.
+ */
+
+.kore-note-peek {
+  top: clamp(
+    calc(env(safe-area-inset-top) + 0.75rem),
+    var(--peek-anchor, 50dvh),
+    calc(100dvh - env(safe-area-inset-bottom) - 0.75rem - var(--peek-height, 0px))
+  );
+  visibility: hidden;
+}
+
+.kore-note-peek[data-lifted] {
+  visibility: visible;
+  animation: kore-note-peek-lift var(--duration-slow) var(--ease-swift);
+}
+
+.kore-note-peek[data-lifted] .kore-note-peek-menu {
+  transform-origin: top left;
+  animation: kore-note-peek-menu var(--duration-base) var(--ease-swift) 80ms backwards;
+}
+
+@keyframes kore-note-peek-lift {
+  from {
+    transform: translate3d(0, var(--peek-from, 0px), 0) scale(0.96);
+  }
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kore-note-peek-menu {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

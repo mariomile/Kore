@@ -113,15 +113,33 @@ struct CloudAgent: Decodable, Identifiable, Sendable {
 }
 
 enum CloudError: LocalizedError {
-    case unreachable(String), expiredCode, http(Int, String), badLink
+    case unreachable(String), expiredCode, http(Int, String, path: String = ""), badLink
 
     var errorDescription: String? {
         switch self {
         case .unreachable(let host): "Kore Cloud didn't answer at \(host). Check you're online, then try again."
         case .expiredCode: "This code expired or was already used. Show a new one on your Mac."
-        case .http(let code, let body): code == 401 ? "This iPhone was disconnected from Kore Cloud. Connect it again from your Mac." : "Kore Cloud answered with an error (\(code)). \(body)"
+        // The body (often a Cloudflare HTML page) goes to the log, never on screen.
+        case .http(let code, _, _) where code == 401: "This iPhone was disconnected from Kore Cloud. Connect it again from your Mac."
+        case .http(let code, let body, let path) where code >= 500: "Kore Cloud had a problem (\(Self.where_(path))\(code)\(Self.cloudflareCode(body).map { ", Cloudflare \($0)" } ?? "")). Kore tries again in a moment."
+        case .http(let code, _, let path): "Kore Cloud answered with an error (\(Self.where_(path))\(code))."
         case .badLink: "That isn't a Kore Cloud pairing link. On your Mac, open Settings, Sync, Add iPhone."
         }
+    }
+}
+
+extension CloudError {
+    /// "/sync/push: " before the status, so the failing call is named.
+    fileprivate static func where_(_ path: String) -> String {
+        let route = path.split(separator: "?").first.map(String.init) ?? ""
+        return route.isEmpty ? "" : route + ": "
+    }
+
+    /// Cloudflare's own error number in a Worker failure ("error code: 1101",
+    /// or its HTML page's "Error 1101"), nil when there is none.
+    static func cloudflareCode(_ body: String) -> String? {
+        guard let m = body.range(of: #"(?i)error(?: code:)? ?(1\d{3})"#, options: .regularExpression) else { return nil }
+        return body[m].components(separatedBy: CharacterSet.decimalDigits.inverted).last { !$0.isEmpty }
     }
 }
 
@@ -177,6 +195,16 @@ struct CloudClient: Sendable {
         return try await Self.send(request, host: access.host)
     }
 
+    /// What the Worker says about itself (`GET /info`): nil when it does not
+    /// answer. `files` is true only on a Worker with attachments on (0.8.0
+    /// and an R2 bucket); absent on older Workers.
+    func info() async -> (version: String?, files: Bool)? {
+        struct Info: Decodable { let version: String?; let files: Bool? }
+        guard let (data, response) = try? await raw("/info"), response.statusCode == 200,
+              let info = try? JSONDecoder().decode(Info.self, from: data) else { return nil }
+        return (info.version, info.files == true)
+    }
+
     private func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
         var request = URLRequest(url: URL(string: access.url + path)!)
         request.httpMethod = method
@@ -185,7 +213,11 @@ struct CloudClient: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let (data, response) = try await Self.send(request, host: access.host)
         guard response.statusCode == 200 else {
-            throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self))
+            // Cloudflare's HTML page names its error ("Error 1101") well past
+            // the head: keep enough of it to find the code, log only the start.
+            let body = String(decoding: data.prefix(8000), as: UTF8.self)
+            print("[kore-native] Kore Cloud \(path): HTTP \(response.statusCode) \(body.prefix(300))")
+            throw CloudError.http(response.statusCode, body, path: path)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }

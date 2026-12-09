@@ -50,7 +50,7 @@ final class NamingTests: XCTestCase {
 
     func test2_SearchShowsFolderHints() {
         openAll()
-        let field = app.textFields["Search"]
+        let field = app.textFields["Search anything…"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Meetings")

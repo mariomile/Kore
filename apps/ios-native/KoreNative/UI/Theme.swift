@@ -41,6 +41,11 @@ enum Tokens {
     static let scrim = UIColor.black
     /// `--rule`: the theme's ink at 16%.
     static let rule = UIColor { Palette.rule($0) }
+    /// `--border`: hairline dividers, the theme's ink at 7% (8% in dark).
+    /// Only a table's gridlines draw it; lists separate with space.
+    static let border = UIColor { traits in
+        Palette.color(.text, traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.08 : 0.07)
+    }
 
     // MARK: Type (Inter, the design system's only family)
 

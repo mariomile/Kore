@@ -25,7 +25,8 @@ struct NoteSummary: Identifiable, Hashable, Sendable {
     /// reads as the day, "Thursday 3 December", like Today shows it.
     var displayTitle: String {
         guard title.count == 10, let day = Self.isoDay.date(from: title) else { return title }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        // Tauri's daily title (`EEEE, MMMM d`, its mdy default): "Tuesday, December 8".
+        return day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day())
     }
 
     private static let isoDay: DateFormatter = {

@@ -110,6 +110,8 @@ const USED = [
   'ICloudMark',
   'ArrowRight',
   'SunDim',
+  'TableView',
+  'Graph',
 ]
 
 /**

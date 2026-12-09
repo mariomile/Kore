@@ -264,8 +264,19 @@ actor CloudSyncEngine {
 
     private func pullAll() async throws {
         var cursor = state.cursor
+        var limit = Self.page
         while true {
-            let page = try await cloud.changes(since: cursor, limit: Self.page)
+            let page: CloudChangePage
+            do {
+                page = try await cloud.changes(since: cursor, limit: limit)
+            } catch CloudError.http(let code, let body, let path) where code >= 500 {
+                // A page of large notes can be more than the Worker holds at
+                // once (Cloudflare 1101): ask for fewer, down to one note.
+                guard limit > 1 else { throw CloudError.http(code, body, path: path) }
+                limit = max(1, limit / 4)
+                continue
+            }
+            limit = min(Self.page, limit * 2)
             let removing = page.changes.filter { $0.source == nil && state.entry($0.path) != nil }.count
             let tracked = state.count
             if !confirmed, Self.isMassDeletion(removing, tracked) {

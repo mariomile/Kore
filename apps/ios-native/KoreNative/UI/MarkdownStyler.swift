@@ -23,6 +23,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// reads as the text's first heading, one step under the name (Kore's
     /// `text-2xl`).
     var demotesTitleLine = false
+    /// Headings read as plain text (a backlink's context, as Tauri's snippet).
+    var plainHeadings = false
 
     private var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
 
@@ -201,7 +203,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 styleLine(storage, text, content, active: active)
                 hidePageId(storage, text, content, active: active)
-                if let section = sections.first(where: { $0.line.location == line.location }) {
+                if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }) {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
                 }
             }
@@ -451,10 +453,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
         if let m = Self.heading.firstMatch(in: lineText, range: local) {
             let level = m.range(at: 1).length
+            if plainHeadings {
+                marker(s, NSRange(location: line.location, length: level + 1), active: active)
+                styleInline(s, lineText, line, active: active)
+                return
+            }
             let (size, weight): (CGFloat, Tokens.Weight) = switch level {
             case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .bold)
-            case 2: (22 + Tokens.bodySize - 17, .semibold)
-            case 3: (19 + Tokens.bodySize - 17, .semibold)
+            // Tauri's section steps: H2 text-lg (18), H3 text-base (16), weight 650.
+            case 2: (19 + Tokens.bodySize - 17, .semibold)
+            case 3: (17 + Tokens.bodySize - 17, .semibold)
             default: (Tokens.bodySize, .semibold)
             }
             let p = NSMutableParagraphStyle()
@@ -467,7 +475,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 .paragraphStyle: p,
             ], range: line)
             marker(s, NSRange(location: line.location, length: level + 1), active: active)
-            styleInline(s, lineText, line, active: active)
+            styleInline(s, lineText, line, active: active, linkFont: Tokens.prose(size, weight))
             return
         }
 
@@ -595,7 +603,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
-    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false) {
+    private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false, linkFont headingFont: UIFont? = nil) {
         let local = NSRange(location: 0, length: line.length)
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ends = { (r: NSRange, n: Int) in
@@ -619,9 +627,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         var chips: [DateChip] = []
+        // A link in a heading keeps the heading's size and weight (Tauri's
+        // `## [[Links]]` reads bold); in body text it reads medium.
+        let linkFont = headingFont ?? Tokens.prose(Tokens.bodySize, .medium)
         for m in Self.wiki.matches(in: lineText, range: local) {
             let target = (lineText as NSString).substring(with: m.range(at: 1))
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.prose(Tokens.bodySize, .medium), .koreLink: target], range: at(m.range))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
             // `[[#Heading]]` reads as the heading, without its `#`.
@@ -649,7 +660,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in Self.link.matches(in: lineText, range: local) {
             let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
             s.removeAttribute(.koreURL, range: at(m.range))
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: Tokens.prose(Tokens.bodySize, .medium), .koreURL: href], range: at(m.range(at: 1)))
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreURL: href], range: at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
         }
@@ -1167,7 +1178,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         var bounds = super.renderingSurfaceBounds.union(CGRect(x: -60, y: -4, width: 120, height: layoutFragmentFrame.height + 8))
         bounds = imageFrames.reduce(bounds) { $0.union($1.rect) }
-        if card != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height)) }
+        if card != nil { bounds = bounds.union(CGRect(x: columnLeft, y: 0, width: textWidth, height: layoutFragmentFrame.height + (card?.last == true ? Tokens.space4 : 1))) }
         if let linkCard { bounds = bounds.union(linkCard.frame) }
         if let blockFrame { bounds = bounds.union(blockFrame) }
         bounds = chipFrames.reduce(bounds) { $0.union($1.rect) }
@@ -1341,6 +1352,15 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// `top` laid over the opaque `base`, as one solid colour.
+    private static func over(_ top: UIColor, _ base: UIColor) -> UIColor {
+        var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var (br, bg, bb, ba): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        top.getRed(&r, green: &g, blue: &b, alpha: &a)
+        base.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        return UIColor(red: r * a + br * (1 - a), green: g * a + bg * (1 - a), blue: b * a + bb * (1 - a), alpha: 1)
+    }
+
     /// This line's slice of a soft card (an X post, a table, a callout):
     /// rounded at its first and last line, one surface tone up from the
     /// page, or a wash of a callout's ink with its icon on the first line.
@@ -1351,14 +1371,25 @@ final class MarkerFragment: NSTextLayoutFragment {
         // The note's last paragraph carries the page's empty end in its
         // frame: a card that ends the note stops under its last line.
         if card.last, let line = textLineFragments.last {
-            height = min(height, line.typographicBounds.maxY + Tokens.space4)
+            let padded = line.typographicBounds.maxY + Tokens.space4
+            // A snippet's last paragraph has no spacing in its frame: the
+            // card keeps its padding all the same.
+            height = (host as? NoteTextView)?.solidCards == true ? padded : min(height, padded)
         }
-        let rect = CGRect(x: point.x + columnLeft, y: point.y, width: textWidth, height: height)
+        // Each slice's edges on whole pixels, so the next slice's top meets
+        // this one's bottom: no hairline where two translucent fills meet.
+        let scale = host?.window?.screen.scale ?? host?.traitCollection.displayScale ?? 3
+        let snap = { (y: CGFloat) in (y * scale).rounded() / scale }
+        let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
+        let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
+        let solid = (host as? NoteTextView)?.solidCards == true
+        let rect = CGRect(x: point.x + columnLeft, y: point.y + top, width: textWidth, height: bottom - top + (solid && !card.last ? 1 : 0))
         var corners: UIRectCorner = []
         if card.first { corners.formUnion([.topLeft, .topRight]) }
         if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
         let tone = card.tone?.resolvedColor(with: traits)
-        (tone?.withAlphaComponent(0.1) ?? Tokens.surfaceHover.resolvedColor(with: traits)).setFill()
+        let wash = tone?.withAlphaComponent(0.1) ?? Tokens.surfaceHover.resolvedColor(with: traits)
+        (solid ? Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)) : wash).setFill()
         UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: Tokens.radiusXl, height: Tokens.radiusXl)).fill()
         guard let tone, card.icon != nil || card.label != nil, let line = textLineFragments.first else { return }
         let bounds = line.typographicBounds

@@ -1,0 +1,83 @@
+import XCTest
+
+/// The type page as a table, as Tauri's (bench/feedback/2026-12-09/tauri-reference,
+/// screenshots v30-type-table-*): the view pill, `#`, Title and one column per
+/// field, a row opening its note, and List bringing back the rows.
+///
+///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/TypeTableTests
+final class TypeTableTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO",
+                               "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        let scheme = env["KORE_SCHEME"] ?? "light"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
+    }
+
+    private func row(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label), ")).firstMatch
+    }
+
+    private func tap(_ label: String, _ seconds: Double = 1.2) {
+        let button = row(label)
+        XCTAssertTrue(button.waitForExistence(timeout: 4), "no \(label)")
+        button.tap()
+        p(seconds)
+    }
+
+    private func shows(_ text: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
+    }
+
+    private func choose(_ view: String) {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch.tap()
+        p(0.6)
+        let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", view)).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 3), "no \(view) in the views menu")
+        option.tap()
+        p(1)
+    }
+
+    func testTypePageIsATable() {
+        tap("Person")
+        // The view is kept per type: an earlier run may have left List.
+        if app.buttons["View: List"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "the view pill")
+        XCTAssertTrue(shows("Title, Company"), "the header names the fields")
+        shot("v30-type-table")
+        choose("List")
+        XCTAssertTrue(app.buttons["View: List"].firstMatch.waitForExistence(timeout: 3), "List is kept")
+        XCTAssertTrue(shows("Alan Turing"))
+        shot("v30-type-list")
+        choose("Table")
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3))
+        tap("Back")
+        tap("All notes")
+        tap("Types")
+        tap("Project")
+        XCTAssertTrue(shows("Title, Status"))
+        shot("v30-type-table-project")
+        // The fields scroll sideways under Title.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.3)))
+        p(0.8)
+        shot("v30-type-table-scrolled")
+        tap("Atlas", 1.5)
+        XCTAssertFalse(app.buttons["View: Table"].firstMatch.exists, "a row opens its note")
+    }
+}

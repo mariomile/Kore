@@ -96,8 +96,9 @@ extension CloudClient {
     /// Worker (503: no R2; 404: a Worker from before files).
     func fileChanges(since: Int, limit: Int = 200) async throws -> CloudFileChangePage? {
         let (data, response) = try await raw("/sync/files/changes?since=\(since)&limit=\(limit)")
+        let path = "/sync/files/changes"
         if response.statusCode == 503 || response.statusCode == 404 { return nil }
-        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self)) }
+        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(8000), as: UTF8.self), path: path) }
         return try JSONDecoder().decode(CloudFileChangePage.self, from: data)
     }
 
@@ -106,7 +107,8 @@ extension CloudClient {
         struct Body: Encodable { let writes: [CloudFileWrite]; let confirmDeletions: Bool? }
         let body = try JSONEncoder().encode(Body(writes: writes, confirmDeletions: confirmDeletions ? true : nil))
         let (data, response) = try await raw("/sync/files/push", method: "POST", body: body, type: "application/json")
-        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self)) }
+        let path = "/sync/files/push"
+        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(8000), as: UTF8.self), path: path) }
         return try JSONDecoder().decode(CloudFilePushResult.self, from: data)
     }
 
@@ -115,12 +117,13 @@ extension CloudClient {
         let (_, stored) = try await raw("/sync/files/blob/\(hash)", method: "HEAD")
         if stored.statusCode == 200 { return }
         let (data, response) = try await raw("/sync/files/blob/\(hash)", method: "PUT", body: bytes, type: "application/octet-stream")
-        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(300), as: UTF8.self)) }
+        let path = "/sync/files/blob"
+        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, String(decoding: data.prefix(8000), as: UTF8.self), path: path) }
     }
 
     func downloadBlob(_ hash: String) async throws -> Data {
         let (data, response) = try await raw("/sync/files/blob/\(hash)")
-        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, "") }
+        guard response.statusCode == 200 else { throw CloudError.http(response.statusCode, "", path: "/sync/files/blob") }
         return data
     }
 }

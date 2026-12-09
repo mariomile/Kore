@@ -322,7 +322,8 @@ struct NoteListScreen: View {
             }
         }
         .sheet(isPresented: $filtering) {
-            NotesFilterSheet(show: folder == nil ? nil : Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
+            NotesFilterSheet(show: Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
+                             choices: showChoices,
                              tags: tags, property: property, linkedTo: linkedTo?.displayTitle, updated: updated?.label,
                              pick: { kind in
                                  filtering = false
@@ -409,12 +410,11 @@ struct NoteListScreen: View {
     // MARK: Home
 
     @ViewBuilder private func homeScreen(_ notes: [NoteSummary]) -> some View {
-        topBar(back: false) { EmptyView() }
-        largeTitle("Notes")
-        // The home has no results of its own: the field hands off to All
-        // notes, which arrives with its search focused. One search, one list.
+        // As Tauri's: the search field leads, no large title above it. The
+        // home has no results of its own: the field hands off to All notes,
+        // which arrives with its search focused. One search, one list.
         Button { path.append(Place(focusSearch: true)) } label: {
-            SearchPill(placeholder: "Search", text: .constant(""), focused: $searchFocused)
+            SearchPill(placeholder: "Search anything…", text: .constant(""), focused: $searchFocused)
                 .allowsHitTesting(false)
                 .contentShape(Capsule())
         }
@@ -422,7 +422,8 @@ struct NoteListScreen: View {
         .contentShape(Capsule())
         .accessibilityLabel("Search notes")
         .padding(.horizontal, Tokens.space4)
-        .padding(.bottom, Tokens.space5)
+        .padding(.top, Tokens.space1)
+        .padding(.bottom, Tokens.space4)
         NotesHomeList(open: openPin, allNotes: { go() }, openNote: { path.append($0) })
     }
 
@@ -436,17 +437,30 @@ struct NoteListScreen: View {
     // MARK: All notes
 
     @ViewBuilder private func allNotesScreen(_ notes: [NoteSummary], files: [VaultFile]) -> some View {
-        topBar(back: true) { EmptyView() }
-        largeTitle("All notes")
+        // As Tauri's: back and the search share the top row, no large
+        // title (VoiceOver still hears "All notes").
+        HStack(spacing: Tokens.space2) {
+            Button { back() } label: {
+                KoreIcon(name: "ChevronLeft", size: 20)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Back")
+            SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
+        }
+        .padding(.horizontal, Tokens.space4)
+        .padding(.top, Tokens.space2)
+        .padding(.bottom, Tokens.space3)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("All notes")
         SegmentedPicker(selection: $segment)
             .padding(.horizontal, Tokens.space4)
-            .padding(.bottom, Tokens.space4)
+            .padding(.bottom, Tokens.space3)
         switch segment {
         case .notes:
-            SearchPill(placeholder: "Search", text: $query, focused: $searchFocused)
-                .padding(.horizontal, Tokens.space4)
             controlRow
-                .padding(.top, Tokens.space3)
                 .padding(.bottom, Tokens.space4)
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
@@ -477,19 +491,9 @@ struct NoteListScreen: View {
             .accessibilityLabel("Sort")
             .accessibilityValue(sort.summary)
             Spacer(minLength: 0)
-            if folder == nil {
-                // Beside the Show pill, Filter is a round button like Sort:
-                // both pills at full width don't fit an iPhone's row.
-                showPill
-                Button { filtering = true } label: {
-                    KoreIcon(name: "Sym-filter", size: 20)
-                        .foregroundStyle(Color(token: filterCount == 0 ? Tokens.text : Tokens.accentSoftText))
-                        .frame(width: 48, height: 48)
-                        .background(Circle().fill(Color(token: filterCount == 0 ? Tokens.surfaceActive : Tokens.accentSoft)))
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel(filterCount == 0 ? "Filter" : "Filter, \(filterCount) on")
-            } else {
+            do {
+                // No Show pill (Tauri has none): what the list shows is the
+                // Filter sheet's first section.
                 FilterChip(title: filterCount == 0 ? "Filter" : "Filter · \(filterCount)", icon: "Sym-filter", active: filterCount > 0, menu: false) {
                     filtering = true
                 }
@@ -499,63 +503,16 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
     }
 
-    /// All notes' one Show pill: what the list is made of, in one choice.
-    private var showPill: some View {
-        let current = show ?? defaultShow
-        return Menu {
-            Section {
-                showItem(.notes, "Notes", icon: "Note")
-                showItem(.both, "Notes and files", icon: "Notes")
-                showItem(.noType, "No type", icon: "Circle", count: store.notes.filter { store.types(of: $0.path).isEmpty }.count)
-            }
-            if !store.types.isEmpty {
-                Section("Types") {
-                    ForEach(store.types) { type in
-                        showItem(.type(type.key), type.name, icon: type.symbol ?? "Sym-widget", count: store.notes(ofType: type.key).count)
-                    }
-                }
-            }
-            Section { showItem(.files, "Files", icon: "Paperclip") }
-        } label: {
-            FilterChipLabel(title: showTitle(current), icon: showIcon(current), active: current != defaultShow, menu: true, count: nil)
-                .fixedSize() // the chosen type's name reads whole, never "P…"
+    /// The Filter sheet's Show choices: a folder's notes, files or both;
+    /// All notes adds No type and each type, with their counts.
+    private var showChoices: [NotesFilterSheet.Choice] {
+        if folder != nil {
+            return [.init(value: .both, title: "Show notes and files"), .init(value: .notes, title: "Only notes"), .init(value: .files, title: "Only files")]
         }
-        .layoutPriority(1)
-        .accessibilityLabel("Show")
-        .accessibilityValue(showTitle(current))
-    }
-
-    private func showItem(_ value: Show, _ title: String, icon: String, count: Int? = nil) -> some View {
-        Button {
-            Haptics.selection()
-            withAnimation(.snappy) { show = value == defaultShow ? nil : value }
-        } label: {
-            if (show ?? defaultShow) == value {
-                Label(count.map { "\(title) · \($0)" } ?? title, systemImage: "checkmark")
-            } else {
-                Label(count.map { "\(title) · \($0)" } ?? title, image: icon)
-            }
-        }
-    }
-
-    private func showTitle(_ value: Show) -> String {
-        switch value {
-        case .both: "Notes and files"
-        case .notes: "Notes"
-        case .files: "Files"
-        case .noType: "No type"
-        case .type(let key): store.type(key)?.name ?? key
-        }
-    }
-
-    private func showIcon(_ value: Show) -> String {
-        switch value {
-        case .both: "Notes"
-        case .notes: "Note"
-        case .files: "Paperclip"
-        case .noType: "Circle"
-        case .type(let key): store.type(key)?.symbol ?? "Sym-widget"
-        }
+        return [.init(value: .notes, title: "Notes"), .init(value: .both, title: "Notes and files"),
+                .init(value: .noType, title: "No type", count: store.notes.filter { store.types(of: $0.path).isEmpty }.count)]
+            + store.types.map { .init(value: .type($0.key), title: $0.name, count: store.notes(ofType: $0.key).count) }
+            + [.init(value: .files, title: "Files")]
     }
 
     // MARK: Folder page
@@ -617,23 +574,10 @@ struct NoteListScreen: View {
 
     @ViewBuilder private func typeScreen(_ key: String) -> some View {
         if let type = store.type(key) {
-            topBar(back: true) {
-                typeSearchButton(type)
-                newNoteButton(type, in: nil)
-                pinMenu(VaultPin(kind: .type, target: key), extra: false, type: type)
-            }
-            HStack(spacing: Tokens.space3) {
-                PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: 56)
-                Text(type.name)
-                    .font(.inter(32, .bold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.top, Tokens.space3)
-            .padding(.bottom, Tokens.space4)
+            typeHeader(type)
             typeSearchField(type)
-            TypeNotesView(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
+                .padding(.top, typeSearching ? Tokens.space2 : 0)
+            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
         } else {
             topBar(back: true) { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
@@ -641,9 +585,84 @@ struct NoteListScreen: View {
         }
     }
 
+    /// The type page's bar, as Tauri's: Back, the type's icon, name and
+    /// count, then Search and the type's settings.
+    private func typeHeader(_ type: NoteType) -> some View {
+        HStack(spacing: 0) {
+            Button { back() } label: {
+                KoreIcon(name: "ChevronLeft", size: 20)
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Back")
+            HStack(spacing: 6) {
+                if let glyph = type.glyph {
+                    Text(glyph).font(.system(size: 16))
+                } else {
+                    KoreIcon(name: type.symbol ?? "Hash", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                Text(type.name)
+                    .font(.inter(18, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                Text("\(store.notes(ofType: type.key).count)")
+                    .font(.inter(14))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.leading, Tokens.space3)
+            .padding(.trailing, Tokens.space1)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            typeSearchButton(type, ghost: true)
+            typeSettingsMenu(type)
+        }
+        .frame(minHeight: 44)
+        .padding(.leading, 10)
+        .padding(.trailing, Tokens.space2)
+        .padding(.top, Tokens.space2)
+    }
+
+    /// The type's gear: a new note of the type, its fields, its home folder,
+    /// pin or unpin.
+    private func typeSettingsMenu(_ type: NoteType) -> some View {
+        let pin = VaultPin(kind: .type, target: type.key)
+        let pinned = store.pins.contains { $0.id == pin.id }
+        return Menu {
+            Button {
+                if let note = store.newNote(of: type, in: nil) {
+                    Haptics.impact(.light)
+                    path.append(note)
+                }
+            } label: { Label("New \(type.name)", image: "Plus") }
+            Button {
+                if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { path.append(definition) }
+            } label: { Label("Edit \(type.name) fields", image: "Sliders") }
+            if let home = type.homeFolder {
+                Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }
+            }
+            Button {
+                Haptics.impact(.light)
+                if pinned { store.unpin(pin.id) } else { store.pin(pin) }
+            } label: { Label(pinned ? "Unpin" : "Pin to Notes", image: pinned ? "PinOff" : "Pin") }
+        } label: {
+            KoreIcon(name: "Settings", size: 22)
+                .foregroundStyle(Color(token: Tokens.text))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .accessibilityLabel("\(type.name) settings")
+    }
+
     /// The type page's search, first in the toolbar: it opens a field under
-    /// the title that narrows the rows as you type (TypeSearch).
-    private func typeSearchButton(_ type: NoteType) -> some View {
+    /// the title that narrows the rows as you type (TypeSearch). On the type
+    /// page it sits bare beside the gear, as Tauri's bar draws it.
+    private func typeSearchButton(_ type: NoteType, ghost: Bool = false) -> some View {
         Button {
             withAnimation(.snappy) {
                 typeSearching.toggle()
@@ -651,10 +670,10 @@ struct NoteListScreen: View {
             }
             typeSearchFocused = typeSearching
         } label: {
-            KoreIcon(name: "Search", size: 20)
+            KoreIcon(name: "Search", size: ghost ? 22 : 20)
                 .foregroundStyle(Color(token: typeSearching ? Tokens.accentSoftText : Tokens.text))
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(Color(token: typeSearching ? Tokens.accentSoft : Tokens.surfaceActive)))
+                .background(Circle().fill(Color(token: typeSearching ? Tokens.accentSoft : ghost ? .clear : Tokens.surfaceActive)))
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Search \(type.name)")
@@ -686,21 +705,13 @@ struct NoteListScreen: View {
     }
 
     /// The page's ••• menu: pin or unpin, and the folder's own actions.
-    private func pinMenu(_ pin: VaultPin, extra: Bool, type: NoteType? = nil) -> some View {
+    private func pinMenu(_ pin: VaultPin, extra: Bool) -> some View {
         let pinned = store.pins.contains { $0.id == pin.id }
         return Menu {
             Button {
                 Haptics.impact(.light)
                 if pinned { store.unpin(pin.id) } else { store.pin(pin) }
             } label: { Label(pinned ? "Unpin" : "Pin to Notes", image: pinned ? "PinOff" : "Pin") }
-            if let type, let home = type.homeFolder {
-                Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }
-            }
-            if let type {
-                Button {
-                    if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { path.append(definition) }
-                } label: { Label("Edit \(type.name) fields", image: "Sliders") }
-            }
             if extra {
                 Button { folderActions = true } label: { Label("Folder actions", image: "Folder") }
             }
@@ -987,7 +998,7 @@ struct NoteListScreen: View {
 
     /// The Filter chip's count. On All notes the Show pill is its own control.
     private var filterCount: Int {
-        [folder != nil && show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
+        [show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
     }
 
     private func resetFilters() {

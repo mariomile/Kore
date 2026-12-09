@@ -43,6 +43,13 @@ extension Vault {
 
     // MARK: Backlinks
 
+    private static let dayFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     /// Every other note with a `[[link]]` that resolves to `path`, newest first.
     func backlinks(to path: String, title: String) -> [Backlink] {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -53,10 +60,16 @@ extension Vault {
             let fresh = staleForIndex()
             hits = indexed.filter { !fresh.contains($0.note.path) }
                 + scanBacklinkSources(stem: stem, title: title, excluding: path, only: fresh)
-            hits.sort { $0.note.modified > $1.note.modified }
         } else {
             hits = scanBacklinkSources(stem: stem, title: title, excluding: path)
         }
+        // Kore's default backlink sort, date descending: a daily note by its
+        // day, anything else by when it changed.
+        let day = { (note: NoteSummary) -> Date in
+            let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            return name.count == 10 ? (Self.dayFormat.date(from: name) ?? note.modified) : note.modified
+        }
+        hits.sort { day($0.note) > day($1.note) }
         return hits.map { hit in
             Backlink(note: hit.note, context: linkContext(in: hit.note.path, near: hit.offset, stem: stem, title: title))
         }

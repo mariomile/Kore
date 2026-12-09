@@ -31,6 +31,10 @@ final class KoreCloudSync {
     @ObservationIgnored private var engine: CloudSyncEngine?
     /// PDFs, images and other attachments, beside the notes (Kore #868).
     @ObservationIgnored private var fileEngine: CloudFileSyncEngine?
+    /// Whether the Worker syncs attachments (`/info` says `files: true`), and
+    /// when that was asked. Files sync only then, as on the Mac: an older
+    /// Worker, or one without its R2 bucket, syncs notes alone, quietly.
+    @ObservationIgnored private var filesOn: (on: Bool, asked: Date)?
     @ObservationIgnored private var live: LiveChannel?
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
@@ -161,7 +165,11 @@ final class KoreCloudSync {
         // reconcile even when the note reconcile fails"); a held file
         // deletion shows when the notes have nothing held.
         var filesOutcome: Status?
-        if let fileEngine {
+        if let access, filesOn.map({ Date().timeIntervalSince($0.asked) > 600 }) ?? true,
+           let info = await CloudClient(access: access).info() {
+            filesOn = (info.files, Date())
+        }
+        if let fileEngine, filesOn?.on == true {
             do {
                 if let held = try await fileEngine.sync(confirmDeletions: confirm && shownPause == .files) { filesOutcome = .paused(held) }
             } catch {
@@ -230,6 +238,7 @@ final class KoreCloudSync {
         running = nil
         engine = nil
         fileEngine = nil
+        filesOn = nil
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         CloudSyncState.eraseAll()

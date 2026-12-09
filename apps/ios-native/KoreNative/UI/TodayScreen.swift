@@ -32,10 +32,10 @@ struct TodayScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .padding(.horizontal, Tokens.space4)
+                .padding(.horizontal, Tokens.space2)
             WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:))) { store.exists(store.daily.path(for: $0)) }
                 .id(store.revision)
-                .padding(.horizontal, Tokens.space3)
+                .padding(.horizontal, Tokens.space2)
                 .padding(.top, Tokens.space2)
 
             // The days as pages: a sideways drag anywhere on the page pulls
@@ -129,10 +129,12 @@ struct TodayScreen: View {
         // ever runs under them.
         return HeaderColumns {
             Button { showSettings = true } label: {
-                KoreIcon(name: "Settings", size: 22)
+                KoreIcon(name: "Settings", size: 18)
                     .foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color(token: Tokens.surfaceHover)))
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Settings")
@@ -140,14 +142,14 @@ struct TodayScreen: View {
             Button { showMonth = true } label: {
                 HStack(spacing: Tokens.space1) {
                     Text(day.formatted(.dateTime.month(.wide).year()))
-                        .font(.inter(19, .semibold))
+                        .font(.inter(16, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .truncationMode(.tail)
                         .contentTransition(.identity)
                     KoreIcon(name: "ChevronDown", size: 16)
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
                         .layoutPriority(1)
                 }
                 .frame(minHeight: 44)
@@ -156,18 +158,18 @@ struct TodayScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Pick a day, \(day.formatted(.dateTime.month(.wide).year()))")
 
-            HStack(spacing: Tokens.space2) {
+            HStack(spacing: 6) {
                 // Away from today, a pill brings you back. It keeps its room
                 // on today (only fades), so the month never moves.
                 Button { go(to: .now) } label: {
                     Text("Today")
-                        .font(.inter(15, .semibold))
+                        .font(.inter(14, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, Tokens.space3)
-                        .frame(minWidth: 44, minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                        .frame(minWidth: 32, minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -179,14 +181,14 @@ struct TodayScreen: View {
                 // The week, Kore's W pill: opens the weekly note of the week under the strip.
                 Button { openNote(IsoWeek(date: heading ?? day).summary) } label: {
                     Text("W\(week)")
-                        .font(.inter(15, .semibold))
+                        .font(.inter(14, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .fixedSize()
                         .contentTransition(.numericText())
                         .padding(.horizontal, Tokens.space3)
-                        .frame(minWidth: 44, minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                        .frame(minWidth: 32, minHeight: 32)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -254,26 +256,29 @@ private struct DayPage: View {
 
     var body: some View {
         let path = store.daily.path(for: day)
-        VStack(spacing: 0) {
-            // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today.
+        // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today, and
+        // the day's events: the top of the page, scrolling away with it.
+        let heading = VStack(spacing: 0) {
             Text(day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day()))
-                .font(.inter(30, .bold))
-                .kerning(-0.02 * 30)
+                .font(.inter(28, .bold))
+                .kerning(-0.02 * 28)
                 .foregroundStyle(Color(token: Calendar.current.isDateInToday(day) ? Tokens.accent : Tokens.text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Tokens.space5)
-                .padding(.top, Tokens.space6)
-                .padding(.bottom, Tokens.space2)
+                .padding(.horizontal, Tokens.space4)
+                .padding(.top, Tokens.space2)
+                .padding(.bottom, Tokens.space1)
 
             DayEventsStrip(day: day, calendar: calendar) { meeting in
                 store.noteChangedOnDisk(meeting)
                 if let note = store.vault.summary(of: meeting) { openNote(note) }
             }
             .padding(.bottom, Tokens.space1)
-
-            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
+        }
+        .environment(store)
+        VStack(spacing: 0) {
+            NoteEditor(path: path, vault: store.vault, placeholder: "Write about your day", background: Tokens.surfaceApp, backlinks: backlinks, chrome: chrome, withBacklinks: true, pageHeader: AnyView(heading), onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault) }, onSaved: { text, _ in
                 store.didSave(path: path, text: text)
             })
             // A new daily notes folder moves the day's file.
@@ -282,6 +287,11 @@ private struct DayPage: View {
         // Here, not on the strip: with no events yet the strip draws
         // nothing, and its own task never ran to find any.
         .task(id: day) { calendar.show(day) }
+        // Again once the vault's notes have loaded (they may not have yet).
+        .task(id: "\(path)|\(store.revision)|\(store.notes.count)") {
+            chrome.onThisDayDate = day
+            chrome.onThisDay = await store.onThisDay(day)
+        }
         // The notes that link to this day sit under it, as on Kore's day slide.
         .task(id: path) {
             let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension

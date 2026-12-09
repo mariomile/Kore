@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { COUNTS_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
 
 let store: NoteStore
@@ -173,6 +174,67 @@ describe('NoteStore history', () => {
     expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 1 })
     minute += 120
     expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 0 })
+  })
+
+  it('keeps the folder tally equal to a recount through creates, edits, deletions and moves', async () => {
+    const fake = fakeD1()
+    const tallied = new NoteStore(fake.binding)
+    await tallied.ensureSchema()
+    const recount = (): { folder: string; notes: number }[] =>
+      fake.sqlite
+        .prepare(
+          `SELECT CASE WHEN instr(path, '/') > 0 THEN substr(path, 1, instr(path, '/') - 1) ELSE '' END
+             AS folder, count(*) AS notes FROM notes WHERE deleted = 0
+           GROUP BY folder ORDER BY notes DESC, folder`,
+        )
+        .all() as { folder: string; notes: number }[]
+    await tallied.writeMany([
+      { path: 'a/one.md', source: '# One\n', baseVersion: 0 },
+      { path: 'a/two.md', source: '# Two\n', baseVersion: 0 },
+      { path: 'b/deep/three.md', source: '# Three\n', baseVersion: 0 },
+      { path: 'root.md', source: '# Root\n', baseVersion: 0 },
+    ])
+    await tallied.write({ path: 'a/one.md', source: '# One\n\nedited\n', baseVersion: 1 })
+    // A move is a deletion at the old path and a create at the new one.
+    await tallied.writeMany([
+      { path: 'a/two.md', source: null, baseVersion: 1 },
+      { path: 'c/two.md', source: '# Two\n', baseVersion: 0 },
+    ])
+    await tallied.write({ path: 'root.md', source: null, baseVersion: 1 })
+    await tallied.write({ path: 'root.md', source: null, baseVersion: 2 })
+    await tallied.write({ path: 'a/two.md', source: '# Two again\n', baseVersion: 0 })
+    fake.sqlite.prepare(`UPDATE notes SET path = 'd/three.md' WHERE path = 'b/deep/three.md'`).run()
+    fake.sqlite.prepare(`DELETE FROM notes WHERE path = 'c/two.md'`).run()
+    expect(await tallied.folders()).toEqual([
+      { folder: 'a', notes: 2 },
+      { folder: 'd', notes: 1 },
+    ])
+    expect(await tallied.folders()).toEqual(recount())
+    expect((await tallied.deletionPressure(60_000)).live).toBe(3)
+  })
+
+  it('fills the tallies from the existing rows once, and again after a rollback', async () => {
+    const fake = fakeD1()
+    const tallied = new NoteStore(fake.binding)
+    await tallied.ensureSchema()
+    await fake.binding.batch(COUNTS_ROLLBACK.map((statement) => fake.binding.prepare(statement)))
+    // Written by a Worker without the tallies: no trigger counts these.
+    await tallied.writeMany([
+      { path: 'a/one.md', source: '# One\n', baseVersion: 0 },
+      { path: 'a/two.md', source: '# Two\n', baseVersion: 0 },
+      { path: 'root.md', source: '# Root\n', baseVersion: 0 },
+    ])
+    fake.sqlite.prepare(`INSERT INTO blobs(hash, size, stored_at) VALUES ('h1', 40, 'x')`).run()
+    await tallied.ensureSchema()
+    await tallied.ensureSchema()
+    expect(await tallied.folders()).toEqual([
+      { folder: 'a', notes: 2 },
+      { folder: '', notes: 1 },
+    ])
+    fake.sqlite.prepare(`INSERT INTO blobs(hash, size, stored_at) VALUES ('h2', 2, 'x')`).run()
+    expect(
+      fake.sqlite.prepare(`SELECT value FROM counters WHERE name = 'blob_bytes'`).get(),
+    ).toEqual({ value: 42 })
   })
 
   it('prunes versions older than a year', async () => {

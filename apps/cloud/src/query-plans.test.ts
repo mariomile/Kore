@@ -24,8 +24,17 @@ function walksNotes(detail: string): boolean {
   return /\bSEARCH (?:notes|n)\b.*\(deleted=\?\)$/.test(detail)
 }
 
+/**
+ * A full-text lookup that sorts its matches (by bm25 or anything but the
+ * index's rowid order) reads every match before its LIMIT applies: a broad
+ * `brief` topic read thousands of rows that way.
+ */
+function sortsAllMatches(sql: string, plan: readonly { detail: string }[]): boolean {
+  return /_fts\b/.test(sql) && plan.some(({ detail }) => detail.startsWith('USE TEMP B-TREE'))
+}
+
 describe('frequent queries', () => {
-  it('never scan the notes table', async () => {
+  it('never scan the notes table, nor rank every full-text match', async () => {
     const fake = fakeD1()
     const store = new NoteStore(fake.binding)
     await store.ensureSchema()
@@ -50,7 +59,10 @@ describe('frequent queries', () => {
       return prepare(sql)
     }) as typeof fake.sqlite.prepare
     await callTool(store, 'vault_guide', {}, OWNER)
-    await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
+    // Narrow and broad topics alike: one letter matches nearly every fact line.
+    for (const topic of ['kore cloud', 'a', 'mario', 'deepagent whatsapp']) {
+      await callTool(store, 'brief', { topic }, OWNER)
+    }
     await store.inFolder('System/memory/episodes', 3)
     await store.deletionPressure(60 * 60_000)
     await devices()
@@ -65,9 +77,13 @@ describe('frequent queries', () => {
       const plan = fake.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(params) as {
         detail: string
       }[]
-      return plan
-        .filter(({ detail }) => walksNotes(detail))
-        .map(({ detail }) => `${detail}: ${sql.replaceAll(/\s+/g, ' ')}`)
+      const where = sql.replaceAll(/\s+/g, ' ')
+      return [
+        ...plan
+          .filter(({ detail }) => walksNotes(detail))
+          .map(({ detail }) => `${detail}: ${where}`),
+        ...(sortsAllMatches(sql, plan) ? [`sorts every match: ${where}`] : []),
+      ]
     })
     expect(scans).toEqual([])
   })

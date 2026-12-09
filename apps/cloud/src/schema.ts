@@ -111,7 +111,8 @@ export const SCHEMA: readonly string[] = [
     author TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS files_seq ON files(seq)`,
-  // Answers too costly to compute on every call (see `NoteStore.folders`).
+  `CREATE INDEX IF NOT EXISTS files_updated ON files(deleted, updated_at)`,
+  // Answers too costly to compute on every request (see `cache.ts`).
   `CREATE TABLE IF NOT EXISTS cache (name TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS blobs (
     hash TEXT PRIMARY KEY,

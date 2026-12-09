@@ -147,6 +147,24 @@ describe('NoteStore folder map', () => {
   })
 })
 
+describe('NoteStore deletion pressure', () => {
+  it('counts the vault once an hour and takes later deletions off that count', async () => {
+    let now = '2026-11-09T10:00:00.000Z'
+    const clocked = new NoteStore(fakeD1().binding, () => now)
+    await clocked.ensureSchema()
+    await clocked.writeMany(
+      ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+    now = '2026-11-09T10:10:00.000Z'
+    await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
+    await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 1 })
+    now = '2026-11-09T11:20:00.000Z'
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+  })
+})
+
 describe('NoteStore search ranking', () => {
   it('ranks title over body and leaves deleted notes out', async () => {
     await store.write({

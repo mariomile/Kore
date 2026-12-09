@@ -1,5 +1,5 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
-import { folderMap, type FolderCount } from './folder-map'
+import { deletionPressure, folderMap, type FolderCount } from './cache'
 import { describeNote } from './note'
 import { HISTORY_DAYS, SCHEMA } from './schema'
 import type { FeedRead } from './sync'
@@ -503,15 +503,7 @@ export class NoteStore {
 
   /** Live notes, and notes deleted in the last `windowMs`: what the mass-deletion guard weighs. */
   async deletionPressure(windowMs: number): Promise<DeletionPressure> {
-    const since = before(this.#now(), windowMs)
-    const row = await this.#db
-      .prepare(
-        `SELECT (SELECT count(*) FROM notes WHERE deleted = 0) AS live,
-           (SELECT count(*) FROM notes WHERE deleted = 1 AND updated_at > ?1) AS recentlyDeleted`,
-      )
-      .bind(since)
-      .first<DeletionPressure>()
-    return row ?? { live: 0, recentlyDeleted: 0 }
+    return await deletionPressure(this.#db, 'notes', this.#now(), windowMs)
   }
 
   async #rows(paths: readonly string[]): Promise<Map<string, NoteRow>> {

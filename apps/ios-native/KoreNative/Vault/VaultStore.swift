@@ -199,6 +199,28 @@ final class VaultStore {
         return ok
     }
 
+    /// A block of lines moved to `day`'s daily note (born from its template
+    /// when there is none). Returns the note's path, nil when the write failed.
+    func moveBlock(_ block: String, toDay day: Date) async -> String? {
+        let path = daily.path(for: day)
+        let vault = self.vault
+        let seed = exists(path) ? nil : NoteTemplates.seed(forPath: path, dailyDate: day, vault: vault)
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.appendBlock(block, to: path, seed: seed)) != nil }.value
+        guard ok else { return nil }
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        noteChangedOnDisk(path)
+        return path
+    }
+
+    /// An undone move: the block leaves `path` again.
+    func takeBack(_ block: String, from path: String) async {
+        let vault = self.vault
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(block, from: path)) == true }.value
+        guard ok else { return }
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        noteChangedOnDisk(path)
+    }
+
     /// The row for a task's note, also for daily notes the list leaves out.
     func note(for task: TaskItem) -> NoteSummary {
         notes.first(where: { $0.path == task.notePath })

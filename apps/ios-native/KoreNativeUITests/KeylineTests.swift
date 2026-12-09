@@ -104,6 +104,14 @@ final class KeylineTests: XCTestCase {
             shoot("all-notes-cards")
             app.buttons["List"].firstMatch.tap()
             p(0.6)
+            let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch
+            if filter.exists {
+                filter.tap()
+                p(1.2)
+                shoot("filter-sheet")
+                app.swipeDown(velocity: .fast)
+                p(0.8)
+            }
             back()
         }
         app.buttons["Tasks"].firstMatch.tap()

@@ -33,6 +33,13 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var lifted: UIView?
     private var cover: UIView?
     private var tint: UIColor?
+    /// The held block is a task on Daily: it may leave the page for a day
+    /// on the week strip (`DayDrop`).
+    private var toDay = false
+    /// The card has left the text for the strip, riding in the window.
+    private var overStrip = false
+    /// The finger's offset from the card's centre while over the strip.
+    private var grabPoint: CGPoint = .zero
 
     init(view: UITextView, onMoved: @escaping () -> Void) {
         self.view = view
@@ -62,12 +69,18 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func pressed(_ g: UILongPressGestureRecognizer) {
         guard let view else { return }
-        let y = g.location(in: view).y
+        let point = g.location(in: view)
+        let y = point.y
         switch g.state {
         case .began: Self.holding = true; lift(at: y, in: view)
-        case .changed: follow(y)
-        case .ended: Self.holding = false; drop(in: view, commit: true)
-        case .cancelled, .failed: Self.holding = false; drop(in: view, commit: false)
+        case .changed: if !strip(point, in: view) { follow(y) }
+        case .ended:
+            Self.holding = false
+            if overStrip { land(in: view) } else { drop(in: view, commit: true) }
+        case .cancelled, .failed:
+            Self.holding = false
+            if overStrip { leaveStrip(in: view) }
+            drop(in: view, commit: false)
         default: break
         }
     }
@@ -240,6 +253,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         lifted = card
         grab = y - rect.midY
 
+        let firstLine = (view.textStorage.string as NSString).substring(with: (view.textStorage.string as NSString).lineRange(for: NSRange(location: units[held].range.location, length: 0)))
+        toDay = DayDrop.shared.enabled && DayDrop.isTask(firstLine)
+        if toDay { DayDrop.shared.begin() }
+
         Haptics.impact(.medium)
         let reduce = UIAccessibility.isReduceMotionEnabled
         UIView.animate(springDuration: 0.3, bounce: 0.2) {
@@ -338,7 +355,112 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         onMoved()
     }
 
+    // MARK: To a day
+
+    /// Over the strip, the card rides with the finger in the window; back
+    /// on the page it drops into the lines again. True while it is up there.
+    private func strip(_ point: CGPoint, in view: UITextView) -> Bool {
+        guard toDay, let card = lifted, let window = view.window else { return false }
+        let inWindow = view.convert(point, to: window)
+        // The top of the page as it shows on screen.
+        let top = view.convert(CGPoint(x: 0, y: view.contentOffset.y), to: window).y
+        if !overStrip, inWindow.y < top {
+            overStrip = true
+            let center = view.convert(card.center, to: window)
+            window.addSubview(card)
+            card.center = center
+            grabPoint = CGPoint(x: inWindow.x - center.x, y: inWindow.y - center.y)
+            // The lines below settle back where they were: the task is leaving.
+            slot = held
+            let originals = Dictionary(uniqueKeysWithValues: units.indices.map { ($0, units[$0].rect.minY) })
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                for i in self.units.indices where i != self.held { self.units[i].snapshot?.frame.origin.y = originals[i] ?? 0 }
+                card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 0.9, y: 0.9)
+                // Off the page it is a raised card, readable over whatever it crosses.
+                card.subviews.first?.backgroundColor = Tokens.surfaceHover
+                card.layer.shadowOpacity = 0.28
+            }
+        } else if overStrip, inWindow.y > top + Tokens.space4 {
+            leaveStrip(in: view)
+            return false
+        }
+        guard overStrip else { return false }
+        // Toward the finger, so the grab point shrinks as it goes up: the
+        // card never covers the day it is aiming at.
+        // The card hangs under the finger, below the day and its "Move to"
+        // chip, so neither is ever covered.
+        card.center = CGPoint(x: inWindow.x - grabPoint.x * 0.5, y: max(inWindow.y + 64, DayDrop.shared.stripBottom + 48) + card.bounds.height * 0.45)
+        if DayDrop.shared.track(inWindow), DayDrop.shared.hover != nil { Haptics.impact(.rigid) }
+        return true
+    }
+
+    /// Back down on the page: the card returns to the lines.
+    private func leaveStrip(in view: UITextView) {
+        guard overStrip, let card = lifted, let window = card.superview else { return }
+        overStrip = false
+        DayDrop.shared.track(CGPoint(x: -1000, y: -1000))
+        let center = window.convert(card.center, to: view)
+        view.addSubview(card)
+        card.center = center
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+            card.transform = UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(scaleX: 1.03, y: 1.03)
+            card.subviews.first?.backgroundColor = view.backgroundColor
+            card.layer.shadowOpacity = 0.16
+        }
+    }
+
+    /// Let go over the strip: onto a day, the task goes into its note;
+    /// anywhere else, it goes back.
+    private func land(in view: UITextView) {
+        let drop = DayDrop.shared
+        guard let card = lifted, let day = drop.hover, let target = drop.hoverRect,
+              day != drop.source, let move = drop.move else {
+            leaveStrip(in: view)
+            self.drop(in: view, commit: false)
+            return
+        }
+        overStrip = false
+        let range = units[held].range
+        let text = view.textStorage.string as NSString
+        var cut = range
+        // The last line has no newline of its own: take the one before it.
+        if NSMaxRange(cut) == text.length, !text.substring(with: cut).hasSuffix("\n"), cut.location > 0 { cut = NSRange(location: cut.location - 1, length: cut.length + 1) }
+        let block = DayDrop.block(text.substring(with: range), for: day)
+        let removed = text.substring(with: cut)
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        Haptics.notify(.success)
+        UIView.animate(withDuration: reduce ? 0.15 : 0.28, delay: 0, options: [.curveEaseIn]) {
+            card.alpha = 0
+            if !reduce {
+                card.center = CGPoint(x: target.midX, y: target.midY)
+                card.transform = CGAffineTransform(scaleX: 0.12, y: 0.12)
+            }
+        } completion: { _ in
+            view.edit(cut, "")
+            self.onMoved()
+            DispatchQueue.main.async { self.tearDown(in: view) }
+        }
+        drop.end()
+        let location = cut.location
+        let saved = onMoved
+        Task { @MainActor in
+            guard let path = await move(block, day) else { return }
+            let words = block.components(separatedBy: "\n").first.map { $0.replacingOccurrences(of: #"^\s*[-*+] \[[ xX]\]\s*"#, with: "", options: .regularExpression) } ?? ""
+            drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(words)") { [weak view] in
+                if let view {
+                    let length = (view.textStorage.string as NSString).length
+                    view.edit(NSRange(location: min(location, length), length: 0), removed)
+                    saved()
+                }
+                Task { await drop.takeBack?(block, path) }
+            }
+        }
+    }
+
     private func tearDown(in view: UITextView) {
+        if toDay { DayDrop.shared.end() }
+        toDay = false
+        overStrip = false
         lifted?.removeFromSuperview()
         lifted = nil
         cover?.removeFromSuperview()

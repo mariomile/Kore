@@ -222,6 +222,30 @@ struct Vault: Sendable {
         try text.write(to: target, atomically: true, encoding: .utf8)
     }
 
+    /// Lines moved here from another note: added at the end of `path`, which
+    /// starts from `seed` (its template) when it does not exist yet.
+    func appendBlock(_ block: String, to path: String, seed: String?) throws {
+        let target = url(for: path)
+        var text = (try? String(contentsOf: target, encoding: .utf8)) ?? (seed ?? "")
+        if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+        text += block.hasSuffix("\n") ? block : block + "\n"
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: target, atomically: true, encoding: .utf8)
+    }
+
+    /// Takes back the last copy of `block` from `path` (an undone move).
+    /// False when it is no longer there.
+    func removeBlock(_ block: String, from path: String) throws -> Bool {
+        let target = url(for: path)
+        let text = try String(contentsOf: target, encoding: .utf8)
+        let line = block.hasSuffix("\n") ? block : block + "\n"
+        guard let found = text.range(of: line, options: .backwards) ?? text.range(of: block, options: .backwards) else { return false }
+        var next = text
+        next.removeSubrange(found)
+        try next.write(to: target, atomically: true, encoding: .utf8)
+        return true
+    }
+
     /// A new note, named like Kore names untitled notes unless a name is
     /// given: `# name`, then the body, in `folder` (the root by default). A
     /// taken name gets " 2", " 3"… Returns the vault path.

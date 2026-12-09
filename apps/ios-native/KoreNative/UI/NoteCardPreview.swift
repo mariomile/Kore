@@ -76,7 +76,7 @@ struct NoteCard: View {
                         .foregroundStyle(Color(token: Tokens.textMuted))
                 }
             }
-            .padding(Tokens.space4)
+            .padding(Tokens.cardPadding)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color(token: Tokens.surface))

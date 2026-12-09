@@ -19,6 +19,7 @@ import {
   TOUCH_MENU_ICON,
   TOUCH_MENU_ITEM,
   TOUCH_MENU_LABEL,
+  swallowDismissingTap,
 } from '@/mobile/touch-menu'
 import { useChatSession } from '@/providers/chat-provider'
 import { useGraph } from '@/providers/graph-provider'
@@ -57,8 +58,9 @@ export function TabHoldMenu({ hold, open, onClose, onChat }: TabHoldMenuProps): 
   return (
     <DropdownMenu
       open={open}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
         if (!next) {
+          swallowDismissingTap(details)
           onClose()
         }
       }}

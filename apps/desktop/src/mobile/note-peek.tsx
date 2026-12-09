@@ -115,9 +115,11 @@ export function NotePeek({ target, onOpen, onDismissed, onDeleted }: NotePeekPro
           }}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
+          {/* The stack spans the width but only its card and actions take a
+              tap: the blur beside the actions closes the peek like any other. */}
           <div
             ref={lift}
-            className="kore-note-peek absolute inset-x-4 mx-auto flex max-w-md flex-col items-start gap-3"
+            className="kore-note-peek pointer-events-none absolute inset-x-4 mx-auto flex max-w-md flex-col items-start gap-3 *:pointer-events-auto"
           >
             <div className="relative w-full overflow-hidden rounded-2xl bg-surface shadow-pop ring-1 ring-foreground/10">
               <button

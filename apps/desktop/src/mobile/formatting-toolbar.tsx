@@ -78,14 +78,12 @@ export function MobileFormattingToolbar(): ReactElement | null {
         />
         <ToolbarButton
           label="Outdent"
-          repeats
           icon={<IndentDecrease className="size-5" />}
           disabled={!capabilities.canDedent}
           onPress={commands.dedent}
         />
         <ToolbarButton
           label="Indent"
-          repeats
           icon={<IndentIncrease className="size-5" />}
           disabled={!capabilities.canIndent}
           onPress={commands.indent}
@@ -128,10 +126,13 @@ export function MobileFormattingToolbar(): ReactElement | null {
   )
 }
 
-/** How long a held indent or move button waits before it starts repeating. */
-const REPEAT_DELAY_MS = 400
-/** The pace of a held button's repeats, about eight steps a second. */
-const REPEAT_INTERVAL_MS = 120
+/** How long a held move button waits before it starts repeating. */
+const REPEAT_DELAY_MS = 500
+/**
+ * The pace of a held move's repeats: four steps a second, slow enough to
+ * watch the block travel and lift the finger where it should land.
+ */
+const REPEAT_INTERVAL_MS = 250
 
 function ToolbarButton({
   label,
@@ -143,7 +144,11 @@ function ToolbarButton({
   label: string
   icon: ReactElement
   disabled?: boolean
-  /** Holding the button repeats it (indent and move, as on Kore Native). */
+  /**
+   * Holding the button repeats it (the moves, as on Kore Native). Indent
+   * and outdent stay one step a tap: the list commands nest without a
+   * limit, so a held indent buried the row in empty lists.
+   */
   repeats?: boolean
   onPress: () => void
 }): ReactElement {
@@ -184,8 +189,8 @@ function ToolbarButton({
 
 /**
  * Kore Native's held toolbar button: after a short wait the action repeats
- * until the finger lifts or the button disables (the block reached the top,
- * or can't indent further), each step with the button's tap haptic.
+ * until the finger lifts or the button disables (the block reached the
+ * document's edge), each step with the button's tap haptic.
  */
 function useHoldToRepeat(
   onPress: () => void,

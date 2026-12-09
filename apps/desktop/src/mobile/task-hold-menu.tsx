@@ -15,6 +15,7 @@ import {
   TOUCH_MENU_ICON,
   TOUCH_MENU_ITEM,
   TOUCH_MENU_LABEL,
+  swallowDismissingTap,
 } from '@/mobile/touch-menu'
 
 const PRIORITIES: readonly { value: TaskPriority | null; label: string }[] = [
@@ -49,7 +50,15 @@ export function TaskHoldMenu({
 }: TaskHoldMenuProps): ReactElement {
   const current = taskContentPriority(taskContent(task.raw))
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next) {
+          swallowDismissingTap(details)
+        }
+        onOpenChange(next)
+      }}
+    >
       <DropdownMenuContent
         anchor={anchor}
         side="bottom"

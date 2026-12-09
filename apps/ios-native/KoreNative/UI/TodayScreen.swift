@@ -27,6 +27,7 @@ struct TodayScreen: View {
     /// follows it at once, not when the page comes to rest.
     @State private var heading: Date?
     @State private var showMonth = false
+    @State private var calendar = DayCalendar()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,6 +37,13 @@ struct TodayScreen: View {
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space2)
                 .padding(.top, Tokens.space2)
+            // The day's meetings sit here, above the pages, as on Tauri:
+            // they stay put while the note scrolls.
+            DayEventsStrip(day: heading ?? day, calendar: calendar) { meeting in
+                store.noteChangedOnDisk(meeting)
+                if let note = store.vault.summary(of: meeting) { openNote(note) }
+            }
+            .environment(store)
 
             // The days as pages: a sideways drag anywhere on the page pulls
             // the day before or after in under the finger and snaps. Only the
@@ -246,12 +254,9 @@ private struct ReportingPaging: ScrollTargetBehavior {
     }
 }
 
-/// One day's page: the day (in the accent on today), its meetings, then the daily note.
+/// One day's page: the day (in the accent on today), then the daily note.
 private struct DayPage: View {
     let day: Date
-    /// Each page reads its own day: one shared reader showed whichever of
-    /// the three built pages asked last, so today often showed none.
-    @State private var calendar = DayCalendar()
     @State private var chrome = NoteChromeModel()
     @State private var backlinks: [Backlink]?
     @Environment(VaultStore.self) private var store
@@ -259,8 +264,8 @@ private struct DayPage: View {
 
     var body: some View {
         let path = store.daily.path(for: day)
-        // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today, and
-        // the day's events: the top of the page, scrolling away with it.
+        // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today: the
+        // top of the page, scrolling away with it.
         let heading = VStack(spacing: 0) {
             Text(day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day()))
                 .font(.inter(28, .bold))
@@ -272,12 +277,6 @@ private struct DayPage: View {
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
                 .padding(.bottom, Tokens.space1)
-
-            DayEventsStrip(day: day, calendar: calendar) { meeting in
-                store.noteChangedOnDisk(meeting)
-                if let note = store.vault.summary(of: meeting) { openNote(note) }
-            }
-            .padding(.bottom, Tokens.space1)
         }
         .environment(store)
         VStack(spacing: 0) {
@@ -287,9 +286,6 @@ private struct DayPage: View {
             // A new daily notes folder moves the day's file.
             .id(path)
         }
-        // Here, not on the strip: with no events yet the strip draws
-        // nothing, and its own task never ran to find any.
-        .task(id: day) { calendar.show(day) }
         // Again once the vault's notes have loaded (they may not have yet).
         .task(id: "\(path)|\(store.revision)|\(store.notes.count)") {
             chrome.onThisDayDate = day

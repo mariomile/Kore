@@ -131,15 +131,15 @@ final class FormatBar: UIView {
 
         for action in Action.allCases {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage.kore(action.icon, size: 22)
-            config.baseForegroundColor = action == .dismiss ? Tokens.textSecondary : Tokens.text
+            // Tauri's formatting toolbar: 20px icons in the muted ink.
+            config.image = UIImage.kore(action.icon, size: 20)
+            config.baseForegroundColor = Tokens.textMuted
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 Haptics.selection()
                 self?.onAction(action)
             })
             button.configurationUpdateHandler = { b in
-                b.configuration?.baseForegroundColor = !b.isEnabled ? Tokens.textMuted.withAlphaComponent(0.45)
-                    : action == .dismiss ? Tokens.textSecondary : Tokens.text
+                b.configuration?.baseForegroundColor = Tokens.textMuted.withAlphaComponent(b.isEnabled ? 1 : 0.4)
             }
             button.accessibilityLabel = action.label
             button.widthAnchor.constraint(equalToConstant: 44).isActive = true

@@ -53,61 +53,59 @@ final class DayCalendar {
     }
 }
 
+/// Tauri's meetings (mobile/mobile-day-events.tsx): under the week strip,
+/// above the day's page, one row per event. A tap adds the meeting to the
+/// daily note and opens its note.
 struct DayEventsStrip: View {
     let day: Date
     let calendar: DayCalendar
     let added: (String) -> Void
     @Environment(VaultStore.self) private var store
-    @State private var adding: EKEvent?
+    @State private var pending: String?
 
     var body: some View {
         Group {
-            switch calendar.access {
-            case .granted where !calendar.events.isEmpty:
-                ScrollView(.horizontal) {
-                    HStack(spacing: Tokens.space2) {
-                        ForEach(calendar.events, id: \.eventIdentifier) { event in
-                            Button { adding = event } label: { pill(event) }
-                                .buttonStyle(PressScaleStyle())
-                                .accessibilityLabel("\(event.title ?? "Event") at \(event.startDate.formatted(date: .omitted, time: .shortened)). Add to daily note")
-                        }
+            if calendar.access == .granted, !calendar.events.isEmpty {
+                VStack(spacing: Tokens.space1) {
+                    ForEach(calendar.events, id: \.eventIdentifier) { event in
+                        Button { add(event) } label: { row(event) }
+                            .buttonStyle(RowPressStyle())
+                            .disabled(pending != nil)
+                            .accessibilityLabel("\(event.title ?? "Event") at \(event.startDate.formatted(date: .omitted, time: .shortened)). Add to daily note")
                     }
-                    .padding(.horizontal, Tokens.space5)
                 }
-                .scrollIndicators(.hidden)
-            // No prompt on the page: calendar access is asked from Settings, as on Kore's iPhone.
-            default:
-                EmptyView()
+                .padding(.horizontal, Tokens.space4)
+                .padding(.vertical, Tokens.space2)
             }
         }
         .task(id: day) { calendar.show(day) }
-        .confirmationDialog(adding?.title ?? "Meeting", isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }), titleVisibility: .visible) {
-            if let event = adding {
-                Button("Add to daily note") { add(event) }
-            }
-        } message: {
-            Text("Adds the meeting under Meetings in this day's note and opens its note.")
-        }
     }
 
-    private func pill(_ event: EKEvent) -> some View {
+    private func row(_ event: EKEvent) -> some View {
         HStack(spacing: Tokens.space2) {
-            Circle()
-                .fill(Color(cgColor: event.calendar.cgColor))
-                .frame(width: 8, height: 8)
-            Text(event.startDate.formatted(date: .omitted, time: .shortened))
-                .font(.inter(13, .medium))
-                .foregroundStyle(Color(token: Tokens.textSecondary))
-                .monospacedDigit()
-            Text(event.title ?? "Event")
-                .font(.inter(14, .medium))
+            KoreIcon(name: "Calendar", size: 16)
+                .foregroundStyle(Color(token: Tokens.textMuted))
+            Text((event.title ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled event" : event.title ?? "")
+                .font(.inter(15, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(pending == event.eventIdentifier ? "Saving…" : event.startDate.formatted(date: .omitted, time: .shortened))
+                .font(.inter(13))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textMuted))
         }
-        .padding(.horizontal, Tokens.space3)
-        .frame(minHeight: 36)
-        .background(Capsule().fill(Color(token: Tokens.surface)))
-        .frame(maxWidth: 260, minHeight: 44)
+        .padding(.horizontal, Tokens.space2)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    /// A row pressed: one step up the surface ramp, rounded.
+    private struct RowPressStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: Tokens.radiusLg).fill(Color(token: Tokens.surfaceHover).opacity(configuration.isPressed ? 1 : 0)))
+        }
     }
 
     private func add(_ event: EKEvent) {
@@ -116,7 +114,9 @@ struct DayEventsStrip: View {
         let people = (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name)
         let time = event.startDate.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
         let day = self.day
+        pending = event.eventIdentifier
         Task {
+            defer { pending = nil }
             let result = await Task.detached(priority: .userInitiated) {
                 try? vault.addMeeting(on: day, title: title, attendees: people, time: time)
             }.value

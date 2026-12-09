@@ -386,6 +386,23 @@ final class NoteTextView: UITextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
+    /// The caret is the text's height, as WebKit draws it on Tauri: a line
+    /// taller than its font (the 1.5 prose line) keeps its extra room above
+    /// the glyphs, out of the caret.
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        var rect = super.caretRect(for: position)
+        let offset = self.offset(from: beginningOfDocument, to: position)
+        let font: UIFont? = textStorage.length == 0 ? typingAttributes[.font] as? UIFont
+            : textStorage.attribute(.font, at: min(max(0, offset - (offset == textStorage.length ? 1 : 0)), textStorage.length - 1), effectiveRange: nil) as? UIFont
+        // A hidden marker's collapsed font says nothing: the body's then.
+        let height = ((font.map { $0.pointSize > 1 ? $0 : nil } ?? nil) ?? (typingAttributes[.font] as? UIFont))?.lineHeight ?? rect.height
+        if rect.height > height + 1 {
+            rect.origin.y = rect.maxY - height
+            rect.size.height = height
+        }
+        return rect
+    }
+
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         updateCaret()

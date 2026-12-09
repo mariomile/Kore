@@ -22,7 +22,30 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 | Search | (Tauri: All notes search) | `N06-all-notes.png` | Placeholder "Search" (Tauri "Search anything…"); field below a title | Fixed with All notes |
 | Chat | (no Tauri shot) | `N09-chat.png` | None visible: greeting, suggestions, composer with scope and model | Checked |
 | Sync | (no Tauri shot) | `N10-sync.png` | None visible; errors show path, status and Cloudflare code | Checked |
-| Keyboard toolbar | (no Tauri shot) | `N11-keyboard-toolbar.png` | None visible: one pill, slash, list, task, link, tag, indent, dismiss | Checked |
+| Keyboard toolbar | (no Tauri shot) | `N11-keyboard-toolbar.png` | Icons were 22pt in the body ink; Tauri's are 20px in the muted ink | Fixed in 0.2.4 |
+
+## Editor (0.2.4)
+
+Measured from Tauri's iPhone CSS (`src/styles/index.css`, meowdown `style.css`, `mobile/formatting-toolbar.tsx`, `mobile/mobile-day-events.tsx`) and compared on the simulator. Shots: `N22-daily-lists-{light,dark}.png`, `N23-editor-lists-{light,dark}.png`. Device feedback: `feedback/2026-12-09/native-023-editor-daily.png`.
+
+| Area | Tauri | Native before | Status |
+|---|---|---|---|
+| Empty bullet caret | Caret right after the dot, text height | Caret tall, low and away from the dot (marker hidden in a 0.01pt font) | Fixed: marker keeps the body font, caret trimmed to the font's height |
+| Bullet dot | 5px, centred in a 1lh (25.5px) column, on the first line | 6pt, 14pt left of the text, on the cap height | Fixed: 5pt, centred in the 1lh column, on the x-height |
+| List indent | 25.5px per level | 22pt per level, plus a hidden tab jumping a tab stop | Fixed: 25.5pt, tabs take no room |
+| Task box | 16.8px round, centred in the marker column | 20pt, 18pt left of the text | Fixed: 17pt, centred in the column (Kore's Circle / CheckCircle glyphs kept) |
+| Numbers | "N. " right-aligned in the marker column, body size and ink | At the margin, muted medium | Fixed |
+| Body line | 17px, line height 1.5 (25.5px) | Line multiple 1.15 (about 23.7pt) | Fixed |
+| Block gap | 0.4em (6.8px); a markdown blank line adds nothing | 2pt plus a 10pt blank line | Fixed: 7pt; a blank line collapses when the caret is elsewhere |
+| H2 / H3 | 18 / 16px, margins 1.25em above, 0.4em below | 19 / 17pt, 6pt above, 4pt below | Fixed |
+| Quote | Upright, secondary ink, 2px accent-soft bar | Italic, no bar | Upright now; bar left out (house rule: no side bars) |
+| Meetings | Rows under the week strip, above the pages, fixed while the note scrolls; tap adds and opens | Pills under the day title, scrolling with the note, behind a confirm sheet | Fixed: Tauri's rows (calendar icon, title, time), 44pt tall for touch; tap adds and opens |
+| Gap pill to first line | None (meetings are above the page) | Large gap under the pill | Fixed by the move |
+| Day title | 28px bold, today in the accent | Same | Matches. A grey title on device is the slate accent setting |
+| Return on empty nested item | Goes up a level | Ended the list | Fixed |
+| Return on empty top-level item | Back to plain text at the margin | Ended the list but the caret stayed indented | Fixed |
+| Backspace at start of an item | Unwraps it | Same | Matches |
+| Toolbar order | Slash, list, checklist, link, tag, outdent, indent, up, down, image, then dismiss | Same | Matches; the last three scroll in on a 402pt screen |
 
 ## Deliberate Native differences
 
@@ -33,6 +56,7 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 - Notes home search field keeps the magnifier icon.
 - All notes keeps the Notes / Folders / Types segment (Tauri reaches folders through a chip and has no types list).
 - Task rows sit in a rounded card (Tauri: full-width rows), per the design system's no full-bleed rule.
+- Quotes have no side bar (house rule), and meeting rows are 44pt tall for touch (Tauri about 32px).
 - Settings rows stay 44pt for the touch target (Tauri ~40pt). Settings from Chat and the sync pill still opens as a sheet over them.
 
 ## Not compared

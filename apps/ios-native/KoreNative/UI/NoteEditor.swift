@@ -102,6 +102,7 @@ struct NoteEditorScreen: View {
                         renaming = true
                     } label: { Label("Rename", image: "Pencil") }
                     Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
+                    Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
                     Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
                     Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
                     NoteChromeMenuItems(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)

@@ -899,7 +899,7 @@ struct NoteListScreen: View {
                         .edgeFade()
                 }
             }
-            .padding(.horizontal, Tokens.space2)
+            .padding(.horizontal, Tokens.screenMargin)
         }
     }
 
@@ -912,7 +912,7 @@ struct NoteListScreen: View {
             }
             .font(.inter(13, .semibold))
             .foregroundStyle(Color(token: Tokens.textMuted))
-            .padding(.horizontal, Tokens.space5)
+            .padding(.horizontal, Tokens.sectionInset)
             .padding(.top, Tokens.space5)
             .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
@@ -921,7 +921,7 @@ struct NoteListScreen: View {
                         .edgeFade()
                 }
             }
-            .padding(.horizontal, Tokens.space2)
+            .padding(.horizontal, Tokens.screenMargin)
         }
         .transition(.opacity)
     }
@@ -933,8 +933,9 @@ struct NoteListScreen: View {
             VStack(spacing: 0) {
                 ForEach(children, id: \.path) { child in
                     Button { go(folder: child.path) } label: {
-                        HStack(spacing: Tokens.space3) {
+                        HStack(spacing: Tokens.iconGap) {
                             KoreIcon(name: store.folderIcon(child.path), size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                                .frame(width: Tokens.iconColumn)
                             Text((child.path as NSString).lastPathComponent)
                                 .font(.inter(16, .medium))
                                 .foregroundStyle(Color(token: Tokens.text))
@@ -946,7 +947,7 @@ struct NoteListScreen: View {
                                 .monospacedDigit()
                             KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .padding(.horizontal, Tokens.space3)
+                        .padding(.horizontal, Tokens.cardPadding)
                         .frame(minHeight: 52)
                         .contentShape(Rectangle())
                     }
@@ -954,7 +955,7 @@ struct NoteListScreen: View {
                     .contextMenu { FolderPinMenu(path: child.path) }
                 }
             }
-            .padding(.horizontal, Tokens.space2)
+            .padding(.horizontal, Tokens.screenMargin)
             .padding(.bottom, Tokens.space3)
         }
     }
@@ -963,16 +964,16 @@ struct NoteListScreen: View {
     private func fileList(_ shown: [VaultFile]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(text: shown.count == 1 ? "1 file" : "\(shown.count) files")
-                .padding(.horizontal, Tokens.space5)
+                .padding(.horizontal, Tokens.sectionInset)
                 .padding(.top, Tokens.space5)
                 .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
                     Button { preview = store.vault.url(for: file.path) } label: {
-                        HStack(spacing: Tokens.space3) {
+                        HStack(spacing: Tokens.iconGap) {
                             KoreIcon(name: file.kind.icon, size: 20)
                                 .foregroundStyle(Color(token: Tokens.textSecondary))
-                                .frame(width: 36, height: 36)
+                                .frame(width: Tokens.iconColumn, height: Tokens.iconColumn)
                                 .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
@@ -982,14 +983,14 @@ struct NoteListScreen: View {
                             Spacer(minLength: Tokens.space2)
                             Text(file.modified.koreShort).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).monospacedDigit()
                         }
-                        .padding(.horizontal, Tokens.space3)
+                        .padding(.horizontal, Tokens.cardPadding)
                         .frame(minHeight: 56)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
                 }
             }
-            .padding(.horizontal, Tokens.space2)
+            .padding(.horizontal, Tokens.screenMargin)
         }
     }
 
@@ -1323,8 +1324,8 @@ struct NoteRow: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.horizontal, Tokens.space3)
+        .frame(maxWidth: .infinity, minHeight: Tokens.rowMinHeight, alignment: .leading)
+        .padding(.horizontal, Tokens.cardPadding)
         .padding(.vertical, Tokens.space3)
         .contentShape(Rectangle())
     }

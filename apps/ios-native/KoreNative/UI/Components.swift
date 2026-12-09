@@ -329,6 +329,8 @@ extension View {
     func koreList() -> some View {
         listStyle(.insetGrouped)
             .listSectionSpacing(Tokens.space4)
+            // Groups on the same screen margin as every other card.
+            .contentMargins(.horizontal, Tokens.screenMargin, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(Color(token: Tokens.surfaceApp))
     }

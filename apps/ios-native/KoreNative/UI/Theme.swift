@@ -97,6 +97,34 @@ enum Tokens {
     static let space4: CGFloat = 16
     static let space5: CGFloat = 20
     static let space6: CGFloat = 24
+
+    // MARK: Layout keylines (Apple HIG, Layout and Lists and tables)
+    //
+    // One margin and one set of leading edges for every list screen: a
+    // card sits `screenMargin` from the screen's edge; its content starts
+    // `cardPadding` in (an icon, or text with no icon); text after an icon
+    // starts on `textLeading`; a section label sits on the card content's
+    // edge, `sectionInset` from the screen's edge, as iOS's inset grouped lists.
+
+    /// A card's (and any full-width content's) distance from the screen's edge.
+    static let screenMargin: CGFloat = space4
+    /// A card's own padding: the room a row's pressed shape keeps from its edge.
+    static let cardInset: CGFloat = space1
+    /// A card's content from its edge: the system's own row inset in an
+    /// inset grouped list, so Kore's cards and SwiftUI's lists share one edge.
+    static let cardPadding: CGFloat = space5
+    /// A row's padding inside a card, so its content lands on `cardPadding`.
+    static let rowPadding: CGFloat = cardPadding - cardInset
+    /// The column a row's icon sits in (a tile, a disc or a glyph, centred).
+    static let iconColumn: CGFloat = 36
+    /// The gap between that column and the row's text.
+    static let iconGap: CGFloat = space3
+    /// Text after an icon, from the card's edge.
+    static let textLeading: CGFloat = cardPadding + iconColumn + iconGap
+    /// A section label (Pinned, a settings group) from the screen's edge.
+    static let sectionInset: CGFloat = screenMargin + cardPadding
+    /// The least a tappable row is tall.
+    static let rowMinHeight: CGFloat = 44
     /// `--radius` (Settings, Appearance, Corners) and its ramp.
     static var radiusLg: CGFloat { Appearance.corners.radius }
     static var radiusXl: CGFloat { Appearance.corners.radius + 4 }

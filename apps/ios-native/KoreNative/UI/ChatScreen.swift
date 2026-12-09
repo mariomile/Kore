@@ -213,7 +213,7 @@ struct ChatScreen: View {
                 suggestionRow("Add an AI provider", icon: "Plus") { addingProvider = true }
                     .padding(.bottom, Tokens.space3)
             }
-            SectionTitle(text: "Suggestions").padding(.horizontal, Tokens.space3)
+            SectionTitle(text: "Suggestions").padding(.horizontal, Tokens.cardPadding)
             ForEach(Self.starters, id: \.text) { starter in
                 suggestionRow(starter.text, icon: starter.icon) {
                     Haptics.impact(.light)
@@ -221,7 +221,7 @@ struct ChatScreen: View {
                 }
             }
             if !prompts.isEmpty {
-                SectionTitle(text: "Your prompts").padding(.horizontal, Tokens.space3).padding(.top, Tokens.space4)
+                SectionTitle(text: "Your prompts").padding(.horizontal, Tokens.cardPadding).padding(.top, Tokens.space4)
                 ForEach(shown) { prompt in
                     suggestionRow(prompt.label, icon: "Sparkles") {
                         Haptics.impact(.light)
@@ -234,27 +234,28 @@ struct ChatScreen: View {
                         Text("Show \(prompts.count - 3) more")
                             .font(.inter(14, .medium))
                             .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .padding(.horizontal, Tokens.space3)
-                            .frame(minHeight: 44)
+                            .padding(.leading, Tokens.textLeading)
+                            .frame(minHeight: Tokens.rowMinHeight)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Tokens.space2)
+        .padding(.horizontal, Tokens.screenMargin)
         .padding(.bottom, Tokens.space3)
         .sheet(isPresented: $addingProvider) { NavigationStack { AIPage() } }
     }
 
     private func suggestionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: Tokens.space3) {
+            HStack(spacing: Tokens.iconGap) {
                 KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                    .frame(width: Tokens.iconColumn)
                 Text(title).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Tokens.space3)
+            .padding(.horizontal, Tokens.cardPadding)
             .frame(minHeight: 48)
             .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
         }
@@ -878,7 +879,7 @@ private struct ChatDrawer: View {
                 .font(.inter(28, .bold))
                 .kerning(-0.02 * 28)
                 .foregroundStyle(Color(token: Tokens.text))
-                .padding(.horizontal, Tokens.space5)
+                .padding(.horizontal, Tokens.screenMargin)
                 .padding(.top, Tokens.space4)
                 .padding(.bottom, Tokens.space2)
             ScrollView {
@@ -891,27 +892,28 @@ private struct ChatDrawer: View {
                                 Spacer(minLength: 0)
                                 KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            .padding(.horizontal, Tokens.space4)
+                            .padding(.horizontal, Tokens.cardPadding)
                             .frame(minHeight: 48)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(RowPressStyle())
-                        .padding(.horizontal, Tokens.space2)
+                        .padding(.horizontal, Tokens.screenMargin)
                     }
                     let pinned = filter(chat.history.pinned), recents = filter(chat.history.recents)
                     if !pinned.isEmpty {
-                        SectionTitle(text: "Pinned").padding(.horizontal, Tokens.space5).padding(.top, Tokens.space3)
+                        SectionTitle(text: "Pinned").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space3)
                         ForEach(pinned) { row($0) }
                     }
                     if !recents.isEmpty {
-                        SectionTitle(text: "Recents").padding(.horizontal, Tokens.space5).padding(.top, Tokens.space4)
+                        SectionTitle(text: "Recents").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space4)
                         ForEach(recents) { row($0) }
                     }
                     if pinned.isEmpty && recents.isEmpty {
                         Text(query.isEmpty ? "Your chats will be here." : "No chats match.")
                             .font(.inter(15))
                             .foregroundStyle(Color(token: Tokens.textMuted))
-                            .padding(Tokens.space5)
+                            .padding(.horizontal, Tokens.sectionInset)
+                            .padding(.vertical, Tokens.space5)
                     }
                 }
             }
@@ -981,13 +983,13 @@ private struct ChatDrawer: View {
                     .font(.inter(12))
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
-            .padding(.horizontal, Tokens.space4)
+            .padding(.horizontal, Tokens.cardPadding)
             .frame(minHeight: 48)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: selected ? Tokens.surfaceActive : .clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
-        .padding(.horizontal, Tokens.space2)
+        .padding(.horizontal, Tokens.screenMargin)
         .contextMenu {
             Button { chat.history.setPinned(!conversation.pinned, conversation.id) } label: {
                 Label(conversation.pinned ? "Unpin" : "Pin", image: conversation.pinned ? "PinOff" : "Pin")

@@ -71,7 +71,7 @@ struct PageIntro: View {
                 if page == .agents { AIDirectionHero(intoKore: false) }
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space5, bottom: 0, trailing: Tokens.space5))
+            .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
         }
         .listRowSeparator(.hidden)
     }
@@ -276,12 +276,12 @@ struct SettingsSheet: View {
             VStack(spacing: Tokens.space4) {
                 Card {
                     NavigationLink(value: SettingsPage.vault) {
-                        HStack(spacing: Tokens.space3) {
+                        HStack(spacing: Tokens.iconGap) {
                             ZStack {
                                 Circle().fill(Color(token: Tokens.surfaceActive))
-                                KoreIcon(name: "Folder", size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+                                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                             }
-                            .frame(width: 44, height: 44)
+                            .frame(width: Tokens.iconColumn, height: Tokens.iconColumn)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(store.vault.root.lastPathComponent)
                                     .font(.inter(17, .semibold))
@@ -295,7 +295,7 @@ struct SettingsSheet: View {
                             Spacer(minLength: 0)
                             KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .padding(.horizontal, Tokens.space3)
+                        .padding(.horizontal, Tokens.rowPadding)
                         .padding(.vertical, Tokens.space2)
                         .frame(minHeight: 56)
                         .contentShape(Rectangle())
@@ -307,9 +307,9 @@ struct SettingsSheet: View {
                     Card {
                         ForEach(cluster) { page in
                             NavigationLink(value: page) {
-                                HStack(spacing: Tokens.space3) {
+                                HStack(spacing: Tokens.iconGap) {
                                     KoreIcon(name: page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                                        .frame(width: 24)
+                                        .frame(width: Tokens.iconColumn)
                                     Text(page.title)
                                         .font(.inter(16))
                                         .foregroundStyle(Color(token: Tokens.text))
@@ -323,8 +323,8 @@ struct SettingsSheet: View {
                                     }
                                     KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                                 }
-                                .padding(.horizontal, Tokens.space3)
-                                .frame(minHeight: 44)
+                                .padding(.horizontal, Tokens.rowPadding)
+                                .frame(minHeight: Tokens.rowMinHeight)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(RowPressStyle())

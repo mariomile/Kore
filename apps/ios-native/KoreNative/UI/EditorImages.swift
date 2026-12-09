@@ -56,6 +56,7 @@ final class EditorImages {
               var width = props[kCGImagePropertyPixelWidth] as? CGFloat,
               var height = props[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0 else {
             missing.insert(source)
+            if let url = fileURL(source) { download(source, url) }
             return nil
         }
         // EXIF orientations 5 to 8 turn the picture a quarter.
@@ -94,6 +95,24 @@ final class EditorImages {
         if Self.isWeb(source) { return pixels.object(forKey: source as NSString) }
         guard let url = fileURL(source) else { return nil }
         return Self.decode(CGImageSourceCreateWithURL(url as CFURL, nil), maxPixels: 4096)
+    }
+
+    /// A picture still in iCloud (an X avatar saved on the Mac, not yet on
+    /// this phone): ask for it, and look again until it lands.
+    private var downloads: [String: Int] = [:]
+    private func download(_ source: String, _ url: URL, attempt: Int = 0) {
+        guard (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded,
+              downloads[source, default: 0] == attempt, attempt < 15 else { return }
+        if attempt == 0 { try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
+        downloads[source] = attempt + 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
+            if status == .notDownloaded { self.download(source, url, attempt: attempt + 1); return }
+            self.downloads[source] = nil
+            self.missing.remove(source)
+            self.onChange?()
+        }
     }
 
     private func fetch(_ source: String) {

@@ -180,7 +180,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func begin(at point: CGPoint, in view: NoteTextView) {
         guard let line = blockLine(at: point), let editor else { return }
         let range = editor.blockRange(at: line.location)
-        let rect = self.rect(of: range, in: view)
+        // The whole card's height, so a selected block's card slides away
+        // entire: never its top and bottom edges left behind as strips.
+        let rect = cardRect(of: range, in: view)
         guard let snapshot = view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
         let cover = UIView(frame: rect)
         cover.backgroundColor = view.backgroundColor
@@ -189,7 +191,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         view.addSubview(snapshot)
         // A selected block's ring starts filled: the swipe takes it away.
         let mark = SwipeMark(selected: index(of: range.location) != nil)
-        mark.center = CGPoint(x: rect.maxX, y: rect.minY + 2 + min(rect.height - 4, 44) / 2)
+        mark.center = CGPoint(x: rect.maxX, y: rect.minY + 4 + min(rect.height - 8, 44) / 2)
         view.addSubview(mark)
         swipe = (range, rect, snapshot, cover, mark, false)
     }
@@ -272,7 +274,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let start = (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
         guard !starts.contains(start) else { return }
-        if view.isFirstResponder { _ = view.resignFirstResponder() }
+        if view.isFirstResponder {
+            // The keyboard going down must not move the page: the block stays
+            // where the finger left it (Tauri's page keeps still too).
+            let anchor = view.convert(cardRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
+            _ = view.resignFirstResponder()
+            hold(start, at: anchor)
+        }
         starts.append(start)
         starts.sort()
         Haptics.impact(starts.count == 1 ? .medium : .light)
@@ -300,6 +308,43 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
+    /// Bottom inset added so a block held in place can sit lower than a
+    /// short page would otherwise scroll; given back when the selection ends.
+    private var heldInset: CGFloat = 0
+    private var holdLink: CADisplayLink?
+    private var holdUntil: CFTimeInterval = 0
+    private var held: (start: Int, anchor: CGFloat)?
+
+    /// Keeps the block at `start` at window y `anchor` while the keyboard
+    /// slides down and the page's room below grows.
+    private func hold(_ start: Int, at anchor: CGFloat) {
+        held = (start, anchor)
+        holdUntil = CACurrentMediaTime() + 0.8
+        guard holdLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(holdStep))
+        link.add(to: .main, forMode: .common)
+        holdLink = link
+    }
+
+    @objc private func holdStep() {
+        guard let view, let held, CACurrentMediaTime() < holdUntil else {
+            holdLink?.invalidate()
+            holdLink = nil
+            held = nil
+            return
+        }
+        let now = view.convert(cardRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
+        let delta = now - held.anchor
+        guard abs(delta) > 0.25 else { return }
+        let y = view.contentOffset.y + delta
+        let most = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
+        if y > most {
+            heldInset += y - most
+            view.contentInset.bottom += y - most
+        }
+        view.contentOffset.y = y
+    }
+
     func clear() {
         guard active else { return }
         starts = []
@@ -312,21 +357,34 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let length = view.textStorage.length
         starts = starts.filter { $0 < max(length, 1) }
         let shown = Set(tints.map(\.tag))
-        tints.forEach { $0.removeFromSuperview() }
+        let kept = Set(starts.map { $0 + 1 })
+        // A card that leaves fades out whole, as a new one fades in.
+        for tint in tints {
+            guard !kept.contains(tint.tag) else { tint.removeFromSuperview(); continue }
+            let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
+            fade.addAnimations { tint.alpha = 0 }
+            fade.addCompletion { _ in tint.removeFromSuperview() }
+            fade.startAnimation()
+        }
         tints = []
         // No caret, no keyboard and no text selection while blocks are selected.
         view.isEditable = !active
         view.isSelectable = !active
         guard active else {
+            if heldInset > 0 {
+                view.contentInset.bottom -= heldInset
+                heldInset = 0
+            }
             BlockSelectionModel.shared.release(self)
             return
         }
         for start in starts {
-            let tint = UIView(frame: rect(of: editor.blockRange(at: start), in: view).insetBy(dx: Tokens.space2, dy: -2))
+            let tint = UIView(frame: cardRect(of: editor.blockRange(at: start), in: view).insetBy(dx: Tokens.space2, dy: 0))
             tint.backgroundColor = Tokens.accentSoft
             tint.layer.cornerRadius = 10
             tint.layer.cornerCurve = .continuous
             tint.isUserInteractionEnabled = false
+            tint.accessibilityIdentifier = "selected-block"
             tint.tag = start + 1
             view.insertSubview(tint, at: 0)
             tints.append(tint)
@@ -558,6 +616,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The rows `range` covers, the text column's full width.
+    /// The band a selected block's card fills, full width: the swipe's
+    /// copy and cover use it whole, the card insets it at the sides.
+    private func cardRect(of range: NSRange, in view: UITextView) -> CGRect {
+        rect(of: range, in: view).insetBy(dx: 0, dy: -2)
+    }
+
     private func rect(of range: NSRange, in view: UITextView) -> CGRect {
         let start = view.position(from: view.beginningOfDocument, offset: range.location) ?? view.beginningOfDocument
         var endOffset = NSMaxRange(range)

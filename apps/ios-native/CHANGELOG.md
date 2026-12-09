@@ -6,6 +6,16 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.2.10
+
+- Every screen lines up: one margin, cards with the same padding, icons in one column and text on one edge, section titles over the content they name (Apple's layout guidelines).
+- Cards have no outline any more: their tone sets them apart.
+- The Pinned hint on Notes lines up with the row it explains.
+- Swiping a selected block away no longer leaves thin strips behind, and its highlight fades out instead of vanishing.
+- Selecting a block on Daily with the keyboard open no longer makes the page jump: the block stays under your finger.
+- A saved X post shows the author's photo once iCloud brings it to this iPhone, and their initials until then, never an empty grey circle.
+- No lone "+" under a note's title: add a type from the ⋯ menu, a tag with # on the keyboard bar.
+
 ## 0.2.9
 
 - Holding a block and dragging it down moves the block. It no longer opens search.

@@ -74,6 +74,29 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertFalse(placeholder.isHittable, "the placeholder hides once there is text")
     }
 
+    /// Holding a block and dragging it down moves the block: it never pulls
+    /// global search open (device feedback on 0.2.8).
+    func testBlockDragDownDoesNotOpenSearch() {
+        launch()
+        let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
+        let before = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+        XCTAssertTrue(before.contains("Send the Atlas brief"), "today's note has the task to drag")
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 324))
+        // Down and a little sideways: neither search nor the next day.
+        let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 280, dy: 440))
+        start.press(forDuration: 0.7, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+        p(1.5)
+        // The search sheet's own Cancel (the Notes tab keeps a search pill of its own).
+        XCTAssertFalse(app.buttons["Cancel"].exists, "the drag opened global search")
+        let weekday = Date.now.formatted(.dateTime.weekday(.wide))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", weekday)).firstMatch.exists, "the drag paged away from today")
+        let after = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+        let moved = after.range(of: "Book the dentist").map { dentist in
+            after.range(of: "Send the Atlas brief").map { $0.lowerBound > dentist.lowerBound } ?? false
+        } ?? false
+        XCTAssertTrue(moved, "the held task moved down:\n\(after.prefix(200))")
+    }
+
     func testHeaderAndXCard() {
         launch()
         shot("v30-daily-today")

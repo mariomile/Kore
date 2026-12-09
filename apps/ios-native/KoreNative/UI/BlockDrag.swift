@@ -20,6 +20,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private weak var view: UITextView?
     private let onMoved: () -> Void
     private let press = UILongPressGestureRecognizer()
+    /// A block is held or being dragged: pull to search and the page's
+    /// other pulls stay out of it.
+    private(set) static var holding = false
 
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
@@ -61,10 +64,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = g.location(in: view).y
         switch g.state {
-        case .began: lift(at: y, in: view)
+        case .began: Self.holding = true; lift(at: y, in: view)
         case .changed: follow(y)
-        case .ended: drop(in: view, commit: true)
-        case .cancelled, .failed: drop(in: view, commit: false)
+        case .ended: Self.holding = false; drop(in: view, commit: true)
+        case .cancelled, .failed: Self.holding = false; drop(in: view, commit: false)
         default: break
         }
     }

@@ -65,6 +65,7 @@ import { resolveWikiEmbed } from '@/editor/resolve-wiki-embed'
 import { findBlockId, revealBlockId } from '@/editor/block-id-plugin'
 import { canZoom } from '@/editor/block-zoom-state'
 import { resolveWikilink } from '@/editor/resolve-wikilink'
+import { seekPlayingVideo } from '@/editor/youtube-preview'
 import { releaseBootSplash } from '@/lib/boot-splash'
 import { markLaunch } from '@/lib/launch-timing'
 
@@ -601,6 +602,10 @@ export function NoteEditor({
         // A scheme-less local href is a note link; the host resolves it
         // against this note's own directory.
         latestRef.current.onNoteLinkClick?.({ href, openInSplit: mod })
+        return
+      }
+      // A moment of the video playing in this note jumps the player there.
+      if (seekPlayingVideo(href)) {
         return
       }
       // Web links follow the app's one routing rule (the in-app browser,

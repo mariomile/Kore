@@ -11,6 +11,7 @@ import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { toggleCalloutFromClick } from '@/editor/callout-dom'
 import { useCalloutDom } from '@/editor/use-callout-dom'
 import { useDateChipDom } from '@/editor/use-date-chip-dom'
+import { useMentionDom } from '@/editor/use-mention-dom'
 import { useOpenExternalLink } from '@/editor/open-external-link'
 import { cn } from '@/lib/utils'
 import { resolveWikiEmbed } from '@/editor/resolve-wiki-embed'
@@ -118,6 +119,9 @@ export function MarkdownPreview({
   // Dates first: a callout stamps its title by the text it reads, so the
   // date chips must already be in that text or the stamp goes stale.
   useDateChipDom(hostRef, dateFormat)
+  // Favicons are a request to each linked site: only where the host lets
+  // embeds fetch (its privacy gate).
+  useMentionDom(hostRef, postEmbeds !== undefined)
   // A passive preview can't be clicked open, so it shows folded callouts open.
   useCalloutDom(hostRef, interactive)
 

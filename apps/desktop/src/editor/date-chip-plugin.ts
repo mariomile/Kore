@@ -1,14 +1,14 @@
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
-import {
-  Plugin,
-  PluginKey,
-  TextSelection,
-  type EditorState,
-  type Transaction,
-} from '@prosekit/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@prosekit/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
 import { isIsoDate } from '@kore/utils'
 import { memoByNode } from './node-memo'
+import {
+  drawTextblocks,
+  updateTextblocks,
+  withoutTouched,
+  type TextblockDecorator,
+} from './textblock-decorations'
 
 /**
  * Dates typed as plain text (`2026-11-16`, the shape agents write) draw as
@@ -91,63 +91,6 @@ function blockDecorations(
   return decorations
 }
 
-/** `chips` with every textblock between `from` and `to` drawn afresh. */
-function redrawBlocks(
-  chips: DecorationSet,
-  doc: ProseMirrorNode,
-  from: number,
-  to: number,
-  label: (date: string) => string,
-): DecorationSet {
-  let redrawn = chips
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isTextblock) {
-      return true
-    }
-    redrawn = redrawn.remove(redrawn.find(pos, pos + node.nodeSize))
-    redrawn = redrawn.add(doc, blockDecorations(node, pos, label))
-    return false
-  })
-  return redrawn
-}
-
-/**
- * The stretch of the new document `tr` changed, found by comparing the two
- * documents rather than reading the steps: Meowdown sets its inline marks
- * with a step of its own whose map is empty. Unchanged nodes are shared, so
- * the comparison skips them by identity.
- */
-function changedRange(tr: Transaction): [number, number] | null {
-  const start = tr.doc.content.findDiffStart(tr.before.content)
-  if (start === null) {
-    return null
-  }
-  const end = tr.doc.content.findDiffEnd(tr.before.content)?.a ?? start
-  return [start, Math.max(start, end)]
-}
-
-/**
- * The previous chips carried through `tr`, with the textblocks it changed
- * drawn again: a keystroke rescans one block, not the note.
- */
-function updatedChips(
-  previous: DecorationSet,
-  tr: Transaction,
-  label: (date: string) => string,
-): DecorationSet {
-  const chips = previous.map(tr.mapping, tr.doc)
-  const range = changedRange(tr)
-  return range === null
-    ? chips
-    : redrawBlocks(
-        chips,
-        tr.doc,
-        Math.max(0, range[0] - 1),
-        Math.min(tr.doc.content.size, range[1] + 1),
-        label,
-      )
-}
-
 /** Every plain date's chip, as if the caret touched none of them. */
 const dateChipKey = new PluginKey<DecorationSet>('kore-date-chips')
 
@@ -181,34 +124,22 @@ function chipWidget(date: string, label: string, length: number) {
   }
 }
 
-/** The chips minus those of the dates the selection touches, which show as text. */
-function visibleChips(chips: DecorationSet, state: EditorState): DecorationSet {
-  const { from, to } = state.selection
-  const touched = chips.find(from, to)
-  if (touched.length === 0) {
-    return chips
-  }
-  const start = Math.min(...touched.map((decoration) => decoration.from))
-  const end = Math.max(...touched.map((decoration) => decoration.to))
-  return chips.remove(chips.find(start, end))
-}
-
 /**
  * The ProseMirror plugin behind `DateChips`; `label` turns a `YYYY-MM-DD`
  * into the chip's text (the user's date format).
  */
 export function createDateChipPlugin(label: (date: string) => string): Plugin<DecorationSet> {
+  const decorate: TextblockDecorator = (block, pos) => blockDecorations(block, pos, label)
   return new Plugin<DecorationSet>({
     key: dateChipKey,
     state: {
-      init: (_config, { doc }) =>
-        redrawBlocks(DecorationSet.empty, doc, 0, doc.content.size, label),
-      apply: (tr, previous) => (tr.docChanged ? updatedChips(previous, tr, label) : previous),
+      init: (_config, { doc }) => drawTextblocks(doc, decorate),
+      apply: (tr, previous) => updateTextblocks(previous, tr, decorate),
     },
     props: {
       decorations: (state) => {
         const chips = dateChipKey.getState(state)
-        return chips === undefined ? DecorationSet.empty : visibleChips(chips, state)
+        return chips === undefined ? DecorationSet.empty : withoutTouched(chips, state)
       },
     },
   })

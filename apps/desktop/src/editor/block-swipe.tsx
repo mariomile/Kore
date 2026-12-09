@@ -34,6 +34,7 @@ import {
   type BlockSwipe,
 } from './block-swipe-gestures'
 import { createSwipeMark, type SwipeMark } from './block-swipe-mark'
+import { requestLinkLayoutAt } from './link-layout'
 import { slideBack } from './block-drag-motion'
 import { whenEditorMounted } from './when-editor-mounted'
 
@@ -153,6 +154,9 @@ export function BlockSwipeGestures({
       let pressTimer: ReturnType<typeof setTimeout> | null = null
       let guardTimer: ReturnType<typeof setTimeout> | null = null
       let pressed = false
+      // The hold started on a link and opened its "Show link as" menu.
+      let heldLink = false
+      let startTarget: Element | null = null
       let drag: BlockDrag | null = null
       // iOS runs its own hold gesture on editable text (~500 ms: caret,
       // loupe, word selection, keyboard). A finger still down after a tap's
@@ -202,6 +206,8 @@ export function BlockSwipeGestures({
         wasSelected = false
         selectShown = false
         swept = 0
+        heldLink = false
+        startTarget = null
         if (pressTimer !== null) clearTimeout(pressTimer)
         pressTimer = null
         releaseFollow()
@@ -264,6 +270,7 @@ export function BlockSwipeGestures({
         }
         reset()
         const touch = event.touches[0]
+        startTarget = event.target instanceof Element ? event.target : null
         startX = touch?.clientX ?? null
         startY = touch?.clientY ?? null
         startPosition =
@@ -283,6 +290,18 @@ export function BlockSwipeGestures({
           pressTimer = setTimeout(
             () => {
               pressTimer = null
+              // A hold on a link asks how to show it, unless blocks are
+              // being picked (then it is a block like any other).
+              if (
+                startTarget !== null &&
+                !hasBlockSelection(view.state) &&
+                requestLinkLayoutAt(view, startTarget)
+              ) {
+                heldLink = true
+                window.getSelection()?.removeAllRanges()
+                haptic('selection')
+                return
+              }
               pressed = true
               window.getSelection()?.removeAllRanges()
               view.dispatch(withBlockSelection(view.state.tr, { type: 'add', anchor }))
@@ -342,6 +361,7 @@ export function BlockSwipeGestures({
         }
         const touch = event.touches[0]
         if (touch === undefined) return
+        if (heldLink) return
         const deltaX = touch.clientX - startX
         const deltaY = touch.clientY - startY
         if (pressTimer !== null && Math.hypot(deltaX, deltaY) > TAP_SLOP_PX) {
@@ -402,6 +422,13 @@ export function BlockSwipeGestures({
         const deltaY = touch.clientY - startY
         const position = startPosition
 
+        // A held link's menu is open: the release must not open the link.
+        if (heldLink) {
+          reset()
+          if (event.cancelable) event.preventDefault()
+          clearGuard(PRESS_GUARD_RELEASE_MS)
+          return
+        }
         // The long-press already selected; swallow the release so no caret
         // lands, and keep the guard a beat longer than iOS's own hold timer.
         if (pressed) {

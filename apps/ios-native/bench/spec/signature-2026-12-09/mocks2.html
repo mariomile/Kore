@@ -1,0 +1,184 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:K;src:url(../fonts/Inter-Regular.ttf);font-weight:400}
+@font-face{font-family:K;src:url(../fonts/Inter-Medium.ttf);font-weight:500}
+@font-face{font-family:K;src:url(../fonts/Inter-SemiBold.ttf);font-weight:600}
+@font-face{font-family:K;src:url(../fonts/Inter-Bold.ttf);font-weight:700}
+:root{--bg:#171717;--surf:#232323;--surf2:#2c2c2c;--text:#ededed;--muted:#8b8b8b;--faint:#5c5c5c;--acc:#9fb0d0;--accfill:#7f93ba;--glass:rgba(48,48,52,.72)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0c0c0c;font-family:K,sans-serif;color:var(--text);padding:40px;display:flex;gap:48px;flex-wrap:wrap}
+.phone{width:393px;height:852px;background:var(--bg);border-radius:54px;position:relative;overflow:hidden;box-shadow:0 0 0 10px #222,0 30px 80px rgba(0,0,0,.6)}
+.status{height:54px;display:flex;justify-content:space-between;align-items:center;padding:0 34px;font-weight:600;font-size:16px}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;background:#000;border-radius:20px}
+.m{padding:0 20px}
+.round{width:44px;height:44px;border-radius:22px;background:var(--surf);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 0}
+.crumb{color:var(--muted);font-size:15px}
+.h1{font-size:28px;font-weight:700;letter-spacing:-.4px;margin:18px 20px 12px}
+.p{font-size:17px;line-height:26px;margin:0 20px 10px}
+.li{display:flex;gap:12px;font-size:17px;line-height:26px;margin:0 20px 8px}
+.li .dot{width:5px;height:5px;border-radius:3px;background:var(--muted);margin-top:11px;flex:none}
+.task{display:flex;gap:12px;align-items:center;font-size:17px;margin:0 20px;height:44px}
+.cb{width:22px;height:22px;border-radius:11px;border:1.6px solid var(--faint);flex:none}
+.cap{width:393px;margin-top:22px}
+.cap h3{font-size:18px;font-weight:600;margin-bottom:6px}
+.cap p{font-size:14px;line-height:20px;color:#a3a3a3}
+.col{display:flex;flex-direction:column}
+.tabbar{position:absolute;bottom:26px;left:16px;right:16px;display:flex;justify-content:space-between}
+.pill{background:var(--glass);backdrop-filter:blur(20px);border-radius:32px;height:64px;display:flex;align-items:center;padding:0 8px;gap:4px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
+.tab{width:62px;height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center}
+.tab.on{background:rgba(255,255,255,.08)}
+.ico{width:24px;height:24px;stroke:var(--muted);fill:none;stroke-width:1.6}
+.glass{background:var(--glass);backdrop-filter:blur(24px);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1),0 20px 50px rgba(0,0,0,.5);border-radius:22px}
+/* month */
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:0 14px}
+.dow{font-size:12px;color:var(--faint);text-align:center;margin-bottom:6px}
+.day{height:92px;border-radius:14px;background:var(--surf);padding:7px;overflow:hidden;position:relative}
+.day .n{font-size:13px;font-weight:600;color:var(--muted)}
+.day .ln{height:3px;border-radius:2px;background:#3a3a3a;margin-top:5px}
+.day.today{background:#2d3442;box-shadow:inset 0 0 0 1.5px var(--accfill)}
+.day.today .n{color:var(--text)}
+.day.empty{background:transparent;box-shadow:inset 0 0 0 1px #262626}
+.day .t{font-size:9px;line-height:11px;color:#9a9a9a;margin-top:4px}
+.done{position:absolute;bottom:6px;left:7px;font-size:9px;color:var(--acc)}
+/* lens */
+.hl{background:rgba(127,147,186,.28);border-radius:5px;padding:1px 2px}
+.finger{position:absolute;width:44px;height:44px;border-radius:22px;background:rgba(255,255,255,.18);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.row{display:flex;align-items:center;gap:12px;height:52px;padding:0 14px;border-radius:14px}
+.row.sel{background:rgba(255,255,255,.08)}
+.ti{width:30px;height:30px;border-radius:9px;background:var(--surf2);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--acc);flex:none}
+.rt{font-size:16px}.rs{font-size:12.5px;color:var(--muted);margin-top:1px}
+/* week */
+.week{display:grid;grid-template-columns:repeat(7,1fr);padding:4px 10px 0;text-align:center}
+.wd{font-size:12px;color:var(--faint)}.wn{font-size:18px;height:44px;width:44px;line-height:44px;margin:4px auto 0;border-radius:22px}
+.wn.sel{background:var(--accfill);color:#111;font-weight:600}
+.target{background:rgba(159,176,208,.22);box-shadow:0 0 0 2px var(--acc);transform:scale(1.25)}
+.lift{background:var(--surf2);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.6);transform:rotate(-1.5deg)}
+.agent{width:20px;height:20px;border-radius:10px;background:#3b4558;color:var(--acc);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.chip{height:34px;border-radius:17px;padding:0 13px;display:flex;align-items:center;gap:6px;font-size:14px;color:#cfcfcf;background:rgba(255,255,255,.06)}
+</style></head><body>
+<style>
+.day{height:78px}.day .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.day.empty{background:#1c1c1c;box-shadow:none}
+.lensop{background:#2a2a2d;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1),0 24px 60px rgba(0,0,0,.65);border-radius:22px}
+.chip{white-space:nowrap;padding:0 11px}
+.tbar{position:absolute;bottom:26px;left:16px;right:16px;display:flex;justify-content:space-between}
+</style>
+<!-- 1 -->
+<div class="col"><div class="phone">
+ <div class="island"></div><div class="status"><span>9:41</span><span>100</span></div>
+ <div class="bar"><div class="round">⚙</div><div style="font-weight:600;font-size:17px">December 2026</div><div class="round" style="width:auto;padding:0 14px;font-size:15px">2026</div></div>
+ <div style="height:16px"></div>
+ <div class="mgrid">
+  <div class="dow">M</div><div class="dow">T</div><div class="dow">W</div><div class="dow">T</div><div class="dow">F</div><div class="dow">S</div><div class="dow">S</div>
+  <div class="day" style="opacity:.45"><div class="n">30</div><div class="t">Month review</div></div>
+  <div class="day"><div class="n">1</div><div class="t">Cloud sync design</div><div class="done">✓ 3</div></div>
+  <div class="day"><div class="n">2</div><div class="t">Native kickoff</div><div class="done">✓ 4</div></div>
+  <div class="day"><div class="n">3</div><div class="t">Benchmarks</div></div>
+  <div class="day"><div class="n">4</div><div class="t">Icons and widget</div><div class="done">✓ 2</div></div>
+  <div class="day"><div class="n">5</div><div class="t">Chat, sync port</div><div class="done">✓ 5</div></div>
+  <div class="day"><div class="n">6</div><div class="t">TestFlight</div></div>
+  <div class="day"><div class="n">7</div><div class="t">Device feedback</div><div class="done">✓ 6</div></div>
+  <div class="day"><div class="n">8</div><div class="t">Pins, Notes home</div><div class="done">✓ 1</div></div>
+  <div class="day today"><div class="n">9</div><div class="t" style="color:#cdd6e8">Editor parity</div><div class="done">✓ 3</div></div>
+  <div class="day empty"><div class="n" style="color:#4a4a4a">10</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">11</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">12</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">13</div></div>
+  <div class="day empty"><div class="n" style="color:#4a4a4a">14</div><div class="t" style="color:#6b7690">Offsite</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">15</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">16</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">17</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">18</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">19</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">20</div></div>
+  <div class="day empty"><div class="n" style="color:#4a4a4a">21</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">22</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">23</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">24</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">25</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">26</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">27</div></div>
+  <div class="day empty"><div class="n" style="color:#4a4a4a">28</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">29</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">30</div></div><div class="day empty"><div class="n" style="color:#4a4a4a">31</div></div>
+ </div>
+ <div style="margin:22px 20px 0;display:flex;gap:10px">
+  <div style="flex:1;background:var(--surf);border-radius:16px;padding:14px"><div style="font-size:24px;font-weight:700">9</div><div style="font-size:13px;color:var(--muted)">days written</div></div>
+  <div style="flex:1;background:var(--surf);border-radius:16px;padding:14px"><div style="font-size:24px;font-weight:700">24</div><div style="font-size:13px;color:var(--muted)">tasks closed</div></div>
+  <div style="flex:1;background:var(--surf);border-radius:16px;padding:14px"><div style="font-size:24px;font-weight:700">31</div><div style="font-size:13px;color:var(--muted)">notes touched</div></div>
+ </div>
+ <div class="tbar"><div class="pill"><div class="tab on"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16M6 16l9-9 3 3-9 9H6z"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div></div><div class="pill"><div class="tab"><svg class="ico" viewBox="0 0 24 24"><path d="M5 18l1-4a7 7 0 1 1 3 3z"/></svg></div><div class="tab" style="background:#eee;border-radius:24px;width:52px"><svg class="ico" style="stroke:#111" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+</div><div class="cap"><h3>1. Pinch through time</h3><p>Daily becomes a zoom, like Photos: pinch out from the day to the week, the month and the year. Every day keeps its first line and the tasks you closed, so the month reads like a diary. Pinch in on a day and it grows back into the page in one continuous move.</p></div></div>
+
+<!-- 2 -->
+<div class="col"><div class="phone">
+ <div class="island"></div><div class="status"><span>9:41</span><span>100</span></div>
+ <div class="bar"><div class="round">‹</div><div class="crumb">Projects / Relaunch</div><div class="round">•••</div></div>
+ <div class="h1">Brand ideas</div>
+ <div class="p">Rename the product around a person's name, and be our own first customer for the relaunch.</div>
+ <div class="p">Ask <span class="hl">Northwind</span> about timing before we plan the first half of 2027.</div>
+ <div class="lensop" style="position:absolute;left:16px;right:16px;top:372px;padding:8px">
+  <div style="font-size:12px;color:var(--muted);padding:6px 14px">Link “Northwind” to</div>
+  <div class="row sel"><div class="ti">◆</div><div><div class="rt">Northwind</div><div class="rs">Company · CRM › Companies</div></div></div>
+  <div class="row"><div class="ti">●</div><div><div class="rt">Northwind kickoff</div><div class="rs">Meeting · Journal › 2026-11</div></div></div>
+  <div class="row"><div class="ti">+</div><div><div class="rt" style="color:var(--acc)">New note “Northwind”</div><div class="rs">Company · CRM › Companies</div></div></div>
+ </div>
+ <div class="finger" style="left:138px;top:330px"></div>
+ <div style="position:absolute;top:610px;left:0;right:0">
+  <div class="p" style="color:#6a6a6a">Then decide which two bets get the spring, and drop the rest.</div>
+  <div class="li" style="color:#6a6a6a"><div class="dot"></div><div>Shortlist five names by Friday</div></div>
+  <div class="li" style="color:#6a6a6a"><div class="dot"></div><div>Check the domains</div></div>
+ </div>
+</div><div class="cap"><h3>2. Hold to link</h3><p>Hold any word: it lights up and a lens lists the notes it could mean, with type and folder. Slide onto one and let go, and it is a link: no brackets, no typing. Keep sliding along the line to take in more words, like the text loupe. The page behind dims so the choice is the only thing on screen.</p></div></div>
+
+<!-- 3 -->
+<div class="col"><div class="phone">
+ <div class="island"></div><div class="status"><span>9:41</span><span>100</span></div>
+ <div class="bar"><div class="round">⚙</div><div style="font-weight:600;font-size:17px">December 2026</div><div class="round" style="width:auto;padding:0 14px;font-size:15px">W50</div></div>
+ <div class="week" style="margin-top:10px">
+  <div><div class="wd">M</div><div class="wn">7</div></div><div><div class="wd">T</div><div class="wn">8</div></div><div><div class="wd">W</div><div class="wn sel">9</div></div><div><div class="wd">T</div><div class="wn">10</div></div><div><div class="wd" style="color:var(--acc)">F</div><div class="wn" style="background:rgba(159,176,208,.22);box-shadow:0 0 0 2px var(--acc);transform:scale(1.12)">11</div></div><div><div class="wd">S</div><div class="wn">12</div></div><div><div class="wd">S</div><div class="wn">13</div></div>
+ </div>
+ <div style="display:flex;justify-content:center;margin-top:12px"><div class="glass" style="padding:7px 14px;font-size:13px;color:var(--acc);border-radius:16px;margin-left:120px">Move to Friday</div></div>
+ <div class="lift" style="position:absolute;left:96px;right:12px;top:244px;height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;font-size:17px"><div class="cb"></div>Brand: list five new names</div>
+ <div class="finger" style="left:252px;top:246px"></div>
+ <div class="h1" style="margin-top:110px">Wednesday, December 9</div>
+ <div class="task"><div class="cb"></div>Reply to Sam about the pitch deck</div>
+ <div style="height:44px;margin:0 20px;border-radius:14px;background:rgba(255,255,255,.03)"></div>
+ <div class="task"><div class="cb"></div>Book the January offsite</div>
+ <div class="task"><div class="cb" style="background:var(--accfill);border-color:var(--accfill)"></div><span style="color:var(--muted)">Ship Kore Native 0.2.9</span></div>
+ <div class="p" style="margin-top:14px;color:#cfcfcf">Good call with the design team: keep the pins, drop the chips.</div>
+ <div class="li"><div class="dot"></div><div>Two bets for the spring</div></div>
+ <div class="li"><div class="dot"></div><div>One owner each, review in January</div></div>
+ <div class="tbar"><div class="pill"><div class="tab on"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16M6 16l9-9 3 3-9 9H6z"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div></div><div class="pill"><div class="tab"><svg class="ico" viewBox="0 0 24 24"><path d="M5 18l1-4a7 7 0 1 1 3 3z"/></svg></div><div class="tab" style="background:#eee;border-radius:24px;width:52px"><svg class="ico" style="stroke:#111" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+</div><div class="cap"><h3>3. Drag a task onto a day</h3><p>Lift a task and the week strip wakes up. Drag it onto a day: the day swells to catch it and ticks when it snaps. Let go and the task moves into that day's note, with the date written for you. Hold over the month name and the strip scrolls to the next weeks.</p></div></div>
+
+<!-- 4 -->
+<div class="col"><div class="phone">
+ <div class="island"></div><div class="status"><span>9:41</span><span>100</span></div>
+ <div class="bar"><div class="round">⚙</div><div style="font-weight:600;font-size:17px">December 2026</div><div class="round" style="width:auto;padding:0 14px;font-size:15px">W50</div></div>
+ <div style="margin:16px 16px 0;padding:16px;background:var(--surf);border-radius:22px">
+  <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)"><span class="agent">K</span><span class="agent" style="background:#45403a;color:#d8c39f">G</span><span class="agent" style="background:#3a4540;color:#a8d0b8">C</span><span style="margin-left:6px">While you slept</span></div>
+  <div style="font-size:17px;line-height:24px;margin-top:10px">Knowledge Manager tidied <b>12 notes</b>, Granola filed <b>2 meetings</b>, Claude remembered <b>4 facts</b> about the relaunch.</div>
+  <div style="display:flex;gap:8px;margin-top:14px"><div class="chip" style="background:rgba(159,176,208,.18);color:var(--acc)">See changes</div><div class="chip">Undo all</div></div>
+ </div>
+ <div class="h1">Wednesday, December 9</div>
+ <div class="li"><div class="dot"></div><div>The relaunch could carry a person's name, with us as first customer <span class="agent" style="vertical-align:2px;margin-left:4px;box-shadow:0 0 0 2px var(--acc)">K</span></div></div>
+ <div class="lensop" style="margin:6px 20px 12px 44px;padding:12px 14px">
+  <div style="display:flex;align-items:center;gap:10px"><span class="agent">K</span><div><div style="font-size:15px">Knowledge Manager linked this to Relaunch</div><div style="font-size:12.5px;color:var(--muted)">02:14 · from your voice memo</div></div></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><div class="chip">Keep</div><div class="chip">Undo</div><div class="chip">Ask why</div></div>
+ </div>
+ <div class="li"><div class="dot"></div><div>Offsite agenda: two bets, one owner each</div></div>
+ <div class="li"><div class="dot"></div><div>Sam's deck: tighten the market slide <span class="agent" style="vertical-align:2px;margin-left:4px;background:#3a4540;color:#a8d0b8">C</span></div></div>
+ <div class="task" style="margin-top:4px"><div class="cb"></div>Book the January offsite</div>
+ <div class="tbar"><div class="pill"><div class="tab on"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16M6 16l9-9 3 3-9 9H6z"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6"/></svg></div><div class="tab"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div></div><div class="pill"><div class="tab"><svg class="ico" viewBox="0 0 24 24"><path d="M5 18l1-4a7 7 0 1 1 3 3z"/></svg></div><div class="tab" style="background:#eee;border-radius:24px;width:52px"><svg class="ico" style="stroke:#111" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+</div><div class="cap"><h3>4. Agent ink</h3><p>Kore is where all your agents write. Daily opens with one line on what they did overnight, with review or undo in one tap. A line an agent wrote ends with its small mark (never a stripe). Tap the mark to see who wrote it, when and from what, then keep it, undo it or ask why.</p></div></div>
+
+<!-- 5 -->
+<div class="col"><div class="phone">
+ <div class="island"></div><div class="status"><span>9:41</span><span>100</span></div>
+ <div style="position:absolute;left:0;top:54px;width:393px;bottom:0;transform:translateX(-90px) scale(.94);transform-origin:right center;opacity:.5">
+  <div class="bar"><div class="round">‹</div><div class="crumb">Projects</div><div class="round">•••</div></div>
+  <div class="h1">Relaunch</div>
+  <div class="p">Owner: me. Target: first customers in March.</div>
+  <div class="li"><div class="dot"></div><div>Brand ideas</div></div><div class="li"><div class="dot"></div><div>Pricing draft</div></div><div class="li"><div class="dot"></div><div>Landing page copy</div></div>
+ </div>
+ <div style="position:absolute;left:150px;top:54px;right:0;bottom:0;background:var(--bg);border-radius:34px 0 0 34px;box-shadow:-24px 0 50px rgba(0,0,0,.65);padding-top:6px;overflow:hidden">
+  <div class="bar"><div class="round">‹</div><div class="round">•••</div></div>
+  <div style="font-size:26px;font-weight:700;margin:18px 18px 10px">Brand ideas</div>
+  <div style="font-size:16px;line-height:24px;margin:0 18px 10px;color:#cfcfcf">Rename the product around a person's name, and be our own first customer.</div>
+  <div style="font-size:16px;line-height:24px;margin:0 18px 10px;color:#cfcfcf">Ask Northwind about timing before we plan 2027.</div>
+  <div style="font-size:16px;line-height:24px;margin:0 18px;color:#cfcfcf">• Shortlist five names<br>• Check the domains</div>
+ </div>
+ <div style="position:absolute;bottom:108px;left:8px;right:8px;display:flex;justify-content:center">
+  <div class="glass" style="display:flex;gap:4px;padding:5px;border-radius:24px">
+   <div class="chip">Today</div><div class="chip">Projects</div><div class="chip" style="background:rgba(159,176,208,.2);color:var(--acc)">Relaunch</div><div class="chip">Brand ideas</div>
+  </div>
+ </div>
+ <div class="finger" style="left:128px;top:430px"></div>
+</div><div class="cap"><h3>5. Trail</h3><p>Back becomes a place, not a guess. Swipe from the edge and the note you came from is already waiting behind, at the point where you left it. A trail of your last stops appears at the bottom, so you can jump back two or three notes in one move. It fades as soon as you let go.</p></div></div>
+</body></html>

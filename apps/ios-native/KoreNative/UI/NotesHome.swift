@@ -152,17 +152,16 @@ struct SegmentedPicker: View {
     }
 }
 
-/// A rounded card of rows, the home's and the tree's surface.
-/// A rounded card with Tauri's thin border (Notes home, Settings).
+/// A rounded card of rows (Notes home, Settings): the surface tone alone
+/// sets it off the page, no border (house rule: state and grouping as tone).
 struct Card<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(spacing: 0, content: content)
-            .padding(Tokens.space1)
+            .padding(Tokens.cardInset)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-            .overlay(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1 / UIScreen.main.scale * 2))
-            .padding(.horizontal, Tokens.space4)
+            .padding(.horizontal, Tokens.screenMargin)
     }
 }
 
@@ -189,14 +188,14 @@ private struct PlaceRow: View {
                 Button(action: unpin) {
                     KoreIcon(name: "PinOff", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: 44, height: 44)
+                        .frame(width: Tokens.rowMinHeight, height: Tokens.rowMinHeight)
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Unpin \(title)")
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
             Button(action: action) {
-                HStack(spacing: Tokens.space3) {
+                HStack(spacing: Tokens.iconGap) {
                     ZStack {
                         RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover))
                         if let glyph {
@@ -205,7 +204,7 @@ private struct PlaceRow: View {
                             KoreIcon(name: icon, size: 18).foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.textMuted))
                         }
                     }
-                    .frame(width: 36, height: 36)
+                    .frame(width: Tokens.iconColumn, height: Tokens.iconColumn)
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
@@ -224,7 +223,7 @@ private struct PlaceRow: View {
                         KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
-                .padding(.horizontal, Tokens.space2)
+                .padding(.horizontal, Tokens.rowPadding)
                 .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
@@ -259,7 +258,9 @@ struct NotesHomeList: View {
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            // The label on the card content's edge, the same height with or
+            // without Edit, so the card never jumps when the first pin lands.
+            HStack(alignment: .lastTextBaseline) {
                 SectionTitle(text: "Pinned")
                 Spacer()
                 if !empty {
@@ -269,18 +270,23 @@ struct NotesHomeList: View {
                     }
                     .font(.inter(15, .medium))
                     .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: Tokens.rowMinHeight)
                 }
             }
-            .padding(.horizontal, Tokens.space4 * 2)
+            .frame(minHeight: Tokens.rowMinHeight, alignment: .bottom)
+            .padding(.leading, Tokens.sectionInset)
+            .padding(.trailing, Tokens.screenMargin + Tokens.rowPadding)
+            .padding(.bottom, Tokens.space1)
             Card {
                 if empty {
+                    // On the text edge of the row it explains (Add folder or type).
                     Text("Keep the folders and types you open most here.")
                         .font(.inter(15))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Tokens.space4)
-                        .padding(.vertical, Tokens.space2)
+                        .padding(.leading, Tokens.textLeading - Tokens.cardInset)
+                        .padding(.trailing, Tokens.rowPadding)
+                        .padding(.top, Tokens.space3)
                 }
                 ForEach(pins) { pin in
                     pinRow(pin)
@@ -569,23 +575,13 @@ struct FolderTreeView: View {
     private func row(_ path: String, depth: Int, node: Node?) -> some View {
         let hasChildren = !(node?.children.isEmpty ?? true)
         let isOpen = expanded.contains(path)
-        return HStack(spacing: Tokens.space2) {
-            Button {
-                withAnimation(.snappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
-            } label: {
-                KoreIcon(name: "ChevronRight", size: 14)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .frame(width: 32, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .opacity(hasChildren ? 1 : 0)
-            .disabled(!hasChildren)
-            .accessibilityLabel(isOpen ? "Close \((path as NSString).lastPathComponent)" : "Open \((path as NSString).lastPathComponent)")
+        // The icon in the card's icon column and the name on its text edge,
+        // as every other row; a child one step in; the disclosure at the end.
+        return HStack(spacing: 0) {
             Button { open(path) } label: {
-                HStack(spacing: Tokens.space2) {
+                HStack(spacing: Tokens.iconGap) {
                     KoreIcon(name: store.folderIcon(path), size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                        .frame(width: Tokens.iconColumn)
                     Text((path as NSString).lastPathComponent)
                         .font(.inter(16, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
@@ -612,9 +608,22 @@ struct FolderTreeView: View {
             }
             .buttonStyle(.plain)
             .contextMenu { FolderPinMenu(path: path) }
+            Button {
+                withAnimation(.snappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
+            } label: {
+                KoreIcon(name: "ChevronRight", size: 14)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .frame(width: 32, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(hasChildren ? 1 : 0)
+            .disabled(!hasChildren)
+            .accessibilityLabel(isOpen ? "Close \((path as NSString).lastPathComponent)" : "Open \((path as NSString).lastPathComponent)")
         }
-        .padding(.leading, Tokens.space1 + CGFloat(depth) * 20)
-        .padding(.trailing, Tokens.space4)
+        .padding(.leading, Tokens.rowPadding + CGFloat(depth) * Tokens.space6)
+        .padding(.trailing, Tokens.cardInset)
     }
 }
 
@@ -632,8 +641,8 @@ struct TypesListView: View {
             Card {
                 ForEach(store.types) { type in
                     Button { open(type.key) } label: {
-                        HStack(spacing: Tokens.space3) {
-                            PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: 40)
+                        HStack(spacing: Tokens.iconGap) {
+                            PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: Tokens.iconColumn)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: Tokens.space2) {
                                     Text(type.name)
@@ -655,12 +664,11 @@ struct TypesListView: View {
                                 .monospacedDigit()
                             KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                         }
-                        .padding(.horizontal, Tokens.space3)
+                        .padding(.horizontal, Tokens.rowPadding)
                         .frame(minHeight: 60)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
-                    .padding(.horizontal, Tokens.space1)
                     .contextMenu {
                         if store.isPinned(type: type.key) {
                             Button { store.unpin(VaultPin(kind: .type, target: type.key).id) } label: { Label("Unpin", image: "PinOff") }

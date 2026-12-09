@@ -31,13 +31,13 @@ struct BacklinksSheet: View {
                                     .font(.inter(12, .medium))
                                     .foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, Tokens.space3)
+                            .frame(maxWidth: .infinity, minHeight: Tokens.rowMinHeight, alignment: .leading)
+                            .padding(.horizontal, Tokens.rowPadding)
                             .padding(.vertical, Tokens.space3)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(RowPressStyle())
-                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color(token: Tokens.surface))
                     }

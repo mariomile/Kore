@@ -125,9 +125,9 @@ final class NotePageTests: XCTestCase {
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))
         menu("Make public")
         XCTAssertTrue(wait("Props Note.md") { !$0.contains("private") }, read("Props Note.md"))
-        app.buttons["Add a type or a tag"].firstMatch.tap()
-        p(0.6)
-        app.buttons["Add tag"].firstMatch.tap()
+        // No type and no tag: no "+" under the title, Add tag is in ⋯ (as on Tauri's phone).
+        XCTAssertFalse(app.buttons["Add a type or a tag"].exists)
+        menu("Add tag")
         p(1)
         shot("add-tag")
     }

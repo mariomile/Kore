@@ -89,23 +89,24 @@ final class XByline: NSObject {
     static let height: CGFloat = 48
     private static let face: CGFloat = 40
     private static let pattern = try! NSRegularExpression(pattern:
-        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\(([^)\s]+)\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
+        #"^\s*(?:[-*+]\s+)?(?:!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)\s*)?\*\*(.+?)\*\*\s*\[(@[^\]]+)\]\([^)]*\)\s*(?:\[([^\]]+)\]\([^)]*\))?\s*(?:\[\[([^\]|]+)(?:\|([^\]]+))?\]\])?"#)
 
     init?(_ line: String) {
         let ns = line as NSString
         guard let m = Self.pattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
         func group(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : ns.substring(with: m.range(at: i)) }
-        avatar = group(1)
-        name = group(2) ?? ""
-        handle = group(3) ?? ""
-        date = group(4)
-        pill = group(6) ?? group(5)
+        // A path with spaces is written in angle brackets, as Markdown allows.
+        avatar = group(1) ?? group(2)
+        name = group(3) ?? ""
+        handle = group(4) ?? ""
+        date = group(5)
+        pill = group(7) ?? group(6)
     }
 
     func draw(in rect: CGRect, images: EditorImages?, traits: UITraitCollection) {
         let ink = { (c: UIColor) in c.resolvedColor(with: traits) }
         var x = rect.minX
-        // The face, or a quiet disc until its picture arrives.
+        // The face, or the author's initials until (or unless) its picture is on disk.
         let face = CGRect(x: x, y: rect.midY - Self.face / 2, width: Self.face, height: Self.face)
         let disc = UIBezierPath(ovalIn: face)
         if let avatar, images?.size(avatar) != nil, let image = images?.image(avatar, width: Self.face) {
@@ -116,8 +117,7 @@ final class XByline: NSObject {
             image.draw(in: CGRect(x: face.midX - drawn.width / 2, y: face.midY - drawn.height / 2, width: drawn.width, height: drawn.height))
             UIGraphicsGetCurrentContext()?.restoreGState()
         } else {
-            ink(Tokens.surfaceActive).setFill()
-            disc.fill()
+            Initials.drawDisc(Initials.of(name.isEmpty ? String(handle.dropFirst()) : name), in: face, traits: traits)
         }
         x = face.maxX + Tokens.space3
 

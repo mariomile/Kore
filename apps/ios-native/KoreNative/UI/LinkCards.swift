@@ -320,13 +320,12 @@ final class LinkCard: NSObject {
         func picture(_ source: String?, in frame: CGRect, round: Bool, initials: String? = nil) {
             let path = round ? UIBezierPath(ovalIn: frame) : UIBezierPath(roundedRect: frame, cornerRadius: Tokens.radiusLg)
             guard let source, let image = images?.image(source, width: frame.width) else {
-                Tokens.surfaceActive.resolvedColor(with: traits).setFill()
-                path.fill()
                 // No picture yet (or none at all): the author's initials, never an empty circle.
-                if let initials, !initials.isEmpty {
-                    let mark = NSAttributedString(string: initials, attributes: [.font: Tokens.inter(frame.height * 0.4, .semibold), .foregroundColor: Tokens.textSecondary.resolvedColor(with: traits)])
-                    let size = mark.size()
-                    mark.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+                if round, let initials, !initials.isEmpty {
+                    Initials.drawDisc(initials, in: frame, traits: traits)
+                } else {
+                    Tokens.surfaceActive.resolvedColor(with: traits).setFill()
+                    path.fill()
                 }
                 return
             }
@@ -398,5 +397,16 @@ enum Initials {
     static func of(_ name: String) -> String {
         let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         return String(words.prefix(2).compactMap(\.first)).uppercased()
+    }
+
+    /// A round face with no picture: the initials in the accent on an
+    /// accent-tinted disc (a disc alone when there are no letters).
+    static func drawDisc(_ initials: String, in frame: CGRect, traits: UITraitCollection) {
+        Tokens.accentSoft.resolvedColor(with: traits).setFill()
+        UIBezierPath(ovalIn: frame).fill()
+        guard !initials.isEmpty else { return }
+        let mark = NSAttributedString(string: initials, attributes: [.font: Tokens.inter(frame.height * 0.4, .semibold), .foregroundColor: Tokens.accent.resolvedColor(with: traits)])
+        let size = mark.size()
+        mark.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
     }
 }

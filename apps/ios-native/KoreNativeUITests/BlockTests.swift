@@ -11,7 +11,7 @@ final class BlockTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        // Each test starts from the same note.
+        // Each test starts from the same note (no tags: no type row above the text).
         try? "# Blocks\n\n- First idea\n- Second idea\n  - child of second\n- [ ] Call Anna\nPlain paragraph here\n"
             .write(toFile: (env["KORE_VAULT"] ?? "") + "/Blocks.md", atomically: true, encoding: .utf8)
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-editor.textSize", "17"]
@@ -28,7 +28,7 @@ final class BlockTests: XCTestCase {
     }
 
     private func row(_ n: Int) -> CGFloat {
-        CGFloat(Double(env["KORE_ROW_\(n)"] ?? "") ?? [0, 241, 274, 307, 341, 373][n])
+        CGFloat(Double(env["KORE_ROW_\(n)"] ?? "") ?? [0, 197, 231, 263, 297, 322][n])
     }
 
     private func swipe(row n: Int, left: Bool) {

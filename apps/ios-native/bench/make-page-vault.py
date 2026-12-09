@@ -105,7 +105,11 @@ for name, size, tint in [("x-avatar-ada.png", 80, (120, 90, 200)), ("x-2128-1.pn
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side if size == 80 else 338, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 with open(V + f"/daily/{d(-1)}.md", "a") as f:
     f.write("\n### Links\n\n- ![|40](assets/x-avatar-ada.png) **Ada Lovelace** [@ada](https://x.com/ada) [6 Dec 2026](https://x.com/ada/status/2128000000000000001) [[X posts]]\n"
-            "  > Taste, vision, agency, judgement. The rest can be learned on the job.\n  >\n  > ![](assets/x-2128-1.png)")
+            "  > Taste, vision, agency, judgement. The rest can be learned on the job.\n  >\n  > ![](assets/x-2128-1.png)\n"
+            # Its avatar never reached this device (not synced, or the download failed):
+            # initials on an accent disc. The path is wrapped in <>, as for a name with spaces.
+            "- ![|40](<assets/x avatar grace.png>) **Grace Hopper** [@grace](https://x.com/grace) [7 Dec 2026](https://x.com/grace/status/2129000000000000001) [[X posts]]\n"
+            "  > Ship it, then make it better.\n")
 with open(V + "/X posts.md", "w") as f:
     f.write("# X posts\n")
 # A long bullet at the end of today, to press Return on.

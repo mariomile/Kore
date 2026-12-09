@@ -33,15 +33,16 @@ struct SyncPage: View {
                 Section { hero }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                    .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
                 Section {
                     tiles { method in
                         withAnimation { proxy.scrollTo(method == .github ? Self.githubAnchor : Self.cloudAnchor, anchor: .top) }
                     }
+                    // The tiles span the card's width; the label stays on the content edge.
+                    .listRowInsets(EdgeInsets())
                 } header: { SectionTitle(text: "Sync with") }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
                 if let fleet {
                     Section {
                         ForEach(fleet.devices) { device in deviceRow(device) }

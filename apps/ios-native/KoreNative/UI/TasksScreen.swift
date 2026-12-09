@@ -66,7 +66,7 @@ struct TasksScreen: View {
                                 openNote(store.note(for: task))
                             } label: { Label("Open note", image: "Note") }
                         }
-                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color(token: Tokens.surface))
                     }
@@ -78,10 +78,13 @@ struct TasksScreen: View {
                             openNote(store.notes.first { $0.path == group.notePath } ?? store.note(for: group.tasks[0]))
                         } label: {
                             // Tauri's group header: an icon per kind, the name, the count.
-                            HStack(spacing: Tokens.space2) {
+                            // The icon over the rings, the name on the tasks' text edge.
+                            HStack(spacing: Tokens.iconGap) {
                                 let style = Self.headerStyle(group)
                                 KoreIcon(name: style.icon, size: 16)
                                     .foregroundStyle(Color(token: style.iconColor))
+                                    .frame(width: Tokens.iconColumn)
+                                HStack(spacing: Tokens.space2) {
                                 Text(group.notePath == nil ? group.title : Self.heading(group.title))
                                     .font(.inter(14, .medium))
                                     .lineLimit(1)
@@ -90,8 +93,9 @@ struct TasksScreen: View {
                                     .font(.inter(12))
                                     .monospacedDigit()
                                     .foregroundStyle(Color(token: Tokens.textMuted))
+                                }
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: Tokens.rowMinHeight)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -111,8 +115,8 @@ struct TasksScreen: View {
                     .font(.inter(13, .semibold))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .textCase(nil)
-                    // Tauri's header sits on the search pill's edge, not the card's text.
-                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space2))
+                    // The header on the card content's edge (the group's icon column).
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.rowPadding))
                 }
             }
         }
@@ -442,7 +446,7 @@ struct TaskRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.iconGap) {
             // The editor's own checkbox, so a task looks the same everywhere.
             Button(action: toggle) {
                 // Kore's task glyphs, as on the Mac: a ring, and the ring
@@ -451,7 +455,7 @@ struct TaskRow: View {
                     .foregroundStyle(Color(token: ticked ? Tokens.accent : Tokens.textMuted))
                     .contentTransition(.opacity)
                     .pop(on: ticked)
-                    .frame(width: 44, height: 44)
+                    .frame(width: Tokens.iconColumn, height: Tokens.rowMinHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -499,9 +503,9 @@ struct TaskRow: View {
                     .fixedSize()
             }
         }
-        .padding(.trailing, Tokens.space3)
-        // A child task sits under its parent, one step in per level.
-        .padding(.leading, CGFloat(min(task.depth, 3)) * Tokens.space6)
+        .padding(.trailing, Tokens.rowPadding)
+        // The ring in the card's icon column; a child task one step in per level.
+        .padding(.leading, Tokens.rowPadding + CGFloat(min(task.depth, 3)) * Tokens.space6)
     }
 }
 

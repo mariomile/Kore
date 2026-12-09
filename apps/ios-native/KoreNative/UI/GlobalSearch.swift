@@ -157,7 +157,7 @@ struct GlobalSearchSheet: View {
                         NoteRowButton(note: note, zoom: zoom, open: open) { NoteRow(note: note, highlight: typed, folderHint: hints[note.path]) }
                     }
                 }
-                .padding(.horizontal, Tokens.space2)
+                .padding(.horizontal, Tokens.screenMargin)
                 .padding(.bottom, Tokens.space4)
             }
             .scrollDismissesKeyboard(.immediately)

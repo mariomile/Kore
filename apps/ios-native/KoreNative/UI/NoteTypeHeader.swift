@@ -17,8 +17,13 @@ struct TypedNoteHeader: View {
 
     var body: some View {
         let types = model.types
+        let typed = Set(types.map(\.key))
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            row(types)
+            // A note with no type and no tag keeps a clean page, as Tauri's
+            // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
+            if !types.isEmpty || model.tags.contains(where: { !typed.contains(NoteType.fold($0)) }) {
+                row(types)
+            }
             if let misplaced = types.first(where: { !$0.holds(folder: folder) && model.path != $0.path }) {
                 moveBar(misplaced)
             }

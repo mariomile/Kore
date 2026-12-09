@@ -99,6 +99,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return p
     }()
 
+    /// Lazy list walks of the styling pass under way.
+    private var walks: LazyWalks?
+
     var baseAttributes: [NSAttributedString.Key: Any] {
         [
             .font: body,
@@ -205,6 +208,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func style(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         guard text.length > 0, range.length > 0 else { return }
+        // The text holds still for the pass: lazy list walks are shared.
+        walks = LazyWalks()
+        defer { walks = nil }
         storage.setAttributes(baseAttributes, range: range)
         // Sections cost a pass over the note: only when a heading is in
         // reach or something is folded.
@@ -552,7 +558,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(Self.afterIndent(m)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line)), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line, walks: walks)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             if done {
@@ -567,7 +573,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(Self.afterIndent(m)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gap: !Self.continues(text, line)), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gap: !Self.continues(text, line, walks: walks)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             // A bullet that is nothing but a web link draws as its card too,
@@ -615,8 +621,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A line right under a list item, with no blank line between, is
         // that item's lazy continuation (CommonMark): it reads inside the
         // item, at its text column, as in Tauri.
-        if let depth = Self.lazyDepth(text, line) {
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line)), range: line)
+        if let depth = Self.lazyDepth(text, line, walks: walks) {
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line, walks: walks)), range: line)
         }
         styleInline(s, lineText, line, active: active)
         styleLinkCard(s, lineText, line, active: active)
@@ -624,23 +630,48 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The list depth a lazy continuation line belongs to: the item just
     /// above it, through any continuation lines between. Nil when the line
-    /// is blank or the paragraph above is not a list item.
-    static func lazyDepth(_ text: NSString, _ line: NSRange) -> Int? {
-        guard !endsLazy(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
-        var start = line.location
-        // A paragraph longer than this is prose, not a list item's tail.
-        var steps = 0
-        while start > 0, steps < 30 {
-            steps += 1
-            let above = text.paragraphRange(for: NSRange(location: start - 1, length: 0))
-            let aboveText = text.substring(with: above).trimmingCharacters(in: .newlines)
-            if endsLazy(aboveText) { return nil }
-            if let m = listItem(aboveText) {
-                return depth(aboveText, m.range(at: 1))
+    /// is blank or the paragraph above is not a list item. A paragraph more
+    /// than 30 lines below its item is prose, not the item's tail.
+    static func lazyDepth(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> Int? {
+        guard line.location > 0, !endsLazy(text.substring(with: line).trimmingCharacters(in: .newlines)),
+              let item = itemAbove(text, start: text.paragraphRange(for: line).location, walks: walks),
+              item.steps <= 30 else { return nil }
+        return item.depth
+    }
+
+    /// The list item a walk up from the paragraph at `start` reaches before a
+    /// line no list runs through: its depth, and how many paragraphs up it is
+    /// (1 for the paragraph right above). With `walks`, what one walk learnt
+    /// serves the next line's, so a styling pass walks each line once.
+    private static func itemAbove(_ text: NSString, start: Int, walks: LazyWalks?) -> LazyWalks.Item? {
+        var walked: [Int] = [] // paragraph starts, nearest first
+        var cursor = start
+        var found: LazyWalks.Item?
+        var settled = true // false: stopped at the cap, not at an answer
+        while true {
+            guard cursor > 0 else { break }
+            guard walked.count < 30 else { settled = false; break }
+            let above = text.paragraphRange(for: NSRange(location: cursor - 1, length: 0))
+            if let walks, let known = walks.found[above.location] {
+                found = known.map { LazyWalks.Item(depth: $0.depth, steps: $0.steps + walked.count) }
+                break
             }
-            start = above.location
+            walked.append(above.location)
+            let aboveText = text.substring(with: above).trimmingCharacters(in: .newlines)
+            if endsLazy(aboveText) { break }
+            if let m = listItem(aboveText) {
+                found = LazyWalks.Item(depth: depth(aboveText, m.range(at: 1)), steps: walked.count)
+                break
+            }
+            cursor = above.location
         }
-        return nil
+        if let walks, settled {
+            // Each paragraph walked through finds the same item, nearer.
+            for (i, location) in walked.enumerated() {
+                walks.found[location] = .some(found.map { LazyWalks.Item(depth: $0.depth, steps: $0.steps - i) })
+            }
+        }
+        return found
     }
 
     /// A line no list item runs on through: blank, a heading, a quote, a
@@ -662,13 +693,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// Whether the paragraph under `line` is a lazy continuation of it.
-    static func continues(_ text: NSString, _ line: NSRange) -> Bool {
+    static func continues(_ text: NSString, _ line: NSRange, walks: LazyWalks? = nil) -> Bool {
         let next = NSMaxRange(text.paragraphRange(for: line))
         guard next < text.length else { return false }
         let below = text.paragraphRange(for: NSRange(location: next, length: 0))
         let belowText = text.substring(with: below).trimmingCharacters(in: .newlines)
         if endsLazy(belowText) || listItem(belowText) != nil { return false }
-        return lazyDepth(text, below) != nil
+        return lazyDepth(text, below, walks: walks) != nil
     }
 
     /// A paragraph that is nothing but a web link draws as a card for that
@@ -1674,4 +1705,12 @@ final class MarkerFragment: NSTextLayoutFragment {
             }
         }
     }
+}
+
+/// One styling pass's lazy list walks, by paragraph start: the item each
+/// paragraph's walk up reached (nil: none). Long runs of continuation lines
+/// then cost one walk, not one per line of up to 30 paragraphs each.
+final class LazyWalks {
+    struct Item { let depth: Int; let steps: Int }
+    var found: [Int: Item?] = [:]
 }

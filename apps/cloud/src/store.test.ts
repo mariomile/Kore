@@ -58,7 +58,7 @@ describe('NoteStore', () => {
     })
     expect(await store.get('n.md')).toBeNull()
     expect(await store.search('gone', 5)).toEqual([])
-    const feed = await store.changes(1, 10)
+    const { changes: feed } = await store.changes(1, 10)
     expect(feed).toEqual([
       {
         path: 'n.md',
@@ -89,10 +89,29 @@ describe('NoteStore', () => {
       { path: 'c.md', source: '# C\n', baseVersion: 0 },
     ])
     await store.write({ path: 'a.md', source: '# A2\n', baseVersion: 1 })
-    expect((await store.changes(0, 2)).map((change) => change.path)).toEqual(['b.md', 'c.md'])
-    expect((await store.changes(3, 10)).map((change) => [change.path, change.seq])).toEqual([
-      ['a.md', 4],
+    expect((await store.changes(0, 2)).changes.map((change) => change.path)).toEqual([
+      'b.md',
+      'c.md',
     ])
+    expect((await store.changes(3, 10)).changes.map((change) => [change.path, change.seq])).toEqual(
+      [['a.md', 4]],
+    )
+  })
+
+  it('caps a change page by note text, always sending the first note and saying more follow', async () => {
+    await store.writeMany([
+      { path: 'a.md', source: '0123456789', baseVersion: 0 },
+      { path: 'b.md', source: '0123456789', baseVersion: 0 },
+      { path: 'c.md', source: '0123456789', baseVersion: 0 },
+    ])
+    const two = await store.changes(0, 10, 25)
+    expect(two.changes.map((change) => change.path)).toEqual(['a.md', 'b.md'])
+    expect(two.trimmed).toBe(true)
+    const one = await store.changes(0, 10, 5)
+    expect(one.changes.map((change) => change.path)).toEqual(['a.md'])
+    expect(one.trimmed).toBe(true)
+    const end = await store.changes(2, 10, 25)
+    expect(end).toEqual({ changes: [expect.objectContaining({ path: 'c.md' })], trimmed: false })
   })
 
   it('resolves daily notes by date in the default layout', async () => {

@@ -2,6 +2,7 @@ import { dateFromDailyPath } from '@kore/core/graph/paths'
 import { folderMap, type FolderCount } from './folder-map'
 import { describeNote } from './note'
 import { HISTORY_DAYS, SCHEMA } from './schema'
+import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
 export interface StoredNote {
@@ -334,13 +335,22 @@ export class NoteStore {
     return await folderMap(this.#db, this.#now())
   }
 
-  /** Writes after `since`, oldest first: what a client pulls to catch up. */
-  async changes(since: number, limit: number): Promise<Change[]> {
+  /**
+   * Writes after `since`, oldest first: what a client pulls to catch up. At
+   * most `maxBytes` of note text, past the first note, so a page of big notes
+   * stays inside the Worker's memory.
+   */
+  async changes(since: number, limit: number, maxBytes = Infinity): Promise<FeedRead<Change>> {
     const { results } = await this.#db
-      .prepare(`SELECT ${ROW_COLUMNS} FROM notes WHERE seq > ?1 ORDER BY seq LIMIT ?2`)
-      .bind(since, limit)
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM (
+           SELECT *, sum(length(CAST(source AS BLOB))) OVER (ORDER BY seq) AS running
+           FROM notes WHERE seq > ?1 ORDER BY seq LIMIT ?2
+         ) WHERE running <= ?3 OR running = length(CAST(source AS BLOB)) ORDER BY seq`,
+      )
+      .bind(since, limit, Number.isFinite(maxBytes) ? maxBytes : Number.MAX_SAFE_INTEGER)
       .all<NoteRow>()
-    return results.map((row) => ({
+    const changes = results.map((row) => ({
       path: row.path,
       source: row.deleted === 1 ? null : row.source,
       version: row.version,
@@ -348,6 +358,16 @@ export class NoteStore {
       updatedAt: row.updated_at,
       author: row.author,
     }))
+    const last = changes.at(-1)?.seq
+    if (changes.length === limit || last === undefined) {
+      return { changes }
+    }
+    // A short page is the end of the feed, unless the byte cap cut it.
+    const after = await this.#db
+      .prepare('SELECT 1 AS more FROM notes WHERE seq > ?1 LIMIT 1')
+      .bind(last)
+      .first<{ more: number }>()
+    return { changes, trimmed: after !== null }
   }
 
   /** One compare-and-swap write; see {@link writeMany}. */

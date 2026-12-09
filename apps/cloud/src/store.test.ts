@@ -113,6 +113,39 @@ describe('NoteStore', () => {
   })
 })
 
+describe('NoteStore folder map', () => {
+  it('reuses the map for an hour, then counts again', async () => {
+    let now = '2026-11-09T10:00:00.000Z'
+    const clocked = new NoteStore(fakeD1().binding, () => now)
+    await clocked.ensureSchema()
+    await clocked.write({ path: 'notes/a.md', source: '# A\n', baseVersion: 0 })
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 1 }])
+    await clocked.write({ path: 'notes/b.md', source: '# B\n', baseVersion: 0 })
+    now = '2026-11-09T10:59:00.000Z'
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 1 }])
+    now = '2026-11-09T11:01:00.000Z'
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 2 }])
+  })
+})
+
+describe('NoteStore search ranking', () => {
+  it('ranks title over body and leaves deleted notes out', async () => {
+    await store.write({
+      path: 'body.md',
+      source: '# Other\n\npricing pricing pricing\n',
+      baseVersion: 0,
+    })
+    await store.write({ path: 'title.md', source: '# Pricing\n\nnothing\n', baseVersion: 0 })
+    await store.write({ path: 'gone.md', source: '# Pricing gone\n', baseVersion: 0 })
+    await store.write({ path: 'gone.md', source: null, baseVersion: 1 })
+    expect((await store.search('pricing', 10)).map((hit) => hit.path)).toEqual([
+      'title.md',
+      'body.md',
+    ])
+    expect(await store.search('pricing', 1)).toHaveLength(1)
+  })
+})
+
 describe('ftsQuery', () => {
   it('quotes every term so input is never FTS5 syntax', () => {
     expect(ftsQuery('pricing OR "x" NEAR(a) -b')).toBe('"pricing" "OR" "x" "NEAR" "a" "b"*')

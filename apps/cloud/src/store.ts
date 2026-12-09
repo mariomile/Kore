@@ -1,4 +1,5 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
+import { folderMap, type FolderCount } from './folder-map'
 import { describeNote } from './note'
 import { HISTORY_DAYS, SCHEMA } from './schema'
 
@@ -93,6 +94,13 @@ interface VersionRow {
   replaced_by: string | null
   deleted: number
 }
+
+/**
+ * Search ranking: title, then tags, then body. Ordering by FTS5's `rank` with
+ * a LIMIT reads only the hits returned; a `bm25()` sort reads every match (D1
+ * bills rows read). CROSS JOIN keeps the hits outer, so that LIMIT holds.
+ */
+const RANK = 'bm25(10.0, 5.0, 1.0)'
 
 const VERSION_COLUMNS = 'id, path, version, author, written_at, replaced_at, replaced_by, deleted'
 
@@ -265,10 +273,11 @@ export class NoteStore {
     }
     const { results } = await this.#db
       .prepare(
-        `SELECT n.path, n.title, n.daily, snippet(notes_fts, 2, '', '', '…', 16) AS snippet
-         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-         WHERE notes_fts MATCH ?1 AND n.deleted = 0
-         ORDER BY bm25(notes_fts, 10.0, 5.0, 1.0) LIMIT ?2`,
+        `SELECT n.path, n.title, n.daily, hits.snippet FROM (
+           SELECT rowid, rank, snippet(notes_fts, 2, '', '', '…', 16) AS snippet
+           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
+         ) hits CROSS JOIN notes n ON n.id = hits.rowid
+         WHERE n.deleted = 0 ORDER BY hits.rank`,
       )
       .bind(match, limit)
       .all<SearchHit>()
@@ -289,13 +298,14 @@ export class NoteStore {
   /**
    * Live notes inside `folder` (any depth), last path first: the newest for
    * folders named by date, like cyber-brain's episodes. A range on the path
-   * index: `'0'` is the character right after `/`.
+   * index: `'0'` is the character right after `/`. The `+` keeps SQLite off
+   * the `deleted` index, which would read every live note to sort them.
    */
   async inFolder(folder: string, limit: number): Promise<StoredNote[]> {
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes
-         WHERE path >= ?1 AND path < ?2 AND deleted = 0 ORDER BY path DESC LIMIT ?3`,
+         WHERE path >= ?1 AND path < ?2 AND +deleted = 0 ORDER BY path DESC LIMIT ?3`,
       )
       .bind(`${folder}/`, `${folder}0`, limit)
       .all<NoteRow>()
@@ -308,25 +318,20 @@ export class NoteStore {
     const { results } = await this.#db
       .prepare(
         `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author
-         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-         WHERE notes_fts MATCH ?1 AND n.deleted = 0
-         ORDER BY bm25(notes_fts, 10.0, 5.0, 1.0) LIMIT ?2`,
+         FROM (
+           SELECT rowid, rank
+           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
+         ) hits CROSS JOIN notes n ON n.id = hits.rowid
+         WHERE n.deleted = 0 ORDER BY hits.rank`,
       )
       .bind(`"source" ${words}`.trim(), limit)
       .all<NoteRow>()
     return results.map(toStored)
   }
 
-  /** Live note counts per top-level folder (`''` is the vault root). */
-  async folders(): Promise<{ folder: string; notes: number }[]> {
-    const { results } = await this.#db
-      .prepare(
-        `SELECT CASE WHEN instr(path, '/') > 0 THEN substr(path, 1, instr(path, '/') - 1) ELSE '' END
-           AS folder, count(*) AS notes
-         FROM notes WHERE deleted = 0 GROUP BY folder ORDER BY notes DESC`,
-      )
-      .all<{ folder: string; notes: number }>()
-    return results
+  /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */
+  async folders(): Promise<FolderCount[]> {
+    return await folderMap(this.#db, this.#now())
   }
 
   /** Writes after `since`, oldest first: what a client pulls to catch up. */

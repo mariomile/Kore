@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { COUNTS_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
 
 let store: NoteStore
@@ -225,6 +226,60 @@ describe('NoteStore history', () => {
     expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 1 })
     minute += 120
     expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 0 })
+  })
+
+  it('keeps the live-note and blob totals exact, filled once and again after a rollback', async () => {
+    const fake = fakeD1()
+    const tallied = new NoteStore(fake.binding)
+    await tallied.ensureSchema()
+    const total = (name: string): unknown =>
+      (
+        fake.sqlite.prepare(`SELECT value FROM counters WHERE name = ?`).get(name) as {
+          value: number
+        }
+      ).value
+    const live = (): unknown =>
+      (
+        fake.sqlite.prepare('SELECT count(*) AS n FROM notes WHERE deleted = 0').get() as {
+          n: number
+        }
+      ).n
+    const add = fake.sqlite.prepare(
+      `INSERT OR IGNORE INTO blobs(hash, size, stored_at) VALUES (?, ?, 'x')`,
+    )
+    add.run('h1', 40)
+    add.run('h1', 40)
+    add.run('h2', 2)
+    expect(total('blob_bytes')).toBe(42)
+    // Create, edit, delete, recreate, a hard delete and a raw revive all keep the total equal to a recount.
+    await tallied.writeMany([
+      { path: 'a.md', source: '# A\n', baseVersion: 0 },
+      { path: 'b.md', source: '# B\n', baseVersion: 0 },
+      { path: 'c.md', source: '# C\n', baseVersion: 0 },
+    ])
+    await tallied.write({ path: 'a.md', source: '# A2\n', baseVersion: 1 })
+    await tallied.write({ path: 'b.md', source: null, baseVersion: 1 })
+    await tallied.write({ path: 'b.md', source: null, baseVersion: 2 })
+    expect(total('live_notes')).toBe(live())
+    await tallied.write({ path: 'b.md', source: '# B again\n', baseVersion: 0 })
+    fake.sqlite.prepare(`DELETE FROM notes WHERE path = 'c.md'`).run()
+    fake.sqlite.prepare(`UPDATE notes SET deleted = 1 WHERE path = 'a.md'`).run()
+    fake.sqlite.prepare(`UPDATE notes SET deleted = 0 WHERE path = 'a.md'`).run()
+    expect(total('live_notes')).toBe(2)
+    expect(total('live_notes')).toBe(live())
+    expect((await tallied.deletionPressure(60_000)).live).toBe(2)
+    // Rows written by a Worker without the triggers are counted once the schema runs again.
+    await fake.binding.batch(COUNTS_ROLLBACK.map((statement) => fake.binding.prepare(statement)))
+    add.run('h3', 8)
+    fake.sqlite
+      .prepare(
+        `INSERT INTO notes(path, source, title, tags, text, version, seq, updated_at) VALUES ('d.md', '# D', '', '', '', 1, 90, 'x')`,
+      )
+      .run()
+    await tallied.ensureSchema()
+    await tallied.ensureSchema()
+    expect(total('blob_bytes')).toBe(50)
+    expect(total('live_notes')).toBe(3)
   })
 
   it('prunes versions older than a year', async () => {

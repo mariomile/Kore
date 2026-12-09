@@ -118,4 +118,47 @@ export const SCHEMA: readonly string[] = [
     size INTEGER NOT NULL,
     stored_at TEXT NOT NULL
   )`,
+  // Two totals kept by triggers, so the mass-deletion guard and the storage
+  // meter (`GET /devices`, polled by the Mac) need no scan: live notes, and
+  // the bytes of every blob (blobs are only ever added, INSERT OR IGNORE).
+  // Both are filled once, gated on `counts_filled`, so later runs read nothing.
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('live_notes', 0)`,
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('blob_bytes', 0)`,
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('counts_filled', 0)`,
+  `UPDATE counters SET value = (SELECT count(*) FROM notes WHERE deleted = 0)
+    WHERE name = 'live_notes'
+      AND EXISTS (SELECT 1 FROM counters WHERE name = 'counts_filled' AND value = 0)`,
+  `UPDATE counters SET value = (SELECT coalesce(sum(size), 0) FROM blobs)
+    WHERE name = 'blob_bytes'
+      AND EXISTS (SELECT 1 FROM counters WHERE name = 'counts_filled' AND value = 0)`,
+  `UPDATE counters SET value = 1 WHERE name = 'counts_filled' AND value = 0`,
+  `CREATE TRIGGER IF NOT EXISTS notes_live_ai AFTER INSERT ON notes WHEN new.deleted = 0 BEGIN
+    UPDATE counters SET value = value + 1 WHERE name = 'live_notes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_live_au AFTER UPDATE OF deleted ON notes
+    WHEN old.deleted = 0 AND new.deleted <> 0
+  BEGIN
+    UPDATE counters SET value = value - 1 WHERE name = 'live_notes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_live_revive AFTER UPDATE OF deleted ON notes
+    WHEN old.deleted <> 0 AND new.deleted = 0
+  BEGIN
+    UPDATE counters SET value = value + 1 WHERE name = 'live_notes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_live_ad AFTER DELETE ON notes WHEN old.deleted = 0 BEGIN
+    UPDATE counters SET value = value - 1 WHERE name = 'live_notes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ai AFTER INSERT ON blobs BEGIN
+    UPDATE counters SET value = value + new.size WHERE name = 'blob_bytes';
+  END`,
+]
+
+/** Undoes the two totals for a rollback; the next `SCHEMA` run rebuilds and refills them. */
+export const COUNTS_ROLLBACK: readonly string[] = [
+  'DROP TRIGGER IF EXISTS notes_live_ai',
+  'DROP TRIGGER IF EXISTS notes_live_au',
+  'DROP TRIGGER IF EXISTS notes_live_revive',
+  'DROP TRIGGER IF EXISTS notes_live_ad',
+  'DROP TRIGGER IF EXISTS blobs_bytes_ai',
+  `DELETE FROM counters WHERE name IN ('live_notes', 'blob_bytes', 'counts_filled')`,
 ]

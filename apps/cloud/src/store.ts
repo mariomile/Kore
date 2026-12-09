@@ -501,15 +501,19 @@ export class NoteStore {
     return results.map(toVersion)
   }
 
-  /** Live notes, and notes deleted in the last `windowMs`: what the mass-deletion guard weighs. */
+  /**
+   * Live notes, and notes deleted in the last `windowMs`: what the mass-deletion
+   * guard weighs. The live count is a trigger-kept total (`schema.ts`), exact
+   * for a guard that must not weigh a stale vault, and the deleted ones are a
+   * range on the `(deleted, updated_at)` index: no scan of the notes table.
+   */
   async deletionPressure(windowMs: number): Promise<DeletionPressure> {
-    const since = before(this.#now(), windowMs)
     const row = await this.#db
       .prepare(
-        `SELECT (SELECT count(*) FROM notes WHERE deleted = 0) AS live,
+        `SELECT (SELECT value FROM counters WHERE name = 'live_notes') AS live,
            (SELECT count(*) FROM notes WHERE deleted = 1 AND updated_at > ?1) AS recentlyDeleted`,
       )
-      .bind(since)
+      .bind(before(this.#now(), windowMs))
       .first<DeletionPressure>()
     return row ?? { live: 0, recentlyDeleted: 0 }
   }

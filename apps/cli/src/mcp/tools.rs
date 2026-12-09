@@ -706,7 +706,7 @@ pub(super) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "create_note",
-            description: "Create a new note with a title, optional Markdown body, tags and properties. It goes in `notes/` (or a tag type's home folder), or in `folder` when you pass one (created as needed). Fails if a note with that title already exists.",
+            description: "Create a new note with a title, optional Markdown body, tags and properties. It goes in `notes/` (or a tag type's home folder), or in `folder` when you pass one (created as needed). If a note already has that file path, the new one gets a number suffix (`-2`, `-3`…) instead of replacing it.",
             effect: Effect::Add,
             properties: || json!({
                 "title": { "type": "string" },

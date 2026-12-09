@@ -308,6 +308,22 @@ struct NoteEditor: UIViewRepresentable {
         c.bar = bar
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
+        let looks = LinkLookMenu(view: view)
+        looks.spot = { [weak c, weak view] point in
+            guard let c, let view else { return nil }
+            return c.linkSpot(at: point, in: view)
+        }
+        looks.replace = { [weak c, weak view] range, markdown in
+            guard let c, let view else { return }
+            view.edit(range, markdown)
+            c.textViewDidChange(view)
+        }
+        looks.open = { [weak c] url in c?.openExternally(url) }
+        c.linkLooks = looks
+        c.blockDrag?.skip = { [weak c, weak view] point in
+            guard let c, let view else { return false }
+            return c.linkSpot(at: point, in: view) != nil
+        }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
         c.blockSelector = selector
@@ -371,6 +387,13 @@ struct NoteEditor: UIViewRepresentable {
         weak var textView: UITextView?
         weak var placeholder: UILabel?
         var blockDrag: BlockDrag?
+        var linkLooks: LinkLookMenu?
+        /// The YouTube preview playing in this note, if any.
+        var player: InlinePlayer?
+        /// Where the playing video's preview line was last found.
+        private var playerLine = 0
+
+        deinit { player?.stop() }
         /// Swipe-selected blocks and the action bar's commands.
         var blockSelector: BlockSelector?
         /// The slash menu while it is open, the `/query` it answers, and the
@@ -596,6 +619,8 @@ struct NoteEditor: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             web?.textChanged()
+            if let player { DispatchQueue.main.async { player.follow() } }
+            refreshMoments(in: textView)
             placeholder?.isHidden = !textView.textStorage.string.isEmpty
             if let start = keystrokeStart {
                 keystrokeStart = nil
@@ -783,6 +808,7 @@ struct NoteEditor: UIViewRepresentable {
                 ScrollProbe.log(String(format: "tick offset=%.0f size=%.0f usage=%.0f viewport=%.0f..%.0f tracking=%d gap=%.0f", scrollView.contentOffset.y, scrollView.contentSize.height, tlm.usageBoundsForTextContainer.maxY, vp.minY, vp.maxY, scrollView.isTracking || scrollView.isDecelerating ? 1 : 0, ScrollProbe.blankGap(in: scrollView as! UITextView)))
             }
             scrollView.reportToTabBar()
+            player?.follow()
             // Past the title (below the header) the bar shows it.
             let past = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > (textView?.textContainerInset.top ?? 0) + 40
             if chrome.pastTitle != past { chrome.pastTitle = past }
@@ -1036,6 +1062,130 @@ struct NoteEditor: UIViewRepresentable {
             view.textStorage.endEditing()
         }
 
+        /// The web link under `point` for "Show link as", and where it draws
+        /// in the text view: a card's frame, a mention's or address's words.
+        func linkSpot(at point: CGPoint, in view: UITextView) -> (spot: LinkSpot, rect: CGRect)? {
+            let text = view.textStorage.string as NSString
+            if let hit = fragment(at: point, in: view), let frame = hit.fragment.linkCardFrame, frame.contains(hit.point),
+               let element = hit.fragment.textElement?.elementRange, let content = view.textLayoutManager?.textContentManager {
+                let offset = content.offset(from: content.documentRange.location, to: element.location)
+                guard let spot = LinkLooks.spot(in: text, at: offset) else { return nil }
+                let origin = hit.fragment.layoutFragmentFrame.origin
+                return (spot, frame.offsetBy(dx: origin.x + view.textContainerInset.left, dy: origin.y + view.textContainerInset.top))
+            }
+            guard link(at: point, in: view, key: .koreURL) != nil, let position = view.closestPosition(to: point) else { return nil }
+            let offset = view.offset(from: view.beginningOfDocument, to: position)
+            guard let spot = LinkLooks.spot(in: text, at: offset),
+                  let start = view.position(from: view.beginningOfDocument, offset: spot.range.location),
+                  let end = view.position(from: start, offset: spot.range.length),
+                  let range = view.textRange(from: start, to: end) else { return nil }
+            // The drawn words (hidden syntax has no width): the pill's room around them.
+            let rects = view.selectionRects(for: range).map(\.rect).filter { $0.width > 1 }
+            guard let first = rects.first else { return nil }
+            let union = rects.dropFirst().reduce(first) { $0.union($1) }
+            let pad: CGFloat = spot.look == .mention ? 8 : 4
+            return (spot, union.insetBy(dx: -pad, dy: -4))
+        }
+
+        // MARK: Video
+
+        /// Plays `id` in its preview card, from `seconds`; the same video seeks.
+        func play(_ id: String, from seconds: Int, in view: UITextView) {
+            Haptics.selection()
+            if let player, player.id == id {
+                player.seek(seconds)
+                return
+            }
+            player?.stop()
+            let made = InlinePlayer(id: id, start: seconds, in: view)
+            made.locate = { [weak self, weak view] in
+                guard let self, let view else { return nil }
+                return self.playerRect(for: id, in: view)
+            }
+            made.reveal = { [weak self, weak view] in
+                guard let self, let view, let rect = self.playerRect(for: id, in: view) else { return }
+                view.scrollRectToVisible(rect.insetBy(dx: 0, dy: -80), animated: true)
+            }
+            made.stopped = { [weak self, weak made] in
+                if let self, self.player === made { self.player = nil }
+            }
+            player = made
+            made.follow()
+        }
+
+        /// The line holding `id`'s preview (`![](youtube…)`), checked where it was last.
+        func previewLine(of id: String, in text: NSString) -> NSRange? {
+            func isPreview(_ offset: Int) -> NSRange? {
+                guard offset < text.length, let spot = LinkLooks.spot(in: text, at: offset), spot.look == .preview,
+                      EmbedSyntax.youtubeId(spot.url) == id else { return nil }
+                return text.lineRange(for: NSRange(location: offset, length: 0))
+            }
+            if let line = isPreview(playerLine) { return line }
+            var search = NSRange(location: 0, length: text.length)
+            while true {
+                let found = text.range(of: id, options: [], range: search)
+                guard found.location != NSNotFound else { return nil }
+                if let line = isPreview(found.location) {
+                    playerLine = line.location
+                    return line
+                }
+                search = NSRange(location: NSMaxRange(found), length: text.length - NSMaxRange(found))
+            }
+        }
+
+        /// Typing a saved moment's words updates its chip on the video's card.
+        private func refreshMoments(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let at = view.selectedRange.location
+            guard text.length > 0 else { return }
+            let line = text.substring(with: text.lineRange(for: NSRange(location: min(at, text.length - 1), length: 0)))
+            guard line.contains("youtu.be/"), let url = EditorSyntax.bareURL.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))
+                .map({ (line as NSString).substring(with: $0.range) }) ?? line.components(separatedBy: "(").dropFirst().first?.components(separatedBy: ")").first,
+                  let id = EmbedSyntax.youtubeId(url), let preview = previewLine(of: id, in: text) else { return }
+            styler.restyleLines(view.textStorage, at: [preview.location])
+        }
+
+        /// Where `id`'s preview picture draws now, in the text view.
+        private func playerRect(for id: String, in view: UITextView) -> CGRect? {
+            guard let line = previewLine(of: id, in: view.textStorage.string as NSString),
+                  let layout = view.textLayoutManager,
+                  let location = layout.location(layout.documentRange.location, offsetBy: line.location),
+                  let fragment = layout.textLayoutFragment(for: location) as? MarkerFragment,
+                  let card = fragment.linkCard, let cardFrame = fragment.linkCardFrame, let picture = card.playerRect else { return nil }
+            let origin = fragment.layoutFragmentFrame.origin
+            return picture.offsetBy(dx: origin.x + cardFrame.minX + view.textContainerInset.left, dy: origin.y + cardFrame.minY + view.textContainerInset.top)
+        }
+
+        /// Writes the moment playing now under the video, as a line to name it:
+        /// `- [7:05](https://youtu.be/ID?t=425) `. Not playing yet: it starts.
+        func saveMoment(_ id: String, in view: UITextView) {
+            guard let player, player.id == id else {
+                play(id, from: 0, in: view)
+                return
+            }
+            let text = view.textStorage.string as NSString
+            guard let line = previewLine(of: id, in: text) else { return }
+            // After the moments already saved for this video (a blank line may sit between).
+            var end = NSMaxRange(line)
+            var cursor = end
+            while cursor < text.length {
+                let next = text.lineRange(for: NSRange(location: cursor, length: 0))
+                let words = text.substring(with: next).trimmingCharacters(in: .whitespacesAndNewlines)
+                if words.isEmpty { cursor = NSMaxRange(next); continue }
+                guard !LinkLooks.moments(in: words, id: id).isEmpty else { break }
+                end = NSMaxRange(next)
+                cursor = end
+            }
+            var at = end
+            if at > 0, text.character(at: at - 1) == 10 { at -= 1 }
+            let added = "\n" + LinkLooks.momentLine(id: id, seconds: player.seconds)
+            view.edit(NSRange(location: at, length: 0), added)
+            view.selectedRange = NSRange(location: at + (added as NSString).length, length: 0)
+            if !view.isFirstResponder { view.becomeFirstResponder() }
+            Haptics.notify(.success)
+            textViewDidChange(view)
+        }
+
         /// The drawn paragraph under `point`, and the point in its own coordinates.
         private func fragment(at point: CGPoint, in view: UITextView) -> (fragment: MarkerFragment, point: CGPoint)? {
             guard let layout = view.textLayoutManager else { return nil }
@@ -1046,7 +1196,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         /// A web link opens in the browser; nothing else leaves the app this way.
-        private func openExternally(_ address: String) {
+        func openExternally(_ address: String) {
             guard let url = URL(string: address), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
             flush()
             UIApplication.shared.open(url)
@@ -1115,6 +1265,20 @@ struct NoteEditor: UIViewRepresentable {
                 return true
             }
             let selection = view.selectedRange
+            // An address pasted on an empty line takes its site's look (Settings, Links).
+            if selection.length == 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+               address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                let text = view.textStorage.string as NSString
+                let line = text.lineRange(for: NSRange(location: min(selection.location, max(0, text.length - 1)), length: 0))
+                if text.length == 0 || text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let spot = LinkSpot(url: address, title: nil, range: selection, look: .card, ownLine: true, marked: false)
+                    let markdown = LinkLooks.markdown(spot, as: LinkLooks.defaultLook(for: address), title: LinkPreviews.shared.preview(address)?.title)
+                    view.edit(selection, markdown)
+                    view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
+                    textViewDidChange(view)
+                    return true
+                }
+            }
             guard selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                   address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
             let words = (view.textStorage.string as NSString).substring(with: selection)
@@ -1591,6 +1755,23 @@ struct NoteEditor: UIViewRepresentable {
                 if let page = view as? NoteTextView, jumpToHeading(target, in: page) { return }
                 flush()
                 onOpenLink(target)
+                return
+            }
+            if let hit = fragment(at: point, in: view), let card = hit.fragment.linkCard, let frame = hit.fragment.linkCardFrame,
+               frame.contains(hit.point), card.preview.kind == .video, card.layout == .large, let id = EmbedSyntax.youtubeId(card.url) {
+                let local = CGPoint(x: hit.point.x - frame.minX, y: hit.point.y - frame.minY)
+                switch card.chips.first(where: { $0.rect.insetBy(dx: -4, dy: -6).contains(local) })?.chip {
+                case .moment(let seconds)?: play(id, from: seconds, in: view)
+                case .save?: saveMoment(id, in: view)
+                case nil where player?.id != id: play(id, from: 0, in: view)
+                case nil: break
+                }
+                return
+            }
+            if let address = link(at: point, in: view, key: .koreURL), let moment = LinkLooks.moment(address),
+               previewLine(of: moment.id, in: view.textStorage.string as NSString) != nil {
+                // A saved moment plays in the note's own video.
+                play(moment.id, from: moment.seconds, in: view)
                 return
             }
             if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {

@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import UIKit
 
@@ -115,23 +116,47 @@ final class EditorImages {
         }
     }
 
+    /// Web pictures kept on this iPhone (a card's thumbnail, a site's icon,
+    /// a post's photo), so cards draw offline and at once. A cache the
+    /// system may clear; never in the vault.
+    private static let disk: URL = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kore-web-images", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func diskFile(_ source: String) -> URL {
+        disk.appendingPathComponent(SHA256.hash(data: Data(source.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
+
     private func fetch(_ source: String) {
         guard !loading.contains(source), let url = URL(string: source) else { return }
         loading.insert(source)
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.loading.remove(source)
-                if let image {
-                    self.pixels.setObject(image, forKey: source as NSString)
-                    self.sizes[source] = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-                } else {
-                    self.missing.insert(source)
-                }
-                self.onChange?()
+        let file = Self.diskFile(source)
+        if let data = try? Data(contentsOf: file) {
+            Self.queue.async { [weak self] in
+                let image = Self.decode(CGImageSourceCreateWithData(data as CFData, nil), maxPixels: 2048)
+                DispatchQueue.main.async { self?.arrived(source, image) }
             }
+            return
+        }
+        URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+            let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            let image = data.flatMap { Self.decode(CGImageSourceCreateWithData($0 as CFData, nil), maxPixels: 2048) }
+            if ok, image != nil, let data { try? data.write(to: file, options: .atomic) }
+            DispatchQueue.main.async { self?.arrived(source, image) }
         }.resume()
+    }
+
+    private func arrived(_ source: String, _ image: UIImage?) {
+        loading.remove(source)
+        if let image {
+            pixels.setObject(image, forKey: source as NSString)
+            sizes[source] = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        } else {
+            missing.insert(source)
+        }
+        onChange?()
     }
 
     private static func decode(_ source: CGImageSource?, maxPixels: CGFloat) -> UIImage? {

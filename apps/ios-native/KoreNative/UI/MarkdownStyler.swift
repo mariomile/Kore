@@ -707,11 +707,27 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// itself shows only on the caret's line.
     @discardableResult
     private func styleLinkCard(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, indent: CGFloat = 0) -> Bool {
-        guard let url = EditorSyntax.cardURL(lineText), let preview = LinkPreviews.shared.preview(url) else { return false }
+        // A bare URL is its card; `![](url)` of a video or a post is the real thing.
+        let found: (url: String, layout: EmbedSyntax.Layout)
+        if let url = EditorSyntax.cardURL(lineText) {
+            found = (url, .card)
+        } else if let preview = LinkLooks.preview(lineText) {
+            if preview.comment != NSNotFound { LinkPreviews.shared.seed(preview.url, snapshot: lineText) }
+            found = (preview.url, .large)
+        } else {
+            return false
+        }
+        guard let preview = LinkPreviews.shared.preview(found.url) else { return false }
+        let moments = preview.kind == .video && found.layout == .large
+            ? EmbedSyntax.youtubeId(found.url).map { LinkLooks.moments(in: s.string, id: $0) } ?? [] : []
         // The fragment already starts at a list's indent: the card is drawn
         // from there, as wide as the room left.
-        let card = LinkCard(url: url, preview: preview, width: contentWidth - indent, indent: 0)
+        let card = LinkCard(url: found.url, preview: preview, width: contentWidth - indent, indent: 0, layout: found.layout, moments: moments)
         if !active { s.addAttributes(Self.hidden, range: line) }
+        // Tauri's saved snapshot stays out of the way while the line is edited.
+        if active, case let lineString = (s.string as NSString).substring(with: line) as NSString, case let open = lineString.range(of: "<!--"), open.location != NSNotFound {
+            s.addAttributes([.font: Tokens.inter(9), .foregroundColor: Tokens.textMuted], range: NSRange(location: line.location + open.location, length: lineString.length - open.location))
+        }
         let current = s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph
         // Off the caret's line a list item's own line folds away under its
         // card (its minimum height would leave a blank line).
@@ -821,7 +837,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let urls = EditorSyntax.bareURL.matches(in: lineText, range: local)
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
-        let taken = (wikis + Self.code.matches(in: lineText, range: local) + links + urls).map(\.range)
+        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local) : []
+        let taken = (wikis + Self.code.matches(in: lineText, range: local) + links + urls + plains).map(\.range)
         var chips: [DateChip] = []
         // A link in a heading keeps the heading's size and weight (Tauri's
         // `## [[Links]]` reads bold); in body text it reads medium.
@@ -860,7 +877,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             pad(NSMaxRange(m.range) - 1)
             chips.append(DateChip(label: "", index: m.range.location, tone: .tag, length: m.range.length))
         }
-        if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
         for m in urls {
             let url = (lineText as NSString).substring(with: m.range)
             s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
@@ -871,7 +887,30 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreURL: href], range: at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
+            // A named web link away from the caret is a mention: a pill with
+            // the site's icon, in the text's own ink (Craft's page mention).
+            let isPicture = m.range.location > 0 && (lineText as NSString).character(at: m.range.location - 1) == 33
+            // A saved moment (`[7:05](https://youtu.be/ID?t=425)`) stays a plain time link.
+            if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil, LinkLooks.moment(href) == nil {
+                let label = m.range(at: 1)
+                s.addAttributes([.foregroundColor: Tokens.text, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(label))
+                let lead = DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
+                s.addAttribute(.kern, value: lead, range: at(NSRange(location: m.range.location, length: 1)))
+                let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
+                s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: at(NSRange(location: NSMaxRange(label) - 1, length: 1)))
+                var chip = DateChip(label: "", index: label.location, tone: .mention, length: label.length)
+                chip.favicon = LinkPreviews.shared.preview(href)?.iconURL
+                chip.letter = String(LinkLooks.host(href).prefix(1)).uppercased()
+                chips.append(chip)
+            }
         }
+        for m in plains {
+            // `<https://…>` reads as its address: a plain link, the brackets hidden.
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: (lineText as NSString).substring(with: m.range(at: 1))], range: at(m.range(at: 1)))
+            marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
+            marker(s, at(NSRange(location: NSMaxRange(m.range) - 1, length: 1)), active: active)
+        }
+        if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
         styleEmbeds(s, lineText, line, active: active, inCard: inCard)
     }
 
@@ -934,6 +973,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         var blocks: [EmbedImage] = [], inline: [InlineImage] = []
         for m in matches {
             s.removeAttribute(.koreLink, range: at(m.range))
+            // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
+            if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), EditorImages.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+                s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
+                continue
+            }
             if let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
                 var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height)
                 // A byline's face: a round tile its width square, as X draws it.
@@ -1218,7 +1262,7 @@ extension NSAttributedString.Key {
 struct DateChip {
     /// A date or a time is the accent's soft pill; a repeat or a medium
     /// priority a quiet one; a high priority carries the destructive ink.
-    enum Tone { case accent, neutral, high, tag }
+    enum Tone { case accent, neutral, high, tag, mention }
 
     let label: String
     /// The link's first character, from the start of its paragraph.
@@ -1227,6 +1271,10 @@ struct DateChip {
     var tone: Tone = .accent
     /// A tag's length: its pill sits behind its own text.
     var length: Int = 0
+    /// A mention's site icon, and the letter its tile shows until the icon arrives.
+    var favicon: String? = nil
+    var letter: String = ""
+    static let faviconSize: CGFloat = 18
 
     static let tagPad: CGFloat = 6
     static let radius: CGFloat = 6
@@ -1245,7 +1293,7 @@ struct DateChip {
         switch tone {
         case .accent: Tokens.chip
         case .tag: Tokens.accentSoft
-        case .neutral, .high: Tokens.surfaceActive
+        case .neutral, .high, .mention: Tokens.surfaceActive
         }
     }
     var ink: UIColor {
@@ -1253,6 +1301,7 @@ struct DateChip {
         case .accent: Tokens.text
         case .tag: Tokens.accentSoftText
         case .neutral: Tokens.textSecondary
+        case .mention: Tokens.text
         case .high: Tokens.destructive
         }
     }
@@ -1445,6 +1494,16 @@ final class MarkerFragment: NSTextLayoutFragment {
                 let end = bounds.minX + line.locationForCharacter(at: min(chip.index + chip.length, NSMaxRange(line.characterRange))).x
                 return (chip, CGRect(x: x - DateChip.tagPad, y: centerY - DateChip.height / 2, width: end - x + DateChip.tagPad, height: DateChip.height))
             }
+            if chip.tone == .mention {
+                // The pill wraps the icon tile before the words and the words.
+                let end = bounds.minX + line.locationForCharacter(at: min(chip.index + chip.length, NSMaxRange(line.characterRange))).x
+                // A character's location sits halfway through the kern before
+                // it (and after it): the room for the icon is `lead` either way.
+                let lead = DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
+                let h = DateChip.height + 4
+                let left = x + lead / 2 - lead + 2, right = end + DateChip.tagPad / 2
+                return (chip, CGRect(x: left, y: centerY - h / 2, width: right - left, height: h))
+            }
             return (chip, CGRect(x: x, y: centerY - DateChip.height / 2, width: chip.width, height: DateChip.height))
         }
     }
@@ -1479,6 +1538,11 @@ final class MarkerFragment: NSTextLayoutFragment {
         return block.tap
     }
 
+    /// The link card's frame in this fragment's own coordinates.
+    var linkCardFrame: CGRect? {
+        linkCard.map { $0.frame.offsetBy(dx: 0, dy: linkCardDrop) }
+    }
+
     /// The page of the link card under `point` (in this fragment's own coordinates).
     func linkCardURL(at point: CGPoint) -> String? {
         guard let linkCard, linkCard.frame.offsetBy(dx: 0, dy: linkCardDrop).contains(point) else { return nil }
@@ -1502,9 +1566,26 @@ final class MarkerFragment: NSTextLayoutFragment {
         if chips != nil {
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone == .tag {
+            for (chip, rect) in chipFrames where chip.tone == .tag || chip.tone == .mention {
+                let pill = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
-                UIBezierPath(roundedRect: rect.offsetBy(dx: point.x, dy: point.y), cornerRadius: DateChip.radius).fill()
+                UIBezierPath(roundedRect: pill, cornerRadius: chip.tone == .mention ? pill.height / 2 : DateChip.radius).fill()
+                guard chip.tone == .mention else { continue }
+                let tile = CGRect(x: pill.minX + 4, y: pill.midY - DateChip.faviconSize / 2, width: DateChip.faviconSize, height: DateChip.faviconSize)
+                let shape = UIBezierPath(roundedRect: tile, cornerRadius: 5)
+                if let source = chip.favicon, let icon = (host as? NoteTextView)?.images?.image(source, width: DateChip.faviconSize) {
+                    UIGraphicsGetCurrentContext()?.saveGState()
+                    shape.addClip()
+                    icon.draw(in: tile)
+                    UIGraphicsGetCurrentContext()?.restoreGState()
+                } else {
+                    // Until the site's icon arrives: its first letter on a quiet tile.
+                    Tokens.surface.resolvedColor(with: traits).setFill()
+                    shape.fill()
+                    let mark = NSAttributedString(string: chip.letter, attributes: [.font: Tokens.inter(11, .semibold), .foregroundColor: Tokens.textSecondary.resolvedColor(with: traits)])
+                    let size = mark.size()
+                    mark.draw(at: CGPoint(x: tile.midX - size.width / 2, y: tile.midY - size.height / 2))
+                }
             }
             UIGraphicsPopContext()
         }
@@ -1545,7 +1626,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             // Tauri's date chip: 6pt corners, a neutral fill.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone != .tag {
+            for (chip, rect) in chipFrames where chip.tone != .tag && chip.tone != .mention {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: frame, cornerRadius: DateChip.radius).fill()

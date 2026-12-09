@@ -56,8 +56,8 @@ dependency floors rather than local workarounds:
   UIKit kills it a few seconds after launch (`EXC_BREAKPOINT` in
   `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). The
   `adopt-scene-lifecycle.sh` build phase adds the scene manifest to the
-  built Info.plist on that SDK only; TestFlight builds use the iOS 26 SDK
-  and keep the app-delegate path (see `ios.project.yml`).
+  built Info.plist on that SDK only. TestFlight builds on the `xcode-27`
+  runner, so they take the scene path too (see `ios.project.yml`).
 
 To see simulator names:
 

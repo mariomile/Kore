@@ -11,8 +11,9 @@ struct KoreNativeApp: App {
     @State private var pairLink: PairLink?
     /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
     @State private var allPath = NavigationPath()
-    @State private var dailyPath: [NoteSummary] = []
-    @State private var tasksPath: [NoteSummary] = []
+    /// Heterogeneous: Settings pushes onto Daily beside its notes.
+    @State private var dailyPath = NavigationPath()
+    @State private var tasksPath = NavigationPath()
     @State private var reportedLaunch = false
     /// Timings sheet, for the bench harness: `korenative://perf`.
     @State private var showPerf = false
@@ -138,7 +139,7 @@ struct KoreNativeApp: App {
                 .sheet(isPresented: $showCapture) {
                     CaptureSheet(daily: {
                         tab = .daily
-                        dailyPath = []
+                        dailyPath = NavigationPath()
                         toToday += 1
                     }, note: openNewNote)
                 }
@@ -217,7 +218,7 @@ struct KoreNativeApp: App {
                     guard let day else { return }
                     inbox.day = nil
                     tab = .daily
-                    dailyPath = []
+                    dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
                 }
                 // A #tag tapped in a note, as Tauri's use-tag-navigation.
@@ -238,7 +239,7 @@ struct KoreNativeApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
                     guard let day = note.object as? Date else { return }
                     tab = .daily
-                    dailyPath = []
+                    dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
                 }
                 // A tag chip: All notes, filtered by it (the list reads the same ping).
@@ -276,8 +277,8 @@ struct KoreNativeApp: App {
                 guard old > 0 else { return }
                 tab = .daily
                 allPath = NavigationPath()
-                dailyPath = []
-                tasksPath = []
+                dailyPath = NavigationPath()
+                tasksPath = NavigationPath()
             }
             // A new screen or tab always starts with the bar in place.
             .onChange(of: tab) { bar.show() }
@@ -325,7 +326,7 @@ struct KoreNativeApp: App {
                     : day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
                 return QuickItem(title: title, icon: "CalendarDays") {
                     tab = .daily
-                    dailyPath = []
+                    dailyPath = NavigationPath()
                     dayJump = DayJump(day: day)
                 }
             }
@@ -351,7 +352,7 @@ struct KoreNativeApp: App {
     }
 
     /// One tab's navigation stack: on screen only while its tab is, alive always.
-    private func stack(_ item: AppTab, path: Binding<[NoteSummary]>, @ViewBuilder root: () -> some View) -> some View {
+    private func stack(_ item: AppTab, path: Binding<NavigationPath>, @ViewBuilder root: () -> some View) -> some View {
         NavigationStack(path: path) {
             root().background(SwipeBack().frame(width: 0, height: 0))
         }
@@ -377,11 +378,11 @@ struct KoreNativeApp: App {
     /// Tapping the tab you are on goes back to its first screen.
     private func popToRoot(_ item: AppTab) {
         switch item {
-        case .daily: dailyPath = []
+        case .daily: dailyPath = NavigationPath()
         case .all:
             if allPath.isEmpty { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
             allPath = NavigationPath()
-        case .tasks: tasksPath = []
+        case .tasks: tasksPath = NavigationPath()
         }
     }
 

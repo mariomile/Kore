@@ -26,7 +26,6 @@ struct TodayScreen: View {
     /// The day the pager is heading to while it moves: the strip's circle
     /// follows it at once, not when the page comes to rest.
     @State private var heading: Date?
-    @State private var showSettings = false
     @State private var showMonth = false
 
     var body: some View {
@@ -69,7 +68,9 @@ struct TodayScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .koreFeedback(.selection, trigger: day)
-        .sheet(isPresented: $showSettings) { SettingsSheet() }
+        .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen() }
+        // Back from Settings: the pages repaint with any theme change.
+        .onAppear { AppearanceSignal.shared.commit() }
         .sheet(isPresented: $showMonth) {
             MonthPicker(day: Binding(get: { day }, set: go(to:)), shown: heading ?? day)
         }
@@ -128,7 +129,9 @@ struct TodayScreen: View {
         // button and the pills leave, shrinking or truncating before it
         // ever runs under them.
         return HeaderColumns {
-            Button { showSettings = true } label: {
+            // Pushed onto the Daily stack's path, so a rebuild of the page
+            // under it never drops it.
+            NavigationLink(value: SettingsRoute()) {
                 KoreIcon(name: "Settings", size: 18)
                     .foregroundStyle(Color(token: Tokens.text))
                     .frame(width: 36, height: 36)
@@ -460,5 +463,17 @@ struct WeekStrip: View {
                 if let next = calendar.date(byAdding: .weekOfYear, value: weeks, to: selected) { selected = next }
             }
         )
+    }
+}
+
+/// Settings on the Daily stack (Tauri's settings screen, with back).
+struct SettingsRoute: Hashable {}
+
+/// Settings pushed: its Close pops it.
+private struct SettingsScreen: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SettingsSheet(pushed: { dismiss() })
     }
 }

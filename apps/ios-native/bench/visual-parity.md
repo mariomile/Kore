@@ -12,8 +12,9 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 | Note page with backlinks | (no Tauri shot; Tauri backlinks spec) | `N04-note-backlinks.png` | Backlink snippets now render like the note (X card included), compact, by date; seams inside snippet cards; card bottom clipped; footer drawn over the title on first open; backlinks right under the "+" row (Tauri gives the body `min-h-[30dvh]`, also on the day slide) | Fixed |
 | Notes home | `2-notes-home-pinned.png` | `N05-notes-home.png`, `N05-notes-home-dark.png` | Large "Notes" title (Tauri: search leads); accent circles (Tauri: neutral tile); count on the right (Tauri: "3 notes" / "Type · 3 notes" under the name); cards without border | Fixed |
 | All notes | (Tauri source `mobile/screens/all-notes.tsx`) | `N06-all-notes.png`, `N06-all-notes-dark.png`, `N06b-filter-show.png` | Large title (Tauri: back + search in one row); Show pill (#888, Tauri has none) | Fixed: Show moved into Filter's first section |
-| Tasks | `3-tasks-inbox-xcard.png` | `N07-tasks.png`, `N07b-tasks-inbox.png` | Native groups tasks under their note in a card; Tauri lists them flat with the date on the right; Tauri's filter icon has no round button | Not changed (deliberate, below) |
-| Settings | `5-settings.png` | `N08-settings.png` | Rows ~72pt tall (Tauri ~40pt) | Fixed: 44pt rows |
+| Tasks | `3-tasks-inbox-xcard.png` | `N07-tasks.png`, `N07b-tasks-inbox.png`, `N13-tasks-inbox-dark.png` | Inbox was split per note (Tauri: one "Inbox N" group, newest first); headers without the kind icon; note title under each row (Tauri: the daily's date on the right); round filter button (Tauri: bare glyph) | Fixed (rows stay in a rounded card, design system) |
+| Settings | `5-settings.png` | `N08-settings.png`, `N14-settings-pushed-light.png`, `N14-settings-pushed-dark.png` | Opened as a sheet with a close button (Tauri: pushed page with back, tab bar visible); rows ~52pt (Tauri ~40pt); gap under the search; cards without Tauri's thin border | Fixed: pushed from Daily, bordered cards, 44pt rows (touch target) |
+| Type page | `4-type-table-concept.png` | `N15-type-table-dark.png` | None left: header with type, count, search, settings; Table pill and options; `#`, Title, field columns with glyphs, link chips, gridlines, fields scroll under a frozen Title | Checked |
 | Search | (Tauri: All notes search) | `N06-all-notes.png` | Placeholder "Search" (Tauri "Search anything…"); field below a title | Fixed with All notes |
 | Chat | (no Tauri shot) | `N09-chat.png` | None visible: greeting, suggestions, composer with scope and model | Checked |
 | Sync | (no Tauri shot) | `N10-sync.png` | None visible; errors show path, status and Cloudflare code | Checked |
@@ -27,8 +28,8 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 - Smaller gap between the title and a first-line heading.
 - Notes home search field keeps the magnifier icon.
 - All notes keeps the Notes / Folders / Types segment (Tauri reaches folders through a chip and has no types list).
-- Tasks are grouped by note, in cards, with the round filter button.
-- Settings opens as a sheet with a close button (Tauri pushes a page with back); rows stay 44pt for the touch target.
+- Task rows sit in a rounded card (Tauri: full-width rows), per the design system's no full-bleed rule.
+- Settings rows stay 44pt for the touch target (Tauri ~40pt). Settings from Chat and the sync pill still opens as a sheet over them.
 
 ## Not compared
 

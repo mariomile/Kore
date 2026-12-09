@@ -214,7 +214,18 @@ extension TaskView {
         case .projects:
             return Self.byProject(tasks, projects: projects, layout: layout, pinned: pinned)
         case .inbox:
-            return Self.byNote(tasks.filter { let d = dates($0); return d.due == nil && (d.daily.map { $0 < today } ?? false) })
+            // One "Inbox" group, newest capture first (task-views.ts `groupInbox`).
+            let inbox = tasks.compactMap { task -> (Date, TaskItem)? in
+                let d = dates(task)
+                guard d.due == nil, let daily = d.daily, daily < today else { return nil }
+                return (daily, task)
+            }
+            let sorted = inbox.enumerated().sorted { a, b in
+                if a.element.0 != b.element.0 { return a.element.0 > b.element.0 }
+                if a.element.1.priority != b.element.1.priority { return a.element.1.priority > b.element.1.priority }
+                return a.offset < b.offset
+            }.map(\.element.1)
+            return sorted.isEmpty ? [] : [TaskGroup(id: "inbox", title: "Inbox", notePath: nil, tasks: sorted)]
         case .today:
             var overdue: [TaskItem] = [], due: [TaskItem] = []
             for task in tasks {

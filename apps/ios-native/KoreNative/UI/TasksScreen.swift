@@ -44,7 +44,8 @@ struct TasksScreen: View {
             ForEach(groups(of: tasks)) { group in
                 Section {
                     ForEach(group.tasks) { task in
-                        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked, showNote: group.notePath == nil) {
+                        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked,
+                                source: group.notePath == nil ? TaskDates.daily(task.notePath, layout: store.daily) : nil) {
                             tick(task)
                         } open: {
                             editing = task
@@ -76,12 +77,15 @@ struct TasksScreen: View {
                             Perf.shared.begin("note_open")
                             openNote(store.notes.first { $0.path == group.notePath } ?? store.note(for: group.tasks[0]))
                         } label: {
-                            HStack(spacing: Tokens.space1) {
-                                if group.pinned { KoreIcon(name: "Pin", size: 14) }
+                            // Tauri's group header: an icon per kind, the name, the count.
+                            HStack(spacing: Tokens.space2) {
+                                let style = Self.headerStyle(group)
+                                KoreIcon(name: style.icon, size: 16)
+                                    .foregroundStyle(Color(token: style.iconColor))
                                 Text(group.notePath == nil ? group.title : Self.heading(group.title))
+                                    .font(.inter(14, .medium))
                                     .lineLimit(1)
-                                    .foregroundStyle(Color(token: group.id == "overdue" ? Tokens.destructive : Tokens.textMuted))
-                                if group.notePath != nil { KoreIcon(name: "ChevronRight", size: 14) }
+                                    .foregroundStyle(Color(token: style.labelColor))
                                 Text("\(group.tasks.count)")
                                     .font(.inter(12))
                                     .monospacedDigit()
@@ -107,6 +111,8 @@ struct TasksScreen: View {
                     .font(.inter(13, .semibold))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .textCase(nil)
+                    // Tauri's header sits on the search pill's edge, not the card's text.
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space2))
                 }
             }
         }
@@ -125,7 +131,7 @@ struct TasksScreen: View {
                         roundButton("Archive", label: "Archive \(ticked.count) completed", action: archive)
                             .transition(.scale.combined(with: .opacity))
                     }
-                    roundButton("Sliders", label: "Task filters", active: filters != TaskFilters()) { showFilters = true }
+                    roundButton("Sliders", label: "Task filters", active: filters != TaskFilters(), plain: true) { showFilters = true }
                 }
                 .padding(.horizontal, Tokens.space4)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -329,12 +335,13 @@ struct TasksScreen: View {
         adding = target
     }
 
-    private func roundButton(_ icon: String, label: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+    /// `plain`: the bare glyph, as Tauri's filter button beside the search.
+    private func roundButton(_ icon: String, label: String, active: Bool = false, plain: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             KoreIcon(name: icon, size: 20)
                 .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
                 .frame(width: 48, height: 48)
-                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
+                .background(Circle().fill(Color(token: plain ? .clear : Tokens.surfaceActive)))
                 .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
@@ -369,6 +376,21 @@ struct TasksScreen: View {
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }
         return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+
+    /// The header's icon and inks per group kind (task-group-presentation.tsx).
+    static func headerStyle(_ group: TaskGroup) -> (icon: String, iconColor: UIColor, labelColor: UIColor) {
+        switch group.id {
+        case "current", "today": return ("Star", Tokens.accent, Tokens.text)
+        case "overdue": return ("AlarmClock", Tokens.destructive, Tokens.destructive)
+        case "inbox": return ("Inbox", Tokens.accent, Tokens.text)
+        case "upcoming", "later": return ("Calendar", Tokens.textMuted, Tokens.text)
+        default:
+            if group.notePath == nil { return ("CalendarDays", Tokens.textMuted, Tokens.text) }
+            if group.pinned { return ("Pin", Tokens.accent, Tokens.text) }
+            if group.tasks.first?.notePath != group.notePath { return ("Folder", Tokens.textMuted, Tokens.text) }
+            return ("Note", Tokens.textMuted, Tokens.textSecondary)
+        }
     }
 
     static func emptyTitle(_ view: TaskView) -> String {
@@ -412,8 +434,9 @@ struct TasksScreen: View {
 struct TaskRow: View {
     let task: TaskItem
     let ticked: Bool
-    /// In a day group, the note a task lives in shows under it.
-    var showNote = false
+    /// In a bucket group (Inbox, Today, a day), the daily note's date the
+    /// task was jotted in, on the right as Tauri's row.
+    var source: Date?
     let toggle: () -> Void
     let open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -444,7 +467,7 @@ struct TaskRow: View {
                         .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
                         .lineLimit(3)
-                    if task.due != nil || showNote || task.priority > 0 || task.repeatRule != nil {
+                    if task.due != nil || task.priority > 0 || task.repeatRule != nil {
                         HStack(spacing: Tokens.space2) {
                             if task.priority > 0 {
                                 KoreIcon(name: "Flag", size: 14)
@@ -459,11 +482,6 @@ struct TaskRow: View {
                                 Label { Text(TaskRepeats.label(rule)) } icon: { KoreIcon(name: "Refresh", size: 14) }
                                     .foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            if showNote {
-                                Text(TasksScreen.heading(task.noteTitle))
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
-                                    .lineLimit(1)
-                            }
                         }
                         .font(.inter(13))
                     }
@@ -473,6 +491,13 @@ struct TaskRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(RowPressStyle())
+            if let source {
+                Text(Self.shortDate(source))
+                    .font(.inter(12))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .padding(.trailing, Tokens.space3)
         // A child task sits under its parent, one step in per level.
@@ -492,6 +517,12 @@ extension TaskRow {
         case 1: "Medium priority"
         default: "No priority"
         }
+    }
+
+    /// Tauri's compact date: "Jul 31", with the year only away from this one.
+    static func shortDate(_ day: Date, now: Date = .now) -> String {
+        let sameYear = Calendar.current.isDate(day, equalTo: now, toGranularity: .year)
+        return sameYear ? day.formatted(.dateTime.month(.abbreviated).day()) : day.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     static func dueLabel(_ day: Date) -> String {

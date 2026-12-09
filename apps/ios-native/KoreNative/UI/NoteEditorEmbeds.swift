@@ -90,7 +90,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         if newline { lineText.removeLast() }
         if EmbedSyntax.pageId(lineText) != nil {
             let plainText = lineText.replacingOccurrences(of: #"\s*\^page-[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
-            view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (lineText as NSString).length), with: plainText)
+            view.edit(NSRange(location: line.location, length: (lineText as NSString).length), plainText)
             view.selectedRange = NSRange(location: line.location + (plainText as NSString).length, length: 0)
             return
         }
@@ -105,7 +105,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         let head = indent + "- " + words
         let item = head + (words.isEmpty ? "" : " ") + "^" + EmbedSyntax.newPageId()
         styler.needsFullRestyle = true
-        view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (lineText as NSString).length), with: item)
+        view.edit(NSRange(location: line.location, length: (lineText as NSString).length), item)
         view.selectedRange = NSRange(location: line.location + (head as NSString).length, length: 0)
         Haptics.notify(.success)
     }
@@ -254,7 +254,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         let at = min(view.selectedRange.location, text.length)
         let before = at > 0 ? text.character(at: at - 1) : 10
         let embed = (before == 10 ? "" : "\n") + "![[\(saved)]]\n"
-        view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: embed)
+        view.edit(NSRange(location: at, length: 0), embed)
         view.selectedRange = NSRange(location: at + (embed as NSString).length, length: 0)
         Haptics.notify(.success)
         textViewDidChange(view)

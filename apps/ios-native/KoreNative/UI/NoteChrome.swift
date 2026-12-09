@@ -177,6 +177,8 @@ final class NoteTextView: UITextView {
     /// Paste: true when the editor handled it (a picture, a link over a
     /// selection); otherwise the system pastes the text.
     var onPaste: (() -> Bool)?
+    /// An undo is about to replace the whole text: everything restyles.
+    var onFullEdit: (() -> Void)?
     /// The live cards (diagrams, HTML, framed pages) laid over the text.
     var webEmbeds: WebEmbeds?
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
@@ -343,7 +345,11 @@ final class NoteTextView: UITextView {
     private func placeBelowTitle(width: CGFloat) {
         guard let belowTitle else { return }
         var room: CGRect?
-        if let titleLine, let bottom = lineBottom(titleLine) {
+        if let titleLine, var bottom = lineBottom(titleLine) {
+            // A title line below the room's top was pushed down by the room
+            // itself: measured as is, the room would chase it (0, 160, 0,
+            // 160...) and lay the note out forever. Take that push back out.
+            if let current = textContainer.exclusionPaths.first?.bounds, bottom > current.minY + 1 { bottom -= current.height }
             let height = belowTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
             if height > 0 {
                 // On whole pixels: the title's bottom came back 68.76 one pass

@@ -212,6 +212,8 @@ struct NoteEditor: UIViewRepresentable {
         let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
         ScrollProbe.log("make_view \(path)")
+        // The tag list loads off the main thread: start it now so the `#` picker has it by the first keystroke.
+        _ = suggestTags("")
         view.delegate = c
         view.backgroundColor = background
         view.tintColor = Tokens.accent
@@ -276,6 +278,7 @@ struct NoteEditor: UIViewRepresentable {
         c.setUpEmbeds(in: view)
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
+        view.onFullEdit = { [weak c] in c?.styler.needsFullRestyle = true }
         view.onPaste = { [weak c, weak view] in
             guard let c, let view else { return false }
             return c.paste(in: view)
@@ -431,6 +434,8 @@ struct NoteEditor: UIViewRepresentable {
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
             storage.endEditing()
+            // A new text from disk: nothing typed before it can be undone into it.
+            view.undoManager?.removeAllActions()
             placeTitleLine()
             placeholder?.isHidden = !text.isEmpty
             refreshProperties(text)
@@ -533,6 +538,8 @@ struct NoteEditor: UIViewRepresentable {
             let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
             let shift = (merged as NSString).length - (mine as NSString).length
             styler.needsFullRestyle = true
+            // Another writer's lines are not this page's typing: Undo starts over.
+            view.undoManager?.removeAllActions()
             view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: merged)
             view.selectedRange = NSRange(location: min(max(0, caret > prefix ? caret + shift : caret), view.textStorage.length), length: 0)
             textViewDidChange(view)
@@ -549,7 +556,7 @@ struct NoteEditor: UIViewRepresentable {
             // Backspace at the start of a list item removes its (hidden) marker.
             if text.isEmpty, range.length == 1, let marker = listMarker(around: range.location + 1, in: textView),
                NSMaxRange(marker) == range.location + 1 {
-                textView.textStorage.replaceCharacters(in: marker, with: "")
+                textView.edit(marker, "")
                 textView.selectedRange = NSRange(location: marker.location, length: 0)
                 textViewDidChange(textView)
                 revealCaret(in: textView)
@@ -648,7 +655,7 @@ struct NoteEditor: UIViewRepresentable {
         /// Puts the picked tag in place of the query, with a space after it.
         func completeTag(_ tag: String) {
             guard let view = textView, let query = tagQuery(in: view) else { return }
-            view.textStorage.replaceCharacters(in: query.range, with: tag + " ")
+            view.edit(query.range, tag + " ")
             view.selectedRange = NSRange(location: query.range.location + (tag as NSString).length + 1, length: 0)
             Haptics.selection()
             bar?.show([])
@@ -664,7 +671,7 @@ struct NoteEditor: UIViewRepresentable {
             let after = NSMaxRange(query.range)
             let closed = after + 2 <= text.length && text.substring(with: NSRange(location: after, length: 2)) == "]]"
             let insert = closed ? name : name + "]]"
-            view.textStorage.replaceCharacters(in: query.range, with: insert)
+            view.edit(query.range, insert)
             view.selectedRange = NSRange(location: query.range.location + (name as NSString).length + 2, length: 0)
             Haptics.selection()
             bar?.show([])
@@ -784,7 +791,7 @@ struct NoteEditor: UIViewRepresentable {
         private func run(_ command: SlashMenu.Command) {
             guard let view = textView, let slash else { return }
             hideSlash()
-            view.textStorage.replaceCharacters(in: slash.range, with: "")
+            view.edit(slash.range, "")
             let at = slash.range.location
             view.selectedRange = NSRange(location: at, length: 0)
             switch command {
@@ -835,8 +842,9 @@ struct NoteEditor: UIViewRepresentable {
             let values = NoteTemplates.values(title: chrome.title, root: vault.root)
             let result = NoteTemplates.inserting(source, into: view.textStorage.string, at: view.selectedRange.location, values: values)
             styler.needsFullRestyle = true
-            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: result.text)
+            view.edit(NSRange(location: 0, length: view.textStorage.length), result.text)
             view.selectedRange = NSRange(location: min(result.caret, view.textStorage.length), length: 0)
+            placeTitleLine()
             revealCaret(in: view)
         }
 
@@ -855,7 +863,7 @@ struct NoteEditor: UIViewRepresentable {
                 marker = (String(rest[m]) as NSString).length
             }
             let old = NSRange(location: line.location + indentLength, length: marker)
-            view.textStorage.replaceCharacters(in: old, with: prefix)
+            view.edit(old, prefix)
             let delta = (prefix as NSString).length - marker
             view.selectedRange = NSRange(location: max(old.location + (prefix as NSString).length, caret + delta), length: 0)
         }
@@ -894,11 +902,11 @@ struct NoteEditor: UIViewRepresentable {
             if content.isEmpty {
                 let above = line.location > 0 ? text.substring(with: text.lineRange(for: NSRange(location: line.location - 1, length: 0))) : ""
                 let lead = gap && !above.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\n" : ""
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: end - line.location), with: lead + block)
+                view.edit(NSRange(location: line.location, length: end - line.location), lead + block)
                 view.selectedRange = NSRange(location: line.location + (lead as NSString).length + caret, length: 0)
             } else {
                 let lead = gap ? "\n\n" : "\n"
-                view.textStorage.replaceCharacters(in: NSRange(location: end, length: 0), with: lead + block)
+                view.edit(NSRange(location: end, length: 0), lead + block)
                 view.selectedRange = NSRange(location: end + (lead as NSString).length + caret, length: 0)
             }
         }
@@ -935,14 +943,14 @@ struct NoteEditor: UIViewRepresentable {
             let free = stem == Vault.slug(title) || stem == Vault.titleStem(title)
             let link = free ? "[[\(title)]]" : "[[\(stem)|\(title)]]"
             let replaced = NSRange(location: line.location + marker, length: caret - line.location - marker)
-            view.textStorage.replaceCharacters(in: replaced, with: link)
+            view.edit(replaced, link)
             view.selectedRange = NSRange(location: replaced.location + (link as NSString).length, length: 0)
             Haptics.notify(.success)
         }
 
         private func insert(_ string: String, caretAfter: Int?, in view: UITextView) {
             let at = view.selectedRange.location
-            view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: string)
+            view.edit(NSRange(location: at, length: 0), string)
             view.selectedRange = NSRange(location: at + (caretAfter ?? (string as NSString).length), length: 0)
             revealCaret(in: view)
         }
@@ -1093,7 +1101,7 @@ struct NoteEditor: UIViewRepresentable {
             let words = (view.textStorage.string as NSString).substring(with: selection)
             guard !words.contains("\n"), !words.contains("]") else { return false }
             let link = "[\(words)](\(address))"
-            view.textStorage.replaceCharacters(in: selection, with: link)
+            view.edit(selection, link)
             view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
             textViewDidChange(view)
             return true
@@ -1139,7 +1147,7 @@ struct NoteEditor: UIViewRepresentable {
             if EditorPrefs.bulletAfterHeading, range.length == 0,
                rest.trimmingCharacters(in: .newlines).isEmpty,
                current.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
-                view.textStorage.replaceCharacters(in: range, with: "\n- ")
+                view.edit(range, "\n- ")
                 view.selectedRange = NSRange(location: range.location + 3, length: 0)
                 textViewDidChange(view)
                 revealCaret(in: view)
@@ -1154,7 +1162,7 @@ struct NoteEditor: UIViewRepresentable {
                     shiftIndent(by: -1, in: view)
                 } else if current.count == marker.count {
                     // Empty top-level item: drop the marker.
-                    view.textStorage.replaceCharacters(in: NSRange(location: line.location, length: (marker as NSString).length), with: "")
+                    view.edit(NSRange(location: line.location, length: (marker as NSString).length), "")
                     view.selectedRange = NSRange(location: line.location, length: 0)
                 } else {
                     let indent = String(marker.prefix { $0 == " " || $0 == "\t" })
@@ -1167,7 +1175,7 @@ struct NoteEditor: UIViewRepresentable {
                         let n = Int(marker.filter(\.isNumber)) ?? 0
                         next = indent + "\(n + 1). "
                     }
-                    view.textStorage.replaceCharacters(in: range, with: "\n" + next)
+                    view.edit(range, "\n" + next)
                     view.selectedRange = NSRange(location: range.location + 1 + (next as NSString).length, length: 0)
                 }
                 textViewDidChange(view)
@@ -1195,7 +1203,7 @@ struct NoteEditor: UIViewRepresentable {
             let caret = view.selectedRange.location
             let grown = (next as NSString).length - view.textStorage.length
             styler.needsFullRestyle = true
-            view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: next)
+            view.edit(NSRange(location: 0, length: view.textStorage.length), next)
             view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
             textViewDidChange(view)
         }
@@ -1323,7 +1331,7 @@ struct NoteEditor: UIViewRepresentable {
                 lines[i] = new
             }
             let joined = lines.joined(separator: "\n") + (trailing ? "\n" : "")
-            view.textStorage.replaceCharacters(in: range, with: joined)
+            view.edit(range, joined)
             view.selectedRange = NSRange(location: max(line.location, caret + caretDelta), length: 0)
         }
 
@@ -1339,7 +1347,7 @@ struct NoteEditor: UIViewRepresentable {
             // The last line of the note may have no newline.
             if !b.hasSuffix("\n") { b += "\n"; a = a.hasSuffix("\n") ? String(a.dropLast()) : a }
             let whole = NSUnionRange(sibling, mine)
-            view.textStorage.replaceCharacters(in: whole, with: b + a)
+            view.edit(whole, b + a)
             let offsetInBlock = caret - mine.location
             let newStart = up ? sibling.location : whole.location + (b as NSString).length
             view.selectedRange = NSRange(location: newStart + offsetInBlock, length: 0)
@@ -1578,7 +1586,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             guard let box = checkbox(at: point, in: view) else { return }
             let checked = (view.textStorage.string as NSString).substring(with: box) != " "
-            view.textStorage.replaceCharacters(in: box, with: checked ? " " : "x")
+            view.edit(box, checked ? " " : "x")
             (view as? NoteTextView)?.animateTick(at: (view.textStorage.string as NSString).lineRange(for: box).location)
             if checked {
                 Haptics.impact(.light)
@@ -1740,7 +1748,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        view.textStorage.replaceCharacters(in: range, with: "")
+        view.edit(range, "")
         blocksEdited()
         flush()
         let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }

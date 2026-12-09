@@ -230,7 +230,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
             let done = text.substring(with: mark) != " "
-            view.textStorage.replaceCharacters(in: mark, with: done ? " " : "x")
+            view.edit(mark, done ? " " : "x")
             view.animateTick(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()
@@ -356,7 +356,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             // A heading or a quote stands at the left margin; a list keeps its depth.
             let keepIndent = kind == .task || kind == .bullet || kind == .text
             let replaced = NSRange(location: line.location, length: (String(indent) as NSString).length + marker)
-            view.textStorage.replaceCharacters(in: replaced, with: (keepIndent ? String(indent) : "") + kind.prefix)
+            view.edit(replaced, (keepIndent ? String(indent) : "") + kind.prefix)
         }
     }
 
@@ -376,7 +376,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                 if let m = rest.range(of: #"^([-*+] |\d+\. |> ?|#{1,6} )"#, options: .regularExpression) {
                     marker = (String(rest[m]) as NSString).length
                 }
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location + (String(indent) as NSString).length, length: marker), with: "- [ ] ")
+                view.edit(NSRange(location: line.location + (String(indent) as NSString).length, length: marker), "- [ ] ")
                 line = (view.textStorage.string as NSString).lineRange(for: NSRange(location: start, length: 0))
             }
             let now = view.textStorage.string as NSString
@@ -385,7 +385,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             if newline { lineText.removeLast() }
             if let existing = lineText.range(of: #"\[\[\d{4}-\d{2}-\d{2}\]\]"#, options: .regularExpression) {
                 let r = NSRange(existing, in: lineText)
-                view.textStorage.replaceCharacters(in: NSRange(location: line.location + r.location, length: r.length), with: "[[\(date)]]")
+                view.edit(NSRange(location: line.location + r.location, length: r.length), "[[\(date)]]")
                 return
             }
             // Before a trailing `^id`, which stays last on the line.
@@ -395,7 +395,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             }
             let before = (lineText as NSString).substring(to: at)
             let lead = before.hasSuffix(" ") || before.isEmpty ? "" : " "
-            view.textStorage.replaceCharacters(in: NSRange(location: line.location + at, length: 0), with: "\(lead)[[\(date)]]")
+            view.edit(NSRange(location: line.location + at, length: 0), "\(lead)[[\(date)]]")
         }
         Haptics.notify(.success)
     }
@@ -431,7 +431,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             var copy = (view.textStorage.string as NSString).substring(with: range)
             var at = NSMaxRange(range)
             if !copy.hasSuffix("\n") { copy = "\n" + copy } else if at == view.textStorage.length && !copy.hasSuffix("\n") { at += 0 }
-            view.textStorage.replaceCharacters(in: NSRange(location: at, length: 0), with: copy)
+            view.edit(NSRange(location: at, length: 0), copy)
         }
         Haptics.impact(.light)
     }
@@ -449,7 +449,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         guard let view, let editor else { return }
         let ranges = starts.map { editor.blockRange(at: $0) }
         starts = []
-        for range in ranges.reversed() { view.textStorage.replaceCharacters(in: range, with: "") }
+        for range in ranges.reversed() { view.edit(range, "") }
         editor.blocksEdited()
         refresh()
         Haptics.impact(.medium)

@@ -23,6 +23,19 @@ are from the simulator on a synthetic vault, in `parity-native-2026-12-09/`.
 | Chat | (no Tauri shot) | `N09-chat.png` | None visible: greeting, suggestions, composer with scope and model | Checked |
 | Sync | (no Tauri shot) | `N10-sync.png` | None visible; errors show path, status and Cloudflare code | Checked |
 | Keyboard toolbar | (no Tauri shot) | `N11-keyboard-toolbar.png` | Icons were 22pt in the body ink; Tauri's are 20px in the muted ink | Fixed in 0.2.4 |
+| `/head` then Heading 2 writes `## ` and the caret waits after it | Same | `EditorParityTests.testSlashHeadingThenTyping` | Pass |
+| `/todo` finds To-do and writes `- [ ] ` | Same | `EditorParityTests.testSlashToDoAndEscapeClose` | Fixed in 0.2.4 (`todo` keyword) |
+| `/meet` inserts the Meeting template, merging its properties | Same | `NotePageTests.testSlashTemplate` | Fixed in 0.2.4 (app froze in a layout loop) |
+| `[[Area` offers the note; picking it closes the link, caret after `]]` | Same | `EditorParityTests.testWikiLinkPicker` | Pass |
+| `#dom` offers `domain/places`; picking adds the tag and a space | Same | `EditorParityTests.testTagPicker` | Fixed in 0.2.4 (tag list loads when the note opens) |
+| A URL pasted over selected words links them: `[Kore](url)` | Same | `EditorParityTests.testPasteLinkOverWords` | Pass |
+| Undo after Return in a list takes back the typing, then the new item | Same | `EditorParityTests.testUndoAfterListReturn` | Fixed in 0.2.4 |
+| Undo after a slash command gives back `/todo` | Same | `EditorParityTests.testUndoSlashCommand` | Fixed in 0.2.4 |
+| Undo after a picked link gives back the `[[` query | Same | `EditorParityTests.testUndoPickedLink` | Fixed in 0.2.4 |
+| Swipe a block to select, tap to add, Turn into, date; swipe a task right to complete | Selection via handle | `BlockTests` | Pass |
+| Start with a bullet, bullet after a heading, empty notes stay empty | Same | `WritingTests` | Pass |
+
+There is no `@` picker in the Tauri editor (only `[[` and `#`), so Native has none either.
 
 ## Editor (0.2.4)
 

@@ -18,6 +18,13 @@ final class WritingTests: XCTestCase {
 
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
+    /// The opened note's first line (the seeded bullet under the title): the
+    /// Daily pages under the note keep their editors in the tree, so a tap on
+    /// "a text view" can land on one that has no keyboard to give.
+    private func pageEditor() -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 240))
+    }
+
     private func shot(_ tag: String) {
         guard let dir = env["KORE_SHOTS"] else { return }
         let scheme = env["KORE_SCHEME"] ?? "light"
@@ -36,7 +43,7 @@ final class WritingTests: XCTestCase {
     func testStartWithBullet() {
         open("Blank one.md")
         shot("v20-writing-seed")
-        app.textViews.firstMatch.tap()
+        pageEditor().tap()
         p(1.0)
         app.typeText("Idea")
         p(1.2)
@@ -45,7 +52,7 @@ final class WritingTests: XCTestCase {
 
     func testBulletAfterHeading() {
         open("Blank two.md")
-        app.textViews.firstMatch.tap()
+        pageEditor().tap()
         p(1.0)
         // Out of the seeded bullet first, onto a plain line.
         app.typeText(XCUIKeyboardKey.delete.rawValue)
@@ -61,7 +68,7 @@ final class WritingTests: XCTestCase {
 
     func testUntouchedStaysEmpty() {
         open("Blank three.md")
-        app.textViews.firstMatch.tap()
+        pageEditor().tap()
         p(1.5)
         shot("v20-writing-caret")
         app.typeText("ab")

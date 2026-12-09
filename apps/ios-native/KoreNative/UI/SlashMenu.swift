@@ -89,7 +89,7 @@ final class SlashMenu: UIView {
             case .heading1: ["h1", "title"]
             case .heading2: ["h2", "subtitle"]
             case .heading3: ["h3"]
-            case .todo: ["task", "checkbox", "check"]
+            case .todo: ["todo", "task", "checkbox", "check"]
             case .bullet: ["ul", "unordered"]
             case .numbered: ["ol", "ordered"]
             case .quote: ["blockquote"]

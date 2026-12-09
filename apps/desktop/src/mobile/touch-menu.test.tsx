@@ -11,7 +11,9 @@ describe('swallowDismissingTap', () => {
     document.body.append(target)
     const heard: string[] = []
     for (const type of ['mousedown', 'mouseup', 'click']) {
-      document.body.addEventListener(type, () => heard.push(type))
+      document.body.addEventListener(type, () => {
+        heard.push(type)
+      })
     }
     return { target, heard }
   }

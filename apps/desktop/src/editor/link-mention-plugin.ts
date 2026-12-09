@@ -152,14 +152,15 @@ function blockDecorations(
 
 let generation = 0
 
-const linkMentionKey = new PluginKey<DecorationSet>('kore-link-mentions')
-
 /** The ProseMirror plugin behind `LinkMentions`. */
 export function createLinkMentionPlugin(options: LinkMentionOptions): Plugin<DecorationSet> {
-  // A new plugin (its marks may now fetch favicons) draws new pills: the
-  // widgets' keys differ, so ProseMirror does not keep the old ones.
+  // A new plugin (its marks may now fetch favicons) draws new pills. Its
+  // own key keeps a reconfigured editor from carrying the old plugin's
+  // pills over as its state, and new widget keys keep ProseMirror from
+  // reusing their DOM.
   generation += 1
   const drawn = generation
+  const linkMentionKey = new PluginKey<DecorationSet>('kore-link-mentions')
   const decorate: TextblockDecorator = (block, pos) => blockDecorations(block, pos, options, drawn)
   return new Plugin<DecorationSet>({
     key: linkMentionKey,

@@ -167,7 +167,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         view.zoomBar = bar
         view.webEmbeds?.textChanged()
         view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: false)
-        view.setNeedsLayout()
+        view.chromeChanged()
     }
 
     func zoomOut() {
@@ -178,7 +178,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         if let offset = zoomOffset { view.setContentOffset(offset, animated: false) }
         zoomOffset = nil
         Haptics.selection()
-        view.setNeedsLayout()
+        view.chromeChanged()
     }
 
     /// Ask AI on whole blocks: their text, as a selection.

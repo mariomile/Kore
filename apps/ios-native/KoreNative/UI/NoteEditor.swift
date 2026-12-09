@@ -211,6 +211,7 @@ struct NoteEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
+        ScrollProbe.log("make_view \(path)")
         view.delegate = c
         view.backgroundColor = background
         view.tintColor = Tokens.accent
@@ -241,7 +242,7 @@ struct NoteEditor: UIViewRepresentable {
                 c.chrome.isPage = true
                 c.chrome.relayout = { [weak view] in
                     guard let view, view.window != nil else { return }
-                    view.setNeedsLayout()
+                    view.chromeChanged()
                     view.layoutIfNeeded()
                 }
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
@@ -325,12 +326,12 @@ struct NoteEditor: UIViewRepresentable {
         let onThisDay = context.coordinator.chrome.onThisDay
         if onThisDay != context.coordinator.shownOnThisDay {
             context.coordinator.shownOnThisDay = onThisDay
-            DispatchQueue.main.async { view.setNeedsLayout() }
+            DispatchQueue.main.async { view.chromeChanged() }
         }
         guard context.coordinator.chrome.backlinks != backlinks else { return }
         context.coordinator.chrome.backlinks = backlinks
         // The footer redraws on the next turn; then it can be measured.
-        DispatchQueue.main.async { view.setNeedsLayout() }
+        DispatchQueue.main.async { view.chromeChanged() }
     }
 
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
@@ -408,6 +409,7 @@ struct NoteEditor: UIViewRepresentable {
 
         func load() {
             guard let view = textView else { return }
+            ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
             let stored = (try? vault.read(path)) ?? ""
             base = stored
             seedText = stored.isEmpty ? seedProvider?() : nil
@@ -488,14 +490,35 @@ struct NoteEditor: UIViewRepresentable {
             chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
                 guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
+                // Sync and the lists say a note changed when its file was only
+                // touched, or rewritten with what this page already shows (a
+                // pull of our own push, a retried run). Reloading then threw
+                // the whole layout away under the reader's finger: blank
+                // stretches, and the page back at the top.
+                guard let disk = try? self.vault.read(self.path), disk != self.base else {
+                    ScrollProbe.log("disk_change_ignored \(self.path)")
+                    return
+                }
                 let caret = view.selectedRange
                 if saved(view.textStorage.string) == self.base {
-                    self.load()
-                    view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+                    self.reloadKeepingPlace(caret: caret)
                 } else {
                     self.mergeFromDisk(caret: caret.location)
                 }
             }
+        }
+
+        /// The file really changed and nothing typed here waits: show the
+        /// new text where the reader was, not back at the top.
+        private func reloadKeepingPlace(caret: NSRange) {
+            guard let view = textView as? NoteTextView else { return }
+            let offset = view.contentOffset
+            load()
+            view.selectedRange = NSRange(location: min(caret.location, view.textStorage.length), length: 0)
+            view.chromeChanged()
+            view.layoutIfNeeded()
+            let most = max(-view.adjustedContentInset.top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+            view.setContentOffset(CGPoint(x: offset.x, y: min(max(-view.adjustedContentInset.top, offset.y), most)), animated: false)
         }
 
         /// The file changed under typing not saved yet (a task added from
@@ -729,6 +752,10 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The card stays by its slash while the page scrolls.
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if ScrollProbe.on, let tlm = (scrollView as? UITextView)?.textLayoutManager {
+                let vp = tlm.textViewportLayoutController.viewportBounds
+                ScrollProbe.log(String(format: "tick offset=%.0f size=%.0f usage=%.0f viewport=%.0f..%.0f tracking=%d gap=%.0f", scrollView.contentOffset.y, scrollView.contentSize.height, tlm.usageBoundsForTextContainer.maxY, vp.minY, vp.maxY, scrollView.isTracking || scrollView.isDecelerating ? 1 : 0, ScrollProbe.blankGap(in: scrollView as! UITextView)))
+            }
             scrollView.reportToTabBar()
             // Past the title (below the header) the bar shows it.
             let past = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > (textView?.textContainerInset.top ?? 0) + 40
@@ -948,7 +975,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             web?.textChanged()
             styler.restyleBlocks(view.textStorage)
-            guard !offsets.isEmpty else { (view as? NoteTextView)?.setNeedsLayout(); return }
+            guard !offsets.isEmpty else { (view as? NoteTextView)?.chromeChanged(); return }
             styler.restyleLines(view.textStorage, at: Array(offsets))
             // Pictures change the page's height: the headings moved.
             (view as? NoteTextView)?.outlineChanged()
@@ -1158,7 +1185,7 @@ struct NoteEditor: UIViewRepresentable {
             let head = String(text[..<body.startIndex])
             guard head != chrome.head else { return }
             chrome.head = head
-            DispatchQueue.main.async { [weak self] in self?.textView?.setNeedsLayout() }
+            DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
         }
 
         /// Replaces the text with what `change` makes of it (nil keeps it), the

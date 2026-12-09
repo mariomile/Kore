@@ -47,6 +47,14 @@ Measured from Tauri's iPhone CSS (`src/styles/index.css`, meowdown `style.css`, 
 | Backspace at start of an item | Unwraps it | Same | Matches |
 | Toolbar order | Slash, list, checklist, link, tag, outdent, indent, up, down, image, then dismiss | Same | Matches; the last three scroll in on a 402pt screen |
 
+## Editor behaviour checklist
+
+Each row is checked by a UI test on the simulator (synthetic vaults only).
+
+| Behaviour | Tauri | Test | Status |
+|---|---|---|---|
+| A long note scrolls down and back without the page jumping, reloading or opening blank stretches, also while sync keeps reporting the note | Holds still | `EditorScrollTests.testLongNoteScrollsWithoutJumpsOrGaps` (bench/make-scroll-vault.py; findings: `feedback/2026-12-09/scroll-jump/FINDINGS.md`) | Fixed in 0.2.4 |
+
 ## Deliberate Native differences
 
 

@@ -210,6 +210,7 @@ fn typed_note_path(folder: Option<&str>, stem: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     graph: &Graph,
     json: bool,
@@ -218,11 +219,25 @@ pub fn run(
     tag_args: &[String],
     sets: &[String],
     stdin: bool,
+    folder: Option<&str>,
 ) -> Result<(), CliError> {
     let title = title.trim();
     if title.is_empty() {
         return Err(CliError::Usage("the note needs a title".to_string()));
     }
+    let folder = match folder {
+        Some(value) => {
+            let trimmed = value.trim();
+            let trimmed = trimmed.strip_suffix('/').unwrap_or(trimmed);
+            if !kore_graph_paths::is_note_folder(trimmed) {
+                return Err(CliError::Usage(format!(
+                    "--folder must be a vault-relative path such as 'projects/acme': no '..', leading '/', backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got '{value}'."
+                )));
+            }
+            Some(trimmed)
+        }
+        None => None,
+    };
     let mut tags: Vec<String> = Vec::new();
     for tag_arg in tag_args {
         let tag = tag_arg.trim().trim_start_matches('#');
@@ -296,7 +311,10 @@ pub fn run(
         } else {
             format!("{slug}-{ordinal}")
         };
-        let rel_path = typed_note_path(schema.folder.as_deref(), &stem);
+        let rel_path = match folder {
+            Some(folder) => format!("{folder}/{stem}.md"),
+            None => typed_note_path(schema.folder.as_deref(), &stem),
+        };
         let absolute = graph.root.join(&rel_path);
         if !create_noclobber(&absolute, &content)? {
             continue;

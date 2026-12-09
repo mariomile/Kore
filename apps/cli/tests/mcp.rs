@@ -180,3 +180,78 @@ fn notes_are_resources_and_prompts_under_read_only_and_private_notes_stay_hidden
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert!(!replies[5].to_string().contains("zebra zebra"));
 }
+
+#[test]
+fn create_note_files_a_note_in_a_folder_and_refuses_one_that_could_escape_or_hide_it() {
+    let fixture = graph();
+    let call = |id: u64, arguments: Value| {
+        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": "create_note", "arguments": arguments } })
+    };
+    let rejected = [
+        json!("../x"),
+        json!("a/../x"),
+        json!("/abs"),
+        json!(r"a\b"),
+        json!(".kore"),
+        json!("a/.hidden"),
+        json!("a//b"),
+        json!("assets"),
+        json!("Audio-Memos/x"),
+        json!(""),
+        json!(3),
+    ];
+    let mut messages = vec![
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": { "protocolVersion": "2025-06-18", "capabilities": {},
+                        "clientInfo": { "name": "test", "version": "0" } } }),
+        call(2, json!({ "title": "Plan", "folder": "projects/acme/" })),
+        // The file name collides inside the folder, so it gets the `-2` suffix there.
+        call(3, json!({ "title": "Plan!", "folder": "projects/acme" })),
+        call(4, json!({ "title": "Plain" })),
+    ];
+    for (index, folder) in rejected.iter().enumerate() {
+        messages.push(call(
+            10 + index as u64,
+            json!({ "title": "Nope", "folder": folder }),
+        ));
+    }
+    let input: String = messages
+        .iter()
+        .map(|message| format!("{message}\n"))
+        .collect();
+    let output = kore_stdin(&fixture, &["mcp"], &input);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let replies: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    for reply in &replies[1..4] {
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+    }
+    assert!(fixture.root().join("projects/acme/plan.md").is_file());
+    assert!(fixture.root().join("projects/acme/plan-2.md").is_file());
+    assert!(fixture.root().join("notes/plain.md").is_file());
+
+    for reply in &replies[4..] {
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+    }
+    assert!(!fixture.root().join("x").exists());
+    let nope = count_files_named(fixture.root(), "nope.md");
+    assert_eq!(nope, 0);
+}
+
+fn count_files_named(dir: &std::path::Path, name: &str) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .map(|path| {
+            if path.is_dir() {
+                count_files_named(&path, name)
+            } else {
+                usize::from(path.file_name().is_some_and(|file| file == name))
+            }
+        })
+        .sum()
+}

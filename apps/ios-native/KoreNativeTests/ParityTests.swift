@@ -87,6 +87,8 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(CloudError.reason("Service Unavailable"), "Service Unavailable")
         XCTAssertNil(CloudError.reason("<!DOCTYPE html><h1>Error 1102</h1>"))
         XCTAssertNil(CloudError.reason("error code: 1101"))
+        let quota = "Kore Cloud used up Cloudflare's free daily database allowance. It starts again at 00:00 UTC, or right away on Workers Paid."
+        XCTAssertEqual(CloudError.reason("{\"error\":\"\(quota)\"}"), quota)
         XCTAssertEqual(CloudError.http(503, "{\"error\":\"D1 is overloaded\"}", path: "/sync/changes?since=1").errorDescription,
                        "Kore Cloud had a problem (/sync/changes: 503: D1 is overloaded). Kore tries again in a moment.")
     }

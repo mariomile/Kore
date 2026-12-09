@@ -514,8 +514,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             default: (Tokens.bodySize, .semibold)
             }
             let p = NSMutableParagraphStyle()
-            // Tauri's `1.25em 0 0.4em`, none above a heading that opens the note.
-            p.paragraphSpacingBefore = line.location == 0 ? 0 : (1.25 * size).rounded()
+            // Tauri's `1.25em 0 0.4em`, none above a heading that opens the
+            // note (after its frontmatter, when it has one).
+            p.paragraphSpacingBefore = isTitleLine(text, line) ? 0 : (1.25 * size).rounded()
             p.paragraphSpacing = (0.4 * size).rounded()
             p.lineHeightMultiple = level == 1 ? 1.2 * size / Tokens.prose(size, weight).lineHeight : 1.25 * size / Tokens.prose(size, weight).lineHeight
             s.addAttributes([

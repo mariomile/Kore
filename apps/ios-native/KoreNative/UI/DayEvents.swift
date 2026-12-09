@@ -64,7 +64,10 @@ struct DayEventsStrip: View {
     @State private var pending: String?
 
     var body: some View {
-        Group {
+        // A stack, never empty as a view: on a Group whose only child is
+        // still hidden (no events loaded yet) the task never ran, so none
+        // were ever looked up.
+        VStack(spacing: 0) {
             if calendar.access == .granted, !calendar.events.isEmpty {
                 VStack(spacing: Tokens.space1) {
                     ForEach(calendar.events, id: \.eventIdentifier) { event in
@@ -100,17 +103,11 @@ struct DayEventsStrip: View {
         .contentShape(Rectangle())
     }
 
-    /// A row pressed: one step up the surface ramp, rounded.
-    private struct RowPressStyle: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .background(RoundedRectangle(cornerRadius: Tokens.radiusLg).fill(Color(token: Tokens.surfaceHover).opacity(configuration.isPressed ? 1 : 0)))
-        }
-    }
-
     private func add(_ event: EKEvent) {
         let vault = store.vault
-        let title = event.title ?? "Meeting"
+        // As Tauri: a blank title is "Meeting", never an empty note name.
+        let trimmed = (event.title ?? "").trimmingCharacters(in: .whitespaces)
+        let title = trimmed.isEmpty ? "Meeting" : trimmed
         let people = (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name)
         let time = event.startDate.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
         let day = self.day

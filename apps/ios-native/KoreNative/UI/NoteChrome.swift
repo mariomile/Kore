@@ -289,6 +289,9 @@ final class NoteTextView: UITextView {
             chromeKey = key
             layOutChrome(width: width)
         }
+        // Every frame, outside the key: the live cards follow the scroll
+        // (made near the viewport, dropped past it).
+        webEmbeds?.place()
         placeOutline()
         if let zoomBar {
             let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
@@ -337,7 +340,6 @@ final class NoteTextView: UITextView {
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)
-        webEmbeds?.place()
     }
 
     /// Leaves room under the title line for `belowTitle`: an exclusion as

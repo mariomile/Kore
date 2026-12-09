@@ -272,9 +272,11 @@ actor CloudSyncEngine {
             } catch CloudError.http(let code, let body, let path) where code >= 500 {
                 // A page of large notes can be more than the Worker holds at
                 // once (Cloudflare 1101, 1102): ask for fewer, down to one
-                // note. A plain 503 is the service being unavailable, not the
-                // page's size: asking again at once only adds load.
-                let tooBig = code != 503 || CloudError.cloudflareCode(body) != nil
+                // note. A plain 503 is the service being unavailable, and an
+                // error the Worker explained itself (a reason in the body) is
+                // not the page's size either: asking again at once only adds
+                // load to a service already in trouble.
+                let tooBig = CloudError.cloudflareCode(body) != nil || (code != 503 && CloudError.reason(body) == nil)
                 guard tooBig, limit > 1 else { throw CloudError.http(code, body, path: path) }
                 limit = max(1, limit / 4)
                 continue

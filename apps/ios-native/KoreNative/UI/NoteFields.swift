@@ -189,6 +189,10 @@ final class NoteChromeModel {
     private(set) var values: [(key: String, value: FrontmatterValue)] = []
     private(set) var schemas: [TagSchema] = []
     var backlinks: [Backlink]?
+    /// A daily note's "On this day", with the day it is for (nil elsewhere).
+    var onThisDay: OnThisDay?
+    @ObservationIgnored var onThisDayDate = Date()
+    var onThisDayYear: Int { Calendar.current.component(.year, from: onThisDayDate) }
     /// The page has scrolled past the title: the bar shows it instead.
     var pastTitle = false
     /// The note has sections to jump between: the bar offers its outline.

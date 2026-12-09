@@ -1,0 +1,484 @@
+import SwiftUI
+
+/// How a type's page shows its notes, as Tauri's mobile type page
+/// (apps/desktop/src/mobile/collection): a table, the default there and
+/// here, or the list of rows.
+enum TypeView: String, CaseIterable {
+    case table, list
+
+    var label: String {
+        switch self {
+        case .table: "Table"
+        case .list: "List"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .table: "TableView"
+        case .list: "List"
+        }
+    }
+}
+
+/// A type's notes under its view row (Tauri's `MobileViewBar`): the view
+/// pill on the left (Table or List), the view options on the right (the
+/// order of the rows). Both are kept per type.
+struct TypeCollection: View {
+    let type: NoteType
+    let zoom: Namespace.ID
+    var query = ""
+    let open: (NoteSummary) -> Void
+    let openFolder: (String) -> Void
+    @AppStorage private var view: TypeView
+    @AppStorage private var sort: NoteListScreen.Sort
+
+    init(type: NoteType, zoom: Namespace.ID, query: String = "", open: @escaping (NoteSummary) -> Void, openFolder: @escaping (String) -> Void) {
+        self.type = type
+        self.zoom = zoom
+        self.query = query
+        self.open = open
+        self.openFolder = openFolder
+        _view = AppStorage(wrappedValue: .table, "kore.type.view.\(type.key)")
+        _sort = AppStorage(wrappedValue: .titleAsc, "kore.type.sort.\(type.key)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            viewBar
+                .padding(.horizontal, Tokens.space4)
+                .padding(.top, Tokens.space2)
+                .padding(.bottom, Tokens.space2)
+            switch view {
+            case .table:
+                TypeTable(type: type, query: query, sort: sort, open: open)
+            case .list:
+                TypeNotesView(type: type, zoom: zoom, query: query, sort: sort, open: open, openFolder: openFolder)
+                    .padding(.top, Tokens.space2)
+            }
+        }
+        .animation(.snappy, value: view)
+    }
+
+    private var viewBar: some View {
+        HStack(spacing: Tokens.space2) {
+            Menu {
+                ForEach(TypeView.allCases, id: \.self) { option in
+                    Button {
+                        Haptics.selection()
+                        view = option
+                    } label: {
+                        if option == view {
+                            Label(option.label, image: "Check")
+                        } else {
+                            Label(option.label, image: option.icon)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    KoreIcon(name: view.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(view.label)
+                        .font(.inter(14, .medium))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                    KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                .padding(.leading, Tokens.space3)
+                .padding(.trailing, 10)
+                .frame(height: 36)
+                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+            }
+            .accessibilityLabel("View: \(view.label)")
+            Spacer(minLength: 0)
+            Menu {
+                Section("Sort by") {
+                    sortOption(.titleAsc, "Title, A to Z")
+                    sortOption(.titleDesc, "Title, Z to A")
+                    sortOption(.updatedDesc, "Last updated, newest first")
+                    sortOption(.updatedAsc, "Last updated, oldest first")
+                }
+            } label: {
+                let lit = sort != .titleAsc
+                KoreIcon(name: "Sliders", size: 18)
+                    .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .accessibilityLabel("View options")
+            .accessibilityValue(sort.summary)
+        }
+    }
+
+    private func sortOption(_ option: NoteListScreen.Sort, _ title: String) -> some View {
+        Button {
+            Haptics.selection()
+            sort = option
+        } label: {
+            if option == sort { Label(title, image: "Check") } else { Text(title) }
+        }
+    }
+}
+
+extension NoteListScreen.Sort {
+    /// A type's notes in this order: by title, or by when they last changed.
+    func ordered(_ notes: [NoteSummary]) -> [NoteSummary] {
+        switch field {
+        case .title:
+            notes.sorted {
+                let order = $0.displayTitle.localizedStandardCompare($1.displayTitle)
+                return ascending ? order == .orderedAscending : order == .orderedDescending
+            }
+        case .updated:
+            notes.sorted { ascending ? $0.modified < $1.modified : $0.modified > $1.modified }
+        }
+    }
+}
+
+/// A type's notes as a table (Tauri's `CollectionTable` on the phone): a
+/// sticky header with `#`, Title and one column per field of the type, each
+/// with its kind's glyph; one 44pt row per note, single-line cells cut with
+/// an ellipsis, gridlines between rows and columns. `#` and Title stay put
+/// while the fields scroll sideways under them. A row opens its note.
+struct TypeTable: View {
+    let type: NoteType
+    var query = ""
+    var sort: NoteListScreen.Sort = .titleAsc
+    let open: (NoteSummary) -> Void
+    @Environment(VaultStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @State private var values: [String: [String: FrontmatterValue]] = [:]
+    /// How far the fields have scrolled sideways: the header follows it.
+    @State private var scrollX: CGFloat = 0
+    /// The width the fields have beside Title.
+    @State private var paneWidth: CGFloat = 0
+
+    /// Tauri's `MOBILE_TABLE_ROW_HEIGHT`, `HEADER_HEIGHT`, `NUMBER_WIDTH`, `TITLE_WIDTH`.
+    static let rowHeight: CGFloat = 44
+    static let headerHeight: CGFloat = 36
+    static let numberWidth: CGFloat = 32
+    static let titleWidth: CGFloat = 166
+    private static let cellPadding: CGFloat = 10
+
+    var body: some View {
+        let all = sort.ordered(store.notes(ofType: type.key))
+        let words = TypeSearch.words(query)
+        let rows = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
+        Group {
+            if rows.isEmpty && !words.isEmpty {
+                EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
+                    .padding(.top, 40)
+                    .frame(maxWidth: .infinity)
+            } else if rows.isEmpty {
+                EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
+                    .padding(.top, 60)
+                    .frame(maxWidth: .infinity)
+            } else {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { index, note in
+                                    frozenRow(index + 1, note)
+                                }
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                VStack(spacing: 0) {
+                                    ForEach(rows) { note in fieldRow(note) }
+                                }
+                                .frame(minWidth: paneWidth, alignment: .leading)
+                            }
+                            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
+                                scrollX = max(0, x)
+                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                            .overlay(alignment: .leading) { frozenShadow }
+                        }
+                    } header: {
+                        header
+                    }
+                }
+            }
+        }
+        .task(id: all.map(\.path) + [String(store.revision)]) {
+            let vault = store.vault, paths = all.map(\.path)
+            values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 0) {
+            headerCell("#", icon: nil, width: Self.numberWidth, alignment: .center)
+                .gridLine(.trailing)
+            headerCell("Title", icon: "Note", width: Self.titleWidth)
+                .gridLine(.trailing, strong: true)
+            HStack(spacing: 0) {
+                ForEach(type.properties, id: \.key) { property in
+                    headerCell(property.name, icon: Self.icon(property.type), width: Self.width(property.type),
+                               alignment: Self.numeric(property.type) ? .trailing : .leading)
+                        .gridLine(.trailing)
+                }
+            }
+            .fixedSize()
+            .offset(x: -scrollX)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            .overlay(alignment: .leading) { frozenShadow }
+        }
+        .frame(height: Self.headerHeight)
+        .background {
+            ZStack {
+                Color(token: Tokens.surfaceApp)
+                Color(token: Tokens.surfaceHover).opacity(0.4)
+            }
+        }
+        .gridLine(.top)
+        .gridLine(.bottom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((["Title"] + type.properties.map(\.name)).joined(separator: ", "))
+    }
+
+    private func headerCell(_ name: String, icon: String?, width: CGFloat, alignment: Alignment = .leading) -> some View {
+        HStack(spacing: 6) {
+            if let icon {
+                KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            Text(name)
+                .font(.inter(12, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, Self.cellPadding)
+        .frame(width: width, height: Self.headerHeight, alignment: alignment)
+    }
+
+    /// The soft depth under Title once the fields slide beneath it.
+    private var frozenShadow: some View {
+        LinearGradient(colors: [Color(token: Tokens.scrim).opacity(scheme == .dark ? 0.36 : 0.1), .clear],
+                       startPoint: .leading, endPoint: .trailing)
+            .frame(width: 10)
+            .opacity(scrollX > 0.5 ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: scrollX > 0.5)
+            .allowsHitTesting(false)
+    }
+
+    // MARK: Rows
+
+    private func frozenRow(_ number: Int, _ note: NoteSummary) -> some View {
+        HStack(spacing: 0) {
+            Text("\(number)")
+                .font(.inter(11))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
+                .frame(width: Self.numberWidth, height: Self.rowHeight)
+                .gridLine(.trailing)
+                .accessibilityHidden(true)
+            Button { open(note) } label: {
+                Text(note.displayTitle)
+                    .font(.inter(14, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, Self.cellPadding)
+                    .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(CellPressStyle())
+            .gridLine(.trailing, strong: true)
+            .accessibilityLabel(note.displayTitle)
+        }
+        .gridLine(.bottom)
+    }
+
+    private func fieldRow(_ note: NoteSummary) -> some View {
+        let stored = values[note.path] ?? [:]
+        return Button { open(note) } label: {
+            HStack(spacing: 0) {
+                ForEach(type.properties, id: \.key) { property in
+                    cell(stored[property.key], property)
+                        .padding(.horizontal, Self.cellPadding)
+                        .frame(width: Self.width(property.type), height: Self.rowHeight,
+                               alignment: Self.numeric(property.type) ? .trailing : property.type == "checkbox" ? .center : .leading)
+                        .clipped()
+                        .gridLine(.trailing)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CellPressStyle())
+        .gridLine(.bottom)
+        .accessibilityLabel(([note.displayTitle] + type.properties.compactMap { property in
+            stored[property.key].map { "\(property.name) \($0.items.map(NoteField.linkLabel).joined(separator: ", "))" }
+        }).joined(separator: ", "))
+    }
+
+    /// One field's value as its kind reads (Tauri's `CollectionCell`).
+    @ViewBuilder private func cell(_ value: FrontmatterValue?, _ property: SchemaProperty) -> some View {
+        let items = value?.items.filter { !$0.isEmpty } ?? []
+        let kind = property.type
+        if kind == "checkbox" {
+            let on: Bool = { if case let .bool(b) = value { b } else { value?.text.lowercased() == "true" } }()
+            KoreIcon(name: on ? "CheckCircle" : "Circle", size: 16)
+                .foregroundStyle(Color(token: on ? Tokens.accent : Tokens.textMuted))
+        } else if ["relation", "relations", "reverse", "person"].contains(kind), items.contains(where: { $0.hasPrefix("[[") }) {
+            HStack(spacing: Tokens.space1) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: Tokens.space1) {
+                        KoreIcon(name: "Note", size: 12).foregroundStyle(Color(token: Tokens.textMuted))
+                        Text(NoteField.linkLabel(item)).lineLimit(1)
+                    }
+                    .font(.inter(12, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
+                    .fixedSize(horizontal: items.count > 1, vertical: false)
+                }
+            }
+        } else if kind == "select" || kind == "status", let first = items.first {
+            HStack(spacing: 6) {
+                Circle().fill(Color(token: StatusInk.tone(for: first))).frame(width: 6, height: 6)
+                Text(first).lineLimit(1)
+            }
+            .font(.inter(12, .medium))
+            .foregroundStyle(Color(token: Tokens.textSecondary))
+            .padding(.horizontal, Tokens.space2)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
+        } else if kind == "multiselect", !items.isEmpty {
+            HStack(spacing: Tokens.space1) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    Text(item)
+                        .font(.inter(12, .medium))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .lineLimit(1)
+                        .padding(.horizontal, Tokens.space2)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
+                        .fixedSize()
+                }
+            }
+        } else {
+            Text(Self.text(value, kind))
+                .font(.inter(13))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    /// Every field of the note as its cell reads, for the search.
+    private func cells(_ note: NoteSummary) -> [String] {
+        let stored = values[note.path] ?? [:]
+        return type.properties.compactMap { property in
+            stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") }
+        }
+    }
+
+    // MARK: Columns
+
+    private static let isoDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .iso8601)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// A plain cell's words: a day as a short date, a rating as stars, a
+    /// link as its title.
+    static func text(_ value: FrontmatterValue?, _ kind: String) -> String {
+        guard let value else { return "" }
+        switch kind {
+        case "date", "created", "updated":
+            let raw = value.text
+            guard raw.count >= 10, let day = isoDay.date(from: String(raw.prefix(10))) else { return raw }
+            return day.formatted(.dateTime.month(.abbreviated).day().year())
+        case "rating":
+            guard case let .number(n) = value, n >= 1, n <= 5 else { return value.text }
+            return String(repeating: "★", count: Int(n)) + String(repeating: "☆", count: 5 - Int(n))
+        default:
+            return value.items.map(NoteField.linkLabel).joined(separator: ", ")
+        }
+    }
+
+    static func numeric(_ kind: String) -> Bool { kind == "number" || kind == "rating" }
+
+    /// Tauri's `mobileColumnWidth`: tight enough to show a peek of the next column.
+    static func width(_ kind: String) -> CGFloat {
+        switch kind {
+        case "checkbox": 68
+        case "number", "rating": 92
+        case "select", "status": 120
+        case "date", "created", "updated": 124
+        case "text", "multiselect", "relations", "reverse", "files": 172
+        default: 144
+        }
+    }
+
+    /// Tauri's `PROPERTY_TYPE_ICONS`: one glyph per kind.
+    static func icon(_ kind: String) -> String {
+        switch kind {
+        case "text": "Pencil"
+        case "number": "Hash"
+        case "checkbox": "CheckCircle"
+        case "date": "Calendar"
+        case "created": "CalendarClock"
+        case "updated", "reverse": "History"
+        case "select": "SortVertical"
+        case "multiselect": "List"
+        case "url": "Link"
+        case "relation": "WikiLink"
+        case "relations": "Graph"
+        case "person": "User"
+        case "status": "Flag"
+        case "files": "Paperclip"
+        case "email": "Inbox"
+        case "phone": "Phone"
+        case "rating": "Star"
+        default: "Pencil"
+        }
+    }
+}
+
+/// A table cell pressed: the surface steps up a tone, nothing moves.
+private struct CellPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color(token: configuration.isPressed ? Tokens.surfaceHover : .clear))
+    }
+}
+
+private extension View {
+    /// A table's gridline on one edge: the hairline, or the stronger rule
+    /// that frames the columns that stay put.
+    func gridLine(_ edge: Edge, strong: Bool = false) -> some View {
+        overlay(alignment: edge.alignment) {
+            Rectangle()
+                .fill(Color(token: strong ? Tokens.rule : Tokens.border))
+                .frame(width: edge == .leading || edge == .trailing ? 1 : nil,
+                       height: edge == .top || edge == .bottom ? 1 : nil)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+private extension Edge {
+    var alignment: Alignment {
+        switch self {
+        case .top: .top
+        case .bottom: .bottom
+        case .leading: .leading
+        case .trailing: .trailing
+        }
+    }
+}

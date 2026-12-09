@@ -274,6 +274,7 @@ struct SettingsSheet: View {
                 }
                 .frame(minHeight: 56)
             }
+            .listRowInsets(EdgeInsets(top: Tokens.space3, leading: Tokens.space4, bottom: Tokens.space3, trailing: Tokens.space4))
             .accessibilityIdentifier("vault-card")
         }
         .listRowSeparator(.hidden)
@@ -287,6 +288,8 @@ struct SettingsSheet: View {
                         .badge(value(page).map { Text($0) })
                         .frame(minHeight: 44)
                     }
+                    // Tauri's rows: 44pt, no extra padding above and below.
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space4, bottom: 0, trailing: Tokens.space4))
                 }
             }
             .listRowSeparator(.hidden)

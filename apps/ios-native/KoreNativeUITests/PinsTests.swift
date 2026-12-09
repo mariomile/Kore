@@ -36,7 +36,7 @@ final class PinsTests: XCTestCase {
         p(seconds)
     }
 
-    /// A row's label carries its count ("Projects, 3").
+    /// A row's label carries its count ("Projects, 3 notes").
     private func row(_ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label), ")).firstMatch
     }
@@ -76,13 +76,13 @@ final class PinsTests: XCTestCase {
     }
 
     func testFolderActionsPin() {
-        tap("Projects, 3")
+        tap("Projects, 3 notes")
         tap("More", 0.8)
         tap("Folder actions")
         XCTAssertTrue(app.buttons["Unpin from Notes"].firstMatch.waitForExistence(timeout: 3))
         shot("v27-folder-pin")
         tap("Unpin from Notes")
         tap("Back")
-        XCTAssertFalse(app.buttons["Projects, 3"].firstMatch.exists, "unpinned from the home")
+        XCTAssertFalse(app.buttons["Projects, 3 notes"].firstMatch.exists, "unpinned from the home")
     }
 }

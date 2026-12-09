@@ -129,9 +129,11 @@ struct TasksScreen: View {
                 }
                 .padding(.horizontal, Tokens.space4)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Tokens.space2) {
-                        ForEach(TaskView.allCases) { item in
-                            FilterChip(title: item.title, icon: item.icon, active: view == item, menu: false, count: item == .done ? nil : counts[item]) {
+                    HStack(spacing: 6) {
+                        // Kore's views; ticked tasks come back through the
+                        // filters' Completed switch, as on Kore's iPhone.
+                        ForEach(TaskView.allCases.filter { $0 != .done }) { item in
+                            TaskViewChip(title: item.title, count: counts[item] ?? 0, active: view == item) {
                                 withAnimation(.snappy) { view = item }
                             }
                         }
@@ -204,6 +206,8 @@ struct TasksScreen: View {
             if view == .done || filters.archived { await store.loadCompletedTasks() }
         }
         .onAppear {
+            // Done has no tab any more: its tasks are the Completed filter.
+            if view == .done { view = .inbox; filters.archived = true }
             Perf.shared.end("tasks_open")
             rebuildProjects()
             order = Self.rank(store.tasks, pinned: pinnedPaths, projects: projects, layout: store.daily)
@@ -790,5 +794,34 @@ struct TaskFiltersSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A task view tab (mobile/screens/tasks.tsx): the name and its count in a
+/// 32pt pill, accent-soft when it is the open view. The tap reaches 44pt.
+private struct TaskViewChip: View {
+    let title: String
+    let count: Int
+    let active: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title).font(.inter(14))
+                    .foregroundStyle(Color(token: active ? Tokens.text : Tokens.textMuted))
+                Text("\(count)").font(.inter(12)).monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .lineLimit(1)
+            .padding(.horizontal, Tokens.space3)
+            .frame(height: 32)
+            .background(Capsule().fill(Color(token: active ? Tokens.accentSoft : Tokens.surfaceHover)))
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+        .accessibilityLabel("\(title), \(count)")
     }
 }

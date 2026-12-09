@@ -100,16 +100,20 @@ final class ShowPillTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
-    func testShowPillPicksAType() {
+    /// No Show pill (as Tauri): the type is the Filter sheet's Show choice.
+    func testFilterShowPicksAType() {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All notes")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
-        let pill = app.buttons["Show"].firstMatch
-        XCTAssertTrue(pill.waitForExistence(timeout: 4))
-        pill.tap()
+        XCTAssertFalse(app.buttons["Show"].exists, "no Show pill")
+        let filter = app.buttons["Filter"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 4))
+        filter.tap()
         Thread.sleep(forTimeInterval: 0.8)
         shot("v29-show-menu")
         XCTAssertTrue(item("No type").waitForExistence(timeout: 3))
         app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "Person\\W+3")).firstMatch.tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        app.buttons["Done"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.2)
         shot("v29-show-type")
         XCTAssertTrue(shows("Ada Lovelace"))

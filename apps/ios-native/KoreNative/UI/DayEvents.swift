@@ -41,12 +41,6 @@ final class DayCalendar {
         reload()
     }
 
-    func requestAccess() async {
-        let granted = (try? await store.requestFullAccessToEvents()) ?? false
-        access = granted ? .granted : .denied
-        reload()
-    }
-
     private func reload() {
         shown = CalendarPrefs.enabled
         guard access == .granted, shown else { events = []; return }
@@ -64,8 +58,6 @@ struct DayEventsStrip: View {
     let calendar: DayCalendar
     let added: (String) -> Void
     @Environment(VaultStore.self) private var store
-    @AppStorage("kore.daily.calendarPromptHidden") private var promptHidden = false
-    @AppStorage(CalendarPrefs.key) private var calendarOn = true
     @State private var adding: EKEvent?
 
     var body: some View {
@@ -83,32 +75,7 @@ struct DayEventsStrip: View {
                     .padding(.horizontal, Tokens.space5)
                 }
                 .scrollIndicators(.hidden)
-            case .unknown where !promptHidden && calendarOn:
-                HStack(spacing: Tokens.space2) {
-                    Button {
-                        Task { await calendar.requestAccess() }
-                    } label: {
-                        HStack(spacing: Tokens.space2) {
-                            KoreIcon(name: "Calendar", size: 18)
-                            Text("Show today's events").font(.inter(14, .medium))
-                        }
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .padding(.horizontal, Tokens.space4)
-                        .frame(minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    Button { withAnimation(.snappy) { promptHidden = true } } label: {
-                        KoreIcon(name: "Close", size: 16)
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hide")
-                    Spacer()
-                }
-                .padding(.horizontal, Tokens.space5)
+            // No prompt on the page: calendar access is asked from Settings, as on Kore's iPhone.
             default:
                 EmptyView()
             }

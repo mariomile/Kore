@@ -192,6 +192,9 @@ struct NoteEditor: UIViewRepresentable {
     var chrome = NoteChromeModel()
     /// A footer of backlinks without a header (a day in Daily).
     var withBacklinks = false
+    /// What scrolls above the text on a page without a folder header (the
+    /// day's title and events in Daily, which scroll away as on Tauri).
+    var pageHeader: AnyView? = nil
     /// Called with a `[[link]]` target when one is tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Notes to offer while typing `[[query`.
@@ -216,20 +219,40 @@ struct NoteEditor: UIViewRepresentable {
         view.delegate = c
         view.backgroundColor = background
         view.tintColor = Tokens.accent
-        view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space5 - 5, bottom: 120, right: Tokens.space5 - 5)
+        // Tauri's phone gutter: 16pt, the title's and the body's left edge alike.
+        view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space4 - 5, bottom: 120, right: Tokens.space4 - 5)
         view.textContainerInset = view.baseInsets
         if folder != nil || withBacklinks {
-            let footer = UIHostingController(rootView: BacklinksFooter(model: c.chrome).repaintsWithAppearance())
+            let footer = UIHostingController(rootView: VStack(spacing: 0) {
+                BacklinksFooter(model: c.chrome)
+                OnThisDayFooter(model: c.chrome)
+            }.repaintsWithAppearance().ignoresSafeArea(.keyboard))
             footer.view.backgroundColor = .clear
+            // Laid in the text, not the screen: the keyboard must not push it up.
+            footer.safeAreaRegions = []
             c.hosts = [footer]
             view.footer = footer.view
+            // Tauri's note screen and day slide: `min-h-[30dvh]` on the editor.
+            view.bodyMinHeight = UIScreen.main.bounds.height * 0.3
+            if folder == nil, let pageHeader {
+                let header = UIHostingController(rootView: pageHeader.repaintsWithAppearance().ignoresSafeArea(.keyboard))
+                header.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                header.safeAreaRegions = []
+                c.hosts.append(header)
+                view.header = header.view
+            }
             if let folder {
                 let header = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome).repaintsWithAppearance())
                 header.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                header.safeAreaRegions = []
                 c.hosts.append(header)
                 view.header = header.view
                 let fields = UIHostingController(rootView: NoteHeader(folder: folder, model: c.chrome, part: .fields).repaintsWithAppearance())
                 fields.view.backgroundColor = .clear
+                // Laid in the text, not the screen: the keyboard must not push it up.
+                fields.safeAreaRegions = []
                 c.hosts.append(fields)
                 view.belowTitle = fields.view
             }
@@ -296,7 +319,14 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func updateUIView(_ view: NoteTextView, context: Context) {
-        guard folder != nil || withBacklinks, context.coordinator.chrome.backlinks != backlinks else { return }
+        guard folder != nil || withBacklinks else { return }
+        // Read here so a day's "On this day" arriving lays the footer out again.
+        let onThisDay = context.coordinator.chrome.onThisDay
+        if onThisDay != context.coordinator.shownOnThisDay {
+            context.coordinator.shownOnThisDay = onThisDay
+            DispatchQueue.main.async { view.setNeedsLayout() }
+        }
+        guard context.coordinator.chrome.backlinks != backlinks else { return }
         context.coordinator.chrome.backlinks = backlinks
         // The footer redraws on the next turn; then it can be measured.
         DispatchQueue.main.async { view.setNeedsLayout() }
@@ -325,6 +355,8 @@ struct NoteEditor: UIViewRepresentable {
         let chrome: NoteChromeModel
         /// The header's and footer's hosting controllers, kept alive here.
         var hosts: [UIViewController] = []
+        /// The "On this day" the footer was last laid out with.
+        var shownOnThisDay: OnThisDay?
         weak var textView: UITextView?
         weak var placeholder: UILabel?
         var blockDrag: BlockDrag?

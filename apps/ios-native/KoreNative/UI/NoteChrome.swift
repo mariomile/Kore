@@ -23,7 +23,7 @@ struct NoteHeader: View {
         case .fields:
             if model.fieldsBelowTitle, model.week == nil {
                 fields
-                    .padding(.horizontal, Tokens.space5)
+                    .padding(.horizontal, Tokens.space4)
                     .padding(.top, Tokens.space2)
                     .padding(.bottom, Tokens.space3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -62,7 +62,7 @@ struct NoteHeader: View {
                     }
                     if !model.fieldsBelowTitle { fields }
                 }
-                .padding(.horizontal, Tokens.space5)
+                .padding(.horizontal, Tokens.space4)
             }
             .padding(.top, Tokens.space1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,12 +162,18 @@ struct NoteHeader: View {
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
 final class NoteTextView: UITextView {
+    /// Cards drawn in one solid tone over the page, slices overlapping:
+    /// a scaled copy (a backlink's snippet) shows no seams between lines.
+    var solidCards = false
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }
     /// The type, tags and fields, laid under the note's `#` title line
     /// (`titleLine`) with the text after it flowing below them.
     var belowTitle: UIView? { didSet { oldValue?.removeFromSuperview(); belowTitle.map(addSubview) } }
     var titleLine: NSRange? { didSet { setNeedsLayout() } }
     var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview) } }
+    /// The least room the text takes before the footer, as Tauri's note
+    /// screen (`min-h-[30dvh]`): backlinks never sit right under the title.
+    var bodyMinHeight: CGFloat = 0
     /// The text's own insets, before room for the header and footer.
     var baseInsets = UIEdgeInsets.zero
     /// The pictures embeds draw (`MarkerFragment` asks for their pixels).
@@ -222,6 +228,28 @@ final class NoteTextView: UITextView {
     /// Where the keyboard sits on screen, nil while it is down.
     private static let keyboard = KeyboardFrame()
 
+    private struct MeasureKey: Equatable { let edits: Int; let width: CGFloat }
+    /// What the footer's place was last measured for.
+    private var measuredKey: MeasureKey?
+    /// Counts the text's edits and restyles, so the footer is measured again.
+    private var editGeneration = 0
+    private var editObserver: NSObjectProtocol?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard editObserver == nil, window != nil else { return }
+        editObserver = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: textStorage, queue: .main) { [weak self] _ in
+            self?.editGeneration += 1
+            self?.setNeedsLayout()
+        }
+    }
+
+    /// The text's laid-out height changed (a card measured, a picture
+    /// arrived): the footer moves to the new end.
+    override var contentSize: CGSize {
+        didSet { if footer != nil, oldValue.height != contentSize.height { setNeedsLayout() } }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width
@@ -241,8 +269,22 @@ final class NoteTextView: UITextView {
             // Where the text ends now, from the laid-out lines: the content
             // size lags an edit, and the footer must never sit over a new
             // last line.
-            let textEnd = max(laidOutTextEnd(top: insets.top).map { $0 + Tokens.space4 } ?? contentSize.height, insets.top)
+            let textEnd = max(laidOutTextEnd(top: insets.top).map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: height)
+            // The text can finish laying out after this pass (a card, a
+            // byline measured): look again once it has, and move if it grew.
+            let top = insets.top
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let footer = self.footer else { return }
+                // The header (title, properties) can also settle late, and the
+                // text, and the footer with it, starts below it.
+                if let header = self.header, abs(header.sizeThatFits(CGSize(width: self.bounds.width, height: .greatestFiniteMagnitude)).height - header.frame.height) > 0.5 {
+                    self.setNeedsLayout()
+                    return
+                }
+                guard let end = self.laidOutTextEnd(top: top) else { return }
+                if abs(max(end + Tokens.space4, top + self.bodyMinHeight) - footer.frame.minY) > 0.5 { self.setNeedsLayout() }
+            }
             insets.bottom += height
         }
         if textContainerInset != insets { textContainerInset = insets }
@@ -273,6 +315,9 @@ final class NoteTextView: UITextView {
         let current = textContainer.exclusionPaths.first?.bounds
         if current != room {
             textContainer.exclusionPaths = room.map { [UIBezierPath(rect: $0)] } ?? []
+            // The text below moved: the footer's place is measured again.
+            measuredKey = nil
+            setNeedsLayout()
         }
     }
 
@@ -362,12 +407,23 @@ final class NoteTextView: UITextView {
     /// view's coordinates.
     private func laidOutTextEnd(top: CGFloat) -> CGFloat? {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        // TextKit only estimates the lines it has not laid out: a card's
+        // tall lines read short, and the footer would land over the text.
+        // Once per edit (or new width), everything above the end is laid out.
+        let key = MeasureKey(edits: editGeneration, width: textContainer.size.width)
+        if measuredKey != key {
+            layout.ensureLayout(for: content.documentRange)
+            measuredKey = key
+        }
         var end: CGFloat?
         layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             end = fragment.layoutFragmentFrame.maxY
             return false
         }
-        return end.map { $0 + top }
+        // The reverse walk can land on a fragment still placed by estimate;
+        // the laid-out text's own extent never reads short.
+        let used = layout.usageBoundsForTextContainer.maxY
+        return end.map { max($0, used) + top }
     }
 
     /// Scrolls just enough that the caret's line, with a little room around

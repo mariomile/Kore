@@ -121,25 +121,29 @@ final class XByline: NSObject {
         }
         x = face.maxX + Tokens.space3
 
-        // Right to left: the pill, then the day.
+        // Tauri's right column: the day over the pill (accent ink one step
+        // above the card), each right-aligned; the name stops short of the wider.
         var right = rect.maxX
-        if let pill {
-            let font = Tokens.inter(12, .medium)
-            let label = NSAttributedString(string: pill, attributes: [.font: font, .foregroundColor: ink(Tokens.textSecondary)])
-            let size = label.size()
-            let frame = CGRect(x: right - size.width - 2 * Tokens.space2, y: rect.midY - 12, width: size.width + 2 * Tokens.space2, height: 24)
-            ink(Tokens.surfaceActive).setFill()
-            UIBezierPath(roundedRect: frame, cornerRadius: 12).fill()
-            label.draw(at: CGPoint(x: frame.minX + Tokens.space2, y: frame.midY - size.height / 2))
-            right = frame.minX - Tokens.space2
-        }
-        if let date {
-            let label = NSAttributedString(string: date, attributes: [.font: Tokens.inter(13), .foregroundColor: ink(Tokens.textMuted)])
-            let size = label.size()
-            if right - size.width > x + 60 {
-                label.draw(at: CGPoint(x: right - size.width, y: rect.midY - size.height / 2))
-                right -= size.width + Tokens.space2
+        let dateLabel = date.map { NSAttributedString(string: $0, attributes: [.font: Tokens.inter(13), .foregroundColor: ink(Tokens.textMuted)]) }
+        let pillLabel = pill.map { NSAttributedString(string: $0, attributes: [.font: Tokens.inter(12, .medium), .foregroundColor: ink(Tokens.accent)]) }
+        let dateSize = dateLabel?.size() ?? .zero
+        let pillSize = pillLabel.map { CGSize(width: $0.size().width + 2 * Tokens.space2, height: 20) } ?? .zero
+        let column = max(dateSize.width, pillSize.width)
+        if column > 0, right - column > x + 60 {
+            let gap: CGFloat = dateLabel != nil && pillLabel != nil ? 2 : 0
+            var y = rect.midY - (dateSize.height + gap + pillSize.height) / 2
+            if let dateLabel {
+                dateLabel.draw(at: CGPoint(x: right - dateSize.width, y: y))
+                y += dateSize.height + gap
             }
+            if let pillLabel {
+                let frame = CGRect(x: right - pillSize.width, y: y, width: pillSize.width, height: pillSize.height)
+                ink(Tokens.surfaceActive).setFill()
+                UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).fill()
+                let size = pillLabel.size()
+                pillLabel.draw(at: CGPoint(x: frame.minX + Tokens.space2, y: frame.midY - size.height / 2))
+            }
+            right -= column + Tokens.space2
         }
 
         // The name over the handle, cut short before the day.

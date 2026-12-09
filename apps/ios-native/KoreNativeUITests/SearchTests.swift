@@ -53,7 +53,7 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
-    private var field: XCUIElement { app.textFields["Search"] }
+    private var field: XCUIElement { app.textFields["Search anything…"] }
 
     /// Notes tab, then its "All notes" row.
     private func openAll() {
@@ -145,7 +145,7 @@ final class SearchTests: XCTestCase {
         shot("tag-suggestions")
         work.tap()
         p(0.8)
-        XCTAssertEqual(field.value as? String, "Search", "the pick leaves the field empty (placeholder)")
+        XCTAssertEqual(field.value as? String, "Search anything…", "the pick leaves the field empty (placeholder)")
         XCTAssertTrue(filterOn(1), "the tag becomes a filter")
         XCTAssertTrue(shown("Deep work") && shown("Draft ideas") && shown("Old idea"), "nested tags count")
         XCTAssertFalse(shown("Pinned thing"))
@@ -187,7 +187,7 @@ final class SearchTests: XCTestCase {
     func testUpdatedRange() {
         launch()
         openAll()
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 340, dy: 327)).tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filter'")).firstMatch.tap()
         p(1.2)
         let updatedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
         if !updatedRow.isHittable { dragUp(); p(1) }
@@ -276,8 +276,7 @@ final class SearchTests: XCTestCase {
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         name.typeText("Kore Two")
-        // The alert's Rename button (by position: the query also finds the actions sheet's row).
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 275, dy: 360)).tap()
+        app.alerts.buttons["Rename"].firstMatch.tap()
         waitFor("the folder was renamed on disk") { exists("Projects/Kore Two/Roadmap.md") && !exists("Projects/Kore") }
         shot("folder-renamed")
 

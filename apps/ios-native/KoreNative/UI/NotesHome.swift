@@ -156,18 +156,20 @@ private struct Card<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0, content: content)
-            .padding(.vertical, Tokens.space2)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl * 1.25, style: .continuous).fill(Color(token: Tokens.surface)))
+            .padding(Tokens.space1)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .overlay(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).strokeBorder(Color(token: Tokens.border), lineWidth: 1 / UIScreen.main.scale * 2))
             .padding(.horizontal, Tokens.space4)
     }
 }
 
-/// One row of the home: a round icon, the name, a count and a chevron.
+/// One row of the home, as Tauri's folder row: the icon on a soft tile,
+/// the name over its detail ("12 notes", "Type · 3 notes"), a chevron.
 private struct PlaceRow: View {
     let icon: String
     var glyph: String? = nil
     let title: String
-    let count: Int?
+    var detail: String? = nil
     var muted = false
     /// The row's action in the accent (Add folder or type).
     var accent = false
@@ -192,23 +194,34 @@ private struct PlaceRow: View {
             }
             Button(action: action) {
                 HStack(spacing: Tokens.space3) {
-                    PlaceIcon(symbol: icon, glyph: glyph, size: 40, muted: muted && !accent)
-                    Text(title)
-                        .font(.inter(17, .medium))
-                        .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
-                        .lineLimit(1)
-                    Spacer(minLength: Tokens.space2)
-                    if let count {
-                        Text(count.formatted())
-                            .font(.inter(15))
-                            .foregroundStyle(Color(token: Tokens.textMuted))
-                            .monospacedDigit()
+                    ZStack {
+                        RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover))
+                        if let glyph {
+                            Text(glyph).font(.system(size: 16))
+                        } else {
+                            KoreIcon(name: icon, size: 18).foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.textMuted))
+                        }
                     }
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.inter(16))
+                            .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
+                            .lineLimit(1)
+                        if let detail {
+                            Text(detail)
+                                .font(.inter(13))
+                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: Tokens.space2)
                     if chevron && !editing {
                         KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
-                .padding(.horizontal, Tokens.space3)
+                .padding(.horizontal, Tokens.space2)
                 .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
@@ -218,8 +231,12 @@ private struct PlaceRow: View {
                 handle.transition(.opacity)
             }
         }
-        .padding(.horizontal, Tokens.space1)
     }
+}
+
+/// "1 note" / "212 notes", as Tauri's rows.
+private func noteCountLabel(_ count: Int) -> String {
+    "\(count.formatted()) \(count == 1 ? "note" : "notes")"
 }
 
 /// The home under the search field: Pinned (folders and types from
@@ -252,7 +269,7 @@ struct NotesHomeList: View {
                     .frame(minHeight: 44)
                 }
             }
-            .padding(.horizontal, Tokens.space5)
+            .padding(.horizontal, Tokens.space4 * 2)
             Card {
                 if empty {
                     Text("Keep the folders and types you open most here.")
@@ -267,17 +284,17 @@ struct NotesHomeList: View {
                         .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
                 }
                 ForEach(pinnedNotes) { note in
-                    PlaceRow(icon: "Note", title: note.displayTitle, count: nil, muted: true, editing: editing, unpin: {
+                    PlaceRow(icon: "Note", title: note.displayTitle, muted: true, editing: editing, unpin: {
                         Task { await store.setPinned(false, note: note) }
                     }) { openNote(note) }
                 }
                 if editing || empty {
-                    PlaceRow(icon: "Plus", title: "Add folder or type", count: nil, accent: true, chevron: false) { adding = true }
+                    PlaceRow(icon: "Plus", title: "Add folder or type", accent: true, chevron: false) { adding = true }
                 }
             }
-            .padding(.bottom, Tokens.space4)
+            .padding(.bottom, Tokens.space6)
             Card {
-                PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, muted: true, action: allNotes)
+                PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), muted: true, action: allNotes)
             }
         }
         .onChange(of: empty) { _, now in if now { editing = false } }
@@ -300,13 +317,13 @@ struct NotesHomeList: View {
         switch pin.kind {
         case .folder:
             PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: label(pin),
-                     count: pin.target == store.daily.folder ? nil : store.noteCount(in: pin.target),
+                     detail: noteCountLabel(store.noteCount(in: pin.target)),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
-            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.notes(ofType: pin.target).count,
+            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), detail: "Type · " + noteCountLabel(store.notes(ofType: pin.target).count),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         }
@@ -661,13 +678,14 @@ struct TypeNotesView: View {
     let type: NoteType
     let zoom: Namespace.ID
     var query = ""
+    var sort: NoteListScreen.Sort = .titleAsc
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
     @Environment(VaultStore.self) private var store
     @State private var values: [String: [String: FrontmatterValue]] = [:]
 
     var body: some View {
-        let all = store.notes(ofType: type.key).sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        let all = sort.ordered(store.notes(ofType: type.key))
         let words = TypeSearch.words(query)
         let notes = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
         Group {
@@ -798,9 +816,17 @@ enum StatusInk {
 /// Filter on All notes: what to show, then Tag, Property, Linked to and
 /// Updated. Each filter opens its own picker; an active one clears with ×.
 struct NotesFilterSheet: View {
-    /// A folder page's notes, files or both; nil on All notes, whose Show
-    /// pill sits beside the Filter chip.
+    struct Choice: Identifiable {
+        let value: NoteListScreen.Show
+        let title: String
+        var count: Int? = nil
+        var id: NoteListScreen.Show { value }
+    }
+
+    /// What the list shows: a folder's notes, files or both; on All notes
+    /// also No type and each type.
     var show: Binding<NoteListScreen.Show>?
+    var choices: [Choice] = []
     let tags: [String]
     let property: String?
     let linkedTo: String?
@@ -813,19 +839,17 @@ struct NotesFilterSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if show != nil {
-                    Section {
-                        choice(.both, "Show notes and files")
-                        choice(.notes, "Only notes")
-                        choice(.files, "Only files")
-                    } header: { SectionTitle(text: "Show") }
-                }
                 Section {
                     filter(.tags, "Tag", icon: "Hash", value: tags.isEmpty ? nil : tags.map { "#" + $0 }.joined(separator: ", "))
                     filter(.property, "Property", icon: "Sliders", value: property)
                     filter(.linkedTo, "Linked to", icon: "WikiLink", value: linkedTo)
                     filter(.updated, "Updated", icon: "History", value: updated)
                 } header: { SectionTitle(text: "Filter by") }
+                if show != nil {
+                    Section {
+                        ForEach(choices) { item in choice(item.value, item.count.map { "\(item.title) · \($0)" } ?? item.title) }
+                    } header: { SectionTitle(text: "Show") }
+                }
             }
             .koreList()
             .navigationTitle("Filter")

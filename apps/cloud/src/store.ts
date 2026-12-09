@@ -1,5 +1,5 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
-import { deletionPressure, folderMap, type FolderCount } from './cache'
+import { before, deletionPressure, folderMap, type FolderCount } from './cache'
 import { describeNote } from './note'
 import { HISTORY_DAYS, SCHEMA } from './schema'
 import type { FeedRead } from './sync'
@@ -116,11 +116,6 @@ function toVersion(row: VersionRow): NoteVersion {
     replacedBy: row.replaced_by,
     deleted: row.deleted === 1,
   }
-}
-
-/** The ISO time `ms` before `iso`. */
-function before(iso: string, ms: number): string {
-  return new Date(Date.parse(iso) - ms).toISOString()
 }
 
 /** The parsed parts of a note the search index needs. */

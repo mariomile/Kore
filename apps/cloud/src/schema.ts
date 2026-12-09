@@ -119,4 +119,23 @@ export const SCHEMA: readonly string[] = [
     size INTEGER NOT NULL,
     stored_at TEXT NOT NULL
   )`,
+  // Live notes and files, counted by triggers for the mass-deletion guard: a
+  // count(*) on every push read the whole vault (Cloudflare bills D1 by rows
+  // read). Seeded once from the tables, before the triggers keep it.
+  ...['notes', 'files'].flatMap((table) => [
+    `INSERT INTO counters(name, value)
+       SELECT 'live:${table}', (SELECT count(*) FROM ${table} WHERE deleted = 0)
+       WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'live:${table}')`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_ai AFTER INSERT ON ${table} WHEN new.deleted = 0 BEGIN
+      UPDATE counters SET value = value + 1 WHERE name = 'live:${table}';
+    END`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_au AFTER UPDATE OF deleted ON ${table}
+      WHEN old.deleted IS NOT new.deleted BEGIN
+      UPDATE counters SET value = value + (CASE WHEN new.deleted = 0 THEN 1 ELSE -1 END)
+        WHERE name = 'live:${table}';
+    END`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_ad AFTER DELETE ON ${table} WHEN old.deleted = 0 BEGIN
+      UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
+    END`,
+  ]),
 ]

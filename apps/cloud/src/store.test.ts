@@ -148,20 +148,33 @@ describe('NoteStore folder map', () => {
 })
 
 describe('NoteStore deletion pressure', () => {
-  it('counts the vault once an hour and takes later deletions off that count', async () => {
-    let now = '2026-11-09T10:00:00.000Z'
-    const clocked = new NoteStore(fakeD1().binding, () => now)
+  it('keeps the live count exact through creations, deletions and re-creations', async () => {
+    const db = fakeD1().binding
+    const clocked = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
     await clocked.ensureSchema()
     await clocked.writeMany(
       ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
     )
     expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
-    now = '2026-11-09T10:10:00.000Z'
-    await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
     await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 1 })
-    now = '2026-11-09T11:20:00.000Z'
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+    await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
+    await clocked.write({ path: 'b.md', source: '# B2\n', baseVersion: 1 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 1 })
+    await clocked.write({ path: 'a.md', source: '# Back\n', baseVersion: 0 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 5, recentlyDeleted: 0 })
+  })
+
+  it('seeds the count once from a vault stored before the counter existed', async () => {
+    const db = fakeD1().binding
+    const older = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await older.ensureSchema()
+    await older.writeMany(
+      ['a', 'b', 'c'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    await db.prepare(`DELETE FROM counters WHERE name = 'live:notes'`).run()
+    await older.ensureSchema()
+    await older.ensureSchema()
+    expect(await older.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 0 })
   })
 })
 

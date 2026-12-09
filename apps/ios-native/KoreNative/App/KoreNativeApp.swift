@@ -60,6 +60,7 @@ struct KoreNativeApp: App {
     init() {
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
+        ScrollProbe.startSyncNotices()
     }
 
     struct PairLink: Identifiable { let url: String; var id: String { url } }

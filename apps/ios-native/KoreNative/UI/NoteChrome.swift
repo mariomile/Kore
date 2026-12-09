@@ -161,7 +161,7 @@ final class NoteTextView: UITextView {
     /// The type, tags and fields, laid under the note's `#` title line
     /// (`titleLine`) with the text after it flowing below them.
     var belowTitle: UIView? { didSet { oldValue?.removeFromSuperview(); belowTitle.map(addSubview) } }
-    var titleLine: NSRange? { didSet { setNeedsLayout() } }
+    var titleLine: NSRange? { didSet { chromeChanged() } }
     var footer: UIView? { didSet { oldValue?.removeFromSuperview(); footer.map(addSubview) } }
     /// The least room the text takes before the footer, as Tauri's note
     /// screen (`min-h-[30dvh]`): backlinks never sit right under the title.
@@ -239,12 +239,66 @@ final class NoteTextView: UITextView {
     /// The text's laid-out height changed (a card measured, a picture
     /// arrived): the footer moves to the new end.
     override var contentSize: CGSize {
-        didSet { if footer != nil, oldValue.height != contentSize.height { setNeedsLayout() } }
+        didSet {
+            if oldValue.height != contentSize.height { ScrollProbe.log(String(format: "content_size %.0f -> %.0f offset=%.0f tracking=%d", oldValue.height, contentSize.height, contentOffset.y, isTracking || isDecelerating ? 1 : 0)) }
+            if footer != nil, oldValue.height != contentSize.height { chromeChanged() }
+        }
+    }
+
+    override var contentOffset: CGPoint {
+        didSet {
+            guard ScrollProbe.on else { return }
+            let delta = contentOffset.y - oldValue.y
+            // A finger moves the page a few points a frame; a jump is a big
+            // move nobody's finger made, or any move against the drag.
+            if abs(delta) > 120 || (!isTracking && !isDecelerating && abs(delta) > 40) {
+                ScrollProbe.log(String(format: "offset_jump %.0f -> %.0f tracking=%d decel=%d by=%@", oldValue.y, contentOffset.y, isTracking ? 1 : 0, isDecelerating ? 1 : 0, ScrollProbe.caller()))
+            }
+        }
+    }
+
+    override var textContainerInset: UIEdgeInsets {
+        didSet { if oldValue != textContainerInset { ScrollProbe.log(String(format: "inset top %.0f -> %.0f bottom %.0f -> %.0f", oldValue.top, textContainerInset.top, oldValue.bottom, textContainerInset.bottom)) } }
+    }
+
+    /// What the header, footer and room under the title were last measured
+    /// for. A frame of scrolling changes none of it: UIKit lays a scroll view
+    /// out on every frame of a scroll, and measuring the SwiftUI header and
+    /// footer there (and setting the exclusion again) dropped frames on a
+    /// phone, so the lines below the viewport were drawn late, at TextKit's
+    /// estimate, and snapped into place (bench/feedback/2026-12-09/scroll-jump).
+    private struct ChromeKey: Equatable { let size: CGSize; let edits: Int; let chrome: Int; let content: CGFloat }
+    private var chromeKey: ChromeKey?
+    private var chromeRevision = 0
+
+    /// Something above or below the text may have changed size (the header's
+    /// fields, the backlinks, a picture, the title line): measure again on
+    /// the next layout pass.
+    func chromeChanged() {
+        chromeRevision += 1
+        setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width
+        let key = ChromeKey(size: bounds.size, edits: editGeneration, chrome: chromeRevision, content: contentSize.height)
+        if key != chromeKey {
+            chromeKey = key
+            layOutChrome(width: width)
+        }
+        placeOutline()
+        if let zoomBar {
+            let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
+            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: 40)
+            bringSubviewToFront(zoomBar)
+        }
+        updateCaret()
+    }
+
+    /// The header and footer measured and placed, the text's insets made
+    /// room for them, and the fields' room under the title.
+    private func layOutChrome(width: CGFloat) {
         let text = textContainer.size.width - 2 * textContainer.lineFragmentPadding
         if text > 0, text != textWidth {
             textWidth = text
@@ -271,24 +325,17 @@ final class NoteTextView: UITextView {
                 // The header (title, properties) can also settle late, and the
                 // text, and the footer with it, starts below it.
                 if let header = self.header, abs(header.sizeThatFits(CGSize(width: self.bounds.width, height: .greatestFiniteMagnitude)).height - header.frame.height) > 0.5 {
-                    self.setNeedsLayout()
+                    self.chromeChanged()
                     return
                 }
                 guard let end = self.laidOutTextEnd(top: top) else { return }
-                if abs(max(end + Tokens.space4, top + self.bodyMinHeight) - footer.frame.minY) > 0.5 { self.setNeedsLayout() }
+                if abs(max(end + Tokens.space4, top + self.bodyMinHeight) - footer.frame.minY) > 0.5 { self.chromeChanged() }
             }
             insets.bottom += height
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)
-        placeOutline()
         webEmbeds?.place()
-        if let zoomBar {
-            let size = zoomBar.sizeThatFits(CGSize(width: width - 2 * Tokens.space4, height: 44))
-            zoomBar.frame = CGRect(x: Tokens.space4, y: contentOffset.y + adjustedContentInset.top + Tokens.space2, width: min(size.width, width - 2 * Tokens.space4), height: 40)
-            bringSubviewToFront(zoomBar)
-        }
-        updateCaret()
     }
 
     /// Leaves room under the title line for `belowTitle`: an exclusion as
@@ -299,20 +346,25 @@ final class NoteTextView: UITextView {
         if let titleLine, let bottom = lineBottom(titleLine) {
             let height = belowTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
             if height > 0 {
-                room = CGRect(x: 0, y: bottom, width: textContainer.size.width, height: height)
+                // On whole pixels: the title's bottom came back 68.76 one pass
+                // and 68.7599999 the next, and every new exclusion path throws
+                // away the layout of the whole note, mid-scroll.
+                let scale = max(1, traitCollection.displayScale)
+                room = CGRect(x: 0, y: (bottom * scale).rounded() / scale, width: textContainer.size.width, height: (height * scale).rounded() / scale)
                 belowTitle.frame = CGRect(x: 0, y: textContainerInset.top + bottom, width: width, height: height)
             }
         }
         belowTitle.isHidden = room == nil
         let current = textContainer.exclusionPaths.first?.bounds
         if current != room {
+            ScrollProbe.log("exclusion \(String(describing: current)) -> \(String(describing: room)) offset=\(contentOffset.y)")
             textContainer.exclusionPaths = room.map { [UIBezierPath(rect: $0)] } ?? []
             // The text below moved: the footer's place is measured again,
             // and the lines on screen are laid out now, so none blank out
             // for a frame while TextKit catches up.
             measuredKey = nil
             textLayoutManager?.textViewportLayoutController.layoutViewport()
-            setNeedsLayout()
+            chromeChanged()
         }
     }
 
@@ -424,6 +476,7 @@ final class NoteTextView: UITextView {
         // Once per edit (or new width), everything above the end is laid out.
         let key = MeasureKey(edits: editGeneration, width: textContainer.size.width)
         if measuredKey != key {
+            ScrollProbe.log(String(format: "ensure_layout edits=%d usage_before=%.0f", editGeneration, layout.usageBoundsForTextContainer.maxY))
             layout.ensureLayout(for: content.documentRange)
             measuredKey = key
         }
@@ -443,7 +496,7 @@ final class NoteTextView: UITextView {
     /// (a list carried on with Return, a removed marker) skip UIKit's own
     /// caret scrolling, which also measures before the new line is laid out.
     func revealCaret() {
-        setNeedsLayout()
+        chromeChanged()
         layoutIfNeeded()
         guard let end = selectedTextRange?.end else { return }
         scrollRectToVisible(caretRect(for: end).insetBy(dx: 0, dy: -Tokens.space2), animated: false)
@@ -460,7 +513,7 @@ final class NoteTextView: UITextView {
 
     func outlineChanged() {
         headingTops = nil
-        setNeedsLayout()
+        chromeChanged()
     }
 
     /// Pinned at the middle of the visible page as it scrolls; away while

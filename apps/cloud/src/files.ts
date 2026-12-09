@@ -1,3 +1,4 @@
+import { deletionPressure } from './cache'
 import {
   FILES_FREE_LIMIT_BYTES,
   MAX_FILE_BYTES,
@@ -137,15 +138,7 @@ export class FileStore {
 
   /** Live files, and files deleted in the last `windowMs`. */
   async deletionPressure(windowMs: number): Promise<{ live: number; recentlyDeleted: number }> {
-    const since = new Date(Date.parse(this.#now()) - windowMs).toISOString()
-    const row = await this.#db
-      .prepare(
-        `SELECT (SELECT count(*) FROM files WHERE deleted = 0) AS live,
-           (SELECT count(*) FROM files WHERE deleted = 1 AND updated_at > ?1) AS recentlyDeleted`,
-      )
-      .bind(since)
-      .first<{ live: number; recentlyDeleted: number }>()
-    return row ?? { live: 0, recentlyDeleted: 0 }
+    return await deletionPressure(this.#db, 'files', this.#now(), windowMs)
   }
 
   /** Apply compare-and-swap writes in one batch; losers come back with the file as it is now. */

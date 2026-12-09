@@ -131,7 +131,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             blocks.shift(at: editedRange.location, by: delta)
             // A card's lines draw as one piece: an edit in it restyles it
             // whole (a callout's kind, a table's column widths).
+            // A lazy continuation line takes its indent from the item above,
+            // and that item its gap from the line below: both restyle.
             var range = lines
+            if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
+            if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
             if let card = EditorSyntax.xCard(text, lines) { range = NSUnionRange(range, card.item) }
             if let callout = EditorSyntax.callout(text, lines) { range = NSUnionRange(range, callout.block) }
             if let table = EditorSyntax.table(text, lines) { range = NSUnionRange(range, table.block) }
@@ -227,7 +231,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 styleLine(storage, text, content, active: active)
                 hidePageId(storage, text, content, active: active)
-                if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }) {
+                // Tauri shows a heading's fold chevron on hover: here on the
+                // caret's heading, and always on a folded one.
+                if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }),
+                   active || folded.contains(section.key) {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
                 }
             }
@@ -302,18 +309,24 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     static let calloutIconSize: CGFloat = 18
 
-    /// The kind's ink: only the accent and the status inks carry colour.
+    /// The kind's ink.
     static func calloutTone(_ kind: String) -> UIColor {
         switch kind {
+        // Tauri's callouts.css: the accent for note, info and todo, the
+        // status inks, and a category hue for the rest.
+        case "abstract", "tip": Tokens.cyan
         case "success": Tokens.success
-        case "warning", "failure", "danger", "bug": Tokens.destructive
-        case "quote": Tokens.textSecondary
+        case "question": Tokens.amber
+        case "warning": Tokens.warning
+        case "failure", "danger", "bug": Tokens.destructive
+        case "example": Tokens.purple
+        case "quote": Tokens.coolgray
         default: Tokens.accent
         }
     }
 
     static let calloutIcons = [
-        "note": "Pencil", "abstract": "Notes", "info": "Info", "todo": "CheckCircle", "tip": "Sparkles", "success": "Check",
+        "note": "Pencil", "abstract": "Notes", "info": "Info", "todo": "CheckCircle", "tip": "Sym-flame", "success": "Check",
         "question": "Chat", "warning": "AlertTriangle", "failure": "Close", "danger": "AlertTriangle", "bug": "Flag",
         "example": "List", "quote": "Quote",
     ]
@@ -366,16 +379,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// row semibold, the `|---|` row folded away. On the caret's line the
     /// row shows its Markdown; a table wider than the page keeps its pipes.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: (block: NSRange, rows: [NSRange], row: Int), active: Bool) {
+        // Tauri's table: full width, a 1pt grid, each cell padded.
+        let pad = Tokens.space3
         let p = NSMutableParagraphStyle()
-        p.firstLineHeadIndent = Tokens.space3
-        p.headIndent = Tokens.space3
-        p.tailIndent = -Tokens.space3
+        p.firstLineHeadIndent = pad
+        p.headIndent = pad
+        p.tailIndent = -pad
         p.lineHeightMultiple = 1.15
-        p.paragraphSpacing = 2
-        if table.row == 0 { p.paragraphSpacingBefore = Tokens.space2 }
-        if table.row == table.rows.count - 1 { p.paragraphSpacing = Tokens.space2 }
+        p.paragraphSpacingBefore = pad
+        p.paragraphSpacing = pad
+        if table.row == 0 { p.paragraphSpacingBefore += Tokens.space2 }
+        if table.row == table.rows.count - 1 { p.paragraphSpacing += Tokens.space2 }
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.row == table.rows.count - 1), range: line)
+        let part = { (columns: [CGFloat]) in
+            CardPart(first: table.row == 0, last: table.row == table.rows.count - 1, grid: true, columns: columns)
+        }
+        s.addAttribute(.koreCard, value: part([]), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -393,8 +412,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
         guard !active else { muted(); return }
 
-        // Every column as wide as its widest cell, as the words show.
-        let gap = Tokens.space4
+        // Every column as wide as its widest cell, the room left shared out
+        // in proportion, so the grid spans the page as Tauri's does.
         var widths: [CGFloat] = []
         for (index, row) in table.rows.enumerated() where index != 1 {
             let rowText = text.substring(with: row).trimmingCharacters(in: .newlines)
@@ -403,8 +422,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if column < widths.count { widths[column] = max(widths[column], width) } else { widths.append(width) }
             }
         }
-        let total = widths.reduce(0, +) + gap * CGFloat(max(0, widths.count - 1))
-        guard total <= contentWidth - 2 * Tokens.space3 else { muted(); return }
+        let natural = widths.reduce(0, +)
+        let room = contentWidth - 2 * pad * CGFloat(widths.count)
+        guard natural > 0, natural <= room else { muted(); return }
+        widths = widths.map { $0 + (room - natural) * $0 / natural }
+        var edges: [CGFloat] = [0]
+        for width in widths { edges.append(edges[edges.count - 1] + width + 2 * pad) }
+        s.addAttribute(.koreCard, value: part(edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(Self.hidden, range: at(NSRange(lead, in: lineText)))
         }
@@ -419,10 +443,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if trailing > 0, leading < cell.length { s.addAttributes(Self.hidden, range: at(NSRange(location: NSMaxRange(cell) - trailing, length: trailing))) }
             // The last cell needs no padding: nothing lines up after it.
             guard column < cells.count - 1, column < widths.count else { continue }
-            let pad = widths[column] - Self.cellWidth(raw, header: table.row == 0) + gap
+            let room = widths[column] - Self.cellWidth(raw, header: table.row == 0) + 2 * pad
             // The padding rides on the hidden pipe that closes the cell.
             let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
-            s.addAttribute(.kern, value: max(0, pad), range: at(NSRange(location: closer, length: 1)))
+            s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
         }
     }
 
@@ -511,7 +535,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: done ? .done : .todo, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             if done {
@@ -526,7 +550,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // The marker stays drawn on the caret's line too: the text never jumps.
             s.addAttributes(Self.hidden, range: at(m.range(at: 1)))
             collapseMarker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: m.range.length - m.range(at: 1).length)))
-            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1))), range: line)
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: Self.depth(lineText, m.range(at: 1)), gap: !Self.continues(text, line)), range: line)
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             // A bullet that is nothing but a web link draws as its card too,
@@ -571,8 +595,54 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         if styleEmbedLine(s, lineText, line, active: active) { return }
+        // A line right under a list item, with no blank line between, is
+        // that item's lazy continuation (CommonMark): it reads inside the
+        // item, at its text column, as in Tauri.
+        if let depth = Self.lazyDepth(text, line) {
+            s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line)), range: line)
+        }
         styleInline(s, lineText, line, active: active)
         styleLinkCard(s, lineText, line, active: active)
+    }
+
+    /// The list depth a lazy continuation line belongs to: the item just
+    /// above it, through any continuation lines between. Nil when the line
+    /// is blank or the paragraph above is not a list item.
+    static func lazyDepth(_ text: NSString, _ line: NSRange) -> Int? {
+        guard !endsLazy(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
+        var start = line.location
+        // A paragraph longer than this is prose, not a list item's tail.
+        var steps = 0
+        while start > 0, steps < 30 {
+            steps += 1
+            let above = text.paragraphRange(for: NSRange(location: start - 1, length: 0))
+            let aboveText = text.substring(with: above).trimmingCharacters(in: .newlines)
+            if endsLazy(aboveText) { return nil }
+            let local = NSRange(location: 0, length: (aboveText as NSString).length)
+            if let m = task.firstMatch(in: aboveText, range: local) ?? bullet.firstMatch(in: aboveText, range: local) ?? ordered.firstMatch(in: aboveText, range: local) {
+                return depth(aboveText, m.range(at: 1))
+            }
+            start = above.location
+        }
+        return nil
+    }
+
+    /// A line no list item runs on through: blank, a heading, a quote, a
+    /// fence, a rule or frontmatter's end, a table row, an embed.
+    private static func endsLazy(_ lineText: String) -> Bool {
+        let t = lineText.trimmingCharacters(in: .whitespaces)
+        return t.isEmpty || ["#", ">", "```", "---", "***", "|", "!["].contains { t.hasPrefix($0) }
+    }
+
+    /// Whether the paragraph under `line` is a lazy continuation of it.
+    static func continues(_ text: NSString, _ line: NSRange) -> Bool {
+        let next = NSMaxRange(text.paragraphRange(for: line))
+        guard next < text.length else { return false }
+        let below = text.paragraphRange(for: NSRange(location: next, length: 0))
+        let belowText = text.substring(with: below).trimmingCharacters(in: .newlines)
+        let local = NSRange(location: 0, length: (belowText as NSString).length)
+        if endsLazy(belowText) || task.firstMatch(in: belowText, range: local) != nil || bullet.firstMatch(in: belowText, range: local) != nil || ordered.firstMatch(in: belowText, range: local) != nil { return false }
+        return lazyDepth(text, below) != nil
     }
 
     /// A paragraph that is nothing but a web link draws as a card for that
@@ -619,7 +689,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     /// List items with a drawn marker: the gutter holds the checkbox or dot.
-    private func listIndent(depth: Int) -> NSParagraphStyle {
+    private func listIndent(depth: Int, gap: Bool = true) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.firstLineHeadIndent = CGFloat(depth + 1) * listStep
         p.headIndent = p.firstLineHeadIndent
@@ -628,7 +698,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // marker: without this its line collapsed to nothing, under the
         // footer, with a dot for a caret.
         p.minimumLineHeight = (body.lineHeight * p.lineHeightMultiple).rounded(.up)
-        p.paragraphSpacing = blockGap
+        p.paragraphSpacing = gap ? blockGap : 0
         Self.collapseTabs(p)
         return p
     }
@@ -698,10 +768,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             // [[target|alias]] reads as "alias".
-            // `[[#Heading]]` reads as the heading, without its `#`.
-            if m.range(at: 2).location == NSNotFound, target.hasPrefix("#") {
-                marker(s, at(NSRange(location: m.range(at: 1).location, length: 1)), active: active)
-            }
+            // `[[#Heading]]` reads `#Heading`, as in Tauri.
             if m.range(at: 2).location != NSNotFound {
                 let targetAndPipe = NSRange(location: m.range(at: 1).location, length: m.range(at: 1).length + 1)
                 marker(s, at(targetAndPipe), active: active)
@@ -715,6 +782,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             }
         }
         if !active { chips += metaChips(s, lineText, line) }
+        // A tag is meowdown's `.md-tag`: an accent pill behind its text,
+        // 6pt of room each side.
+        let taken = (Self.wiki.matches(in: lineText, range: local) + Self.code.matches(in: lineText, range: local)
+            + Self.link.matches(in: lineText, range: local) + EditorSyntax.bareURL.matches(in: lineText, range: local)).map(\.range)
+        for m in Self.tag.matches(in: lineText, range: local) where !taken.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
+            let name = (lineText as NSString).substring(with: NSRange(location: m.range.location + 1, length: m.range.length - 1))
+            s.addAttributes([.foregroundColor: Tokens.accentSoftText, .koreTag: name], range: at(m.range))
+            // Added to any kern already there (a collapsed list marker's).
+            let pad = { (i: Int) in
+                let k = (s.attribute(.kern, at: line.location + i, effectiveRange: nil) as? CGFloat) ?? 0
+                s.addAttribute(.kern, value: k + DateChip.tagPad, range: at(NSRange(location: i, length: 1)))
+            }
+            if m.range.location > 0 { pad(m.range.location - 1) }
+            pad(NSMaxRange(m.range) - 1)
+            chips.append(DateChip(label: "", index: m.range.location, tone: .tag, length: m.range.length))
+        }
         if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
         for m in EditorSyntax.bareURL.matches(in: lineText, range: local) {
             let url = (lineText as NSString).substring(with: m.range)
@@ -726,10 +809,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreURL: href], range: at(m.range(at: 1)))
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
-        }
-        for m in Self.tag.matches(in: lineText, range: local) {
-            let name = (lineText as NSString).substring(with: NSRange(location: m.range.location + 1, length: m.range.length - 1))
-            s.addAttributes([.foregroundColor: Tokens.accentSoftText, .koreTag: name], range: at(m.range))
         }
         styleEmbeds(s, lineText, line, active: active, inCard: inCard)
     }
@@ -1080,14 +1159,18 @@ extension NSAttributedString.Key {
 struct DateChip {
     /// A date or a time is the accent's soft pill; a repeat or a medium
     /// priority a quiet one; a high priority carries the destructive ink.
-    enum Tone { case accent, neutral, high }
+    enum Tone { case accent, neutral, high, tag }
 
     let label: String
     /// The link's first character, from the start of its paragraph.
     let index: Int
     var icon: String? = nil
     var tone: Tone = .accent
+    /// A tag's length: its pill sits behind its own text.
+    var length: Int = 0
 
+    static let tagPad: CGFloat = 6
+    static let radius: CGFloat = 6
     static let font = Tokens.inter(Tokens.bodySize - 2, .medium)
     static let height: CGFloat = 24
     static let iconSize: CGFloat = 13
@@ -1098,10 +1181,18 @@ struct DateChip {
             + (icon == nil ? 0 : Self.iconSize + Self.iconGap)
     }
 
-    var fill: UIColor { tone == .accent ? Tokens.accentSoft : Tokens.surfaceActive }
+    /// Tauri's date chip: the tag's shape in a neutral fill and the text's ink.
+    var fill: UIColor {
+        switch tone {
+        case .accent: Tokens.chip
+        case .tag: Tokens.accentSoft
+        case .neutral, .high: Tokens.surfaceActive
+        }
+    }
     var ink: UIColor {
         switch tone {
-        case .accent: Tokens.accentSoftText
+        case .accent: Tokens.text
+        case .tag: Tokens.accentSoftText
         case .neutral: Tokens.textSecondary
         case .high: Tokens.destructive
         }
@@ -1146,12 +1237,20 @@ final class CardPart: NSObject {
     /// A callout's name, drawn after the icon when it has no title.
     let label: String?
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil) {
+    /// A table row: drawn as Tauri's bordered grid, not a filled card.
+    let grid: Bool
+    /// A table row's column edges inside the grid, from the text column's
+    /// left edge (empty while the row shows its raw pipes).
+    let columns: [CGFloat]
+
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = []) {
         self.first = first
         self.last = last
         self.tone = tone
         self.icon = icon
         self.label = label
+        self.grid = grid
+        self.columns = columns
     }
 }
 
@@ -1206,8 +1305,8 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
 }
 
 /// A list paragraph that draws its checkbox or bullet dot in the gutter left
-/// of the text, centred on the first line's cap height, and a done task's
-/// strike. Just after a tick the box springs and the strike sweeps across.
+/// of the text, centred on the first line's cap height. Just after a tick
+/// the box springs.
 /// A paragraph with picture embeds draws the pictures in the room its
 /// paragraph style keeps above the line.
 final class MarkerFragment: NSTextLayoutFragment {
@@ -1283,6 +1382,10 @@ final class MarkerFragment: NSTextLayoutFragment {
             let bounds = line.typographicBounds
             let x = bounds.minX + line.locationForCharacter(at: chip.index).x
             let centerY = bounds.minY + line.glyphOrigin.y - Tokens.inter(Tokens.bodySize).capHeight / 2
+            if chip.tone == .tag {
+                let end = bounds.minX + line.locationForCharacter(at: min(chip.index + chip.length, NSMaxRange(line.characterRange))).x
+                return (chip, CGRect(x: x - DateChip.tagPad, y: centerY - DateChip.height / 2, width: end - x + DateChip.tagPad, height: DateChip.height))
+            }
             return (chip, CGRect(x: x, y: centerY - DateChip.height / 2, width: chip.width, height: DateChip.height))
         }
     }
@@ -1337,6 +1440,15 @@ final class MarkerFragment: NSTextLayoutFragment {
             drawCard(card, at: point)
             UIGraphicsPopContext()
         }
+        if chips != nil {
+            let traits = host?.traitCollection ?? UITraitCollection.current
+            UIGraphicsPushContext(context)
+            for (chip, rect) in chipFrames where chip.tone == .tag {
+                chip.fill.resolvedColor(with: traits).setFill()
+                UIBezierPath(roundedRect: rect.offsetBy(dx: point.x, dy: point.y), cornerRadius: DateChip.radius).fill()
+            }
+            UIGraphicsPopContext()
+        }
         super.draw(at: point, in: context)
         if let byline, let line = textLineFragments.first {
             UIGraphicsPushContext(context)
@@ -1371,13 +1483,13 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIGraphicsPopContext()
         }
         if chips != nil {
-            // A soft accent pill, as the Mac's date chip.
+            // Tauri's date chip: 6pt corners, a neutral fill.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames {
+            for (chip, rect) in chipFrames where chip.tone != .tag {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
-                UIBezierPath(roundedRect: frame, cornerRadius: frame.height / 2).fill()
+                UIBezierPath(roundedRect: frame, cornerRadius: DateChip.radius).fill()
                 let ink = chip.ink.resolvedColor(with: traits)
                 let text = NSAttributedString(string: chip.label, attributes: [.font: DateChip.font, .foregroundColor: ink])
                 let size = text.size()
@@ -1409,16 +1521,21 @@ final class MarkerFragment: NSTextLayoutFragment {
         case .todo, .done:
             let done = marker.kind == .done
             let age = (host as? NoteTextView)?.tickAge(at: rangeInElement.location)
-            let color = (done ? Tokens.accent : Tokens.textMuted).resolvedColor(with: traits)
             // Squeezed at the tap, a touch over, then still.
             let size = Self.box * (age.map { 1 - 0.3 * exp(-7 * $0) * cos(12 * $0) } ?? 1)
-            // Kore's task glyphs, as in the Tasks tab and on the Mac.
-            let image = UIImage.kore(done ? "CheckCircle" : "Circle", size: Self.box)?
-                .withTintColor(color, renderingMode: .alwaysOriginal)
-            image?.draw(in: CGRect(x: textX - column / 2 - size / 2, y: centerY - size / 2, width: size, height: size))
+            let frame = CGRect(x: textX - column / 2 - size / 2, y: centerY - size / 2, width: size, height: size)
             if done {
-                let p = age.map { min(1, max(0, ($0 - 0.04) / 0.3)) } ?? 1
-                strike(upTo: 1 - (1 - p) * (1 - p), from: marker.hiddenLength, at: point, in: context, color: Tokens.textMuted.resolvedColor(with: traits))
+                // Tauri's ticked box: a filled accent circle with a check, the text muted, no strike.
+                context.setFillColor(Tokens.accentFill.resolvedColor(with: traits).withAlphaComponent(0.6).cgColor)
+                context.fillEllipse(in: frame)
+                let check = size * 0.62
+                UIImage.kore("Check", size: check)?
+                    .withTintColor(Tokens.textOnAccent.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
+                    .draw(in: CGRect(x: frame.midX - check / 2, y: frame.midY - check / 2, width: check, height: check))
+            } else {
+                UIImage.kore("Circle", size: Self.box)?
+                    .withTintColor(Tokens.textMuted.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
+                    .draw(in: frame)
             }
         case .bullet:
             // Tauri's 5px dot, centred in the one-line marker column.
@@ -1460,13 +1577,37 @@ final class MarkerFragment: NSTextLayoutFragment {
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
         let solid = (host as? NoteTextView)?.solidCards == true
         let rect = CGRect(x: point.x + columnLeft, y: point.y + top, width: textWidth, height: bottom - top + (solid && !card.last ? 1 : 0))
-        var corners: UIRectCorner = []
-        if card.first { corners.formUnion([.topLeft, .topRight]) }
-        if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
+        if card.grid {
+            // Tauri's table grid: the outline, a rule under every row, and
+            // the column edges.
+            Tokens.border.resolvedColor(with: traits).setFill()
+            let w: CGFloat = 1
+            let inner = CGRect(x: rect.minX, y: rect.minY + (card.first ? Tokens.space2 : 0), width: rect.width,
+                               height: rect.height - (card.first ? Tokens.space2 : 0) - (card.last ? Tokens.space2 : 0))
+            guard inner.height > 1 else { return }
+            if card.first { UIRectFill(CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: w)) }
+            UIRectFill(CGRect(x: inner.minX, y: inner.maxY - w, width: inner.width, height: w))
+            UIRectFill(CGRect(x: inner.minX, y: inner.minY, width: w, height: inner.height))
+            UIRectFill(CGRect(x: inner.maxX - w, y: inner.minY, width: w, height: inner.height))
+            for edge in card.columns.dropFirst().dropLast() {
+                UIRectFill(CGRect(x: inner.minX + edge - w / 2, y: inner.minY, width: w, height: inner.height))
+            }
+            return
+        }
         let tone = card.tone?.resolvedColor(with: traits)
-        let wash = tone?.withAlphaComponent(0.1) ?? Tokens.surfaceHover.resolvedColor(with: traits)
+        // A callout is Tauri's: a 3pt bar of its ink down the left, a 9%
+        // wash of it, rounded only on the right. Other cards round all four.
+        var corners: UIRectCorner = []
+        if card.first { corners.formUnion(tone == nil ? [.topLeft, .topRight] : [.topRight]) }
+        if card.last { corners.formUnion(tone == nil ? [.bottomLeft, .bottomRight] : [.bottomRight]) }
+        let radius = tone == nil ? Tokens.radiusXl : Tokens.radiusLg
+        let wash = tone?.withAlphaComponent(0.09) ?? Tokens.surfaceHover.resolvedColor(with: traits)
         (solid ? Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)) : wash).setFill()
-        UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: Tokens.radiusXl, height: Tokens.radiusXl)).fill()
+        UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius)).fill()
+        if let tone {
+            tone.setFill()
+            UIRectFill(CGRect(x: rect.minX, y: rect.minY, width: 3, height: rect.height))
+        }
         guard let tone, card.icon != nil || card.label != nil, let line = textLineFragments.first else { return }
         let bounds = line.typographicBounds
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
@@ -1503,31 +1644,6 @@ final class MarkerFragment: NSTextLayoutFragment {
                 Tokens.surfaceActive.resolvedColor(with: traits).setFill()
                 card.fill()
             }
-        }
-    }
-
-    /// Strikes the task's words line by line, through the middle of the
-    /// lower-case letters, `progress` of the way along all of them.
-    private func strike(upTo progress: CGFloat, from start: Int, at point: CGPoint, in context: CGContext, color: UIColor) {
-        guard progress > 0 else { return }
-        let words = textLineFragments.compactMap { line -> (y: CGFloat, from: CGFloat, to: CGFloat)? in
-            let text = line.attributedString.string as NSString
-            let first = max(line.characterRange.location, start)
-            var last = NSMaxRange(line.characterRange)
-            while last > first, let scalar = UnicodeScalar(text.character(at: last - 1)),
-                  CharacterSet.whitespacesAndNewlines.contains(scalar) { last -= 1 }
-            guard last > first else { return nil }
-            let bounds = line.typographicBounds
-            let x = point.x + bounds.minX
-            let baseline = point.y + bounds.minY + line.glyphOrigin.y
-            return (baseline - Tokens.prose(Tokens.bodySize).xHeight / 2, x + line.locationForCharacter(at: first).x, x + line.locationForCharacter(at: last).x)
-        }
-        var left = words.reduce(0) { $0 + $1.to - $1.from } * progress
-        context.setFillColor(color.cgColor)
-        for word in words where left > 0 {
-            let width = min(word.to - word.from, left)
-            left -= width
-            context.fill(CGRect(x: word.from, y: word.y - 0.5, width: width, height: 1))
         }
     }
 }

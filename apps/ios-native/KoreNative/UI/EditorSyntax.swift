@@ -62,17 +62,10 @@ enum EditorSyntax {
     /// target is not a date.
     static func dateChipLabel(_ target: String, today: Date = Date()) -> String? {
         guard target.utf16.count == 10, let day = dayFormat("yyyy-MM-dd").date(from: target) else { return nil }
+        // Tauri's `formatDateChip`: an absolute date, the weekday this year.
         let calendar = Calendar.current
-        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: day)).day ?? 0
-        switch offset {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
-        case -1: return "Yesterday"
-        case 2...6: return dayFormat("EEEE").string(from: day)
-        default:
-            let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
-            return dayFormat(thisYear ? "EEE, MMM d" : "MMM d, yyyy").string(from: day)
-        }
+        let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
+        return dayFormat(thisYear ? "EEE, MMM d" : "MMM d, yyyy").string(from: day)
     }
 
     /// One formatter per pattern: chips are drawn on every restyle.

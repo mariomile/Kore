@@ -45,6 +45,9 @@ final class KoreCloudSync {
     @ObservationIgnored private var pushTimer: Task<Void, Never>?
     @ObservationIgnored private var pollTimer: Task<Void, Never>?
     @ObservationIgnored private var liveUp = false
+    /// Failed runs in a row: the poll backs off (3 s, 6 s… up to 5 min) so a
+    /// Kore Cloud that is down isn't asked every few seconds.
+    @ObservationIgnored private var failures = 0
     /// True while this sync's own disk writes reach the store: not local edits.
     @ObservationIgnored private var applying = false
 
@@ -178,6 +181,7 @@ final class KoreCloudSync {
         }
         // Disconnected meanwhile: this run's answer no longer applies.
         guard self.engine === engine else { return }
+        if case .failed = outcome { failures += 1 } else { failures = 0 }
         step = nil
         if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
         if case .paused = outcome { shownPause = .notes } else if case .paused = status { shownPause = .files } else { shownPause = nil }
@@ -207,7 +211,9 @@ final class KoreCloudSync {
         pollTimer?.cancel()
         pollTimer = Task { [weak self] in
             while !Task.isCancelled {
-                let delay = (self?.liveUp ?? true) ? Self.idlePoll : Self.activePoll
+                let base = (self?.liveUp ?? true) ? Self.idlePoll : Self.activePoll
+                let failures = min(self?.failures ?? 0, 7)
+                let delay = failures == 0 ? base : min(max(base, Self.activePoll * (1 << failures)), .seconds(300))
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
                 self?.syncSoon()

@@ -62,6 +62,17 @@ final class EditorParityTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.5)
     }
 
+    // MARK: Pills
+
+    /// A tag's pill and a date's chip add room around their text: typing
+    /// past them keeps every character and the caret where it was typed.
+    func testTypingPastATagPillAndADateChip() {
+        type("Moved to Friday #atlas ")
+        type("then 2026-12-10 ok\n- [ ] Call the printer #print")
+        type(" now")
+        expect("Moved to Friday #atlas then 2026-12-10 ok\n- [ ] Call the printer #print now", "pills and chips never eat or move typed text")
+    }
+
     // MARK: Slash menu
 
     func testSlashHeadingThenTyping() {

@@ -8,8 +8,14 @@ struct KoreWidgets: WidgetBundle {
         TodayWidget()
         RecordAudioWidget()
         RecordingActivityWidget()
+        // A control's template needs the Siri intents service, which the
+        // simulator's test runs often can't reach: WidgetKit then stops the
+        // extension with a fatal error ("Can't create CHSIntentReference"),
+        // even for the system's `OpenURLIntent`. The controls ship on devices.
+        #if !targetEnvironment(simulator)
         AddToTodayControl()
         NewNoteControl()
+        #endif
     }
 }
 

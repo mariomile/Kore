@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.183.0 (2026-12-09): #900 Kore Cloud D1 reads fix 2 (Worker 0.8.2).
 - 0.182.0 (2026-12-09): #896 Kore Cloud D1 reads fix (Worker 0.8.1).
 - 0.181.0 (2026-12-09): #891 sidebar section search.
 - 0.180.0 (2026-12-08): #881 flat types, table search, folder children; #882 agent names; #888 Show pill.

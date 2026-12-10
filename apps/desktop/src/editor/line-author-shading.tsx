@@ -1,13 +1,20 @@
-import { useEffect, useMemo, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { definePlugin } from '@prosekit/core'
 import { docToMarkdown } from '@meowdown/core'
 import { useEditor, useExtension } from '@meowdown/react'
-import { gitBlame, lineAuthors } from '@kore/core'
+import { gitBlame, lineAuthors, type AgentInk, type InkedSitting } from '@kore/core'
+import { UndoSittingDialog } from '@/components/activity/undo-sitting-dialog'
+import { useAgentInk } from '@/hooks/use-agent-ink'
+import { keepAgentRuns } from '@/lib/agent-ink-kept'
+import { formatTimeOfDay } from '@/lib/dates'
+import { useSettings } from '@/providers/settings-provider'
 import {
   LINE_AUTHORS_DOC_CHANGED,
   LINE_AUTHORS_READY,
   createLineAuthorsPlugin,
   setLineAuthors,
+  type LineAuthorsInput,
+  type LineInk,
 } from './line-authors-plugin'
 import { whenEditorMounted } from './when-editor-mounted'
 
@@ -17,7 +24,7 @@ const REBLAME_AFTER_EDIT_MS = 2000
 const REBLAME_EVERY_MS = 60_000
 
 interface LineAuthorShadingProps {
-  /** Off (the default setting) mounts nothing: no blame runs at all. */
+  /** The "who wrote each line" setting: tint every block by its author. */
   enabled: boolean
   path: string
   generation: number | null
@@ -26,25 +33,54 @@ interface LineAuthorShadingProps {
 }
 
 /**
- * Shade the note's blocks by who last changed them (Plan 33, A3), for the
- * `editorLineAuthors` setting. Mounted as a NoteEditor child: blames the
- * shown text against the backup history on open, after edits settle, and
- * every minute, and hands the authors to `line-authors-plugin`. A vault
- * without backup, or a failed blame, simply shows no shading.
+ * Who wrote the note's blocks (Plan 33, A3), from the backup history: the
+ * tint of the `editorLineAuthors` setting, and agent ink (the marks on
+ * lines an agent run wrote that nobody kept yet). Mounted as a NoteEditor
+ * child: blames the shown text on open, after edits settle, and every
+ * minute, and hands the authors to `line-authors-plugin`. Nothing runs for
+ * a note with neither: no setting and no inked agent run touching it. A
+ * vault without backup, or a failed blame, simply shows nothing.
  */
 export function LineAuthorShading(props: LineAuthorShadingProps): ReactElement | null {
-  return props.enabled && props.generation !== null ? (
-    <Shading {...props} generation={props.generation} />
+  const ink = useAgentInk()
+  return (props.enabled || ink.paths.has(props.path)) && props.generation !== null ? (
+    <Shading {...props} generation={props.generation} ink={ink} />
   ) : null
 }
 
 function Shading({
+  enabled,
   path,
   generation,
   header,
-}: LineAuthorShadingProps & { generation: number }): null {
+  ink,
+}: LineAuthorShadingProps & { generation: number; ink: AgentInk }): ReactElement | null {
   const editor = useEditor()
   useExtension(useMemo(() => definePlugin(createLineAuthorsPlugin()), []))
+  const [undoing, setUndoing] = useState<InkedSitting | null>(null)
+  const timeFormat = useSettings().settings.timeFormat
+  const lineInk = useMemo<LineInk | null>(
+    () =>
+      ink.sittings.length === 0
+        ? null
+        : {
+            byCommit: ink.byCommit,
+            onKeep: (sitting) => keepAgentRuns([sitting.id]),
+            onUndo: setUndoing,
+            timeOf: (ms) => formatTimeOfDay(new Date(ms), timeFormat),
+          },
+    [ink, timeFormat],
+  )
+  // What the last blame said, so a kept run or the setting redraws the
+  // marks without blaming again.
+  const blamed = useRef<Pick<LineAuthorsInput, 'body' | 'authors'> | null>(null)
+  const show = useRef({ shade: enabled, ink: lineInk })
+  show.current = { shade: enabled, ink: lineInk }
+  useEffect(() => {
+    if (blamed.current !== null && editor.mounted) {
+      setLineAuthors(editor.view, { ...blamed.current, shade: enabled, ink: lineInk })
+    }
+  }, [editor, enabled, lineInk])
 
   useEffect(() => {
     let cancelled = false
@@ -71,11 +107,13 @@ function Shading({
         .then((result) => {
           if (!cancelled && !again) {
             const authors = lineAuthors(result, headerLines + body.split('\n').length)
-            setLineAuthors(view, { body, authors: authors.slice(headerLines) })
+            blamed.current = { body, authors: authors.slice(headerLines) }
+            setLineAuthors(view, { ...blamed.current, ...show.current })
           }
         })
         .catch(() => {
           if (!cancelled && !again) {
+            blamed.current = null
             setLineAuthors(view, null)
           }
         })
@@ -117,5 +155,12 @@ function Shading({
     }
   }, [editor, path, generation, header])
 
-  return null
+  return undoing === null ? null : (
+    <UndoSittingDialog
+      sitting={undoing}
+      authorName={undoing.author.name}
+      generation={generation}
+      onClose={() => setUndoing(null)}
+    />
+  )
 }

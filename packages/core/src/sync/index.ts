@@ -114,6 +114,14 @@ export {
   type NoteBlame,
 } from './line-authors'
 export {
+  AGENT_INK_WINDOW_MS,
+  agentInkFrom,
+  agentInkSummary,
+  loadRecentActivity,
+  type AgentInk,
+  type InkedSitting,
+} from './agent-ink'
+export {
   acceptProposal,
   describeProposal,
   listProposals,

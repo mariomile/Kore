@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { createContext, use, useEffect, useRef, useState, type ReactElement } from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { SingleNoteView } from '@/components/single-note-view'
 import { usePaneIsActive } from '@/providers/panes-provider'
@@ -7,13 +7,30 @@ import { RouterFreeze } from '@/routing/router'
 import { nextWarmNotes, type WarmNote } from '@/lib/warm-notes'
 
 /**
- * Every warm note of the pane, the active one shown and the rest hidden. Only
- * paths that are still open tabs (or the note on screen) stay warm, so a
- * closed, renamed or deleted note never lingers with a session on its old path.
+ * The hidden warm note a back-swipe is uncovering, drawn under the page that
+ * slides away. Provided by the pane's swipe surface; null when nothing is.
  */
-export function WarmNoteViews({ activePath }: { activePath: string | null }): ReactElement {
+export const RevealedWarmNoteContext = createContext<string | null>(null)
+
+/**
+ * Every warm note of the pane, the active one shown and the rest hidden. Only
+ * paths that are still open tabs, the note on screen and the note one Back
+ * away (`backPath`: Back is instant and a back-swipe reveals it live) stay
+ * warm, so a closed, renamed or deleted note never lingers with a session on
+ * its old path.
+ */
+export function WarmNoteViews({
+  activePath,
+  backPath,
+}: {
+  activePath: string | null
+  backPath: string | null
+}): ReactElement {
   const { tabs } = useOpenTabs()
   const openPaths = new Set(tabs.flatMap((tab) => (tab.kind === 'note' ? [tab.path] : [])))
+  if (backPath !== null) {
+    openPaths.add(backPath)
+  }
   const [warm, setWarm] = useState<readonly WarmNote[]>([])
   // State adjusted during render, so the note is mounted in the same commit
   // the route arrives in, and a closed tab's note is gone in the commit that
@@ -34,6 +51,7 @@ export function WarmNoteViews({ activePath }: { activePath: string | null }): Re
 function WarmNoteView({ path, active }: { path: string; active: boolean }): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
   const paneIsActive = usePaneIsActive()
+  const revealed = use(RevealedWarmNoteContext) === path
   const wasActive = useRef(active)
   // Coming back to a warm tab hands the caret back to its editor, where it
   // was: the editor keeps its selection while hidden. Commands run from
@@ -48,7 +66,9 @@ function WarmNoteView({ path, active }: { path: string; active: boolean }): Reac
   return (
     <div
       ref={ref}
-      className={active ? 'h-full' : 'kore-warm-note'}
+      className={
+        active ? 'kore-swipe-page h-full' : revealed ? 'absolute inset-0' : 'kore-warm-note'
+      }
       inert={!active}
       aria-hidden={active ? undefined : true}
       data-warm-note={active ? undefined : path}

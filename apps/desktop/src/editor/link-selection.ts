@@ -1,8 +1,10 @@
 import { getLinkUnitAt } from '@meowdown/core'
 import { foldKey, wikiLinkSafe } from '@kore/core'
+import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import type { EditorState } from '@prosekit/pm/state'
 import { TextSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
+import { isTouchEditorSurface } from '@/lib/platform-surface'
 
 /**
  * Link the selected text (Craft's "select, then Link"): the range a link
@@ -10,6 +12,11 @@ import type { EditorView } from '@prosekit/pm/view'
  * the picker for an editor. The picker UI is `link-picker.tsx`; the Mac
  * bubble, ⌘K and the iPhone toolbar's link button all open it through here.
  */
+
+/** A block whose text can carry a link: prose, not code. */
+function isLinkableText(block: ProseMirrorNode): boolean {
+  return block.isTextblock && block.type.spec.code !== true
+}
 
 /** The selected run of text a link would wrap. */
 export interface SelectionLinkRange {
@@ -31,8 +38,7 @@ export function selectionLinkRange(state: EditorState): SelectionLinkRange | nul
   if (empty || !(selection instanceof TextSelection) || !$from.sameParent($to)) {
     return null
   }
-  const block = $from.parent
-  if (!block.isTextblock || block.type.spec.code === true) {
+  if (!isLinkableText($from.parent)) {
     return null
   }
   if (getLinkUnitAt(state, selection.from) !== undefined) {
@@ -118,4 +124,147 @@ export function hasLinkPicker(view: EditorView): boolean {
 /** Open the Link picker for `view`'s selection; false when it can't. */
 export function openLinkPicker(view: EditorView): boolean {
   return openers.get(view)?.() ?? false
+}
+
+/** ⌘⇧L links the word at the caret (a force click does it on Mac): no selecting first. */
+export const LINK_WORD_BINDING = 'Mod-Shift-l'
+
+// One character per inline leaf (an image, a hard break), so offsets into the
+// block's text are offsets into the document from the block's start.
+const LEAF = '￼'
+const words = new Intl.Segmenter(undefined, { granularity: 'word' })
+
+/** The words of the textblock around `pos`, as document ranges; null outside text. */
+function wordsAround(state: EditorState, pos: number): { from: number; to: number }[] | null {
+  const $pos = state.doc.resolve(pos)
+  const block = $pos.parent
+  if (!isLinkableText(block)) {
+    return null
+  }
+  const start = $pos.start()
+  const text = block.textBetween(0, block.content.size, undefined, LEAF)
+  return [...words.segment(text)]
+    .filter((segment) => segment.isWordLike === true)
+    .map((segment) => ({
+      from: start + segment.index,
+      to: start + segment.index + segment.segment.length,
+    }))
+}
+
+/** The word `pos` sits in or right after, or null when there is none. */
+export function wordRangeAt(state: EditorState, pos: number): { from: number; to: number } | null {
+  return wordsAround(state, pos)?.find((word) => word.from <= pos && pos <= word.to) ?? null
+}
+
+/** Where the word after `to` ends, in the same block; null at the block's last word. */
+export function nextWordEnd(state: EditorState, to: number): number | null {
+  return wordsAround(state, to)?.find((word) => word.from >= to)?.to ?? null
+}
+
+/**
+ * Open the Link picker on the word at `pos` (the caret by default). A
+ * selection that holds `pos` is linked as it is, so selecting a phrase and
+ * then force clicking it links the phrase.
+ */
+export function openLinkPickerOnWord(
+  view: EditorView,
+  pos: number = view.state.selection.head,
+): boolean {
+  const { selection } = view.state
+  if (selection.empty || pos < selection.from || pos > selection.to) {
+    const word = wordRangeAt(view.state, pos)
+    if (word === null) {
+      return false
+    }
+    const { tr } = view.state
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, word.from, word.to)))
+  }
+  return openLinkPicker(view)
+}
+
+/** Opens a peek of the note a `[[link]]` names, anchored on the link. */
+export type LinkPeekHandler = (target: string, anchor: HTMLElement) => void
+
+/** The `[[link]]` drawn at `element` (its target and label), or null. */
+function wikiLinkAt(
+  view: EditorView,
+  element: EventTarget | null,
+): { target: string; anchor: HTMLElement } | null {
+  const link = element instanceof Element ? element.closest<HTMLElement>('.md-wikilink-view') : null
+  const content = link?.querySelector('.md-wikilink-view-content')
+  if (link === null || link === undefined || content === null || content === undefined) {
+    return null
+  }
+  const mark = view.state.doc
+    .nodeAt(view.posAtDOM(content, 0))
+    ?.marks.find((candidate) => candidate.type.name === 'mdWikilink')
+  const target: unknown = mark?.attrs['target']
+  if (typeof target !== 'string') {
+    return null
+  }
+  return { target, anchor: link.querySelector<HTMLElement>('.md-wikilink-view-preview') ?? link }
+}
+
+/**
+ * Mac force click (a firm press on the trackpad), where elsewhere in macOS it
+ * would open Look Up: on a word it opens the Link picker on that word (⌘⇧L
+ * from the keyboard), on a `[[link]]` it peeks the note (⌥-click is the
+ * stand-in for a trackpad without Force Touch). WebKit only, which is the
+ * Mac app's engine. Returns the cleanup.
+ */
+export function trackForceClick(
+  view: EditorView,
+  peek: () => LinkPeekHandler | undefined,
+): () => void {
+  if (isTouchEditorSurface()) {
+    return () => {}
+  }
+  // Claiming the press here is what keeps Look Up from opening over the note.
+  const claim = (event: Event): void => event.preventDefault()
+  const press = (event: Event): void => {
+    if (!(event instanceof MouseEvent)) {
+      return
+    }
+    const link = wikiLinkAt(view, event.target)
+    const onPeek = peek()
+    if (link !== null && onPeek !== undefined) {
+      event.preventDefault()
+      onPeek(link.target, link.anchor)
+      return
+    }
+    const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
+    if (hit !== null && openLinkPickerOnWord(view, hit.pos)) {
+      event.preventDefault()
+    }
+  }
+  // ⌥ on a link: the editor never sees the press (so it doesn't follow the
+  // link), and the click peeks instead.
+  const altLink = (event: MouseEvent): { target: string; anchor: HTMLElement } | null =>
+    event.altKey && event.button === 0 && peek() !== undefined
+      ? wikiLinkAt(view, event.target)
+      : null
+  const altDown = (event: MouseEvent): void => {
+    if (altLink(event) !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+  const altClick = (event: MouseEvent): void => {
+    const link = altLink(event)
+    if (link !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      peek()?.(link.target, link.anchor)
+    }
+  }
+  view.dom.addEventListener('webkitmouseforcewillbegin', claim)
+  view.dom.addEventListener('webkitmouseforcedown', press)
+  view.dom.addEventListener('mousedown', altDown, { capture: true })
+  view.dom.addEventListener('click', altClick, { capture: true })
+  return () => {
+    view.dom.removeEventListener('webkitmouseforcewillbegin', claim)
+    view.dom.removeEventListener('webkitmouseforcedown', press)
+    view.dom.removeEventListener('mousedown', altDown, { capture: true })
+    view.dom.removeEventListener('click', altClick, { capture: true })
+  }
 }

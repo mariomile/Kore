@@ -7,6 +7,7 @@ import {
   type IpcBridge,
 } from '@kore/core'
 import { z } from 'zod'
+import { agentInkDemoActivity, agentInkDemoBlame, agentInkDemoOn } from '@/dev/agent-ink-demo'
 import type { DevFileStore } from '@/dev/dev-file-store'
 import type { DevIndexDb } from '@/dev/dev-index-db'
 
@@ -505,6 +506,16 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       // A canned two-version timeline per existing note, so the history UI
       // is exercisable in the browser harness: "dev-head" is the note as it
       // stands; "dev-first" is a synthesized earlier draft.
+      // `?agentInk` scripts a history where agents worked while you were away.
+      case 'git_activity':
+        if (!agentInkDemoOn()) throw new KoreError('notFound', 'dev bridge: no backup')
+        return agentInkDemoActivity()
+      case 'git_blame': {
+        if (!agentInkDemoOn()) throw new KoreError('notFound', 'dev bridge: no backup')
+        const { path, content } = z.object({ path: z.string(), content: z.string() }).parse(args)
+        return agentInkDemoBlame(path, content)
+      }
+
       case 'git_note_history': {
         const { path } = pathArgsSchema.parse(args)
         if (files.read(path) === null) {

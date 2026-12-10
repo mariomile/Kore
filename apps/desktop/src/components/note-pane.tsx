@@ -45,6 +45,7 @@ import { MermaidDiagram } from '@/editor/mermaid-diagram'
 import { NoteEditor, type NoteEditorHandle } from '@/editor/note-editor'
 import { useResourceCollection } from '@/editor/use-resource-collection'
 import { resolveAssetFileLink, useAssetPersistence } from '@/editor/use-asset-persistence'
+import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
@@ -265,6 +266,13 @@ export function NotePaneComponent({
     resolveImageUrl,
     resolveAssetOpenPath,
   })
+  // A force-clicked (or ⌥-clicked) `[[link]]` opens its note in a card here.
+  const [peek, setPeek] = useState<LinkPeekRequest | null>(null)
+  const peekLink = useCallback(
+    (target: string, anchor: HTMLElement) => setPeek({ target, anchor }),
+    [],
+  )
+  const closePeek = useCallback(() => setPeek(null), [])
   const openEmbeddedFile = useCallback(
     (href: string) => {
       const assetPath = resolveAssetOpenPath(href)
@@ -688,7 +696,10 @@ export function NotePaneComponent({
         resolveFileInfo={resolveFileInfo}
         onWikiLinkClick={onWikiLinkClick}
         onNoteLinkClick={onNoteLinkClick}
-        {...(generation !== null && !isTouchEditorSurface() ? { renderWikilinkHoverCard } : {})}
+        {...(generation !== null && !isTouchEditorSurface()
+          ? // The peek replaces the hover card while it is open.
+            { ...(peek === null ? { renderWikilinkHoverCard } : {}), onWikiLinkPeek: peekLink }
+          : {})}
         onTagClick={onTagClick}
         onWikilinkSearch={onWikilinkSearch}
         onTagSearch={onTagSearch}
@@ -811,6 +822,7 @@ export function NotePaneComponent({
       ) : null}
 
       {assetViewer}
+      {peek !== null ? <LinkPeek key={peek.target} request={peek} onClose={closePeek} /> : null}
     </div>
   )
 }

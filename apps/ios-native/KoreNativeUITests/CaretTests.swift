@@ -1,0 +1,74 @@
+import XCTest
+
+/// Device feedback 2026-12-10 (bench/feedback/2026-12-10/
+/// native-034-caret-clipped-empty-line.png): tapping the empty line under
+/// a list drew the caret as a clipped dot at the far left. The caret there
+/// must be a full body-height bar at the paragraph keyline. Debug builds
+/// expose the gliding caret as `editor-caret`.
+///
+///     KORE_VAULT=<vault> xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/CaretTests
+final class CaretTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+    private var scheme: String { env["KORE_SCHEME"] ?? "light" }
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func write(_ text: String) {
+        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+        try? text.write(toFile: "\(vault)/daily/\(day).md", atomically: true, encoding: .utf8)
+    }
+
+    private func caretAfterTapping(below line: String, y: Double = 380) -> CGRect {
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        app.launch()
+        let meetings = app.staticTexts["Meetings"].firstMatch
+        _ = meetings.waitForExistence(timeout: 10)
+        p(1.5)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        // The line under the list's last item.
+        origin.withOffset(CGVector(dx: 120, dy: y)).tap()
+        p(1)
+        // The pager keeps the days beside today laid out: the caret on screen.
+        let carets = app.otherElements.matching(identifier: "editor-caret").allElementsBoundByIndex
+        let screen = app.frame
+        let caret = carets.first { $0.frame.minX >= 0 && $0.frame.maxX <= screen.maxX }
+        XCTAssertNotNil(caret, "the caret shows on today's page: \(carets.map(\.frame))")
+        if let dir = env["KORE_SHOTS"] {
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/caret-\(line)-\(scheme).png"))
+        }
+        return caret?.frame ?? .zero
+    }
+
+    /// The note ends right after the list: the caret sits on the empty
+    /// last line TextKit adds after the final newline.
+    func testCaretOnTheEmptyLastLineUnderAList() {
+        write("## Meetings\n- 10:00 Analisi POC Operator\n- ggghh\n")
+        let rect = caretAfterTapping(below: "end")
+        XCTAssertGreaterThanOrEqual(rect.height, 17, "a full body-height caret, not a dot: \(rect)")
+        XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
+    }
+
+    /// The empty last line after a task, a heading and a quote: plain
+    /// text goes there, so the caret stands at the keyline at full height.
+    func testCaretOnTheEmptyLastLineAfterOtherBlocks() {
+        for (name, text) in [("task", "## Meetings\n- [ ] Call Ada\n"), ("heading", "## Meetings\n"), ("quote", "## Meetings\n> A thought\n")] {
+            write(text)
+            let rect = caretAfterTapping(below: name)
+            XCTAssertGreaterThanOrEqual(rect.height, 17, "\(name): a full body-height caret: \(rect)")
+            XCTAssertEqual(rect.minX, 16, accuracy: 3, "\(name): at the paragraph keyline: \(rect)")
+            app.terminate()
+        }
+    }
+
+    /// The note ends with a blank line after the list (the device case):
+    /// a tap just under the last item.
+    func testCaretOnATrailingBlankLineUnderAList() {
+        write("## Meetings\n- 10:00 Analisi POC Operator\n- ggghh\n\n")
+        let rect = caretAfterTapping(below: "trailing", y: 345)
+        XCTAssertGreaterThanOrEqual(rect.height, 17, "a full body-height caret, not a dot: \(rect)")
+        XCTAssertEqual(rect.minX, 16, accuracy: 3, "at the paragraph keyline: \(rect)")
+    }
+}

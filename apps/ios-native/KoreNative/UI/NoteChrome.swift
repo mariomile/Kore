@@ -501,6 +501,17 @@ final class NoteTextView: UITextView {
     override func caretRect(for position: UITextPosition) -> CGRect {
         var rect = super.caretRect(for: position)
         let offset = self.offset(from: beginningOfDocument, to: position)
+        // The empty line after the final newline: TextKit draws it with the
+        // last paragraph's look (a list's indent, or a collapsed blank line's
+        // 2 pt), but what is typed there is plain text (the typing attributes
+        // are the body's). The caret stands where that text will: the body's
+        // height at the paragraph keyline.
+        if offset == textStorage.length, offset > 0, (textStorage.string as NSString).character(at: offset - 1) == 10,
+           let body = typingAttributes[.font] as? UIFont {
+            let height = body.lineHeight
+            let top = rect.height < height - 1 ? rect.minY : rect.maxY - height
+            return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: top, width: rect.width, height: height)
+        }
         let font: UIFont? = textStorage.length == 0 ? typingAttributes[.font] as? UIFont
             : textStorage.attribute(.font, at: min(max(0, offset - (offset == textStorage.length ? 1 : 0)), textStorage.length - 1), effectiveRange: nil) as? UIFont
         // A hidden marker's collapsed font says nothing: the body's then.

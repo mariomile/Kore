@@ -205,6 +205,8 @@ final class NoteChromeModel {
     /// Lays the page out again now: the header or the fields under the
     /// title changed height (a fold opened, a field added).
     @ObservationIgnored var relayout: () -> Void = {}
+    /// Opens the find bar over the note (Find in Note, from its menu).
+    @ObservationIgnored var find: () -> Void = {}
     /// The type, tags and fields sit under the note's own `#` title line
     /// rather than above the text.
     var fieldsBelowTitle = false

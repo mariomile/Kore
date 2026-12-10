@@ -110,8 +110,10 @@ enum LinkLooks {
         let all = NSRange(location: 0, length: local.length)
         let alone = { (r: NSRange) in NSEqualRanges(NSRange(location: r.location + content.location, length: r.length), wordsTrimmed) }
         for m in mention.matches(in: lineText, range: all) where hit(m.range) {
-            return LinkSpot(url: local.substring(with: m.range(at: 2)), title: local.substring(with: m.range(at: 1)),
-                            range: NSRange(location: content.location + m.range.location, length: m.range.length), look: .mention, ownLine: alone(m.range), marked: marked)
+            let url = local.substring(with: m.range(at: 2)), words = local.substring(with: m.range(at: 1))
+            return LinkSpot(url: url, title: words,
+                            range: NSRange(location: content.location + m.range.location, length: m.range.length),
+                            look: namesItself(words, url) ? .plain : .mention, ownLine: alone(m.range), marked: marked)
         }
         for m in plain.matches(in: lineText, range: all) where hit(m.range) {
             return LinkSpot(url: local.substring(with: m.range(at: 1)), title: nil,
@@ -218,6 +220,58 @@ enum LinkLooks {
     }
 
     /// The video and second a `youtu.be/ID?t=N` (or `watch?v=ID&t=N`) link names.
+    /// A link whose words are its own address (`[kore.app](https://kore.app)`)
+    /// says nothing a pill could add: it reads as a plain link.
+    static func namesItself(_ words: String, _ url: String) -> Bool {
+        func bare(_ s: String) -> String {
+            s.trimmingCharacters(in: .whitespaces).lowercased()
+                .replacingOccurrences(of: #"^https?://(www\.)?"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: #"/+$"#, with: "", options: .regularExpression)
+        }
+        return bare(words) == bare(url)
+    }
+
+    /// The icon a mention's pill shows: YouTube's own mark for a saved
+    /// moment, else the site's icon once its page was read.
+    static func favicon(for url: String) -> String? {
+        if moment(url) != nil { return "https://www.youtube.com/favicon.ico" }
+        return LinkPreviews.shared.preview(url)?.iconURL
+    }
+
+    /// Where a new moment for video `id` goes, under its preview on `line`:
+    /// after the moments already saved, and when the preview sits in a list,
+    /// after that whole list (a moment is a list item of its own, so it
+    /// would otherwise join it). `prefix` is what the moment line starts with.
+    static func momentInsertion(in text: NSString, after line: NSRange, id: String) -> (at: Int, prefix: String) {
+        let item = try! NSRegularExpression(pattern: #"^\s*([-*+]|\d+\.) "#)
+        func isItem(_ s: String) -> Bool { item.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil }
+        var end = NSMaxRange(line)
+        var prefix = "\n"
+        if isItem(text.substring(with: line)) {
+            while end < text.length {
+                let next = text.lineRange(for: NSRange(location: end, length: 0))
+                let lineText = text.substring(with: next)
+                guard !lineText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      isItem(lineText) || lineText.hasPrefix(" ") || lineText.hasPrefix("\t") else { break }
+                end = NSMaxRange(next)
+            }
+            prefix = "\n\n"
+        }
+        var cursor = end
+        while cursor < text.length {
+            let next = text.lineRange(for: NSRange(location: cursor, length: 0))
+            let words = text.substring(with: next).trimmingCharacters(in: .whitespacesAndNewlines)
+            if words.isEmpty { cursor = NSMaxRange(next); continue }
+            guard !moments(in: words, id: id).isEmpty else { break }
+            end = NSMaxRange(next)
+            cursor = end
+            prefix = "\n"
+        }
+        var at = end
+        if at > 0, text.character(at: at - 1) == 10 { at -= 1 }
+        return (at, prefix)
+    }
+
     static func moment(_ url: String) -> (id: String, seconds: Int)? {
         guard let id = EmbedSyntax.youtubeId(url), let parts = URLComponents(string: url),
               let t = parts.queryItems?.first(where: { $0.name == "t" || $0.name == "start" })?.value else { return nil }

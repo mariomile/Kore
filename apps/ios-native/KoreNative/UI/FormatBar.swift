@@ -8,7 +8,13 @@ final class FormatBar: UIView {
     /// The same tools, in the same order, as the Tauri iPhone keyboard
     /// toolbar (apps/desktop/src/mobile/formatting-toolbar.tsx).
     enum Action: CaseIterable {
-        case slash, list, task, link, tag, outdent, indent, moveUp, moveDown, image, dismiss
+        case slash, list, task, link, tag, outdent, indent, moveUp, moveDown, image
+        // With words selected the bar turns to these (Craft: formatting one tap from the keyboard).
+        case bold, italic, strike, code, highlight, webLink
+        case dismiss
+
+        /// Acts on selected words; shown in place of the line tools while there is a selection.
+        var formats: Bool { [.bold, .italic, .strike, .code, .highlight, .webLink].contains(self) }
 
         var icon: String {
             switch self {
@@ -22,6 +28,12 @@ final class FormatBar: UIView {
             case .moveUp: "ArrowUp"
             case .moveDown: "ArrowDown"
             case .image: "Image"
+            case .bold: "Bold"
+            case .italic: "Italic"
+            case .strike: "Strikethrough"
+            case .code: "Code"
+            case .highlight: "Highlight"
+            case .webLink: "Link"
             case .dismiss: "ChevronDown"
             }
         }
@@ -38,6 +50,12 @@ final class FormatBar: UIView {
             case .moveUp: "Move up"
             case .moveDown: "Move down"
             case .image: "Insert image"
+            case .bold: "Bold"
+            case .italic: "Italic"
+            case .strike: "Strikethrough"
+            case .code: "Code"
+            case .highlight: "Highlight"
+            case .webLink: "Add link"
             case .dismiss: "Hide keyboard"
             }
         }
@@ -68,6 +86,7 @@ final class FormatBar: UIView {
     private var buttons: [Action: UIButton] = [:]
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
+    private var showingFormats = false
 
     /// Dims the line tools that can't act on the caret's line.
     func update(_ new: Capabilities) {
@@ -139,7 +158,9 @@ final class FormatBar: UIView {
                 self?.onAction(action)
             })
             button.configurationUpdateHandler = { b in
-                b.configuration?.baseForegroundColor = Tokens.textMuted.withAlphaComponent(b.isEnabled ? 1 : 0.4)
+                b.configuration?.baseForegroundColor = b.isSelected ? Tokens.accent : Tokens.textMuted.withAlphaComponent(b.isEnabled ? 1 : 0.4)
+                b.configuration?.background.backgroundColor = b.isSelected ? Tokens.surfaceActive : .clear
+                b.configuration?.background.cornerRadius = 22
             }
             button.accessibilityLabel = action.label
             button.widthAnchor.constraint(equalToConstant: 44).isActive = true
@@ -149,6 +170,8 @@ final class FormatBar: UIView {
                 hold.minimumPressDuration = 0.35
                 button.addGestureRecognizer(hold)
             }
+            button.accessibilityIdentifier = "format-\(action)"
+            button.isHidden = action.formats
             buttons[action] = button
             if action == .dismiss { stack.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
         }
@@ -193,6 +216,29 @@ final class FormatBar: UIView {
             suggestions.trailingAnchor.constraint(equalTo: suggestionsScroll.contentLayoutGuide.trailingAnchor),
             suggestions.centerYAnchor.constraint(equalTo: suggestionsScroll.frameLayoutGuide.centerYAnchor),
         ])
+    }
+
+    /// The format tools in place of the line tools while words are
+    /// selected, and back. Crossfades, so the capsule never jumps.
+    func showFormats(_ on: Bool) {
+        guard on != showingFormats else { return }
+        showingFormats = on
+        UIView.transition(with: actions, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15, options: .transitionCrossDissolve) {
+            for (action, button) in self.buttons where action != .dismiss {
+                button.isHidden = action.formats != on
+            }
+        }
+    }
+
+    /// The format tools the selection already has read as on: the accent
+    /// ink on the pressed surface tone (one accent, state as tone).
+    func setActive(_ on: Set<Action>) {
+        for (action, button) in buttons where action.formats {
+            let active = on.contains(action)
+            guard button.isSelected != active else { continue }
+            button.isSelected = active
+            button.accessibilityTraits = active ? [.button, .selected] : .button
+        }
     }
 
     /// Suggestions in place of the actions; an empty list brings the

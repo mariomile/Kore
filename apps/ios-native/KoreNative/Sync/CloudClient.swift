@@ -30,6 +30,9 @@ struct CloudChange: Decodable, Sendable {
     let seq: Int
     /// The agent that wrote it, or nil for the owner and the devices.
     let author: String?
+    /// The reason the agent gave (Worker 0.8.3+), and when it wrote.
+    var why: String? = nil
+    var updatedAt: String? = nil
 }
 
 struct CloudChangePage: Decodable, Sendable {

@@ -239,6 +239,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.endEditing()
     }
 
+    /// Room under the lines agent ink marks (`AgentInkMarks`), by the
+    /// line's trimmed text, as that line's spacing after: the mark sits in it.
+    private(set) var inkRoom: [String: CGFloat] = [:]
+
+    func setInkRoom(_ room: [String: CGFloat], in storage: NSTextStorage) {
+        guard room != inkRoom else { return }
+        inkRoom = room
+        storage.beginEditing()
+        restyleAll(storage)
+        storage.endEditing()
+    }
+
     func setZoom(_ range: NSRange?, in storage: NSTextStorage) {
         zoom = range
         storage.beginEditing()
@@ -312,6 +324,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 styleLine(storage, text, content, active: active)
                 hidePageId(storage, text, content, active: active)
+                if !inkRoom.isEmpty, let room = inkRoom[text.substring(with: content).trimmingCharacters(in: .whitespaces)],
+                   let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                    p.paragraphSpacing += room
+                    storage.addAttribute(.paragraphStyle, value: p, range: line)
+                }
                 // Tauri shows a heading's fold chevron on hover: here on the
                 // caret's heading, and always on a folded one.
                 if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }),

@@ -1,5 +1,11 @@
 # Kore working state
 
+## 2026-12-10 — Kore Native 0.3.4 work (branch claude/project-thread-8mb9ds, not master)
+
+- Drag any block to a day (header reads "Move to Fri, Dec 11"), hold a word to link it (lens with type and folder; carry up still moves the block), agent ink from the Kore Cloud feed (away card on today, marks with Keep, Undo, Why, See changes), per docs/agent-attribution.md "On a client without git".
+- Verified: DayDropTests, HoldLinkTests (4), AgentInkTests (2) green in light and dark; FormatTests.testFindAndReplaceSaves fails identically on 0.3.3 (simulator keyboard focus).
+- TestFlight upload blocked: Xcode needs Mario's App Store Connect sign-in again.
+
 ## 2026-12-10 — 0.187.0
 
 - Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day (#913 keeps it in sight). Kore Cloud Worker 0.8.3 (nullable notes.why).

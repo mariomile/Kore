@@ -353,6 +353,14 @@ struct NoteEditor: UIViewRepresentable {
             c.link(range, words: words, to: note, in: view)
         }
         c.holdLink = holdLink
+        let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler)
+        c.inkMarks = ink
+        // The away card in the day's header can grow or go: measure again.
+        view.onChromeLaidOut = { [weak ink] in ink?.place() }
+        DispatchQueue.main.async { [weak ink] in ink?.refresh() }
+        NotificationCenter.default.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak view] _ in
+            view?.chromeChanged()
+        }
         c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
             guard let c, let view else { return false }
             return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
@@ -428,6 +436,7 @@ struct NoteEditor: UIViewRepresentable {
         var blockDrag: BlockDrag?
         var linkLooks: LinkLookMenu?
         var holdLink: HoldLink?
+        var inkMarks: AgentInkMarks?
         /// The YouTube preview playing in this note, if any.
         var player: InlinePlayer?
         /// Where the playing video's preview line was last found.
@@ -521,6 +530,7 @@ struct NoteEditor: UIViewRepresentable {
             view.setNeedsLayout()
             refreshProperties(text)
             refreshOutline()
+            inkMarks?.refresh()
             guardWritingTools(text, in: view)
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
@@ -683,6 +693,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             updateSuggestions(in: textView)
             placeTitleLine()
+            inkMarks?.textChanged()
             scheduleSave()
         }
 
@@ -2174,6 +2185,7 @@ struct NoteEditor: UIViewRepresentable {
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
+                    MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
                     if let outcome { onSaved(text, outcome) }
                 }
             }

@@ -1,0 +1,85 @@
+import XCTest
+
+/// Agent ink (docs/agent-attribution.md, the Kore Native part): runs an
+/// agent wrote through Kore Cloud show as a "While you were away" card on
+/// today and a mark under the lines they wrote, with Keep, Undo and Why.
+/// The runs are seeded (`-KoreAgentInkSeed`, Debug builds) on the CI vault
+/// (ci/make-vault.py): Claude added "Book the dentist" to today, ChatGPT
+/// added an interview task to Project Atlas.
+///
+///     KORE_VAULT=<vault> KORE_SHOTS=<dir> xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/AgentInkTests
+final class AgentInkTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+    private var scheme: String { env["KORE_SCHEME"] ?? "light" }
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private var todayPath: String {
+        let day = Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day().format(.now)
+        return "daily/\(day).md"
+    }
+
+    private func read(_ path: String) -> String { (try? String(contentsOfFile: "\(vault)/\(path)", encoding: .utf8)) ?? "" }
+
+    private func shot(_ name: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(scheme).png"))
+    }
+
+    private func launch() {
+        let seed = NSTemporaryDirectory() + "ink-seed-\(UUID().uuidString).json"
+        let runs: [[String: Any]] = [
+            ["path": todayPath, "agent": "Claude", "why": "Logged the dentist call from your inbox", "minutesAgo": 40, "added": "- [ ] Book the dentist"],
+            ["path": "Projects/Project Atlas.md", "agent": "ChatGPT", "why": "Added the interviews you asked for", "minutesAgo": 25, "added": "- [ ] Interview five customers [[2026-12-14]]"],
+        ]
+        try? JSONSerialization.data(withJSONObject: runs).write(to: URL(fileURLWithPath: seed))
+        app.launchArguments = ["-KoreVaultPath", vault, "-KoreAgentInkSeed", seed, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme]
+        app.launch()
+    }
+
+    func testAwayCardAndMarkWhy() {
+        continueAfterFailure = false
+        launch()
+        let card = app.otherElements["agent-away-card"].firstMatch
+        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.waitForExistence(timeout: 10), "the card sums the runs up per agent")
+        _ = card
+        let mark = app.otherElements["agent-ink-mark"].firstMatch
+        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 5), "the dentist line wears a mark with Why")
+        _ = mark
+        shot("agent-ink")
+        app.buttons["ink-why"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["\u{201C}Logged the dentist call from your inbox\u{201D}"].firstMatch.waitForExistence(timeout: 2), "Why shows the reason")
+        p(0.5)
+        shot("agent-ink-why")
+
+        app.buttons["ink-see-changes"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Project Atlas"].firstMatch.waitForExistence(timeout: 3), "See changes lists the notes")
+        shot("agent-ink-changes")
+        app.buttons["Done"].firstMatch.tap()
+        p(0.8)
+
+        // Keep on the card: the card and the marks go.
+        app.buttons["ink-keep"].firstMatch.tap()
+        p(1)
+        XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "kept runs lose their marks")
+        XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1 note."].firstMatch.exists, "and the card")
+        XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist"), "Keep changes no text")
+    }
+
+    func testUndoOnTheMarkTakesTheLineOut() {
+        continueAfterFailure = false
+        launch()
+        XCTAssertTrue(app.buttons["ink-why"].firstMatch.waitForExistence(timeout: 10))
+        // The mark's Undo (the card offers Undo only for a single run).
+        app.buttons["ink-undo"].firstMatch.tap()
+        p(1.5)
+        XCTAssertFalse(read(todayPath).contains("Book the dentist"), "Undo put back the text from before the run: \(read(todayPath))")
+        XCTAssertTrue(read(todayPath).contains("- [ ] Send the Atlas brief to the team"), "the owner's lines stay")
+        XCTAssertTrue(app.staticTexts["ChatGPT edited 1 note."].firstMatch.waitForExistence(timeout: 3), "the card now names the run left")
+        XCTAssertFalse(app.buttons["ink-why"].firstMatch.exists, "no mark left on today")
+        shot("agent-ink-undone")
+    }
+}

@@ -1,14 +1,16 @@
 import { NodeSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
+import { haptic } from '@/lib/haptics'
 import { createValueStore } from '@/lib/value-store'
 import type { MoveDestination } from './move-branch'
 
 type MoveTo = (destination: MoveDestination) => Promise<boolean>
 
 /**
- * A block picked up by its grip and carried out of its note: while the drag
- * lasts, the places outside the editor that take it (a day in the sidebar or
- * the Details calendar) read it here, mark the target under the pointer, and
+ * A block picked up by its grip (or held and dragged by touch) and carried
+ * out of its note: while the drag lasts, the places outside the editor that
+ * take it (a day in the sidebar, the Details calendar, the iPhone's week
+ * strip) read it here, mark the target under the pointer, and
  * hand `move` a destination on drop. The move is `moveBranch`, the same one
  * "Move to note…" runs.
  */
@@ -25,6 +27,67 @@ export function hoverBranchDragOut(over: string | null): void {
   const drag = branchDragOut.get()
   if (drag !== null && drag.over !== over) {
     branchDragOut.set({ ...drag, over })
+  }
+}
+
+/** How each tracked editor moves the block at `pos` (see {@link trackBranchDragOut}). */
+const moveFromByView = new WeakMap<EditorView, (pos: number) => MoveTo | null>()
+
+/** The attribute naming a drop target to a touch drag: its key (a day's ISO date). */
+export const DROP_TARGET_ATTRIBUTE = 'data-branch-drop'
+
+/** A block carried by touch, which iOS sends no drag events for. */
+export interface TouchBranchDragOut {
+  /** The finger moved: marks the drop target under it, if any. */
+  readonly at: (x: number, y: number) => void
+  /** Let go: true when it landed on a target, whose move is now under way. */
+  readonly drop: () => boolean
+  readonly cancel: () => void
+}
+
+/**
+ * Publishes the block at `pos` of a tracked `view`, held and dragged by
+ * touch, the way a grip drag is published; the finger finds targets by
+ * {@link DROP_TARGET_ATTRIBUTE}. Null when the block can't move.
+ */
+export function liftBranchByTouch(
+  view: EditorView,
+  pos: number,
+  destinationFor: (key: string) => MoveDestination,
+): TouchBranchDragOut | null {
+  const move = moveFromByView.get(view)?.(pos) ?? null
+  if (move === null) {
+    return null
+  }
+  branchDragOut.set({ move, over: null })
+  const cancel = (): void => {
+    if (branchDragOut.get()?.move === move) {
+      branchDragOut.set(null)
+    }
+  }
+  return {
+    at: (x, y) => {
+      const target = document
+        .elementFromPoint(x, y)
+        ?.closest(`[${DROP_TARGET_ATTRIBUTE}]`)
+        ?.getAttribute(DROP_TARGET_ATTRIBUTE)
+      const over = target ?? null
+      if (over !== null && branchDragOut.get()?.over !== over) {
+        haptic('snap')
+      }
+      hoverBranchDragOut(over)
+    },
+    drop: () => {
+      const over = branchDragOut.get()?.over ?? null
+      cancel()
+      if (over === null) {
+        return false
+      }
+      haptic('drop')
+      void move(destinationFor(over))
+      return true
+    },
+    cancel,
   }
 }
 
@@ -56,9 +119,11 @@ export function trackBranchDragOut(
       branchDragOut.set({ move: started, over: null })
     }
   }
+  moveFromByView.set(view, moveFrom)
   document.addEventListener('dragstart', start)
   document.addEventListener('dragend', end)
   return () => {
+    moveFromByView.delete(view)
     document.removeEventListener('dragstart', start)
     document.removeEventListener('dragend', end)
     end()

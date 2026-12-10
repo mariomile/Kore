@@ -1,11 +1,14 @@
 import { useCallback, useSyncExternalStore, type DragEvent } from 'react'
-import { dailyPath } from '@kore/core'
-import { branchDragOut, hoverBranchDragOut } from '@/editor/branch-drag-out'
+import { dailyPath, type DateFormat } from '@kore/core'
+import { branchDragOut, DROP_TARGET_ATTRIBUTE, hoverBranchDragOut } from '@/editor/branch-drag-out'
+import type { MoveDestination } from '@/editor/move-branch'
 import { formatDayLabel } from '@/lib/dates'
 import { haptic } from '@/lib/haptics'
 import { useSettings } from '@/providers/settings-provider'
 
 export interface DayDropTargetProps {
+  /** Names the day to a touch drag (`liftBranchByTouch`). */
+  readonly [DROP_TARGET_ATTRIBUTE]: string
   readonly onDragEnter: (event: DragEvent<HTMLElement>) => void
   readonly onDragOver: (event: DragEvent<HTMLElement>) => void
   readonly onDragLeave: (event: DragEvent<HTMLElement>) => void
@@ -19,6 +22,11 @@ export interface DayDrop {
   readonly hotDate: string | null
   /** The handlers that make a day's cell take the block. */
   readonly targetProps: (date: string) => DayDropTargetProps | undefined
+}
+
+/** Where a block let go on `date` goes: that day's daily note. */
+export function dayDestination(date: string, dateFormat: DateFormat): MoveDestination {
+  return { path: dailyPath(date), target: date, title: formatDayLabel(date, dateFormat) }
 }
 
 /**
@@ -43,6 +51,7 @@ export function useDayDrop(): DayDrop {
         }
       }
       return {
+        [DROP_TARGET_ATTRIBUTE]: date,
         onDragEnter: take,
         onDragOver: take,
         onDragLeave: (event) => {
@@ -53,11 +62,7 @@ export function useDayDrop(): DayDrop {
           event.preventDefault()
           hoverBranchDragOut(null)
           haptic('drop')
-          void move({
-            path: dailyPath(date),
-            target: date,
-            title: formatDayLabel(date, settings.dateFormat),
-          })
+          void move(dayDestination(date, settings.dateFormat))
         },
       }
     },

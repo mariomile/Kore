@@ -341,9 +341,21 @@ struct NoteEditor: UIViewRepresentable {
         }
         looks.open = { [weak c] url in c?.openExternally(url) }
         c.linkLooks = looks
-        c.blockDrag?.skip = { [weak c, weak view] point in
+        let holdLink = HoldLink(view: view)
+        holdLink.carry = c.blockDrag
+        holdLink.allows = { [weak c, weak view] range in
             guard let c, let view else { return false }
-            return c.linkSpot(at: point, in: view) != nil
+            return c.linkable(range, in: view)
+        }
+        holdLink.candidates = { [weak c] words in c?.linkCandidates(words) ?? [] }
+        holdLink.commit = { [weak c, weak view] range, words, note in
+            guard let c, let view else { return }
+            c.link(range, words: words, to: note, in: view)
+        }
+        c.holdLink = holdLink
+        c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
+            guard let c, let view else { return false }
+            return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
@@ -415,6 +427,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var placeholder: UILabel?
         var blockDrag: BlockDrag?
         var linkLooks: LinkLookMenu?
+        var holdLink: HoldLink?
         /// The YouTube preview playing in this note, if any.
         var player: InlinePlayer?
         /// Where the playing video's preview line was last found.
@@ -1554,6 +1567,48 @@ struct NoteEditor: UIViewRepresentable {
                 || view.textStorage.attribute(.koreLink, at: range.location, effectiveRange: nil) != nil { return nil }
             if InlineFormat.code.isApplied(in: text, selection: range) { return nil }
             return (range, trimmed)
+        }
+
+        /// Words a hold may link: plain prose, not a link, tag, code,
+        /// frontmatter or code fence, and not a link to this note's own name.
+        func linkable(_ range: NSRange, in view: UITextView) -> Bool {
+            let text = view.textStorage.string as NSString
+            guard NSMaxRange(range) <= text.length else { return false }
+            let protected = BlockDrag.protectedRanges(text)
+            if let frontmatter = protected.frontmatter, NSIntersectionRange(frontmatter, range).length > 0 { return false }
+            if protected.fences.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return false }
+            for key in [NSAttributedString.Key.koreLink, .koreURL, .koreTag] {
+                var hit = false
+                view.textStorage.enumerateAttribute(key, in: range) { value, _, stop in if value != nil { hit = true; stop.pointee = true } }
+                if hit { return false }
+            }
+            return !InlineFormat.code.isApplied(in: text, selection: range)
+        }
+
+        /// The notes a held word could mean, with their types.
+        func linkCandidates(_ words: String) -> [HoldLink.Candidate] {
+            suggest(words.trimmingCharacters(in: .whitespaces)).filter { $0.path != path }.prefix(3).map { .init(note: $0, type: typeOf($0.path)) }
+        }
+
+        /// Makes the held words a link to `note`, or to a new note named by
+        /// them (made where Tauri makes linked notes), while the words still
+        /// read the same.
+        func link(_ range: NSRange, words: String, to note: NoteSummary?, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            guard NSMaxRange(range) <= text.length, text.substring(with: range) == words else { return }
+            let markdown: String
+            if let note {
+                let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                markdown = NotePickerRows.wikiLink(stem: stem, title: note.title, text: words)
+            } else {
+                guard let created = try? vault.createLinkedNote(titled: words) else { return Haptics.notify(.error) }
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
+                let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
+                let free = stem == Vault.slug(words) || stem == Vault.titleStem(words)
+                markdown = free ? "[[\(words)]]" : "[[\(stem)|\(words)]]"
+            }
+            view.edit(range, markdown)
+            textViewDidChange(view)
         }
 
         /// The Link sheet over the selected words; a pick writes the link only

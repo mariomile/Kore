@@ -8,6 +8,7 @@ works better. Lines start with "- ".
 
 ## 0.3.4
 
+- Hold a word while reading and a lens lists the notes it could mean, with their type and folder, plus a new note by that name. Slide onto one and let go, or tap it: the word becomes a link, no brackets typed. Slide along the line first to take in more words. Hold and carry upward instead and the line moves, as before.
 - On Daily, hold any line, heading or list item, not only a task, and drag it onto a day of the week: it moves into that day's note. While you carry it, the top reads "Move to Fri, Dec 11" and the day under your finger fills and grows to catch it. Undo puts it back.
 
 ## 0.3.3

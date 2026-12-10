@@ -8,12 +8,30 @@ export interface Caller {
   agent: string | null
   /** Whether this caller may write. Read-only agents only see read tools. */
   canWrite: boolean
+  /**
+   * The reason this tool call gave for its write (`why`), stored with it so
+   * the app can answer "why did the agent change this?". Absent outside a
+   * write call.
+   */
+  why?: string | null
 }
 
 export const OWNER: Caller = { agent: null, canWrite: true }
 
 /** Longest agent name kept on a grant and on each write. */
 export const MAX_AGENT_NAME = 60
+
+/** Longest `why` kept on a write. */
+export const MAX_WHY = 280
+
+/** A write's `why` as stored: one line, trimmed, capped; null when blank or not text. */
+export function cleanWhy(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const cleaned = value.replaceAll(/\s+/g, ' ').trim().slice(0, MAX_WHY)
+  return cleaned === '' ? null : cleaned
+}
 
 /** An agent name as typed at consent: one line, trimmed, capped; empty falls back. */
 export function cleanAgentName(name: string, fallback: string): string {

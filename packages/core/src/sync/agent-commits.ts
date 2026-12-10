@@ -11,31 +11,47 @@ import { gitAgentWrites, gitAgentWritesClear, gitCommitPaths, type AgentWrite } 
  * agent's commit with both edits: the journal names files, not lines.
  */
 
-/** Trailer naming the agent on its commits (`TRAILER` in the CLI's `agent_identity.rs`). */
+/** Trailer naming the agent on its commits (`TRAILER` in `kore-note-policy`'s `agent_identity.rs`). */
 export const AGENT_TRAILER = 'Kore-Agent'
 
-/** One agent's distinct paths. */
+/** Trailer with the reason the agent gave (`WHY_TRAILER` there). */
+export const WHY_TRAILER = 'Kore-Why'
+
+/** One agent's distinct paths written for one reason (or none). */
 export interface AgentWriteGroup {
   readonly name: string
   readonly email: string
+  readonly why: string | null
   readonly paths: string[]
 }
 
 /**
- * Each agent's distinct paths, agents in the order they first wrote. The
- * CLI already resolved each agent's name and address (`agent_identity.rs`),
- * so this only groups.
+ * Each agent's distinct paths per reason, in the order they were first
+ * written. The writer already resolved each agent's name and address
+ * (`agent_identity.rs`), so this only groups. A path written for two reasons
+ * lands in the first group: the commit holds the file, not the edit.
  */
 export function groupAgentWrites(writes: readonly AgentWrite[]): AgentWriteGroup[] {
   const groups = new Map<string, AgentWriteGroup>()
+  const taken = new Set<string>()
   for (const write of writes) {
-    const group = groups.get(write.email) ?? { name: write.agent, email: write.email, paths: [] }
-    if (!group.paths.includes(write.path)) {
+    const why = write.why ?? null
+    const key = JSON.stringify([write.email, why])
+    const group = groups.get(key) ?? { name: write.agent, email: write.email, why, paths: [] }
+    groups.set(key, group)
+    if (!taken.has(`${write.email}\n${write.path}`)) {
+      taken.add(`${write.email}\n${write.path}`)
       group.paths.push(write.path)
     }
-    groups.set(write.email, group)
   }
-  return [...groups.values()]
+  return [...groups.values()].filter((group) => group.paths.length > 0)
+}
+
+/** The trailer lines closing an agent's commit. */
+export function agentTrailers(name: string, why: string | null): string {
+  return why === null
+    ? `${AGENT_TRAILER}: ${name}`
+    : `${AGENT_TRAILER}: ${name}\n${WHY_TRAILER}: ${why}`
 }
 
 /**
@@ -56,10 +72,10 @@ export async function commitAgentWrites(generation: number): Promise<boolean> {
   }
   let committed = false
   try {
-    for (const { name, email, paths } of groupAgentWrites(journal.writes)) {
+    for (const { name, email, why, paths } of groupAgentWrites(journal.writes)) {
       const outcome = await gitCommitPaths(
         paths,
-        { name, email, trailer: `${AGENT_TRAILER}: ${name}` },
+        { name, email, trailer: agentTrailers(name, why) },
         'Update notes',
         generation,
       )

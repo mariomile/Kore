@@ -27,6 +27,11 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// The reason an agent gave for this write (set by `kore mcp`), kept in
+    /// the agent journal so the app can show it next to the change
+    #[arg(long, global = true, hide = true, value_name = "TEXT")]
+    why: Option<String>,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -875,7 +880,9 @@ fn start_sync(
 
 fn main() -> ExitCode {
     kore_embed::prepare_process();
-    match run(&Cli::parse()) {
+    let cli = Cli::parse();
+    kore_cli::write::set_agent_why(cli.why.as_deref());
+    match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("kore: {err}");

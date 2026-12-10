@@ -540,6 +540,7 @@ pub fn run() {
             agent_activity::agent_activity_since,
             git::git_agent_writes,
             git::git_agent_writes_clear,
+            git::git_agent_writes_record,
             git::git_fetch,
             git::git_merge_remote,
             git::git_sync_deletions,

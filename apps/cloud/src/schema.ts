@@ -37,7 +37,8 @@ export const SCHEMA: readonly string[] = [
     seq INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
-    author TEXT
+    author TEXT,
+    why TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq)`,
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
@@ -138,4 +139,14 @@ export const SCHEMA: readonly string[] = [
       UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
     END`,
   ]),
+]
+
+/**
+ * Columns added after a table first shipped. `ADD COLUMN` has no `IF NOT
+ * EXISTS`, so each runs on its own and "duplicate column" means it is done.
+ * Each costs one statement per isolate and reads no rows.
+ */
+export const MIGRATIONS: readonly string[] = [
+  // The reason an agent gave for the write (`why` on the write tools).
+  'ALTER TABLE notes ADD COLUMN why TEXT',
 ]

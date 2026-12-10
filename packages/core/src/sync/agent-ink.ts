@@ -1,4 +1,5 @@
 import { gitActivity, groupSittings, type ActivityCommit, type ActivitySitting } from './activity'
+import { WHY_TRAILER } from './agent-commits'
 
 /**
  * Agent ink: what agents wrote lately, read back from the backup's signed
@@ -26,6 +27,8 @@ export interface AgentInk {
   readonly away: readonly InkedSitting[]
   /** Each inked commit's run, for a line's blame to find. */
   readonly byCommit: ReadonlyMap<string, InkedSitting>
+  /** The reason the agent gave for an inked commit (its `Kore-Why`), when it gave one. */
+  readonly whyByCommit: ReadonlyMap<string, string>
   /** Notes an inked run touched (only these are worth a blame). */
   readonly paths: ReadonlySet<string>
 }
@@ -53,10 +56,16 @@ export function agentInkFrom(
     for (const commit of sitting.commits) byCommit.set(commit, sitting)
     for (const note of sitting.notes) paths.add(note.path)
   }
+  const whyByCommit = new Map<string, string>()
+  for (const { commit, trailers } of commits) {
+    const why = trailers.find((trailer) => trailer.key === WHY_TRAILER)?.value.trim()
+    if (byCommit.has(commit) && why !== undefined && why !== '') whyByCommit.set(commit, why)
+  }
   return {
     sittings,
     away: sittings.filter((sitting) => sitting.startMs > ownerLast),
     byCommit,
+    whyByCommit,
     paths,
   }
 }

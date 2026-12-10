@@ -839,13 +839,29 @@ pub(super) fn remembered_line(
     Ok(line)
 }
 
+/// Every write tool takes it: the reason the agent gives for the change,
+/// which `kore mcp` hands the subcommand as `--why` (see [`with_why`]).
+pub(super) const WHY: &str = "why";
+
 pub(super) fn tool_definition(tool: &Tool) -> Value {
+    let mut properties = (tool.properties)();
+    if tool.effect != Effect::Read {
+        if let Some(properties) = properties.as_object_mut() {
+            properties.insert(
+                WHY.to_string(),
+                json!({
+                    "type": "string",
+                    "description": "One short sentence on why you are making this change, in the user's language. Kore shows it next to the change."
+                }),
+            );
+        }
+    }
     json!({
         "name": tool.name,
         "description": tool.description,
         "inputSchema": {
             "type": "object",
-            "properties": (tool.properties)(),
+            "properties": properties,
             "required": tool.required,
             "additionalProperties": false
         },
@@ -858,18 +874,33 @@ pub(super) fn tool_definition(tool: &Tool) -> Value {
 }
 
 /// `tool`'s invocation for `args`. A named agent's `remember` is signed with
-/// the agent's own name, whatever name the arguments claim.
+/// the agent's own name, whatever name the arguments claim. A write carries
+/// the agent's reason, when it gave one.
 pub(super) fn invocation_for(
     tool: &Tool,
     args: &Map<String, Value>,
     agent: Option<&str>,
 ) -> Result<Invocation, String> {
-    match (agent, tool.name) {
+    let invocation = match (agent, tool.name) {
         (Some(agent), "remember") => {
             let mut signed = args.clone();
             signed.insert("agent".to_string(), Value::String(agent.to_string()));
             (tool.build)(&signed)
         }
         _ => (tool.build)(args),
+    }?;
+    Ok(if tool.effect == Effect::Read {
+        invocation
+    } else {
+        with_why(invocation, string_arg(args, WHY)?)
+    })
+}
+
+/// `--why=<reason>` right after the subcommand, ahead of any `--`, so a
+/// global flag is never read as a positional.
+fn with_why(mut invocation: Invocation, why: Option<String>) -> Invocation {
+    if let Some(why) = why.filter(|why| !why.trim().is_empty()) {
+        invocation.args.insert(1, format!("--why={why}"));
     }
+    invocation
 }

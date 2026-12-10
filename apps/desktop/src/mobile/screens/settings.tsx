@@ -57,6 +57,7 @@ import { useRouter } from '@/routing/router'
 import { SETTINGS_GROUPS, type SettingsGroupId } from '@/components/settings/sections'
 import { settingsGroupHero } from '@/components/settings/ai-direction-hero'
 import { useOpenAboutYou } from '@/components/agents/agent-knowledge-section'
+import { openWhatsNew } from '@/components/whats-new/whats-new-store'
 
 function aiProviderValue(provider: AiProviderConfig, defaultProviderId: string | null): string {
   const credential =
@@ -434,6 +435,12 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
               <SettingsValueRow
                 label="Version"
                 value={version === null ? '…' : marketingVersion(version)}
+              />
+              <SettingsNavRow
+                label="What’s new"
+                onPress={() => {
+                  openWhatsNew()
+                }}
               />
               <SettingsActionRow
                 label="Privacy Policy"

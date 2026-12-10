@@ -913,3 +913,41 @@ Not done: none of the eight effects was dropped.
 
 Videos: `bench/video/v16-{chat-zoom,thinking-stream,plus-menu,daily-pager,task-tick,lists,dark}.mp4`.
 Screenshots: `v16-{plus-menu,thinking-glow}-{light,dark}.png`, `v16-{streaming-words,daily-pager,task-tick,list-edge-fade}-light.png`.
+
+## 0.3.3: keystroke budget (Release build, simulator)
+
+Method: `bench/make-typing-vault.py` builds `Bench/Long 23k.md` (24 KB) and
+`Bench/Long 200k.md` (201 KB). Release build, caret placed at the end of a
+line near the top of the note, 151 characters typed through the simulator
+keyboard, `keystroke_work` read from the console.
+
+| Note | Before (median / p95 / max) | After (median / p95 / max) |
+|---|---|---|
+| 23 KB | 7.1 / 9.7 / 13.4 ms | 3.0 / 3.2 / 3.6 ms |
+| 200 KB | 16.6 / 19.8 / 204 ms | 3.6 / 4.0 / 4.2 ms |
+
+What changed, by measured cost:
+
+- **The headings rail laid out the whole note.** Working out the current
+  section placed every heading (`caretRect` per heading), which made TextKit
+  build all ~2,300 paragraphs of the 200 KB note. TextKit then renumbers every
+  paragraph after the caret on each key: 4.3 ms a key in isolation
+  (`NSTextContentStorage updateRangesForTextElement`), against 0.09 ms when
+  only the screen is laid out. The rail now reads the section from the line
+  drawn at the top third of the screen. Paragraphs built at open: 2,303 → 160.
+- **The footer laid out the whole note** on open and after each edit to sit
+  under the last line. It now does that only when the page is within two
+  screens of the end.
+- **Heading folds rescanned the whole note** on any `#` (a tag included); now
+  only when the caret is on a heading or a fold is closed.
+- **The timer started too early.** `textView(_:shouldChangeTextIn:)` is called
+  by the keyboard when the key arrives, before UIKit inserts it; the time in
+  between (2.5 ms median, 7 ms p95, the same with autocorrect off) is the
+  system keyboard's own bookkeeping, with 12 of ~266 profiler samples in Kore
+  code. `keystroke_work` now starts when the text storage begins processing
+  a typed key's edit (`willProcessEditing`), which is what it was meant to
+  count (edit plus styling). With the old start the
+  200 KB note read 7.5 / 11 ms after the fixes above.
+
+The next-frame timer still reads a long p95 under injected bursts (~100+
+keys/s queue behind the frame); see "Typing" above.

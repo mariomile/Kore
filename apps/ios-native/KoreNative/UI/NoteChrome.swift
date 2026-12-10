@@ -188,9 +188,27 @@ final class NoteTextView: UITextView {
         if onPaste?() != true { super.paste(sender) }
     }
 
-    /// A picture alone on the pasteboard can be pasted too.
+    /// A copy carries the Markdown, HTML for Mail and Notes, and clean
+    /// text for Messages, never the hidden marks the page draws over.
+    override func copy(_ sender: Any?) {
+        let range = selectedRange
+        guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return super.copy(sender) }
+        RichText.copy((textStorage.string as NSString).substring(with: range))
+    }
+
+    override func cut(_ sender: Any?) {
+        let range = selectedRange
+        guard isEditable, range.length > 0, NSMaxRange(range) <= textStorage.length else { return super.cut(sender) }
+        RichText.copy((textStorage.string as NSString).substring(with: range))
+        // Through the text input path, so Undo and the delegate see a cut.
+        replace(textRange(from: position(from: beginningOfDocument, offset: range.location)!, to: position(from: beginningOfDocument, offset: NSMaxRange(range))!)!, withText: "")
+    }
+
+    /// A picture or rich text alone on the pasteboard can be pasted too.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
+        // Rich text alone (a web copy with no plain text) pastes as Markdown.
+        if action == #selector(paste(_:)), isEditable, UIPasteboard.general.contains(pasteboardTypes: ["public.html", "public.rtf"]) { return true }
         if onCommand != nil, action == #selector(toggleBoldface(_:)) || action == #selector(toggleItalics(_:)) { return isEditable }
         // Underline has no Markdown.
         if onCommand != nil, action == #selector(toggleUnderline(_:)) { return false }
@@ -209,7 +227,11 @@ final class NoteTextView: UITextView {
         var target = rect.insetBy(dx: 0, dy: -Tokens.space2)
         // UIKit asks for the caret's line down to the end of the bottom
         // inset; only the text is worth bringing into view.
-        if let end = laidOutTextEnd(top: textContainerInset.top).map({ $0 + Tokens.space4 }), target.maxY > end {
+        // Only a rect reaching past the text laid out so far can reach its
+        // end: measuring the end lays out the whole note, too much per key.
+        let laidOut = (textLayoutManager?.usageBoundsForTextContainer.maxY ?? 0) + textContainerInset.top
+        if target.maxY > laidOut - Tokens.space4,
+           let end = laidOutTextEnd(top: textContainerInset.top).map({ $0 + Tokens.space4 }), target.maxY > end {
             target.size.height = max(0, end - target.minY)
         }
         let windowTop = contentOffset.y + adjustedContentInset.top
@@ -309,6 +331,10 @@ final class NoteTextView: UITextView {
         super.layoutSubviews()
         placePlaceholder()
         let width = bounds.width
+        if footerStale, let layout = textLayoutManager, nearTextEnd(layout, top: textContainerInset.top) {
+            footerStale = false
+            chromeRevision += 1
+        }
         let key = ChromeKey(size: bounds.size, edits: editGeneration, chrome: chromeRevision, content: contentSize.height)
         if key != chromeKey {
             chromeKey = key
@@ -495,6 +521,14 @@ final class NoteTextView: UITextView {
         return resigned
     }
 
+    /// The footer's place was left at TextKit's estimate after an edit.
+    private var footerStale = false
+
+    /// The viewport is within two screens of where the text ends.
+    private func nearTextEnd(_ layout: NSTextLayoutManager, top: CGFloat) -> Bool {
+        contentOffset.y + bounds.height * 3 > layout.usageBoundsForTextContainer.maxY + top
+    }
+
     /// The bottom of the last line (an empty last line included), in this
     /// view's coordinates.
     private func laidOutTextEnd(top: CGFloat) -> CGFloat? {
@@ -503,7 +537,16 @@ final class NoteTextView: UITextView {
         // tall lines read short, and the footer would land over the text.
         // Once per edit (or new width), everything above the end is laid out.
         let key = MeasureKey(edits: editGeneration, width: textContainer.size.width)
-        if measuredKey != key {
+        // Far above the end (a long note just opened, or typing in it): the
+        // footer is nowhere near the screen, and laying out the whole note
+        // makes TextKit keep every paragraph, which it then renumbers on
+        // each key (4 ms a key on a 200 KB note). It is measured once the
+        // page scrolls within reach of it.
+        if measuredKey != key, !nearTextEnd(layout, top: top) {
+            footerStale = true
+            return max(layout.usageBoundsForTextContainer.maxY + top, footer.map { $0.frame.minY - Tokens.space4 } ?? 0)
+        } else if measuredKey != key {
+            footerStale = false
             ScrollProbe.log(String(format: "ensure_layout edits=%d usage_before=%.0f", editGeneration, layout.usageBoundsForTextContainer.maxY))
             layout.ensureLayout(for: content.documentRange)
             measuredKey = key
@@ -534,13 +577,9 @@ final class NoteTextView: UITextView {
     // MARK: Outline rail
 
     /// The headings' jump list at the right edge (three sections or more).
-    var outline: OutlineRail? { didSet { oldValue?.removeFromSuperview(); outline.map(addSubview); headingTops = nil } }
-    /// Where each heading's line starts down the page, worked out once per
-    /// set of headings (on the first scroll that needs it).
-    private var headingTops: [CGFloat]?
+    var outline: OutlineRail? { didSet { oldValue?.removeFromSuperview(); outline.map(addSubview) } }
 
     func outlineChanged() {
-        headingTops = nil
         chromeChanged()
     }
 
@@ -558,15 +597,22 @@ final class NoteTextView: UITextView {
     }
 
     /// The section on screen: the last heading above the top third of the page.
+    /// Read from the line drawn there, never by placing each heading: that
+    /// lays out the whole note, which TextKit then renumbers on every key.
     func currentSection() -> Int? {
-        guard let outline else { return nil }
-        if headingTops == nil {
-            headingTops = outline.entries.map { entry in
-                position(from: beginningOfDocument, offset: entry.location).map { caretRect(for: $0).minY } ?? 0
-            }
-        }
+        guard let outline, let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
         let line = contentOffset.y + adjustedContentInset.top + (bounds.height - adjustedContentInset.top) / 3
-        return headingTops?.lastIndex { $0 <= line }
+        // The lines on screen are laid out; a point lookup can land on
+        // TextKit's estimate for the text above them.
+        guard let viewport = layout.textViewportLayoutController.viewportRange else { return nil }
+        let y = line - textContainerInset.top
+        var offset: Int?
+        layout.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            return fragment.layoutFragmentFrame.maxY < y && fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
+        }
+        guard let offset else { return nil }
+        return outline.entries.lastIndex { $0.location <= offset }
     }
 
     /// Scrolls so the heading at `location` sits near the top of the page.

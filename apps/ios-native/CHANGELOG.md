@@ -6,6 +6,14 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.3
+
+- Paste from a web page, Mail, Notes or a document and it keeps its shape: headings, lists, checklists, bold, italic, code and links arrive as your note's own text, not as one flat paragraph.
+- Copy from a note into Mail, Messages or Notes and it arrives formatted: no stars, hashes or brackets. Pasting back into Kore gives you the original note text.
+- Note text follows the iPhone's text size (Settings, Display & Brightness, Text Size), and Kore's own size setting scales with it.
+- Typing is faster in long notes: each key now takes about 4 ms even in a note of 200,000 characters, about four times less than before.
+- Dictation and Japanese or Chinese input are left alone while you speak or compose; the note restyles once the words are in.
+
 ## 0.3.2
 
 - Select words and the keyboard bar turns into format tools: bold, italic, strikethrough, code, highlight and link. A tool lights up while the words have it, and tapping it again takes it off. The same tools are in the edit menu under Format.

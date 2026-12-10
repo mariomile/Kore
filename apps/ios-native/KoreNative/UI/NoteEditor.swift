@@ -282,6 +282,14 @@ struct NoteEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.typingAttributes = c.styler.baseAttributes
         view.textStorage.delegate = c.styler
+        c.sizeObserver = NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { [weak c, weak view] _ in
+            MainActor.assumeIsolated {
+                Tokens.bodySize = Tokens.scaledBody()
+                guard let c, let view else { return }
+                c.styler.resize(view.textStorage)
+                (view as? NoteTextView)?.chromeChanged()
+            }
+        }
         c.styler.images = c.images
         c.styler.folded = HeadingFolds.read(path)
         c.styler.contentWidth = UIScreen.main.bounds.width - view.baseInsets.left - view.baseInsets.right - 2 * view.textContainer.lineFragmentPadding
@@ -390,6 +398,11 @@ struct NoteEditor: UIViewRepresentable {
         let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
         let styler = MarkdownStyler()
+        /// When a key reached `shouldChangeTextIn` (the next-frame timer's
+        /// start); its edit is timed from the storage edit.
+        private var keyTyped: UInt64?
+        /// Dynamic Type: the note restyles when the system text size moves.
+        var sizeObserver: NSObjectProtocol?
         let layout = EditorLayout()
         lazy var images = EditorImages(vault: vault, folder: (path as NSString).deletingLastPathComponent)
         /// What the page's header and footer show.
@@ -407,7 +420,10 @@ struct NoteEditor: UIViewRepresentable {
         /// Where the playing video's preview line was last found.
         private var playerLine = 0
 
-        deinit { player?.stop() }
+        deinit {
+            player?.stop()
+            if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
+        }
         /// Swipe-selected blocks and the action bar's commands.
         var blockSelector: BlockSelector?
         /// The slash menu while it is open, the `/query` it answers, and the
@@ -433,7 +449,6 @@ struct NoteEditor: UIViewRepresentable {
         private var pendingSave: DispatchWorkItem?
         /// Set once the file was renamed, moved or deleted from the menu.
         private var retired = false
-        private var keystrokeStart: UInt64?
         private let io = DispatchQueue(label: "app.kore.native.save", qos: .userInitiated)
 
         /// The template text shown on a note that has no file yet.
@@ -606,7 +621,11 @@ struct NoteEditor: UIViewRepresentable {
         // MARK: Typing
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            keystrokeStart = DispatchTime.now().uptimeNanoseconds
+            keyTyped = DispatchTime.now().uptimeNanoseconds
+            // Dictation and Japanese or Chinese input compose in marked text:
+            // nothing rewrites or restyles it until the words are committed.
+            styler.composing = textView.markedTextRange != nil
+            if styler.composing { return true }
             let replaced = (textView.textStorage.string as NSString).substring(with: range)
             // Deleting a fence or the frontmatter fence reshapes blocks below it.
             if replaced.contains("```") || replaced.contains("---") { styler.needsFullRestyle = true }
@@ -634,15 +653,16 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
             web?.textChanged()
             if let player { DispatchQueue.main.async { player.follow() } }
             refreshMoments(in: textView)
             placeholder?.isHidden = !textView.textStorage.string.isEmpty
-            if let start = keystrokeStart {
-                keystrokeStart = nil
+            if let start = keyTyped, styler.editStarted >= start {
+                keyTyped = nil
                 // Main-thread work for this key alone (edit + styling), which a
                 // burst of keys cannot inflate the way the next-turn timer can.
-                Perf.shared.record("keystroke_work", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+                Perf.shared.record("keystroke_work", ms: Double(DispatchTime.now().uptimeNanoseconds - styler.editStarted) / 1_000_000)
                 DispatchQueue.main.async {
                     let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                     Perf.shared.record("keystroke", ms: ms)
@@ -1324,14 +1344,23 @@ struct NoteEditor: UIViewRepresentable {
                     return true
                 }
             }
-            guard selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
-            let words = (view.textStorage.string as NSString).substring(with: selection)
-            guard !words.contains("\n"), !words.contains("]") else { return false }
-            let link = "[\(words)](\(address))"
-            view.edit(selection, link)
-            view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
+            if selection.length > 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+               address.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                let words = (view.textStorage.string as NSString).substring(with: selection)
+                guard !words.contains("\n"), !words.contains("]") else { return false }
+                let link = "[\(words)](\(address))"
+                view.edit(selection, link)
+                view.selectedRange = NSRange(location: selection.location + (link as NSString).length, length: 0)
+                textViewDidChange(view)
+                return true
+            }
+            // Rich text from Safari, Mail, Notes or Pages arrives as Markdown.
+            guard let markdown = RichText.markdown(from: board) else { return false }
+            view.edit(selection, markdown)
+            view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
+            styler.needsFullRestyle = true
             textViewDidChange(view)
+            Haptics.selection()
             return true
         }
 
@@ -1752,6 +1781,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The caret's line shows its Markdown; when the caret changes line,
         /// the old line goes clean and the new one opens up.
         func textViewDidChangeSelection(_ textView: UITextView) {
+            if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
             // An empty last line takes its look from the typing attributes,
             // which keep the line above's (a list's indent): plain text there.
             let length = textView.textStorage.length
@@ -2244,3 +2274,4 @@ struct NoteBreadcrumb: View {
         .foregroundStyle(Color(token: Tokens.textMuted))
     }
 }
+

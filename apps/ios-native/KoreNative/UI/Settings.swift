@@ -539,7 +539,7 @@ private struct AppearancePage: View {
                 picker("Line spacing", selection: $spacing, options: SpacingChoice.allCases) { Appearance.spacing = $0 }
                 picker("Corners", selection: $corners, options: CornerChoice.allCases) { Appearance.corners = $0 }
             } header: { SectionTitle(text: "Text and shape") } footer: {
-                Text("Notes you open next use the text settings. Corners reach every page when Settings closes.").font(.inter(13))
+                Text("Notes you open next use the text settings. Note text also follows the iPhone's text size (Settings, Display & Brightness). Corners reach every page when Settings closes.").font(.inter(13))
             }
             .listRowSeparator(.hidden)
             Section {

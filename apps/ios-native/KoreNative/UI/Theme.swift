@@ -81,7 +81,16 @@ enum Tokens {
     /// iPhone reading size (the Tauri app's 17px body, Plan "readable note
     /// page"), or the one picked in Settings, Editor. Editors opened after a
     /// change use the new size.
-    static var bodySize: CGFloat = EditorPrefs.textSize
+    static var bodySize: CGFloat = scaledBody()
+
+    /// The picked size moved by the system text size (Dynamic Type), as
+    /// `.body` scales: the picked size at the default setting, up to twice
+    /// it at the largest accessibility sizes. Half-point steps.
+    static func scaledBody(_ category: UIContentSizeCategory = UITraitCollection.current.preferredContentSizeCategory) -> CGFloat {
+        let base = EditorPrefs.textSize
+        let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: base, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+        return (min(scaled, base * 2) * 2).rounded() / 2
+    }
     /// `--text-subject`, the note title, moving with the body size.
     static var subjectSize: CGFloat { 28 + bodySize - 17 }
     /// `--tracking-snug`, Inter's optical default, in points per point of size.
@@ -189,7 +198,7 @@ enum EditorPrefs {
         }
         set {
             UserDefaults.standard.set(Double(newValue), forKey: "editor.textSize")
-            Tokens.bodySize = newValue
+            Tokens.bodySize = Tokens.scaledBody()
         }
     }
 

@@ -140,4 +140,21 @@ final class FormatTests: XCTestCase {
         web.tap()
         waitForText("Ship the [beta](https://example.com) to", "the words become a Markdown link")
     }
+
+    /// A copy from a web page pastes as Markdown: heading, list, bold, link.
+    func testRichPasteBecomesMarkdown() {
+        UIPasteboard.general.items = [["public.html": "<h2>Packing</h2><ul><li><b>Passport</b></li><li>See <a href=\"https://example.com/guide\">the guide</a></li></ul>"]]
+        pt(390, 360).tap()
+        p(0.8)
+        app.typeText("\n")
+        pt(60, 395).press(forDuration: 1.0)
+        let paste = app.menuItems["Paste"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 3), "the edit menu offers Paste")
+        paste.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"].firstMatch
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+        waitForText("## Packing\n\n- **Passport**\n- See [the guide](https://example.com/guide)", "the web copy arrives as Markdown")
+        p(0.6)
+        shot("rich-paste")
+    }
 }

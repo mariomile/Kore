@@ -1,24 +1,24 @@
 import SwiftUI
 
-/// Dragging a task onto a day (signature interaction 3, bench/spec/
-/// signature-2026-12-09): lifting a task on Daily wakes the week strip, the
-/// day under the finger swells to catch it, and letting go moves the task
-/// into that day's note. The editor's block drag (UIKit) and the strip
+/// Dragging a block onto a day (signature interaction 3, bench/spec/
+/// signature-2026-12-09): lifting any block on Daily wakes the week strip,
+/// the header names the day under the finger as it swells to catch it, and
+/// letting go moves the block into that day's note. The editor's block drag (UIKit) and the strip
 /// (SwiftUI) meet here: the strip reports where its days are, the drag
 /// reports where the finger is.
 @MainActor @Observable
 final class DayDrop {
     static let shared = DayDrop()
 
-    /// Daily is on screen: a lifted task may go to the strip.
+    /// Daily is on screen: a lifted block may go to the strip.
     var enabled = false
-    /// The day the page shows: a task dropped on it stays where it is.
+    /// The day the page shows: a block dropped on it stays where it is.
     var source: Date?
-    /// A task is lifted: the strip wakes up.
+    /// A block is lifted: the strip wakes up.
     private(set) var active = false
     /// The day under the finger.
     private(set) var hover: Date?
-    /// Weeks the strip has moved on while a task is held over the month.
+    /// Weeks the strip has moved on while a block is held over the month.
     private(set) var weekOffset = 0
     /// The last move, offered back on a glass Undo.
     var moved: Moved?
@@ -31,7 +31,7 @@ final class DayDrop {
     /// The strip's seven days and where they sit on screen (window points).
     @ObservationIgnored var days: [Date] = []
     @ObservationIgnored var cells: [Int: CGRect] = [:]
-    /// The month title: holding a task over it moves the strip on a week.
+    /// The month title: holding a block over it moves the strip on a week.
     @ObservationIgnored var monthRect: CGRect = .zero
     @ObservationIgnored private var pager: Timer?
 
@@ -66,11 +66,11 @@ final class DayDrop {
         return true
     }
 
-    /// The bottom of the strip's days (window points): a carried task hangs
-    /// below it and the "Move to" chip, never over the days it aims at.
+    /// The bottom of the strip's days (window points): a carried block hangs
+    /// below it, never over the days it aims at.
     var stripBottom: CGFloat { cells.values.map(\.maxY).max() ?? 0 }
 
-    /// The window rect of the day under the finger, where the task lands.
+    /// The window rect of the day under the finger, where the block lands.
     var hoverRect: CGRect? {
         guard let hover, let i = days.firstIndex(of: hover) else { return nil }
         return cells[i]
@@ -118,8 +118,17 @@ final class DayDrop {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// An open or ticked task line: the blocks that can go to a day.
-    static func isTask(_ line: String) -> Bool {
-        line.range(of: #"^\s*[-*+] \[[ xX]\]"#, options: .regularExpression) != nil
+    /// The moved block's first line as words, for the Undo pill: no list,
+    /// task, number, heading or quote marker.
+    static func words(of block: String) -> String {
+        let first = block.components(separatedBy: "\n").first ?? ""
+        return first.replacingOccurrences(of: #"^\s*(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |#{1,6} |> )"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The header while a block is carried: "Move to Fri, Dec 11", the
+    /// weekday and compact date Tauri's strip shows.
+    static func label(of day: Date) -> String {
+        day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.abbreviated).month(.abbreviated).day())
     }
 }

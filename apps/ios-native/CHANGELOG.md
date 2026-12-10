@@ -6,6 +6,10 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.4
+
+- On Daily, hold any line, heading or list item, not only a task, and drag it onto a day of the week: it moves into that day's note. While you carry it, the top reads "Move to Fri, Dec 11" and the day under your finger fills and grows to catch it. Undo puts it back.
+
 ## 0.3.3
 
 - Paste from a web page, Mail, Notes or a document and it keeps its shape: headings, lists, checklists, bold, italic, code and links arrive as your note's own text, not as one flat paragraph.

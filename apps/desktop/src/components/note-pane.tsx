@@ -771,7 +771,9 @@ export function NotePaneComponent({
         {/* Touch only: the gutter grip is pointer-only and pinned off there,
             so the sideways swipe is the only block-structure gesture a thumb
             has. */}
-        {isTouchEditorSurface() ? <BlockSwipeGestures onAskAi={aiMenu.openMenu} /> : null}
+        {isTouchEditorSurface() ? (
+          <BlockSwipeGestures onAskAi={aiMenu.openMenu} dateFormat={settings.dateFormat} />
+        ) : null}
         {/* Pointer only: the grip drag knocks the trackpad as it snaps. */}
         {isTouchEditorSurface() ? null : <BlockDragHaptics />}
         {/* Every surface: a sub page reads as a card, a tap zooms into it. */}

@@ -8,6 +8,7 @@ import {
   type CloudWriteResult,
 } from './client'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource, noteWrite } from './note-rules'
+import type { CloudAgentWrite } from '../sync/commands'
 import type { CloudSyncState, SyncedNote } from './sync-state'
 import { PUSH_BATCH } from './upload'
 
@@ -69,6 +70,12 @@ export interface CloudSyncOptions {
   onStatus?: (status: CloudSyncStatus) => void
   /** Notes this engine changed on disk, for the host to reindex at once. */
   onLocalWrites?: (paths: string[]) => void
+  /**
+   * Agents' writes about to land on disk, heard before they do, so the host
+   * can journal them for its backup to commit under each agent. Must not
+   * throw.
+   */
+  onAgentWrites?: (writes: CloudAgentWrite[]) => Promise<void>
   now?: () => number
 }
 
@@ -360,6 +367,19 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     return page.filter((change) => change.source === null && notes.has(change.path)).length
   }
 
+  /** Tell the host which changes in `page` are agents' writes this device has not seen. */
+  async function announceAgentWrites(page: readonly CloudChange[]): Promise<void> {
+    const notes = await known()
+    const writes = page.flatMap(({ path, version, author, why }) =>
+      author !== null && (notes.get(path)?.version ?? 0) < version
+        ? [{ agent: author, path, why: why ?? null }]
+        : [],
+    )
+    if (writes.length > 0) {
+      await options.onAgentWrites?.(writes)
+    }
+  }
+
   async function pullAll(): Promise<void> {
     let cursor = await state.cursor()
     for (;;) {
@@ -370,6 +390,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         paused = { state: 'paused', direction: 'incoming', deleted: removing, tracked }
         return
       }
+      await announceAgentWrites(page.changes)
       for (const change of page.changes) {
         await apply(change)
       }

@@ -5,5 +5,6 @@ description = "Shared frontmatter and title-derivation policy for Kore's native 
 edition = "2021"
 
 [dependencies]
+serde = { workspace = true }
 saphyr = "0.0.6"
 pulldown-cmark = "0.13.4"

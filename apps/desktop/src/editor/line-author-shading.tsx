@@ -65,6 +65,7 @@ function Shading({
         ? null
         : {
             byCommit: ink.byCommit,
+            whyByCommit: ink.whyByCommit,
             onKeep: (sitting) => keepAgentRuns([sitting.id]),
             onUndo: setUndoing,
             timeOf: (ms) => formatTimeOfDay(new Date(ms), timeFormat),

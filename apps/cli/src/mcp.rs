@@ -814,6 +814,37 @@ mod tests {
     }
 
     #[test]
+    fn a_write_carries_the_agents_reason_and_only_writes_offer_one() {
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false);
+        call(
+            &server,
+            "append_to_note",
+            json!({ "note": "Ada", "markdown": "hi", "why": "Logged the call" }),
+        );
+        call(
+            &server,
+            "search",
+            json!({ "query": "ada", "why": "ignored" }),
+        );
+        let calls = recorder.calls.borrow();
+        assert_eq!(calls[0].0[..2], ["append", "--why=Logged the call"]);
+        assert!(!calls[1].0.iter().any(|arg| arg.starts_with("--why")));
+
+        let listed = server
+            .handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .unwrap();
+        let tools = listed["result"]["tools"].as_array().unwrap();
+        let offers_why = |name: &str| {
+            tools.iter().find(|tool| tool["name"] == name).unwrap()["inputSchema"]["properties"]
+                .get("why")
+                .is_some()
+        };
+        assert!(offers_why("append_to_note"));
+        assert!(!offers_why("search"));
+    }
+
+    #[test]
     fn search_mode_and_edit_note_reach_argv_as_single_entries() {
         let recorder = Recorder::default();
         let server = Server::new(&recorder, false);

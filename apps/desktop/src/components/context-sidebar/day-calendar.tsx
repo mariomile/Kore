@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDailyNoteDates } from '@/hooks/use-daily-note-dates'
+import { useDayDrop } from '@/hooks/use-day-drop'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useOpenWeek } from '@/hooks/use-open-week'
 import { keybindingFor } from '@/lib/commands/app-commands'
@@ -91,6 +92,8 @@ export function DayCalendar({ selectedDate, today }: DayCalendarProps): ReactEle
 
   const grid = buildMonthGrid(month, weekStartsOn)
   const noted = useDailyNoteDates(grid.start, grid.end)
+  // A block carried out of a note by its grip lands on the day it is let go on.
+  const { hotDate, targetProps } = useDayDrop()
 
   return (
     <div aria-label="Calendar" className="group min-w-36">
@@ -152,9 +155,11 @@ export function DayCalendar({ selectedDate, today }: DayCalendarProps): ReactEle
               {week.map((cell) => {
                 const isSelected = cell.date === selectedDate
                 const isToday = cell.date === today
+                const isHot = cell.date === hotDate
                 return (
                   <button
                     key={cell.date}
+                    {...targetProps(cell.date)}
                     type="button"
                     aria-label={formatDayLabel(cell.date, settings.dateFormat)}
                     aria-current={isToday ? 'date' : undefined}
@@ -172,10 +177,13 @@ export function DayCalendar({ selectedDate, today }: DayCalendarProps): ReactEle
                       !cell.inMonth && !isSelected && !isToday && 'opacity-20',
                     )}
                   >
-                    {isSelected || isToday ? (
+                    {isSelected || isToday || isHot ? (
                       <span
                         aria-hidden
-                        className="absolute left-1/2 top-1/2 -ml-4 -mt-4 block h-8 w-8 rounded-md bg-surface-active"
+                        className={cn(
+                          'absolute left-1/2 top-1/2 -ml-4 -mt-4 block h-8 w-8 rounded-md bg-surface-active transition-transform duration-150 ease-swift',
+                          isHot && 'scale-110 bg-accent-fill shadow-sm',
+                        )}
                       />
                     ) : null}
 
@@ -187,7 +195,13 @@ export function DayCalendar({ selectedDate, today }: DayCalendarProps): ReactEle
                       />
                     ) : null}
 
-                    <span className={cn('relative block tabular-nums', isSelected && 'font-bold')}>
+                    <span
+                      className={cn(
+                        'relative block tabular-nums',
+                        isSelected && 'font-bold',
+                        isHot && 'font-semibold text-text-on-brand',
+                      )}
+                    >
                       {Number(cell.date.slice(8, 10))}
                     </span>
                   </button>

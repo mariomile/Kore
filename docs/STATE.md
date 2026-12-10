@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.184.0
+
+- Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone). #887 note pickers with type/folder and link-on-selection.
+
 ## 2026-12-09 — 0.183.0
 
 - Shipped #900 Kore Cloud Worker 0.8.2 (mass-deletion guard no longer full-counts the vault; stays under D1 free reads).

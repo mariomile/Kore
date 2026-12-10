@@ -9,6 +9,7 @@ import { ExternalLink, PanelRight } from '@/components/icons'
 import { ShortcutKeys } from '@/components/shortcut-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
+import { useStableAnchor } from '@/hooks/use-stable-anchor'
 import { WikiLinkHoverPreview } from '@/components/wiki-link-hover-preview'
 import { flushOpenDocuments, openSession } from '@/editor/open-documents'
 import { passivePreviewImageResolver } from '@/editor/preview-image-url'
@@ -159,20 +160,6 @@ function ReadOnlyBody({ path, markdown }: { path: string; markdown: string }): R
       />
     </div>
   )
-}
-
-/**
- * The link's box to open from. The editor can redraw the link's label right
- * after the click that peeked it, leaving the element detached (it would
- * measure at the window's corner): then the box it had is used.
- */
-function useStableAnchor(element: HTMLElement): { getBoundingClientRect: () => DOMRect } {
-  return useMemo(() => {
-    const opened = element.getBoundingClientRect()
-    return {
-      getBoundingClientRect: () => (element.isConnected ? element.getBoundingClientRect() : opened),
-    }
-  }, [element])
 }
 
 /** Where the link goes, and whether the peek may edit it; closes on no note. */

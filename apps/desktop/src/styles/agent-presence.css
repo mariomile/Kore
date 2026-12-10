@@ -210,7 +210,7 @@
   color: var(--text-secondary);
 }
 
-.kore-agent-mark-undo {
+.kore-agent-mark-action {
   border-radius: 9999px;
   padding: 0 8px;
   font-size: 12px;
@@ -226,7 +226,7 @@
     transform var(--duration-fast) var(--ease-standard);
 }
 
-.kore-agent-mark-undo:active {
+.kore-agent-mark-action:active {
   transform: scale(0.96);
 }
 

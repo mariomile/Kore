@@ -7,7 +7,7 @@ import { setBridge, upsertFrontmatter } from '@kore/core'
 import { PaletteProvider, usePalette } from '@/components/command-palette/palette-provider'
 import { flushOpenDocuments } from '@/editor/open-documents'
 import type { NoteEditorHandle } from '@/editor/note-editor'
-import { RouterProvider, useRouter, type RouterValue } from '@/routing/router'
+import { RouterProvider, useRouter } from '@/routing/router'
 import type { Route } from '@/routing/route'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import '@/test-utils/locator'
@@ -378,7 +378,7 @@ describe('RouteContent', () => {
   })
 
   describe('two-finger swipe back', () => {
-    let router: RouterValue | null = null
+    let router: ReturnType<typeof useRouter> | null = null
     function RouterGrab(): null {
       router = useRouter()
       return null

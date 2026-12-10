@@ -13,6 +13,11 @@ final class SmoothCaretView: UIView {
         isUserInteractionEnabled = false
         layer.cornerCurve = .continuous
         isHidden = true
+        #if DEBUG
+        // UI tests read where the caret is and how tall it draws.
+        isAccessibilityElement = true
+        accessibilityIdentifier = "editor-caret"
+        #endif
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

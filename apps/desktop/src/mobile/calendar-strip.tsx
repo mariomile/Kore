@@ -73,6 +73,12 @@ export function CalendarStrip({
   const headerDate =
     displayedWeekStart === selectionWeekStart ? date : addDaysIso(displayedWeekStart, 3)
   const showToday = date !== today
+  // While a block is dragged the title names the day under the finger: the
+  // controls around it step back so the longer line has the bar to itself.
+  const flank = cn(
+    'transition-opacity duration-150 motion-reduce:transition-none',
+    dayDrop.active && 'pointer-events-none opacity-0',
+  )
 
   const jumpToToday = (): void => {
     haptic('selection')
@@ -123,7 +129,7 @@ export function CalendarStrip({
       {/* Three equal-flanked columns so the month sits at the screen's center
           regardless of the gear (left) and the fading Today button (right). */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 px-1 py-1">
-        <div className="justify-self-start">
+        <div className={cn('justify-self-start', flank)} inert={dayDrop.active}>
           <Button
             variant="ghost"
             size="icon"
@@ -153,7 +159,10 @@ export function CalendarStrip({
             </button>
           )}
         </h1>
-        <div className="flex items-center gap-1.5 justify-self-end">
+        <div
+          className={cn('flex items-center gap-1.5 justify-self-end', flank)}
+          inert={dayDrop.active}
+        >
           <Button
             variant="ghost"
             size="sm"

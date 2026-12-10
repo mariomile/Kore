@@ -39,8 +39,8 @@ const DROP_TARGET_SELECTOR = '[data-branch-drop]'
 
 /** A block carried by touch, which iOS sends no drag events for. */
 export interface TouchBranchDragOut {
-  /** The finger moved: marks the drop target under it, if any. */
-  readonly at: (x: number, y: number) => void
+  /** The finger moved: marks the drop target under it, true when there is one. */
+  readonly at: (x: number, y: number) => boolean
   /** Let go: true when it landed on a target, whose move is now under way. */
   readonly drop: () => boolean
   readonly cancel: () => void
@@ -77,6 +77,7 @@ export function liftBranchByTouch(
         haptic('snap')
       }
       hoverBranchDragOut(over)
+      return over !== null
     },
     drop: () => {
       const over = branchDragOut.get()?.over ?? null

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.185.0
+
+- Shipped #906 drag a block onto a day to move it (Mac).
+
 ## 2026-12-10 — 0.184.0
 
 - Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone). #887 note pickers with type/folder and link-on-selection.

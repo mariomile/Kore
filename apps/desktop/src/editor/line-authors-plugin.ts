@@ -26,6 +26,8 @@ import { agentMarkElement } from './agent-live-plugin'
 export interface LineInk {
   /** Each inked commit's run. */
   readonly byCommit: ReadonlyMap<string, InkedSitting>
+  /** The reason the agent gave for a commit, when it gave one. */
+  readonly whyByCommit: ReadonlyMap<string, string>
   readonly onKeep: (sitting: InkedSitting) => void
   readonly onUndo: (sitting: InkedSitting) => void
   /** A time of day as the app shows it (the time-format setting). */
@@ -125,11 +127,12 @@ function authorLabel(author: LineAuthor): string | null {
     : `Written by Kore host, ${when}`
 }
 
-function inkMark(sitting: InkedSitting, ink: LineInk): HTMLElement {
+function inkMark(sitting: InkedSitting, whys: readonly string[], ink: LineInk): HTMLElement {
   return agentMarkElement({
     agent: sitting.author.name,
     writing: false,
     detail: ink.timeOf(sitting.endMs),
+    ...(whys.length > 0 && { why: whys.join(' · ') }),
     actions: [
       { label: 'Keep', run: () => ink.onKeep(sitting) },
       { label: 'Undo', run: () => ink.onUndo(sitting) },
@@ -148,8 +151,9 @@ export function lineAuthorDecorations(
 ): DecorationSet {
   const decorations: Decoration[] = []
   const ink = input.ink
-  // Runs of consecutive blocks one inked agent run wrote; `null` breaks a run.
-  const runs: ({ sitting: InkedSitting; end: number } | null)[] = []
+  // Runs of consecutive blocks one inked agent run wrote, with the reasons
+  // the agent gave for them; `null` breaks a run.
+  const runs: ({ sitting: InkedSitting; end: number; whys: string[] } | null)[] = []
   for (const [pos, indices] of textblockLines(doc, input.body)) {
     const author = newest(indices.flatMap((index) => input.authors[index] ?? []))
     const node = doc.nodeAt(pos)
@@ -157,12 +161,18 @@ export function lineAuthorDecorations(
       runs.push(null)
       continue
     }
-    const sitting =
-      ink !== null && author.kind === 'agent' ? (ink.byCommit.get(author.commit) ?? null) : null
+    const commit = author.kind === 'agent' ? author.commit : ''
+    const sitting = ink?.byCommit.get(commit) ?? null
     const last = runs.at(-1)
+    const end = pos + node.nodeSize - 1
     if (sitting === null) runs.push(null)
-    else if (last?.sitting.id === sitting.id) last.end = pos + node.nodeSize - 1
-    else runs.push({ sitting, end: pos + node.nodeSize - 1 })
+    else {
+      const run = last?.sitting.id === sitting.id ? last : { sitting, end, whys: [] }
+      if (run !== last) runs.push(run)
+      run.end = end
+      const why = ink?.whyByCommit.get(commit)
+      if (why !== undefined && !run.whys.includes(why)) run.whys.push(why)
+    }
     const label = input.shade ? authorLabel(author) : null
     if (label === null) continue
     const attrs: Record<string, string> = {
@@ -179,13 +189,13 @@ export function lineAuthorDecorations(
   if (ink !== null) {
     for (const run of runs) {
       if (run === null) continue
-      const { sitting, end } = run
+      const { sitting, end, whys } = run
       decorations.push(
-        Decoration.widget(end, () => inkMark(sitting, ink), {
+        Decoration.widget(end, () => inkMark(sitting, whys, ink), {
           side: 1,
           ignoreSelection: true,
           stopEvent: () => true,
-          key: `agent-ink-${sitting.id}-${end}`,
+          key: `agent-ink-${sitting.id}-${end}-${whys.length}`,
         }),
       )
     }

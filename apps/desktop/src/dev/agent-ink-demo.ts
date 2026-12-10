@@ -3,7 +3,7 @@ import { todayIso } from '@/lib/dates'
 /**
  * Dev harness only (`?agentInk`): a backup history in which agents worked
  * while you were away, so agent ink is visible in the browser: Claude Code
- * wrote the last two lines of today's note 25 minutes ago, and Knowledge
+ * wrote the last two lines of today's note 25 minutes ago (saying why), and Knowledge
  * Manager added a note before that, after your own last commit. Without
  * the flag the harness has no backup, like a vault that never set one up.
  */
@@ -37,9 +37,16 @@ export function agentInkDemoActivity(): unknown {
   })
   return {
     commits: [
-      commit('dev-ink-claude', 25, 'Claude Code', agent('Claude Code'), [
-        { path: `daily/${todayIso()}.md`, kind: 'modified' },
-      ]),
+      commit(
+        'dev-ink-claude',
+        25,
+        'Claude Code',
+        [
+          ...agent('Claude Code'),
+          { key: 'Kore-Why', value: 'Added the follow-ups from the Acme call' },
+        ],
+        [{ path: `daily/${todayIso()}.md`, kind: 'modified' }],
+      ),
       commit('dev-ink-km', 70, 'Knowledge Manager', agent('Knowledge Manager'), [
         { path: 'notes/kore-v2.md', kind: 'modified' },
         { path: 'notes/offsite-plan.md', kind: 'added' },

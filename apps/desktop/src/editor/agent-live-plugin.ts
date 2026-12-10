@@ -41,15 +41,17 @@ export interface AgentMarkAction {
  * The agent's avatar at the end of its lines: with a caret while it writes,
  * then a quiet handle that opens a drawer (its name, `detail`, and the
  * actions) on hover, focus or tap. Shared by live writes and agent ink, so
- * an agent's lines carry one sign however they got there.
+ * an agent's lines carry one sign however they got there. With `why` (the
+ * reason the agent gave), a last "Why" button swaps the name for it.
  */
 export function agentMarkElement(options: {
   agent: string
   writing: boolean
   detail?: string
+  why?: string
   actions: readonly AgentMarkAction[]
 }): HTMLElement {
-  const { agent, writing, detail, actions } = options
+  const { agent, writing, detail, why, actions } = options
   const root = document.createElement('span')
   root.className = 'kore-agent-mark'
   root.dataset['writing'] = writing ? 'true' : 'false'
@@ -61,7 +63,7 @@ export function agentMarkElement(options: {
     root.append(caret)
   }
   const avatar = agentAvatarElement(agent, 'xs', writing)
-  if (writing || actions.length === 0) {
+  if (writing || (actions.length === 0 && why === undefined)) {
     root.title = writing ? `${agent} is writing` : `Written by ${agent}`
     root.append(avatar)
     return root
@@ -77,21 +79,24 @@ export function agentMarkElement(options: {
   inner.className = 'kore-agent-mark-drawer-inner'
   const name = document.createElement('span')
   name.className = 'kore-agent-mark-name'
-  name.textContent = detail === undefined ? agent : `${agent} · ${detail}`
-  inner.append(name)
-  const buttons = actions.map(({ label, run }) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'kore-agent-mark-action'
-    button.textContent = label
-    button.addEventListener('mousedown', (event) => event.preventDefault())
-    button.addEventListener('click', (event) => {
-      event.preventDefault()
-      run()
+  const who = detail === undefined ? agent : `${agent} · ${detail}`
+  name.textContent = who
+  const buttons = actions.map(({ label, run }) => markButton(label, run))
+  if (why !== undefined) {
+    const whyButton = markButton('Why', () => {
+      const open = whyButton.getAttribute('aria-pressed') !== 'true'
+      whyButton.setAttribute('aria-pressed', String(open))
+      name.textContent = open ? `“${why}”` : who
+      name.title = open ? why : ''
+      // Held open by focus while it is read: a longer drawer can wrap the
+      // line and slide out from under the pointer.
+      root.dataset['pointerFocus'] = ''
+      root.focus()
     })
-    return button
-  })
-  inner.append(...buttons)
+    whyButton.setAttribute('aria-pressed', 'false')
+    buttons.push(whyButton)
+  }
+  inner.append(name, ...buttons)
   const targets: (EventTarget | null)[] = buttons
   drawer.append(inner)
   // The editor would take the tap as a caret move; the mark keeps it, so a
@@ -106,6 +111,20 @@ export function agentMarkElement(options: {
   root.addEventListener('blur', () => delete root.dataset['pointerFocus'])
   root.append(avatar, drawer)
   return root
+}
+
+/** A drawer button that keeps the editor's selection. */
+function markButton(label: string, run: () => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'kore-agent-mark-action'
+  button.textContent = label
+  button.addEventListener('mousedown', (event) => event.preventDefault())
+  button.addEventListener('click', (event) => {
+    event.preventDefault()
+    run()
+  })
+  return button
 }
 
 function markDom(mark: AgentLiveMark): HTMLElement {

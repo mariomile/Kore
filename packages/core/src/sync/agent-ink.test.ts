@@ -39,6 +39,15 @@ describe('agentInkFrom', () => {
     expect([...ink.paths].sort()).toEqual(['notes/a.md', 'notes/b.md', 'notes/new.md'])
   })
 
+  it('keeps the reason an agent gave for an inked commit', () => {
+    const why = {
+      ...log[0]!,
+      trailers: [...log[0]!.trailers, { key: 'Kore-Why', value: ' Logged the call ' }],
+    }
+    const ink = agentInkFrom([why, ...log.slice(1)], NOW, new Set())
+    expect([...ink.whyByCommit]).toEqual([['f', 'Logged the call']])
+  })
+
   it('drops runs the person kept', () => {
     const ink = agentInkFrom(log, NOW, new Set(['f']))
     expect(ink.sittings.map((sitting) => sitting.id)).toEqual(['c'])

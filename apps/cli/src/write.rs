@@ -128,6 +128,28 @@ pub const AGENT_GRAPH_ENV: &str = "KORE_AGENT_GRAPH";
 /// commit each agent's writes under its own name.
 pub const AGENT_JOURNAL: &str = ".kore/agent-writes.jsonl";
 
+/// The reason the agent gave for this process's write (`--why`), at most
+/// one line. Set once at startup.
+static AGENT_WHY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+/// Longest reason kept, the same cap Kore Cloud applies.
+const MAX_WHY_CHARS: usize = 280;
+
+/// Remember the `--why` this process was started with (one line, capped).
+pub fn set_agent_why(why: Option<&str>) {
+    let why = why
+        .map(|why| {
+            why.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(MAX_WHY_CHARS)
+                .collect::<String>()
+        })
+        .filter(|why| !why.is_empty());
+    let _ = AGENT_WHY.set(why);
+}
+
 /// Append `path` to the agent journal when this process runs a tool call
 /// for an agent. Best effort: the note is already written, and a missing
 /// journal line only means the write is attributed to the owner.
@@ -142,7 +164,11 @@ fn record_agent_write(path: &Path) {
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis())
         .unwrap_or_default();
-    let line = serde_json::json!({ "at": at, "agent": agent, "email": email, "path": rel_path });
+    let mut line =
+        serde_json::json!({ "at": at, "agent": agent, "email": email, "path": rel_path });
+    if let Some(why) = AGENT_WHY.get().cloned().flatten() {
+        line["why"] = serde_json::Value::String(why);
+    }
     let journal = root.join(AGENT_JOURNAL);
     let appended = journal
         .parent()

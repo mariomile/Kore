@@ -101,6 +101,7 @@ describe('lineAuthorDecorations', () => {
     } satisfies InkedSitting
     const ink = {
       byCommit: new Map([['c5', sitting]]),
+      whyByCommit: new Map<string, string>(),
       onKeep: () => {},
       onUndo: () => {},
       timeOf: String,

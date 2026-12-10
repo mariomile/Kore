@@ -35,6 +35,7 @@ const moveFromByView = new WeakMap<EditorView, (pos: number) => MoveTo | null>()
 
 /** The attribute naming a drop target to a touch drag: its key (a day's ISO date). */
 export const DROP_TARGET_ATTRIBUTE = 'data-branch-drop'
+const DROP_TARGET_SELECTOR = '[data-branch-drop]'
 
 /** A block carried by touch, which iOS sends no drag events for. */
 export interface TouchBranchDragOut {
@@ -69,7 +70,7 @@ export function liftBranchByTouch(
     at: (x, y) => {
       const target = document
         .elementFromPoint(x, y)
-        ?.closest(`[${DROP_TARGET_ATTRIBUTE}]`)
+        ?.closest(DROP_TARGET_SELECTOR)
         ?.getAttribute(DROP_TARGET_ATTRIBUTE)
       const over = target ?? null
       if (over !== null && branchDragOut.get()?.over !== over) {

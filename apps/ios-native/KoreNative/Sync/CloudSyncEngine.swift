@@ -41,6 +41,8 @@ actor CloudSyncEngine {
     private var paused: Paused?
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
+    /// Agents' writes pulled since the caller last asked (agent ink).
+    private var agentWrites: [AgentWrite] = []
 
     init(access: CloudAccess, vault: Vault) {
         cloud = CloudClient(access: access)
@@ -213,12 +215,28 @@ actor CloudSyncEngine {
         for write in writes { pending[write.path] = .local }
     }
 
+    /// The agents' writes pulled since the last call.
+    func takeAgentWrites() -> [AgentWrite] {
+        defer { agentWrites = [] }
+        return agentWrites
+    }
+
     // MARK: Pull
 
-    /// Applies one remote change to disk and memory.
+    /// Applies one remote change to disk and memory; an agent's write is
+    /// remembered with the text it replaced here (agent ink).
     private func apply(_ change: CloudChange) throws {
         let base = state.synced(change.path)
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
+        if let agent = change.author, !agent.isEmpty {
+            let before: String? = if case .text(let source, _) = read(change.path) { source } else { nil }
+            if before.map({ !NoteMerge.same($0, change.source ?? "") }) ?? (change.source != nil) {
+                let at = change.updatedAt.flatMap { try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
+                    ?? change.updatedAt.flatMap { try? Date($0, strategy: .iso8601) } ?? Date()
+                agentWrites.append(AgentWrite(path: change.path, agent: agent, why: change.why, atMs: Int64(at.timeIntervalSince1970 * 1000),
+                                              seq: change.seq, before: before, after: change.source))
+            }
+        }
         let local = read(change.path)
         var localSource: String?
         var localMtime: Int64?

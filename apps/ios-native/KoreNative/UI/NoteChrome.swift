@@ -157,6 +157,8 @@ final class NoteTextView: UITextView {
     /// Cards drawn in one solid tone over the page, slices overlapping:
     /// a scaled copy (a backlink's snippet) shows no seams between lines.
     var solidCards = false
+    /// After the header and footer were measured and placed.
+    var onChromeLaidOut: (() -> Void)?
     var header: UIView? { didSet { oldValue?.removeFromSuperview(); header.map(addSubview) } }
     /// The type, tags and fields, laid under the note's `#` title line
     /// (`titleLine`) with the text after it flowing below them.
@@ -391,6 +393,7 @@ final class NoteTextView: UITextView {
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)
+        onChromeLaidOut?()
     }
 
     /// Places `belowTitle` under the title line and asks for that much room

@@ -327,6 +327,8 @@ private struct DayPage: View {
                 .padding(.top, Tokens.space2)
                 // Tauri's room under the day before the note's first block.
                 .padding(.bottom, Tokens.space5)
+            // What agents did since you last worked, opening today.
+            if Calendar.current.isDateInToday(day) { AwayCard() }
         }
         .environment(store)
         VStack(spacing: 0) {

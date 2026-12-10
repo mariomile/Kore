@@ -45,6 +45,12 @@ final class VaultStore {
     func load() async {
         Perf.shared.begin("list_load")
         let vault = self.vault
+        AgentInk.shared.open(vault.root)
+        #if DEBUG
+        if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-KoreAgentInkSeed"), i + 1 < ProcessInfo.processInfo.arguments.count {
+            AgentInk.shared.seed(from: ProcessInfo.processInfo.arguments[i + 1], vault: vault)
+        }
+        #endif
         let result = await Task.detached(priority: .userInitiated) { vault.listNotes() }.value
         notes = result.notes
         source = result.source

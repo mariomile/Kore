@@ -200,6 +200,7 @@ final class KoreCloudSync {
         if case .synced = outcome, let filesOutcome { status = filesOutcome } else { status = outcome }
         if case .paused = outcome { shownPause = .notes } else if case .paused = status { shownPause = .files } else { shownPause = nil }
         notesInSync = await engine.trackedCount
+        AgentInk.shared.record(await engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
         if let touched = await fileEngine?.takeTouched(), !touched.isEmpty {
             NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: touched)

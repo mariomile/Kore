@@ -73,9 +73,23 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func pressed(_ g: UILongPressGestureRecognizer) {
         guard let view else { return }
-        let point = g.location(in: view)
+        track(g.state, at: g.location(in: view))
+    }
+
+    /// A hold on a word that turned into a carry (`HoldLink`): lifts the
+    /// block under `point` as if the hold had started here; false when
+    /// there is nothing to move.
+    func begin(at point: CGPoint) -> Bool {
+        guard let view, collect(at: point, in: view) else { return false }
+        track(.began, at: point)
+        return true
+    }
+
+    /// The carry, one finger step at a time.
+    func track(_ state: UIGestureRecognizer.State, at point: CGPoint) {
+        guard let view else { return }
         let y = point.y
-        switch g.state {
+        switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
         case .changed: if !strip(point, in: view) { follow(y) }
         case .ended:
@@ -178,7 +192,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The frontmatter and the code fences, as the styler finds them.
-    private static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
+    static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
         var frontmatter: NSRange?
         var fences: [NSRange] = []
         var fenceStart: Int?

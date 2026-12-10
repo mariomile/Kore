@@ -52,7 +52,7 @@ struct NoteEditorScreen: View {
     }
 
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
+        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
             if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
@@ -198,6 +198,8 @@ struct NoteEditor: UIViewRepresentable {
     var suggest: (String) -> [NoteSummary] = { _ in [] }
     /// Tags to offer while typing `#query`.
     var suggestTags: (String) -> [String] = { _ in [] }
+    /// A note's type (its first typed frontmatter tag), for the pickers' rows.
+    var typeOf: (String) -> NoteType? = { _ in nil }
     /// The toolbar's `#`: opens the note's tag picker where there is one
     /// (a note page), else types a `#` (the daily note), as on Tauri.
     var onTag: (() -> Void)? = nil
@@ -208,7 +210,7 @@ struct NoteEditor: UIViewRepresentable {
     var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved) }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -383,6 +385,7 @@ struct NoteEditor: UIViewRepresentable {
         let onOpenLink: (String) -> Void
         let suggest: (String) -> [NoteSummary]
         let suggestTags: (String) -> [String]
+        let typeOf: (String) -> NoteType?
         let onTag: (() -> Void)?
         let resolve: (String) -> NoteSummary?
         weak var bar: FormatBar?
@@ -437,7 +440,7 @@ struct NoteEditor: UIViewRepresentable {
         private let seedProvider: (() -> String?)?
         private var seedText: String?
 
-        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
+        init(path: String, vault: Vault, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (String, Vault.SaveOutcome) -> Void) {
             self.resolve = resolve
             self.seedProvider = seed
             self.path = path
@@ -446,6 +449,7 @@ struct NoteEditor: UIViewRepresentable {
             self.onOpenLink = onOpenLink
             self.suggest = suggest
             self.suggestTags = suggestTags
+            self.typeOf = typeOf
             self.onTag = onTag
             self.onSaved = onSaved
         }
@@ -696,9 +700,9 @@ struct NoteEditor: UIViewRepresentable {
             updateSlash(in: view)
             guard let bar else { return }
             if let query = linkQuery(in: view) {
-                bar.show(suggest(query.text).filter { $0.path != path }.map { note in
-                    .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)") { [weak self] in self?.complete(with: note) }
-                })
+                bar.show(noteChips(query.text) { [weak self] note in self?.complete(with: note) })
+            } else if let query = mentionQuery(in: view) {
+                bar.show(noteChips(query.text) { [weak self] note in self?.completeMention(with: note) })
             } else if let query = tagQuery(in: view) {
                 bar.show(suggestTags(query.text).filter { $0.caseInsensitiveCompare(query.text) != .orderedSame }.map { tag in
                     .init(id: "#" + tag, title: tag, icon: "Hash", label: "Tag \(tag)") { [weak self] in self?.completeTag(tag) }
@@ -706,6 +710,47 @@ struct NoteEditor: UIViewRepresentable {
             } else {
                 bar.show([])
             }
+        }
+
+        /// The notes a query offers as chips: the type's glyph, the title,
+        /// and `Type · Folder` under it (Tauri's note-picker rows).
+        private func noteChips(_ query: String, pick: @escaping (NoteSummary) -> Void) -> [FormatBar.Suggestion] {
+            suggest(query).filter { $0.path != path }.map { note in
+                let type = typeOf(note.path)
+                return .init(id: note.path, title: note.title, icon: "Note", label: "Link to \(note.title)",
+                             detail: NotePickerRows.detail(path: note.path, typeName: type?.name),
+                             image: NotePickerRows.image(for: type, size: 16)) { pick(note) }
+            }
+        }
+
+        /// The `@query` before the caret: an `@` at the start of the line or
+        /// after a space, then a name that starts with a letter (so an email,
+        /// `@09:30` and `@repeat(…)` never open it). The range includes the `@`.
+        private func mentionQuery(in view: UITextView) -> (range: NSRange, text: String)? {
+            let caret = view.selectedRange
+            guard caret.length == 0, view.isFirstResponder else { return nil }
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, caret.location)
+            guard caret.location >= line.location else { return nil }
+            let before = text.substring(with: NSRange(location: line.location, length: caret.location - line.location)) as NSString
+            let at = before.range(of: "@", options: .backwards)
+            guard at.location != NSNotFound else { return nil }
+            if at.location > 0, let c = Unicode.Scalar(before.character(at: at.location - 1)), !CharacterSet.whitespaces.contains(c) { return nil }
+            let query = before.substring(from: at.location + 1)
+            guard query.isEmpty || query.range(of: #"^\p{L}[\p{L}\p{N}'.-]*( [\p{L}\p{N}'.-]+){0,2}$"#, options: .regularExpression) != nil else { return nil }
+            return (NSRange(location: line.location + at.location, length: before.length - at.location), query)
+        }
+
+        /// Puts the picked note's link in place of `@query`.
+        func completeMention(with note: NoteSummary) {
+            guard let view = textView, let query = mentionQuery(in: view) else { return }
+            let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let link = "[[\(name)]]"
+            view.edit(query.range, link)
+            view.selectedRange = NSRange(location: query.range.location + (link as NSString).length, length: 0)
+            Haptics.selection()
+            bar?.show([])
+            textViewDidChange(view)
         }
 
         /// Puts the picked tag in place of the query, with a space after it.
@@ -1455,9 +1500,60 @@ struct NoteEditor: UIViewRepresentable {
         /// `[words](url)`: the copied address when there is one, else the
         /// caret waits where the address goes.
         func linkSelection(in view: UITextView) {
+            if let range = selectionLinkRange(in: view) {
+                presentLinkSheet(range, in: view)
+                return
+            }
             let copied = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString : nil
             let address = copied.flatMap { $0.hasPrefix("http") ? $0 : nil }
             commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
+        }
+
+        /// The selected words a link would wrap: inside one line, not code,
+        /// not already a link, trimmed of spaces (Tauri's `selectionLinkRange`).
+        private func selectionLinkRange(in view: UITextView) -> (range: NSRange, text: String)? {
+            let text = view.textStorage.string as NSString
+            let selection = view.selectedRange
+            guard selection.length > 0, NSMaxRange(selection) <= text.length else { return nil }
+            let raw = text.substring(with: selection)
+            guard !raw.contains("\n") else { return nil }
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return nil }
+            let lead = (raw as NSString).range(of: trimmed).location
+            let range = NSRange(location: selection.location + lead, length: (trimmed as NSString).length)
+            if view.textStorage.attribute(.koreURL, at: range.location, effectiveRange: nil) != nil
+                || view.textStorage.attribute(.koreLink, at: range.location, effectiveRange: nil) != nil { return nil }
+            if InlineFormat.code.isApplied(in: text, selection: range) { return nil }
+            return (range, trimmed)
+        }
+
+        /// The Link sheet over the selected words; a pick writes the link only
+        /// while the range still holds those words.
+        private func presentLinkSheet(_ target: (range: NSRange, text: String), in view: UITextView) {
+            let write: (String) -> Void = { [weak self, weak view] markdown in
+                guard let self, let view else { return }
+                let text = view.textStorage.string as NSString
+                guard NSMaxRange(target.range) <= text.length, text.substring(with: target.range) == target.text else { return }
+                Haptics.selection()
+                view.edit(target.range, markdown)
+                view.selectedRange = NSRange(location: target.range.location + (markdown as NSString).length, length: 0)
+                self.textViewDidChange(view)
+                self.textViewDidChangeSelection(view)
+            }
+            let current = path
+            let sheet = LinkSelectionSheet(selection: target.text,
+                search: { [weak self] q in (self?.suggest(q) ?? []).filter { $0.path != current } },
+                typeOf: { [weak self] in self?.typeOf($0) },
+                pickNote: { note in
+                    let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                    write(NotePickerRows.wikiLink(stem: stem, title: note.title, text: target.text))
+                },
+                pickURL: { url in write(NotePickerRows.webLink(url: url, text: target.text)) })
+            let host = UIHostingController(rootView: sheet.repaintsWithAppearance())
+            host.modalPresentationStyle = .pageSheet
+            var top = view.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            top?.present(host, animated: true)
         }
 
         private func commit(_ edit: InlineFormat.Edit, in view: UITextView) {

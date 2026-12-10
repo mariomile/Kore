@@ -88,4 +88,56 @@ final class FormatTests: XCTestCase {
         waitForText("Ship the pilot to", "a replace reaches the file")
         XCTAssertTrue(text.contains("the beta finds"), "one replace changes one match")
     }
+
+    /// `@` offers notes like `[[`: each chip carries the type's icon and a
+    /// "Type · Folder" line, and a pick writes the wikilink.
+    func testAtPickerShowsTypeAndFolder() {
+        pt(390, 360).tap()
+        p(0.8)
+        app.typeText("\nAsk @gr")
+        let grace = app.buttons["suggestion-Grace Hopper"].firstMatch
+        XCTAssertTrue(grace.waitForExistence(timeout: 3), "@ offers the matching note")
+        XCTAssertEqual(grace.value as? String, "Person · People", "the chip names the type and the folder")
+        p(0.4)
+        shot("mention")
+        grace.tap()
+        waitForText("Ask [[Grace Hopper]]", "a pick writes the wikilink in place of @gr")
+    }
+
+    /// Selected words, then Link: the sheet opens on the words; a note turns
+    /// them into `[[Note|words]]`.
+    func testLinkSelectionToANote() {
+        selectBeta()
+        let link = app.buttons["format-webLink"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 3), "the format tools include Link selection")
+        XCTAssertEqual(link.label, "Link selection")
+        link.tap()
+        let field = app.textFields["link-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "the Link sheet opens")
+        XCTAssertEqual(field.value as? String, "beta", "the search starts from the selected words")
+        app.buttons["Clear"].firstMatch.tap()
+        field.typeText("Ada")
+        let ada = app.buttons["link-note-Ada Lovelace"].firstMatch
+        XCTAssertTrue(ada.waitForExistence(timeout: 3), "the note is offered")
+        p(0.5)
+        shot("link-sheet")
+        ada.tap()
+        waitForText("Ship the [[Ada Lovelace|beta]] to", "the words become an aliased wikilink")
+    }
+
+    /// A bare domain in the Link sheet offers the web page first, with https.
+    func testLinkSelectionToAWebPage() {
+        selectBeta()
+        app.buttons["format-webLink"].firstMatch.tap()
+        let field = app.textFields["link-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "the Link sheet opens")
+        app.buttons["Clear"].firstMatch.tap()
+        field.typeText("example.com")
+        let web = app.buttons["link-web"].firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 3), "a domain offers Link to web page")
+        p(0.4)
+        shot("link-web")
+        web.tap()
+        waitForText("Ship the [beta](https://example.com) to", "the words become a Markdown link")
+    }
 }

@@ -6,6 +6,17 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.2
+
+- Select words and the keyboard bar turns into format tools: bold, italic, strikethrough, code, highlight and link. A tool lights up while the words have it, and tapping it again takes it off. The same tools are in the edit menu under Format.
+- Link selection: select words, tap the link tool and a Link sheet opens with your words already in the search. Pick a note to make them a link to it, or paste an address (a bare domain works) and pick "Link to web page".
+- Type @ and a name to link a note, like [[.
+- In the [[ and @ suggestions and in the Link sheet, every note shows its type's icon and a second line with its type and folder, so two notes with the same name read apart.
+- Find and replace inside a note: More, Find in Note.
+- With a keyboard: Cmd-B, I, E, K, Shift-Cmd-X and H for the formats; Option-Cmd-1 to 3 for headings, Option-Cmd-0 for text; Shift-Cmd-7, 9 and L for lists and checklists; Cmd-Return ticks a task; Cmd-] and [ indent; Option-Cmd-Up and Down move a line.
+- Apple Writing Tools rewrites your words but leaves links, tags, code and properties alone, and never runs on a private note.
+- A link whose words are its own address reads as a plain link. A saved YouTube moment is a pill with YouTube's mark, and a video in a list gets its moments after the list.
+
 ## 0.3.1
 
 - Links read four ways, and you choose: a mention (a pill with the site's icon inside your sentence), a card, the real thing (a YouTube video or an X post as it looks there), or a plain link. Hold any link and pick "Show link as". The note's text stays plain Markdown.

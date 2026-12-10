@@ -83,6 +83,7 @@ import { EmbedFence } from '@/components/notes/embed-fence'
 import { LinkLayoutMenu } from '@/editor/link-layout-menu'
 import { LinkMentions } from '@/editor/link-mentions'
 import { YouTubePreviews } from '@/editor/youtube-previews'
+import { LinkPasteLooks } from '@/editor/link-paste-looks'
 import { EmbeddedNote } from '@/components/notes/embedded-note'
 import { NoteAppearance } from '@/components/notes/note-appearance'
 import { useNoteAppearanceEdit } from '@/components/notes/use-note-appearance-edit'
@@ -749,6 +750,7 @@ export function NotePaneComponent({
         <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
+        <LinkPasteLooks />
         {/* A note named only by its file or its frontmatter `title:` still
             opens under its name. Periodic notes are titled by their date. */}
         {!periodicNote ? (

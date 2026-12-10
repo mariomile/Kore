@@ -83,6 +83,8 @@ export const SETTINGS_GROUPS = [
       { id: 'daily-notes', title: 'Daily notes' },
       { id: 'templates', title: 'Note templates' },
       { id: 'tasks', title: 'Tasks' },
+      // The look a pasted web address takes, by site (YouTube, X, other).
+      { id: 'links', title: 'Links' },
       // Whether a paste also files a resource card in Links / Images / PDFs / Files.
       { id: 'pasted-resources', title: 'Pasted links & files' },
       { id: 'browser', title: 'Browser' },

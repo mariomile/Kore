@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, settingsSchema } from './schema'
-import { pasteCollects } from './schema-paste'
+import { pasteCollects, pastedLinkLook, pasteLinkSite } from './schema-paste'
 
 describe('pasted resource settings', () => {
   it('collect nothing by default and keep link text once links are on', () => {
@@ -29,5 +29,29 @@ describe('pasted resource settings', () => {
     expect(pasteCollects(settings, 'image')).toBe(false)
     expect(pasteCollects(settings, 'pdf')).toBe(true)
     expect(pasteCollects(settings, 'file')).toBe(false)
+  })
+})
+
+describe('pasted link looks', () => {
+  it('preview YouTube and X, card everything else, by default', () => {
+    expect(DEFAULT_SETTINGS.pasteLinkLookYouTube).toBe('preview')
+    expect(DEFAULT_SETTINGS.pasteLinkLookX).toBe('preview')
+    expect(DEFAULT_SETTINGS.pasteLinkLookOther).toBe('card')
+  })
+
+  it('degrade an unknown look to the default', () => {
+    expect(settingsSchema.parse({ pasteLinkLookOther: 'huge' }).pasteLinkLookOther).toBe('card')
+  })
+
+  it('pick the default by site', () => {
+    const settings = settingsSchema.parse({
+      pasteLinkLookYouTube: 'mention',
+      pasteLinkLookX: 'plain',
+      pasteLinkLookOther: 'preview',
+    })
+    expect(pasteLinkSite('https://youtu.be/aircAruvnKk')).toBe('youtube')
+    expect(pastedLinkLook(settings, 'https://www.youtube.com/watch?v=aircAruvnKk')).toBe('mention')
+    expect(pastedLinkLook(settings, 'https://x.com/jack/status/20')).toBe('plain')
+    expect(pastedLinkLook(settings, 'https://stripe.com/pricing')).toBe('preview')
   })
 })

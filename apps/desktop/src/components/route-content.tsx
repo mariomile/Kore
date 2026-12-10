@@ -106,7 +106,13 @@ export function RouteContent(): ReactElement {
   const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
   const swiping = swipe !== 'idle'
   return (
-    <div ref={surface} data-swipe={swipe} className="relative h-full overflow-hidden">
+    // `data-page-surface`: what a page change fades through (index.css).
+    <div
+      ref={surface}
+      data-swipe={swipe}
+      data-page-surface=""
+      className="relative h-full overflow-hidden"
+    >
       {/* Note routes render through the pane's warm notes, so a tab shown
           again is not rebuilt; every other route renders here. */}
       <RevealedWarmNoteContext value={swiping ? backNotePath : null}>

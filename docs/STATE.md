@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.186.0
+
+- Shipped #909 Mac interactions (force click link, swipe back trail, link peek, pinch to month, agent ink).
+
 ## 2026-12-10 — 0.185.0
 
 - Shipped #906 drag a block onto a day to move it (Mac).

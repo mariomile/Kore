@@ -25,6 +25,12 @@ import { isListNode, selectedBlocks, type BlockRange } from './block-selection-p
 
 export interface BlockDrag {
   move: (x: number, y: number) => void
+  /**
+   * The finger points at a target outside the note (a day in the week
+   * strip): the note stops scrolling, no place opens in it, and the blocks
+   * wait over their own place, kept on screen. The next move resumes.
+   */
+  aside: () => void
   /** Let go: the blocks land in the open place, or settle back with none. */
   drop: () => void
   /** Abandon the drag: the blocks settle back where they were. */
@@ -187,6 +193,7 @@ export function startBlockDrag(
   let scrollFrame = 0
   let gatherFrame = 0
   let done = false
+  let aside = false
 
   /**
    * Open the place the blocks would land in: every row under a lifted block
@@ -212,17 +219,22 @@ export function startBlockDrag(
 
   const update = (): void => {
     const scrolled = scroller.scrollTop - scrollStart
-    const travel = Math.max(
-      -FOLLOW_REACH_PX,
-      Math.min(fingerY - startY + scrolled, FOLLOW_REACH_PX),
-    )
+    // Aside, the stack goes back over its own place (still open), kept on
+    // screen: travel only by what the place has scrolled out of sight.
+    const home = stackTop - scrolled
+    const wanted = aside
+      ? Math.min(Math.max(home, visibleTop), visibleBottom - (stackBottom - stackTop)) - home
+      : fingerY - startY + scrolled
+    const travel = Math.max(-FOLLOW_REACH_PX, Math.min(wanted, FOLLOW_REACH_PX))
     const gathered = gathers ? Math.min((performance.now() - startedAt) / GATHER_MS, 1) : 0
     for (const [index, follow] of follows.entries()) {
       follow.currentTime = FOLLOW_REACH_PX + travel + (gather[index] ?? 0) * gathered
     }
     // A row gives way when the stack's leading edge passes its middle, so
     // the place that opens is the one the stack is drawn over.
-    const slot = dropSlotAt(rows, fingerX, (travel > 0 ? stackBottom : stackTop) + travel)
+    const slot = aside
+      ? null
+      : dropSlotAt(rows, fingerX, (travel > 0 ? stackBottom : stackTop) + travel)
     const next = slot === null || isIdleMove(blocks, slot.pos) ? null : slot
     if (next?.pos === target?.pos) return
     if (next !== null) onStep()
@@ -300,12 +312,20 @@ export function startBlockDrag(
   return {
     move: (x, y) => {
       if (done) return
+      aside = false
       fingerX = x
       fingerY = y
       update()
       if (scrollFrame === 0 && scrollPace(y) !== 0) {
         scrollFrame = requestAnimationFrame(scrollStep)
       }
+    },
+    aside: () => {
+      if (done || aside) return
+      aside = true
+      if (scrollFrame !== 0) cancelAnimationFrame(scrollFrame)
+      scrollFrame = 0
+      update()
     },
     drop: () => finish(true),
     cancel: () => finish(false),

@@ -1,4 +1,7 @@
 import type { ReactElement } from 'react'
+import { Sparkles } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { openWhatsNew } from '@/components/whats-new/whats-new-store'
 import { useAppVersion } from '@/hooks/use-app-version'
 import { useUpdate } from '@/providers/update-provider'
 import { AutoInstallUpdatesField } from './auto-install-updates-field'
@@ -15,9 +18,23 @@ export function AboutSection(): ReactElement {
         <div className="min-w-0">
           <div className="text-sm font-medium text-text">Kore</div>
         </div>
-        <span className="shrink-0 text-sm text-text-secondary">
-          {version !== null ? `v${version}` : '—'}
-        </span>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-sm text-text-secondary tabular-nums">
+            {version !== null ? `v${version}` : '—'}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              openWhatsNew()
+            }}
+            className="text-text-secondary"
+          >
+            <Sparkles aria-hidden />
+            What’s new
+          </Button>
+        </div>
       </div>
       {supported ? (
         <>

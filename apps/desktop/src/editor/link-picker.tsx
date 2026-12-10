@@ -41,6 +41,7 @@ import {
   selectionLinkRange,
   unregisterLinkPickerOpener,
   urlFromQuery,
+  type LinkPeekHandler,
   type SelectionLinkRange,
 } from './link-selection'
 import { SelectionBubble } from './selection-bubble'
@@ -62,6 +63,8 @@ interface LinkPickerProps {
   readonly aiEnabled: boolean
   /** Opens meowdown's AI selection menu on the current selection. */
   readonly onOpenAi: () => void
+  /** Peeks the note a force-clicked (or ⌥-clicked) `[[link]]` names. */
+  readonly onPeekLink?: LinkPeekHandler | undefined
 }
 
 /**
@@ -76,7 +79,10 @@ export function LinkPicker({
   dateFormat,
   aiEnabled,
   onOpenAi,
+  onPeekLink,
 }: LinkPickerProps): ReactElement | null {
+  const peekRef = useRef(onPeekLink)
+  peekRef.current = onPeekLink
   const editor = useEditor<EditorExtension>()
   const touch = isTouchEditorSurface()
   const [picking, setPicking] = useState<SelectionLinkRange | null>(null)
@@ -99,11 +105,11 @@ export function LinkPicker({
                   setPicking(range)
                   return true
                 })
-                const untrackForceClick = isTouchEditorSurface() ? null : trackForceClick(view)
+                const untrackForceClick = trackForceClick(view, () => peekRef.current)
                 return {
                   destroy: () => {
                     unregisterLinkPickerOpener(view)
-                    untrackForceClick?.()
+                    untrackForceClick()
                   },
                 }
               },
@@ -222,10 +228,7 @@ export function LinkPicker({
   )
 }
 
-/**
- * The note the query would make, offered under the matches: the query as a
- * title, unless it reads as a web address or a match already has that name.
- */
+/** The note the query would make: the query as a title, unless a URL or already a match. */
 function newNoteTitle(
   query: string,
   url: string | null,

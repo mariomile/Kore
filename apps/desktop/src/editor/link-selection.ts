@@ -4,6 +4,7 @@ import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import type { EditorState } from '@prosekit/pm/state'
 import { TextSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
+import { isTouchEditorSurface } from '@/lib/platform-surface'
 
 /**
  * Link the selected text (Craft's "select, then Link"): the range a link
@@ -181,17 +182,54 @@ export function openLinkPickerOnWord(
   return openLinkPicker(view)
 }
 
+/** Opens a peek of the note a `[[link]]` names, anchored on the link. */
+export type LinkPeekHandler = (target: string, anchor: HTMLElement) => void
+
+/** The `[[link]]` drawn at `element` (its target and label), or null. */
+function wikiLinkAt(
+  view: EditorView,
+  element: EventTarget | null,
+): { target: string; anchor: HTMLElement } | null {
+  const link = element instanceof Element ? element.closest<HTMLElement>('.md-wikilink-view') : null
+  const content = link?.querySelector('.md-wikilink-view-content')
+  if (link === null || link === undefined || content === null || content === undefined) {
+    return null
+  }
+  const mark = view.state.doc
+    .nodeAt(view.posAtDOM(content, 0))
+    ?.marks.find((candidate) => candidate.type.name === 'mdWikilink')
+  const target: unknown = mark?.attrs['target']
+  if (typeof target !== 'string') {
+    return null
+  }
+  return { target, anchor: link.querySelector<HTMLElement>('.md-wikilink-view-preview') ?? link }
+}
+
 /**
- * Mac force click (a firm press on the trackpad) on a word opens the Link
- * picker on it, where elsewhere in macOS it would open Look Up. WebKit only,
- * which is the Mac app's engine; ⌘⇧L does the same from the keyboard.
- * Returns the cleanup.
+ * Mac force click (a firm press on the trackpad), where elsewhere in macOS it
+ * would open Look Up: on a word it opens the Link picker on that word (⌘⇧L
+ * from the keyboard), on a `[[link]]` it peeks the note (⌥-click is the
+ * stand-in for a trackpad without Force Touch). WebKit only, which is the
+ * Mac app's engine. Returns the cleanup.
  */
-export function trackForceClick(view: EditorView): () => void {
+export function trackForceClick(
+  view: EditorView,
+  peek: () => LinkPeekHandler | undefined,
+): () => void {
+  if (isTouchEditorSurface()) {
+    return () => {}
+  }
   // Claiming the press here is what keeps Look Up from opening over the note.
   const claim = (event: Event): void => event.preventDefault()
   const press = (event: Event): void => {
     if (!(event instanceof MouseEvent)) {
+      return
+    }
+    const link = wikiLinkAt(view, event.target)
+    const onPeek = peek()
+    if (link !== null && onPeek !== undefined) {
+      event.preventDefault()
+      onPeek(link.target, link.anchor)
       return
     }
     const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
@@ -199,10 +237,34 @@ export function trackForceClick(view: EditorView): () => void {
       event.preventDefault()
     }
   }
+  // ⌥ on a link: the editor never sees the press (so it doesn't follow the
+  // link), and the click peeks instead.
+  const altLink = (event: MouseEvent): { target: string; anchor: HTMLElement } | null =>
+    event.altKey && event.button === 0 && peek() !== undefined
+      ? wikiLinkAt(view, event.target)
+      : null
+  const altDown = (event: MouseEvent): void => {
+    if (altLink(event) !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+  const altClick = (event: MouseEvent): void => {
+    const link = altLink(event)
+    if (link !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      peek()?.(link.target, link.anchor)
+    }
+  }
   view.dom.addEventListener('webkitmouseforcewillbegin', claim)
   view.dom.addEventListener('webkitmouseforcedown', press)
+  view.dom.addEventListener('mousedown', altDown, { capture: true })
+  view.dom.addEventListener('click', altClick, { capture: true })
   return () => {
     view.dom.removeEventListener('webkitmouseforcewillbegin', claim)
     view.dom.removeEventListener('webkitmouseforcedown', press)
+    view.dom.removeEventListener('mousedown', altDown, { capture: true })
+    view.dom.removeEventListener('click', altClick, { capture: true })
   }
 }

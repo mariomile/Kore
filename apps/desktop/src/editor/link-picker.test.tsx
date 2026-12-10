@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { buildIndexedNote, parseNote, setBridge } from '@kore/core'
@@ -176,3 +176,45 @@ async function caretIn(word: string): Promise<void> {
   document.dispatchEvent(new Event('selectionchange'))
   await new Promise((resolve) => setTimeout(resolve, 50))
 }
+
+describe('peek a linked note', () => {
+  async function renderLinked(onWikiLinkPeek: (target: string, anchor: HTMLElement) => void) {
+    await render(
+      <NoteEditor
+        initialContent={'# Today\n\nAsk [[Captoo]] about timing.\n'}
+        onWikilinkSearch={async () => []}
+        onWikiLinkPeek={onWikiLinkPeek}
+      />,
+    )
+    const link = pmRoot.getByTestId('wikilink')
+    await expect.element(link).toBeVisible()
+    return link.element() as HTMLElement
+  }
+
+  it('⌥-click on a [[link]] peeks its note instead of following it', async () => {
+    const peek = vi.fn()
+    const link = await renderLinked(peek)
+    await userEvent.keyboard('{Alt>}')
+    await userEvent.click(link)
+    await userEvent.keyboard('{/Alt}')
+    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+  })
+
+  it('a force click on a [[link]] peeks its note', async () => {
+    const peek = vi.fn()
+    const link = await renderLinked(peek)
+    const box = link.getBoundingClientRect()
+    link.dispatchEvent(
+      new MouseEvent('webkitmouseforcedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      }),
+    )
+    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+    await expect
+      .element(page.getByPlaceholder('Search notes or paste a link'))
+      .not.toBeInTheDocument()
+  })
+})

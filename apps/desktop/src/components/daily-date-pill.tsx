@@ -1,4 +1,6 @@
 import type { ReactElement } from 'react'
+import { useOpenMonth } from '@/components/daily-month/daily-zoom'
+import { Calendar } from '@/components/icons'
 import { PeriodPill } from '@/components/period-pill'
 import { addDaysIso, formatShortDate } from '@/lib/dates'
 import { useToday } from '@/lib/use-today'
@@ -24,11 +26,12 @@ export function DailyDatePill(): ReactElement | null {
   const today = useToday()
   const focused = useFocusedDailyDate()
   const { settings } = useSettings()
+  const openMonth = useOpenMonth()
   const date = effectiveDailyDate(route, today, focused)
   if (date === null) {
     return null // not a daily surface (the stream never renders one, but stay honest)
   }
-  return (
+  const pill = (
     <PeriodPill
       label={formatShortDate(date, settings.dateFormat)}
       labelTitle="Jump to today"
@@ -38,5 +41,23 @@ export function DailyDatePill(): ReactElement | null {
       onPrevious={() => navigate({ kind: 'daily', date: addDaysIso(date, -1) })}
       onNext={() => navigate({ kind: 'daily', date: addDaysIso(date, 1) })}
     />
+  )
+  if (openMonth === null) return pill
+  // The month view's way in for a mouse (a trackpad pinches in).
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="pointer-events-auto rounded-full border border-border bg-surface p-0.5 shadow-sm">
+        <button
+          type="button"
+          aria-label="Month view"
+          title="Month view · pinch in"
+          onClick={openMonth}
+          className="app-icon-button text-text-muted hover:text-text"
+        >
+          <Calendar aria-hidden className="size-3.5" />
+        </button>
+      </div>
+      {pill}
+    </div>
   )
 }

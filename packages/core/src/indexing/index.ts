@@ -185,6 +185,7 @@ export {
   type GraphInsightsOptions,
   type LinkedNoteRank,
 } from './insights'
+export { loadDayDigests, type DayDigest } from './day-digests'
 export {
   loadOnThisDay,
   type DayNote,

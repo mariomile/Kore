@@ -2656,3 +2656,23 @@ html[data-sidebar-resizing] aside {
   content-visibility: hidden;
   pointer-events: none;
 }
+
+/* The daily page zoomed out to its month: the grid grows out of the day
+   the pinch started on (`--zoom-origin`, set per render). */
+.kore-month-zoom {
+  transform-origin: var(--zoom-origin, 50% 50%);
+  animation: kore-month-zoom-in var(--duration-base) var(--ease-swift) both;
+}
+
+@keyframes kore-month-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kore-month-zoom {
+    animation: none;
+  }
+}

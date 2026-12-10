@@ -548,6 +548,8 @@ export {
   taskContentDueDate,
   taskContentRepeat,
   loadGraphInsights,
+  loadDayDigests,
+  type DayDigest,
   loadOnThisDay,
   type DayNote,
   type OnThisDay,

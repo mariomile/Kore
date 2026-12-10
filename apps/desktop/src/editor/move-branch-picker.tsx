@@ -16,6 +16,7 @@ import {
   CommandList,
 } from '@/components/ui/command'
 import { useWikiSuggestions } from '@/hooks/use-wiki-suggestions'
+import { trackBranchDragOut } from './branch-drag-out'
 import { branchAt, moveBranch, type MoveDestination } from './move-branch'
 import {
   hasMoveBranch,
@@ -57,9 +58,8 @@ export function MoveBranch({
 }: MoveBranchProps): ReactElement | null {
   const [picker, setPicker] = useState<PickerState | null>(null)
   const [query, setQuery] = useState('')
-  const enabled = linkTarget !== null && generation !== null
-  const enabledRef = useRef(enabled)
-  enabledRef.current = enabled
+  const noteRef = useRef({ notePath, linkTarget, generation, openNote })
+  noteRef.current = { notePath, linkTarget, generation, openNote }
 
   useExtension(
     useMemo(
@@ -67,16 +67,45 @@ export function MoveBranch({
         definePlugin(
           new Plugin({
             view: (view) => {
+              // Only a note with a link target (so its block links can follow)
+              // moves blocks, and only a block that heads a branch.
+              const canMove = (pos?: number): boolean => {
+                const { linkTarget, generation } = noteRef.current
+                return (
+                  linkTarget !== null && generation !== null && branchAt(view.state, pos) !== null
+                )
+              }
               registerMoveBranchOpener(view, (pos) => {
-                if (!enabledRef.current || branchAt(view.state, pos) === null) {
+                if (!canMove(pos)) {
                   return false
                 }
                 setQuery('')
                 setPicker({ view, pos })
                 return true
               })
+              // A block lifted by its grip can be dropped outside the note
+              // (a day in the sidebar or the Details calendar).
+              const untrack = trackBranchDragOut(view, (pos) => {
+                const { notePath, linkTarget, generation, openNote } = noteRef.current
+                if (linkTarget === null || generation === null || !canMove(pos)) {
+                  return null
+                }
+                return (destination) =>
+                  moveBranch({
+                    view,
+                    notePath,
+                    sourceTarget: linkTarget,
+                    destination,
+                    generation,
+                    pos,
+                    open: openNote === undefined ? undefined : () => openNote(destination.path),
+                  })
+              })
               return {
-                destroy: () => unregisterMoveBranchOpener(view),
+                destroy: () => {
+                  unregisterMoveBranchOpener(view)
+                  untrack()
+                },
               }
             },
           }),

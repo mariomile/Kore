@@ -293,10 +293,12 @@ export function NotePaneComponent({
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
   // The tab strip's rule, so the tab and the drawn title never disagree.
   const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
+  // A day's note is linked by its date, indexed yet or not (a day written a
+  // moment ago still takes a moved block and its block links).
   const noteLinkTarget =
-    noteRow === null
-      ? null
-      : (noteRow.dailyDate ?? (noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title)))
+    dailyDate ??
+    noteRow?.dailyDate ??
+    (noteRow === null || noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title))
   const openMovedTo = useCallback(
     (movedTo: string) => navigate({ kind: 'note', path: movedTo }),
     [navigate],

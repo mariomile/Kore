@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.187.0 (2026-12-10): #911 agents say why, agent attribution, iPhone day drop (Worker 0.8.3).
 - 0.186.0 (2026-12-10): #909 Mac force click, swipe back, peek, pinch, agent ink.
 - 0.185.0 (2026-12-10): #906 drag a block onto a day.
 - 0.184.0 (2026-12-10): #904 link display modes, YouTube in the note; #887 pickers + link selection.

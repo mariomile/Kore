@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.187.0
+
+- Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day. Kore Cloud Worker 0.8.3 (nullable notes.why).
+
 ## 2026-12-10 — 0.186.0
 
 - Shipped #909 Mac interactions (force click link, swipe back trail, link peek, pinch to month, agent ink).

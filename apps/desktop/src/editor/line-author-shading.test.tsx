@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import type { NoteBlame } from '@kore/core'
+import { agentInkFrom, type AgentInk, type NoteBlame } from '@kore/core'
 import '@/test-utils/locator'
 import { LINE_AUTHORS_READY } from './line-authors-plugin'
 import { LineAuthorShading } from './line-author-shading'
@@ -11,6 +11,14 @@ const gitBlame = vi.hoisted(() => vi.fn())
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   gitBlame,
+}))
+
+const NO_INK = agentInkFrom([], 0, new Set())
+const ink = vi.hoisted(() => ({ current: null as AgentInk | null }))
+vi.mock('@/hooks/use-agent-ink', () => ({ useAgentInk: () => ink.current ?? NO_INK }))
+vi.mock('@/providers/settings-provider', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/providers/settings-provider')>()),
+  useSettings: () => ({ settings: { timeFormat: '24h' } }),
 }))
 
 const HEADER = '---\ntags: [plan]\n---\n'
@@ -35,6 +43,7 @@ const BLAME: NoteBlame = {
 
 afterEach(() => {
   gitBlame.mockReset()
+  ink.current = null
 })
 
 async function renderNote(enabled: boolean) {
@@ -92,6 +101,31 @@ describe('LineAuthorShading', () => {
     gitBlame.mockRejectedValue(new Error('sync is not set up for this vault'))
     await renderNote(true)
     await vi.waitFor(() => expect(gitBlame).toHaveBeenCalled())
+    expect(document.querySelector('.kore-line-author')).toBeNull()
+  })
+
+  it('inks an agent run nobody kept, with the setting off', async () => {
+    gitBlame.mockResolvedValue(BLAME)
+    ink.current = agentInkFrom(
+      [
+        {
+          commit: 'bbb',
+          timeMs: 2,
+          authorName: 'Grok',
+          authorEmail: 'grok@agents.kore',
+          summary: 'Update notes',
+          trailers: [{ key: 'Kore-Agent', value: 'Grok' }],
+          files: [{ path: 'notes/plan.md', kind: 'modified' }],
+        },
+      ],
+      2,
+      new Set(),
+    )
+    await renderNote(false)
+    const mark = page.locate('.ProseMirror .kore-agent-mark')
+    await expect.element(mark).toHaveAttribute('aria-label', 'Written by Grok')
+    expect(mark.element().closest('p')?.textContent).toContain('Written by Grok')
+    // The tint stays the setting's: ink alone adds only the mark.
     expect(document.querySelector('.kore-line-author')).toBeNull()
   })
 })

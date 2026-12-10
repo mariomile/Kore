@@ -352,7 +352,7 @@ async function scrollPasses(page, record, metric, { stepPx, turn = false }) {
  * that), so the gate switches to the stream: the heaviest daily surface.
  */
 async function dailyScroll(page, record) {
-  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
   const palette = page.getByRole('dialog', { name: 'Command palette' })
   await palette.getByPlaceholder('Search notes, or > for commands…').fill('>Open settings')
   await palette.getByText('Open settings', { exact: true }).click()

@@ -27,6 +27,24 @@ const X_HOSTS: ReadonlySet<string> = new Set([
 const X_STATUS_PATH = /^\/(?:\w{1,15}|i(?:\/web)?)\/status(?:es)?\/(\d{1,20})(?:\/|$)/
 
 /**
+ * The site a link draws as by its host alone (any X or LinkedIn page, not
+ * only a post), or null: what a Mention shows as its mark before, or
+ * without, any preview.
+ */
+export function linkProvider(url: string): LinkPreviewProvider | null {
+  let host: string
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+  if (X_HOSTS.has(host)) {
+    return 'x'
+  }
+  return host === 'linkedin.com' || host.endsWith('.linkedin.com') ? 'linkedin' : null
+}
+
+/**
  * The post id an X (or twitter.com) link addresses, or `null` when the link
  * is not one post — a profile, a search, or another site.
  */

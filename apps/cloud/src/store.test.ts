@@ -58,7 +58,7 @@ describe('NoteStore', () => {
     })
     expect(await store.get('n.md')).toBeNull()
     expect(await store.search('gone', 5)).toEqual([])
-    const feed = await store.changes(1, 10)
+    const { changes: feed } = await store.changes(1, 10)
     expect(feed).toEqual([
       {
         path: 'n.md',
@@ -67,12 +67,43 @@ describe('NoteStore', () => {
         seq: 2,
         updatedAt: expect.any(String),
         author: null,
+        why: null,
       },
     ])
     expect(await store.write({ path: 'n.md', source: '# Back\n', baseVersion: 0 })).toMatchObject({
       status: 'ok',
       version: 3,
     })
+  })
+
+  it("carries an agent's reason with its write into the change feed, and clears it on the next", async () => {
+    await store.write({
+      path: 'n.md',
+      source: '# A\n',
+      baseVersion: 0,
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    expect((await store.changes(0, 10)).changes[0]).toMatchObject({
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    await store.write({ path: 'n.md', source: '# B\n', baseVersion: 1 })
+    expect((await store.changes(1, 10)).changes[0]).toMatchObject({ author: null, why: null })
+  })
+
+  it('adds the reason column to a vault created before it', async () => {
+    const d1 = fakeD1()
+    d1.sqlite.exec(`CREATE TABLE notes (
+      id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL,
+      tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
+      seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
+    )`)
+    const old = new NoteStore(d1.binding)
+    await old.ensureSchema()
+    await old.ensureSchema()
+    await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
+    expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
   })
 
   it('treats deleting a note that is already gone as done', async () => {
@@ -89,10 +120,29 @@ describe('NoteStore', () => {
       { path: 'c.md', source: '# C\n', baseVersion: 0 },
     ])
     await store.write({ path: 'a.md', source: '# A2\n', baseVersion: 1 })
-    expect((await store.changes(0, 2)).map((change) => change.path)).toEqual(['b.md', 'c.md'])
-    expect((await store.changes(3, 10)).map((change) => [change.path, change.seq])).toEqual([
-      ['a.md', 4],
+    expect((await store.changes(0, 2)).changes.map((change) => change.path)).toEqual([
+      'b.md',
+      'c.md',
     ])
+    expect((await store.changes(3, 10)).changes.map((change) => [change.path, change.seq])).toEqual(
+      [['a.md', 4]],
+    )
+  })
+
+  it('caps a change page by note text, always sending the first note and saying more follow', async () => {
+    await store.writeMany([
+      { path: 'a.md', source: '0123456789', baseVersion: 0 },
+      { path: 'b.md', source: '0123456789', baseVersion: 0 },
+      { path: 'c.md', source: '0123456789', baseVersion: 0 },
+    ])
+    const two = await store.changes(0, 10, 25)
+    expect(two.changes.map((change) => change.path)).toEqual(['a.md', 'b.md'])
+    expect(two.trimmed).toBe(true)
+    const one = await store.changes(0, 10, 5)
+    expect(one.changes.map((change) => change.path)).toEqual(['a.md'])
+    expect(one.trimmed).toBe(true)
+    const end = await store.changes(2, 10, 25)
+    expect(end).toEqual({ changes: [expect.objectContaining({ path: 'c.md' })], trimmed: false })
   })
 
   it('resolves daily notes by date in the default layout', async () => {
@@ -110,6 +160,70 @@ describe('NoteStore', () => {
         { folder: '', notes: 1 },
       ]),
     )
+  })
+})
+
+describe('NoteStore folder map', () => {
+  it('reuses the map for an hour, then counts again', async () => {
+    let now = '2026-11-09T10:00:00.000Z'
+    const clocked = new NoteStore(fakeD1().binding, () => now)
+    await clocked.ensureSchema()
+    await clocked.write({ path: 'notes/a.md', source: '# A\n', baseVersion: 0 })
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 1 }])
+    await clocked.write({ path: 'notes/b.md', source: '# B\n', baseVersion: 0 })
+    now = '2026-11-09T10:59:00.000Z'
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 1 }])
+    now = '2026-11-09T11:01:00.000Z'
+    expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 2 }])
+  })
+})
+
+describe('NoteStore deletion pressure', () => {
+  it('keeps the live count exact through creations, deletions and re-creations', async () => {
+    const db = fakeD1().binding
+    const clocked = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await clocked.ensureSchema()
+    await clocked.writeMany(
+      ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+    await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
+    await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
+    await clocked.write({ path: 'b.md', source: '# B2\n', baseVersion: 1 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 1 })
+    await clocked.write({ path: 'a.md', source: '# Back\n', baseVersion: 0 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 5, recentlyDeleted: 0 })
+  })
+
+  it('seeds the count once from a vault stored before the counter existed', async () => {
+    const db = fakeD1().binding
+    const older = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await older.ensureSchema()
+    await older.writeMany(
+      ['a', 'b', 'c'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    await db.prepare(`DELETE FROM counters WHERE name = 'live:notes'`).run()
+    await older.ensureSchema()
+    await older.ensureSchema()
+    expect(await older.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 0 })
+  })
+})
+
+describe('NoteStore search ranking', () => {
+  it('ranks title over body and leaves deleted notes out', async () => {
+    await store.write({
+      path: 'body.md',
+      source: '# Other\n\npricing pricing pricing\n',
+      baseVersion: 0,
+    })
+    await store.write({ path: 'title.md', source: '# Pricing\n\nnothing\n', baseVersion: 0 })
+    await store.write({ path: 'gone.md', source: '# Pricing gone\n', baseVersion: 0 })
+    await store.write({ path: 'gone.md', source: null, baseVersion: 1 })
+    expect((await store.search('pricing', 10)).map((hit) => hit.path)).toEqual([
+      'title.md',
+      'body.md',
+    ])
+    expect(await store.search('pricing', 1)).toHaveLength(1)
   })
 })
 

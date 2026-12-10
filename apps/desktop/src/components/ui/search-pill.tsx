@@ -11,6 +11,8 @@ interface SearchPillProps {
   placeholder?: string
   /** Sizing overrides for the pill; it is 176px wide by default. */
   className?: string
+  /** Take the keyboard on mount: the pill was opened by a search button. */
+  autoFocus?: boolean
 }
 
 /**
@@ -24,6 +26,7 @@ export function SearchPill({
   label,
   placeholder = label,
   className,
+  autoFocus,
 }: SearchPillProps): ReactElement {
   return (
     <div
@@ -38,6 +41,7 @@ export function SearchPill({
         aria-label={label}
         placeholder={placeholder}
         spellCheck={false}
+        autoFocus={autoFocus}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {

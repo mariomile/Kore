@@ -8,7 +8,6 @@ import type {
 import {
   contactLinkSuggestions,
   contactDetailsMarkdown,
-  displayNoteTitle,
   ensurePersonNote,
   errorMessage,
   hasBridge,
@@ -19,9 +18,10 @@ import {
   suggestWikiLinkTargets,
 } from '@kore/core'
 import { reportAmbiguousNoteTitle } from '@/editor/ambiguous-note-feedback'
+import { NotePickerIcon, notePickerRow, suggestionTypeBadges } from '@/editor/note-picker-row'
 import { buildAutocompleteEntries } from '@/editor/wiki-autocomplete-entries'
 import { useContactsAuthorization } from '@/hooks/use-contacts-authorization'
-import { formatDayLabel, todayIso } from '@/lib/dates'
+import { todayIso } from '@/lib/dates'
 import { startOperation } from '@/lib/operations'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -102,6 +102,9 @@ export function useEditorAutocomplete(): EditorAutocomplete {
               })
           : Promise.resolve([]),
       ])
+      // Each row names its note's type and folder, so same-name notes read
+      // apart. A failed lookup costs the hints, never the rows.
+      const badges = await suggestionTypeBadges(wikiLinks.suggestions)
       const contacts = contactResolutions.flatMap((resolution) =>
         resolution.kind === 'blocked'
           ? []
@@ -128,6 +131,7 @@ export function useEditorAutocomplete(): EditorAutocomplete {
           return {
             target: entry.title,
             label: `Create “${entry.title}”`,
+            icon: <NotePickerIcon kind="create" />,
             // Insert happens in the menu; create the note in the background.
             // Best-effort: a failed create just leaves an unresolved link.
             onSelect: () => {
@@ -144,6 +148,7 @@ export function useEditorAutocomplete(): EditorAutocomplete {
             target: entry.target,
             label: contact.fullName,
             detail: contact.emails[0] ?? contact.phones[0] ?? 'Contact',
+            icon: <NotePickerIcon kind="contact" />,
             onSelect: () => {
               if (generation !== null) {
                 void ensurePersonNote({
@@ -169,28 +174,13 @@ export function useEditorAutocomplete(): EditorAutocomplete {
             },
           }
         }
-        const { title, alias, date, path, generated, insertText: target } = entry.suggestion
-        // A generated date leads with its phrase ("Next Friday"), resolved day
-        // as the detail; everything else keeps the title/alias/daily form.
-        if (generated !== undefined && date !== null) {
-          return {
-            target,
-            label: generated.phrase,
-            detail: formatDayLabel(date, settings.dateFormat),
-          }
+        const row = notePickerRow(entry.suggestion, badges, settings.dateFormat)
+        return {
+          target: entry.suggestion.insertText,
+          label: row.label,
+          icon: <NotePickerIcon kind={row.kind} badge={row.badge} />,
+          ...(row.detail !== undefined ? { detail: row.detail } : {}),
         }
-        // A rich title reads as its rendered form; the raw form stays the identity.
-        const displayedTitle = displayNoteTitle(title)
-        const label = date !== null ? formatDayLabel(date, settings.dateFormat) : displayedTitle
-        const detail =
-          alias !== null
-            ? `${alias} → ${displayedTitle}`
-            : date !== null
-              ? path === null
-                ? `${date} · new`
-                : date
-              : undefined
-        return { target, label, ...(detail !== undefined ? { detail } : {}) }
       })
     },
     [

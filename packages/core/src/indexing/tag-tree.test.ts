@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTagTree, splitTypesFromTags } from './tag-tree'
+import { buildTagTree, filterTagTree, splitTypesFromTags } from './tag-tree'
 
 describe('buildTagTree', () => {
   it('hangs each tag under its nearest present ancestor, ordered by key', () => {
@@ -70,5 +70,29 @@ describe('splitTypesFromTags', () => {
     const { types, tags } = splitTypesFromTags(tree, [])
     expect(types).toEqual([])
     expect(tags).toEqual(tree)
+  })
+})
+
+describe('filterTagTree', () => {
+  const tree = buildTagTree([
+    { key: 'domain', tag: 'Domain', count: 3 },
+    { key: 'domain/ai', tag: 'Domain/ai', count: 2 },
+    { key: 'domain/città', tag: 'Domain/città', count: 1 },
+    { key: 'book', tag: 'book', count: 4 },
+  ])
+
+  it('keeps the tree for an empty query', () => {
+    expect(filterTagTree(tree, '  ')).toEqual({ nodes: tree, expand: [] })
+  })
+
+  it('keeps matches with the parents that lead to them, opened', () => {
+    const result = filterTagTree(tree, 'CITTA')
+    expect(result?.nodes.map((node) => node.key)).toEqual(['domain'])
+    expect(result?.nodes[0]?.children.map((node) => node.key)).toEqual(['domain/città'])
+    expect(result?.expand).toEqual(['domain'])
+  })
+
+  it('returns null when nothing matches', () => {
+    expect(filterTagTree(tree, 'zettel')).toBeNull()
   })
 })

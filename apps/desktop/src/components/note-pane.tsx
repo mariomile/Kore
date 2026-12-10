@@ -45,6 +45,7 @@ import { MermaidDiagram } from '@/editor/mermaid-diagram'
 import { NoteEditor, type NoteEditorHandle } from '@/editor/note-editor'
 import { useResourceCollection } from '@/editor/use-resource-collection'
 import { resolveAssetFileLink, useAssetPersistence } from '@/editor/use-asset-persistence'
+import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
@@ -80,6 +81,8 @@ import { useTemplateSlashItems } from '@/editor/use-template-slash-items'
 import { EmbeddedBase } from '@/components/notes/embedded-base'
 import { EmbedFence } from '@/components/notes/embed-fence'
 import { LinkLayoutMenu } from '@/editor/link-layout-menu'
+import { LinkMentions } from '@/editor/link-mentions'
+import { YouTubePreviews } from '@/editor/youtube-previews'
 import { EmbeddedNote } from '@/components/notes/embedded-note'
 import { NoteAppearance } from '@/components/notes/note-appearance'
 import { useNoteAppearanceEdit } from '@/components/notes/use-note-appearance-edit'
@@ -263,6 +266,13 @@ export function NotePaneComponent({
     resolveImageUrl,
     resolveAssetOpenPath,
   })
+  // A force-clicked (or ⌥-clicked) `[[link]]` opens its note in a card here.
+  const [peek, setPeek] = useState<LinkPeekRequest | null>(null)
+  const peekLink = useCallback(
+    (target: string, anchor: HTMLElement) => setPeek({ target, anchor }),
+    [],
+  )
+  const closePeek = useCallback(() => setPeek(null), [])
   const openEmbeddedFile = useCallback(
     (href: string) => {
       const assetPath = resolveAssetOpenPath(href)
@@ -291,10 +301,12 @@ export function NotePaneComponent({
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
   // The tab strip's rule, so the tab and the drawn title never disagree.
   const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
+  // A day's note is linked by its date, indexed yet or not (a day written a
+  // moment ago still takes a moved block and its block links).
   const noteLinkTarget =
-    noteRow === null
-      ? null
-      : (noteRow.dailyDate ?? (noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title)))
+    dailyDate ??
+    noteRow?.dailyDate ??
+    (noteRow === null || noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title))
   const openMovedTo = useCallback(
     (movedTo: string) => navigate({ kind: 'note', path: movedTo }),
     [navigate],
@@ -684,7 +696,10 @@ export function NotePaneComponent({
         resolveFileInfo={resolveFileInfo}
         onWikiLinkClick={onWikiLinkClick}
         onNoteLinkClick={onNoteLinkClick}
-        {...(generation !== null && !isTouchEditorSurface() ? { renderWikilinkHoverCard } : {})}
+        {...(generation !== null && !isTouchEditorSurface()
+          ? // The peek replaces the hover card while it is open.
+            { ...(peek === null ? { renderWikilinkHoverCard } : {}), onWikiLinkPeek: peekLink }
+          : {})}
         onTagClick={onTagClick}
         onWikilinkSearch={onWikilinkSearch}
         onTagSearch={onTagSearch}
@@ -729,6 +744,8 @@ export function NotePaneComponent({
             note previews nothing — and an unresolved row counts as private,
             the same fail-closed rule the AI menu applies. */}
         <LinkPreviewCards enabled={noteRow?.isPrivate === false} />
+        <LinkMentions enabled={noteRow?.isPrivate === false} />
+        <YouTubePreviews />
         <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
@@ -754,7 +771,9 @@ export function NotePaneComponent({
         {/* Touch only: the gutter grip is pointer-only and pinned off there,
             so the sideways swipe is the only block-structure gesture a thumb
             has. */}
-        {isTouchEditorSurface() ? <BlockSwipeGestures onAskAi={aiMenu.openMenu} /> : null}
+        {isTouchEditorSurface() ? (
+          <BlockSwipeGestures onAskAi={aiMenu.openMenu} dateFormat={settings.dateFormat} />
+        ) : null}
         {/* Pointer only: the grip drag knocks the trackpad as it snaps. */}
         {isTouchEditorSurface() ? null : <BlockDragHaptics />}
         {/* Every surface: a sub page reads as a card, a tap zooms into it. */}
@@ -805,6 +824,7 @@ export function NotePaneComponent({
       ) : null}
 
       {assetViewer}
+      {peek !== null ? <LinkPeek key={peek.target} request={peek} onClose={closePeek} /> : null}
     </div>
   )
 }

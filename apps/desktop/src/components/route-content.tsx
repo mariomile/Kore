@@ -1,11 +1,13 @@
-import { lazy, Suspense, useEffect, type ReactElement } from 'react'
+import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
 import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
-import { WarmNoteViews } from '@/components/warm-note-views'
-import { useRouter } from '@/routing/router'
+import { HistoryTrail } from '@/components/history-trail'
+import { useSwipeBack } from '@/components/swipe-back'
+import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-views'
+import { RouterAt, useRouter } from '@/routing/router'
 import { ScrollRestored } from '@/routing/scroll-restore'
 
 // The routes below are reached deliberately, never on boot, and one of them
@@ -91,25 +93,49 @@ const TerminalScreen = lazy(() =>
  * crash in one note or view stays in its pane instead of blanking the app.
  */
 export function RouteContent(): ReactElement {
-  const { route } = useRouter()
+  const { route, backRoute, canBack, viewBack, back } = useRouter()
   useEffect(() => prefetchKeystrokeRoutes(), [])
+  const surface = useRef<HTMLDivElement>(null)
+  // A zoomed block steps out on Back instead of leaving the page, so the
+  // swipe, which shows the page leaving, waits until it has.
+  const swipe = useSwipeBack(surface, {
+    enabled: canBack && !viewBack && backRoute !== null,
+    onCommit: back,
+  })
   const notePath = route.kind === 'note' ? route.path : null
+  const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
+  const swiping = swipe !== 'idle'
   return (
-    <div className="relative h-full">
+    <div ref={surface} data-swipe={swipe} className="relative h-full overflow-hidden">
       {/* Note routes render through the pane's warm notes, so a tab shown
           again is not rebuilt; every other route renders here. */}
-      <WarmNoteViews activePath={notePath} />
+      <RevealedWarmNoteContext value={swiping ? backNotePath : null}>
+        <WarmNoteViews activePath={notePath} backPath={backNotePath} />
+      </RevealedWarmNoteContext>
+      {swiping && backRoute !== null && backRoute.kind !== 'note' ? (
+        // Any other page Back lands on is drawn only while a swipe shows it.
+        <div aria-hidden inert className="absolute inset-0">
+          <RouterAt route={backRoute}>
+            <Suspense fallback={null}>
+              <RouteView />
+            </Suspense>
+          </RouterAt>
+        </div>
+      ) : null}
       {notePath === null && (
-        <PaneErrorBoundary
-          resetKey={JSON.stringify(route)}
-          surface={route.kind}
-          path={'path' in route ? route.path : null}
-        >
-          <Suspense fallback={<PageLoading className="h-full" />}>
-            <RouteView />
-          </Suspense>
-        </PaneErrorBoundary>
+        <div className="kore-swipe-page h-full">
+          <PaneErrorBoundary
+            resetKey={JSON.stringify(route)}
+            surface={route.kind}
+            path={'path' in route ? route.path : null}
+          >
+            <Suspense fallback={<PageLoading className="h-full" />}>
+              <RouteView />
+            </Suspense>
+          </PaneErrorBoundary>
+        </div>
       )}
+      <HistoryTrail swiping={swiping} />
     </div>
   )
 }

@@ -1,7 +1,8 @@
-import { lineAuthorKey, type LineAuthor } from '@kore/core'
+import { lineAuthorKey, type InkedSitting, type LineAuthor } from '@kore/core'
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@prosekit/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
+import { agentMarkElement } from './agent-live-plugin'
 
 /**
  * Who wrote what (Plan 33, A3): each block of the note shaded by who last
@@ -14,13 +15,33 @@ import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
  * `[[link]]`), so a block's text lines are found verbatim in the body's
  * Markdown lines, in document order. A block takes the newest author among
  * its lines. Nothing is written to the file.
+ *
+ * Agent ink rides on the same blame: a run of blocks an inked agent run
+ * wrote (one not kept yet) ends with the agent's mark, the same avatar a
+ * live write leaves, opening onto Keep and Undo. Ink shows with or without
+ * the shading.
  */
+
+/** Agent runs still inked, and what their marks do. */
+export interface LineInk {
+  /** Each inked commit's run. */
+  readonly byCommit: ReadonlyMap<string, InkedSitting>
+  /** The reason the agent gave for a commit, when it gave one. */
+  readonly whyByCommit: ReadonlyMap<string, string>
+  readonly onKeep: (sitting: InkedSitting) => void
+  readonly onUndo: (sitting: InkedSitting) => void
+  /** A time of day as the app shows it (the time-format setting). */
+  readonly timeOf: (ms: number) => string
+}
 
 /** What the host blamed: the body it sent, with one author per body line. */
 export interface LineAuthorsInput {
   readonly body: string
   /** `authors[i]` names body line `i`. */
   readonly authors: readonly LineAuthor[]
+  /** Tint every agent and host block (the "who wrote each line" setting). */
+  readonly shade: boolean
+  readonly ink: LineInk | null
 }
 
 interface LineAuthorsState {
@@ -106,22 +127,54 @@ function authorLabel(author: LineAuthor): string | null {
     : `Written by Kore host, ${when}`
 }
 
-/** The node decorations for `input` over `doc`: one per agent or host block. */
+function inkMark(sitting: InkedSitting, whys: readonly string[], ink: LineInk): HTMLElement {
+  return agentMarkElement({
+    agent: sitting.author.name,
+    writing: false,
+    detail: ink.timeOf(sitting.endMs),
+    ...(whys.length > 0 && { why: whys.join(' · ') }),
+    actions: [
+      { label: 'Keep', run: () => ink.onKeep(sitting) },
+      { label: 'Undo', run: () => ink.onUndo(sitting) },
+    ],
+  })
+}
+
+/**
+ * The decorations for `input` over `doc`: a tint per agent or host block
+ * when shading, and an ink mark closing each run of blocks one inked agent
+ * run wrote.
+ */
 export function lineAuthorDecorations(
   doc: ProseMirrorNode,
   input: LineAuthorsInput,
 ): DecorationSet {
   const decorations: Decoration[] = []
+  const ink = input.ink
+  // Runs of consecutive blocks one inked agent run wrote, with the reasons
+  // the agent gave for them; `null` breaks a run.
+  const runs: ({ sitting: InkedSitting; end: number; whys: string[] } | null)[] = []
   for (const [pos, indices] of textblockLines(doc, input.body)) {
     const author = newest(indices.flatMap((index) => input.authors[index] ?? []))
-    const label = author === null ? null : authorLabel(author)
-    if (author === null || label === null) {
-      continue
-    }
     const node = doc.nodeAt(pos)
-    if (node === null) {
+    if (author === null || node === null) {
+      runs.push(null)
       continue
     }
+    const commit = author.kind === 'agent' ? author.commit : ''
+    const sitting = ink?.byCommit.get(commit) ?? null
+    const last = runs.at(-1)
+    const end = pos + node.nodeSize - 1
+    if (sitting === null) runs.push(null)
+    else {
+      const run = last?.sitting.id === sitting.id ? last : { sitting, end, whys: [] }
+      if (run !== last) runs.push(run)
+      run.end = end
+      const why = ink?.whyByCommit.get(commit)
+      if (why !== undefined && !run.whys.includes(why)) run.whys.push(why)
+    }
+    const label = input.shade ? authorLabel(author) : null
+    if (label === null) continue
     const attrs: Record<string, string> = {
       class: 'kore-line-author',
       'data-line-author': author.kind,
@@ -132,6 +185,20 @@ export function lineAuthorDecorations(
       attrs['style'] = `--kore-line-author-hue: ${agentHue(author.name)}`
     }
     decorations.push(Decoration.node(pos, pos + node.nodeSize, attrs))
+  }
+  if (ink !== null) {
+    for (const run of runs) {
+      if (run === null) continue
+      const { sitting, end, whys } = run
+      decorations.push(
+        Decoration.widget(end, () => inkMark(sitting, whys, ink), {
+          side: 1,
+          ignoreSelection: true,
+          stopEvent: () => true,
+          key: `agent-ink-${sitting.id}-${end}-${whys.length}`,
+        }),
+      )
+    }
   }
   return DecorationSet.create(doc, decorations)
 }

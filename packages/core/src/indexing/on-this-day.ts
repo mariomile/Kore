@@ -17,7 +17,7 @@ import { db } from './db'
  */
 
 /** Frontmatter keys that date a note's creation, in Obsidian's conventions. */
-const CREATED_PROPERTY_KEYS: readonly string[] = ['created', 'date']
+export const CREATED_PROPERTY_KEYS: readonly string[] = ['created', 'date']
 
 /** One note surfaced for a day. */
 export interface DayNote {

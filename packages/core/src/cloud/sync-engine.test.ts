@@ -18,7 +18,7 @@ import { memoryCloudSyncState } from './sync-state'
 class FakeCloud implements CloudSyncApi {
   notes = new Map<
     string,
-    { source: string | null; version: number; seq: number; author: string | null }
+    { source: string | null; version: number; seq: number; author: string | null; why?: string }
   >()
   seq = 0
   pauseDeletionsOver = Infinity
@@ -155,6 +155,27 @@ describe('cloud sync', () => {
     await sync.pull()
     expect(disk.notes.get('n.md')?.source).toBe('# N\n\none\n\nfrom Grok\n')
     expect(written).toEqual(['n.md'])
+  })
+
+  it("announces an agent's write, with its reason, before it reaches disk", async () => {
+    const heard: { writes: unknown; onDisk: string | undefined }[] = []
+    sync = createCloudSync({
+      cloud,
+      files: disk,
+      state: memoryCloudSyncState(),
+      role: 'owner',
+      onAgentWrites: async (writes) => {
+        heard.push({ writes, onDisk: disk.notes.get('n.md')?.source })
+      },
+    })
+    await edit('n.md', '# N\n')
+    cloud.write('n.md', '# N\n\nfrom Claude\n', 'Claude')
+    cloud.notes.get('n.md')!.why = 'Logged the call'
+    await sync.pull()
+    await sync.pull()
+    expect(heard).toEqual([
+      { writes: [{ agent: 'Claude', path: 'n.md', why: 'Logged the call' }], onDisk: '# N\n' },
+    ])
   })
 
   it('merges a note changed on both sides and sends the merge back', async () => {

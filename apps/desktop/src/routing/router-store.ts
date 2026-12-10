@@ -41,6 +41,10 @@ export interface RouterSnapshot {
   readonly canBack: boolean
   readonly canForward: boolean
   readonly backRoute: Route | null
+  /** Every route of the history, oldest first (the trail ⌘[ walks). */
+  readonly history: readonly Route[]
+  /** Where the current route sits in {@link history}. */
+  readonly historyIndex: number
   /** A view inside the current entry takes the next Back (see `setViewBack`). */
   readonly viewBack: boolean
 }
@@ -51,6 +55,8 @@ export interface RouterStore {
   navigate(route: Route, options?: NavigateOptions): void
   back(): void
   forward(): void
+  /** Jump to entry `index` of the history in one move (a trail pick). */
+  go(index: number): void
   /**
    * Let a view inside the current entry take the next Back first (a zoomed
    * block steps out before the note is left). `owner` keys the step so each
@@ -125,6 +131,8 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
       canBack: viewBacks.size > 0 || index > 0,
       canForward: index < stack.length - 1,
       backRoute: index > 0 ? stack[index - 1]!.route : null,
+      history: stack.map((entry) => entry.route),
+      historyIndex: index,
       viewBack: viewBacks.size > 0,
     }
   }
@@ -225,12 +233,16 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   }
 
   function forward(): void {
-    if (index >= stack.length - 1) {
+    go(index + 1)
+  }
+
+  function go(target: number): void {
+    if (target === index || target < 0 || target >= stack.length) {
       return
     }
     revision += 1
     arrivalFocusEditor = false
-    index += 1
+    index = target
     emit()
   }
 
@@ -276,6 +288,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     navigate,
     back,
     forward,
+    go,
     setViewBack,
     navigationRevision: () => revision,
     saveScrollState(offset) {

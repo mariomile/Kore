@@ -7,6 +7,7 @@ import {
   compareCollectionEntries,
   listCollection,
   listNoteTagTypes,
+  listNoteTypeBadges,
   listTagsOnNote,
   listTagTypes,
   TITLE_SORT_KEY,
@@ -76,8 +77,20 @@ describe('listTagTypes', () => {
 describe('listNoteTagTypes', () => {
   it('joins the note’s tags against tag_types, skipping mangled schemas', async () => {
     mockInvoke.mockResolvedValueOnce([
-      { tag: 'Book', tag_key: 'book', note_path: 'tags/book.md', resolved_json: bookSchema },
-      { tag: 'broken', tag_key: 'broken', note_path: 'tags/broken.md', resolved_json: '?' },
+      {
+        member_path: 'notes/a.md',
+        tag: 'Book',
+        tag_key: 'book',
+        note_path: 'tags/book.md',
+        resolved_json: bookSchema,
+      },
+      {
+        member_path: 'notes/a.md',
+        tag: 'broken',
+        tag_key: 'broken',
+        note_path: 'tags/broken.md',
+        resolved_json: '?',
+      },
     ])
     const entries = await listNoteTagTypes('notes/a.md')
     expect(entries.map((entry) => entry.tagKey)).toEqual(['book'])
@@ -314,9 +327,27 @@ describe('deriveCollectionPropertySchema link inference', () => {
 describe('listTagsOnNote', () => {
   it('left-joins every carried tag, typed or not, and drops a mangled schema to untyped', async () => {
     mockInvoke.mockResolvedValueOnce([
-      { tag: 'Book', tag_key: 'book', note_path: 'tags/book.md', resolved_json: bookSchema },
-      { tag: 'idea', tag_key: 'idea', note_path: null, resolved_json: null },
-      { tag: 'broken', tag_key: 'broken', note_path: 'tags/broken.md', resolved_json: '?' },
+      {
+        member_path: 'notes/a.md',
+        tag: 'Book',
+        tag_key: 'book',
+        note_path: 'tags/book.md',
+        resolved_json: bookSchema,
+      },
+      {
+        member_path: 'notes/a.md',
+        tag: 'idea',
+        tag_key: 'idea',
+        note_path: null,
+        resolved_json: null,
+      },
+      {
+        member_path: 'notes/a.md',
+        tag: 'broken',
+        tag_key: 'broken',
+        note_path: 'tags/broken.md',
+        resolved_json: '?',
+      },
     ])
     const entries = await listTagsOnNote('notes/a.md')
     expect(entries).toEqual([
@@ -342,7 +373,13 @@ describe('listTagsOnNote', () => {
       folder: 'Books',
     })
     mockInvoke.mockResolvedValueOnce([
-      { tag: 'book/sci-fi', tag_key: 'book/sci-fi', note_path: null, resolved_json: null },
+      {
+        member_path: 'notes/dune.md',
+        tag: 'book/sci-fi',
+        tag_key: 'book/sci-fi',
+        note_path: null,
+        resolved_json: null,
+      },
     ])
     mockInvoke.mockResolvedValueOnce([
       { tag_key: 'book', note_path: 'tags/book.md', resolved_json: bookWithViews },
@@ -359,5 +396,49 @@ describe('listTagsOnNote', () => {
         },
       },
     ])
+  })
+})
+
+describe('listNoteTypeBadges', () => {
+  it('names each note by its first typed tag in one query and leaves untyped notes out', async () => {
+    const person = JSON.stringify({ icon: '🧑', properties: [] })
+    mockInvoke.mockResolvedValueOnce([
+      {
+        member_path: 'CRM/Ada.md',
+        tag: 'idea',
+        tag_key: 'idea',
+        note_path: null,
+        resolved_json: null,
+      },
+      {
+        member_path: 'CRM/Ada.md',
+        tag: 'type/person',
+        tag_key: 'type/person',
+        note_path: 'tags/type/person.md',
+        resolved_json: person,
+      },
+      {
+        member_path: 'Inbox/loose.md',
+        tag: 'idea',
+        tag_key: 'idea',
+        note_path: null,
+        resolved_json: null,
+      },
+    ])
+    const badges = await listNoteTypeBadges([
+      'CRM/Ada.md',
+      'Inbox/loose.md',
+      'CRM/Ada.md',
+      'Root.md',
+    ])
+    expect([...badges]).toEqual([['CRM/Ada.md', { tag: 'type/person', icon: '🧑' }]])
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+    const [, args] = mockInvoke.mock.calls[0]!
+    expect(args['params']).toEqual(['CRM/Ada.md', 'Inbox/loose.md', 'Root.md', 1])
+  })
+
+  it('asks nothing for an empty list', async () => {
+    expect((await listNoteTypeBadges([])).size).toBe(0)
+    expect(mockInvoke).not.toHaveBeenCalled()
   })
 })

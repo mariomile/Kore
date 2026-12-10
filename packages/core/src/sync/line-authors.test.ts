@@ -36,7 +36,7 @@ describe('lineAuthors', () => {
       'unsaved',
       'unsaved',
     ])
-    expect(authors[2]).toEqual({ kind: 'agent', name: 'Grok', timeMs: 2 })
+    expect(authors[2]).toEqual({ kind: 'agent', name: 'Grok', timeMs: 2, commit: 'bbb' })
   })
 
   it('ignores hunks past the shown text and commits the blame did not describe', () => {

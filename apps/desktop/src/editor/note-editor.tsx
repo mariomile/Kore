@@ -45,6 +45,8 @@ import { EditorInputTraits } from '@/editor/editor-input-traits'
 import { FocusedEditorTracker } from './focused-editor'
 import { SelectionShape } from './selection-shape'
 import { BlockActionToolbar } from '@/editor/block-action-toolbar'
+import { LinkPicker } from '@/editor/link-picker'
+import type { LinkPeekHandler } from '@/editor/link-selection'
 import { FormattingToolbarBridge } from '@/editor/formatting-toolbar-bridge'
 import {
   IMAGE_LIGHTBOX_TRANSITION_NAME,
@@ -65,6 +67,7 @@ import { resolveWikiEmbed } from '@/editor/resolve-wiki-embed'
 import { findBlockId, revealBlockId } from '@/editor/block-id-plugin'
 import { canZoom } from '@/editor/block-zoom-state'
 import { resolveWikilink } from '@/editor/resolve-wikilink'
+import { seekPlayingVideo } from '@/editor/youtube-preview'
 import { releaseBootSplash } from '@/lib/boot-splash'
 import { markLaunch } from '@/lib/launch-timing'
 
@@ -339,6 +342,8 @@ interface NoteEditorProps {
    * resolution for the currently hovered link.
    */
   renderWikilinkHoverCard?: WikilinkHoverRenderer
+  /** Peeks the note a force-clicked (or ⌥-clicked) `[[link]]` names (Mac). */
+  onWikiLinkPeek?: LinkPeekHandler
   /**
    * Click on an inline `#tag`. The tag name arrives without the leading `#`,
    * plus the originating click/key `event` — hosts that need a click-anchored
@@ -418,6 +423,7 @@ export function NoteEditor({
   onWikiLinkClick,
   onNoteLinkClick,
   renderWikilinkHoverCard,
+  onWikiLinkPeek,
   onTagClick,
   onWikilinkSearch,
   onTagSearch,
@@ -603,6 +609,10 @@ export function NoteEditor({
         latestRef.current.onNoteLinkClick?.({ href, openInSplit: mod })
         return
       }
+      // A moment of the video playing in this note jumps the player there.
+      if (seekPlayingVideo(href)) {
+        return
+      }
       // Web links follow the app's one routing rule (the in-app browser,
       // Alt inverts) — the same behavior as the static surfaces.
       const altKey = 'altKey' in event && event.altKey
@@ -717,6 +727,9 @@ export function NoteEditor({
           {...(onWikilinkSearch !== undefined ? { onWikilinkSearch } : {})}
           {...(onTagSearch !== undefined ? { onTagSearch } : {})}
           {...(onSelectionMenuSearch !== undefined ? { onSelectionMenuSearch } : {})}
+          // Where the Link picker runs on Mac, its selection bubble carries
+          // the AI button next to Link; elsewhere meowdown's own stays.
+          selectionMenuAffordance={isTouchEditorSurface() || onWikilinkSearch === undefined}
           {...(pendingReplacementActions !== undefined ? { pendingReplacementActions } : {})}
           {...(onPendingReplacementResolve !== undefined ? { onPendingReplacementResolve } : {})}
           {...(onSlashMenuSearch !== undefined ? { onSlashMenuSearch } : {})}
@@ -740,6 +753,15 @@ export function NoteEditor({
           <FormattingToolbarBridge
             {...(saveFile !== undefined ? { saveFile: handleFilePaste } : {})}
           />
+          {/* An editor that links notes can also link selected text. */}
+          {onWikilinkSearch !== undefined ? (
+            <LinkPicker
+              dateFormat={dateFormat}
+              aiEnabled={onSelectionMenuSearch !== undefined}
+              onOpenAi={() => innerRef.current?.openSelectionMenu()}
+              onPeekLink={onWikiLinkPeek}
+            />
+          ) : null}
           {blockHandle && !isTouchEditorSurface() ? (
             <BlockActionToolbar
               aiEnabled={onSelectionMenuSearch !== undefined}

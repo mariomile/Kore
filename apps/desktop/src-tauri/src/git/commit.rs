@@ -177,7 +177,8 @@ fn ahead_of_remote(repo: &git2::Repository) -> usize {
 pub(super) struct CommitAuthor {
     pub name: String,
     pub email: String,
-    /// A `Key: value` line appended to the message (e.g. `Kore-Agent: Grok`).
+    /// `Key: value` lines closing the message (e.g. `Kore-Agent: Grok`,
+    /// then `Kore-Why: …` when the agent gave a reason).
     pub trailer: String,
 }
 

@@ -18,6 +18,7 @@ function makeToolbar(
       canMoveUp: false,
       canMoveDown: false,
       canAttachFiles: false,
+      canLinkSelection: false,
       ...overrides,
     },
     commands: {
@@ -28,6 +29,7 @@ function makeToolbar(
       moveUp: vi.fn(),
       moveDown: vi.fn(),
       insertTrigger: vi.fn(),
+      linkSelection: vi.fn(),
       dismissKeyboard: vi.fn(),
       attachFiles: vi.fn(),
       scrollCaretIntoView: vi.fn(),

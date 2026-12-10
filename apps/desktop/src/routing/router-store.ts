@@ -1,6 +1,7 @@
 import type { CaretSelection } from '@/editor/arrival-caret'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { onNoteMoved } from '@/lib/note-moves'
+import { presentRoute } from './page-transition'
 import { normalizeRoute, routesEqual, type Route } from './route'
 
 /**
@@ -139,11 +140,26 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
 
   let snapshot = buildSnapshot()
 
-  function emit(): void {
-    snapshot = buildSnapshot()
+  function notify(): void {
     for (const listener of listeners) {
       listener()
     }
+  }
+
+  function emit(): void {
+    snapshot = buildSnapshot()
+    notify()
+  }
+
+  /**
+   * Emit a move between history entries. The snapshot is current at once, so
+   * a synchronous reader sees the new route; the views hear of it through
+   * {@link presentRoute}, which may hold the page leaving on screen until the
+   * one arriving has drawn.
+   */
+  function emitArrival(from: Route): void {
+    snapshot = buildSnapshot()
+    presentRoute(from, snapshot.route, notify)
   }
 
   function navigate(route: Route, options?: NavigateOptions): void {
@@ -166,6 +182,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
       scrollBySurface.delete(surface)
     }
     const entry = current()
+    const from = entry.route
     if (routesEqual(entry.route, target)) {
       if (restored !== undefined) {
         scrollById.set(entry.id, restored)
@@ -203,7 +220,7 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     }
     arrivalSeq += 1
     arrivalFocusEditor = options?.focusEditor === true
-    emit()
+    emitArrival(from)
   }
 
   function back(): void {
@@ -217,8 +234,9 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     }
     revision += 1
     arrivalFocusEditor = false
+    const from = current().route
     index -= 1
-    emit()
+    emitArrival(from)
   }
 
   function setViewBack(owner: object, step: (() => void) | null): void {
@@ -242,8 +260,9 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     }
     revision += 1
     arrivalFocusEditor = false
+    const from = current().route
     index = target
-    emit()
+    emitArrival(from)
   }
 
   function followNoteMove(from: string, to: string): void {

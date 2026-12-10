@@ -2633,6 +2633,19 @@ html[data-sidebar-resizing] aside {
   opacity: 0;
 }
 
+/* Page changes (routing/page-transition.ts): the page leaving holds until
+   the one arriving has drawn, then the window crossfades. Clicks reach the
+   live page underneath meanwhile. */
+:root.kore-page-transition::view-transition {
+  pointer-events: none;
+}
+:root.kore-page-transition::view-transition-group(root),
+:root.kore-page-transition::view-transition-old(root),
+:root.kore-page-transition::view-transition-new(root) {
+  animation-duration: var(--duration-fast);
+  animation-timing-function: var(--ease-swift);
+}
+
 /* A note tab kept drawn while another tab shows (warm-note-views.tsx): out
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */

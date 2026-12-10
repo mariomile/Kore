@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityCommit } from './activity'
-import { AGENT_INK_WINDOW_MS, agentInkFrom, agentInkSummary } from './agent-ink'
+import { AGENT_INK_WINDOW_MS, agentInkFrom, agentInkSummary, agentTouches } from './agent-ink'
 
 const MINUTE = 60 * 1000
 const NOW = 10 * AGENT_INK_WINDOW_MS
@@ -66,5 +66,41 @@ describe('agentInkSummary', () => {
     expect(agentInkSummary(agentInkFrom([log[1]!], NOW, new Set()).sittings)).toEqual([
       'Claude added 1 note.',
     ])
+  })
+})
+
+describe('agentTouches', () => {
+  it('lists agent runs on the asked notes since a time, kept ones included, with their reason', () => {
+    const why = {
+      ...log[1]!,
+      trailers: [...log[1]!.trailers, { key: 'Kore-Why', value: 'Filed the meeting' }],
+    }
+    const commits = [log[0]!, why, ...log.slice(2)]
+    const inNotes = (path: string): boolean => path.startsWith('notes/')
+    expect(agentTouches(commits, inNotes, NOW - 3 * 24 * 60 * MINUTE)).toEqual([
+      {
+        agent: 'Claude',
+        endMs: NOW - 10 * MINUTE,
+        notes: [
+          { path: 'notes/a.md', kind: 'modified', commit: 'f' },
+          { path: 'notes/new.md', kind: 'added', commit: 'e' },
+        ],
+        why: 'Filed the meeting',
+      },
+      {
+        agent: 'Knowledge Manager',
+        endMs: NOW - 200 * MINUTE,
+        notes: [{ path: 'notes/b.md', kind: 'modified', commit: 'c' }],
+        why: null,
+      },
+      {
+        agent: 'Claude',
+        endMs: NOW - 2 * 24 * 60 * MINUTE,
+        notes: [{ path: 'notes/old.md', kind: 'modified', commit: 'b' }],
+        why: null,
+      },
+    ])
+    expect(agentTouches(commits, (path) => path === 'notes/b.md', NOW - 60 * MINUTE)).toEqual([])
+    expect(agentTouches(commits, (path) => path === 'daily/x.md', 0)).toEqual([])
   })
 })

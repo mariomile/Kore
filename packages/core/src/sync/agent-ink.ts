@@ -1,4 +1,10 @@
-import { gitActivity, groupSittings, type ActivityCommit, type ActivitySitting } from './activity'
+import {
+  gitActivity,
+  groupSittings,
+  type ActivityCommit,
+  type ActivitySitting,
+  type SittingNote,
+} from './activity'
 import { WHY_TRAILER } from './agent-commits'
 
 /**
@@ -37,6 +43,16 @@ function isInked(sitting: ActivitySitting): sitting is InkedSitting {
   return sitting.author.kind === 'agent'
 }
 
+/** Each commit's `Kore-Why` reason, for the commits that gave one. */
+function reasonsOf(commits: readonly ActivityCommit[]): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const { commit, trailers } of commits) {
+    const why = trailers.find((trailer) => trailer.key === WHY_TRAILER)?.value.trim()
+    if (why !== undefined && why !== '') reasons.set(commit, why)
+  }
+  return reasons
+}
+
 /** {@link AgentInk} from the log's newest commits (newest first). */
 export function agentInkFrom(
   commits: readonly ActivityCommit[],
@@ -56,11 +72,7 @@ export function agentInkFrom(
     for (const commit of sitting.commits) byCommit.set(commit, sitting)
     for (const note of sitting.notes) paths.add(note.path)
   }
-  const whyByCommit = new Map<string, string>()
-  for (const { commit, trailers } of commits) {
-    const why = trailers.find((trailer) => trailer.key === WHY_TRAILER)?.value.trim()
-    if (byCommit.has(commit) && why !== undefined && why !== '') whyByCommit.set(commit, why)
-  }
+  const whyByCommit = new Map([...reasonsOf(commits)].filter(([commit]) => byCommit.has(commit)))
   return {
     sittings,
     away: sittings.filter((sitting) => sitting.startMs > ownerLast),
@@ -104,5 +116,41 @@ export function agentInkSummary(sittings: readonly InkedSitting[]): string[] {
       added.size > 0 ? `added ${edited.size > 0 ? added.size : count(added.size, 'note')}` : null,
     ].filter((part) => part !== null)
     return parts.length === 0 ? [] : [`${name} ${parts.join(' and ')}.`]
+  })
+}
+
+/** What one agent run did to the notes a page is about (Details' "Agents"). */
+export interface AgentTouch {
+  readonly agent: string
+  /** When the run ended, epoch ms. */
+  readonly endMs: number
+  /** The notes it touched among those asked about, with their net change. */
+  readonly notes: readonly SittingNote[]
+  /** The reason it gave (`Kore-Why`) on the newest of those commits, when it gave one. */
+  readonly why: string | null
+}
+
+/**
+ * Agent runs since `sinceMs` that touched a note `matches` accepts (one note,
+ * or every note under a folder), newest first. Read from the same commit log
+ * as agent ink, but kept runs stay listed: this is the page's history of who
+ * worked on it, not a review queue.
+ */
+export function agentTouches(
+  commits: readonly ActivityCommit[],
+  matches: (path: string) => boolean,
+  sinceMs: number,
+): AgentTouch[] {
+  const whyOf = reasonsOf(commits)
+  return groupSittings(commits).flatMap((sitting) => {
+    if (sitting.author.kind !== 'agent' || sitting.endMs < sinceMs) {
+      return []
+    }
+    const notes = sitting.notes.filter((note) => note.kind !== 'deleted' && matches(note.path))
+    if (notes.length === 0) {
+      return []
+    }
+    const why = notes.map((note) => whyOf.get(note.commit)).find((reason) => reason !== undefined)
+    return [{ agent: sitting.author.name, endMs: sitting.endMs, notes, why: why ?? null }]
   })
 }

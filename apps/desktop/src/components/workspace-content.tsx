@@ -143,7 +143,7 @@ function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement {
         data-testid="context-collapsed-rail"
         className="app-window-chrome kore-rail-in-end ml-2 hidden w-11 shrink-0 bg-surface-sunken pr-2 lg:flex lg:flex-col"
       >
-        <ContextCollapsedRail showDetails routeKind={route.kind} />
+        <ContextCollapsedRail />
       </nav>
     )
   }
@@ -154,7 +154,7 @@ function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement {
       className="app-window-chrome kore-rail-in-end relative hidden w-[var(--context-sidebar-width)] shrink-0 overflow-hidden bg-surface-sunken lg:flex lg:flex-col"
     >
       <SidebarResizeHandle panel="context" />
-      <ContextSidebar target={contextTarget} showDetails routeKind={route.kind} />
+      <ContextSidebar target={contextTarget} route={route} />
     </aside>
   )
 }
@@ -174,9 +174,8 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
   // padded clear of them.
   const trafficLights = useMacosTrafficLightInset()
   // The rail is available on every route (Mario, 2026-11-17: "la right
-  // sidebar deve essere sempre disponibile"). Details describes the note,
-  // the day, the peeked row or the chat's context, and offers the other
-  // panels where a page has nothing of its own to describe.
+  // sidebar deve essere sempre disponibile"). It describes the page in front
+  // of you: the note, the day, the folder, the peeked row or the chat's context.
   useEffect(() => {
     setContextRailAvailable(true)
     // A graph switch unmounts the frame, rail and all.

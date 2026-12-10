@@ -1,18 +1,10 @@
 import { useMemo, type ReactElement } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import {
-  displayNoteTitle,
-  getNote,
-  noteFileStem,
-  splitFrontmatter,
-  stripLeadingHeading,
-} from '@kore/core'
+import { displayNoteTitle, noteFileStem, splitFrontmatter, stripLeadingHeading } from '@kore/core'
 import { MarkdownPreview } from '@/editor/markdown-preview'
 import { passivePreviewImageResolver } from '@/editor/preview-image-url'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
-import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
-import { readExistingNoteSource } from '@/lib/read-existing-note-source'
+import { useNoteSource } from '@/lib/notes/use-note-source'
 import { useGraph } from '@/providers/graph-provider'
 import { useRouter } from '@/routing/router'
 import { routeForPath } from '@/routing/route'
@@ -39,23 +31,14 @@ export function NotePeek({ path }: NotePeekProps): ReactElement {
     [resolveAssetOpenPath, resolveImageUrl],
   )
 
-  const { data: row } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'note', path],
-    queryFn: async () => (await getNote(path)) ?? null,
-    enabled: graph !== null,
-  })
-  const { data: body } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'note-peek', path, row?.mtime ?? 0],
-    queryFn: async () => {
-      if (generation === null) {
-        return null
-      }
-      const source = await readExistingNoteSource(path, generation)
-      return stripLeadingHeading(splitFrontmatter(source).body)
-    },
-    enabled: generation !== null,
-    retry: false,
-  })
+  const { row, source } = useNoteSource(path)
+  const body = useMemo(
+    () =>
+      source === undefined || source === null
+        ? source
+        : stripLeadingHeading(splitFrontmatter(source).body),
+    [source],
+  )
   const title = displayNoteTitle(row?.title ?? noteFileStem(path))
 
   return (

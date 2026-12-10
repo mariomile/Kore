@@ -1,5 +1,6 @@
 import { getLinkUnitAt } from '@meowdown/core'
 import { foldKey, wikiLinkSafe } from '@kore/core'
+import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import type { EditorState } from '@prosekit/pm/state'
 import { TextSelection } from '@prosekit/pm/state'
 import type { EditorView } from '@prosekit/pm/view'
@@ -10,6 +11,11 @@ import type { EditorView } from '@prosekit/pm/view'
  * the picker for an editor. The picker UI is `link-picker.tsx`; the Mac
  * bubble, ⌘K and the iPhone toolbar's link button all open it through here.
  */
+
+/** A block whose text can carry a link: prose, not code. */
+function isLinkableText(block: ProseMirrorNode): boolean {
+  return block.isTextblock && block.type.spec.code !== true
+}
 
 /** The selected run of text a link would wrap. */
 export interface SelectionLinkRange {
@@ -31,8 +37,7 @@ export function selectionLinkRange(state: EditorState): SelectionLinkRange | nul
   if (empty || !(selection instanceof TextSelection) || !$from.sameParent($to)) {
     return null
   }
-  const block = $from.parent
-  if (!block.isTextblock || block.type.spec.code === true) {
+  if (!isLinkableText($from.parent)) {
     return null
   }
   if (getLinkUnitAt(state, selection.from) !== undefined) {
@@ -118,4 +123,86 @@ export function hasLinkPicker(view: EditorView): boolean {
 /** Open the Link picker for `view`'s selection; false when it can't. */
 export function openLinkPicker(view: EditorView): boolean {
   return openers.get(view)?.() ?? false
+}
+
+/** ⌘⇧L links the word at the caret (a force click does it on Mac): no selecting first. */
+export const LINK_WORD_BINDING = 'Mod-Shift-l'
+
+// One character per inline leaf (an image, a hard break), so offsets into the
+// block's text are offsets into the document from the block's start.
+const LEAF = '￼'
+const words = new Intl.Segmenter(undefined, { granularity: 'word' })
+
+/** The words of the textblock around `pos`, as document ranges; null outside text. */
+function wordsAround(state: EditorState, pos: number): { from: number; to: number }[] | null {
+  const $pos = state.doc.resolve(pos)
+  const block = $pos.parent
+  if (!isLinkableText(block)) {
+    return null
+  }
+  const start = $pos.start()
+  const text = block.textBetween(0, block.content.size, undefined, LEAF)
+  return [...words.segment(text)]
+    .filter((segment) => segment.isWordLike === true)
+    .map((segment) => ({
+      from: start + segment.index,
+      to: start + segment.index + segment.segment.length,
+    }))
+}
+
+/** The word `pos` sits in or right after, or null when there is none. */
+export function wordRangeAt(state: EditorState, pos: number): { from: number; to: number } | null {
+  return wordsAround(state, pos)?.find((word) => word.from <= pos && pos <= word.to) ?? null
+}
+
+/** Where the word after `to` ends, in the same block; null at the block's last word. */
+export function nextWordEnd(state: EditorState, to: number): number | null {
+  return wordsAround(state, to)?.find((word) => word.from >= to)?.to ?? null
+}
+
+/**
+ * Open the Link picker on the word at `pos` (the caret by default). A
+ * selection that holds `pos` is linked as it is, so selecting a phrase and
+ * then force clicking it links the phrase.
+ */
+export function openLinkPickerOnWord(
+  view: EditorView,
+  pos: number = view.state.selection.head,
+): boolean {
+  const { selection } = view.state
+  if (selection.empty || pos < selection.from || pos > selection.to) {
+    const word = wordRangeAt(view.state, pos)
+    if (word === null) {
+      return false
+    }
+    const { tr } = view.state
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, word.from, word.to)))
+  }
+  return openLinkPicker(view)
+}
+
+/**
+ * Mac force click (a firm press on the trackpad) on a word opens the Link
+ * picker on it, where elsewhere in macOS it would open Look Up. WebKit only,
+ * which is the Mac app's engine; ⌘⇧L does the same from the keyboard.
+ * Returns the cleanup.
+ */
+export function trackForceClick(view: EditorView): () => void {
+  // Claiming the press here is what keeps Look Up from opening over the note.
+  const claim = (event: Event): void => event.preventDefault()
+  const press = (event: Event): void => {
+    if (!(event instanceof MouseEvent)) {
+      return
+    }
+    const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
+    if (hit !== null && openLinkPickerOnWord(view, hit.pos)) {
+      event.preventDefault()
+    }
+  }
+  view.dom.addEventListener('webkitmouseforcewillbegin', claim)
+  view.dom.addEventListener('webkitmouseforcedown', press)
+  return () => {
+    view.dom.removeEventListener('webkitmouseforcewillbegin', claim)
+    view.dom.removeEventListener('webkitmouseforcedown', press)
+  }
 }

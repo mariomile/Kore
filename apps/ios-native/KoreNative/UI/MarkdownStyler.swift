@@ -805,6 +805,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+\*\*"#)
     private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])([*_])(?!\s)[^*_\n]+(?<!\s)\1(?![*\w])"#)
     private static let strike = try! NSRegularExpression(pattern: #"~~[^~\n]+~~"#)
+    private static let highlight = try! NSRegularExpression(pattern: #"==[^=\n]+=="#)
     private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
     private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
@@ -831,6 +832,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in Self.strike.matches(in: lineText, range: local) {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
+        }
+        // `==words==`: a highlighter pen in the accent's tone (Meowdown's highlight mark).
+        if lineText.contains("==") {
+            for m in Self.highlight.matches(in: lineText, range: local) {
+                s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: at(m.range))
+                ends(m.range, 2).forEach { marker(s, at($0), active: active) }
+            }
         }
         let wikis = Self.wiki.matches(in: lineText, range: local)
         let links = Self.link.matches(in: lineText, range: local)
@@ -890,17 +898,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // A named web link away from the caret is a mention: a pill with
             // the site's icon, in the text's own ink (Craft's page mention).
             let isPicture = m.range.location > 0 && (lineText as NSString).character(at: m.range.location - 1) == 33
-            // A saved moment (`[7:05](https://youtu.be/ID?t=425)`) stays a plain time link.
-            if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil, LinkLooks.moment(href) == nil {
-                let label = m.range(at: 1)
+            // A saved moment (`[7:05](https://youtu.be/ID?t=425)`) is a
+            // mention with YouTube's mark; words that are the address read plain.
+            let label = m.range(at: 1)
+            if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
+               !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
                 s.addAttributes([.foregroundColor: Tokens.text, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(label))
                 let lead = DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
                 s.addAttribute(.kern, value: lead, range: at(NSRange(location: m.range.location, length: 1)))
                 let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
                 s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: at(NSRange(location: NSMaxRange(label) - 1, length: 1)))
                 var chip = DateChip(label: "", index: label.location, tone: .mention, length: label.length)
-                chip.favicon = LinkPreviews.shared.preview(href)?.iconURL
-                chip.letter = String(LinkLooks.host(href).prefix(1)).uppercased()
+                chip.favicon = LinkLooks.favicon(for: href)
+                chip.letter = LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased()
                 chips.append(chip)
             }
         }

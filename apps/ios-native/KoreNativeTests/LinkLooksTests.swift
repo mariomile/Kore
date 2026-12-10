@@ -57,4 +57,39 @@ final class LinkLooksTests: XCTestCase {
         XCTAssertEqual(found.map(\.label), ["Intro", "Latency"])
         XCTAssertEqual(LinkLooks.moment("https://youtu.be/aircAruvnKk?t=425")?.seconds, 425)
     }
+
+    /// Words that are the address itself read plain, never a pill (links-storage.md).
+    func testALinkNamedByItsAddressReadsPlain() {
+        XCTAssertEqual(spot("See [https://kore.app](https://kore.app) now.", at: "kore")?.look, .plain)
+        XCTAssertEqual(spot("See [kore.app/](https://www.kore.app) now.", at: "kore")?.look, .plain)
+        XCTAssertEqual(spot("See [Kore](https://kore.app) now.", at: "Kore")?.look, .mention)
+        XCTAssertTrue(LinkLooks.namesItself("HTTPS://Kore.app/", "https://kore.app"))
+        XCTAssertFalse(LinkLooks.namesItself("Kore", "https://kore.app"))
+    }
+
+    /// A saved moment is a mention with YouTube's mark.
+    func testAMomentIsAMentionWithYouTubesMark() {
+        let line = "- [7:05](https://youtu.be/aircAruvnKk?t=425) The chain rule"
+        XCTAssertEqual(spot(line, at: "7:05")?.look, .mention)
+        XCTAssertEqual(LinkLooks.favicon(for: "https://youtu.be/aircAruvnKk?t=425"), "https://www.youtube.com/favicon.ico")
+    }
+
+    /// A moment goes under its video, after the moments saved before it;
+    /// a video inside a list gets its moments after that whole list.
+    func testWhereANewMomentGoes() {
+        func insert(_ text: String, _ previewLine: String) -> String {
+            let ns = text as NSString
+            let line = ns.lineRange(for: ns.range(of: previewLine))
+            let (at, prefix) = LinkLooks.momentInsertion(in: ns, after: line, id: "aircAruvnKk")
+            return ns.replacingCharacters(in: NSRange(location: at, length: 0), with: prefix + "- NEW")
+        }
+        let video = "![](https://www.youtube.com/watch?v=aircAruvnKk)"
+        XCTAssertEqual(insert("\(video)\n\nAfter.\n", video), "\(video)\n- NEW\n\nAfter.\n")
+        let saved = "\(video)\n- [0:10](https://youtu.be/aircAruvnKk?t=10) one\n\nAfter.\n"
+        XCTAssertEqual(insert(saved, video), "\(video)\n- [0:10](https://youtu.be/aircAruvnKk?t=10) one\n- NEW\n\nAfter.\n")
+        let listed = "- Watch:\n- \(video)\n- Then notes\n  more\nAfter.\n"
+        XCTAssertEqual(insert(listed, "- " + video), "- Watch:\n- \(video)\n- Then notes\n  more\n\n- NEW\nAfter.\n")
+        let listedSaved = "- \(video)\n- Then notes\n\n- [0:10](https://youtu.be/aircAruvnKk?t=10) one\n"
+        XCTAssertEqual(insert(listedSaved, "- " + video), "- \(video)\n- Then notes\n\n- [0:10](https://youtu.be/aircAruvnKk?t=10) one\n- NEW\n")
+    }
 }

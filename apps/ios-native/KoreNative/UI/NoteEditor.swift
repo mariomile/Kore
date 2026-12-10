@@ -90,6 +90,7 @@ struct NoteEditorScreen: View {
                     if chrome.hasOutline {
                         Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
                     }
+                    Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
                     Button { showBacklinks = true } label: {
                         Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
                     }
@@ -307,6 +308,16 @@ struct NoteEditor: UIViewRepresentable {
         view.inputAccessoryView = bar
         c.bar = bar
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
+        view.onCommand = { [weak c] command in c?.run(command) }
+        // ⌘F, and Find in Note from the page's menu: UIKit's find bar, with replace.
+        view.isFindInteractionEnabled = true
+        c.chrome.find = { [weak view] in
+            guard let view else { return }
+            // After the menu closes, or the find bar has no window to sit in.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                view.findInteraction?.presentFindNavigator(showingReplace: true)
+            }
+        }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
@@ -478,6 +489,7 @@ struct NoteEditor: UIViewRepresentable {
             view.setNeedsLayout()
             refreshProperties(text)
             refreshOutline()
+            guardWritingTools(text, in: view)
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -1165,20 +1177,8 @@ struct NoteEditor: UIViewRepresentable {
             }
             let text = view.textStorage.string as NSString
             guard let line = previewLine(of: id, in: text) else { return }
-            // After the moments already saved for this video (a blank line may sit between).
-            var end = NSMaxRange(line)
-            var cursor = end
-            while cursor < text.length {
-                let next = text.lineRange(for: NSRange(location: cursor, length: 0))
-                let words = text.substring(with: next).trimmingCharacters(in: .whitespacesAndNewlines)
-                if words.isEmpty { cursor = NSMaxRange(next); continue }
-                guard !LinkLooks.moments(in: words, id: id).isEmpty else { break }
-                end = NSMaxRange(next)
-                cursor = end
-            }
-            var at = end
-            if at > 0, text.character(at: at - 1) == 10 { at -= 1 }
-            let added = "\n" + LinkLooks.momentLine(id: id, seconds: player.seconds)
+            let (at, prefix) = LinkLooks.momentInsertion(in: text, after: line, id: id)
+            let added = prefix + LinkLooks.momentLine(id: id, seconds: player.seconds)
             view.edit(NSRange(location: at, length: 0), added)
             view.selectedRange = NSRange(location: at + (added as NSString).length, length: 0)
             if !view.isFirstResponder { view.becomeFirstResponder() }
@@ -1411,10 +1411,61 @@ struct NoteEditor: UIViewRepresentable {
                 imageInsertAt = view.selectedRange.location
                 pickImage(from: view)
                 return
+            case .bold: format(.bold, in: view); return
+            case .italic: format(.italic, in: view); return
+            case .strike: format(.strike, in: view); return
+            case .code: format(.code, in: view); return
+            case .highlight: format(.highlight, in: view); return
+            case .webLink: linkSelection(in: view); return
             case .dismiss: view.resignFirstResponder(); return
             }
             textViewDidChange(view)
             updateCapabilities(in: view)
+        }
+
+        /// A hardware shortcut, through the bar's own code.
+        func run(_ command: NoteTextView.Command) {
+            guard let view = textView else { return }
+            switch command {
+            case .format(let kind): format(kind, in: view); return
+            case .link: linkSelection(in: view); return
+            case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
+            case .bullets: setBlockPrefix(lineParts(view).marker.hasPrefix("- ") && !lineParts(view).marker.contains("[") ? "" : "- ", in: view)
+            case .numbers: setBlockPrefix(lineParts(view).marker.range(of: #"^\d+\. $"#, options: .regularExpression) != nil ? "" : "\(nextNumber(in: view)). ", in: view)
+            case .checklist: cycleTask(in: view)
+            case .toggleDone:
+                let parts = lineParts(view)
+                guard parts.marker.contains("[") else { cycleTask(in: view); break }
+                setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
+            case .indent: shiftIndent(by: 1, in: view)
+            case .outdent: shiftIndent(by: -1, in: view)
+            case .moveUp: moveBlock(up: true, in: view)
+            case .moveDown: moveBlock(up: false, in: view)
+            }
+            Haptics.selection()
+            textViewDidChange(view)
+            updateCapabilities(in: view)
+        }
+
+        /// Wraps or unwraps the selection's Markdown, as one undoable edit.
+        func format(_ kind: InlineFormat, in view: UITextView) {
+            commit(kind.toggle(in: view.textStorage.string as NSString, selection: view.selectedRange), in: view)
+        }
+
+        /// `[words](url)`: the copied address when there is one, else the
+        /// caret waits where the address goes.
+        func linkSelection(in view: UITextView) {
+            let copied = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString : nil
+            let address = copied.flatMap { $0.hasPrefix("http") ? $0 : nil }
+            commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
+        }
+
+        private func commit(_ edit: InlineFormat.Edit, in view: UITextView) {
+            Haptics.selection()
+            view.edit(edit.range, edit.text)
+            view.selectedRange = edit.selection
+            textViewDidChange(view)
+            textViewDidChangeSelection(view)
         }
 
         /// Types a trigger at the caret, with a space before it when it would
@@ -1613,6 +1664,13 @@ struct NoteEditor: UIViewRepresentable {
                 textView.typingAttributes = styler.baseAttributes
             }
             (textView as? NoteTextView)?.updateCaret()
+            let selected = textView.selectedRange
+            bar?.showFormats(selected.length > 0)
+            if selected.length > 0 {
+                let text = textView.textStorage.string as NSString
+                let tools: [(InlineFormat, FormatBar.Action)] = [(.bold, .bold), (.italic, .italic), (.strike, .strike), (.code, .code), (.highlight, .highlight)]
+                bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
+            }
             guard textView.isFirstResponder else { return }
             // The caret never rests inside a hidden list marker.
             let selection = textView.selectedRange
@@ -1664,6 +1722,9 @@ struct NoteEditor: UIViewRepresentable {
 
         private func moveCaret(to offset: Int, in view: UITextView) {
             let text = view.textStorage.string as NSString
+            // A word still being composed (Japanese, Chinese, dictation):
+            // restyling under the keyboard's marked text breaks it.
+            guard view.markedTextRange == nil else { return }
             let old = styler.caret
             styler.caret = offset
             guard text.length > 0 else { return }
@@ -1801,13 +1862,29 @@ struct NoteEditor: UIViewRepresentable {
         /// The selection menu's Ask AI entry (never in a private note).
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let text = textView.textStorage.string as NSString
-            guard range.length > 0, NSMaxRange(range) <= text.length, AskAI.available(text: text as String) else { return nil }
+            guard range.length > 0, NSMaxRange(range) <= text.length else { return nil }
+            // Format writes Markdown; the system's own Format panel edits
+            // attributes the file never sees, so it gives way.
+            let kept = suggestedActions.filter { ($0 as? UIMenu)?.identifier != .format && ($0 as? UIMenu)?.identifier != .textStyle }
+            let formats = UIMenu(title: "Format", image: UIImage.kore("Bold", size: 20), children:
+                InlineFormat.allCases.map { kind in
+                    UIAction(title: kind.title, image: UIImage.kore(kind.icon, size: 20)) { [weak self, weak textView] _ in
+                        guard let self, let textView else { return }
+                        textView.selectedRange = range
+                        self.format(kind, in: textView)
+                    }
+                } + [UIAction(title: "Link", image: UIImage.kore("Link", size: 20)) { [weak self, weak textView] _ in
+                    guard let self, let textView else { return }
+                    textView.selectedRange = range
+                    self.linkSelection(in: textView)
+                }])
+            guard AskAI.available(text: text as String) else { return UIMenu(children: [formats] + kept) }
             let selected = text.substring(with: range)
             let ask = UIAction(title: "Ask AI", image: UIImage.kore("Sparkles", size: 20)) { [weak self, weak textView] _ in
                 guard let self, let textView else { return }
                 self.askAI(selected, range: range, in: textView)
             }
-            return UIMenu(children: [ask] + suggestedActions)
+            return UIMenu(children: [ask, formats] + kept)
         }
 
         func askAI(_ selected: String, range: NSRange, in view: UITextView) {
@@ -1861,7 +1938,36 @@ struct NoteEditor: UIViewRepresentable {
             return yaml == nil ? "" : String(shown[..<body.startIndex])
         }
 
+        // MARK: Writing Tools
+
+        /// Writing Tools rewrite prose in place, as plain text so lists come
+        /// back as Markdown; never in a private note, as Ask AI refuses those.
+        private func guardWritingTools(_ text: String, in view: UITextView) {
+            let wanted: UIWritingToolsBehavior = NoteText.isPrivate(text) ? .none : .complete
+            if view.writingToolsBehavior != wanted { view.writingToolsBehavior = wanted }
+            view.allowedWritingToolsResultOptions = [.plainText]
+        }
+
+        /// A session is rewriting the note: no saves halfway through it.
+        private var rewriting = false
+
+        func textViewWritingToolsWillBegin(_ textView: UITextView) {
+            rewriting = true
+            pendingSave?.cancel()
+        }
+
+        func textViewWritingToolsDidEnd(_ textView: UITextView) {
+            rewriting = false
+            styler.needsFullRestyle = true
+            textViewDidChange(textView)
+        }
+
+        func textView(_ textView: UITextView, writingToolsIgnoredRangesInEnclosingRange enclosingRange: NSRange) -> [NSValue] {
+            WritingToolsGuard.ignored(in: textView.textStorage.string as NSString, within: enclosingRange).map { NSValue(range: $0) }
+        }
+
         private func scheduleSave() {
+            guard !rewriting else { return }
             pendingSave?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.flush() }
             pendingSave = work
@@ -1877,6 +1983,7 @@ struct NoteEditor: UIViewRepresentable {
             // The note has a file from here on: the seed is its text, not a stand-in.
             seedText = nil
             refreshProperties(text)
+            if let view = textView { guardWritingTools(text, in: view) }
             let base = self.base
             self.base = text
             let vault = self.vault, path = self.path, onSaved = self.onSaved

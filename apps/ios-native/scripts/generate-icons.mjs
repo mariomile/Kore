@@ -53,6 +53,9 @@ const USED = [
   'Share',
   'WikiLink',
   'Bold',
+  'Italic',
+  'Strikethrough',
+  'Highlight',
   'Heading',
   'Settings',
   'SortVertical',
@@ -120,6 +123,12 @@ const USED = [
  * copied from @iconify-json/solar 1.2.9 without the shared stroke.
  */
 const EXTRAS = {
+  // Solar `text-italic-linear`: the format bar.
+  Italic: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 22H9M9 22H15M9 22L15 2M9 2H15M15 2H21"/>',
+  // Solar `text-cross-linear`: the format bar.
+  Strikethrough: '<g stroke-linecap="round"><path stroke-linejoin="round" d="M12 3H8C6.11438 3 5.17157 3 4.58579 3.58579C4 4.17157 4 5.11438 4 7V7.95M12 3H16C17.8856 3 18.8284 3 19.4142 3.58579C20 4.17157 20 5.11438 20 7V7.95M12 3V9M12 21V15"/><path stroke-linejoin="round" d="M7 21H17"/><path d="M4 12H20"/></g>',
+  // Solar `pen-2-linear`: the format bar.
+  Highlight: '<g stroke-linecap="round"><path d="M4 22H20"/><path d="M13.8881 3.66293L14.6296 2.92142C15.8581 1.69286 17.85 1.69286 19.0786 2.92142C20.3071 4.14999 20.3071 6.14188 19.0786 7.37044L18.3371 8.11195M13.8881 3.66293C13.8881 3.66293 13.9807 5.23862 15.3711 6.62894C16.7614 8.01926 18.3371 8.11195 18.3371 8.11195M13.8881 3.66293L7.07106 10.4799C6.60933 10.9416 6.37846 11.1725 6.17992 11.4271C5.94571 11.7273 5.74491 12.0522 5.58107 12.396C5.44219 12.6874 5.33894 12.9972 5.13245 13.6167L4.25745 16.2417M4.25745 16.2417L4.04356 16.8833C3.94194 17.1882 4.02128 17.5243 4.2485 17.7515C4.47573 17.9787 4.81182 18.0581 5.11667 17.9564L5.75834 17.7426L8.38334 16.8675C9.00282 16.6611 9.31256 16.5578 9.60398 16.4189C9.94775 16.2551 10.2727 16.0543 10.5729 15.8201C10.8275 15.6215 11.0584 15.3907 11.5201 14.9289L18.3371 8.11195M5.75834 17.7426L4.25745 16.2417"/></g>',
   // Solar `text-bold-linear`.
   Bold: '<path d="M5 4.6087C5 3.16795 6.16795 2 7.6087 2H12C14.7614 2 17 4.23858 17 7C17 9.76142 14.7614 12 12 12H5V4.6087Z"/><path d="M5 12H14C16.7614 12 19 14.2386 19 17C19 19.7614 16.7614 22 14 22H7.05882C5.92177 22 5 21.0782 5 19.9412V12Z"/>',
   // Solar `camera-linear`: the chat's + sheet (Kore's desktop set has none).

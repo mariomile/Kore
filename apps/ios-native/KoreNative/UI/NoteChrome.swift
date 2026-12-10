@@ -191,6 +191,9 @@ final class NoteTextView: UITextView {
     /// A picture alone on the pasteboard can be pasted too.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
+        if onCommand != nil, action == #selector(toggleBoldface(_:)) || action == #selector(toggleItalics(_:)) { return isEditable }
+        // Underline has no Markdown.
+        if onCommand != nil, action == #selector(toggleUnderline(_:)) { return false }
         return super.canPerformAction(action, withSender: sender)
     }
 
@@ -636,14 +639,73 @@ final class NoteTextView: UITextView {
     /// Esc on a hardware keyboard; true when something (the slash menu) closed.
     var onEscape: (() -> Bool)?
 
+    // MARK: Keyboard
+
+    /// What a hardware shortcut asks of the editor; the coordinator does it
+    /// with the same code as the format bar.
+    enum Command: Equatable {
+        case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, indent, outdent, moveUp, moveDown
+    }
+
+    var onCommand: ((Command) -> Void)?
+
+    /// The shortcuts, each titled so holding ⌘ on iPad lists them. UIKit's
+    /// own ⌘B and ⌘I only exist with attributed editing, so they are here
+    /// too; its Bold and Italic menu items write Markdown below. ⌘F is the
+    /// find navigator.
+    private static let shortcuts: [(String, UIKeyModifierFlags, String, Command)] = [
+        ("b", .command, "Bold", .format(.bold)),
+        ("i", .command, "Italic", .format(.italic)),
+        ("x", [.command, .shift], "Strikethrough", .format(.strike)),
+        ("e", .command, "Code", .format(.code)),
+        ("h", [.command, .shift], "Highlight", .format(.highlight)),
+        ("k", .command, "Add Link", .link),
+        ("1", [.command, .alternate], "Heading 1", .heading(1)),
+        ("2", [.command, .alternate], "Heading 2", .heading(2)),
+        ("3", [.command, .alternate], "Heading 3", .heading(3)),
+        ("0", [.command, .alternate], "Body Text", .heading(0)),
+        ("7", [.command, .shift], "Bulleted List", .bullets),
+        ("9", [.command, .shift], "Numbered List", .numbers),
+        ("l", [.command, .shift], "Checklist", .checklist),
+        ("\r", .command, "Mark as Done", .toggleDone),
+        ("]", .command, "Indent", .indent),
+        ("[", .command, "Outdent", .outdent),
+        (UIKeyCommand.inputUpArrow, [.command, .alternate], "Move Up", .moveUp),
+        (UIKeyCommand.inputDownArrow, [.command, .alternate], "Move Down", .moveDown),
+    ]
+
     override var keyCommands: [UIKeyCommand]? {
-        guard overlay != nil else { return super.keyCommands }
-        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
-        escape.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [escape]
+        var commands = super.keyCommands ?? []
+        if overlay != nil {
+            let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
+            escape.wantsPriorityOverSystemBehavior = true
+            commands.append(escape)
+        }
+        guard onCommand != nil else { return commands }
+        for (index, shortcut) in Self.shortcuts.enumerated() {
+            let command = UIKeyCommand(title: shortcut.2, action: #selector(shortcutPressed(_:)), input: shortcut.0, modifierFlags: shortcut.1, propertyList: index)
+            command.wantsPriorityOverSystemBehavior = true
+            commands.append(command)
+        }
+        return commands
     }
 
     @objc private func escapePressed() { _ = onEscape?() }
+
+    @objc private func shortcutPressed(_ sender: UIKeyCommand) {
+        guard let index = sender.propertyList as? Int, Self.shortcuts.indices.contains(index) else { return }
+        onCommand?(Self.shortcuts[index].3)
+    }
+
+    override func toggleBoldface(_ sender: Any?) {
+        guard let onCommand else { return super.toggleBoldface(sender) }
+        onCommand(.format(.bold))
+    }
+
+    override func toggleItalics(_ sender: Any?) {
+        guard let onCommand else { return super.toggleItalics(sender) }
+        onCommand(.format(.italic))
+    }
 }
 
 

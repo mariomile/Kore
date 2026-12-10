@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { clockLabel, linkLookMarkdown, mentionMarkdown, youtubeMomentMarkdown } from './link-look'
+import {
+  clockLabel,
+  linkLookMarkdown,
+  mentionMarkdown,
+  youtubeMomentMarkdown,
+  youtubeMomentOf,
+} from './link-look'
 
 describe('linkLookMarkdown', () => {
   it('writes each look as the Markdown shape every reader agrees on', () => {
@@ -36,5 +42,25 @@ describe('youtubeMomentMarkdown', () => {
       '- [7:05](https://youtu.be/dQw4w9WgXcQ?t=425) ',
     )
     expect(clockLabel(3723)).toBe('1:02:03')
+  })
+})
+
+describe('youtubeMomentOf', () => {
+  it('reads back the line Save moment writes, words and all', () => {
+    expect(youtubeMomentOf(`${youtubeMomentMarkdown('dQw4w9WgXcQ', 425)}Latency`)).toEqual({
+      videoId: 'dQw4w9WgXcQ',
+      seconds: 425,
+      words: 'Latency',
+    })
+    expect(youtubeMomentOf('[0:00](https://youtu.be/dQw4w9WgXcQ?t=0)')).toEqual({
+      videoId: 'dQw4w9WgXcQ',
+      seconds: 0,
+      words: '',
+    })
+  })
+
+  it('ignores any other line', () => {
+    expect(youtubeMomentOf('see [7:05](https://youtu.be/dQw4w9WgXcQ?t=425)')).toBeNull()
+    expect(youtubeMomentOf('https://youtu.be/dQw4w9WgXcQ')).toBeNull()
   })
 })

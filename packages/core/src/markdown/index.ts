@@ -76,7 +76,9 @@ export {
   linkLookMarkdown,
   mentionMarkdown,
   youtubeMomentMarkdown,
+  youtubeMomentOf,
   type LinkLook,
+  type YouTubeMoment,
 } from './link-look'
 export { vaultMediaKind, type VaultMediaKind } from './vault-media'
 export { parseIframeEmbed, type IframeEmbed } from './iframe-embed'

@@ -41,6 +41,7 @@ import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { MobileAppearanceGroup } from '@/mobile/settings-appearance-group'
 import { MobileDailyNotesGroup } from '@/mobile/settings-daily-notes-group'
 import { MobileSearchGroup } from '@/mobile/settings-search-group'
+import { MobileLinksGroup } from '@/mobile/settings-links-group'
 import {
   SettingsActionRow,
   SettingsChipsRow,
@@ -158,6 +159,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const showMemory = showsMobileSettingsSection('memory', group, settingsQuery)
   const showCalendar = isIos && showsMobileSettingsSection('calendar', group, settingsQuery)
   const showEditor = showsMobileSettingsSection('editor', group, settingsQuery)
+  const showLinks = showsMobileSettingsSection('links', group, settingsQuery)
   const showAi = showsMobileSettingsSection(
     'ai',
     group,
@@ -193,6 +195,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
     showAppearance ||
     showCalendar ||
     showEditor ||
+    showLinks ||
     showAi ||
     showPrompts ||
     showAudio ||
@@ -307,6 +310,8 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
           ) : null}
 
           {showEditor ? <MobileDailyNotesGroup /> : null}
+
+          {showLinks ? <MobileLinksGroup /> : null}
 
           {showAi ? (
             <SettingsGroup

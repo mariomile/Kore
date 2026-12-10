@@ -674,6 +674,54 @@
 .kore-editor meowdown-embed-youtube:has(.kore-yt-slot) + .md-image-resize-handle {
   display: none;
 }
+/* In place, the chips under the video save moments; the bar's own Save
+   moment is for the docked player, where the chips are out of view. */
+.kore-editor .kore-yt-stage:not([data-docked]) .kore-yt-save {
+  display: none;
+}
+/* Saved moments under their video: a chip each, then "+ Save moment". */
+.kore-editor .kore-yt-moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  width: min(40rem, 100%);
+  margin: 0 0 0.75rem;
+  user-select: none;
+}
+/* The row ends the line: no empty caret line under it. */
+.kore-editor .kore-yt-moments + br.ProseMirror-trailingBreak {
+  display: none;
+}
+.kore-editor .kore-yt-moment {
+  min-height: 2rem;
+  max-width: 100%;
+  padding: 0 0.85rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.kore-editor .kore-yt-moment:hover {
+  background-color: color-mix(in oklab, var(--accent-soft) 80%, var(--accent));
+}
+.kore-editor .kore-yt-moment-save {
+  background-color: var(--surface-active);
+  color: var(--text);
+}
+.kore-editor .kore-yt-moment-save:hover {
+  background-color: color-mix(in oklab, var(--surface-active) 85%, var(--text));
+}
+.kore-editor .kore-yt-moment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .kore-editor .kore-yt-save {
   min-height: 2rem;
   padding: 0 0.85rem;

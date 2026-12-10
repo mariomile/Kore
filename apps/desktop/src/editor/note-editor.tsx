@@ -65,7 +65,7 @@ import { resolveWikiEmbed } from '@/editor/resolve-wiki-embed'
 import { findBlockId, revealBlockId } from '@/editor/block-id-plugin'
 import { canZoom } from '@/editor/block-zoom-state'
 import { resolveWikilink } from '@/editor/resolve-wikilink'
-import { seekPlayingVideo } from '@/editor/youtube-preview'
+import { playMomentInNote } from '@/editor/youtube-previews'
 import { releaseBootSplash } from '@/lib/boot-splash'
 import { markLaunch } from '@/lib/launch-timing'
 
@@ -604,8 +604,8 @@ export function NoteEditor({
         latestRef.current.onNoteLinkClick?.({ href, openInSplit: mod })
         return
       }
-      // A moment of the video playing in this note jumps the player there.
-      if (seekPlayingVideo(href)) {
+      // A moment of a video in this note plays it there, from that second.
+      if (playMomentInNote(event.target, href)) {
         return
       }
       // Web links follow the app's one routing rule (the in-app browser,
@@ -706,6 +706,9 @@ export function NoteEditor({
           timeFormat={timeFormat === '24h' ? '24' : '12'}
           caretGlide={smoothCaretAnimation}
           bulletAfterHeading={bulletAfterHeading}
+          // A pasted address takes its look from Settings, Links
+          // (`link-paste-looks`), never Meowdown's always-embed.
+          embedPaste={false}
           // Pinned off on the touch surface regardless of the caller: the grip is
           // revealed on hover and drag-reorders blocks with a pointer, neither of
           // which a touch webview can express. Turning it off also drops the drop

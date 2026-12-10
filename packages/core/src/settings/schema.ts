@@ -19,6 +19,9 @@ import {
   pasteCollectImagesSchema,
   pasteCollectLinksSchema,
   pasteCollectPdfsSchema,
+  pasteLinkLookOtherSchema,
+  pasteLinkLookXSchema,
+  pasteLinkLookYouTubeSchema,
   pasteSaveLinkTextSchema,
 } from './schema-paste'
 import {
@@ -435,6 +438,9 @@ const settingsDocumentSchema = z.looseObject({
   pasteCollectPdfs: pasteCollectPdfsSchema,
   pasteCollectFiles: pasteCollectFilesSchema,
   pasteSaveLinkText: pasteSaveLinkTextSchema,
+  pasteLinkLookYouTube: pasteLinkLookYouTubeSchema,
+  pasteLinkLookX: pasteLinkLookXSchema,
+  pasteLinkLookOther: pasteLinkLookOtherSchema,
   calendarEnabled: calendarEnabledSchema,
   calendarIds: calendarIdsSchema,
   graphColors: graphColorsSchema,

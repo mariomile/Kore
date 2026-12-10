@@ -535,9 +535,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     func copy() {
         guard let view, let editor else { return }
         let text = view.textStorage.string as NSString
-        UIPasteboard.general.string = starts.map { text.substring(with: editor.blockRange(at: $0)) }
+        RichText.copy(starts.map { text.substring(with: editor.blockRange(at: $0)) }
             .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: .whitespacesAndNewlines))
         Haptics.notify(.success)
     }
 

@@ -25,6 +25,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     var demotesTitleLine = false
     /// Headings read as plain text (a backlink's context, as Tauri's snippet).
     var plainHeadings = false
+    /// Marked text is being composed (dictation, IME): edits are not styled.
+    var composing = false
+    private var needsRestyleAfterComposing = false
 
     private var blocks = Blocks(frontmatter: nil, fences: [], widgets: [])
 
@@ -42,7 +45,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The text's width, which pictures fit into.
     var contentWidth: CGFloat = 320
 
-    private let body = Tokens.prose(Tokens.bodySize)
+    private var body = Tokens.prose(Tokens.bodySize)
     private static let hidden: [NSAttributedString.Key: Any] = [
         .font: UIFont.systemFont(ofSize: 0.01),
         .foregroundColor: UIColor.clear,
@@ -65,17 +68,38 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// Tauri's iPhone prose (index.css): a 1.5 line, 0.4em between blocks,
     /// and list markers in a column one line high.
-    private lazy var lineMultiple: CGFloat = Tokens.lineHeight(Tokens.leadingRelaxed * body.pointSize / body.lineHeight)
-    private lazy var blockGap: CGFloat = (0.4 * body.pointSize).rounded()
+    private var lineMultiple: CGFloat = 0
+    private var blockGap: CGFloat = 0
     /// `1lh`: the marker column, and each nesting step.
-    private lazy var listStep: CGFloat = (Tokens.leadingRelaxed * body.pointSize).rounded()
+    private var listStep: CGFloat = 0
+    private var paragraph = NSParagraphStyle()
 
-    private lazy var paragraph: NSParagraphStyle = {
+    override init() {
+        super.init()
+        measure()
+    }
+
+    /// The body size's own spacing, worked out again when the size moves.
+    private func measure() {
+        body = Tokens.prose(Tokens.bodySize)
+        lineMultiple = Tokens.lineHeight(Tokens.leadingRelaxed * body.pointSize / body.lineHeight)
+        blockGap = (0.4 * body.pointSize).rounded()
+        listStep = (Tokens.leadingRelaxed * body.pointSize).rounded()
         let p = NSMutableParagraphStyle()
         p.lineHeightMultiple = lineMultiple
         p.paragraphSpacing = blockGap
-        return p
-    }()
+        paragraph = p
+    }
+
+    /// The system text size changed (Dynamic Type): the note restyles at
+    /// the new size where it stands.
+    func resize(_ storage: NSTextStorage) {
+        guard body.pointSize != Tokens.bodySize else { return }
+        measure()
+        storage.beginEditing()
+        restyleAll(storage)
+        storage.endEditing()
+    }
 
     /// A blank line between blocks: markdown's block break, which Tauri
     /// draws as no line at all (the block gap is the space). The caret's
@@ -113,6 +137,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Entry points
 
+    /// When the last edit of characters reached the text: the
+    /// `keystroke_work` timer's start for a typed key. Not when the keyboard
+    /// first offered the key: its own bookkeeping before the insert is the
+    /// system's, the same in any text view.
+    private(set) var editStarted: UInt64 = 0
+
+    func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        if editedMask.contains(.editedCharacters) { editStarted = DispatchTime.now().uptimeNanoseconds }
+    }
+
     func textStorage(
         _ textStorage: NSTextStorage,
         didProcessEditing editedMask: NSTextStorage.EditActions,
@@ -120,6 +154,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
+        // Text still being composed (dictation, IME) is styled once committed.
+        if composing { needsRestyleAfterComposing = true; blocks.shift(at: editedRange.location, by: delta); return }
+        if needsRestyleAfterComposing { needsRestyleAfterComposing = false; needsFullRestyle = true }
         let text = textStorage.string as NSString
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
@@ -150,6 +187,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         blocks = Self.blockRanges(text)
         style(storage, in: NSRange(location: 0, length: text.length))
+    }
+
+    /// Composing ended (the words were committed, or dictation stopped):
+    /// what arrived meanwhile is styled now.
+    func finishComposing(_ storage: NSTextStorage) {
+        composing = false
+        guard needsRestyleAfterComposing else { return }
+        needsRestyleAfterComposing = false
+        storage.beginEditing()
+        restyleAll(storage)
+        storage.endEditing()
     }
 
     /// Restyles the paragraphs holding `offsets` (old and new caret lines).
@@ -205,6 +253,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Paragraphs
 
+    /// The caret sits on a heading inside `range`: its fold chevron shows,
+    /// which needs the note's sections. Anything else skips that walk over
+    /// the whole note (a `#tag` near the edit used to start it on every key).
+    private func caretOnHeading(_ text: NSString, in range: NSRange) -> Bool {
+        guard let caret, !plainHeadings, text.length > 0,
+              caret >= range.location, caret <= NSMaxRange(range) else { return false }
+        let line = text.lineRange(for: NSRange(location: min(caret, text.length - 1), length: 0))
+        let raw = text.substring(with: line)
+        let hashes = raw.prefix { $0 == "#" }.count
+        return (1...6).contains(hashes) && raw.dropFirst(hashes).first == " "
+    }
+
     private func style(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         guard text.length > 0, range.length > 0 else { return }
@@ -214,7 +274,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.setAttributes(baseAttributes, range: range)
         // Sections cost a pass over the note: only when a heading is in
         // reach or something is folded.
-        let sections = folded.isEmpty && !text.substring(with: range).contains("#") ? [] : HeadingFolds.sections(text)
+        let sections = folded.isEmpty && !caretOnHeading(text, in: range) ? [] : HeadingFolds.sections(text)
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { folded.contains($0.key) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
@@ -1288,8 +1348,8 @@ struct DateChip {
 
     static let tagPad: CGFloat = 6
     static let radius: CGFloat = 6
-    static let font = Tokens.inter(Tokens.bodySize - 2, .medium)
-    static let height: CGFloat = 24
+    static var font: UIFont { Tokens.inter(Tokens.bodySize - 2, .medium) }
+    static var height: CGFloat { (24 * Tokens.bodySize / 17).rounded() }
     static let iconSize: CGFloat = 13
     static let iconGap: CGFloat = 3
 
@@ -1805,3 +1865,4 @@ final class LazyWalks {
     struct Item { let depth: Int; let steps: Int }
     var found: [Int: Item?] = [:]
 }
+

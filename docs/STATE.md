@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.188.0
+
+- Shipped #914 heading fold chevron keeps line height (Mac + iPhone).
+
 ## 2026-12-10 — 0.187.0
 
 - Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day (#913 keeps it in sight). Kore Cloud Worker 0.8.3 (nullable notes.why).

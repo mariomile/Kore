@@ -15,6 +15,7 @@ import { hasBinaryIpc } from '../ipc/bridge'
 import { base64ToBytes, bytesToBase64 } from '../lib/base64'
 import type { KoreCloudAccess } from './app'
 import { KoreCloud } from './client'
+import { gitAgentWritesRecord } from '../sync/commands'
 import type { Fetch } from './cloudflare'
 import { isSyncedFilePath } from './file-rules'
 import {
@@ -60,6 +61,11 @@ export interface VaultCloudSyncOptions {
   /** True while the user is in the app (focused, visible). */
   isActive: () => boolean
   onStatus: (status: CloudSyncStatus) => void
+  /**
+   * Journal agents' writes for the git backup to commit under each agent
+   * (the Mac, whose backup commits every cycle and clears the journal).
+   */
+  journalAgentWrites: boolean
 }
 
 export interface VaultCloudSync {
@@ -177,6 +183,11 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       noteStatus = status
       report()
     },
+    // Attribution must never stop a pull: an unjournaled write is the owner's.
+    ...(options.journalAgentWrites && {
+      onAgentWrites: (writes) =>
+        gitAgentWritesRecord(writes, options.generation).catch(() => undefined),
+    }),
   })
   // Its own queue: a large upload never holds a note back.
   const fileEngine: FileSync = createFileSync({

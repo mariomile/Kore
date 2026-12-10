@@ -17,6 +17,11 @@ export interface FormattingToolbarCapabilities {
    * button over an editor without one is a button that does nothing.
    */
   canAttachFiles: boolean
+  /**
+   * Whether text is selected that a link can wrap: the link button then
+   * links the selection (Craft's select-then-Link) instead of typing `[[`.
+   */
+  canLinkSelection: boolean
 }
 
 /** Block kinds the iPhone block selection's Turn into switches between. */
@@ -41,6 +46,8 @@ export interface FormattingToolbarCommands {
   moveDown: () => void
   /** Type an autocomplete trigger at the caret, opening its menu. */
   insertTrigger: (text: FormattingTriggerText) => void
+  /** Open the Link picker on the selected text. */
+  linkSelection: () => void
   /** Blur the editor, dropping the software keyboard (and this toolbar). */
   dismissKeyboard: () => void
   /**

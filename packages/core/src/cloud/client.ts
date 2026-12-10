@@ -55,6 +55,8 @@ export interface CloudChange {
   seq: number
   /** The agent that wrote it, or null for the owner (this app, the CLI). */
   author: string | null
+  /** The reason the agent gave for the write; absent from Workers before 0.8.3. */
+  why?: string | null
 }
 
 /** A page of the change feed after a cursor. */

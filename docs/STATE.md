@@ -1,5 +1,37 @@
 # Kore working state
 
+## 2026-12-10 — 0.187.0
+
+- Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day (#913 keeps it in sight). Kore Cloud Worker 0.8.3 (nullable notes.why).
+
+## 2026-12-10 — 0.186.0
+
+- Shipped #909 Mac interactions (force click link, swipe back trail, link peek, pinch to month, agent ink).
+
+## 2026-12-10 — 0.185.0
+
+- Shipped #906 drag a block onto a day to move it (Mac).
+
+## 2026-12-10 — 0.184.0
+
+- Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone). #887 note pickers with type/folder and link-on-selection.
+
+## 2026-12-09 — 0.183.0
+
+- Shipped #900 Kore Cloud Worker 0.8.2 (mass-deletion guard no longer full-counts the vault; stays under D1 free reads).
+
+## 2026-12-09 — 0.182.0
+
+- Shipped #896 Kore Cloud Worker 0.8.1 (D1 daily-read outage fix, readable errors, paged large notes).
+
+## 2026-12-09 — 0.181.0
+
+- Shipped #891 sidebar section search (Folders, Types, Tags).
+
+## 2026-12-08 — 0.180.0
+
+- Shipped #888 one Show pill on Notes. Notes for #881 flat types/table search/folder children and #882 agent rename (code shipped in 0.179.0; 0.178.0 Mac DMG never got a runner, so #883 first ships to Mac in 0.179.0).
+
 ## 2026-12-09 — Kore Native 0.2.5 (branch claude/project-thread-8mb9ds, not master)
 
 - Tauri iPhone dev app and Native compared side by side on one simulator and one synthetic vault; findings and pairs in `apps/ios-native/bench/visual-parity.md` (section 0.2.5) and `bench/parity-v31/`.

@@ -15,6 +15,11 @@
   width: 1.5rem;
   height: 1.5rem;
   margin-inline-start: 0.375rem;
+  /* The chevron comes and goes with the pointer and the caret, so it must
+     never move the text: the negative block margin keeps its 24px box out of
+     the line box's height, and the heading line keeps the same height with
+     or without it. */
+  margin-block: -0.5rem;
   vertical-align: middle;
   align-items: center;
   justify-content: center;

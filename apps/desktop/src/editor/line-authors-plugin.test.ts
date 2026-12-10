@@ -1,5 +1,5 @@
 import { markdownToDoc } from '@meowdown/core'
-import type { LineAuthor } from '@kore/core'
+import type { InkedSitting, LineAuthor } from '@kore/core'
 import { describe, expect, it } from 'vitest'
 import { agentHue, lineAuthorDecorations, textblockLines } from './line-authors-plugin'
 
@@ -45,16 +45,16 @@ describe('textblockLines', () => {
 })
 
 describe('lineAuthorDecorations', () => {
-  const owner: LineAuthor = { kind: 'owner', name: 'Mario', timeMs: 1 }
-  const grok: LineAuthor = { kind: 'agent', name: 'Grok', timeMs: 5 }
-  const host: LineAuthor = { kind: 'host', name: 'Kore host', timeMs: 3 }
+  const owner: LineAuthor = { kind: 'owner', name: 'Mario', timeMs: 1, commit: 'c1' }
+  const grok: LineAuthor = { kind: 'agent', name: 'Grok', timeMs: 5, commit: 'c5' }
+  const host: LineAuthor = { kind: 'host', name: 'Kore host', timeMs: 3, commit: 'c3' }
 
   it('marks agent and host blocks, leaves the owner’s plain, and takes a block’s newest line', () => {
     const doc = markdownToDoc(BODY)
     const authors: LineAuthor[] = BODY.split('\n').map(() => owner)
     authors[6] = grok
     authors[13] = host
-    const found = lineAuthorDecorations(doc, { body: BODY, authors })
+    const found = lineAuthorDecorations(doc, { body: BODY, authors, shade: true, ink: null })
       .find()
       .sort((a, b) => a.from - b.from)
     const marked = found.map((decoration) => [
@@ -77,6 +77,37 @@ describe('lineAuthorDecorations', () => {
   it('shows nothing for lines no commit holds yet', () => {
     const doc = markdownToDoc(BODY)
     const authors: LineAuthor[] = BODY.split('\n').map(() => ({ kind: 'unsaved' }))
-    expect(lineAuthorDecorations(doc, { body: BODY, authors }).find()).toEqual([])
+    expect(
+      lineAuthorDecorations(doc, { body: BODY, authors, shade: true, ink: null }).find(),
+    ).toEqual([])
+  })
+
+  it('ends each run of an inked agent run with its mark, with or without shading', () => {
+    const doc = markdownToDoc(BODY)
+    const authors: LineAuthor[] = BODY.split('\n').map(() => owner)
+    // Two runs of the same agent run, broken by an owner line, and an
+    // agent line from a run already kept.
+    authors[4] = grok
+    authors[5] = grok
+    authors[6] = { ...grok, commit: 'kept' }
+    authors[12] = grok
+    const sitting = {
+      id: 'c5',
+      author: { kind: 'agent', name: 'Grok' },
+      startMs: 5,
+      endMs: 5,
+      commits: ['c5'],
+      notes: [],
+    } satisfies InkedSitting
+    const ink = {
+      byCommit: new Map([['c5', sitting]]),
+      whyByCommit: new Map<string, string>(),
+      onKeep: () => {},
+      onUndo: () => {},
+      timeOf: String,
+    }
+    const found = lineAuthorDecorations(doc, { body: BODY, authors, shade: false, ink }).find()
+    const ends = found.map((decoration) => doc.resolve(decoration.from).parent.textContent)
+    expect(ends).toEqual(['one', 'two line\nparagraph'])
   })
 })

@@ -59,10 +59,14 @@ export function MobileFormattingToolbar(): ReactElement | null {
           icon={<Checklist className="size-5" />}
           onPress={commands.cycleCheckableList}
         />
+        {/* With text selected the link button links the selection (Craft's
+            select-then-Link); otherwise it types `[[` to link a note. */}
         <ToolbarButton
-          label="Link note"
+          label={capabilities.canLinkSelection ? 'Link selection' : 'Link note'}
           icon={<WikiLink className="size-5" />}
-          onPress={() => commands.insertTrigger('[[')}
+          onPress={() =>
+            capabilities.canLinkSelection ? commands.linkSelection() : commands.insertTrigger('[[')
+          }
         />
         <ToolbarButton
           label="Add tag"

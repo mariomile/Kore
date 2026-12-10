@@ -9,11 +9,13 @@ import '@/test-utils/locator'
 import { EmbedFence } from '@/components/notes/embed-fence'
 import { createLinkCardPlugin, deliverLinkPreview } from './link-card-plugin'
 import { LinkLayoutMenu } from './link-layout-menu'
+import { LinkMentions } from './link-mentions'
 import { NoteEditor, type NoteEditorHandle } from './note-editor'
 
 /**
- * The appearance menu rewrites a link's Markdown: Inline link, Compact,
- * Card, Large, for an embed fence and for a bare pasted URL alike.
+ * "Show link as" rewrites a link's Markdown into one of four looks: Mention
+ * `[Title](url)`, Card (the bare URL line), Preview (a `large` fence for a
+ * page) and Plain `<url>`, from a card, a fence or a pill alike.
  */
 
 const CAPTOO: LinkPreview = {
@@ -31,6 +33,8 @@ vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   loadLinkPreview: vi.fn(() => Promise.resolve(CAPTOO)),
 }))
+
+vi.mock('./use-open-card-link', () => ({ useOpenCardLink: () => () => {} }))
 
 /** Pasted-link cards with an instant preview, as LinkPreviewCards draws them. */
 function InstantCards(): null {
@@ -65,8 +69,11 @@ async function renderNote(markdown: string, children?: ReactElement): Promise<No
       <LinkLayoutMenu />
     </NoteEditor>,
   )
-  await expect.element(page.getByRole('button', { name: 'Link appearance' })).toBeVisible()
   return handle!
+}
+
+function rightClick(target: Element | null): void {
+  target?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
 }
 
 async function choose(label: string): Promise<void> {
@@ -76,40 +83,50 @@ async function choose(label: string): Promise<void> {
 }
 
 describe('LinkLayoutMenu', () => {
-  it('switches an embed fence between card, large, compact and an inline link', async () => {
+  it('turns an embed fence into a preview, a card line, a mention and a plain link', async () => {
     const handle = await renderNote('before\n\n```embed\nhttps://captoo.io\n```\n\nafter')
+    await expect.element(page.getByRole('button', { name: 'Link appearance' })).toBeVisible()
 
-    await choose('Large')
+    await choose('Preview')
     await expect.poll(() => handle.getMarkdown()).toContain('https://captoo.io\nlayout: large')
-    await expect
-      .poll(() => document.querySelector('.kore-link-card')?.getAttribute('data-layout'))
-      .toBe('large')
-
-    await choose('Compact')
-    await expect.poll(() => handle.getMarkdown()).toContain('layout: compact')
 
     await choose('Card')
-    await expect
-      .poll(() => handle.getMarkdown())
-      .toBe('before\n\n```embed\nhttps://captoo.io\n```\n\nafter\n')
-
-    await choose('Inline link')
-    await expect
-      .poll(() => handle.getMarkdown())
-      .toBe('before\n\n[Captoo \\[beta\\]](https://captoo.io)\n\nafter\n')
+    await expect.poll(() => handle.getMarkdown()).toBe('before\n\nhttps://captoo.io\n\nafter\n')
   })
 
-  it('turns a pasted link card into a large embed, or back into a named link', async () => {
-    const handle = await renderNote('before\n\nhttps://captoo.io\n\nafter', <InstantCards />)
+  it('turns a pasted link card into a mention named after its page, then a plain link', async () => {
+    const handle = await renderNote(
+      'before\n\nhttps://captoo.io\n\nafter',
+      <>
+        <InstantCards />
+        <LinkMentions enabled={false} />
+      </>,
+    )
+    await expect.element(page.getByRole('button', { name: 'Link appearance' })).toBeVisible()
 
-    await choose('Large')
-    await expect
-      .poll(() => handle.getMarkdown())
-      .toBe('before\n\n```embed\nhttps://captoo.io\nlayout: large\n```\n\nafter\n')
-
-    await choose('Inline link')
+    await choose('Mention')
     await expect
       .poll(() => handle.getMarkdown())
       .toBe('before\n\n[Captoo \\[beta\\]](https://captoo.io)\n\nafter\n')
+
+    await expect
+      .poll(() => document.querySelector('.kore-mention')?.textContent)
+      .toBe('Captoo [beta]')
+    rightClick(document.querySelector('.kore-mention'))
+    await expect.element(page.getByTestId('link-layout-menu')).toBeVisible()
+    await page.getByRole('menuitemradio', { name: 'Plain link' }).click()
+    await expect.poll(() => handle.getMarkdown()).toBe('before\n\n<https://captoo.io>\n\nafter\n')
+  })
+
+  it('moves a mention out of its sentence onto a line of its own as a card', async () => {
+    const handle = await renderNote(
+      'Pricing: [Captoo](https://captoo.io) rocks',
+      <LinkMentions enabled={false} />,
+    )
+    await expect.poll(() => document.querySelector('.kore-mention')?.textContent).toBe('Captoo')
+    rightClick(document.querySelector('.kore-mention'))
+    await expect.element(page.getByTestId('link-layout-menu')).toBeVisible()
+    await page.getByRole('menuitemradio', { name: 'Card' }).click()
+    await expect.poll(() => handle.getMarkdown()).toBe('Pricing:\n\nhttps://captoo.io\n\nrocks\n')
   })
 })

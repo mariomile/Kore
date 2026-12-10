@@ -37,7 +37,8 @@ export const SCHEMA: readonly string[] = [
     seq INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
-    author TEXT
+    author TEXT,
+    why TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq)`,
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
@@ -111,9 +112,41 @@ export const SCHEMA: readonly string[] = [
     author TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS files_seq ON files(seq)`,
+  `CREATE INDEX IF NOT EXISTS files_updated ON files(deleted, updated_at)`,
+  // Answers too costly to compute on every request (see `cache.ts`).
+  `CREATE TABLE IF NOT EXISTS cache (name TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS blobs (
     hash TEXT PRIMARY KEY,
     size INTEGER NOT NULL,
     stored_at TEXT NOT NULL
   )`,
+  // Live notes and files, counted by triggers for the mass-deletion guard: a
+  // count(*) on every push read the whole vault (Cloudflare bills D1 by rows
+  // read). Seeded once from the tables, before the triggers keep it.
+  ...['notes', 'files'].flatMap((table) => [
+    `INSERT INTO counters(name, value)
+       SELECT 'live:${table}', (SELECT count(*) FROM ${table} WHERE deleted = 0)
+       WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'live:${table}')`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_ai AFTER INSERT ON ${table} WHEN new.deleted = 0 BEGIN
+      UPDATE counters SET value = value + 1 WHERE name = 'live:${table}';
+    END`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_au AFTER UPDATE OF deleted ON ${table}
+      WHEN old.deleted IS NOT new.deleted BEGIN
+      UPDATE counters SET value = value + (CASE WHEN new.deleted = 0 THEN 1 ELSE -1 END)
+        WHERE name = 'live:${table}';
+    END`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_live_ad AFTER DELETE ON ${table} WHEN old.deleted = 0 BEGIN
+      UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
+    END`,
+  ]),
+]
+
+/**
+ * Columns added after a table first shipped. `ADD COLUMN` has no `IF NOT
+ * EXISTS`, so each runs on its own and "duplicate column" means it is done.
+ * Each costs one statement per isolate and reads no rows.
+ */
+export const MIGRATIONS: readonly string[] = [
+  // The reason an agent gave for the write (`why` on the write tools).
+  'ALTER TABLE notes ADD COLUMN why TEXT',
 ]

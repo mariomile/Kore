@@ -3,7 +3,10 @@ import type { EditorExtension } from '@meowdown/core'
 import { useEditor, useExtension } from '@meowdown/react'
 import { definePlugin } from '@prosekit/core'
 import { haptic } from '@/lib/haptics'
+import type { DateFormat } from '@kore/core'
+import { dayDestination } from '@/hooks/use-day-drop'
 import { startBlockDrag, type BlockDrag } from './block-drag'
+import { liftBranchByTouch, type TouchBranchDragOut } from './branch-drag-out'
 import {
   createBlockSelectionCommands,
   readSelectionState,
@@ -34,6 +37,7 @@ import {
   type BlockSwipe,
 } from './block-swipe-gestures'
 import { createSwipeMark, type SwipeMark } from './block-swipe-mark'
+import { requestLinkLayoutAt } from './link-layout'
 import { slideBack } from './block-drag-motion'
 import { whenEditorMounted } from './when-editor-mounted'
 
@@ -90,13 +94,18 @@ const DRAG_SLOP_PX = 6
  */
 export function BlockSwipeGestures({
   onAskAi,
+  dateFormat = 'mdy',
 }: {
   /** Opens the AI menu over the editor's text selection; false when it can't. */
   onAskAi?: () => boolean
+  /** Names a day a held block is let go on (the date-format setting). */
+  dateFormat?: DateFormat
 } = {}): ReactElement | null {
   const editor = useEditor<EditorExtension>()
   const askAiRef = useRef(onAskAi)
   askAiRef.current = onAskAi
+  const dateFormatRef = useRef(dateFormat)
+  dateFormatRef.current = dateFormat
   const [owner] = useState(() => Symbol('block-selection'))
   const commandsRef = useRef<BlockSelectionCommands | null>(null)
 
@@ -153,7 +162,22 @@ export function BlockSwipeGestures({
       let pressTimer: ReturnType<typeof setTimeout> | null = null
       let guardTimer: ReturnType<typeof setTimeout> | null = null
       let pressed = false
+      // The hold started on a link and opened its "Show link as" menu.
+      let heldLink = false
+      let startTarget: Element | null = null
       let drag: BlockDrag | null = null
+      // The same held block, offered to the targets outside the note (a day
+      // in the week strip) while the drag lasts.
+      let out: TouchBranchDragOut | null = null
+      const liftOut = (): TouchBranchDragOut | null => {
+        const blocks = selectedBlocks(view.state)
+        const block = blocks.length === 1 ? blocks[0] : undefined
+        return block === undefined
+          ? null
+          : liftBranchByTouch(view, block.from, (date) =>
+              dayDestination(date, dateFormatRef.current),
+            )
+      }
       // iOS runs its own hold gesture on editable text (~500 ms: caret,
       // loupe, word selection, keyboard). A finger still down after a tap's
       // length makes the editor read-only for the moment (the selection
@@ -202,11 +226,15 @@ export function BlockSwipeGestures({
         wasSelected = false
         selectShown = false
         swept = 0
+        heldLink = false
+        startTarget = null
         if (pressTimer !== null) clearTimeout(pressTimer)
         pressTimer = null
         releaseFollow()
         drag?.cancel()
         drag = null
+        out?.cancel()
+        out = null
       }
 
       const blockElement = (position: number): HTMLElement | null => {
@@ -264,6 +292,7 @@ export function BlockSwipeGestures({
         }
         reset()
         const touch = event.touches[0]
+        startTarget = event.target instanceof Element ? event.target : null
         startX = touch?.clientX ?? null
         startY = touch?.clientY ?? null
         startPosition =
@@ -283,6 +312,18 @@ export function BlockSwipeGestures({
           pressTimer = setTimeout(
             () => {
               pressTimer = null
+              // A hold on a link asks how to show it, unless blocks are
+              // being picked (then it is a block like any other).
+              if (
+                startTarget !== null &&
+                !hasBlockSelection(view.state) &&
+                requestLinkLayoutAt(view, startTarget)
+              ) {
+                heldLink = true
+                window.getSelection()?.removeAllRanges()
+                haptic('selection')
+                return
+              }
               pressed = true
               window.getSelection()?.removeAllRanges()
               view.dispatch(withBlockSelection(view.state.tr, { type: 'add', anchor }))
@@ -342,6 +383,7 @@ export function BlockSwipeGestures({
         }
         const touch = event.touches[0]
         if (touch === undefined) return
+        if (heldLink) return
         const deltaX = touch.clientX - startX
         const deltaY = touch.clientY - startY
         if (pressTimer !== null && Math.hypot(deltaX, deltaY) > TAP_SLOP_PX) {
@@ -354,9 +396,14 @@ export function BlockSwipeGestures({
           if (event.cancelable) event.preventDefault()
           if (drag === null && Math.hypot(deltaX, deltaY) > DRAG_SLOP_PX) {
             drag = startBlockDrag(view, startY, () => haptic('snap'))
-            if (drag !== null) haptic('lift')
+            if (drag !== null) {
+              haptic('lift')
+              out = liftOut()
+            }
           }
-          drag?.move(touch.clientX, touch.clientY)
+          // Over a day the block waits in sight at the note's top edge.
+          if (out?.at(touch.clientX, touch.clientY) === true) drag?.aside()
+          else drag?.move(touch.clientX, touch.clientY)
           return
         }
         if (!claimed) {
@@ -402,12 +449,25 @@ export function BlockSwipeGestures({
         const deltaY = touch.clientY - startY
         const position = startPosition
 
+        // A held link's menu is open: the release must not open the link.
+        if (heldLink) {
+          reset()
+          if (event.cancelable) event.preventDefault()
+          clearGuard(PRESS_GUARD_RELEASE_MS)
+          return
+        }
         // The long-press already selected; swallow the release so no caret
         // lands, and keep the guard a beat longer than iOS's own hold timer.
         if (pressed) {
           pressed = false
-          drag?.drop()
+          // Let go on a day: the block moves there, so its place here closes
+          // and nothing stays selected.
+          if (out?.drop() === true) {
+            drag?.cancel()
+            view.dispatch(withBlockSelection(view.state.tr, { type: 'clear' }))
+          } else drag?.drop()
           drag = null
+          out = null
           reset()
           if (event.cancelable) event.preventDefault()
           window.getSelection()?.removeAllRanges()
@@ -478,6 +538,7 @@ export function BlockSwipeGestures({
         window.removeEventListener('touchcancel', onTouchCancel)
         window.removeEventListener('dragstart', onDragStart, { capture: true })
         drag?.cancel()
+        out?.cancel()
         clearGuard()
       }
     })

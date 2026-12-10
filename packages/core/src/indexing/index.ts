@@ -185,6 +185,7 @@ export {
   type GraphInsightsOptions,
   type LinkedNoteRank,
 } from './insights'
+export { loadDayDigests, type DayDigest } from './day-digests'
 export {
   loadOnThisDay,
   type DayNote,
@@ -246,6 +247,7 @@ export {
   buildTagTree,
   getTagTree,
   splitTypesFromTags,
+  filterTagTree,
   type TypeShelfEntry,
   listTagTreeCounts,
   type TagTreeCount,
@@ -316,11 +318,14 @@ export {
   UPDATED_SORT_KEY,
   listNoteTagTypes,
   listTagsOnNote,
+  listTagsOnNotes,
+  listNoteTypeBadges,
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
   type TagTypeEntry,
   type NoteTagEntry,
+  type NoteTypeBadge,
   type CollectionEntry,
   type CollectionSort,
   type ListCollectionOptions,

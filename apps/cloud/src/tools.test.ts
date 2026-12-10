@@ -26,6 +26,21 @@ async function call(name: string, args: Record<string, unknown>) {
 }
 
 describe('agent tools', () => {
+  it("stores an agent's reason with the write, one line", async () => {
+    await callTool(store, 'create_note', { title: 'Plan' })
+    const agent = { agent: 'Claude', canWrite: true }
+    await callTool(
+      store,
+      'append_to_note',
+      { note: 'Plan', markdown: 'Ship it.', why: '  Added the\nnext step ' },
+      agent,
+    )
+    const { changes } = await store.changes(1, 10)
+    expect(changes.map(({ author, why }) => ({ author, why }))).toEqual([
+      { author: 'Claude', why: 'Added the next step' },
+    ])
+  })
+
   it('creates a note in the layout folder and refuses a duplicate title', async () => {
     const created = await call('create_note', {
       title: 'Pricing Ideas',

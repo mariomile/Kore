@@ -1,6 +1,8 @@
 import { dateFromDailyPath } from '@kore/core/graph/paths'
+import { before, deletionPressure, folderMap, type FolderCount } from './cache'
 import { describeNote } from './note'
-import { HISTORY_DAYS, SCHEMA } from './schema'
+import { HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
+import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
 export interface StoredNote {
@@ -22,6 +24,8 @@ export interface Change {
   updatedAt: string
   /** The agent that made this write, or null for the owner (the Kore app, the CLI). */
   author: string | null
+  /** The reason the agent gave for the write, when it gave one. */
+  why: string | null
 }
 
 /** A search hit: where it is, what it is called, and the matching passage. */
@@ -55,6 +59,8 @@ export interface WriteRequest {
   meta?: NoteText | undefined
   /** The agent making the write; null or absent for the owner. */
   author?: string | null | undefined
+  /** The reason the agent gave for it, one line; null or absent when none. */
+  why?: string | null | undefined
 }
 
 /** One kept earlier version of a note, without its text. */
@@ -94,6 +100,13 @@ interface VersionRow {
   deleted: number
 }
 
+/**
+ * Search ranking: title, then tags, then body. Ordering by FTS5's `rank` with
+ * a LIMIT reads only the hits returned; a `bm25()` sort reads every match (D1
+ * bills rows read). CROSS JOIN keeps the hits outer, so that LIMIT holds.
+ */
+const RANK = 'bm25(10.0, 5.0, 1.0)'
+
 const VERSION_COLUMNS = 'id, path, version, author, written_at, replaced_at, replaced_by, deleted'
 
 function toVersion(row: VersionRow): NoteVersion {
@@ -107,11 +120,6 @@ function toVersion(row: VersionRow): NoteVersion {
     replacedBy: row.replaced_by,
     deleted: row.deleted === 1,
   }
-}
-
-/** The ISO time `ms` before `iso`. */
-function before(iso: string, ms: number): string {
-  return new Date(Date.parse(iso) - ms).toISOString()
 }
 
 /** The parsed parts of a note the search index needs. */
@@ -131,6 +139,7 @@ interface NoteRow {
   updated_at: string
   deleted: number
   author: string | null
+  why: string | null
 }
 
 /**
@@ -149,18 +158,18 @@ export function seqAt(offsetParam: string): string {
  * writer saw, or when it is a tombstone and the writer believes it is new.
  * No row comes back on a mismatch, which is how a conflict is detected.
  */
-const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10)
+const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author, why)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10, ?11)
   ON CONFLICT(path) DO UPDATE SET
     source = excluded.source, title = excluded.title, tags = excluded.tags, text = excluded.text,
     daily = excluded.daily, version = notes.version + 1, seq = excluded.seq,
-    updated_at = excluded.updated_at, deleted = 0, author = excluded.author
+    updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why
   WHERE notes.version = ?8 OR (notes.deleted = 1 AND ?8 = 0)
   RETURNING version, seq`
 
 /** Tombstone guarded the same way; a note already gone is left alone. */
 const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '', daily = NULL,
-    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5
+    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
@@ -182,7 +191,7 @@ function toStored(row: NoteRow): StoredNote {
   }
 }
 
-const ROW_COLUMNS = 'path, source, title, daily, version, seq, updated_at, deleted, author'
+const ROW_COLUMNS = 'path, source, title, daily, version, seq, updated_at, deleted, author, why'
 
 /**
  * The vault in D1: reads, full-text search, the change feed, and the only
@@ -209,6 +218,15 @@ export class NoteStore {
   /** Create or upgrade the tables. Idempotent. */
   async ensureSchema(): Promise<void> {
     await this.#db.batch(SCHEMA.map((statement) => this.#db.prepare(statement)))
+    for (const statement of MIGRATIONS) {
+      try {
+        await this.#db.prepare(statement).run()
+      } catch (error) {
+        if (!String(error).includes('duplicate column')) {
+          throw error
+        }
+      }
+    }
   }
 
   /**
@@ -265,10 +283,11 @@ export class NoteStore {
     }
     const { results } = await this.#db
       .prepare(
-        `SELECT n.path, n.title, n.daily, snippet(notes_fts, 2, '', '', '…', 16) AS snippet
-         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-         WHERE notes_fts MATCH ?1 AND n.deleted = 0
-         ORDER BY bm25(notes_fts, 10.0, 5.0, 1.0) LIMIT ?2`,
+        `SELECT n.path, n.title, n.daily, hits.snippet FROM (
+           SELECT rowid, rank, snippet(notes_fts, 2, '', '', '…', 16) AS snippet
+           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
+         ) hits CROSS JOIN notes n ON n.id = hits.rowid
+         WHERE n.deleted = 0 ORDER BY hits.rank`,
       )
       .bind(match, limit)
       .all<SearchHit>()
@@ -289,13 +308,14 @@ export class NoteStore {
   /**
    * Live notes inside `folder` (any depth), last path first: the newest for
    * folders named by date, like cyber-brain's episodes. A range on the path
-   * index: `'0'` is the character right after `/`.
+   * index: `'0'` is the character right after `/`. The `+` keeps SQLite off
+   * the `deleted` index, which would read every live note to sort them.
    */
   async inFolder(folder: string, limit: number): Promise<StoredNote[]> {
     const { results } = await this.#db
       .prepare(
         `SELECT ${ROW_COLUMNS} FROM notes
-         WHERE path >= ?1 AND path < ?2 AND deleted = 0 ORDER BY path DESC LIMIT ?3`,
+         WHERE path >= ?1 AND path < ?2 AND +deleted = 0 ORDER BY path DESC LIMIT ?3`,
       )
       .bind(`${folder}/`, `${folder}0`, limit)
       .all<NoteRow>()
@@ -307,42 +327,57 @@ export class NoteStore {
     const words = ftsQuery(query)
     const { results } = await this.#db
       .prepare(
-        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author
-         FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-         WHERE notes_fts MATCH ?1 AND n.deleted = 0
-         ORDER BY bm25(notes_fts, 10.0, 5.0, 1.0) LIMIT ?2`,
+        `SELECT n.path, n.source, n.title, n.daily, n.version, n.seq, n.updated_at, n.deleted, n.author, n.why
+         FROM (
+           SELECT rowid, rank
+           FROM notes_fts WHERE notes_fts MATCH ?1 AND rank MATCH '${RANK}' ORDER BY rank LIMIT ?2
+         ) hits CROSS JOIN notes n ON n.id = hits.rowid
+         WHERE n.deleted = 0 ORDER BY hits.rank`,
       )
       .bind(`"source" ${words}`.trim(), limit)
       .all<NoteRow>()
     return results.map(toStored)
   }
 
-  /** Live note counts per top-level folder (`''` is the vault root). */
-  async folders(): Promise<{ folder: string; notes: number }[]> {
-    const { results } = await this.#db
-      .prepare(
-        `SELECT CASE WHEN instr(path, '/') > 0 THEN substr(path, 1, instr(path, '/') - 1) ELSE '' END
-           AS folder, count(*) AS notes
-         FROM notes WHERE deleted = 0 GROUP BY folder ORDER BY notes DESC`,
-      )
-      .all<{ folder: string; notes: number }>()
-    return results
+  /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */
+  async folders(): Promise<FolderCount[]> {
+    return await folderMap(this.#db, this.#now())
   }
 
-  /** Writes after `since`, oldest first: what a client pulls to catch up. */
-  async changes(since: number, limit: number): Promise<Change[]> {
+  /**
+   * Writes after `since`, oldest first: what a client pulls to catch up. At
+   * most `maxBytes` of note text, past the first note, so a page of big notes
+   * stays inside the Worker's memory.
+   */
+  async changes(since: number, limit: number, maxBytes = Infinity): Promise<FeedRead<Change>> {
     const { results } = await this.#db
-      .prepare(`SELECT ${ROW_COLUMNS} FROM notes WHERE seq > ?1 ORDER BY seq LIMIT ?2`)
-      .bind(since, limit)
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM (
+           SELECT *, sum(length(CAST(source AS BLOB))) OVER (ORDER BY seq) AS running
+           FROM notes WHERE seq > ?1 ORDER BY seq LIMIT ?2
+         ) WHERE running <= ?3 OR running = length(CAST(source AS BLOB)) ORDER BY seq`,
+      )
+      .bind(since, limit, Number.isFinite(maxBytes) ? maxBytes : Number.MAX_SAFE_INTEGER)
       .all<NoteRow>()
-    return results.map((row) => ({
+    const changes = results.map((row) => ({
       path: row.path,
       source: row.deleted === 1 ? null : row.source,
       version: row.version,
       seq: row.seq,
       updatedAt: row.updated_at,
       author: row.author,
+      why: row.why,
     }))
+    const last = changes.at(-1)?.seq
+    if (changes.length === limit || last === undefined) {
+      return { changes }
+    }
+    // A short page is the end of the feed, unless the byte cap cut it.
+    const after = await this.#db
+      .prepare('SELECT 1 AS more FROM notes WHERE seq > ?1 LIMIT 1')
+      .bind(last)
+      .first<{ more: number }>()
+    return { changes, trimmed: after !== null }
   }
 
   /** One compare-and-swap write; see {@link writeMany}. */
@@ -372,7 +407,14 @@ export class NoteStore {
         statements.push(
           this.#db
             .prepare(TOMBSTONE)
-            .bind(request.path, request.baseVersion, now, offset, request.author ?? null),
+            .bind(
+              request.path,
+              request.baseVersion,
+              now,
+              offset,
+              request.author ?? null,
+              request.why ?? null,
+            ),
         )
       } else {
         const meta = {
@@ -393,6 +435,7 @@ export class NoteStore {
               request.baseVersion,
               offset,
               request.author ?? null,
+              request.why ?? null,
             ),
         )
       }
@@ -478,15 +521,7 @@ export class NoteStore {
 
   /** Live notes, and notes deleted in the last `windowMs`: what the mass-deletion guard weighs. */
   async deletionPressure(windowMs: number): Promise<DeletionPressure> {
-    const since = before(this.#now(), windowMs)
-    const row = await this.#db
-      .prepare(
-        `SELECT (SELECT count(*) FROM notes WHERE deleted = 0) AS live,
-           (SELECT count(*) FROM notes WHERE deleted = 1 AND updated_at > ?1) AS recentlyDeleted`,
-      )
-      .bind(since)
-      .first<DeletionPressure>()
-    return row ?? { live: 0, recentlyDeleted: 0 }
+    return await deletionPressure(this.#db, 'notes', this.#now(), windowMs)
   }
 
   async #rows(paths: readonly string[]): Promise<Map<string, NoteRow>> {

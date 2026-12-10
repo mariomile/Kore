@@ -311,6 +311,22 @@ pub async fn git_agent_writes(
     run_blocking(move || agent_writes::read(&root)).await
 }
 
+/// Journal the writes agents made through Kore Cloud that the sync engine
+/// just pulled, so the next backup commits them under each agent.
+#[tauri::command]
+pub async fn git_agent_writes_record(
+    writes: Vec<agent_writes::CloudAgentWrite>,
+    generation: u64,
+    state: State<'_, GraphState>,
+) -> AppResult<()> {
+    let root = crate::fs::root_for_generation(&state, generation)?;
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or_default();
+    run_blocking(move || agent_writes::record(&root, &writes, at)).await
+}
+
 /// Drop the first `lines` journal lines (the ones a `git_agent_writes` read
 /// returned), keeping anything appended since.
 #[tauri::command]

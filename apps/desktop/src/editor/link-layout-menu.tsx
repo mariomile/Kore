@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { EditorExtension } from '@meowdown/core'
 import { useEditor } from '@meowdown/react'
+import { knownLinkPreview, LINK_LOOKS, type LinkLook } from '@kore/core'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,34 +9,61 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from '@/components/ui/dropdown-menu'
-import { LINK_LAYOUT_EVENT, type LinkLayoutRequest } from './link-card-dom'
+import { LINK_LAYOUT_EVENT } from './link-card-dom'
+import { applyLinkLook, linkElementAt, linkSiteAt, type LinkSite } from './link-layout'
 import { whenEditorMounted } from './when-editor-mounted'
-import { applyLinkLook, linkBlockAt, type LinkBlock, type LinkLook } from './link-layout'
 
 interface OpenMenu {
-  readonly anchor: HTMLElement
-  readonly request: LinkLayoutRequest
-  readonly block: LinkBlock
+  /** Where the link was when the menu opened: choosing can redraw it. */
+  readonly anchor: { getBoundingClientRect: () => DOMRect }
+  readonly site: LinkSite
 }
 
-const LOOKS: readonly { look: LinkLook; label: string }[] = [
-  { look: 'link', label: 'Inline link' },
-  { look: 'compact', label: 'Compact' },
-  { look: 'card', label: 'Card' },
-  { look: 'large', label: 'Large' },
-]
+const LABELS: Readonly<Record<LinkLook, string>> = {
+  mention: 'Mention',
+  card: 'Card',
+  preview: 'Preview',
+  plain: 'Plain link',
+}
 
-function isLayoutRequest(event: Event): event is CustomEvent<LinkLayoutRequest> {
+/** Each look drawn as its own shape: a pill, a card, a filled preview, a rule. */
+function LookGlyph({ look }: { look: LinkLook }): ReactElement {
   return (
-    event instanceof CustomEvent && typeof (event.detail as { url?: unknown })?.url === 'string'
+    <svg
+      viewBox="0 0 30 20"
+      aria-hidden
+      className="h-4 w-6 shrink-0 text-text-muted"
+      fill={look === 'preview' ? 'currentColor' : 'none'}
+      fillOpacity={look === 'preview' ? 0.35 : undefined}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeWidth={1.5}
+    >
+      {look === 'mention' ? <rect x="1.5" y="6" width="27" height="8" rx="4" /> : null}
+      {look === 'card' || look === 'preview' ? (
+        <rect x="2.5" y="2.5" width="25" height="15" rx="4" />
+      ) : null}
+      {look === 'plain' ? <path d="M4 14h22" /> : null}
+    </svg>
   )
 }
 
+/** The page's title for a Mention, from the link's own words or its preview. */
+function mentionTitle(site: LinkSite): string | null {
+  if (site.title !== null) {
+    return site.title
+  }
+  const preview = knownLinkPreview(site.url)
+  return preview?.kind === 'page' ? preview.title : null
+}
+
 /**
- * The appearance menu for link cards: Inline link, Compact, Card, Large. A
- * card's appearance button fires {@link LINK_LAYOUT_EVENT}; this finds the
- * block behind it and rewrites its Markdown (see `link-layout`). Mounted as
- * a NoteEditor child, so pasted-link cards and embed fences share it.
+ * "Show link as": Mention, Card, Preview, Plain link. Opened on a link
+ * wherever it is drawn: by a card's appearance button
+ * ({@link LINK_LAYOUT_EVENT}), a right-click on Mac, or a hold on iPhone
+ * (`block-swipe` turns a hold that starts on a link into the same event).
+ * Choosing rewrites the link's Markdown (`link-layout`). Mounted as a
+ * NoteEditor child.
  */
 export function LinkLayoutMenu(): ReactElement {
   const editor = useEditor<EditorExtension>()
@@ -45,18 +73,33 @@ export function LinkLayoutMenu(): ReactElement {
     let detach: (() => void) | null = null
     const cancelMount = whenEditorMounted(editor, () => {
       const root = editor.view.dom
+      const open = (target: EventTarget | null): boolean => {
+        if (!(target instanceof Element)) {
+          return false
+        }
+        const site = linkSiteAt(editor.view, target)
+        if (site === null) {
+          return false
+        }
+        const rect = (linkElementAt(target) ?? target).getBoundingClientRect()
+        setMenu({ anchor: { getBoundingClientRect: () => rect }, site })
+        return true
+      }
+      const onRequest = (event: Event) => {
+        open(event.target)
+      }
+      const onContextMenu = (event: MouseEvent) => {
+        if (open(event.target)) {
+          event.preventDefault()
+        }
+      }
       root.addEventListener(LINK_LAYOUT_EVENT, onRequest)
-      detach = () => root.removeEventListener(LINK_LAYOUT_EVENT, onRequest)
+      root.addEventListener('contextmenu', onContextMenu)
+      detach = () => {
+        root.removeEventListener(LINK_LAYOUT_EVENT, onRequest)
+        root.removeEventListener('contextmenu', onContextMenu)
+      }
     })
-    function onRequest(event: Event) {
-      if (!isLayoutRequest(event) || !(event.target instanceof HTMLElement)) {
-        return
-      }
-      const block = linkBlockAt(editor.view, event.target, event.detail.url)
-      if (block !== null) {
-        setMenu({ anchor: event.target, request: event.detail, block })
-      }
-    }
     return () => {
       cancelMount()
       detach?.()
@@ -68,13 +111,13 @@ export function LinkLayoutMenu(): ReactElement {
       return
     }
     setMenu(null)
-    if (look !== menu.request.layout) {
+    if (look !== menu.site.look) {
       applyLinkLook(
         editor.view,
         (markdown) => editor.commands.insertMarkdown(markdown),
-        menu.block,
-        menu.request,
+        menu.site,
         look,
+        mentionTitle(menu.site),
       )
     }
   }
@@ -88,21 +131,30 @@ export function LinkLayoutMenu(): ReactElement {
     >
       {menu !== null ? (
         <DropdownMenuContent
-          align="end"
+          align="start"
           anchor={menu.anchor}
-          className="w-44 min-w-44"
+          className="w-52 min-w-52"
           data-testid="link-layout-menu"
           side="bottom"
           sideOffset={6}
         >
           <DropdownMenuRadioGroup
-            value={menu.request.layout}
-            onValueChange={(value) => choose(value as LinkLook)}
+            value={menu.site.look}
+            onValueChange={(value) => {
+              const look = LINK_LOOKS.find((candidate) => candidate === value)
+              if (look !== undefined) choose(look)
+            }}
           >
-            <DropdownMenuLabel>Appearance</DropdownMenuLabel>
-            {LOOKS.map(({ look, label }) => (
-              <DropdownMenuRadioItem key={look} value={look}>
-                {label}
+            <DropdownMenuLabel>Show link as</DropdownMenuLabel>
+            {LINK_LOOKS.map((look) => (
+              <DropdownMenuRadioItem
+                key={look}
+                value={look}
+                disabled={(look === 'card' || look === 'preview') && !menu.site.canBlock}
+                className="gap-2.5 py-1.5"
+              >
+                <LookGlyph look={look} />
+                {LABELS[look]}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

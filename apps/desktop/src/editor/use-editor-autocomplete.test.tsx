@@ -7,6 +7,7 @@ const ensurePersonNote = vi.hoisted(() => vi.fn())
 const contactLinkSuggestions = vi.hoisted(() => vi.fn())
 const resolvePersonContact = vi.hoisted(() => vi.fn())
 const suggestWikiLinkTargets = vi.hoisted(() => vi.fn())
+const listNoteTypeBadges = vi.hoisted(() => vi.fn())
 const operationFail = vi.hoisted(() => vi.fn())
 const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail })))
 const settingsState = vi.hoisted(() => ({ contactsEnabled: false }))
@@ -16,6 +17,7 @@ vi.mock('@kore/core', async (importOriginal) => ({
   hasBridge: () => true,
   suggestWikiTargets: async () => [],
   suggestWikiLinkTargets,
+  listNoteTypeBadges,
   suggestTags: async () => [],
   contactLinkSuggestions,
   ensurePersonNote,
@@ -51,11 +53,51 @@ beforeEach(() => {
     claimedTargetKeys: [],
     queryReadsAsDate: false,
   })
+  listNoteTypeBadges.mockReset().mockResolvedValue(new Map())
   operationFail.mockReset()
   startOperation.mockClear()
 })
 
 describe('useEditorAutocomplete', () => {
+  it('tells same-name notes apart by their type and folder', async () => {
+    const note = (path: string, insertText: string) => ({
+      target: 'Captoo',
+      path,
+      title: 'Captoo',
+      alias: null,
+      date: null,
+      insertText,
+    })
+    suggestWikiLinkTargets.mockResolvedValue({
+      suggestions: [
+        note('Active/Projects/Captoo/Captoo.md', 'Active/Projects/Captoo/Captoo|Captoo'),
+        note('Inbox/Captoo.md', 'Inbox/Captoo|Captoo'),
+        note('Captoo.md', 'Captoo'),
+      ],
+      claimedTargetKeys: ['captoo'],
+      queryReadsAsDate: false,
+    })
+    listNoteTypeBadges.mockResolvedValue(
+      new Map([['Active/Projects/Captoo/Captoo.md', { tag: 'project', icon: '🚀' }]]),
+    )
+    const { result } = await renderHook(() => useEditorAutocomplete())
+    const rows = await result.current.onWikilinkSearch('Captoo')
+    expect(rows.map(({ target, label, detail }) => ({ target, label, detail }))).toEqual([
+      {
+        target: 'Active/Projects/Captoo/Captoo|Captoo',
+        label: 'Captoo',
+        detail: 'Project · Active › Projects › Captoo',
+      },
+      { target: 'Inbox/Captoo|Captoo', label: 'Captoo', detail: 'Inbox' },
+      { target: 'Captoo', label: 'Captoo', detail: undefined },
+    ])
+    expect(listNoteTypeBadges).toHaveBeenCalledWith([
+      'Active/Projects/Captoo/Captoo.md',
+      'Inbox/Captoo.md',
+      'Captoo.md',
+    ])
+  })
+
   it('does not offer create when the exact query has an unaddressable claim', async () => {
     suggestWikiLinkTargets.mockResolvedValue({
       suggestions: [],

@@ -35,7 +35,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var lifted: UIView?
     private var cover: UIView?
     private var tint: UIColor?
-    /// The held block is a task on Daily: it may leave the page for a day
+    /// The held block is on Daily: it may leave the page for a day
     /// on the week strip (`DayDrop`).
     private var toDay = false
     /// The card has left the text for the strip, riding in the window.
@@ -257,8 +257,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         lifted = card
         grab = y - rect.midY
 
-        let firstLine = (view.textStorage.string as NSString).substring(with: (view.textStorage.string as NSString).lineRange(for: NSRange(location: units[held].range.location, length: 0)))
-        toDay = DayDrop.shared.enabled && DayDrop.isTask(firstLine)
+        // Any block goes to a day from Daily, as on Tauri, not only tasks.
+        toDay = DayDrop.shared.enabled
         if toDay { DayDrop.shared.begin() }
 
         Haptics.impact(.medium)
@@ -374,7 +374,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             window.addSubview(card)
             card.center = center
             grabPoint = CGPoint(x: inWindow.x - center.x, y: inWindow.y - center.y)
-            // The lines below settle back where they were: the task is leaving.
+            // The lines below settle back where they were: the block is leaving.
             slot = held
             let originals = Dictionary(uniqueKeysWithValues: units.indices.map { ($0, units[$0].rect.minY) })
             UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
@@ -391,8 +391,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard overStrip else { return false }
         // Toward the finger, so the grab point shrinks as it goes up: the
         // card never covers the day it is aiming at.
-        // The card hangs under the finger, below the day and its "Move to"
-        // chip, so neither is ever covered.
+        // The card hangs under the finger, below the days, so the one it
+        // aims at is never covered.
         card.center = CGPoint(x: inWindow.x - grabPoint.x * 0.5, y: max(inWindow.y + 64, DayDrop.shared.stripBottom + 48) + card.bounds.height * 0.45)
         if DayDrop.shared.track(inWindow), DayDrop.shared.hover != nil { Haptics.impact(.rigid) }
         return true
@@ -413,7 +413,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Let go over the strip: onto a day, the task goes into its note;
+    /// Let go over the strip: onto a day, the block goes into its note;
     /// anywhere else, it goes back.
     private func land(in view: UITextView) {
         let drop = DayDrop.shared
@@ -449,7 +449,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let saved = onMoved
         Task { @MainActor in
             guard let path = await move(block, day) else { return }
-            let words = block.components(separatedBy: "\n").first.map { $0.replacingOccurrences(of: #"^\s*[-*+] \[[ xX]\]\s*"#, with: "", options: .regularExpression) } ?? ""
+            let words = DayDrop.words(of: block)
             drop.moved = DayDrop.Moved(text: "Moved to \(DayDrop.name(of: day)): \(words)") { [weak view] in
                 if let view {
                     let length = (view.textStorage.string as NSString).length

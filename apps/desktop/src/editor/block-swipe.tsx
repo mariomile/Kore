@@ -401,8 +401,9 @@ export function BlockSwipeGestures({
               out = liftOut()
             }
           }
-          drag?.move(touch.clientX, touch.clientY)
-          out?.at(touch.clientX, touch.clientY)
+          // Over a day the block waits in sight at the note's top edge.
+          if (out?.at(touch.clientX, touch.clientY) === true) drag?.aside()
+          else drag?.move(touch.clientX, touch.clientY)
           return
         }
         if (!claimed) {

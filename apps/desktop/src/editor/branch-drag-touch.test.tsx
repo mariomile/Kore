@@ -35,7 +35,7 @@ describe('liftBranchByTouch', () => {
     }))
     expect(lifted).not.toBeNull()
     expect(branchDragOut.get()?.over).toBeNull()
-    lifted!.at(friday.left + 10, friday.top + 10)
+    expect(lifted!.at(friday.left + 10, friday.top + 10)).toBe(true)
     expect(branchDragOut.get()?.over).toBe('2026-12-11')
     expect(lifted!.drop()).toBe(true)
     expect(move).toHaveBeenCalledWith({
@@ -51,7 +51,7 @@ describe('liftBranchByTouch', () => {
     untrack = trackBranchDragOut(view, (pos) => (pos === 3 ? move : null))
     expect(liftBranchByTouch(view, 9, () => ({ path: '', target: '', title: '' }))).toBeNull()
     const lifted = liftBranchByTouch(view, 3, () => ({ path: '', target: '', title: '' }))!
-    lifted.at(-50, -50)
+    expect(lifted.at(-50, -50)).toBe(false)
     expect(lifted.drop()).toBe(false)
     expect(move).not.toHaveBeenCalled()
     expect(branchDragOut.get()).toBeNull()

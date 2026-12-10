@@ -123,3 +123,17 @@ with open(V + "/Research/Voice AI market.md", "w") as f:
             "Takeaway: the report <https://example.com/report> stays a plain link.\n\n![](https://x.com/jack/status/20)\n\n## Notes\n\n" + "".join(f"- Finding {i}: usage pricing beats seats for voice minutes.\n" for i in range(1, 25)))
 with open(V + "/Research/Launch notes.md", "w") as f:
     f.write("# Launch notes\n\nShip the beta to early readers this week.\n\nPricing stays simple and fair for everyone.\n\n- Write the announcement\n- Record the demo\n- Tell the waitlist\n\nThe launch date moves if the beta finds a blocker.\n")
+# Types for the note pickers' rows: Person with its own icon, on Ada and Grace,
+# and a note four folders deep, whose crumbs fold.
+os.makedirs(V + "/tags", exist_ok=True)
+with open(V + "/tags/person.md", "w") as f:
+    f.write("---\nkore: tag\nicon: icon:user-circle\nfolder: People\n---\n# Person\n")
+for name in ["Ada Lovelace", "Grace Hopper"]:
+    p = V + "/People/" + name + ".md"
+    if os.path.exists(p):
+        body = open(p).read()
+        if not body.startswith("---"):
+            with open(p, "w") as f: f.write("---\ntags: [person]\n---\n" + body)
+os.makedirs(V + "/Areas/Work/Clients/Acme", exist_ok=True)
+with open(V + "/Areas/Work/Clients/Acme/Acme kickoff.md", "w") as f:
+    f.write("# Acme kickoff\n\nAgenda and owners.\n")

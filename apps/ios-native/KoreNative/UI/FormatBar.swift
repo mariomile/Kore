@@ -55,7 +55,7 @@ final class FormatBar: UIView {
             case .strike: "Strikethrough"
             case .code: "Code"
             case .highlight: "Highlight"
-            case .webLink: "Add link"
+            case .webLink: "Link selection"
             case .dismiss: "Hide keyboard"
             }
         }
@@ -70,6 +70,10 @@ final class FormatBar: UIView {
         let title: String
         let icon: String
         let label: String
+        /// A note's second line, `Person · CRM › People`; nil keeps one line.
+        var detail: String? = nil
+        /// The note type's own glyph, in place of `icon`.
+        var image: UIImage? = nil
         let pick: () -> Void
     }
 
@@ -250,7 +254,13 @@ final class FormatBar: UIView {
         for item in items {
             var config = UIButton.Configuration.plain()
             config.attributedTitle = AttributedString(item.title, attributes: AttributeContainer([.font: Tokens.inter(15, .medium), .foregroundColor: Tokens.text]))
-            config.image = UIImage.kore(item.icon, size: 16)
+            config.image = item.image ?? UIImage.kore(item.icon, size: 16)
+            if let detail = item.detail {
+                config.attributedSubtitle = AttributedString(detail, attributes: AttributeContainer([.font: Tokens.inter(12), .foregroundColor: Tokens.textMuted]))
+                config.titleLineBreakMode = .byTruncatingTail
+                config.subtitleLineBreakMode = .byTruncatingTail
+                config.titlePadding = 1
+            }
             config.imagePadding = Tokens.space1 + 2
             config.baseForegroundColor = Tokens.textMuted
             config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Tokens.space3, bottom: 0, trailing: Tokens.space3)
@@ -258,9 +268,11 @@ final class FormatBar: UIView {
             config.cornerStyle = .capsule
             let button = UIButton(configuration: config, primaryAction: UIAction { _ in item.pick() })
             button.titleLabel?.lineBreakMode = .byTruncatingTail
-            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            button.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+            button.heightAnchor.constraint(equalToConstant: item.detail == nil ? 36 : 44).isActive = true
+            button.widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
             button.accessibilityLabel = item.label
+            button.accessibilityValue = item.detail
+            button.accessibilityIdentifier = "suggestion-\(item.title)"
             suggestions.addArrangedSubview(button)
         }
         suggestionsScroll.contentOffset = .zero

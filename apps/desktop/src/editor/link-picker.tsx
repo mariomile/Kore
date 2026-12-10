@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Priority, getVirtualElementFromRange, type EditorExtension } from '@meowdown/core'
 import { useEditor, useExtension, useKeymap } from '@meowdown/react'
 import { defineUpdateHandler, definePlugin, union } from '@prosekit/core'
 import { Plugin, TextSelection } from '@prosekit/pm/state'
-import { suggestWikiLinkTargets, type DateFormat, type NoteTypeBadge } from '@kore/core'
-import { Link, Sparkles } from '@/components/icons'
-import { Button } from '@/components/ui/button'
+import {
+  foldKey,
+  suggestWikiLinkTargets,
+  wikiLinkSafe,
+  type DateFormat,
+  type NoteTypeBadge,
+} from '@kore/core'
+import { ShortcutKeys } from '@/components/shortcut-keys'
 import {
   Command,
   CommandEmpty,
@@ -18,7 +23,6 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { SearchInput } from '@/mobile/search-input'
 import { haptic } from '@/lib/haptics'
 import { isTouchEditorSurface } from '@/lib/platform-surface'
-import { cn } from '@/lib/utils'
 import {
   NotePickerIcon,
   notePickerRow,
@@ -27,14 +31,20 @@ import {
   type NotePickerRowKind,
 } from './note-picker-row'
 import {
+  LINK_WORD_BINDING,
   linkRangeToNote,
+  nextWordEnd,
   openLinkPicker,
+  openLinkPickerOnWord,
   registerLinkPickerOpener,
+  trackForceClick,
   selectionLinkRange,
   unregisterLinkPickerOpener,
   urlFromQuery,
+  type LinkPeekHandler,
   type SelectionLinkRange,
 } from './link-selection'
+import { SelectionBubble } from './selection-bubble'
 
 /** ⌘K on a selection opens the Link picker (on a link, meowdown edits it). */
 export const LINK_SELECTION_BINDING = 'Mod-k'
@@ -53,6 +63,8 @@ interface LinkPickerProps {
   readonly aiEnabled: boolean
   /** Opens meowdown's AI selection menu on the current selection. */
   readonly onOpenAi: () => void
+  /** Peeks the note a force-clicked (or ⌥-clicked) `[[link]]` names. */
+  readonly onPeekLink?: LinkPeekHandler | undefined
 }
 
 /**
@@ -67,7 +79,10 @@ export function LinkPicker({
   dateFormat,
   aiEnabled,
   onOpenAi,
+  onPeekLink,
 }: LinkPickerProps): ReactElement | null {
+  const peekRef = useRef(onPeekLink)
+  peekRef.current = onPeekLink
   const editor = useEditor<EditorExtension>()
   const touch = isTouchEditorSurface()
   const [picking, setPicking] = useState<SelectionLinkRange | null>(null)
@@ -90,7 +105,13 @@ export function LinkPicker({
                   setPicking(range)
                   return true
                 })
-                return { destroy: () => unregisterLinkPickerOpener(view) }
+                const untrackForceClick = trackForceClick(view, () => peekRef.current)
+                return {
+                  destroy: () => {
+                    unregisterLinkPickerOpener(view)
+                    untrackForceClick()
+                  },
+                }
               },
             }),
           ),
@@ -109,6 +130,8 @@ export function LinkPicker({
       () => ({
         [LINK_SELECTION_BINDING]: (_state, _dispatch, view) =>
           view !== undefined && openLinkPicker(view),
+        [LINK_WORD_BINDING]: (_state, _dispatch, view) =>
+          view !== undefined && openLinkPickerOnWord(view),
       }),
       [],
     ),
@@ -130,6 +153,22 @@ export function LinkPicker({
     }
     const text = editor.state.doc.textBetween(picking.from, picking.to)
     return text === picking.text ? picking : null
+  }
+  // ⌥ takes in the next word, so "Northwind" grows to "Northwind Labs"
+  // without leaving the picker. A query the user already retyped stays theirs.
+  const takeNextWord = (): void => {
+    const range = liveRange()
+    const to = range === null ? null : nextWordEnd(editor.state, range.to)
+    if (range === null || to === null) {
+      return
+    }
+    const next = { from: range.from, to, text: editor.state.doc.textBetween(range.from, to) }
+    const { state } = editor.view
+    editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, next.from, next.to)))
+    setPicking(next)
+    if (query === range.text) {
+      setQuery(next.text)
+    }
   }
   const pickNote = (insertText: string): void => {
     const range = liveRange()
@@ -170,6 +209,7 @@ export function LinkPicker({
         choices={choices}
         onPickNote={pickNote}
         onPickUrl={pickUrl}
+        onTakeNextWord={takeNextWord}
         onClose={close}
       />
     )
@@ -186,6 +226,20 @@ export function LinkPicker({
       onOpenAi={onOpenAi}
     />
   )
+}
+
+/** The note the query would make: the query as a title, unless a URL or already a match. */
+function newNoteTitle(
+  query: string,
+  url: string | null,
+  choices: readonly LinkChoice[],
+): string | null {
+  const title = wikiLinkSafe(query.replaceAll('\\', ' ')).trim()
+  if (url !== null || title === '') {
+    return null
+  }
+  const key = foldKey(title)
+  return choices.some((choice) => foldKey(choice.row.label) === key) ? null : title
 }
 
 /** Notes for the picker's query, verified to resolve, with type and folder. */
@@ -241,13 +295,20 @@ function LinkPickerPopover({
   choices,
   onPickNote,
   onPickUrl,
+  onTakeNextWord,
   onClose,
-}: PickerBodyProps & { readonly range: SelectionLinkRange }): ReactElement {
+}: PickerBodyProps & {
+  readonly range: SelectionLinkRange
+  readonly onTakeNextWord: () => void
+}): ReactElement {
   const editor = useEditor<EditorExtension>()
+  // ⌥ pressed and let go on its own (not as part of ⌥← or ⌥⌫ in the field).
+  const altAlone = useRef(false)
   const anchor = useMemo(
     () => getVirtualElementFromRange(editor.view, { from: range.from, to: range.to }),
     [editor, range.from, range.to],
   )
+  const newNote = newNoteTitle(query, url, choices)
   return (
     <Popover
       open
@@ -265,7 +326,21 @@ function LinkPickerPopover({
         finalFocus={false}
         data-testid="link-picker"
         className="w-[min(22rem,calc(100vw-1.5rem))] gap-0 p-0"
+        onKeyDownCapture={(event) => {
+          altAlone.current = event.key === 'Alt'
+        }}
+        onKeyUpCapture={(event) => {
+          if (event.key === 'Alt' && altAlone.current) {
+            onTakeNextWord()
+          }
+          altAlone.current = false
+        }}
       >
+        <div className="flex items-center gap-2 px-3 pt-2.5 text-xs text-text-muted">
+          <span className="min-w-0 flex-1 truncate">Link “{range.text}” to</span>
+          <ShortcutKeys binding="Alt" ghost />
+          <span className="shrink-0">next word</span>
+        </div>
         <Command shouldFilter={false} loop className="bg-transparent">
           <CommandInput
             autoFocus
@@ -295,6 +370,15 @@ function LinkPickerPopover({
                 />
               </CommandItem>
             ))}
+            {newNote !== null ? (
+              <CommandItem value={`new:${newNote}`} onSelect={() => onPickNote(newNote)}>
+                <PickerRowContent
+                  kind="create"
+                  label={`New note “${newNote}”`}
+                  detail={undefined}
+                />
+              </CommandItem>
+            ) : null}
             <CommandEmpty>No notes found</CommandEmpty>
           </CommandList>
         </Command>
@@ -313,8 +397,7 @@ function LinkPickerSheet({
   onPickUrl,
   onClose,
 }: PickerBodyProps): ReactElement {
-  const rowClass =
-    'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left active:bg-surface-hover'
+  const newNote = newNoteTitle(query, url, choices)
   return (
     <Drawer
       open
@@ -337,46 +420,54 @@ function LinkPickerSheet({
           />
           <div role="listbox" aria-label="Link to" className="flex flex-col gap-0.5">
             {url !== null ? (
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                className={rowClass}
-                onClick={() => {
-                  haptic('action')
-                  onPickUrl(url)
-                }}
-              >
+              <SheetRow onPick={() => onPickUrl(url)}>
                 <PickerRowContent kind="url" label="Link to web page" detail={url} />
-              </button>
+              </SheetRow>
             ) : null}
             {choices.map((choice) => (
-              <button
-                key={choice.insertText}
-                type="button"
-                role="option"
-                aria-selected={false}
-                className={rowClass}
-                onClick={() => {
-                  haptic('action')
-                  onPickNote(choice.insertText)
-                }}
-              >
+              <SheetRow key={choice.insertText} onPick={() => onPickNote(choice.insertText)}>
                 <PickerRowContent
                   kind={choice.row.kind}
                   badge={choice.row.badge}
                   label={choice.row.label}
                   detail={choice.row.detail}
                 />
-              </button>
+              </SheetRow>
             ))}
-            {url === null && choices.length === 0 ? (
+            {newNote !== null ? (
+              <SheetRow onPick={() => onPickNote(newNote)}>
+                <PickerRowContent
+                  kind="create"
+                  label={`New note “${newNote}”`}
+                  detail={undefined}
+                />
+              </SheetRow>
+            ) : null}
+            {url === null && choices.length === 0 && newNote === null ? (
               <p className="px-3 py-6 text-center text-sm text-text-muted">No notes found</p>
             ) : null}
           </div>
         </DrawerBody>
       </DrawerContent>
     </Drawer>
+  )
+}
+
+/** One 44pt option of the iPhone sheet. */
+function SheetRow({ onPick, children }: { onPick: () => void; children: ReactNode }): ReactElement {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={false}
+      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left active:bg-surface-hover"
+      onClick={() => {
+        haptic('action')
+        onPick()
+      }}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -404,78 +495,5 @@ function PickerRowContent({
         ) : null}
       </span>
     </>
-  )
-}
-
-/**
- * Mac: the round pill under a text selection (Craft's selection bar, in the
- * block toolbar's shape). It replaces meowdown's lone AI button, so linking
- * and AI share one place. Shown a beat after the selection settles, like the
- * button it replaces, so a drag-select does not flicker it.
- */
-function SelectionBubble({
-  range,
-  aiEnabled,
-  onLink,
-  onOpenAi,
-}: {
-  range: SelectionLinkRange
-  aiEnabled: boolean
-  onLink: () => void
-  onOpenAi: () => void
-}): ReactElement | null {
-  const editor = useEditor<EditorExtension>()
-  // Keyed by the range, so a new selection remounts this and waits again.
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(true), 250)
-    return () => clearTimeout(timer)
-  }, [])
-  const anchor = useMemo(
-    () => getVirtualElementFromRange(editor.view, { from: range.to, to: range.to }),
-    [editor, range.to],
-  )
-  if (!visible) {
-    return null
-  }
-  return (
-    <Popover open onOpenChange={() => {}}>
-      <PopoverContent
-        anchor={anchor}
-        side="bottom"
-        sideOffset={6}
-        initialFocus={false}
-        finalFocus={false}
-        data-testid="selection-bubble"
-        className={cn(
-          'w-auto flex-row gap-0.5 rounded-full border border-border bg-popover p-1 shadow-pop ring-0',
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Link"
-          title="Link (⌘K)"
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={onLink}
-        >
-          <Link aria-hidden className="size-4" />
-        </Button>
-        {aiEnabled ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Ask AI"
-            title="Ask AI (⌘⇧J)"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={onOpenAi}
-          >
-            <Sparkles aria-hidden className="size-4 text-accent" />
-          </Button>
-        ) : null}
-      </PopoverContent>
-    </Popover>
   )
 }

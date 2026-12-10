@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { isIsoWeekStart } from '@kore/core'
+import { AwayCard } from '@/components/agent-ink/away-card'
 import { WeekEyebrow } from '@/components/weekly/week-entry-points'
 import { formatDayLabel } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,8 @@ export function DailyDayHeading({
           {formatDayLabel(date, settings.dateFormat)}
         </span>
       </h2>
+      {/* What agents did since you last worked, opening today. */}
+      {isToday ? <AwayCard className={gutterClassName} /> : null}
     </>
   )
 }

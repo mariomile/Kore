@@ -46,6 +46,7 @@ import { FocusedEditorTracker } from './focused-editor'
 import { SelectionShape } from './selection-shape'
 import { BlockActionToolbar } from '@/editor/block-action-toolbar'
 import { LinkPicker } from '@/editor/link-picker'
+import type { LinkPeekHandler } from '@/editor/link-selection'
 import { FormattingToolbarBridge } from '@/editor/formatting-toolbar-bridge'
 import {
   IMAGE_LIGHTBOX_TRANSITION_NAME,
@@ -341,6 +342,8 @@ interface NoteEditorProps {
    * resolution for the currently hovered link.
    */
   renderWikilinkHoverCard?: WikilinkHoverRenderer
+  /** Peeks the note a force-clicked (or ⌥-clicked) `[[link]]` names (Mac). */
+  onWikiLinkPeek?: LinkPeekHandler
   /**
    * Click on an inline `#tag`. The tag name arrives without the leading `#`,
    * plus the originating click/key `event` — hosts that need a click-anchored
@@ -420,6 +423,7 @@ export function NoteEditor({
   onWikiLinkClick,
   onNoteLinkClick,
   renderWikilinkHoverCard,
+  onWikiLinkPeek,
   onTagClick,
   onWikilinkSearch,
   onTagSearch,
@@ -755,6 +759,7 @@ export function NoteEditor({
               dateFormat={dateFormat}
               aiEnabled={onSelectionMenuSearch !== undefined}
               onOpenAi={() => innerRef.current?.openSelectionMenu()}
+              onPeekLink={onWikiLinkPeek}
             />
           ) : null}
           {blockHandle && !isTouchEditorSurface() ? (

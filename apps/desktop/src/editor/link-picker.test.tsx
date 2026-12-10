@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { buildIndexedNote, parseNote, setBridge } from '@kore/core'
@@ -120,5 +120,101 @@ describe('link the selected text', () => {
     await expect.element(bubble).toBeVisible()
     await bubble.click()
     await expect.element(page.getByPlaceholder('Search notes or paste a link')).toHaveValue('Ship')
+  })
+
+  it('⌘⇧L links the word at the caret, ⌥ takes the next word, and offers a new note', async () => {
+    const handle = await renderToday()
+    await caretIn('startup')
+    await userEvent.keyboard(`{${mod}>}{Shift>}l{/Shift}{/${mod}}`)
+    const input = page.getByPlaceholder('Search notes or paste a link')
+    await expect.element(input).toHaveValue('startup')
+    await expect.element(page.getByText('Link “startup” to')).toBeVisible()
+    await userEvent.keyboard('{Alt}')
+    await expect.element(input).toHaveValue('startup pitch')
+    await expect.element(page.getByText('Link “startup pitch” to')).toBeVisible()
+    await page.getByText('New note “startup pitch”').click()
+    await expect.poll(() => handle.getMarkdown()).toContain('Ship the [[startup pitch]].')
+  })
+
+  it('a force click on a word opens the picker on it', async () => {
+    await renderToday()
+    await pmRoot.getByText('Ship the startup pitch.').click()
+    const box = wordBox('pitch')
+    document.querySelector('.ProseMirror')!.dispatchEvent(
+      new MouseEvent('webkitmouseforcedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      }),
+    )
+    await expect.element(page.getByPlaceholder('Search notes or paste a link')).toHaveValue('pitch')
+  })
+})
+
+/** The on-screen box of `word` in the paragraph. */
+function wordBox(word: string): DOMRect {
+  const node = document.querySelector('.ProseMirror p')!.firstChild!
+  const start = (node.textContent ?? '').indexOf(word)
+  const range = document.createRange()
+  range.setStart(node, start)
+  range.setEnd(node, start + word.length)
+  return range.getBoundingClientRect()
+}
+
+/** Put the caret in the middle of `word`, with nothing selected. */
+async function caretIn(word: string): Promise<void> {
+  await pmRoot.getByText('Ship the startup pitch.').click()
+  const node = document.querySelector('.ProseMirror p')!.firstChild!
+  const at = (node.textContent ?? '').indexOf(word) + 2
+  const range = document.createRange()
+  range.setStart(node, at)
+  range.setEnd(node, at)
+  const selection = window.getSelection()!
+  selection.removeAllRanges()
+  selection.addRange(range)
+  document.dispatchEvent(new Event('selectionchange'))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
+describe('peek a linked note', () => {
+  async function renderLinked(onWikiLinkPeek: (target: string, anchor: HTMLElement) => void) {
+    await render(
+      <NoteEditor
+        initialContent={'# Today\n\nAsk [[Captoo]] about timing.\n'}
+        onWikilinkSearch={async () => []}
+        onWikiLinkPeek={onWikiLinkPeek}
+      />,
+    )
+    const link = pmRoot.getByTestId('wikilink')
+    await expect.element(link).toBeVisible()
+    return link.element() as HTMLElement
+  }
+
+  it('⌥-click on a [[link]] peeks its note instead of following it', async () => {
+    const peek = vi.fn()
+    const link = await renderLinked(peek)
+    await userEvent.keyboard('{Alt>}')
+    await userEvent.click(link)
+    await userEvent.keyboard('{/Alt}')
+    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+  })
+
+  it('a force click on a [[link]] peeks its note', async () => {
+    const peek = vi.fn()
+    const link = await renderLinked(peek)
+    const box = link.getBoundingClientRect()
+    link.dispatchEvent(
+      new MouseEvent('webkitmouseforcedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      }),
+    )
+    expect(peek).toHaveBeenCalledWith('Captoo', expect.any(HTMLElement))
+    await expect
+      .element(page.getByPlaceholder('Search notes or paste a link'))
+      .not.toBeInTheDocument()
   })
 })

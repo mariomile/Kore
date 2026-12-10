@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import type { ActivityCommit } from './activity'
+import { AGENT_INK_WINDOW_MS, agentInkFrom, agentInkSummary } from './agent-ink'
+
+const MINUTE = 60 * 1000
+const NOW = 10 * AGENT_INK_WINDOW_MS
+
+function commit(
+  id: string,
+  minutesAgo: number,
+  files: ActivityCommit['files'],
+  agent?: string,
+): ActivityCommit {
+  return {
+    commit: id,
+    timeMs: NOW - minutesAgo * MINUTE,
+    authorName: agent ?? 'Mario',
+    authorEmail: '',
+    summary: 'Update notes',
+    trailers: agent === undefined ? [] : [{ key: 'Kore-Agent', value: agent }],
+    files,
+  }
+}
+
+const log = [
+  commit('f', 10, [{ path: 'notes/a.md', kind: 'modified' }], 'Claude'),
+  commit('e', 12, [{ path: 'notes/new.md', kind: 'added' }], 'Claude'),
+  commit('d', 120, [{ path: 'daily/x.md', kind: 'modified' }]),
+  commit('c', 200, [{ path: 'notes/b.md', kind: 'modified' }], 'Knowledge Manager'),
+  commit('b', 2 * 24 * 60, [{ path: 'notes/old.md', kind: 'modified' }], 'Claude'),
+]
+
+describe('agentInkFrom', () => {
+  it('inks agent runs inside the window and sums the ones since the owner last worked', () => {
+    const ink = agentInkFrom(log, NOW, new Set())
+    expect(ink.sittings.map((sitting) => sitting.id)).toEqual(['f', 'c'])
+    expect(ink.away.map((sitting) => sitting.id)).toEqual(['f'])
+    expect(ink.byCommit.get('e')?.id).toBe('f')
+    expect([...ink.paths].sort()).toEqual(['notes/a.md', 'notes/b.md', 'notes/new.md'])
+  })
+
+  it('drops runs the person kept', () => {
+    const ink = agentInkFrom(log, NOW, new Set(['f']))
+    expect(ink.sittings.map((sitting) => sitting.id)).toEqual(['c'])
+    expect(ink.away).toEqual([])
+    expect(ink.byCommit.has('e')).toBe(false)
+  })
+})
+
+describe('agentInkSummary', () => {
+  it('says what each agent did, once per note', () => {
+    const ink = agentInkFrom(log, NOW, new Set())
+    expect(agentInkSummary(ink.sittings)).toEqual([
+      'Claude edited 1 note and added 1.',
+      'Knowledge Manager edited 1 note.',
+    ])
+    expect(agentInkSummary(agentInkFrom([log[1]!], NOW, new Set()).sittings)).toEqual([
+      'Claude added 1 note.',
+    ])
+  })
+})

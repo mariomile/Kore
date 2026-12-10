@@ -10,7 +10,10 @@ import { EmbeddedMedia } from './embedded-media'
  */
 
 const openExternalUrl = vi.hoisted(() => vi.fn<(url: string) => void>())
-vi.mock('@/editor/open-external-link', () => ({ openExternalUrl }))
+vi.mock('@/editor/open-external-link', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/open-external-link')>()),
+  openExternalUrl,
+}))
 
 function embedOf(body: string): EmbedBlock {
   const block = parseEmbedBlocks(`\`\`\`embed\n${body}\n\`\`\`\n`)[0]

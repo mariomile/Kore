@@ -30,3 +30,15 @@
   line-clamp: none;
   overflow: visible;
 }
+
+/* A YouTube Preview takes the text column, as a post does. Its poster is a
+   percentage of its box, which resolves to nothing inside the editor's
+   shrink-to-fit picture wrapper (`.md-image-view-preview`, `fit-content`):
+   the video collapsed to a 40px strip. A width the person dragged to stays
+   theirs (`data-width` on the resizable root). */
+.kore-editor
+  .md-image-view-preview[data-post-embed='youtube-video']:has(
+    > .md-embed-resizable:not([data-width])
+  ) {
+  width: min(40rem, 100%);
+}

@@ -229,13 +229,7 @@ export function EmbeddedLinkCard({ block }: EmbeddedLinkCardProps): ReactElement
         variant="ghost"
         size="icon-sm"
         aria-label="Link appearance"
-        onClick={(event) =>
-          requestLinkLayout(event.currentTarget, {
-            url: block.url,
-            title: null,
-            layout: block.layout,
-          })
-        }
+        onClick={(event) => requestLinkLayout(event.currentTarget)}
       >
         <LayoutGlyph />
       </Button>

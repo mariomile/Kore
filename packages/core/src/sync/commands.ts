@@ -153,6 +153,8 @@ export const agentWriteSchema = z.object({
   email: z.string(),
   /** Graph-relative path. */
   path: z.string(),
+  /** The reason the agent gave for the write, when it gave one. */
+  why: z.string().optional(),
 })
 export type AgentWrite = z.infer<typeof agentWriteSchema>
 
@@ -166,6 +168,25 @@ export type AgentWrites = z.infer<typeof agentWritesSchema>
 /** The agent-write journal `kore mcp` keeps under `.kore/`. */
 export async function gitAgentWrites(generation: number): Promise<AgentWrites> {
   return await call('git_agent_writes', { generation }, agentWritesSchema)
+}
+
+/** A write an agent made through Kore Cloud: the name Kore Cloud stored for it. */
+export interface CloudAgentWrite {
+  readonly agent: string
+  readonly path: string
+  readonly why: string | null
+}
+
+/**
+ * Journal writes agents made through Kore Cloud, so the next backup commits
+ * them under each agent like a `kore mcp` write (the app resolves the name
+ * and address the same way the CLI does).
+ */
+export async function gitAgentWritesRecord(
+  writes: readonly CloudAgentWrite[],
+  generation: number,
+): Promise<void> {
+  await call('git_agent_writes_record', { writes, generation }, z.null())
 }
 
 /** Drop the first `lines` journal lines, keeping anything appended since. */

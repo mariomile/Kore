@@ -43,6 +43,24 @@ describe('createRouterStore', () => {
     expect(store.getSnapshot().canBack).toBe(false)
   })
 
+  it('exposes the history and jumps several entries in one move', () => {
+    const store = createRouterStore()
+    store.navigate({ kind: 'note', path: 'notes/a.md' })
+    store.navigate({ kind: 'note', path: 'notes/b.md' })
+    store.navigate({ kind: 'tasks' })
+    expect(store.getSnapshot().history).toHaveLength(4)
+    expect(store.getSnapshot().historyIndex).toBe(3)
+    const revision = store.navigationRevision()
+    store.go(1)
+    expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'notes/a.md' })
+    expect(store.getSnapshot().historyIndex).toBe(1)
+    expect(store.getSnapshot().canForward).toBe(true)
+    expect(store.navigationRevision()).toBe(revision + 1)
+    store.go(1)
+    store.go(9)
+    expect(store.navigationRevision()).toBe(revision + 1)
+  })
+
   it('returns the same snapshot object until something changes', () => {
     const store = createRouterStore()
     const before = store.getSnapshot()

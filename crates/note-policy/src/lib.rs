@@ -5,6 +5,7 @@
 //! together when the policy changes, so the policy lives here once instead
 //! of drifting across two hand-rolled copies.
 
+pub mod agent_identity;
 mod frontmatter;
 mod heading;
 

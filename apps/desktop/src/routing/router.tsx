@@ -47,6 +47,8 @@ interface RouterValue {
   navigate: (route: Route, options?: NavigateOptions) => void
   back: () => void
   forward: () => void
+  /** See {@link RouterStore.go}. */
+  go: RouterStore['go']
   /** See {@link RouterStore.setViewBack}. */
   setViewBack: RouterStore['setViewBack']
   canBack: boolean
@@ -57,6 +59,10 @@ interface RouterValue {
    * a pushed note so the back-swipe gesture reveals a live screen.
    */
   backRoute: Route | null
+  /** See {@link RouterSnapshot.history}. */
+  history: readonly Route[]
+  /** See {@link RouterSnapshot.historyIndex}. */
+  historyIndex: number
   /**
    * Whether `back()` steps out of a view (a zoomed block) instead of leaving
    * the entry. The mobile stack's back-swipe, which slides the screen away,
@@ -131,6 +137,7 @@ export function RouterProvider({
       navigate: bound.navigate,
       back: bound.back,
       forward: bound.forward,
+      go: bound.go,
       setViewBack: bound.setViewBack,
       saveScrollState: bound.saveScrollState,
       clearScrollState: bound.clearScrollState,
@@ -191,6 +198,17 @@ export function RouterFreeze({ frozen, children }: RouterFreezeProps): ReactElem
     setCaptured(live)
   }
   return <RouterContext value={frozen ? captured : live}>{children}</RouterContext>
+}
+
+/**
+ * Draw a subtree as if the router stood on `route`, pinned like
+ * {@link RouterFreeze}: the screen a Mac back-swipe reveals is the one Back
+ * lands on, live, before the router has moved there.
+ */
+export function RouterAt({ route, children }: { route: Route; children: ReactNode }): ReactElement {
+  const live = useRouter()
+  const [pinned] = useState(() => ({ ...live, route }))
+  return <RouterContext value={pinned}>{children}</RouterContext>
 }
 
 interface RouterBeneathProps {

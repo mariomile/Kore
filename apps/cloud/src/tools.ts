@@ -1,4 +1,4 @@
-import { OWNER, type Caller } from './caller'
+import { OWNER, cleanWhy, type Caller } from './caller'
 import { CYBER_BRAIN_TRANSIT_KINDS } from '@kore/core/cyber-brain/format'
 import { collisionStem, noteFileStemForTitle, notePath } from '@kore/core/graph/paths'
 import { cyberBrainBrief, cyberBrainFacts } from './cyber-brain-brief'
@@ -59,6 +59,12 @@ and new notes go) and a map of its folders.`
 const noteSchema = {
   type: 'string',
   description: 'A YYYY-MM-DD date, vault-relative path, or note title',
+}
+/** Every note-write tool takes it; see {@link Caller.why}. */
+const whySchema = {
+  type: 'string',
+  description:
+    "One short sentence on why you are making this change, in the user's language. Kore shows it next to the change.",
 }
 function limitSchema(fallback: number) {
   return {
@@ -175,6 +181,7 @@ async function rewrite(
       source: next,
       baseVersion: note.version,
       author: caller.agent,
+      why: caller.why,
     })
     if (outcome.status === 'ok') {
       return { ...note, source: next, version: outcome.version, written: outcome.version }
@@ -264,7 +271,7 @@ export const TOOLS: readonly Tool[] = [
     description: 'Append a Markdown block to the end of an existing note, after one blank line.',
     inputSchema: {
       type: 'object',
-      properties: { note: noteSchema, markdown: { type: 'string' } },
+      properties: { note: noteSchema, markdown: { type: 'string' }, why: whySchema },
       required: ['note', 'markdown'],
     },
     annotations: add,
@@ -301,6 +308,7 @@ export const TOOLS: readonly Tool[] = [
           type: 'string',
           description: 'The replacement Markdown (or the text to append).',
         },
+        why: whySchema,
       },
       required: ['note', 'oldText', 'newText'],
     },
@@ -346,6 +354,7 @@ export const TOOLS: readonly Tool[] = [
         body: { type: 'string', description: 'Markdown placed under the title' },
         tags: { type: 'array', items: { type: 'string' } },
         properties: { type: 'object', description: 'Frontmatter values by key; lists as arrays' },
+        why: whySchema,
       },
       required: ['title'],
     },
@@ -374,7 +383,13 @@ export const TOOLS: readonly Tool[] = [
       const stem = noteFileStemForTitle(title)
       for (let ordinal = 1; ordinal <= CREATE_ATTEMPTS; ordinal += 1) {
         const path = notePath(collisionStem(stem, ordinal))
-        const outcome = await store.write({ path, source, baseVersion: 0, author: caller.agent })
+        const outcome = await store.write({
+          path,
+          source,
+          baseVersion: 0,
+          author: caller.agent,
+          why: caller.why,
+        })
         if (outcome.status === 'ok') {
           await logWrite(store, { kind: 'create', path, title }, caller)
           return { path, title }
@@ -393,6 +408,7 @@ export const TOOLS: readonly Tool[] = [
         note: noteSchema,
         set: { type: 'object', description: 'Values by key; lists as arrays' },
         unset: { type: 'array', items: { type: 'string' }, description: 'Keys to remove' },
+        why: whySchema,
       },
       required: ['note'],
     },
@@ -645,7 +661,8 @@ export async function callTool(
     return { content: [{ type: 'text', text: `Unknown tool ${name}` }], isError: true }
   }
   try {
-    const value = await tool.run(store, args, caller)
+    const writer = tool.annotations.readOnlyHint ? caller : { ...caller, why: cleanWhy(args.why) }
+    const value = await tool.run(store, args, writer)
     return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
   } catch (error) {
     if (error instanceof ToolError) {

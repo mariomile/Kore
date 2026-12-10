@@ -439,6 +439,29 @@ fn a_write_for_an_agent_is_journaled_and_a_plain_write_is_not() {
     assert_eq!(line["email"], "grok@agents.kore");
     assert_eq!(line["path"], "daily/2026-06-11.md");
     assert!(line["at"].as_u64().unwrap() > 0);
+    assert!(line.get("why").is_none());
+
+    // `kore mcp` passes the reason the agent gave as `--why`, after the subcommand.
+    fs::remove_file(&journal).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kore"))
+        .args([
+            "append",
+            "--why=Logged the\n call",
+            "--",
+            "Dune",
+            "from grok",
+        ])
+        .current_dir(fixture.root())
+        .env_remove("KORE_GRAPH")
+        .env("KORE_AGENT", "Grok")
+        .env("KORE_AGENT_EMAIL", "grok@agents.kore")
+        .env("KORE_AGENT_GRAPH", fixture.root())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let line: serde_json::Value =
+        serde_json::from_str(fs::read_to_string(&journal).unwrap().trim()).unwrap();
+    assert_eq!(line["why"], "Logged the call");
 }
 
 #[test]

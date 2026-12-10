@@ -114,6 +114,7 @@ export const SOLAR_ICONS = {
   SunDim: 'sun-2-linear',
 
   // AI, chat, and integrations
+  Bolt: 'bolt-linear',
   Bot: 'bot-linear',
   Calculator: 'calculator-minimalistic-linear',
   Chart: 'chart-2-linear',

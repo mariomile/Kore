@@ -131,27 +131,27 @@
 :root.kore-zoom-transition::view-transition {
   pointer-events: none;
 }
-::view-transition-group(kore-zoom-block),
-::view-transition-old(kore-zoom-page),
-::view-transition-new(kore-zoom-page) {
+html::view-transition-group(kore-zoom-block),
+html::view-transition-old(kore-zoom-page),
+html::view-transition-new(kore-zoom-page) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-::view-transition-group(kore-zoom-page) {
+html::view-transition-group(kore-zoom-page) {
   animation-duration: 0s;
 }
 /* The sliding block shows only its new look: crossfading the old one with
    it doubled the text mid-slide. */
-::view-transition-old(kore-zoom-block) {
+html::view-transition-old(kore-zoom-block) {
   display: none;
 }
-::view-transition-new(kore-zoom-block) {
+html::view-transition-new(kore-zoom-block) {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(kore-zoom-block),
-  ::view-transition-old(kore-zoom-page),
-  ::view-transition-new(kore-zoom-page) {
+  html::view-transition-group(kore-zoom-block),
+  html::view-transition-old(kore-zoom-page),
+  html::view-transition-new(kore-zoom-page) {
     animation: none;
   }
 }

@@ -151,4 +151,17 @@ final class TypeDefinitionTests: XCTestCase {
         XCTAssertEqual(vault.noteTypes().first?.properties.map(\.key), ["time"])
         XCTAssertFalse(vault.typeDefinition("recipe").isNew)
     }
+
+    /// A folder per note: the second "Untitled" gets its own folder, not a
+    /// file inside the first one's.
+    func testSecondFolderNoteGetsItsOwnFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        let type = NoteType(tag: "project", key: "project", icon: nil, folder: "Active/Projects/{title}", summary: nil, properties: [], path: "tags/project.md")
+        XCTAssertEqual(try vault.createNote(of: type, titled: "Untitled"), "Active/Projects/Untitled/Untitled.md")
+        XCTAssertEqual(try vault.createNote(of: type, titled: "Untitled"), "Active/Projects/Untitled 2/Untitled 2.md")
+        XCTAssertEqual(try vault.createNote(of: type, titled: "Untitled"), "Active/Projects/Untitled 3/Untitled 3.md")
+    }
 }

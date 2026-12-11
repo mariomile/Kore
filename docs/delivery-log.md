@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.190.0 (2026-12-11): #917 page-aware right sidebar.
 - 0.189.0 (2026-12-10): #918 in-app What's new.
 - 0.188.0 (2026-12-10): #914 headings stop nudging text.
 - 0.187.0 (2026-12-10): #911 agents say why, agent attribution, iPhone day drop (Worker 0.8.3).

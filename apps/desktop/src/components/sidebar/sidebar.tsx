@@ -83,6 +83,7 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
           )}
           <div className="window-drag-control ml-auto flex flex-none items-center">
             <AudioMemoButton />
+            {tabsInSidebar ? <ContextRailOpener /> : null}
           </div>
         </div>
         {tabsInSidebar ? (
@@ -112,6 +113,29 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
     </div>
   )
 })
+
+/**
+ * The way back to a closed right rail while the strip is gone ("Tabs in
+ * sidebar"): open, the rail carries its own toggle in its card's corner;
+ * closed, it takes no room (Mario, 2026-12-11), so the toggle waits here on
+ * the toolbar row, only where the window is wide enough to show the rail.
+ */
+function ContextRailOpener(): ReactElement | null {
+  const { contextCollapsed, toggleContextSidebar } = useSidebar()
+  if (!contextCollapsed) {
+    return null
+  }
+  return (
+    <div className="hidden lg:flex">
+      <PanelToggle
+        side="right"
+        collapsed
+        onToggle={toggleContextSidebar}
+        label="Toggle context panel"
+      />
+    </div>
+  )
+}
 
 /**
  * The tab strip's left controls, on the sidebar's top row while the strip is

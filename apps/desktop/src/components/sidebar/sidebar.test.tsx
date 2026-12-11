@@ -94,6 +94,18 @@ vi.mock('@/providers/chat-provider', () => ({
 }))
 vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir }))
 vi.mock('@/lib/native-menu/context-menu', () => ({ openNativeContextMenu }))
+// Null by default (no panes, as in the note window); a test mounts a stand-in
+// to see a nav row open beside the focused page.
+const panesStub = vi.hoisted(() => ({
+  value: null as null | { activePane: { id: string }; openInPane: ReturnType<typeof vi.fn> },
+}))
+vi.mock('@/providers/panes-provider', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/providers/panes-provider')>()
+  return {
+    ...actual,
+    useOptionalPanes: () => panesStub.value ?? actual.useOptionalPanes(),
+  }
+})
 vi.mock('@/lib/note-pin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/note-pin')>()),
   unpinNote,
@@ -198,6 +210,7 @@ beforeEach(() => {
   pickAndOpen.mockClear()
   chooseGraph.mockClear()
   openNativeContextMenu.mockClear()
+  panesStub.value = null
   unpinNote.mockClear()
 })
 
@@ -277,6 +290,27 @@ async function renderSidebar(overrides?: Partial<CommandContext>, initialRoute?:
 }
 
 describe('Sidebar', () => {
+  it('opens a nav page beside the focused one on ⌘-click and from its menu', async () => {
+    const openInPane = vi.fn()
+    panesStub.value = { activePane: { id: 'pane-1' }, openInPane }
+    const { view, navigate } = await renderSidebar()
+    const chat = view.getByRole('button', { name: 'Chat', exact: true })
+
+    await chat.click({ modifiers: ['ControlOrMeta'] })
+    expect(openInPane).toHaveBeenCalledWith({ kind: 'chat' }, { from: 'pane-1' })
+    expect(navigate).not.toHaveBeenCalled()
+
+    // The menu leads with the split (the stub runs the first item).
+    await chat.click({ button: 'right' })
+    await vi.waitFor(() => expect(openInPane).toHaveBeenCalledTimes(2))
+    expect(openNativeContextMenu.mock.calls.at(-1)![0].items[0]!.text).toBe('Open to the Right')
+
+    // A plain click still just navigates.
+    await chat.click()
+    expect(navigate).toHaveBeenCalledWith({ kind: 'chat' })
+    expect(openInPane).toHaveBeenCalledTimes(2)
+  })
+
   it('lists tags with counts and opens the tag page', async () => {
     getTagTree.mockResolvedValue(
       buildTagTree([

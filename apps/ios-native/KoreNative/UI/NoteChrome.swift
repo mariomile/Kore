@@ -506,8 +506,10 @@ final class NoteTextView: UITextView {
         // 2 pt), but what is typed there is plain text (the typing attributes
         // are the body's). The caret stands where that text will: the body's
         // height at the paragraph keyline.
-        if offset == textStorage.length, offset > 0, (textStorage.string as NSString).character(at: offset - 1) == 10,
-           let body = typingAttributes[.font] as? UIFont {
+        if offset == textStorage.length, offset > 0, (textStorage.string as NSString).character(at: offset - 1) == 10 {
+            // The body face itself: the typing attributes can still hold a
+            // collapsed blank line's 2 pt font until the selection settles.
+            let body = Tokens.prose(Tokens.bodySize)
             let height = body.lineHeight
             let top = rect.height < height - 1 ? rect.minY : rect.maxY - height
             return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: top, width: rect.width, height: height)
@@ -705,6 +707,9 @@ final class NoteTextView: UITextView {
     /// with the same code as the format bar.
     enum Command: Equatable {
         case format(InlineFormat), link, heading(Int), bullets, numbers, checklist, toggleDone, indent, outdent, moveUp, moveDown
+        /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
+        /// line takes a tab, a table moves cell to cell, elsewhere nothing.
+        case tab, shiftTab
     }
 
     var onCommand: ((Command) -> Void)?
@@ -720,18 +725,25 @@ final class NoteTextView: UITextView {
         ("e", .command, "Code", .format(.code)),
         ("h", [.command, .shift], "Highlight", .format(.highlight)),
         ("k", .command, "Add Link", .link),
-        ("1", [.command, .alternate], "Heading 1", .heading(1)),
-        ("2", [.command, .alternate], "Heading 2", .heading(2)),
-        ("3", [.command, .alternate], "Heading 3", .heading(3)),
-        ("0", [.command, .alternate], "Body Text", .heading(0)),
-        ("7", [.command, .shift], "Bulleted List", .bullets),
-        ("9", [.command, .shift], "Numbered List", .numbers),
-        ("l", [.command, .shift], "Checklist", .checklist),
+        // Tauri's keymap (Meowdown EDITOR_KEY_BINDINGS): Mod-1…6 headings,
+        // Mod-Shift-7/8/9 ordered, bulleted and checkbox lists, Alt-arrows move.
+        ("1", .command, "Heading 1", .heading(1)),
+        ("2", .command, "Heading 2", .heading(2)),
+        ("3", .command, "Heading 3", .heading(3)),
+        ("4", .command, "Heading 4", .heading(4)),
+        ("5", .command, "Heading 5", .heading(5)),
+        ("6", .command, "Heading 6", .heading(6)),
+        ("0", .command, "Body Text", .heading(0)),
+        ("7", [.command, .shift], "Numbered List", .numbers),
+        ("8", [.command, .shift], "Bulleted List", .bullets),
+        ("9", [.command, .shift], "Checklist", .checklist),
         ("\r", .command, "Mark as Done", .toggleDone),
         ("]", .command, "Indent", .indent),
         ("[", .command, "Outdent", .outdent),
-        (UIKeyCommand.inputUpArrow, [.command, .alternate], "Move Up", .moveUp),
-        (UIKeyCommand.inputDownArrow, [.command, .alternate], "Move Down", .moveDown),
+        ("\t", [], "Indent", .tab),
+        ("\t", .shift, "Outdent", .shiftTab),
+        (UIKeyCommand.inputUpArrow, .alternate, "Move Up", .moveUp),
+        (UIKeyCommand.inputDownArrow, .alternate, "Move Down", .moveDown),
     ]
 
     override var keyCommands: [UIKeyCommand]? {

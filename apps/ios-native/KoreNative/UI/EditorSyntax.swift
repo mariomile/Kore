@@ -40,7 +40,7 @@ enum EditorSyntax {
 
     /// A web address written bare in the text (not inside `[..](..)` or `<..>`),
     /// without the sentence's closing punctuation.
-    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'"]"#)
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(<\[\w])https?://(?:[^\s<>()\[\]]|\([^\s<>()\[\]]*\))*(?:[^\s<>()\[\].,;:!?'"]|\([^\s<>()\[\]]*\))"#)
 
     /// The page a paragraph draws as a card, as Tauri's link cards: the
     /// paragraph is one http(s) URL, bare or as `[url](url)`.

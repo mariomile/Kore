@@ -25,7 +25,7 @@ enum RichText {
         // the heading's. The HTML reader runs WebKit on the main thread:
         // fine for a copied passage; a whole page falls back to the RTF.
         if let html = board.data(forPasteboardType: UTType.html.identifier), html.count < 400_000 {
-            attributed = try? NSAttributedString(data: html, options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil)
+            return markdown(html: String(decoding: html, as: UTF8.self))
         } else if let rtf = board.data(forPasteboardType: UTType.rtf.identifier) {
             attributed = try? NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
         } else {
@@ -36,11 +36,65 @@ enum RichText {
         return markdown.isEmpty ? nil : markdown
     }
 
+    /// Markdown for copied HTML. Its tables become GFM tables, which the
+    /// attributed-string reader would flatten into a paragraph per cell.
+    @MainActor
+    static func markdown(html: String) -> String? {
+        let ns = html as NSString
+        let tables = tablePattern.matches(in: html, range: NSRange(location: 0, length: ns.length))
+        var parts: [String] = []
+        var cursor = 0
+        let read: (String) -> String = { piece in
+            guard piece.range(of: #"\S"#, options: .regularExpression) != nil,
+                  let a = try? NSAttributedString(data: Data(piece.utf8), options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil),
+                  a.length > 0 else { return "" }
+            return markdown(from: a)
+        }
+        for table in tables {
+            parts.append(read(ns.substring(with: NSRange(location: cursor, length: table.range.location - cursor))))
+            parts.append(gfmTable(ns.substring(with: table.range)))
+            cursor = NSMaxRange(table.range)
+        }
+        parts.append(read(ns.substring(from: cursor)))
+        let out = parts.map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return out.isEmpty ? nil : out
+    }
+
+    private static let tablePattern = try! NSRegularExpression(pattern: #"<table\b.*?</table>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
+    private static let rowPattern = try! NSRegularExpression(pattern: #"<tr\b.*?</tr>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
+    private static let cellPattern = try! NSRegularExpression(pattern: #"<t[hd]\b[^>]*>(.*?)</t[hd]>"#, options: [.caseInsensitive, .dotMatchesLineSeparators])
+
+    /// One HTML table as GFM: its first row the header, a separator, the rest.
+    static func gfmTable(_ html: String) -> String {
+        let ns = html as NSString
+        let rows = rowPattern.matches(in: html, range: NSRange(location: 0, length: ns.length)).map { row -> [String] in
+            let r = ns.substring(with: row.range) as NSString
+            return cellPattern.matches(in: r as String, range: NSRange(location: 0, length: r.length)).map { cell in
+                var t = r.substring(with: cell.range(at: 1))
+                t = t.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                for (entity, char) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " ")] {
+                    t = t.replacingOccurrences(of: entity, with: char)
+                }
+                return t.replacingOccurrences(of: "|", with: "\\|").components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+            }
+        }.filter { !$0.isEmpty }
+        guard let width = rows.map(\.count).max(), width > 0 else { return "" }
+        let line = { (cells: [String]) in "| " + (cells + Array(repeating: "", count: width - cells.count)).joined(separator: " | ") + " |" }
+        var out = [line(rows[0]), "|" + Array(repeating: "---", count: width).joined(separator: "|") + "|"]
+        out += rows.dropFirst().map(line)
+        return out.joined(separator: "\n")
+    }
+
     /// Markdown for an attributed string, paragraph by paragraph.
     static func markdown(from text: NSAttributedString) -> String {
         let string = text.string as NSString
         let body = bodySize(text)
-        guard !allCode(text) else { return text.string.replacingOccurrences(of: "\u{FFFC}", with: "") }
+        if allCode(text) {
+            // All monospace: a code block (`<pre>`, a code editor) as a
+            // fenced block; one line of code pastes as it is.
+            let code = text.string.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .newlines)
+            return code.contains("\n") ? "```\n" + code + "\n```" : code
+        }
         var blocks: [(text: String, list: Bool)] = []
         var numbers: [Int: Int] = [:]
         string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in

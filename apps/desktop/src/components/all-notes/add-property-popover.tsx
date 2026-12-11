@@ -1,6 +1,5 @@
-import { useState, type FormEvent, type ReactElement } from 'react'
+import { useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { tagPropertyTypeSchema, type TagPropertyType } from '@kore/core'
-import { Plus } from '@/components/icons'
 import { PROPERTY_TYPE_LABELS } from '@/components/tags/tag-config-drafts'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,11 +11,21 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
+/** Append a property to the tag's schema; rejects with a message to show. */
+type AddProperty = (name: string, type: TagPropertyType) => Promise<void>
+
 interface AddPropertyPopoverProps {
-  /** Append a property to the tag's schema; rejects with a message to show. */
-  onAdd: (name: string, type: TagPropertyType) => Promise<void>
+  onAdd: AddProperty
   /** Open the full schema dialog — options, targets, rollups, formulas. */
   onEditSchema: () => void
+  /** The trigger's accessible name; its look is `triggerClassName` + `children`. */
+  triggerLabel: string
+  triggerTitle?: string
+  triggerClassName: string
+  children: ReactNode
+  placeholder?: string
+  align?: 'start' | 'end'
+  sideOffset?: number
 }
 
 /**
@@ -24,7 +33,7 @@ interface AddPropertyPopoverProps {
  * configured types (rollup, reverse, formula) need the dialog: they are not
  * a name and a type, they are a small program.
  */
-const INLINE_TYPES: readonly TagPropertyType[] = [
+export const INLINE_TYPES: readonly TagPropertyType[] = [
   'text',
   'number',
   'checkbox',
@@ -48,33 +57,46 @@ const INLINE_TYPE_LABELS = Object.fromEntries(
   INLINE_TYPES.map((type) => [type, PROPERTY_TYPE_LABELS[type]]),
 ) as Record<TagPropertyType, string>
 
+export interface AddPropertyForm {
+  name: string
+  type: TagPropertyType
+  error: string | null
+  canSubmit: boolean
+  setName: (name: string) => void
+  setType: (type: TagPropertyType) => void
+  submit: (event: FormEvent) => Promise<void>
+  reset: () => void
+}
+
 /**
- * The table header's "+": a name and a type, Enter, and the column exists —
- * the Notion gesture. "More options" hands the rest to the schema dialog.
+ * The state of every "add a property" surface (table header, note fields,
+ * iPhone sheet): a name, a type, one save in flight, and the rejection to
+ * show. `onAdded` runs after a successful add, before the form resets.
  */
-export function AddPropertyPopover({ onAdd, onEditSchema }: AddPropertyPopoverProps): ReactElement {
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
+export function useAddPropertyForm(onAdd: AddProperty, onAdded: () => void): AddPropertyForm {
+  const [name, setNameState] = useState('')
   const [type, setType] = useState<TagPropertyType>('text')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const reset = (): void => {
-    setName('')
+    setNameState('')
     setType('text')
     setError(null)
     setSaving(false)
   }
 
+  const canSubmit = name.trim() !== '' && !saving
+
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (name.trim() === '' || saving) {
+    if (!canSubmit) {
       return
     }
     setSaving(true)
     try {
       await onAdd(name, type)
-      setOpen(false)
+      onAdded()
       reset()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -82,43 +104,63 @@ export function AddPropertyPopover({ onAdd, onEditSchema }: AddPropertyPopoverPr
     }
   }
 
+  const setName = (next: string): void => {
+    setNameState(next)
+    setError(null)
+  }
+
+  return { name, type, error, canSubmit, setName, setType, submit, reset }
+}
+
+/**
+ * A name and a type, Enter, and the property exists — the Notion gesture.
+ * "More options" hands the rest to the schema dialog. Used by the table
+ * header's "+" and the note panel's "Add a property" row.
+ */
+export function AddPropertyPopover({
+  onAdd,
+  onEditSchema,
+  triggerLabel,
+  triggerTitle,
+  triggerClassName,
+  children,
+  placeholder = 'Property name',
+  align = 'end',
+  sideOffset = 6,
+}: AddPropertyPopoverProps): ReactElement {
+  const [open, setOpen] = useState(false)
+  const form = useAddPropertyForm(onAdd, () => setOpen(false))
+
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
         if (!next) {
-          reset()
+          form.reset()
         }
       }}
     >
-      <PopoverTrigger
-        aria-label="Add property"
-        title="Add a property"
-        className="flex h-full w-full min-h-6 min-w-6 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text"
-      >
-        <Plus aria-hidden className="size-3.5" />
+      <PopoverTrigger aria-label={triggerLabel} title={triggerTitle} className={triggerClassName}>
+        {children}
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-64 p-2">
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5">
+      <PopoverContent align={align} sideOffset={sideOffset} className="w-64 p-2">
+        <form onSubmit={(event) => void form.submit(event)} className="flex flex-col gap-1.5">
           <Input
             autoFocus
             aria-label="Property name"
-            placeholder="Property name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setError(null)
-            }}
+            placeholder={placeholder}
+            value={form.name}
+            onChange={(event) => form.setName(event.target.value)}
             className="h-7 text-sm"
           />
           <Select
-            value={type}
+            value={form.type}
             items={INLINE_TYPE_LABELS}
             onValueChange={(value) => {
               const parsed = tagPropertyTypeSchema.safeParse(value)
               if (parsed.success) {
-                setType(parsed.data)
+                form.setType(parsed.data)
               }
             }}
           >
@@ -133,9 +175,9 @@ export function AddPropertyPopover({ onAdd, onEditSchema }: AddPropertyPopoverPr
               ))}
             </SelectContent>
           </Select>
-          {error === null ? null : (
+          {form.error === null ? null : (
             <p role="alert" className="text-xs text-destructive">
-              {error}
+              {form.error}
             </p>
           )}
           <div className="flex items-center justify-between pt-0.5">
@@ -143,7 +185,7 @@ export function AddPropertyPopover({ onAdd, onEditSchema }: AddPropertyPopoverPr
               type="button"
               onClick={() => {
                 setOpen(false)
-                reset()
+                form.reset()
                 onEditSchema()
               }}
               className="text-xs text-text-muted transition-colors hover:text-text"
@@ -152,7 +194,7 @@ export function AddPropertyPopover({ onAdd, onEditSchema }: AddPropertyPopoverPr
             </button>
             <button
               type="submit"
-              disabled={name.trim() === '' || saving}
+              disabled={!form.canSubmit}
               className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-soft-text transition-opacity hover:opacity-80 disabled:opacity-50"
             >
               Add

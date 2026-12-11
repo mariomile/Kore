@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { QUICK_PROPERTY_TYPES, type TagProperty, type TagPropertyType } from '@kore/core'
+import { useAddPropertyForm } from '@/components/all-notes/add-property-popover'
 import { Check, ChevronLeft, Pencil, Settings, Trash } from '@/components/icons'
 import { PROPERTY_TYPE_ICONS } from '@/components/tags/property-type-icons'
 import { PROPERTY_TYPE_LABELS } from '@/components/tags/tag-config-drafts'
@@ -271,34 +272,11 @@ export function MobileAddPropertySheet({
   onAdd,
   onEditSchema,
 }: MobileAddPropertySheetProps): ReactElement {
-  const [name, setName] = useState('')
-  const [type, setType] = useState<TagPropertyType>('text')
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  const reset = (): void => {
-    setName('')
-    setType('text')
-    setError(null)
-    setSaving(false)
-  }
-
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    if (name.trim() === '' || saving) {
-      return
-    }
-    setSaving(true)
-    try {
-      await onAdd(name, type)
-      haptic('success')
-      onOpenChange(false)
-      reset()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-      setSaving(false)
-    }
-  }
+  const form = useAddPropertyForm(onAdd, () => {
+    haptic('success')
+    onOpenChange(false)
+  })
+  const { reset } = form
 
   return (
     <Drawer
@@ -328,7 +306,7 @@ export function MobileAddPropertySheet({
         </div>
 
         <div className="flex max-h-[65dvh] flex-col gap-5 overflow-y-auto px-4 pt-3 pb-8">
-          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+          <form onSubmit={(event) => void form.submit(event)} className="flex flex-col gap-4">
             <SettingsGroup header={`New #${tag} property`}>
               <div className="flex items-center gap-2 px-3 py-2">
                 <input
@@ -337,38 +315,35 @@ export function MobileAddPropertySheet({
                   aria-label="Property name"
                   enterKeyHint="done"
                   placeholder="Property name"
-                  value={name}
-                  onChange={(event) => {
-                    setName(event.target.value)
-                    setError(null)
-                  }}
+                  value={form.name}
+                  onChange={(event) => form.setName(event.target.value)}
                   className="h-10 min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-text-muted"
                 />
                 <button
                   type="submit"
-                  disabled={name.trim() === '' || saving}
+                  disabled={!form.canSubmit}
                   className="flex h-8 shrink-0 items-center rounded-full bg-accent-fill px-3.5 text-[13px] font-medium text-text-on-brand disabled:opacity-40"
                 >
                   Add
                 </button>
               </div>
             </SettingsGroup>
-            {error === null ? null : (
+            {form.error === null ? null : (
               <p role="alert" className="px-2 text-[13px] text-destructive">
-                {error}
+                {form.error}
               </p>
             )}
             <SettingsGroup header="Type">
               {QUICK_PROPERTY_TYPES.map((entry) => {
                 const Glyph = PROPERTY_TYPE_ICONS[entry]
-                const selected = entry === type
+                const selected = entry === form.type
                 return (
                   <button
                     key={entry}
                     type="button"
                     onClick={() => {
                       haptic('selection')
-                      setType(entry)
+                      form.setType(entry)
                     }}
                     className="flex min-h-11 w-full items-center gap-3 px-3.5 text-left text-[15px] text-text active:bg-surface-hover"
                   >

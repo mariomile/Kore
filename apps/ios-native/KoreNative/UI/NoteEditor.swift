@@ -593,26 +593,39 @@ struct NoteEditor: UIViewRepresentable {
             }
             chrome.jump = { [weak self] location in (self?.textView as? NoteTextView)?.reveal(location) }
             NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] note in
-                guard let self, let changed = note.object as? String, changed == self.path, let view = self.textView else { return }
-                // Sync and the lists say a note changed when its file was only
-                // touched, or rewritten with what this page already shows (a
-                // pull of our own push, a retried run). Reloading then threw
-                // the whole layout away under the reader's finger: blank
-                // stretches, and the page back at the top.
-                // A file that is gone reads as empty, as load() reads it: a
-                // note deleted elsewhere must leave this page, or the next
-                // keystroke would write it back on every device.
-                let disk = (try? self.vault.read(self.path)) ?? ""
-                guard disk != self.base else {
-                    ScrollProbe.log("disk_change_ignored \(self.path)")
-                    return
-                }
-                let caret = view.selectedRange
-                if toDisk(saved(view.textStorage.string)) == self.base {
-                    self.reloadKeepingPlace(caret: caret)
-                } else {
-                    self.mergeFromDisk(caret: caret.location)
-                }
+                guard let self, let changed = note.object as? String, changed == self.path else { return }
+                self.diskChanged()
+            }
+        }
+
+        /// A file change that arrived while a word was being composed,
+        /// applied once it is committed.
+        private var diskChangeWaiting = false
+
+        private func diskChanged() {
+            guard let view = self.textView else { return }
+            // Never under marked text (Japanese, Chinese, dictation):
+            // reloading or merging there broke the composition.
+            if view.markedTextRange != nil { diskChangeWaiting = true; return }
+            diskChangeWaiting = false
+            // Sync and the lists say a note changed when its file was only
+            // touched, or rewritten with what this page already shows (a
+            // pull of our own push, a retried run). Reloading then threw
+            // the whole layout away under the reader's finger: blank
+            // stretches, and the page back at the top.
+            // A file that is gone reads as empty, as load() reads it: a
+            // note deleted elsewhere must leave this page, or the next
+            // keystroke would write it back on every device.
+            let disk = (try? self.vault.read(self.path)) ?? ""
+            guard disk != self.base else {
+                ScrollProbe.log("disk_change_ignored \(self.path)")
+                return
+            }
+            let caret = view.selectedRange
+            if toDisk(saved(view.textStorage.string)) == self.base {
+                self.reloadKeepingPlace(caret: caret)
+            } else {
+                self.mergeFromDisk(caret: caret.location)
             }
         }
 
@@ -793,6 +806,7 @@ struct NoteEditor: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
+            if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
             web?.textChanged()
             if let player { DispatchQueue.main.async { player.follow() } }
             refreshMoments(in: textView)
@@ -2586,6 +2600,8 @@ struct NoteEditor: UIViewRepresentable {
             pendingSave?.cancel()
             pendingSave = nil
             guard !retired, let shown = textView?.textStorage.string else { return }
+            // A word still being composed is not text yet: save once it is.
+            if textView?.markedTextRange != nil { scheduleSave(); return }
             // What load showed for the file, untouched: nothing to write (a
             // whitespace-only file shown as an empty bullet stays as it is).
             guard shown != Self.seeded(fromDisk(base)) || seedText != nil else { return }

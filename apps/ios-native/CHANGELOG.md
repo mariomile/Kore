@@ -19,6 +19,7 @@ A round of fixes to the editor, each one found by an automated test that now gua
 - Links whose address has parentheses (like Wikipedia's) work whole. Bold words inside a link stay bold, italic right after bold shows, and an escaped star stays a star.
 - Return while the [[ suggestions are showing picks the first note. When two notes share a name, the link names the folder, so it opens the one you picked.
 - With a keyboard, shortcuts now match Kore on the Mac: Cmd-1 to 6 for headings and Cmd-0 for text, Shift-Cmd-7, 8 and 9 for numbered, bulleted and checklists, Option-Up and Down to move a line, Tab and Shift-Tab to indent.
+- Typing in Japanese, Chinese or Korean, or dictating, is never interrupted: a change synced from another device and the autosave both wait until the word is committed, so no half-composed word is ever saved.
 - Saving is safer. If a save fails, the next edit tries again and nothing is lost. A note you only open and close is never rewritten. Notes written with Windows line endings keep them.
 
 ## 0.3.4

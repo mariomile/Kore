@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-11: Kore Native 0.3.5 editor batch 1 (branch claude/project-thread-8mb9ds, not master)
+
+- Zero-bug editor program: `apps/ios-native/bench/editor-use-cases.md` lists 476 use and edge cases (244 covered, 82 fixed, 150 untested, all UI-kind: gestures, IME, rotation, hardware keyboard, blocks). Root causes fixed are listed at its top.
+- Tests: `EditorHarness` hosts the real editor; `EditorKeysTests`, `EditorContentTests`, `CaretRectTests`, `EditorUndoRegressionTests`, and `EditorFuzzTests` (random edit sequences, `KORE_FUZZ_SEQUENCES`, default 2000; invariants: no crash, file equals text, stable reopen, full caret inside the container, undo-all exact). `FuzzShrinkTests` shrinks failing seeds (`KORE_SHRINK=seed,seed`).
+- Verified: KoreNativeUnit 301 green; fuzz 2000 green (0 failures in 2000 sequences); EditorIMETests 7 green.
+- Next: UI-test the 158 rows, then About this note, then What's new (Tauri #918), then pinch and trail.
+
 ## 2026-12-10 — Kore Native 0.3.4 work (branch claude/project-thread-8mb9ds, not master)
 
 - Drag any block to a day (header reads "Move to Fri, Dec 11"), hold a word to link it (lens with type and folder; carry up still moves the block), agent ink from the Kore Cloud feed (away card on today, marks with Keep, Undo, Why, See changes), per docs/agent-attribution.md "On a client without git".

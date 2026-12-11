@@ -1,6 +1,6 @@
 # Kore Native editor: use-case and edge-case matrix
 
-Rows: 476 · covered: 238 · fixed: 80 · untested: 158
+Rows: 476 · covered: 244 · fixed: 82 · untested: 150
 
 Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29, PST 29, UND 26, PCK 38, IME 20, KBD 27, BLK 21, CON 17, SHP 19, TXT 14, LIF 11, AGT 8
 
@@ -10,6 +10,7 @@ Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29,
 - A block's cached range grew when typing right at its end, so the line under the properties was folded into them.
 - Moving the caret between the empty last line and the line above skipped the restyle (both clamped to the same line).
 - The caret could rest inside a numbered item's collapsed indent.
+- A file change or an autosave arriving while a word was still being composed (Japanese, Chinese, dictation) broke the composition or saved half a word. Both now wait for the commit.
 - A command that leaves the selection where it was (tick a task, make an item a heading) never told the styler where the caret was, so its line stayed styled as away from it. The styler now follows the real selection after every change.
 - UIKit's own Undo puts text back through the editor delegate, and Return or Backspace rules ran on it: undo wrote "- " twice.
 - Backspace, Return and Tab rules for markers, quotes, numbered lists, code fences, tables and the properties block (renumbering, outdent before removing a marker, fences never joined).
@@ -466,17 +467,17 @@ Marked text must never be rewritten or restyled until committed (styler.composin
 
 | ID | Case | Expected (spec ref) | Test kind | Test | Status |
 |---|---|---|---|---|---|
-| IME-01 | Japanese kana composition `にほん` -> `日本` | No restyle or list continuation fires on marked text; the committed text is intact; one undo group | ui | todo | untested |
-| IME-02 | Chinese Pinyin composition with a candidate bar | Same; Return that commits a candidate is not a list Return (no new bullet) | ui | todo | untested |
-| IME-03 | Korean Hangul composition in a bullet | Syllables compose; list marker unaffected; no stray hidden marker caret jump | ui | todo | untested |
-| IME-04 | CJK composition with Space/Return while the caret is on an empty bullet | Return commits the composition only | ui | todo | untested |
-| IME-05 | IME composition at the end of a heading | Heading style stays; finishComposing restyles once at the end | ui | todo | untested |
+| IME-01 | Japanese kana composition `にほん` -> `日本` | No restyle or list continuation fires on marked text; the committed text is intact; one undo group | unit | `EditorIMETests.testIME01_kanaCompositionCommitsIntactAndUndoesInOne` | covered |
+| IME-02 | Chinese Pinyin composition with a candidate bar | Same; Return that commits a candidate is not a list Return (no new bullet) | unit | `EditorIMETests.testIME04_returnThatCommitsACandidateIsNotAListReturn` | covered |
+| IME-03 | Korean Hangul composition in a bullet | Syllables compose; list marker unaffected; no stray hidden marker caret jump | unit | `EditorIMETests.testIME03_hangulInABulletKeepsTheMarker` | covered |
+| IME-04 | CJK composition with Space/Return while the caret is on an empty bullet | Return commits the composition only | unit | `EditorIMETests.testIME04_returnThatCommitsACandidateIsNotAListReturn` | covered |
+| IME-05 | IME composition at the end of a heading | Heading style stays; finishComposing restyles once at the end | unit | `EditorIMETests.testIME05_compositionAtTheEndOfAHeadingKeepsItsStyle` | covered |
 | IME-06 | Composition at a `[[` position | Link picker waits until composition ends | ui | todo | untested |
-| IME-07 | External file change arrives mid-composition | Reload/merge is deferred until the composition commits, never inserted into marked text | ui | todo | untested |
+| IME-07 | External file change arrives mid-composition | Reload/merge is deferred until the composition commits, never inserted into marked text | unit | `EditorIMETests.testIME07_aFileChangeMidCompositionWaitsForTheCommit` | fixed |
 | IME-08 | Dictation into a paragraph | Text flows in; the styler holds until dictation ends; no duplicate words | ui | todo | untested |
 | IME-09 | Dictation "new line" / "new paragraph" at a bullet end | Behaves as Return: continues the list once | ui | todo | untested |
-| IME-10 | Dictation while the autosave fires | Save writes committed text only; the file never holds a half-composed state | ui | todo | untested |
-| IME-11 | Autocorrect fixes a word `teh ` -> `the ` | Corrected, one undo step; hidden syntax around it unaffected | ui | todo | untested |
+| IME-10 | Dictation while the autosave fires | Save writes committed text only; the file never holds a half-composed state | unit | `EditorIMETests.testIME10_aSaveDuringCompositionWritesNoHalfComposedText` | fixed |
+| IME-11 | Autocorrect fixes a word `teh ` -> `the ` | Corrected, one undo step; hidden syntax around it unaffected | unit | `EditorIMETests.testIME11_autocorrectIsOneUndoStep` | covered |
 | IME-12 | Autocorrect inside `**bo\|ld**` and `[[Li\|nk]]` | Does not rewrite inside link and code runs (spellcheck/autocorrect follow prefs, NoteEditor.swift:275-276) | ui | todo | untested |
 | IME-13 | Spell-check underline on a misspelled word in a heading | Underline drawn; hidden syntax never underlined | ui | todo | untested |
 | IME-14 | Spell-check does not flag URLs, tags, wikilinks, code | No red underlines inside `https://`, `#tag`, `[[Link]]`, code | ui | todo | untested |

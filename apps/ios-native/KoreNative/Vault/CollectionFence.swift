@@ -1,0 +1,153 @@
+import Foundation
+
+/// A ` ```collection ` fence in a note: a live view of a type's notes with
+/// its own layout, sorts, grouping, filters and hidden fields, every line
+/// plain text any editor can change (core's tags/collection-embed.ts).
+struct CollectionFence: Equatable, Sendable {
+    enum Selection: Equatable, Sendable {
+        case tag(String)
+        /// `collection: <note>`: a reusable definition note's selection.
+        case definition(String)
+    }
+
+    /// The layouts a fence can ask for; anything else reads as a table.
+    static let layouts: [SavedView.Layout] = [.table, .board, .calendar, .grid]
+
+    var selection: Selection
+    var view: SavedView.Layout = .table
+    var sorts: [ViewSort] = []
+    /// The table's grouping, or the board's lanes.
+    var group: String?
+    var match: FilterMatch = .all
+    var filters: [ViewFilter] = []
+    var hidden: [String] = []
+
+    /// The fence's body read line by line; nil when it names no collection
+    /// (the fence then stays code). Malformed lines are skipped.
+    static func parse(_ body: String) -> CollectionFence? {
+        var selection: Selection?
+        var fence = CollectionFence(selection: .tag(""))
+        for raw in body.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            guard let colon = line.firstIndex(of: ":") else {
+                let bare = line.hasPrefix("#") ? String(line.dropFirst()) : line
+                if selection == nil, isTag(bare) { selection = .tag(bare) }
+                continue
+            }
+            if line.hasPrefix("#") { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            value = value.replacingOccurrences(of: #"^['"]|['"]$"#, with: "", options: .regularExpression)
+            switch key {
+            case "tag":
+                let tag = value.hasPrefix("#") ? String(value.dropFirst()) : value
+                if isTag(tag) { selection = .tag(tag) }
+            case "collection" where !value.isEmpty:
+                selection = .definition(value)
+            case "view":
+                if let layout = SavedView.Layout(rawValue: value), layouts.contains(layout) { fence.view = layout }
+            case "sort":
+                if let sort = sort(value) { fence.sorts.append(sort) }
+            case "match":
+                fence.match = value.lowercased() == "any" ? .any : .all
+            case "group":
+                if isKey(value) { fence.group = value }
+            case "filter":
+                if let filter = filter(value) { fence.filters.append(filter) }
+            case "hide":
+                if isKey(value), !fence.hidden.contains(value) { fence.hidden.append(value) }
+            default:
+                break
+            }
+        }
+        guard let selection else { return nil }
+        fence.selection = selection
+        return fence
+    }
+
+    /// The body, defaults left out, as core writes it.
+    var body: String {
+        var lines: [String]
+        switch selection {
+        case .tag(let tag): lines = ["tag: \(tag)"]
+        case .definition(let reference): lines = ["collection: \(reference)"]
+        }
+        if view != .table { lines.append("view: \(view.rawValue)") }
+        for sort in sorts { lines.append("sort: \(sort.key)\(sort.ascending ? "" : " desc")") }
+        if let group { lines.append("group: \(group)") }
+        if match == .any { lines.append("match: any") }
+        for filter in filters {
+            switch filter.op {
+            case .empty: lines.append("filter: \(filter.key) is empty")
+            case .notEmpty: lines.append("filter: \(filter.key) is set")
+            case .is: lines.append("filter: \(filter.key) = \(filter.text)")
+            case .contains: lines.append("filter: \(filter.key) ~ \(filter.text)")
+            case .gt: lines.append("filter: \(filter.key) > \(filter.text)")
+            case .lt: lines.append("filter: \(filter.key) < \(filter.text)")
+            }
+        }
+        for key in hidden where Self.isKey(key) { lines.append("hide: \(key)") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The whole fence, ready to put in a note.
+    var block: String { "```collection\n\(body)\n```" }
+
+    /// The fence as a saved view, for the type page's options sheet.
+    var lens: SavedView {
+        SavedView(id: "fence", name: "This view", view: view, sorts: sorts,
+                  group: view == .board ? group : nil, tableGroup: view == .board ? nil : group,
+                  match: match, filters: filters)
+    }
+
+    /// The fence after the options sheet changed its view.
+    func with(_ lens: SavedView) -> CollectionFence {
+        var next = self
+        next.view = Self.layouts.contains(lens.view) ? lens.view : .table
+        next.sorts = lens.sorts
+        next.group = lens.view == .board ? lens.group : lens.tableGroup
+        next.match = lens.match
+        next.filters = lens.filters
+        return next
+    }
+
+    // MARK: Lines
+
+    private static func sort(_ value: String) -> ViewSort? {
+        let parts = value.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        guard let key = parts.first, parts.count <= 2 else { return nil }
+        if parts.count == 2, !["asc", "desc"].contains(parts[1].lowercased()) { return nil }
+        return ViewSort(key: key, ascending: parts.count == 1 || parts[1].lowercased() == "asc")
+    }
+
+    private static func filter(_ value: String) -> ViewFilter? {
+        let value = value.trimmingCharacters(in: .whitespaces)
+        if let m = value.range(of: #"^(\S+)\s+is\s+(empty|set)$"#, options: [.regularExpression, .caseInsensitive]) {
+            let parts = value[m].split(separator: " ").map(String.init)
+            guard isKey(parts[0]) else { return nil }
+            return ViewFilter(key: parts[0], op: parts[2].lowercased() == "set" ? .notEmpty : .empty, text: "")
+        }
+        guard let glyph = value.firstIndex(where: { "=~><".contains($0) }) else { return nil }
+        let key = value[..<glyph].trimmingCharacters(in: .whitespaces)
+        let text = value[value.index(after: glyph)...].trimmingCharacters(in: .whitespaces)
+        guard isKey(key), !key.contains(" "), !text.isEmpty else { return nil }
+        let op: ViewFilter.Operator = switch value[glyph] {
+        case "=": .is
+        case "~": .contains
+        case ">": .gt
+        default: .lt
+        }
+        return ViewFilter(key: key, op: op, text: text)
+    }
+
+    /// A tag name: letters, digits, `_`, `-` and `/` between segments.
+    static func isTag(_ s: String) -> Bool {
+        !s.isEmpty && s.range(of: #"^[\p{L}\p{N}_-]+(/[\p{L}\p{N}_-]+)*$"#, options: .regularExpression) != nil
+    }
+
+    /// A property key, or one of the built-in `$title` / `$updated`.
+    static func isKey(_ s: String) -> Bool {
+        !s.isEmpty && s.range(of: #"^\$?[\p{L}\p{N}_][\p{L}\p{N}_ .-]*$"#, options: .regularExpression) != nil
+    }
+}

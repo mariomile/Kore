@@ -1079,7 +1079,8 @@ struct NoteEditor: UIViewRepresentable {
             if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
             guard let found, found.range.location != slashClosed else { hideSlash(); return }
             if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: vault) }
-            let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) }).filter { $0.matches(found.query) }
+            let types = (chrome.store?.types ?? []).map { SlashMenu.Command.collection($0.tag, $0.name) }
+            let commands = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types).filter { $0.matches(found.query) }
             guard !commands.isEmpty else { hideSlash(); return }
             slash = found
             let menu: SlashMenu
@@ -1209,6 +1210,9 @@ struct NoteEditor: UIViewRepresentable {
                 insertBlock(EmbedSyntax.htmlFence, caret: 22, gap: true, in: view)
             case .template(let path, _):
                 insertTemplate(path, in: view)
+            case .collection(let tag, _):
+                let block = CollectionFence(selection: .tag(tag)).block + "\n"
+                insertBlock(block, caret: (block as NSString).length, gap: true, in: view)
             }
             textViewDidChange(view)
         }

@@ -23,10 +23,10 @@ struct OnThisDay: Equatable {
 final class CreatedDays {
     static let shared = CreatedDays()
     private var key: (root: URL, revision: Int, count: Int)?
-    private var days: [String: String] = [:]
-    private var building: Task<[String: String], Never>?
+    private var days: [String: [String]] = [:]
+    private var building: Task<[String: [String]], Never>?
 
-    func days(in store: VaultStore) async -> [String: String] {
+    func days(in store: VaultStore) async -> [String: [String]] {
         let now = (store.vault.root, store.revision, store.notes.count)
         if let key, key == now { return days }
         if let building { return await building.value }
@@ -41,8 +41,10 @@ final class CreatedDays {
 }
 
 extension Vault {
-    nonisolated func createdDays(of paths: [String]) -> [String: String] {
-        var out = [String?](repeating: nil, count: paths.count)
+    /// Every `created:` and `date:` day of each note: core takes the earliest
+    /// of those on the asked calendar day (`min(madeDay)`), not the first key.
+    nonisolated func createdDays(of paths: [String]) -> [String: [String]] {
+        var out = [[String]](repeating: [], count: paths.count)
         out.withUnsafeMutableBufferPointer { buffer in
             let buffer = buffer
             DispatchQueue.concurrentPerform(iterations: paths.count) { i in
@@ -55,12 +57,12 @@ extension Vault {
                     guard line.hasPrefix("created:") || line.hasPrefix("date:") else { continue }
                     let value = line.drop { $0 != ":" }.dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
                     let day = String(value.prefix(10))
-                    if day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { buffer[i] = day; break }
+                    if day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { buffer[i].append(day) }
                 }
             }
         }
-        var map: [String: String] = [:]
-        for (i, day) in out.enumerated() { if let day { map[paths[i]] = day } }
+        var map: [String: [String]] = [:]
+        for (i, days) in out.enumerated() where !days.isEmpty { map[paths[i]] = days }
         return map
     }
 }
@@ -75,8 +77,10 @@ extension VaultStore {
         let byPath = Dictionary(notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         var result = OnThisDay()
         var years: [Int: (daily: NoteSummary?, made: [NoteSummary])] = [:]
-        for (path, made) in await CreatedDays.shared.days(in: self) where made.hasSuffix(monthDay) && made <= iso {
-            guard let note = byPath[path], daily.date(of: path) == nil else { continue }
+        for (path, days) in await CreatedDays.shared.days(in: self) {
+            guard let made = days.filter({ $0.hasSuffix(monthDay) && $0 <= iso }).min() else { continue }
+            // Notes only: not a daily, not a template (core: kind = 'note').
+            guard let note = byPath[path], daily.date(of: path) == nil, !NoteTemplates.isTemplate(path, in: vault) else { continue }
             if made == iso { result.made.append(note) } else { years[Int(made.prefix(4)) ?? 0, default: (nil, [])].made.append(note) }
         }
         for back in 1...50 {
@@ -84,6 +88,13 @@ extension VaultStore {
             let path = daily.path(for: earlier)
             if let note = byPath[path], !note.preview.isEmpty {
                 years[year - back, default: (nil, [])].daily = note
+            } else {
+                // That year's daily still in iCloud: asked for, and the
+                // section reads again once it lands (the list reloads).
+                let url = vault.url(for: path)
+                if Vault.present(url), !FileManager.default.fileExists(atPath: url.path) {
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                }
             }
         }
         result.made.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }

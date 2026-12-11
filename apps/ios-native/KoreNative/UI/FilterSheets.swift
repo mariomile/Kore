@@ -10,6 +10,8 @@ private struct ChoiceRow: View {
     var icon: String?
     var detail: String?
     let chosen: Bool
+    /// An icon in place of the check (a sort's direction arrow).
+    var trailing: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -24,7 +26,7 @@ private struct ChoiceRow: View {
                     Text(detail).font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.textMuted)).monospacedDigit()
                 }
                 if chosen, detail == nil {
-                    KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
+                    KoreIcon(name: trailing ?? "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
                 }
             }
             .frame(minHeight: 44)
@@ -240,5 +242,38 @@ struct FolderActionsSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
+    }
+}
+
+/// The ⋯ on Incoming backlinks (Kore's backlinks-menu-sheet): Expand all and
+/// Collapse all close it; a sort applies at once, and a second tap on the
+/// active one flips its direction, so it stays open for that.
+struct BacklinksOptionsSheet: View {
+    @Binding var sort: String
+    let setAll: (Bool) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ChoiceRow(label: "Expand all", chosen: false) { setAll(true) }
+                    ChoiceRow(label: "Collapse all", chosen: false) { setAll(false) }
+                }
+                Section {
+                    let active = BacklinkSort.parts(sort)
+                    ForEach(BacklinkSort.Field.allCases, id: \.self) { field in
+                        ChoiceRow(label: field.label, icon: nil, detail: nil, chosen: active.field == field,
+                                  trailing: active.field == field ? (active.ascending ? "ArrowUp" : "ArrowDown") : nil) {
+                            sort = BacklinkSort.pick(sort, field)
+                        }
+                    }
+                }
+            }
+            .koreList()
+            .navigationTitle("Incoming backlinks")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+        .koreFeedback(.selection, trigger: sort)
     }
 }

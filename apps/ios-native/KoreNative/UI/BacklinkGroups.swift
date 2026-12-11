@@ -8,34 +8,52 @@ import SwiftUI
 struct BacklinksFooter: View {
     let model: NoteChromeModel
     @AppStorage("kore.backlinks.expanded") private var expanded = true
+    @AppStorage("kore.backlinks.sort") private var sort = BacklinkSort.initial
     @State private var shown = Self.page
+    @State private var options = false
+    /// Expand all / Collapse all: every group follows once per press.
+    @State private var all = (open: true, count: 0)
 
     private static let page = 5
 
     var body: some View {
-        if let links = model.backlinks, !links.isEmpty {
+        if let unsorted = model.backlinks, !unsorted.isEmpty {
+            let links = BacklinkSort.sorted(unsorted, by: sort)
             VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    withAnimation(.snappy) { expanded.toggle() }
-                } label: {
-                    HStack(spacing: Tokens.space2) {
-                        KoreIcon(name: "ChevronRight", size: 16)
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                        Text(links.count == 1 ? "Incoming backlink (1)" : "Incoming backlinks (\(links.count))")
-                            .font(.inter(14, .medium))
-                        Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Button {
+                        withAnimation(.snappy) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: Tokens.space2) {
+                            KoreIcon(name: "ChevronRight", size: 16)
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                            Text(links.count == 1 ? "Incoming backlink (1)" : "Incoming backlinks (\(links.count))")
+                                .font(.inter(14, .medium))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                    // Kore's ⋯: Expand all, Collapse all, then the sorts.
+                    Button { options = true } label: {
+                        KoreIcon(name: "MoreHorizontal", size: 16)
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Backlinks options")
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
 
                 ForEach(links.prefix(shown)) { link in
                     // 16pt chevron + 8pt gap: titles line up with the header's label.
-                    BacklinkGroup(link: link, model: model, sectionExpanded: expanded, first: link.id == links.first?.id)
+                    BacklinkGroup(link: link, model: model, sectionExpanded: expanded, all: all, first: link.id == links.first?.id)
                         .padding(.leading, 24)
                 }
                 if links.count > shown {
@@ -55,6 +73,15 @@ struct BacklinksFooter: View {
             .padding(.horizontal, Tokens.space4)
             .padding(.top, Tokens.space6)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .sheet(isPresented: $options) {
+                BacklinksOptionsSheet(sort: $sort) { open in
+                    withAnimation(.snappy) {
+                        expanded = true
+                        all = (open, all.count + 1)
+                    }
+                    options = false
+                }
+            }
         }
     }
 }
@@ -64,15 +91,17 @@ private struct BacklinkGroup: View {
     let link: Backlink
     let model: NoteChromeModel
     let sectionExpanded: Bool
+    var all: (open: Bool, count: Int) = (true, 0)
     let first: Bool
     @State private var open: Bool
     /// The block around each link here (Tauri's block context), read when the group opens.
     @State private var snippets: [String]?
 
-    init(link: Backlink, model: NoteChromeModel, sectionExpanded: Bool, first: Bool) {
+    init(link: Backlink, model: NoteChromeModel, sectionExpanded: Bool, all: (open: Bool, count: Int), first: Bool) {
         self.link = link
         self.model = model
         self.sectionExpanded = sectionExpanded
+        self.all = all
         self.first = first
         _open = State(initialValue: sectionExpanded)
     }
@@ -124,6 +153,7 @@ private struct BacklinkGroup: View {
             }
         }
         .onChange(of: sectionExpanded) { _, now in withAnimation(.snappy) { open = now } }
+        .onChange(of: all.count) { _, _ in withAnimation(.snappy) { open = all.open } }
         .task(id: open) {
             guard open, snippets == nil, let vault = model.vault else { return }
             let stem = ((model.path as NSString).lastPathComponent as NSString).deletingPathExtension

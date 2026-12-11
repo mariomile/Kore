@@ -16,7 +16,7 @@ extension VaultTools {
              ["tag": str("The type whose collection to list (case-insensitive, without the #)"),
               "sortBy": str("Property key to sort the rows by (a `key` from the collection schema). Omit for the default order (pinned first, then newest)."),
               "direction": ["type": "string", "enum": ["asc", "desc"], "description": "Sort direction (default asc)"],
-              "limit": int("How many rows to return, 1 to 100. Default 30.")], required: ["tag"]),
+              "limit": int("How many rows to return (default 30, at most 100)")], required: ["tag"]),
         tool("set_note_property", "Set one frontmatter property on a note, a collection cell edit. Private notes and reserved keys are refused. Use the property `key` from list_collection's schema. Pass clear=true to remove the property.",
              ["path": str("The note's path or title."), "key": str("The frontmatter property key to write (e.g. \"status\")"),
               "value": ["anyOf": [["type": "string"], ["type": "number"], ["type": "boolean"], ["type": "array", "items": ["type": "string"]]],
@@ -53,8 +53,8 @@ extension VaultTools {
         tool("close_loop", "Close a loop by its id with how it ended.",
              ["id": str("The loop's id (loop-…)"), "outcome": str("How it ended, one line")], required: ["id", "outcome"]),
         tool("record_decision", "Record a decision the user took as its own decision note in the vault's kit format. Only a decision actually taken, not a hypothesis.",
-             ["title": str("Short title"), "description": str("One line: what was decided about"), "decision": str("What was decided"), "context": str("Why it came up"),
-              "options": str("The options considered"), "tradeoffs": str("What it costs, what it buys")], required: ["title", "description", "decision"]),
+             ["title": str("Short title"), "description": str("One line: what was decided about (defaults to the decision itself)"), "decision": str("What was decided"), "context": str("Why it came up"),
+              "options": str("The options considered"), "tradeoffs": str("What it costs, what it buys")], required: ["title", "decision"]),
         tool("log_episode", "End a working session with one episode, the vault's kit format: a note of what you did and what you learned, linked to the notes it touched, each learned fact queued for the note it belongs in, and `next`: what is left to do, which the next agent sees first. Call it once, as your last step, after a session that read or changed the vault, never once per change. No transcripts, no secrets.",
              ["title": str("What the session was about, a few words"), "summary": str("What you did and agreed, one to three sentences"),
               "facts": ["type": "array", "items": ["type": "string"], "description": "What you learned, one fact each as `fact -> Note.md` (the note it belongs in), or `fact -> ?` when you do not know the note"],
@@ -84,7 +84,7 @@ extension VaultTools {
         func strings(_ key: String) -> [String] { (input[key] as? [String]) ?? [] }
         switch name {
         case "list_collection":
-            let limit = min(max((input["limit"] as? Int) ?? (input["limit"] as? Double).map(Int.init) ?? 30, 1), 100)
+            let limit = min(max((input["limit"] as? Int) ?? (input["limit"] as? Double).map { Int($0.rounded()) } ?? 30, 1), 100)
             return try listCollection(tag: try string("tag"), sortBy: optional("sortBy"), descending: optional("direction") == "desc", limit: limit)
         case "set_note_property":
             return try setNoteProperty(path: try string("path"), key: try string("key"), value: input["value"], clear: input["clear"] as? Bool ?? false)
@@ -219,6 +219,18 @@ extension VaultTools {
         }
     }
 
+    /// record_decision's one line: the one given, else the decision's first
+    /// line, cut at a word past 120 characters (PR 937, `decisionSummary`).
+    static func decisionDescription(_ given: String?, decision: String) -> String {
+        if let given, !given.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return given }
+        let first = (decision.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces)
+        guard first.count > 120 else { return first }
+        var cut = String(first.prefix(120))
+        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > 60 { cut = String(cut[..<space]) }
+        while cut.last?.isWhitespace == true { cut.removeLast() }
+        return cut + "\u{2026}"
+    }
+
     static func describeAsset(_ url: URL, description: String?) -> String {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         var lines = ["Type: \(url.pathExtension.lowercased()), \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))"]
@@ -265,7 +277,7 @@ extension VaultTools {
             case "close_loop":
                 written = try writer.closeLoop(id: try string("id"), outcome: try string("outcome"))
             case "record_decision":
-                written = try writer.recordDecision(title: try string("title"), description: try string("description"), decision: try string("decision"), context: optional("context"), options: optional("options"), tradeoffs: optional("tradeoffs"))
+                written = try writer.recordDecision(title: try string("title"), description: Self.decisionDescription(optional("description"), decision: try string("decision")), decision: try string("decision"), context: optional("context"), options: optional("options"), tradeoffs: optional("tradeoffs"))
             default:
                 // A cloud model only names notes it was allowed to see; drop a private one anyway.
                 written = try writer.logEpisode(title: try string("title"), summary: try string("summary"), facts: strings("facts"), next: strings("next"), touched: strings("touched").filter { resolve($0).map { !hidden($0) } ?? true })

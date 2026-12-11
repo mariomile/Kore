@@ -70,6 +70,10 @@ struct NoteEditorScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         // The bar stays: back, the outline and the note's actions are always one tap away.
         .toolbar { toolbarItems }
+        // Focus mode: the header steps away; its small bar keeps the way out.
+        .toolbar(FocusMode.shared.active ? .hidden : .automatic, for: .navigationBar)
+        .overlay(alignment: .topTrailing) { FocusModeBar().padding(.trailing, Tokens.space4).padding(.top, Tokens.space2) }
+        .onDisappear { FocusMode.shared.set(false) }
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
@@ -103,6 +107,10 @@ struct NoteEditorScreen: View {
                         Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
                     }
                     Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
+                    Button {
+                        withAnimation(.snappy) { FocusMode.shared.set(true) }
+                        chrome.focusEditor()
+                    } label: { Label("Focus mode", image: "Locate") }
                     Button { showBacklinks = true } label: {
                         Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
                     }
@@ -358,6 +366,19 @@ struct NoteEditor: UIViewRepresentable {
                 view.findInteraction?.presentFindNavigator(showingReplace: true)
             }
         }
+        // Focus mode ended (its bar, or leaving the note): every block lit again.
+        NotificationCenter.default.addObserver(forName: FocusMode.changed, object: nil, queue: .main) { [weak view] _ in
+            guard let view else { return }
+            MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
+        }
+        c.chrome.focusEditor = { [weak view, weak c] in
+            guard let view else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+                FocusMode.light(view, active: true)
+                c?.focusCount(view)
+            }
+        }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
@@ -437,6 +458,16 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, PHPickerViewControllerDelegate {
+        /// Focus mode's word count, once typing pauses (300 ms), never per key.
+        private var focusTimer: Timer?
+        func focusCount(_ view: UITextView) {
+            focusTimer?.invalidate()
+            focusTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak view] _ in
+                guard let view else { return }
+                MainActor.assumeIsolated { FocusMode.shared.report(String(NoteText.splitFrontmatter(view.textStorage.string).1)) }
+            }
+        }
+
         let path: String
         let vault: Vault
         let onSaved: (String, Vault.SaveOutcome) -> Void
@@ -848,6 +879,7 @@ struct NoteEditor: UIViewRepresentable {
             if let player { DispatchQueue.main.async { player.follow() } }
             refreshMoments(in: textView)
             placeholder?.isHidden = !textView.textStorage.string.isEmpty
+            if FocusMode.shared.active { focusCount(textView) }
             if let start = keyTyped, styler.editStarted >= start {
                 keyTyped = nil
                 // Main-thread work for this key alone (edit + styling), which a
@@ -2347,6 +2379,7 @@ struct NoteEditor: UIViewRepresentable {
                 textView.typingAttributes = styler.baseAttributes
             }
             (textView as? NoteTextView)?.updateCaret()
+            if FocusMode.shared.active { FocusMode.light(textView, active: true) }
             let selected = textView.selectedRange
             bar?.showFormats(selected.length > 0)
             if selected.length > 0 {

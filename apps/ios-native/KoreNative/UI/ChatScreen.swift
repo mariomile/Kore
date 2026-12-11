@@ -131,9 +131,17 @@ struct ChatScreen: View {
             if dictation.listening { draft = words }
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else { return .systemAction }
-            let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
-            if let path = VaultTools(vault: store.vault, allowPrivate: true).resolve(target) { openNote(path) }
+            let tools = VaultTools(vault: store.vault, allowPrivate: true)
+            if url.scheme == "kore-note" {
+                let target = String(url.absoluteString.dropFirst("kore-note://".count)).removingPercentEncoding ?? ""
+                if let path = tools.resolve(target) { openNote(path) }
+                return .handled
+            }
+            // A web or app link opens outside; a Markdown link to a note (a
+            // path, a Mac path, a file:// URL) opens the note, and one outside
+            // the vault does nothing (PR 937).
+            if let scheme = url.scheme?.lowercased(), scheme != "file" { return .systemAction }
+            if let path = AnswerLinks.note(for: url.absoluteString, roots: [store.vault.root.path], resolve: tools.resolve) { openNote(path) }
             return .handled
         })
         .koreFeedback(.success, trigger: chat.streaming) { was, now in was && !now }
@@ -657,8 +665,18 @@ private struct MessageView: View {
         } else {
             VStack(alignment: .leading, spacing: Tokens.space3) {
                 if !message.activity.isEmpty {
+                    let blocks = ActivityRuns.blocks(message.activity)
                     VStack(alignment: .leading, spacing: Tokens.space1) {
-                        ForEach(message.activity) { line in activityRow(line) }
+                        ForEach(blocks) { block in
+                            switch block {
+                            case .change(let line):
+                                if line.failed { FailedToolRow(line: line) } else { activityRow(line) }
+                            case .fold(let lines):
+                                ActivityFold(lines: lines, streaming: streaming, working: streaming && block.id == blocks.last?.id) { line in
+                                    if line.failed { FailedToolRow(line: line) } else { activityRow(line) }
+                                }
+                            }
+                        }
                     }
                 }
                 if !message.text.isEmpty {
@@ -731,6 +749,90 @@ private struct MessageView: View {
             .compactMap { $0.components(separatedBy: " (path:").first?.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")) }
         let words = String(text[..<range.lowerBound])
         return (words.isEmpty ? "" : words + "\n") + "Attached: " + names.joined(separator: ", ")
+    }
+}
+
+/// A run of read-only tool lines (PR 937): open while the answer streams,
+/// folded to "Worked · N steps" once it is done; a tap opens or folds it.
+struct ActivityFold<Row: View>: View {
+    let lines: [ToolActivity]
+    let streaming: Bool
+    /// Still at work on this run: "Working" with a spinner instead of the count.
+    let working: Bool
+    @ViewBuilder let row: (ToolActivity) -> Row
+    @State private var toggled: Bool?
+
+    private var open: Bool { toggled ?? streaming }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            Button {
+                withAnimation(.snappy) { toggled = !open }
+            } label: {
+                HStack(spacing: Tokens.space2) {
+                    if working { ProgressView().controlSize(.mini) }
+                    Text(working ? "Working" : ActivityRuns.title(lines.count)).font(.inter(13)).fixedSize()
+                    if !working, let note = ActivityRuns.failedNote(lines.filter(\.failed).count) {
+                        Text(note).font(.inter(13)).lineLimit(1)
+                    }
+                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
+                }
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("chat-activity-fold")
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open {
+                VStack(alignment: .leading, spacing: Tokens.space1) {
+                    ForEach(lines) { line in row(line) }
+                }
+                .padding(.leading, Tokens.space1)
+                .accessibilityLabel("Tool activity")
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// A tool call that didn't work, quietly (PR 937): "Couldn’t search" with a
+/// chevron; a tap shows what went wrong in a muted mono block under it.
+struct FailedToolRow: View {
+    let line: ToolActivity
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space1) {
+            Button {
+                withAnimation(.snappy) { open.toggle() }
+            } label: {
+                HStack(spacing: Tokens.space2) {
+                    KoreIcon(name: "Refresh", size: 14)
+                    Text(ActivityRuns.failedLabel(line.tool)).font(.inter(13)).lineLimit(1)
+                    KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
+                }
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("chat-failed-tool")
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open {
+                Text(line.summary)
+                    .font(Font(Tokens.mono(12)))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                    .padding(.leading, Tokens.space5)
+                    .accessibilityIdentifier("chat-failed-detail")
+                    .transition(.opacity)
+            }
+        }
     }
 }
 

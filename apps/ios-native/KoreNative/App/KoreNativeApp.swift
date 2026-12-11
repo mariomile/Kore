@@ -105,7 +105,7 @@ struct KoreNativeApp: App {
                                 if blocks.active {
                                     BlockActionBar()
                                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                                } else if !keyboard.visible {
+                                } else if !keyboard.visible, !FocusMode.shared.active {
                                     tabBar(vertical: false, chatZoom: chatZoom)
                                         .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
                                         .opacity(bar.hidden ? 0 : 1)

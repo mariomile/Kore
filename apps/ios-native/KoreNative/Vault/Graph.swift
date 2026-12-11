@@ -5,7 +5,56 @@ import SQLite3
 struct Backlink: Identifiable, Hashable, Sendable {
     let note: NoteSummary
     let context: String
+    /// How many times the source links here (the "Sort by number of mentions" key).
+    var mentions = 1
+    /// A daily source's day, else when it changed (the "Sort by date" key).
+    var date = Date.distantPast
     var id: String { note.id }
+}
+
+/// How the incoming backlinks are ordered (core's backlink-sort.ts), kept
+/// as `field-direction`: Mac and iPhone label the rows alike.
+enum BacklinkSort {
+    enum Field: String, CaseIterable { case title, date, mentions
+        var label: String {
+            switch self {
+            case .title: "Sort alphabetically"
+            case .date: "Sort by date"
+            case .mentions: "Sort by number of mentions"
+            }
+        }
+        /// Each field's natural first direction: A to Z, newest first, most mentioned first.
+        var ascending: Bool { self == .title }
+    }
+    static let initial = "date-desc"
+
+    static func parts(_ sort: String) -> (field: Field, ascending: Bool) {
+        let bits = sort.split(separator: "-")
+        let field = bits.first.flatMap { Field(rawValue: String($0)) } ?? .date
+        return (field, bits.count > 1 ? bits[1] == "asc" : field.ascending)
+    }
+
+    /// The sort after picking `field`: the active one flips, another starts in its natural direction.
+    static func pick(_ current: String, _ field: Field) -> String {
+        let active = parts(current)
+        let ascending = active.field == field ? !active.ascending : field.ascending
+        return "\(field.rawValue)-\(ascending ? "asc" : "desc")"
+    }
+
+    static func sorted(_ links: [Backlink], by sort: String) -> [Backlink] {
+        let (field, ascending) = parts(sort)
+        return links.sorted { a, b in
+            let order: ComparisonResult
+            switch field {
+            case .title: order = a.note.title.localizedStandardCompare(b.note.title)
+            case .date: order = a.date == b.date ? .orderedSame : (a.date < b.date ? .orderedAscending : .orderedDescending)
+            case .mentions: order = a.mentions == b.mentions ? .orderedSame : (a.mentions < b.mentions ? .orderedAscending : .orderedDescending)
+            }
+            // Ties by path, as core's keyset does.
+            if order == .orderedSame { return a.note.path < b.note.path }
+            return ascending ? order == .orderedAscending : order == .orderedDescending
+        }
+    }
 }
 
 /// One tag of the vault and how many notes carry it.
@@ -71,8 +120,18 @@ extension Vault {
         }
         hits.sort { day($0.note) > day($1.note) }
         return hits.map { hit in
-            Backlink(note: hit.note, context: linkContext(in: hit.note.path, near: hit.offset, stem: stem, title: title))
+            Backlink(note: hit.note, context: linkContext(in: hit.note.path, near: hit.offset, stem: stem, title: title),
+                     mentions: mentions(in: hit.note.path, stem: stem, title: title), date: day(hit.note))
         }
+    }
+
+    /// The `[[links]]` in a source that name this note (file name or title,
+    /// any alias text or heading after it); at least one.
+    private func mentions(in source: String, stem: String, title: String) -> Int {
+        guard let text = try? read(source) else { return 1 }
+        let keys = Set([stem, title].filter { !$0.isEmpty }).map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        guard let pattern = try? NSRegularExpression(pattern: "\\[\\[(?:\(keys))(?:[#|^][^\\]]*)?\\]\\]", options: .caseInsensitive) else { return 1 }
+        return max(1, pattern.numberOfMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length)))
     }
 
     private struct Source { let note: NoteSummary; let offset: Int? }

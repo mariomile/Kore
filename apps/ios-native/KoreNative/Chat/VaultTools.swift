@@ -23,16 +23,16 @@ struct VaultTools: Sendable {
 
     static let baseDefinitions: [[String: Any]] = [
         tool("search_notes", "Full-text search across the user's notes. Returns the best matches with their path, title and a preview. Search before answering anything about the user's own work, people or plans.",
-             ["query": str("Words to look for."), "limit": int("How many results, 1 to 20. Default 8.")], required: ["query"]),
+             ["query": str("Words to look for."), "limit": int("How many notes to return (default 8, at most 20)")], required: ["query"]),
         tool("read_notes", "Read whole notes. Pass paths from search results, or note titles.",
              ["paths": ["type": "array", "items": ["type": "string"], "description": "Note paths or titles, up to 5."]], required: ["paths"]),
         tool("list_recent_notes", "The notes edited most recently, newest first.",
-             ["limit": int("How many, 1 to 30. Default 10.")], required: []),
+             ["limit": int("How many notes to return (default 10, at most 30)")], required: []),
         tool("list_daily_notes", "The user's daily notes for the last days, newest first, with their text.",
              ["days": int("How many days back, 1 to 14. Default 3.")], required: []),
         tool("list_tags", "Every tag in the vault with how many notes carry it.", [:], required: []),
         tool("list_tasks", "Open tasks (unchecked checkboxes) across the vault, today's daily note first.",
-             ["limit": int("How many, 1 to 50. Default 20.")], required: []),
+             ["limit": int("How many tasks to return (default 20, at most 50)")], required: []),
         tool("add_to_today", "Add a line to the end of today's daily note, as a task when asked.",
              ["text": str("The line to add, plain text."), "task": ["type": "boolean", "description": "Add it as an open task."]], required: ["text"]),
         tool("append_to_note", "Add Markdown to the end of an existing note.",
@@ -75,7 +75,8 @@ struct VaultTools: Sendable {
             return v
         }
         func number(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int {
-            let v = (input[key] as? Int) ?? (input[key] as? Double).map(Int.init) ?? fallback
+            // A limit past the bounds is clamped and a fraction rounded, never refused (PR 937).
+            let v = (input[key] as? Int) ?? (input[key] as? Double).map { Int($0.rounded()) } ?? fallback
             return min(max(v, range.lowerBound), range.upperBound)
         }
         switch name {

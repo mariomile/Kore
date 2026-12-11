@@ -1,10 +1,17 @@
-import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
+import {
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactElement,
+} from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
 import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
-import { HistoryTrail } from '@/components/history-trail'
 import { useSwipeBack } from '@/components/swipe-back'
 import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-views'
 import { RouterAt, useRouter } from '@/routing/router'
@@ -99,24 +106,19 @@ export function RouteContent(): ReactElement {
   const notePath = route.kind === 'note' ? route.path : null
   const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
   const swiping = swipe !== 'idle'
-  return (
-    <div ref={surface} data-swipe={swipe} className="relative h-full overflow-hidden">
-      {/* Note routes render through the pane's warm notes, so a tab shown
-          again is not rebuilt; every other route renders here. */}
-      <RevealedWarmNoteContext value={swiping ? backNotePath : null}>
-        <WarmNoteViews activePath={notePath} backPath={backNotePath} />
-      </RevealedWarmNoteContext>
-      {swiping && backRoute !== null && backRoute.kind !== 'note' ? (
-        // Any other page Back lands on is drawn only while a swipe shows it.
-        <div aria-hidden inert className="absolute inset-0">
-          <RouterAt route={backRoute}>
-            <Suspense fallback={null}>
-              <RouteView />
-            </Suspense>
-          </RouterAt>
-        </div>
-      ) : null}
-      {notePath === null && (
+  // Any page Back lands on that is not a warm note is built only once a
+  // swipe shows it: deferred, so building it (the daily stream is heavy)
+  // yields to the frames of the slide instead of freezing its start.
+  const drawBack = useDeferredValue(swiping)
+  // The page on screen and the warm notes do not change while a swipe
+  // starts and ends, so they are not re-rendered when it does.
+  const warmNotes = useMemo(
+    () => <WarmNoteViews activePath={notePath} backPath={backNotePath} />,
+    [notePath, backNotePath],
+  )
+  const page = useMemo(
+    () =>
+      notePath === null ? (
         <div className="kore-swipe-page h-full">
           <PaneErrorBoundary
             resetKey={JSON.stringify(route)}
@@ -128,8 +130,27 @@ export function RouteContent(): ReactElement {
             </Suspense>
           </PaneErrorBoundary>
         </div>
-      )}
-      <HistoryTrail swiping={swiping} />
+      ) : null,
+    [notePath, route],
+  )
+  return (
+    // `data-swipe` is the swipe's own, set by useSwipeBack.
+    <div ref={surface} className="relative h-full overflow-hidden">
+      {/* Note routes render through the pane's warm notes, so a tab shown
+          again is not rebuilt; every other route renders here. */}
+      <RevealedWarmNoteContext value={swiping ? backNotePath : null}>
+        {warmNotes}
+      </RevealedWarmNoteContext>
+      {swiping && drawBack && backRoute !== null && backRoute.kind !== 'note' ? (
+        <div aria-hidden inert className="absolute inset-0">
+          <RouterAt route={backRoute}>
+            <Suspense fallback={null}>
+              <RouteView />
+            </Suspense>
+          </RouterAt>
+        </div>
+      ) : null}
+      {page}
     </div>
   )
 }

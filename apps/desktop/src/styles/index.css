@@ -2637,17 +2637,14 @@ html[data-sidebar-resizing] aside {
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */
 /* Mac two-finger swipe back (components/swipe-back.ts): the page on screen
-   follows --swipe-x over the page Back lands on, lifted by a shadow, and
-   slides the rest of the way out (or home) once let go. */
-:is([data-swipe='dragging'], [data-swipe='settling']) .kore-swipe-page {
-  transform: translateX(var(--swipe-x, 0px));
+   lifts over the page Back lands on, on a layer of its own, and the gesture
+   moves it with its own transform (written per frame by the hook). */
+:is([data-swipe='dragging'], [data-swipe='settling']) > .kore-swipe-page {
   position: relative;
   z-index: 1;
   background: var(--color-background);
   box-shadow: var(--shadow-md);
-}
-[data-swipe='settling'] .kore-swipe-page {
-  transition: transform var(--duration-base) var(--ease-swift);
+  will-change: transform;
 }
 .kore-warm-note {
   position: absolute;

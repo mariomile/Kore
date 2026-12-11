@@ -12,6 +12,7 @@ import type { Route } from '@/routing/route'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import '@/test-utils/locator'
 import { RouteContent } from './route-content'
+import { NavigateArrows } from './sidebar/navigate-arrows'
 import { act } from '@/test-utils/act'
 
 /**
@@ -393,6 +394,7 @@ describe('RouteContent', () => {
           <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
             <PaletteProvider>
               <RouteContent />
+              <NavigateArrows />
               <RouterGrab />
             </PaletteProvider>
           </RouterProvider>
@@ -415,10 +417,19 @@ describe('RouteContent', () => {
       swipe(surface, surface.clientWidth / 2)
       await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
       // The note Back lands on is kept warm and drawn under the page.
-      expect(document.querySelector('[data-warm-note="notes/a.md"]')?.className).toContain(
-        'absolute',
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-warm-note="notes/a.md"]')?.className).toContain(
+          'absolute',
+        ),
       )
-      await expect.element(page.getByRole('navigation', { name: 'History' })).toBeVisible()
+      // The page on screen moves by its own transform, the surface's style
+      // untouched, so a swipe frame restyles nothing else in the pane.
+      await vi.waitFor(() =>
+        expect(
+          surface.querySelector<HTMLElement>(':scope > .kore-swipe-page')?.style.transform,
+        ).toMatch(/^translate3d\(/),
+      )
+      expect(surface.getAttribute('style')).toBeNull()
       await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
       await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
       await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
@@ -430,6 +441,13 @@ describe('RouteContent', () => {
       await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
       await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
       expect(router!.route).toEqual({ kind: 'note', path: 'notes/b.md' })
+    })
+
+    it('lists the pages behind on a right-click of the back arrow', async () => {
+      await onNoteB()
+      await page.getByRole('button', { name: 'Go back' }).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'A' }).click()
+      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
     })
 
     it('ignores vertical scrolling and pinches', async () => {

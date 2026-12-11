@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useRef, useState, type ReactElement } from 'react'
+import { createContext, memo, use, useEffect, useRef, useState, type ReactElement } from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { SingleNoteView } from '@/components/single-note-view'
 import { usePaneIsActive } from '@/providers/panes-provider'
@@ -73,13 +73,30 @@ function WarmNoteView({ path, active }: { path: string; active: boolean }): Reac
       aria-hidden={active ? undefined : true}
       data-warm-note={active ? undefined : path}
     >
-      {/* A hidden note sees the router as it was when it left the screen,
-          so arrivals elsewhere never re-anchor or refocus it. */}
-      <RouterFreeze frozen={!active}>
-        <PaneErrorBoundary resetKey={path} surface="note" path={path}>
-          <SingleNoteView path={path} shown={active} />
-        </PaneErrorBoundary>
-      </RouterFreeze>
+      <WarmNoteContent path={path} active={active} />
     </div>
   )
 }
+
+/**
+ * The note itself, kept out of the wrapper's renders: a swipe starting or
+ * ending changes which note is revealed, which must not re-render every
+ * warm note's editor.
+ */
+const WarmNoteContent = memo(function WarmNoteContent({
+  path,
+  active,
+}: {
+  path: string
+  active: boolean
+}): ReactElement {
+  return (
+    // A hidden note sees the router as it was when it left the screen, so
+    // arrivals elsewhere never re-anchor or refocus it.
+    <RouterFreeze frozen={!active}>
+      <PaneErrorBoundary resetKey={path} surface="note" path={path}>
+        <SingleNoteView path={path} shown={active} />
+      </PaneErrorBoundary>
+    </RouterFreeze>
+  )
+})

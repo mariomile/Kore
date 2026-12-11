@@ -323,6 +323,7 @@ export {
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
+  withWrittenProperties,
   type TagTypeEntry,
   type NoteTagEntry,
   type NoteTypeBadge,

@@ -17,6 +17,21 @@ describe('displayNoteTitle', () => {
   it('uses the target when a wiki link has no alias', () => {
     expect(displayNoteTitle('Meeting with [[Ada Lovelace]]')).toBe('Meeting with Ada Lovelace')
   })
+
+  it('shows a title without links exactly as written, bare URLs and marks included', () => {
+    for (const title of [
+      'Project Atlas',
+      'Read https://x.com/a?b=1',
+      '**Bold** `code` _x_ \\*',
+      '',
+    ]) {
+      expect(displayNoteTitle(title)).toBe(title)
+    }
+  })
+
+  it('flattens an autolink to its address', () => {
+    expect(displayNoteTitle('See <https://x.com>')).toBe('See https://x.com')
+  })
 })
 
 describe('wikiLinkTargetForTitle', () => {

@@ -17,7 +17,6 @@ import {
   Pencil,
   Search,
   Notebook,
-  Terminal,
 } from '@/components/icons'
 
 interface OpenTabIconProps {
@@ -81,8 +80,6 @@ export function OpenTabIcon({ tab, className }: OpenTabIconProps): ReactElement 
       return <History aria-hidden className={className} />
     case 'graphMap':
       return <Graph aria-hidden className={className} />
-    case 'terminal':
-      return <Terminal aria-hidden className={className} />
     case 'browser':
       return <Globe aria-hidden className={className} />
   }

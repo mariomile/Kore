@@ -66,6 +66,41 @@ describe('workspaceLayoutSchema', () => {
     })
   })
 
+  it('drops a stored terminal tab on its own and keeps the rest of the pane', () => {
+    expect(
+      workspaceLayoutSchema.parse({
+        '/g': [
+          {
+            id: 'main',
+            panes: [
+              {
+                id: 'main',
+                activeKey: 'surface:terminal',
+                tabs: [
+                  { kind: 'note', path: 'notes/a.md', pinned: false },
+                  { kind: 'surface', surface: 'terminal', pinned: true },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({
+      '/g': [
+        {
+          id: 'main',
+          panes: [
+            {
+              id: 'main',
+              activeKey: null,
+              tabs: [{ kind: 'note', path: 'notes/a.md', pinned: false }],
+            },
+          ],
+        },
+      ],
+    })
+  })
+
   it('drops a column without panes and degrades a malformed document to no layouts', () => {
     expect(
       workspaceLayoutSchema.parse({

@@ -27,7 +27,7 @@ interface ContextSidebarProps {
  * 2026-12-10). It always describes what the focused pane shows (a note, a
  * day, a folder, the row a list points at, the chat's context) and holds
  * nothing that works the same everywhere: the Chat lives on its own page, a
- * web page or a terminal opens as a pane. At its foot, "Ask about this page"
+ * web page opens as a pane. At its foot, "Ask about this page"
  * turns the card into a conversation focused on the page.
  */
 export function ContextSidebar({ target, route }: ContextSidebarProps): ReactElement {

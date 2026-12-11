@@ -59,8 +59,6 @@ export type Route =
   // The graph-switcher screen — a mobile settings sub-screen; desktop renders
   // it as the settings screen (its switcher lives in the sidebar footer).
   | { kind: 'graphs' }
-  // Desktop-only in-app terminal (local PTY + xterm). Mobile shows an error.
-  | { kind: 'terminal' }
   // Desktop-only built-in browser (an embedded child webview; one shared
   // session with the context rail's Browser panel).
   | { kind: 'browser' }
@@ -114,7 +112,7 @@ export function settingsGroupOf(route: Route): SettingsRouteGroup | null {
  * guards — so adding the next desktop-only route touches exactly this line.
  */
 export function isDesktopOnlyRoute(route: Route): boolean {
-  return route.kind === 'terminal' || route.kind === 'browser'
+  return route.kind === 'browser'
 }
 
 /**
@@ -142,7 +140,6 @@ export function routesEqual(a: Route, b: Route): boolean {
     case 'memory':
     case 'activity':
     case 'graphs':
-    case 'terminal':
     case 'browser':
       return true
     case 'graphMap':

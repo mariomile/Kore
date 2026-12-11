@@ -539,18 +539,6 @@ export {
   type PersonResolution,
 } from '../contacts/person'
 export {
-  ptyOpen,
-  ptyWrite,
-  ptyAck,
-  ptyResize,
-  ptyClose,
-  subscribePtyData,
-  subscribePtyExit,
-  type PtyOpenResult,
-  type PtyDataEvent,
-  type PtyExitEvent,
-} from '../pty/commands'
-export {
   browserEmbedShow,
   browserEmbedBounds,
   browserEmbedHide,

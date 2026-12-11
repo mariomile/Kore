@@ -191,51 +191,6 @@ mod tests {
             "drains an in-memory queue under a mutex",
         ),
         (
-            "pty_ack",
-            "pty.rs",
-            "writes to an already-open PTY handle: a buffered fd write, not a file open",
-        ),
-        (
-            "pty_ack",
-            "pty_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "pty_close",
-            "pty_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "pty_open",
-            "pty.rs",
-            "writes to an already-open PTY handle: a buffered fd write, not a file open",
-        ),
-        (
-            "pty_open",
-            "pty_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "pty_resize",
-            "pty.rs",
-            "writes to an already-open PTY handle: a buffered fd write, not a file open",
-        ),
-        (
-            "pty_resize",
-            "pty_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
-            "pty_write",
-            "pty.rs",
-            "queues bytes for the session's writer thread; never touches the fd",
-        ),
-        (
-            "pty_write",
-            "pty_mobile.rs",
-            "unsupported-platform stub: returns immediately, touches nothing",
-        ),
-        (
             "quick_capture_hide",
             "windows.rs",
             "window and registry state under a mutex; no filesystem or SQLite work",

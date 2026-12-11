@@ -501,19 +501,6 @@ describe('app commands', () => {
     isMobileSurface.mockReturnValue(false)
   })
 
-  it('nav.terminal opens the terminal on desktop and no-ops on mobile', async () => {
-    isMobileSurface.mockReturnValue(false)
-    const desktop = fakeContext()
-    await command('nav.terminal').run(desktop.context)
-    expect(desktop.navigated).toEqual([{ kind: 'terminal' }])
-
-    isMobileSurface.mockReturnValue(true)
-    const mobile = fakeContext()
-    await command('nav.terminal').run(mobile.context)
-    expect(mobile.navigated).toEqual([])
-    isMobileSurface.mockReturnValue(false)
-  })
-
   it('dev.toggleDevtools toggles the inspector through the native shell', async () => {
     isNativeShell.mockReturnValue(true)
     toggleDevtools.mockClear()

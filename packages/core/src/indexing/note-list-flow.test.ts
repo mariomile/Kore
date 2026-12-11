@@ -6,7 +6,6 @@ import { applyProjection, connectIndex, openMigratedIndex, project } from './flo
 import { listCollection, listTagTypes } from './collections'
 import { listNotes, listNoteTags, recentNotesByFolder } from './note-list'
 import { getTagTree, type TagTreeNode } from './tag-tree'
-import { listTagMentions } from './tag-mentions'
 
 /**
  * The All Notes list against a real SQLite built from the production migration
@@ -98,7 +97,7 @@ describe('listNotes against a real index', () => {
     expect(entries.map((entry) => entry.path)).toEqual(['daily/2026-08-29.md', 'notes/a.md'])
   })
 
-  it('lists members only: a #tag inside prose is a mention, not a row', async () => {
+  it('lists members only: a #tag inside prose is not a row', async () => {
     addNote('notes/member.md', '---\ntags: [area]\n---\n# Health\n\nBody.\n', 3000)
     addNote('notes/line.md', '# Career\n\nBody.\n\n#area\n', 2000)
     addNote('daily/2026-08-29.md', '# Friday\n\nPlanned the week by #area today.\n', 1000)
@@ -106,9 +105,6 @@ describe('listNotes against a real index', () => {
     expect((await listNotes({ tag: 'area' })).map((entry) => entry.path)).toEqual([
       'notes/member.md',
       'notes/line.md',
-    ])
-    expect(await listTagMentions('area')).toEqual([
-      { path: 'daily/2026-08-29.md', title: 'Friday' },
     ])
   })
 

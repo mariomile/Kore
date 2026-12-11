@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import type { FolderTreeFolder } from '@kore/core'
 import { ChevronRight } from '@/components/icons'
-import { folderCountLabel } from '@/components/all-notes/folder-subfolders'
+import { folderCountLabel } from '@/components/all-notes/folder-count-label'
 import { FolderRow } from '@/mobile/folder-row'
 import { useRouter } from '@/routing/router'
 

@@ -263,7 +263,7 @@ describe('recentNotesByFolder against a real index', () => {
     addNote('Projects/Kore/Design/Grid.md', '# Grid', 6000)
     addNote('Projects/Kore/Old.md', '# Old', 1000)
     addNote('Projects/Kore/Older.md', '# Older', 500)
-    addNote('Projects/Barn/Plan.md', '# Plan', 3000)
+    addNote('Projects/Barn/Plan.md', '# Plan\n\nSow in spring.', 3000)
     addNote('Projects/Barnyard/Other.md', '# Other', 9000)
     addNote('Projects/Empty100%/a_b.md', '# Literal', 2000)
 
@@ -278,7 +278,9 @@ describe('recentNotesByFolder against a real index', () => {
       'Projects/Kore/Old.md',
     ])
     // A sibling whose name starts the same is not inside.
-    expect(peeks.get('Projects/Barn')).toEqual([{ path: 'Projects/Barn/Plan.md', title: 'Plan' }])
+    expect(peeks.get('Projects/Barn')).toEqual([
+      { path: 'Projects/Barn/Plan.md', title: 'Plan', snippet: 'Sow in spring.', mtime: 3000 },
+    ])
     expect(peeks.has('Projects/Nothing')).toBe(false)
     expect(peeks.has('Projects/Empty1')).toBe(false)
   })

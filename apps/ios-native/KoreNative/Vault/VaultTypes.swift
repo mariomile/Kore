@@ -171,9 +171,21 @@ extension Vault {
     /// A new note of `type` titled `title`: `tags: [type]` in the frontmatter,
     /// in the type's home (its own folder under a `{title}` home). Returns its path.
     func createNote(of type: NoteType, titled title: String, in folder: String? = nil) throws -> String {
-        let stem = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
-        let place = folder ?? type.folder(forNew: stem.isEmpty ? "Untitled" : stem)
-        let path = try createNote(named: stem.isEmpty ? "Untitled" : stem, in: place)
+        let trimmed = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
+        var stem = trimmed.isEmpty ? "Untitled" : trimmed
+        // A folder per note: the folder and the file take the next free name
+        // together ("Untitled 2/Untitled 2.md"), as Tauri's probe does, so a
+        // second note never lands inside the first one's folder.
+        if folder == nil, type.isFolderNoteHome {
+            var n = 1
+            let base = stem
+            while FileManager.default.fileExists(atPath: url(for: type.folder(forNew: stem)).path) {
+                n += 1
+                stem = "\(base) \(n)"
+            }
+        }
+        let place = folder ?? type.folder(forNew: stem)
+        let path = try createNote(named: stem, in: place)
         let text = (try? read(path)) ?? ""
         let typed = NoteText.settingProperty(text, key: "tags", value: .list([type.tag]))
         try typed.write(to: url(for: path), atomically: true, encoding: .utf8)

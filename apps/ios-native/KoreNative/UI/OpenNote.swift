@@ -4,6 +4,8 @@ import SwiftUI
 /// stack installs its own, so a link opens in the tab you tapped it in.
 struct OpenNoteAction {
     let push: (NoteSummary) -> Void
+    /// Pushes a `.canvas` board.
+    var route: (CanvasRoute) -> Void = { _ in }
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
     /// Opens a tapped `[[link]]`. A date (a chip) opens that day in Daily;
@@ -12,6 +14,10 @@ struct OpenNoteAction {
         let target = VaultStore.linkTarget(link)
         if target.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, let day = TaskDates.iso.date(from: target) {
             IntentInbox.shared.day = day
+            return
+        }
+        if CanvasDocument.isCanvas(target) {
+            if let path = store.canvasPath(target) { route(CanvasRoute(path: path)) } else { Haptics.notify(.warning) }
             return
         }
         if let note = store.resolve(link) {
@@ -53,6 +59,13 @@ extension VaultStore {
             return NoteSummary(path: path, title: target, preview: "", modified: Date(), folder: folder)
         }
         return nil
+    }
+
+    /// The `.canvas` file a link names: by vault path, else by file name.
+    func canvasPath(_ target: String) -> String? {
+        if exists(target) { return target }
+        let name = (target as NSString).lastPathComponent.lowercased()
+        return vault.files().first { ($0.path as NSString).lastPathComponent.lowercased() == name }?.path
     }
 
     /// The note a link names: before any `#heading` or `^block`, trimmed.

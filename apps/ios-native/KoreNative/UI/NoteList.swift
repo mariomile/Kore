@@ -999,7 +999,9 @@ struct NoteListScreen: View {
                 .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
                 ForEach(shown) { file in
-                    Button { preview = store.vault.url(for: file.path) } label: {
+                    Button {
+                        if file.kind == .canvas { path.append(CanvasRoute(path: file.path)) } else { preview = store.vault.url(for: file.path) }
+                    } label: {
                         HStack(spacing: Tokens.iconGap) {
                             KoreIcon(name: file.kind.icon, size: 20)
                                 .foregroundStyle(Color(token: Tokens.textSecondary))

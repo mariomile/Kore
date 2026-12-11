@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.195.0 (2026-12-11): #938 folder cards, #946 mass deletion held as one set, #948 paused deletion lists notes.
 - 0.194.0 (2026-12-11): #928 sidebar search height fix, #930 relation Target + dropdowns, #929 picker search alignment, #903 #925 #933 #934 #935 #937.
 - 0.193.0 (2026-12-11): #924 no strip when right sidebar closed, #926 tabs in sidebar full height.
 - 0.192.0 (2026-12-11): #916 smoother page changes + 120 Hz.

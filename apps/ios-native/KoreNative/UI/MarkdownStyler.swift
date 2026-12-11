@@ -291,16 +291,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Paragraphs
 
-    /// The caret sits on a heading inside `range`: its fold chevron shows,
-    /// which needs the note's sections. Anything else skips that walk over
-    /// the whole note (a `#tag` near the edit used to start it on every key).
-    private func caretOnHeading(_ text: NSString, in range: NSRange) -> Bool {
-        guard let caret, !plainHeadings, text.length > 0,
-              caret >= range.location, caret <= NSMaxRange(range) else { return false }
-        let line = text.lineRange(for: NSRange(location: min(caret, text.length - 1), length: 0))
-        let raw = text.substring(with: line)
-        let hashes = raw.prefix { $0 == "#" }.count
-        return (1...6).contains(hashes) && raw.dropFirst(hashes).first == " "
+    /// A heading line inside `range`: its fold chevron shows, which needs
+    /// the note's sections. Anything else skips that walk over the whole
+    /// note (a `#tag` near the edit used to start it on every key).
+    private func headingIn(_ text: NSString, _ range: NSRange) -> Bool {
+        guard !plainHeadings, text.length > 0 else { return false }
+        var location = range.location
+        while location < NSMaxRange(range), location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            if text.character(at: line.location) == 35 /* # */ {
+                let raw = text.substring(with: line)
+                let hashes = raw.prefix { $0 == "#" }.count
+                if (1...6).contains(hashes), raw.dropFirst(hashes).first == " " { return true }
+            }
+            location = NSMaxRange(line)
+        }
+        return false
     }
 
     private func style(_ storage: NSTextStorage, in range: NSRange) {
@@ -312,7 +318,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.setAttributes(baseAttributes, range: range)
         // Sections cost a pass over the note: only when a heading is in
         // reach or something is folded.
-        let sections = folded.isEmpty && !caretOnHeading(text, in: range) ? [] : HeadingFolds.sections(text)
+        let sections = folded.isEmpty && !headingIn(text, range) ? [] : HeadingFolds.sections(text)
         // A folded section folds away, unless the caret went into it.
         let hiddenBodies = sections.filter { folded.contains($0.key) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
@@ -355,10 +361,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     p.paragraphSpacing += room
                     storage.addAttribute(.paragraphStyle, value: p, range: line)
                 }
-                // Tauri shows a heading's fold chevron on hover: here on the
-                // caret's heading, and always on a folded one.
+                // Every heading with something under it has its fold chevron,
+                // as Tauri's iPhone draws it; one with nothing to fold has none.
                 if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }),
-                   active || folded.contains(section.key) {
+                   section.body.length > 0 || folded.contains(section.key) {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
                 }
             }

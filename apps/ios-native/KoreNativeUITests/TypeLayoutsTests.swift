@@ -1,0 +1,81 @@
+import XCTest
+
+/// The type page's Board and Calendar layouts, as Tauri's: a lane's
+/// "New in" and a day's "New on" make a note of the type with that lane's
+/// value or that day's date and open it at once. Run on
+/// bench/make-types-vault.py's vault (each test adds one note).
+///
+///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/TypeLayoutsTests
+final class TypeLayoutsTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(env["KORE_SCHEME"] ?? "light").png"))
+    }
+
+    private func row(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label), ")).firstMatch
+    }
+
+    private func layout(_ name: String) {
+        let project = row("Project")
+        XCTAssertTrue(project.waitForExistence(timeout: 4), "no pinned Project type")
+        project.tap()
+        p(1.2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch.tap()
+        p(0.6)
+        let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 3), "no \(name) in the views menu")
+        option.tap()
+        p(1)
+    }
+
+    private func newNotes() -> [String] {
+        let dir = vault + "/Active/Projects"
+        let all = FileManager.default.enumerator(atPath: dir)?.compactMap { $0 as? String } ?? []
+        return all.filter { $0.hasSuffix(".md") && $0.contains("Untitled") }
+            .map { (try? String(contentsOfFile: dir + "/" + $0, encoding: .utf8)) ?? "" }
+    }
+
+    /// The note page is open: its breadcrumb names the new note.
+    private var opened: Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Untitled'")).firstMatch.waitForExistence(timeout: 1.5)
+    }
+
+    /// A lane's "New in" opens a note in that lane at once.
+    func testBoardNewInLaneOpensTheNote() {
+        layout("Board")
+        let new = app.buttons["board-new-Planned"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 3))
+        new.tap()
+        XCTAssertTrue(opened, "the new note opens at once")
+        XCTAssertEqual(newNotes().filter { $0.contains("status: Planned") }.count, 1)
+        shot("layouts-board-new")
+    }
+
+    /// A day's "New on" opens a note due that day.
+    func testCalendarNewOnDayOpensTheNote() {
+        layout("Calendar")
+        let new = app.buttons["calendar-new"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 3))
+        new.tap()
+        XCTAssertTrue(opened, "the new note opens at once")
+        XCTAssertEqual(newNotes().filter { $0.contains("due: ") }.count, 1)
+    }
+}

@@ -1,36 +1,16 @@
 import SwiftUI
 
-/// How a type's page shows its notes, as Tauri's mobile type page
-/// (apps/desktop/src/mobile/collection): a table, the default there and
-/// here, or the list of rows.
-enum TypeView: String, CaseIterable {
-    case table, list
-
-    var label: String {
-        switch self {
-        case .table: "Table"
-        case .list: "List"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .table: "TableView"
-        case .list: "List"
-        }
-    }
-}
-
-/// A type's notes under its view row (Tauri's `MobileViewBar`): the view
-/// pill on the left (Table or List), the view options on the right (the
-/// order of the rows). Both are kept per type.
+/// A type's notes under its view row (Tauri's `MobileViewBar`): the layout
+/// pill on the left (Table, Board, Calendar, Timeline or Grid, those the
+/// type's fields allow), the view options on the right (the order of the
+/// rows). Both are kept per type on this iPhone.
 struct TypeCollection: View {
     let type: NoteType
     let zoom: Namespace.ID
     var query = ""
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
-    @AppStorage private var view: TypeView
+    @AppStorage private var view: SavedView.Layout
     @AppStorage private var sort: NoteListScreen.Sort
 
     init(type: NoteType, zoom: Namespace.ID, query: String = "", open: @escaping (NoteSummary) -> Void, openFolder: @escaping (String) -> Void) {
@@ -39,7 +19,7 @@ struct TypeCollection: View {
         self.query = query
         self.open = open
         self.openFolder = openFolder
-        _view = AppStorage(wrappedValue: .table, "kore.type.view.\(type.key)")
+        _view = AppStorage(wrappedValue: type.key == "image" ? .grid : .table, "kore.type.view.\(type.key)")
         _sort = AppStorage(wrappedValue: .titleAsc, "kore.type.sort.\(type.key)")
     }
 
@@ -49,26 +29,40 @@ struct TypeCollection: View {
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
                 .padding(.bottom, Tokens.space2)
-            switch view {
+            switch shown {
             case .table:
                 TypeTable(type: type, query: query, sort: sort, open: open)
-            case .list:
-                TypeNotesView(type: type, zoom: zoom, query: query, sort: sort, open: open, openFolder: openFolder)
-                    .padding(.top, Tokens.space2)
+            default:
+                TypeArranged(type: type, layout: shown, query: query, sort: sort, open: open)
             }
         }
         .animation(.snappy, value: view)
     }
 
+    /// The layouts the type's fields allow (Tauri's availableTypeViews): a
+    /// board needs a field to lane by, a calendar and a timeline a date.
+    private var available: [SavedView.Layout] {
+        SavedView.Layout.allCases.filter { layout in
+            switch layout {
+            case .board: !TypeBoardLayout.groupable(type.properties).isEmpty
+            case .calendar, .timeline: TypeCalendarLayout.dateProperty(type.properties) != nil
+            default: true
+            }
+        }
+    }
+
+    /// The stored layout, or the table when the fields no longer allow it.
+    private var shown: SavedView.Layout { available.contains(view) ? view : .table }
+
     private var viewBar: some View {
         HStack(spacing: Tokens.space2) {
             Menu {
-                ForEach(TypeView.allCases, id: \.self) { option in
+                ForEach(available, id: \.self) { option in
                     Button {
                         Haptics.selection()
                         view = option
                     } label: {
-                        if option == view {
+                        if option == shown {
                             Label(option.label, image: "Check")
                         } else {
                             Label(option.label, image: option.icon)
@@ -77,8 +71,8 @@ struct TypeCollection: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    KoreIcon(name: view.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    Text(view.label)
+                    KoreIcon(name: shown.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(shown.label)
                         .font(.inter(14, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
@@ -91,7 +85,7 @@ struct TypeCollection: View {
                 .frame(minHeight: 44)
                 .contentShape(Capsule())
             }
-            .accessibilityLabel("View: \(view.label)")
+            .accessibilityLabel("View: \(shown.label)")
             Spacer(minLength: 0)
             Menu {
                 Section("Sort by") {

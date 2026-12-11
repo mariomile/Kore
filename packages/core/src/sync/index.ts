@@ -117,6 +117,8 @@ export {
   AGENT_INK_WINDOW_MS,
   agentInkFrom,
   agentInkSummary,
+  agentTouches,
+  type AgentTouch,
   loadRecentActivity,
   type AgentInk,
   type InkedSitting,

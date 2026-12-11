@@ -3,7 +3,6 @@ import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { GraphInfo } from '@kore/core'
-import type { ContextPanel } from '@/components/context-sidebar/context-panel'
 import type { ContextSidebarTarget } from '@/components/context-sidebar/sidebar-route'
 import type { Route } from '@/routing/route'
 
@@ -11,14 +10,12 @@ interface WorkspaceState {
   collapsed: boolean
   contextCollapsed: boolean
   target: ContextSidebarTarget | null
-  openedPanels: ContextPanel[]
 }
 
 const workspaceState = vi.hoisted<WorkspaceState>(() => ({
   collapsed: false,
   contextCollapsed: false,
   target: { kind: 'daily', date: '2026-07-11' },
-  openedPanels: [],
 }))
 const trafficLights = vi.hoisted(() => ({ inset: false }))
 const routerState = vi.hoisted(() => ({
@@ -42,6 +39,13 @@ vi.mock('@/components/context-sidebar/daily-events-section', () => ({
 }))
 vi.mock('@/components/context-sidebar/note-context-sidebar', () => ({
   NoteContextSidebar: ({ path }: { path: string }) => <div data-testid="note-context">{path}</div>,
+}))
+// The rail's page headers read the index; their own tests cover them.
+vi.mock('@/components/context-sidebar/rail-header', () => ({
+  RailHeader: () => null,
+  NoteRailHeader: () => null,
+  DailyRailHeader: () => null,
+  FolderRailHeader: () => null,
 }))
 vi.mock('@/components/embeddings-sync', () => ({ EmbeddingsSync: () => null }))
 vi.mock('@/components/agent-routines-runner', () => ({ AgentRoutinesRunner: () => null }))
@@ -112,9 +116,6 @@ vi.mock('@/providers/sidebar-provider', () => ({
     contextCollapsed: workspaceState.contextCollapsed,
     toggleContextSidebar: vi.fn(),
     toggleFocusMode: vi.fn(),
-    contextPanels: { opened: workspaceState.openedPanels, active: 'details' },
-    openContextPanel: vi.fn(),
-    closeContextPanel: vi.fn(),
     setContextRailAvailable,
   }),
 }))
@@ -144,7 +145,6 @@ beforeEach(async () => {
   workspaceState.collapsed = false
   workspaceState.contextCollapsed = false
   workspaceState.target = { kind: 'daily', date: '2026-07-11' }
-  workspaceState.openedPanels = []
   trafficLights.inset = false
   routerState.route = { kind: 'today' }
   // The context sidebar is `hidden lg:block`, so it only renders on a

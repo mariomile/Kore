@@ -109,6 +109,7 @@ export {
   pagePreview,
   pageTitle,
 } from './sub-page'
+export { latestDecision } from './latest-decision'
 export {
   extractHeadingSection,
   formatNoteTransclusion,

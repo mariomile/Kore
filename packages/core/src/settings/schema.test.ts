@@ -40,6 +40,8 @@ describe('settingsSchema', () => {
         'events',
         'onThisDay',
         'tasks',
+        'decision',
+        'agents',
         'outline',
         'localGraph',
         'publishedUrl',
@@ -478,6 +480,8 @@ describe('settingsSchema', () => {
         'events',
         'onThisDay',
         'tasks',
+        'decision',
+        'agents',
         'outline',
         'localGraph',
         'publishedUrl',
@@ -889,16 +893,26 @@ describe('settingsSchema', () => {
       hiddenDetailsSections: ['history', 'ghost', 'history'],
     })
     expect(parsed.detailsSections).toEqual([
-      'actions',
-      'localGraph',
       'events',
       'onThisDay',
       'tasks',
+      'decision',
+      'agents',
       'outline',
+      'actions',
+      'localGraph',
       'publishedUrl',
       'similar',
       'history',
     ])
+    // An order saved before a section existed gets it after its default neighbour.
+    expect(
+      settingsSchema
+        .parse({
+          detailsSections: ['outline', 'tasks', 'events', 'onThisDay', 'localGraph'],
+        })
+        .detailsSections.slice(0, 5),
+    ).toEqual(['outline', 'tasks', 'decision', 'agents', 'events'])
     expect(parsed.hiddenDetailsSections).toEqual(['history'])
     expect(
       settingsSchema.parse({ hiddenDetailsSections: 'history' }).hiddenDetailsSections,
@@ -907,14 +921,14 @@ describe('settingsSchema', () => {
 
   it('moves a Details section past the ones its route does not show', () => {
     // A note's rail has no Events or On this day: moving Tasks down swaps it
-    // with Outline, and moving it up from the top of what the note shows does
+    // with the latest decision, and moving it up from the top of what the note shows does
     // nothing.
     const order = settingsSchema.parse({}).detailsSections
     const note = order.filter((id) => id !== 'events' && id !== 'onThisDay')
     expect(moveDetailsSection(order, note, 'tasks', 'down').slice(0, 4)).toEqual([
       'events',
       'onThisDay',
-      'outline',
+      'decision',
       'tasks',
     ])
     expect(moveDetailsSection(order, note, 'tasks', 'up')).toEqual(order)

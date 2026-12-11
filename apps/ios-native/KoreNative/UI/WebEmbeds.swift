@@ -16,7 +16,11 @@ final class WebEmbeds: NSObject {
     /// The heights diagrams measured, by card key.
     private(set) static var heights: [String: CGFloat] = [:]
 
-    private var cards: [String: WebCard] = [:]
+    /// Makes a collection fence's live card (the editor knows the vault);
+    /// the card reports its height through the closure it is given.
+    var makeCollection: ((CollectionFence, @escaping (CGFloat) -> Void) -> any LiveCard)?
+
+    private var cards: [String: any LiveCard] = [:]
     /// The live cards of the text, found again when `dirty`.
     private var specs: [(location: Int, block: EmbedBlock)] = []
     private var dirty = true
@@ -68,21 +72,33 @@ final class WebEmbeds: NSObject {
         cards = [:]
     }
 
-    private func makeCard(_ spec: WebSpec) -> WebCard {
-        let card = WebCard(spec: spec)
-        card.onHeight = { [weak self] key, height in
+    private func makeCard(_ spec: WebSpec) -> any LiveCard {
+        let measured: (String, CGFloat) -> Void = { [weak self] key, height in
             guard Self.heights[key] != height else { return }
             Self.heights[key] = height
             self?.onHeight?(key, height)
+        }
+        let card: any LiveCard
+        if case .collection(let fence) = spec.source, let makeCollection {
+            card = makeCollection(fence) { measured(spec.key, $0) }
+        } else {
+            let web = WebCard(spec: spec)
+            web.onHeight = measured
+            card = web
         }
         cards[spec.key] = card
         return card
     }
 }
 
+/// A view laid over a card's room in the text: a web card or a collection.
+protocol LiveCard: UIView {
+    func stop()
+}
+
 /// One web view with rounded corners, the page's colours and a way to
 /// report its content height.
-final class WebCard: UIView, WKNavigationDelegate, WKScriptMessageHandler {
+final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHandler {
     let spec: WebSpec
     var onHeight: ((String, CGFloat) -> Void)?
     private let web: WKWebView
@@ -139,6 +155,8 @@ final class WebCard: UIView, WKNavigationDelegate, WKScriptMessageHandler {
             web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
         case .mermaid(let source):
             web.loadHTMLString(Self.diagram(source, traits: traitCollection), baseURL: nil)
+        case .collection:
+            break
         }
     }
 

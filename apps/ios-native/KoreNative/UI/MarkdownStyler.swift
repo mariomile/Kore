@@ -1205,6 +1205,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         case .mermaid(let source):
             let key = "m:\(source.hashValue)"
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .mermaid(source), height: embeds.height(key) ?? 200)), width: contentWidth) }
+        case .collection(let fence):
+            let key = "c:\(fence.body.hashValue)"
+            if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
         case .embed(.url(let url, let layout)):
             // The page's card; until its preview arrives the fence reads as code.
             guard let preview = LinkPreviews.shared.preview(url) else { return false }
@@ -1284,6 +1287,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         enum Kind {
             case mermaid(String)
             case embed(EmbedSyntax.Embed)
+            case collection(CollectionFence)
             case page
         }
         var range: NSRange
@@ -1355,6 +1359,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let head = text.substring(with: trimmedLine(text, opener))
         let body = text.substring(with: NSRange(location: NSMaxRange(opener), length: closer.location - NSMaxRange(opener)))
         if EmbedSyntax.isMermaidFence(head) { return Widget(range: fence, kind: .mermaid(body)) }
+        if head.trimmingCharacters(in: .whitespaces) == "```collection", let collection = CollectionFence.parse(body) {
+            return Widget(range: fence, kind: .collection(collection))
+        }
         if head.trimmingCharacters(in: .whitespaces) == "```embed", let embed = EmbedSyntax.embedFence(body) {
             return Widget(range: fence, kind: .embed(embed))
         }

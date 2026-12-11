@@ -23,6 +23,10 @@ final class TypeViewState {
 
     static let frozenTitle = "$title"
 
+    /// Set for a collection fence: its `hide:` lines keep the hidden fields,
+    /// not this iPhone.
+    @ObservationIgnored var onHidden: (([String]) -> Void)?
+
     init(type: NoteType, saved: [SavedView], defaults: UserDefaults = .standard, write: @escaping ([SavedView]) throws -> Void) {
         typeKey = type.key
         self.defaults = defaults
@@ -79,7 +83,17 @@ final class TypeViewState {
 
     func setHidden(_ keys: [String]) {
         hidden = keys
-        defaults.set(keys, forKey: key("hidden"))
+        if let onHidden { onHidden(keys) } else { defaults.set(keys, forKey: key("hidden")) }
+    }
+
+    /// A collection fence's view: one saved view written back into the fence.
+    static func fence(type: NoteType, lens: SavedView, hidden: [String], write: @escaping (SavedView) -> Void, writeHidden: @escaping ([String]) -> Void) -> TypeViewState {
+        let state = TypeViewState(type: type, saved: [lens], defaults: UserDefaults(suiteName: "kore.fence") ?? .standard) { views in
+            if let view = views.first { write(view) }
+        }
+        state.hidden = hidden
+        state.onHidden = writeHidden
+        return state
     }
 
     func setFrozen(_ value: String) {

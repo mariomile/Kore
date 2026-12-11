@@ -14,6 +14,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         let web = WebEmbeds()
         web.host = view
         web.onHeight = { [weak self] _, _ in self?.restyleEmbeds() }
+        web.makeCollection = { [weak self] fence, height in
+            guard let self, let store = chrome.store else { return CollectionCard.empty }
+            return CollectionCard(fence: fence, store: store, open: { [weak self] note in
+                self?.flush()
+                self?.onOpenLink(note.path)
+            }, change: { [weak self] old, new in self?.replaceFence(old, with: new) }, height: height)
+        }
         view.webEmbeds = web
         self.web = web
         NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] _ in self?.noteCache = [:] }
@@ -45,6 +52,51 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return .init(title: note.title, message: "No \(embed.heading?.hasPrefix("^") == true ? "block" : "heading") “\(embed.heading?.trimmingCharacters(in: CharacterSet(charactersIn: "^")) ?? "")” in \(note.title).", path: note.path)
         }
         return .init(title: note.title, markdown: markdown, path: note.path)
+    }
+
+    // MARK: Collection fences
+
+    /// Writes a collection fence's new body over the fence that reads as
+    /// `old`, or removes the fence (and its line) when `new` is nil.
+    func replaceFence(_ old: CollectionFence, with new: CollectionFence?) {
+        guard let view = textView as? NoteTextView else { return }
+        let text = view.textStorage.string as NSString
+        var location = 0
+        var opener: NSRange?
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let start = opener {
+                if content.hasPrefix("```") {
+                    let body = text.substring(with: NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start)))
+                    if CollectionFence.parse(body) == old {
+                        styler.needsFullRestyle = true
+                        if let new {
+                            view.edit(NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start)), new.body + "\n")
+                        } else {
+                            view.edit(NSRange(location: start.location, length: NSMaxRange(line) - start.location), "")
+                            Haptics.notify(.success)
+                        }
+                        textViewDidChange(view)
+                        return
+                    }
+                    opener = nil
+                }
+            } else if content == "```collection" {
+                opener = line
+            } else if content.hasPrefix("```") {
+                // Another fence: skip to its end so its lines are never read as a collection.
+                var end = NSMaxRange(line)
+                while end < text.length {
+                    let next = text.lineRange(for: NSRange(location: end, length: 0))
+                    end = NSMaxRange(next)
+                    if text.substring(with: next).trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("```") { break }
+                }
+                location = end
+                continue
+            }
+            location = NSMaxRange(line)
+        }
     }
 
     // MARK: Taps

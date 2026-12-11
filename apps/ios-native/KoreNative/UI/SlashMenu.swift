@@ -11,6 +11,8 @@ final class SlashMenu: UIView {
         case callout(String)
         /// A note template (its path and name), inserted at the caret.
         case template(String, String)
+        /// A live view of a type's notes (its tag and name): a collection fence.
+        case collection(String, String)
 
         static let allCases: [Command] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider, .embedLink, .embedHTML]
             + EditorSyntax.calloutKinds.map { .callout($0) }
@@ -19,6 +21,7 @@ final class SlashMenu: UIView {
             switch self {
             case .callout(let kind): "Callout: " + kind.prefix(1).uppercased() + kind.dropFirst()
             case .template(_, let name): name
+            case .collection(let tag, _): "Type: #" + tag
             case .heading1: "Heading 1"
             case .heading2: "Heading 2"
             case .heading3: "Heading 3"
@@ -58,6 +61,7 @@ final class SlashMenu: UIView {
             case .embedHTML: "Layers"
             case .callout(let kind): MarkdownStyler.calloutIcons[kind] ?? "Quote"
             case .template: "Note"
+            case .collection: "TableView"
             }
         }
 
@@ -80,6 +84,7 @@ final class SlashMenu: UIView {
             case .embedLink, .embedHTML: "```"
             case .callout: "> [!"
             case .template: "Template"
+            case .collection: "View"
             }
         }
 
@@ -105,6 +110,7 @@ final class SlashMenu: UIView {
             case .embedHTML: ["embed", "html", "iframe", "widget", "raw"]
             case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
             case .template: ["template"]
+            case .collection(let tag, let name): ["type", "collection", "database", "view", tag.lowercased(), name.lowercased()]
             }
         }
 
@@ -112,7 +118,7 @@ final class SlashMenu: UIView {
         /// The thirteen callouts and the templates wait for a query, so the bare `/` list stays short.
         func matches(_ query: String) -> Bool {
             let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-            if q.isEmpty { switch self { case .callout, .template: return false; default: break } }
+            if q.isEmpty { switch self { case .callout, .template, .collection: return false; default: break } }
             guard !q.isEmpty else { return true }
             let title = title.lowercased()
             if title.hasPrefix(q) { return true }

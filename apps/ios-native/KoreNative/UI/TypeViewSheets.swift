@@ -265,6 +265,8 @@ struct TypeViewOptionsSheet: View {
     /// The layout on screen (the stored one when the fields allow it).
     let layout: SavedView.Layout
     let failed: (String) -> Void
+    /// A collection fence in a note: everything is saved in the fence.
+    var embedded = false
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
@@ -294,17 +296,19 @@ struct TypeViewOptionsSheet: View {
                         PageRow(label: "Group", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
-                    if view.id != SavedView.liveID {
+                    if embedded {
+                        Footer("Saved in this note\u{2019}s view block, on your Mac too.")
+                    } else if view.id != SavedView.liveID {
                         Footer("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
                     }
                 }
                 if layout != .board && !properties.isEmpty {
                     Section {
                         PageRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
-                        if layout == .table {
+                        if layout == .table && !embedded {
                             PageRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
                         }
-                    } footer: { Footer("Column layout is kept on this iPhone.") }
+                    } footer: { if !embedded { Footer("Column layout is kept on this iPhone.") } }
                 }
             }
             .koreList()

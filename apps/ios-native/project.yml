@@ -93,7 +93,7 @@ targets:
     sources:
       - path: KoreWidgets
       - path: KoreNative/Vault
-        excludes: [VaultStore.swift, VaultTypes.swift, VaultPins.swift, TypeDefinition.swift, TypeViews.swift, TypeLayouts.swift, DayDigest.swift]
+        excludes: [VaultStore.swift, VaultTypes.swift, VaultPins.swift, TypeDefinition.swift, TypeViews.swift, TypeLayouts.swift, DayDigest.swift, CollectionFence.swift]
       - path: KoreNative/Intents
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
@@ -128,7 +128,7 @@ targets:
     sources:
       - path: KoreShare
       - path: KoreNative/Vault
-        excludes: [VaultStore.swift, VaultTypes.swift, VaultPins.swift, TypeDefinition.swift, TypeViews.swift, TypeLayouts.swift, DayDigest.swift]
+        excludes: [VaultStore.swift, VaultTypes.swift, VaultPins.swift, TypeDefinition.swift, TypeViews.swift, TypeLayouts.swift, DayDigest.swift, CollectionFence.swift]
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
       - KoreNative/UI/Icons.swift

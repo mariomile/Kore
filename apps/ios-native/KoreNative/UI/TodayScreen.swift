@@ -371,6 +371,7 @@ private struct DayPage: View {
             chrome.path = path
             chrome.title = stem
             chrome.vault = store.vault
+            chrome.store = store
             chrome.openSource = { source in
                 if let linked = store.dailyDate(of: source.path) {
                     NotificationCenter.default.post(name: .koreOpenDay, object: linked)

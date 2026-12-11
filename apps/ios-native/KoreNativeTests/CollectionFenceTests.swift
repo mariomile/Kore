@@ -1,0 +1,70 @@
+import XCTest
+@testable import Kore_Native
+
+final class CollectionFenceTests: XCTestCase {
+    func testParsesEveryLineCoreWrites() throws {
+        let fence = try XCTUnwrap(CollectionFence.parse("""
+        tag: project
+        view: board
+        sort: due desc
+        sort: $title
+        group: status
+        match: any
+        filter: status = Done
+        filter: owner ~ Ada
+        filter: due > 2026-01-01
+        filter: notes is empty
+        filter: owner is set
+        hide: owner
+        """))
+        XCTAssertEqual(fence.selection, .tag("project"))
+        XCTAssertEqual(fence.view, .board)
+        XCTAssertEqual(fence.sorts, [ViewSort(key: "due", ascending: false), ViewSort(key: "$title", ascending: true)])
+        XCTAssertEqual(fence.group, "status")
+        XCTAssertEqual(fence.match, .any)
+        XCTAssertEqual(fence.filters.map(\.op), [.is, .contains, .gt, .empty, .notEmpty])
+        XCTAssertEqual(fence.filters.first?.text, "Done")
+        XCTAssertEqual(fence.hidden, ["owner"])
+    }
+
+    func testBodyRoundTripsAndLeavesDefaultsOut() throws {
+        let body = """
+        tag: project
+        view: board
+        sort: due desc
+        group: status
+        match: any
+        filter: status = Done
+        filter: notes is empty
+        hide: owner
+        """
+        XCTAssertEqual(try XCTUnwrap(CollectionFence.parse(body)).body, body)
+        XCTAssertEqual(CollectionFence(selection: .tag("project")).body, "tag: project")
+        XCTAssertEqual(CollectionFence(selection: .tag("project")).block, "```collection\ntag: project\n```")
+    }
+
+    func testBareTagAndDefinition() {
+        XCTAssertEqual(CollectionFence.parse("#project\nview: grid")?.selection, .tag("project"))
+        XCTAssertEqual(CollectionFence.parse("#project\nview: grid")?.view, .grid)
+        XCTAssertEqual(CollectionFence.parse("collection: Reading list")?.selection, .definition("Reading list"))
+        XCTAssertEqual(CollectionFence.parse("collection: Reading list")?.body, "collection: Reading list")
+    }
+
+    func testNoSelectionStaysCodeAndBadLinesAreSkipped() throws {
+        XCTAssertNil(CollectionFence.parse("view: board"))
+        let fence = try XCTUnwrap(CollectionFence.parse("tag: project\nview: gallery\nsort: a b c\nfilter: nonsense"))
+        XCTAssertEqual(fence.view, .table)
+        XCTAssertEqual(fence.sorts, [])
+        XCTAssertEqual(fence.filters, [])
+    }
+
+    func testLensRoundTrip() throws {
+        let board = try XCTUnwrap(CollectionFence.parse("tag: project\nview: board\ngroup: status"))
+        XCTAssertEqual(board.lens.group, "status")
+        XCTAssertNil(board.lens.tableGroup)
+        XCTAssertEqual(board.with(board.lens), board)
+        let table = try XCTUnwrap(CollectionFence.parse("tag: project\ngroup: status"))
+        XCTAssertEqual(table.lens.tableGroup, "status")
+        XCTAssertEqual(table.with(table.lens), table)
+    }
+}

@@ -117,6 +117,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             Haptics.selection()
             onOpenLink(heading.map { target + "#" + $0 } ?? target)
         case .file(let name):
+            // A canvas opens as its board, as a `[[link]]` to it does.
+            if CanvasDocument.isCanvas(name) { flush(); onOpenLink(name); return }
             guard let url = vault.attachmentURL(name) else { Haptics.notify(.warning); return }
             FilePreview.show(url, from: view)
         case .page:
@@ -320,8 +322,8 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource {
 
     private init(_ url: URL) { self.url = url }
 
-    static func show(_ url: URL, from view: UIView) {
-        var top = view.window?.rootViewController
+    static func show(_ url: URL, from view: UIView? = nil) {
+        var top = (view?.window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)?.rootViewController
         while let next = top?.presentedViewController { top = next }
         let previewer = FilePreview(url)
         current = previewer

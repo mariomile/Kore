@@ -4,7 +4,7 @@ import Foundation
 /// The All notes File type filter and the folder page list them, as Kore's do.
 struct VaultFile: Identifiable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Identifiable, Sendable {
-        case pdf, image, web, other
+        case pdf, image, web, canvas, other
         var id: String { rawValue }
 
         var title: String {
@@ -12,6 +12,7 @@ struct VaultFile: Identifiable, Hashable, Sendable {
             case .pdf: "PDFs"
             case .image: "Images"
             case .web: "Web pages"
+            case .canvas: "Canvases"
             case .other: "Other files"
             }
         }
@@ -21,6 +22,7 @@ struct VaultFile: Identifiable, Hashable, Sendable {
             case .pdf: "Book"
             case .image: "Image"
             case .web: "Globe"
+            case .canvas: "BoardView"
             case .other: "Paperclip"
             }
         }
@@ -30,6 +32,7 @@ struct VaultFile: Identifiable, Hashable, Sendable {
             case "pdf": self = .pdf
             case "png", "jpg", "jpeg", "heic", "gif", "webp", "tiff", "svg": self = .image
             case "html", "htm": self = .web
+            case "canvas": self = .canvas
             default: self = .other
             }
         }

@@ -27,10 +27,25 @@ Impact = how often Mario meets it on his real vault x how broken it looks when h
 
 Checked and at parity, no action: Settings (every Tauri row label found in Native's settings pages; only "Show today's meetings" is worded differently), Kore Cloud pairing (Native scans the Mac's QR in-app and accepts `kore://pair` text), tasks edit sheet (Complete/Reopen, Convert, Open note, Delete, Priority, Schedule), note icon and cover, About this note, What's new, vault switcher and onboarding, memory and agents pages, audio memos, chat providers.
 
-### Batch 2: visual differences from the simulator (section B)
+### Batch 2: visual and behaviour differences from the side-by-side (sent 2026-12-11)
 
-To be filled from the side-by-side pass.
+Pairs (Tauri left, Native right, light and dark): `pairs/` here, sources in `apps/ios-native/bench/parity-2026-12-11/{tauri,native}/` on 8mb9ds (f4f2c0e3). Native 0.3.6 build 202612111434 on sim 9C39DD6E; Tauri master 3fa1430 rendered in the cloud at 402x874 (Chromium, so no status bar or keyboard; fonts and tokens are the app's own).
 
-## B. Side-by-side screens
+| # | Difference | Tauri (spec) | Native 0.3.6 | Pair | Impact |
+|---|---|---|---|---|---|
+| B1 | **New sheet has no capture field.** | Sheet "Add to today's daily": text field, Daily / Task / Note chips, mic, send (`M/capture-drawer.tsx`) | four tiles (Daily, Task, Note, Voice), nothing to type into | `14-new` | High: the fastest capture path |
+| B2 | **Type table cells and footer.** | Select values as tinted pills in the option's colour (In progress orange, Done blue, Planned orange); last row "+ New"; footer "5 notes · 5 filled · 3 filled" | grey pills with a dot, and the Done dot is green like In progress; no New row, no footer | `12-type-project` | Medium |
+| B3 | **Folder page header.** | One-line breadcrumb title "Active / Projects" with count, then sort, grid, ••• (Mario 2026-11-27: folder title on one line) | "Active" eyebrow above a large "Projects" title with the type icon; search, +, ••• | `17-folder` | Medium |
+| B4 | **Folder lists an extra folder.** | Active/Projects: Atlas, Garden, Harbor, Lisbon Flat | also "Atlas Launch Plan · 3 notes" (that note lives in top-level `Projects/`) | `17-folder` | Medium (wrong content), check the type `folder:` pattern |
+| B5 | **Tag counts wrong.** | Book 1, Meeting 2, Person 5, Project 5 (tag sheet and Types agree) | tag list says person 7, project 6, book 5, meeting 3 while Types say 5, 5, 1, 2 | `22b-tag-list`, `12a-types-list` | Medium (wrong numbers) |
+| B6 | **Daily bottom inset.** | On this day scrolls fully clear of the tab bar | stops ~50pt early; the last entry stays under the tab bar | `02-daily-scrolled` | Medium |
+| B7 | **Link cards.** | Preview card with picture, description, domain and the look/open buttons; a lnkd.in URL in a bullet becomes a card too | compact title + domain card, no picture or description; the lnkd.in bullet stays a bare blue URL | `05-links` | Medium. Caveat: Tauri's dev build seeds link metadata offline; check Native on network before fixing |
+| B8 | **Sort sheet lacks Last opened.** | Last updated, Last opened, Title (#854) | Last updated, Title | `21-sort` | Low-Medium |
+| B9 | **Heading fold chevron.** | iPhone shows the chevron after every heading ("Morning ⌄") with no caret | only on the caret's heading (0.2.5 read Tauri's hover as caret) | `01-daily` | Low-Medium |
+| B10 | **Properties collapsed by default.** | One summary row of pills (#project, In progress, Ada Lovelace) with a chevron; tap expands the panel | panel always expanded | `03-note-typed` | Low: Mario kept Native's panel look (2026-12-09); only the collapsed default differs. Ask him before changing |
+| B11 | **On this day excerpt.** | Lines joined into one paragraph, cut at 3 lines with "…" | keeps the note's line break mid-excerpt | `01-daily` | Low |
+| B12 | **Note ••• menu shape.** | Bottom sheet list, no dividers | system pull-down menu with section dividers (Focus mode and Share missing: batch 1 #6) | `15-note-menu` | Low |
 
-Pending the shared simulator (iPhone 17 Pro 9C39DD6E, in use by the Native thread's Mac session).
+Matches (no action): Daily header, week strip and day title; month picker; Tasks groups and counts (Native's chips and cards are kept decisions); Settings home rows; dark theme tokens; typed note backlinks; X post card (Native's initials avatar is a kept decision); keyboard toolbar order.
+
+Not a bug: on the sim Native did not follow simctl's dark switch because `appearance.theme` was stored as Light by earlier tests; the default is System, as on Tauri.

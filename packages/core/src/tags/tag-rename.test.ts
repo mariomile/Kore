@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { planTagRename, renameTagInSource, tagRenameProblem } from './tag-rename'
+import {
+  planTagRename,
+  renameTagInBaseSource,
+  renameTagInSource,
+  tagRenameProblem,
+} from './tag-rename'
 
 const rename = { from: 'type/project', to: 'project' }
 
@@ -67,7 +72,64 @@ describe('renameTagInSource', () => {
   })
 })
 
+describe('renameTagInBaseSource', () => {
+  it('rewrites tag filters in a saved view, nested tags included, and nothing else', () => {
+    const source = [
+      'filters:',
+      '  and:',
+      '    - file.hasTag("type/project")',
+      "    - file.tags.contains('type/project/client')",
+      '    - file.tags.containsAny("domain/tools", "#type/project")',
+      '    - file.hasTag("type/projects")',
+      '    - note.status == "type/project"',
+      'formulas:',
+      '  kind: if(file.hasTag("type/project"), "Project", "Other")',
+      '',
+    ].join('\n')
+    expect(renameTagInBaseSource(source, rename)).toBe(
+      [
+        'filters:',
+        '  and:',
+        '    - file.hasTag("project")',
+        "    - file.tags.contains('project/client')",
+        '    - file.tags.containsAny("domain/tools", "#project")',
+        '    - file.hasTag("type/projects")',
+        '    - note.status == "type/project"',
+        'formulas:',
+        '  kind: if(file.hasTag("project"), "Project", "Other")',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('matches the tag folded and returns null when no filter names it', () => {
+    expect(renameTagInBaseSource('filters: file.hasTag("Type/Project")', rename)).toBe(
+      'filters: file.hasTag("project")',
+    )
+    expect(renameTagInBaseSource('filters: file.hasTag("concept")', rename)).toBeNull()
+  })
+})
+
 describe('planTagRename', () => {
+  it('rewrites the saved views that filter by the tag', () => {
+    const plan = planTagRename(rename, {
+      notes: [],
+      definitions: [],
+      tags: ['type/project'],
+      bases: [
+        { path: 'views/projects.base', source: 'filters: file.hasTag("type/project")\n' },
+        { path: 'views/people.base', source: 'filters: file.hasTag("person")\n' },
+      ],
+    })
+    expect(plan.baseWrites).toEqual([
+      {
+        path: 'views/projects.base',
+        before: 'filters: file.hasTag("type/project")\n',
+        after: 'filters: file.hasTag("project")\n',
+      },
+    ])
+  })
+
   it('moves the definition, or keeps it when the new name already has one', () => {
     const notes = [{ path: 'a.md', source: '#type/project\n' }]
     const free = planTagRename(rename, {

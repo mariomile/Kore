@@ -27,6 +27,9 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn(() => Promise.resol
 vi.mock('@/components/ui/drawer', () => ({
   Drawer: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  // The real body's side padding: without it the Select trigger spans the whole
+  // viewport, its anchor-width popup overflows the edge, and WebKit on Linux
+  // never reports the options as stable for a click.
   DrawerBody: ({ children }: { children?: ReactNode }) => <div className="px-8">{children}</div>,
   DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
 }))

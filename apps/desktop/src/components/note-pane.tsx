@@ -14,6 +14,7 @@ import {
   detectConflictMarkers,
   displayNoteTitle,
   formatCollectionEmbedBody,
+  isTemplatePath,
   openNoteTabTitle,
   parseCollectionEmbedBody,
   parseEmbedFenceBody,
@@ -49,6 +50,7 @@ import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
+import { useNoteTypedPropertiesPending } from '@/lib/tags/use-note-typed-properties'
 import { TagActionsMenu } from '@/editor/tag-actions-menu'
 import { useTagActions } from '@/editor/use-tag-actions'
 import { AutocompleteBlurDismiss } from '@/editor/autocomplete-blur-dismiss'
@@ -249,6 +251,10 @@ export function NotePaneComponent({
   // Named by a date or a week, never a title: no title placeholder, no
   // icon or cover editing, no contact suggestion.
   const periodicNote = dailyNote || weeklyWeek !== null
+  // A typed note's fields sit between its title and body (EditorNoteProperties
+  // below): the note waits for them so they never push the body down after it
+  // has appeared.
+  const fieldsPending = useNoteTypedPropertiesPending(path, !dailyNote && !isTemplatePath(path))
   const tabsInSidebar = useTabsInSidebar()
   const { resolveImageUrl, resolveAssetOpenPath, openAsset, saveFile, resolveFileInfo, saveError } =
     useAssetPersistence(generation, path)
@@ -534,7 +540,7 @@ export function NotePaneComponent({
     [embedHost, privateNote],
   )
 
-  if (document.status === 'loading') {
+  if (document.status === 'loading' || fieldsPending) {
     // Keep fast local reads invisible; a genuinely slow read gets a layout
     // skeleton instead of collapsing the editor's reserved space.
     return (

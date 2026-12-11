@@ -2633,6 +2633,44 @@ html[data-sidebar-resizing] aside {
   opacity: 0;
 }
 
+/* Page changes (routing/page-transition.ts): the page leaving holds until
+   the one arriving has drawn. The active pane's page then fades through
+   (the old page is mostly gone before the new one comes up, so two pages of
+   text never overlap) while the chrome around it crossfades, unchanged.
+   Clicks reach the live page underneath meanwhile. */
+:root.kore-page-transition::view-transition {
+  pointer-events: none;
+}
+:root.kore-page-transition .workspace-main[data-active] [data-page-surface] {
+  view-transition-name: kore-page;
+}
+:root.kore-page-transition::view-transition-group(*) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-swift);
+}
+:root.kore-page-transition::view-transition-old(root),
+:root.kore-page-transition::view-transition-new(root) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-swift);
+}
+:root.kore-page-transition::view-transition-old(kore-page) {
+  animation-duration: var(--duration-fast);
+  animation-timing-function: var(--ease-swift);
+}
+:root.kore-page-transition::view-transition-new(kore-page) {
+  animation: kore-page-in var(--duration-base) var(--ease-swift) both;
+}
+
+@keyframes kore-page-in {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* A note tab kept drawn while another tab shows (warm-note-views.tsx): out
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */

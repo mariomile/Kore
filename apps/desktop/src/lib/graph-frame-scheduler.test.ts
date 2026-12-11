@@ -85,3 +85,31 @@ it('pauses hidden documents, resumes once, and cancels work on disposal', () => 
   expect(render).toHaveBeenCalledTimes(1)
   expect(callbacks.size).toBe(0)
 })
+
+it('stops while its surface is off screen and picks up where it stopped', () => {
+  let report: (entries: { isIntersecting: boolean }[]) => void = () => {}
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        report = callback
+      }
+      observe(): void {}
+      disconnect(): void {}
+    },
+  )
+  const render = vi.fn(() => true)
+  const frames = createGraphFrameScheduler(render, {} as Element)
+  schedulers.push(frames)
+  frames.request()
+  tick()
+  expect(render).toHaveBeenCalledTimes(1)
+  report([{ isIntersecting: false }])
+  tick()
+  tick()
+  expect(render).toHaveBeenCalledTimes(1)
+  expect(callbacks.size).toBe(0)
+  report([{ isIntersecting: true }])
+  tick()
+  expect(render).toHaveBeenCalledTimes(2)
+})

@@ -216,7 +216,7 @@ export function GraphMapCanvas({
       pacePaint(frameStart, moving, draw)
       // Empty graphs never cool down, so they must not keep a loop alive.
       return moving
-    })
+    }, surface)
     invalidateRef.current = frames.request
 
     const dpr = window.devicePixelRatio || 1

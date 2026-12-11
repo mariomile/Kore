@@ -2,7 +2,6 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactEl
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { subscribeBrowserNavigated, type GraphInfo } from '@kore/core'
 import { CommandPalette } from '@/components/command-palette/command-palette'
-import { ContextCollapsedRail } from '@/components/context-sidebar/context-collapsed-rail'
 import { ContextSidebar } from '@/components/context-sidebar/context-sidebar'
 import { AgentActivityFeed } from '@/components/agent-presence/agent-activity-feed'
 import { AgentShowNavigator } from '@/components/agent-presence/agent-show-navigator'
@@ -28,7 +27,6 @@ import { dropTab, resolveTabDrop } from '@/lib/tab-drop'
 import { tabDropCollision } from '@/lib/tab-drop-collision'
 import type { CommandContext } from '@/lib/commands/types'
 import { useMacosTrafficLightInset } from '@/lib/use-macos-traffic-light-inset'
-import { cn } from '@/lib/utils'
 import { useOptionalChatSession } from '@/providers/chat-provider'
 import { useDailyContextTarget } from '@/providers/focused-daily-provider'
 import { usePanes } from '@/providers/panes-provider'
@@ -129,23 +127,14 @@ interface WorkspaceFrameProps {
  * days in the daily stream or switching routes never re-renders the left
  * sidebar (Folders/Tags trees), `DndContext`, or workspace panes.
  */
-function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement {
+function ContextRailSlot({ collapsed }: { collapsed: boolean }): ReactElement | null {
   const { route } = useRouter()
   const contextTarget = useDailyContextTarget()
+  // Closed, the rail takes no room at all: its toggle stays at the right end
+  // of the last pane's tab band and the card runs to the window's gutter
+  // (Mario, 2026-12-11: "questo spazio non ha più senso").
   if (collapsed) {
-    // The 8px gutter beside the card is the same sunken ground as the rail,
-    // so the eye reads rail + gutter as one 52px column. `pr-2` centres the
-    // icons on that column instead of on the rail's own 44px box (Mario,
-    // 2026-11-30: "qui non sono centrate").
-    return (
-      <nav
-        aria-label="Context rail"
-        data-testid="context-collapsed-rail"
-        className="app-window-chrome kore-rail-in-end ml-2 hidden w-11 shrink-0 bg-surface-sunken pr-2 lg:flex lg:flex-col"
-      >
-        <ContextCollapsedRail />
-      </nav>
-    )
+    return null
   }
   return (
     <aside
@@ -224,12 +213,7 @@ const WorkspaceFrame = memo(function WorkspaceFrame({
     // the `lg` breakpoint the context rail appears at stays the rail's
     // business alone. The workspace rail keeps no gutter: it is flat
     // sunken ground, not a card.
-    <div
-      className={cn(
-        'workspace-frame flex min-h-0 flex-1',
-        contextCollapsed ? 'pr-2 lg:pr-0' : 'pr-2',
-      )}
-    >
+    <div className="workspace-frame flex min-h-0 flex-1 pr-2">
       {collapsed ? (
         // Mirrors the context rail: `pl-2` centres the icons on rail + the
         // card's 8px gutter, the column the eye actually sees.

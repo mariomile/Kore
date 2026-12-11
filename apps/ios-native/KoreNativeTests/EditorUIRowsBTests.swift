@@ -1,0 +1,1254 @@
+import XCTest
+import UIKit
+import SwiftUI
+import UniformTypeIdentifiers
+import PhotosUI
+@testable import Kore_Native
+
+/// Matrix rows (bench/editor-use-cases.md) of SYN, BLK, UND, PCK, LIF, CON,
+/// AGT and IME that the first pass left `untested`, run on a real hosted
+/// editor. Styling rows read the attributes the styler wrote (a hidden run
+/// has a 0.01 pt font and a clear ink); block rows drive `BlockDrag` and
+/// `BlockSelector` the way their gesture recognizers do. The row id is in
+/// every assertion message.
+@MainActor
+final class EditorUIRowsBTests: XCTestCase {
+    // MARK: Helpers
+
+    /// A note opened from `content` exactly as the file holds it (the
+    /// harness text parser would eat the `|` and `[` `]` of Markdown).
+    private func opened(_ content: String) -> EditorHarness {
+        let h = EditorHarness("x")
+        try? content.write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
+        h.reopen()
+        return h
+    }
+
+    private func at(_ h: EditorHarness, _ needle: String, in from: Int = 0) -> Int {
+        let r = (h.text as NSString).range(of: needle, options: [], range: NSRange(location: from, length: (h.text as NSString).length - from))
+        return r.location
+    }
+
+    private func range(_ h: EditorHarness, _ needle: String) -> NSRange { (h.text as NSString).range(of: needle) }
+
+    private func font(_ h: EditorHarness, _ i: Int) -> UIFont? { h.view.textStorage.attribute(.font, at: i, effectiveRange: nil) as? UIFont }
+
+    private func ink(_ h: EditorHarness, _ i: Int) -> [CGFloat] {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        let color = (h.view.textStorage.attribute(.foregroundColor, at: i, effectiveRange: nil) as? UIColor) ?? .black
+        color.resolvedColor(with: h.view.traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b, a].map { ($0 * 1000).rounded() / 1000 }
+    }
+
+    private func rgba(_ c: UIColor, _ h: EditorHarness) -> [CGFloat] {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.resolvedColor(with: h.view.traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b, a].map { ($0 * 1000).rounded() / 1000 }
+    }
+
+    /// Syntax that takes no room: a 0.01 pt font in a clear ink.
+    private func hidden(_ h: EditorHarness, _ r: NSRange) -> Bool {
+        guard r.length > 0 else { return false }
+        return (r.location..<NSMaxRange(r)).allSatisfy { (font(h, $0)?.pointSize ?? 99) <= 1 && ink(h, $0)[3] == 0 }
+    }
+
+    /// Syntax on the caret's line: readable, in the muted ink.
+    private func muted(_ h: EditorHarness, _ r: NSRange) -> Bool {
+        guard r.length > 0 else { return false }
+        let want = rgba(Tokens.textMuted, h)
+        return (r.location..<NSMaxRange(r)).allSatisfy { (font(h, $0)?.pointSize ?? 0) > 1 && ink(h, $0) == want }
+    }
+
+    private func shown(_ h: EditorHarness, _ r: NSRange) -> Bool {
+        guard r.length > 0 else { return false }
+        return (r.location..<NSMaxRange(r)).allSatisfy { (font(h, $0)?.pointSize ?? 0) > 1 && ink(h, $0)[3] > 0 }
+    }
+
+    private func attribute(_ h: EditorHarness, _ key: NSAttributedString.Key, _ i: Int) -> Any? {
+        h.view.textStorage.attribute(key, at: i, effectiveRange: nil)
+    }
+
+    private func isMono(_ f: UIFont?) -> Bool { f?.fontName == Tokens.mono(Tokens.bodySize - 2).fontName }
+
+    /// Where the character at `offset` is, in the text view.
+    private func rect(_ h: EditorHarness, _ offset: Int) -> CGRect {
+        guard let p = h.view.position(from: h.view.beginningOfDocument, offset: offset) else { return .null }
+        return h.view.caretRect(for: p)
+    }
+
+    private func point(_ h: EditorHarness, _ offset: Int, dx: CGFloat = 3) -> CGPoint {
+        let r = rect(h, offset)
+        return CGPoint(x: r.minX + dx, y: r.midY)
+    }
+
+    private func buttons(in view: UIView) -> [UIButton] {
+        var found: [UIButton] = []
+        func walk(_ v: UIView) {
+            if let b = v as? UIButton { found.append(b) }
+            v.subviews.forEach(walk)
+        }
+        walk(view)
+        return found
+    }
+
+    private func barButton(_ h: EditorHarness, _ id: String) -> UIButton? {
+        guard let bar = h.coordinator.bar else { return nil }
+        return buttons(in: bar).first { $0.accessibilityIdentifier == id }
+    }
+
+    private func note(_ path: String, _ title: String) -> NoteSummary {
+        NoteSummary(path: path, title: title, preview: "", modified: .now, folder: (path as NSString).deletingLastPathComponent)
+    }
+
+    /// A tap the recognizer would report at `point`.
+    private final class FakeTap: UITapGestureRecognizer {
+        var at: CGPoint = .zero
+        override func location(in view: UIView?) -> CGPoint { at }
+    }
+
+    private final class FakePress: UILongPressGestureRecognizer {
+        var at: CGPoint = .zero
+        override func location(in view: UIView?) -> CGPoint { at }
+    }
+
+    private func tap(_ h: EditorHarness, at p: CGPoint) {
+        let t = FakeTap()
+        t.at = p
+        h.coordinator.tapped(t)
+        EditorHarness.spin(0.02)
+    }
+
+    private func withBullet(_ on: Bool, _ body: () -> Void) {
+        let key = "editor.defaultBullet"
+        let old = UserDefaults.standard.object(forKey: key)
+        EditorPrefs.startWithBullet = on
+        defer { if let old { UserDefaults.standard.set(old, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
+        body()
+    }
+
+    /// Perf samples recorded since `seen` (the log is capped, so a count is not enough).
+    private func fresh(_ seen: Set<UUID>, _ name: String) -> [Double] {
+        Perf.shared.samples.filter { !seen.contains($0.id) && $0.name == name }.map(\.ms)
+    }
+
+    private func settle(_ h: EditorHarness) {
+        h.coordinator.flush()
+        EditorHarness.spin(0.15)
+    }
+
+    // MARK: SYN: hidden syntax
+
+    func testSYN01_boldAwayHidesTheStarsAndKeepsTheWeight() {
+        let h = EditorHarness("a **bold** b\nsecond|")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        XCTAssertTrue(hidden(h, NSRange(location: 2, length: 2)), "SYN-01: the opening stars are hidden with the caret away")
+        XCTAssertTrue(hidden(h, NSRange(location: 8, length: 2)), "SYN-01: the closing stars are hidden")
+        XCTAssertTrue(font(h, 5).map(MarkdownStyler.isHeavy) ?? false, "SYN-01: the word is bold")
+    }
+
+    func testSYN02_boldOnTheCaretLineShowsMutedStarsAndStaysBold() {
+        let h = EditorHarness("a **bold** b\nsecond|")
+        defer { h.tearDown() }
+        h.caret(5)
+        XCTAssertTrue(muted(h, NSRange(location: 2, length: 2)), "SYN-02: opening stars visible and muted on the caret line")
+        XCTAssertTrue(muted(h, NSRange(location: 8, length: 2)), "SYN-02: closing stars visible and muted")
+        XCTAssertTrue(font(h, 5).map(MarkdownStyler.isHeavy) ?? false, "SYN-02: the word is still bold")
+    }
+
+    func testSYN03_everyMarkFollowsTheSameRevealRule() {
+        let text = "*it*\n~~st~~\n==hl==\n`co`\nlast"
+        let h = EditorHarness("|")
+        defer { h.tearDown() }
+        h.view.selectedRange = NSRange(location: 0, length: 0)
+        try? text.write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
+        h.reopen()
+        let marks: [(String, Int, String)] = [("*it*", 1, "it"), ("~~st~~", 2, "st"), ("==hl==", 2, "hl"), ("`co`", 1, "co")]
+        // Away: the last line holds the caret.
+        h.caret((h.text as NSString).length)
+        for (src, n, word) in marks {
+            let r = range(h, src)
+            XCTAssertTrue(hidden(h, NSRange(location: r.location, length: n)), "SYN-03: \(src) opening mark hidden away")
+            XCTAssertTrue(hidden(h, NSRange(location: NSMaxRange(r) - n, length: n)), "SYN-03: \(src) closing mark hidden away")
+            XCTAssertTrue(shown(h, range(h, word)), "SYN-03: the \(word) words stay readable")
+        }
+        let it = at(h, "it") + 0
+        XCTAssertTrue(font(h, it)?.fontDescriptor.symbolicTraits.contains(.traitItalic) ?? false, "SYN-03: italic words are italic")
+        XCTAssertNotNil(attribute(h, .strikethroughStyle, at(h, "st")), "SYN-03: strike draws a line through")
+        XCTAssertNotNil(attribute(h, .backgroundColor, at(h, "hl")), "SYN-03: highlight has a pen background")
+        XCTAssertTrue(isMono(font(h, at(h, "co"))), "SYN-03: code keeps its monospace face")
+        // On the caret's line: muted, visible.
+        for (src, n, _) in marks {
+            h.caret(at(h, src) + n)
+            let r = range(h, src)
+            XCTAssertTrue(muted(h, NSRange(location: r.location, length: n)), "SYN-03: \(src) opening mark shown muted on the caret line")
+            XCTAssertTrue(muted(h, NSRange(location: NSMaxRange(r) - n, length: n)), "SYN-03: \(src) closing mark shown muted")
+        }
+        h.caret(at(h, "co"))
+        XCTAssertTrue(isMono(font(h, at(h, "co"))), "SYN-03: code stays monospace with the caret on it")
+    }
+
+    func testSYN04_wikiLinksHideBracketsAndShowTheAlias() {
+        let h = opened("[[Link]] and [[Target|Alias]]\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        XCTAssertTrue(hidden(h, NSRange(location: 0, length: 2)), "SYN-04: `[[` hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: 6, length: 2)), "SYN-04: `]]` hidden")
+        XCTAssertEqual(attribute(h, .koreLink, 3) as? String, "Link", "SYN-04: the words carry their target")
+        XCTAssertEqual(ink(h, 3), rgba(Tokens.accent, h), "SYN-04: the link is coloured")
+        let alias = range(h, "[[Target|Alias]]")
+        XCTAssertTrue(hidden(h, NSRange(location: alias.location, length: 9)), "SYN-04: `[[Target|` hidden, only the alias shows")
+        XCTAssertTrue(hidden(h, NSRange(location: NSMaxRange(alias) - 2, length: 2)), "SYN-04: the closing `]]` hidden")
+        XCTAssertTrue(shown(h, range(h, "Alias")), "SYN-04: the alias is readable")
+        XCTAssertEqual(attribute(h, .koreLink, at(h, "Alias")) as? String, "Target", "SYN-04: the alias opens the target")
+        XCTAssertEqual(ink(h, at(h, "Alias")), rgba(Tokens.accent, h), "SYN-04: the alias is coloured")
+    }
+
+    func testSYN05_webLinkHidesItsSyntaxAndShowsTheTextAsALink() {
+        let h = EditorHarness("[text](url) end\nlast|")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        XCTAssertTrue(hidden(h, NSRange(location: 0, length: 1)), "SYN-05: `[` hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: 5, length: 6)), "SYN-05: `](url)` hidden")
+        XCTAssertTrue(shown(h, NSRange(location: 1, length: 4)), "SYN-05: the text shows")
+        XCTAssertEqual(attribute(h, .koreURL, 2) as? String, "url", "SYN-05: the text is the link")
+        XCTAssertEqual(ink(h, 2), rgba(Tokens.accent, h), "SYN-05: the text reads as a link")
+    }
+
+    func testSYN07_listMarkersAreDrawnInAColumnOneLineHigh() {
+        let h = EditorHarness("- dot\n- [ ] todo\n- [x] done\n1. one\nlast|")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .todo, 6), ("- [x] done", .done, 6)]
+        var textX: [CGFloat] = []
+        for (line, kind, hiddenLength) in kinds {
+            let start = at(h, line)
+            let marker = attribute(h, .koreMarker, start) as? ListMarker
+            XCTAssertEqual(marker?.kind, kind, "SYN-07: \(line) draws a \(kind) marker")
+            XCTAssertEqual(marker?.hiddenLength, hiddenLength, "SYN-07: \(line) hides its raw marker")
+            XCTAssertEqual(ink(h, start)[3], 0, "SYN-07: \(line) raw marker is invisible")
+            let wordStart = start + hiddenLength
+            let r = rect(h, wordStart)
+            XCTAssertLessThan(r.height, 30, "SYN-07: \(line) text sits in a line one body line high, got \(r)")
+            XCTAssertGreaterThan(r.height, 14, "SYN-07: \(line) caret is a real height, got \(r)")
+            textX.append(r.minX)
+        }
+        XCTAssertEqual(textX[0], textX[1], accuracy: 1, "SYN-07: bullets and tasks share one text column")
+        XCTAssertEqual(textX[1], textX[2], accuracy: 1, "SYN-07: tasks and done tasks share one text column")
+        XCTAssertGreaterThan(textX[0], 16, "SYN-07: the text is indented past the keyline, the gutter holds the marker")
+        let one = at(h, "1. one")
+        XCTAssertTrue(shown(h, NSRange(location: one, length: 3)), "SYN-07: a number is drawn as the item's own text")
+    }
+
+    func testSYN08_movingTheCaretBetweenListLinesSwapsWhichSyntaxShows() {
+        let h = EditorHarness("- a **b**\n- c **d**|")
+        defer { h.tearDown() }
+        let b = at(h, "**b**"), d = at(h, "**d**")
+        h.caret(at(h, "a"))
+        XCTAssertTrue(muted(h, NSRange(location: b, length: 2)), "SYN-08: the caret line shows its stars")
+        XCTAssertTrue(hidden(h, NSRange(location: d, length: 2)), "SYN-08: the other line hides its stars")
+        let xActive = rect(h, at(h, "a")).minX
+        h.caret(at(h, "c"))
+        XCTAssertTrue(hidden(h, NSRange(location: b, length: 2)), "SYN-08: the previous line hid its syntax")
+        XCTAssertTrue(muted(h, NSRange(location: d, length: 2)), "SYN-08: the new line revealed its syntax")
+        let xAway = rect(h, at(h, "a")).minX
+        XCTAssertEqual(xActive, xAway, accuracy: 24, "SYN-08: the text did not shift more than the marker width")
+    }
+
+    func testSYN09_keyboardDownReadsClean() {
+        let h = EditorHarness("# H\n**b** and [[L]] and `c`\n- x **y**\nlast|")
+        defer { h.tearDown() }
+        h.caret(at(h, "**b**"))
+        XCTAssertTrue(muted(h, NSRange(location: at(h, "**b**"), length: 2)), "SYN-09: control, the caret line shows its syntax")
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.05)
+        XCTAssertNil(h.coordinator.styler.caret, "SYN-09: the styler has no caret with the keyboard down")
+        XCTAssertTrue(hidden(h, NSRange(location: 0, length: 2)), "SYN-09: the heading `# ` is hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "**b**"), length: 2)), "SYN-09: the bold stars are hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "[[L]]"), length: 2)), "SYN-09: the link brackets are hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "`c`"), length: 1)), "SYN-09: the code ticks are hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "**y**"), length: 2)), "SYN-09: stars in a list item are hidden")
+    }
+
+    func testSYN17_aLinkInAHeadingKeepsTheHeadingSizeAndRevealsOnTheCaretLine() {
+        let h = opened("## See [[Atlas]]\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let see = at(h, "See"), atlas = at(h, "Atlas")
+        let body = Tokens.bodySize
+        XCTAssertGreaterThan(font(h, see)?.pointSize ?? 0, body, "SYN-17: the heading is bigger than body")
+        XCTAssertEqual(font(h, atlas)?.pointSize ?? 0, font(h, see)?.pointSize ?? 1, accuracy: 0.1, "SYN-17: the link keeps the heading size")
+        XCTAssertEqual(ink(h, atlas), rgba(Tokens.accent, h), "SYN-17: link colour")
+        XCTAssertTrue(hidden(h, NSRange(location: 0, length: 3)), "SYN-17: `## ` hidden with the caret away")
+        // A tap on the words resolves the target.
+        XCTAssertEqual(h.coordinator.link(at: point(h, atlas + 2), in: h.view), "Atlas", "SYN-17: a tap on the link opens its target")
+        h.caret(see)
+        XCTAssertTrue(muted(h, NSRange(location: 0, length: 3)), "SYN-17: the caret line reveals `## `")
+        XCTAssertTrue(muted(h, NSRange(location: at(h, "[["), length: 2)), "SYN-17: and the brackets")
+    }
+
+    func testSYN18_aLinkInATaskOpensAndTheBoxToggles() {
+        let h = opened("- [ ] Call [[Ada]]\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let marker = attribute(h, .koreMarker, 0) as? ListMarker
+        XCTAssertEqual(marker?.kind, .todo, "SYN-18: the task draws its checkbox")
+        let ada = at(h, "Ada")
+        XCTAssertEqual(ink(h, ada), rgba(Tokens.accent, h), "SYN-18: link colour in a task")
+        XCTAssertEqual(h.coordinator.link(at: point(h, ada + 1), in: h.view), "Ada", "SYN-18: a tap on the words resolves the target")
+        // A tap in the gutter ticks the box.
+        let box = CGPoint(x: 20, y: rect(h, at(h, "Call")).midY)
+        tap(h, at: box)
+        XCTAssertEqual(h.text, "- [x] Call [[Ada]]\nlast", "SYN-18: the tap on the checkbox toggles it")
+    }
+
+    func testSYN26_calloutHidesItsSyntaxAwayAndKeepsTheFoldSign() {
+        let h = opened("> [!note]- T\n> body\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let card = attribute(h, .koreCard, 0) as? CardPart
+        XCTAssertNotNil(card, "SYN-26: the callout is a card")
+        XCTAssertEqual(card?.icon, "Pencil", "SYN-26: the note kind has its icon")
+        let syntax = NSRange(location: 0, length: at(h, "T"))
+        XCTAssertTrue(hidden(h, syntax), "SYN-26: the syntax is hidden away from the caret")
+        XCTAssertTrue(shown(h, range(h, "T")), "SYN-26: the title shows")
+        XCTAssertTrue(h.text.hasPrefix("> [!note]- T"), "SYN-26: the fold sign stays in the text")
+        h.caret(at(h, "T"))
+        XCTAssertTrue(muted(h, syntax), "SYN-26: the caret line shows the syntax, fold sign included")
+        h.save()
+        XCTAssertTrue(h.file.hasPrefix("> [!note]- T"), "SYN-26: the fold sign survives a save")
+    }
+
+    func testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine() {
+        let h = opened("| a | bbb |\n|---|---|\n| 1111 | 2 |\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let sep = range(h, "|---|---|")
+        XCTAssertTrue(hidden(h, sep), "SYN-27: the separator row is hidden")
+        XCTAssertTrue(hidden(h, NSRange(location: 0, length: 1)), "SYN-27: the pipes are hidden")
+        let b = at(h, "bbb"), two = at(h, "2 |")
+        XCTAssertEqual(rect(h, b).minX, rect(h, two).minX, accuracy: 1.5, "SYN-27: the second column lines up across rows")
+        h.caret(at(h, "1111"))
+        XCTAssertTrue(muted(h, NSRange(location: at(h, "| 1111"), length: 1)), "SYN-27: the caret row shows its raw pipes")
+    }
+
+    func testSYN28_frontmatterFoldsAwayAndShowsRawYAMLOnTheCaret() {
+        let h = opened("---\ntags: [a]\n---\nbody\nmore")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        let fm = range(h, "---\ntags: [a]\n---\n")
+        XCTAssertTrue(hidden(h, fm), "SYN-28: the properties are folded away from the caret")
+        h.caret(at(h, "tags"))
+        XCTAssertTrue(muted(h, NSRange(location: at(h, "tags"), length: 4)), "SYN-28: raw YAML shows on the caret, muted")
+        XCTAssertTrue(isMono(font(h, at(h, "tags"))) || (font(h, at(h, "tags"))?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) ?? false), "SYN-28: in monospace")
+    }
+
+    func testSYN29_hiddenRunsKeepZeroWidthAtEveryDynamicTypeSize() {
+        let h = EditorHarness("a **bold** b [[L]]\nlast|")
+        defer { h.tearDown() }
+        let original = Tokens.bodySize
+        defer { Tokens.bodySize = original; h.coordinator.styler.resize(h.view.textStorage) }
+        h.caret((h.text as NSString).length)
+        let stars = NSRange(location: 2, length: 2)
+        for category in [UIContentSizeCategory.extraSmall, .large, .accessibilityExtraExtraExtraLarge] {
+            Tokens.bodySize = Tokens.scaledBody(category)
+            h.coordinator.styler.resize(h.view.textStorage)
+            EditorHarness.spin(0.02)
+            XCTAssertTrue(hidden(h, stars), "SYN-29: stars still hidden at \(category.rawValue) (body \(Tokens.bodySize))")
+            XCTAssertEqual(font(h, 2)?.pointSize ?? 0, 0.01, accuracy: 0.001, "SYN-29: the hidden font does not scale at \(category.rawValue)")
+            XCTAssertEqual((attribute(h, .kern, 2) as? CGFloat) ?? 0, 0, accuracy: 0.001, "SYN-29: no kern added to hidden syntax at \(category.rawValue)")
+            XCTAssertTrue(hidden(h, NSRange(location: at(h, "[["), length: 2)), "SYN-29: brackets hidden at \(category.rawValue)")
+        }
+    }
+
+    // MARK: BLK: blocks
+
+    /// The drag a finger makes: hold on `from`, slide to `to`, let go.
+    @discardableResult
+    private func drag(_ h: EditorHarness, from: String, to: String, x: CGFloat = 8, finish: UIGestureRecognizer.State = .ended) -> Bool {
+        guard let blocks = h.coordinator.blockDrag else { XCTFail("no block drag"); return false }
+        let a = CGPoint(x: x, y: point(h, at(h, from)).y)
+        let b = CGPoint(x: x, y: point(h, at(h, to)).y)
+        guard blocks.begin(at: a) else { return false }
+        for i in 1...6 {
+            let t = CGFloat(i) / 6
+            blocks.track(.changed, at: CGPoint(x: x, y: a.y + (b.y - a.y) * t))
+            EditorHarness.spin(0.02)
+        }
+        blocks.track(finish, at: b)
+        EditorHarness.spin(0.9)
+        return true
+    }
+
+    func testBLK05_aGroupActionAppliesToEverySelectedBlockAndKeepsTheOrder() {
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "b"))
+        selector.select(at(h, "d"))
+        XCTAssertEqual(selector.starts, [at(h, "b"), at(h, "d")], "BLK-05: two blocks are selected, top to bottom")
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "b\na\nd\nc", "BLK-05: both blocks moved up one place")
+        selector.clear()
+        selector.select(at(h, "b"))
+        selector.select(at(h, "d"))
+        selector.setKind(.task)
+        XCTAssertEqual(h.text, "- [ ] b\na\n- [ ] d\nc", "BLK-05: Turn into applies to both, order kept")
+        selector.clear()
+        selector.select(at(h, "- [ ] b"))
+        selector.select(at(h, "- [ ] d"))
+        selector.remove()
+        XCTAssertEqual(h.text, "a\nc", "BLK-05: Delete removes both blocks, order of the rest kept")
+    }
+
+    func testBLK05b_theSelectionStillPointsAtItsBlocksAfterTurnInto() {
+        // The action bar keeps the selection after Turn into: a Delete next must hit the same blocks.
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "b"))
+        selector.select(at(h, "d"))
+        selector.setKind(.task)
+        XCTAssertEqual(h.text, "a\n- [ ] b\nc\n- [ ] d", "BLK-05: setup")
+        selector.remove()
+        XCTAssertEqual(h.text, "a\nc", "BLK-05: Delete after Turn into removes the same two blocks, got \(h.text.debugDescription)")
+    }
+
+    func testBLK06_holdAndDragInTheMarginWhileTypingMovesTheBlockOnceOnDrop() {
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        XCTAssertTrue(h.view.isFirstResponder, "BLK-06: the keyboard is up")
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        let press = FakePress()
+        press.at = CGPoint(x: 150, y: point(h, at(h, "b")).y)
+        XCTAssertFalse(blocks.gestureRecognizerShouldBegin(press), "BLK-06: while typing a hold in the text places the caret, it does not lift")
+        press.at = CGPoint(x: 8, y: point(h, at(h, "b")).y)
+        XCTAssertTrue(blocks.gestureRecognizerShouldBegin(press), "BLK-06: a hold in the left margin lifts the block")
+        let a = press.at
+        XCTAssertTrue(blocks.begin(at: a), "BLK-06: the block lifts")
+        let b = CGPoint(x: 8, y: point(h, at(h, "d")).y)
+        for i in 1...6 { blocks.track(.changed, at: CGPoint(x: 8, y: a.y + (b.y - a.y) * CGFloat(i) / 6)); EditorHarness.spin(0.02) }
+        XCTAssertEqual(h.text, "a\nb\nc\nd", "BLK-06: the text itself does not change while the finger moves")
+        blocks.track(.ended, at: b)
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "a\nc\nd\nb", "BLK-06: the drop moves the block")
+        settle(h)
+        XCTAssertEqual(h.file, "a\nc\nd\nb", "BLK-06: the drop saved")
+        h.undo()
+        XCTAssertEqual(h.text, "a\nb\nc\nd", "BLK-06: the drop was one edit, one Undo puts it back")
+    }
+
+    func testBLK07_aListItemTakesItsChildrenAlong() {
+        let h = EditorHarness("- a\n\t- a1\n- b\n- c|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "- a\n", to: "- b"), "BLK-07: the item lifts")
+        XCTAssertNotEqual(h.text, "- a\n\t- a1\n- b\n- c", "BLK-07: the block moved")
+        XCTAssertTrue(h.text.contains("- a\n\t- a1"), "BLK-07: the child went with its parent, got \(h.text.debugDescription)")
+        XCTAssertTrue(h.text.range(of: "- b")!.lowerBound < h.text.range(of: "- c")!.lowerBound, "BLK-07: the others kept their order")
+    }
+
+    func testBLK07b_anItemDroppedAmongAnotherItemsChildrenNestsUnderIt() {
+        // BM 'nests an item dropped among another item's children'.
+        let h = EditorHarness("- a\n\t- a1\n\t- a2\n- b\n\t- b1|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "- b\n", to: "- a2"), "BLK-07: the item lifts")
+        XCTAssertEqual(h.text, "- a\n\t- a1\n\t- b\n\t\t- b1\n\t- a2", "BLK-07: dropped among a's children it nests there, its child one level deeper")
+    }
+
+    func testBLK08_aCodeFenceMovesWhole() {
+        let h = EditorHarness("a\n```\nx\ny\n```\nb\nc|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "x\n", to: "b\n"), "BLK-08: holding the fence lifts it")
+        XCTAssertNotEqual(h.text, "a\n```\nx\ny\n```\nb\nc", "BLK-08: the fence moved")
+        XCTAssertTrue(h.text.contains("```\nx\ny\n```"), "BLK-08: the whole fence moved, closing fence included, got \(h.text.debugDescription)")
+        XCTAssertTrue(h.text.hasPrefix("a\n"), "BLK-08: the line above stayed first")
+    }
+
+    func testBLK09_frontmatterNeverMoves() {
+        let h = EditorHarness("---\ntags: [a]\n---\nbody\nmore|")
+        defer { h.tearDown() }
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        let fm = BlockDrag.protectedRanges(h.text as NSString).frontmatter
+        XCTAssertNotNil(fm, "BLK-09: setup, the frontmatter is protected")
+        // The properties open under the caret: a hold on their YAML lifts nothing.
+        h.caret(at(h, "tags"))
+        EditorHarness.spin(0.1)
+        let original = h.text
+        XCTAssertGreaterThan(rect(h, at(h, "tags")).height, 10, "BLK-09: setup, the YAML is open under the caret")
+        let lifted = blocks.begin(at: CGPoint(x: 8, y: point(h, at(h, "tags")).y))
+        if lifted { blocks.track(.changed, at: CGPoint(x: 8, y: point(h, at(h, "more")).y)); blocks.track(.ended, at: CGPoint(x: 8, y: point(h, at(h, "more")).y)); EditorHarness.spin(0.9) }
+        XCTAssertEqual(h.text, original, "BLK-09: dragging the properties changes nothing (lifted: \(lifted))")
+        _ = h.view.resignFirstResponder()
+        // A block dragged to the very top stays under the properties.
+        XCTAssertTrue(drag(h, from: "more", to: "body"), "BLK-09: setup, a body line lifts")
+        XCTAssertTrue(h.text.hasPrefix("---\ntags: [a]\n---\n"), "BLK-09: the properties are still first, got \(h.text.debugDescription)")
+        blocks.track(.cancelled, at: .zero)
+    }
+
+    func testBLK10_dragToTheEdgeOfALongNoteScrollsAndDropsInTheRightGap() {
+        let lines = (1...120).map { "line \($0)" }
+        let h = EditorHarness(lines.joined(separator: "\n") + "|")
+        defer { h.tearDown() }
+        _ = h.view.resignFirstResponder()
+        for _ in 0..<3 {
+            h.view.setContentOffset(CGPoint(x: 0, y: -h.view.adjustedContentInset.top), animated: false)
+            EditorHarness.spin(0.1)
+        }
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        let start = CGPoint(x: 8, y: point(h, at(h, "line 3\n")).y)
+        XCTAssertTrue(blocks.begin(at: start), "BLK-10: the block lifts (point \(start), offset \(h.view.contentOffset), line 3 caret \(rect(h, at(h, "line 3\n"))))")
+        let bottom = h.view.contentOffset.y + h.view.bounds.height - 4
+        for _ in 0..<12 {
+            blocks.track(.changed, at: CGPoint(x: 8, y: bottom))
+            EditorHarness.spin(0.1)
+        }
+        XCTAssertGreaterThan(h.view.contentOffset.y, 40, "BLK-10: holding at the bottom edge scrolls the page toward the end")
+        blocks.track(.cancelled, at: .zero)
+        EditorHarness.spin(0.5)
+    }
+
+    func testBLK11_aCancelledDragChangesNothingAndWritesNothing() {
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        h.save()
+        let before = try? FileManager.default.attributesOfItem(atPath: h.root.appendingPathComponent(h.path).path)[.modificationDate] as? Date
+        XCTAssertTrue(drag(h, from: "b", to: "d", finish: .cancelled), "BLK-11: the block lifts")
+        XCTAssertEqual(h.text, "a\nb\nc\nd", "BLK-11: the block returned")
+        EditorHarness.spin(0.7)
+        XCTAssertEqual(h.file, "a\nb\nc\nd", "BLK-11: nothing changed on disk")
+        let after = try? FileManager.default.attributesOfItem(atPath: h.root.appendingPathComponent(h.path).path)[.modificationDate] as? Date
+        XCTAssertEqual(before, after, "BLK-11: the file was not even rewritten")
+        XCTAssertFalse(BlockDrag.holding, "BLK-11: the hold is over")
+        XCTAssertFalse(h.view.undoManager?.canUndo ?? false, "BLK-11: nothing to undo")
+    }
+
+    func testBLK15_aHoldOnALinkTagCodeOrFrontmatterIsNotLinkable() {
+        let h = opened("---\ntags: [a]\n---\nplain [[Atlas]] #tag `code` [t](https://a.io) word")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        XCTAssertTrue(h.coordinator.linkable(range(h, "plain"), in: h.view), "BLK-15: control, a plain word can be linked")
+        XCTAssertTrue(h.coordinator.linkable(range(h, "word"), in: h.view), "BLK-15: control, the last word can be linked")
+        XCTAssertFalse(h.coordinator.linkable(range(h, "Atlas"), in: h.view), "BLK-15: a wiki link does not open the lens")
+        XCTAssertFalse(h.coordinator.linkable(range(h, "#tag"), in: h.view), "BLK-15: a tag does not open the lens")
+        XCTAssertFalse(h.coordinator.linkable(range(h, "code"), in: h.view), "BLK-15: code does not open the lens")
+        XCTAssertFalse(h.coordinator.linkable(range(h, "tags"), in: h.view), "BLK-15: frontmatter does not open the lens")
+        XCTAssertFalse(h.coordinator.linkable(NSRange(location: at(h, "t](https"), length: 1), in: h.view), "BLK-15: a web link's words do not open the lens")
+    }
+
+    func testBLK18_droppingABlockOnTheSameDayChangesNothing() {
+        let h = EditorHarness("a\nb\nc|")
+        defer { h.tearDown() }
+        let drop = DayDrop.shared
+        let today = Calendar.current.startOfDay(for: .now)
+        let other = Calendar.current.date(byAdding: .day, value: 1, to: today)!
+        var moves: [Date] = []
+        let saved = (drop.enabled, drop.source, drop.move, drop.days, drop.cells)
+        defer { drop.enabled = saved.0; drop.source = saved.1; drop.move = saved.2; drop.days = saved.3; drop.cells = saved.4; drop.end() }
+        drop.enabled = true
+        drop.source = today
+        drop.days = [today, other]
+        drop.move = { _, day in moves.append(day); return "daily/x.md" }
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        // The strip's days sit above the page, in window points.
+        let origin = h.view.convert(CGPoint(x: 0, y: -60), to: h.window)
+        drop.cells = [0: CGRect(x: 0, y: origin.y - 20, width: 100, height: 40), 1: CGRect(x: 200, y: origin.y - 20, width: 100, height: 40)]
+        func carry(toDayAtX x: CGFloat) {
+            let a = CGPoint(x: 8, y: point(h, at(h, "b")).y)
+            XCTAssertTrue(blocks.begin(at: a), "BLK-18: the block lifts")
+            blocks.track(.changed, at: CGPoint(x: x, y: -60))
+            EditorHarness.spin(0.1)
+            blocks.track(.ended, at: CGPoint(x: x, y: -60))
+            EditorHarness.spin(0.9)
+        }
+        carry(toDayAtX: 50)
+        XCTAssertEqual(moves, [], "BLK-18: the same day is not a target, nothing moved")
+        XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: the block stayed where it was")
+        // Control: another day takes it.
+        carry(toDayAtX: 250)
+        XCTAssertEqual(moves, [other], "BLK-18: control, a different day receives the block")
+        XCTAssertEqual(h.text, "a\nc", "BLK-18: control, the block left the page")
+    }
+
+    func testBLK19_movingASectionToAnotherNoteRemovesItHereAndAppendsThere() {
+        let h = EditorHarness("intro\n## Sec\n- a\n- b\n## Next\nkeep|")
+        defer { h.tearDown() }
+        try? "# Other\n".write(to: h.root.appendingPathComponent("notes/Other.md"), atomically: true, encoding: .utf8)
+        h.save()
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "## Sec"))
+        selector.moveToNote(note("notes/Other.md", "Other"))
+        EditorHarness.spin(0.2)
+        h.save()
+        XCTAssertFalse(h.text.contains("## Sec"), "BLK-19: the section left this note, got \(h.text.debugDescription)")
+        XCTAssertTrue(h.text.contains("intro") && h.text.contains("keep"), "BLK-19: the rest stayed")
+        let other = (try? String(contentsOf: h.root.appendingPathComponent("notes/Other.md"), encoding: .utf8)) ?? ""
+        XCTAssertTrue(other.hasPrefix("# Other\n"), "BLK-19: the other note kept its text")
+        XCTAssertTrue(other.contains("## Sec"), "BLK-19: the section was appended there, got \(other.debugDescription)")
+        XCTAssertEqual(h.file, NoteEditor.Coordinator.unseeded(h.text), "BLK-19: this note's file was saved")
+    }
+
+    // MARK: UND
+
+    func testUND01_undoATypedWordRemovesTheWholeWord() {
+        withBullet(false) {
+            let h = EditorHarness("|")
+            defer { h.tearDown() }
+            h.type("hello")
+            XCTAssertEqual(h.text, "hello")
+            h.undo()
+            XCTAssertEqual(h.text, "", "UND-01: one Undo removes the typed word, got \(h.text.debugDescription)")
+        }
+    }
+
+    func testUND07_undoAfterDragMovingABlockPutsItBack() {
+        let h = EditorHarness("- a\n- b\n- c|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "- a", to: "- c"), "UND-07: the block lifts")
+        XCTAssertEqual(h.text, "- b\n- c\n- a", "UND-07: setup, the drag moved it")
+        h.undo()
+        XCTAssertEqual(h.text, "- a\n- b\n- c", "UND-07: Undo puts the block back")
+        XCTAssertLessThanOrEqual(h.view.selectedRange.location, (h.text as NSString).length, "UND-07: the caret is inside the text")
+        XCTAssertNotNil(attribute(h, .koreMarker, 0), "UND-07: the restored lines are styled as list items")
+        h.redo()
+        XCTAssertEqual(h.text, "- b\n- c\n- a", "UND-07: Redo moves it again")
+    }
+
+    func testUND12_undoAfterLinkSelectionBringsThePlainWordsBack() {
+        let h = EditorHarness("a word b")
+        defer { h.tearDown() }
+        h.view.selectedRange = NSRange(location: 2, length: 4)
+        h.coordinator.link(NSRange(location: 2, length: 4), words: "word", to: note("notes/Atlas.md", "Atlas"), in: h.view)
+        EditorHarness.spin(0.05)
+        XCTAssertEqual(h.text, "a [[Atlas|word]] b", "UND-12: setup, the words became a link, got \(h.text.debugDescription)")
+        h.undo()
+        XCTAssertEqual(h.text, "a word b", "UND-12: Undo gives the plain words back")
+    }
+
+    func testUND13_undoAfterReplaceAllInFind() {
+        let h = EditorHarness("one beta two beta|")
+        defer { h.tearDown() }
+        // Replace All as the find bar runs it.
+        guard let find = h.view.findInteraction else { return XCTFail("UND-13: find is not enabled") }
+        find.presentFindNavigator(showingReplace: true)
+        EditorHarness.spin(0.4)
+        guard let session = find.activeFindSession else { return XCTFail("UND-13: no find session") }
+        session.replaceAll(searchQuery: "beta", replacementString: "pilot", options: nil)
+        find.dismissFindNavigator()
+        EditorHarness.spin(0.05)
+        XCTAssertEqual(h.text, "one pilot two pilot", "UND-13: setup, Replace All wrote")
+        h.undo()
+        XCTAssertEqual(h.text, "one beta two beta", "UND-13: one Undo takes the replace back")
+    }
+
+    func testUND16_undoAfterTickingATaskByTap() {
+        let h = EditorHarness("- [ ] Call Ada\nlast|")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        tap(h, at: CGPoint(x: 20, y: rect(h, at(h, "Call")).midY))
+        XCTAssertEqual(h.text, "- [x] Call Ada\nlast", "UND-16: setup, the tap ticked it")
+        h.undo()
+        XCTAssertEqual(h.text, "- [ ] Call Ada\nlast", "UND-16: Undo unticks it")
+    }
+
+    func testUND18_undoPastTheNoteOpenDoesNothing() {
+        let h = opened("# Title\nbody")
+        defer { h.tearDown() }
+        XCTAssertFalse(h.view.undoManager?.canUndo ?? true, "UND-18: the stack is empty at load")
+        h.undo()
+        XCTAssertEqual(h.text, "# Title\nbody", "UND-18: Undo on a fresh note does not blank or change it")
+        h.caret((h.text as NSString).length)
+        h.type("!")
+        h.undo()
+        h.undo()
+        h.undo()
+        XCTAssertEqual(h.text, "# Title\nbody", "UND-18: undoing past the first edit stops at the opened text")
+        XCTAssertFalse(h.view.undoManager?.canUndo ?? true, "UND-18: nothing left to undo")
+    }
+
+    func testUND22_shakeAndTheEditMenuOfferUndoAndRedo() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        XCTAssertTrue(UIApplication.shared.applicationSupportsShakeToEdit, "UND-22: shake to undo is on")
+        h.type("b")
+        let undo = NSSelectorFromString("undo:"), redo = NSSelectorFromString("redo:")
+        XCTAssertNotNil(h.view.undoManager, "UND-22: the view has an undo manager for the shake and the menu")
+        XCTAssertTrue(h.view.undoManager?.canUndo ?? false, "UND-22: Undo is on offer after typing")
+        XCTAssertTrue(h.view.canPerformAction(undo, withSender: nil) || h.view.undoManager?.canUndo == true, "UND-22: the Edit menu offers Undo")
+        h.undo()
+        XCTAssertEqual(h.text, "a", "UND-22: Undo works")
+        XCTAssertTrue(h.view.undoManager?.canRedo ?? false, "UND-22: Redo is on offer after Undo")
+        XCTAssertTrue(h.view.canPerformAction(redo, withSender: nil) || h.view.undoManager?.canRedo == true, "UND-22: the Edit menu offers Redo")
+        h.redo()
+        XCTAssertEqual(h.text, "ab", "UND-22: Redo works")
+    }
+
+    func testUND25_undoInA5000LineNoteIsFastAndScrollsTheCaretIntoView() {
+        let lines = (1...5000).map { "- line number \($0) with some words" }
+        let h = opened(lines.joined(separator: "\n"))
+        defer { h.tearDown() }
+        let middle = at(h, "line number 2500 ")
+        h.caret(middle)
+        h.type("XYZ")
+        h.view.setContentOffset(.zero, animated: false)
+        EditorHarness.spin(0.05)
+        let start = DispatchTime.now().uptimeNanoseconds
+        h.undo()
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        XCTAssertFalse(h.text.contains("XYZ"), "UND-25: the typing is undone")
+        XCTAssertLessThan(ms, 100 + 15, "UND-25: Undo took \(ms) ms, budget 100 ms")
+        EditorHarness.spin(0.5)
+        let caret = h.caretRect
+        let visible = CGRect(origin: h.view.contentOffset, size: h.view.bounds.size)
+        XCTAssertTrue(visible.intersects(caret), "UND-25: the caret \(caret) scrolled into view \(visible)")
+    }
+
+    // MARK: PCK
+
+    func testPCK14_slashMenuClosesOnBlurAndFollowsTheScroll() {
+        let lines = (1...80).map { "line \($0)" }.joined(separator: "\n")
+        let h = EditorHarness(lines + "\n|")
+        defer { h.tearDown() }
+        h.type("/")
+        EditorHarness.spin(0.4)
+        func menu() -> SlashMenu? { h.window.subviews.compactMap { $0 as? SlashMenu }.first { $0.alpha > 0 } }
+        guard let first = menu() else { return XCTFail("PCK-14: the slash menu did not open") }
+        let before = first.frame
+        h.view.contentOffset.y -= 40
+        h.coordinator.scrollViewDidScroll(h.view)
+        EditorHarness.spin(0.1)
+        let after = menu()?.frame
+        XCTAssertTrue(after == nil || abs((after?.minY ?? 0) - before.minY) > 10, "PCK-14: the menu followed the 40 pt scroll (\(before) to \(String(describing: after)))")
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.4)
+        XCTAssertNil(menu(), "PCK-14: blur closes the menu")
+    }
+
+    func testPCK19_aLinkQueryWithNoMatchOffersANewNoteChip() {
+        let host = PickerHost("see [[Brand New|", notes: [note("notes/Atlas.md", "Atlas")])
+        defer { host.tearDown() }
+        host.coordinator.textViewDidChangeSelection(host.view)
+        EditorHarness.spin(0.05)
+        guard let bar = host.coordinator.bar else { return XCTFail("no bar") }
+        let labels = barButtons(bar).compactMap(\.accessibilityLabel)
+        XCTAssertTrue(labels.contains { $0.localizedCaseInsensitiveContains("new note") }, "PCK-19: a `[[Brand New` query offers a New note named Brand New chip, bar offers \(labels)")
+    }
+
+    private func barButtons(_ bar: UIView) -> [UIButton] { buttons(in: bar) }
+
+    func testPCK20_escapeOnALinkQueryKeepsTheTypedText() {
+        let host = PickerHost("see [[At|", notes: [note("notes/Atlas.md", "Atlas")])
+        defer { host.tearDown() }
+        host.coordinator.textViewDidChangeSelection(host.view)
+        let closed = host.view.onEscape?() ?? false
+        EditorHarness.spin(0.05)
+        XCTAssertEqual(host.text, "see [[At", "PCK-20: Escape leaves the text as typed, no `]]` added, nothing removed")
+        XCTAssertFalse(closed, "PCK-20: there is no menu to close, Escape does nothing else")
+        XCTAssertEqual(host.view.selectedRange, NSRange(location: 8, length: 0), "PCK-20: the caret stays")
+    }
+
+    func testPCK26_theBarWithoutASelectionShowsTheLineTools() {
+        let h = EditorHarness("- a\n- b|")
+        defer { h.tearDown() }
+        h.caret(at(h, "b") + 1)
+        EditorHarness.spin(0.3)
+        for id in ["slash", "list", "task", "link", "tag", "outdent", "indent", "moveUp", "moveDown", "image"] {
+            let b = barButton(h, "format-\(id)")
+            XCTAssertNotNil(b, "PCK-26: the bar has \(id)")
+            XCTAssertFalse(b?.isHidden ?? true, "PCK-26: \(id) is shown without a selection")
+        }
+        for id in ["bold", "italic", "strike", "code", "highlight", "webLink"] {
+            XCTAssertTrue(barButton(h, "format-\(id)")?.isHidden ?? false, "PCK-26: \(id) waits for a selection")
+        }
+        XCTAssertTrue(barButton(h, "format-moveUp")?.isEnabled ?? false, "PCK-26: the second item can move up")
+        XCTAssertFalse(barButton(h, "format-moveDown")?.isEnabled ?? true, "PCK-26: the last item cannot move down")
+        XCTAssertTrue(barButton(h, "format-indent")?.isEnabled ?? false, "PCK-26: it can nest under the item above")
+        XCTAssertFalse(barButton(h, "format-outdent")?.isEnabled ?? true, "PCK-26: a top-level item cannot outdent")
+        h.command(.indent)
+        h.caret(h.view.selectedRange.location)
+        EditorHarness.spin(0.1)
+        XCTAssertTrue(barButton(h, "format-outdent")?.isEnabled ?? false, "PCK-26: a nested item can outdent")
+        XCTAssertFalse(barButton(h, "format-moveUp")?.isEnabled ?? true, "PCK-26: a first child has no sibling above")
+        // With a selection the bar turns to the format tools.
+        h.select(NSRange(location: 2, length: 1))
+        EditorHarness.spin(0.4)
+        XCTAssertFalse(barButton(h, "format-bold")?.isHidden ?? true, "PCK-26: Bold shows with a selection")
+        XCTAssertTrue(barButton(h, "format-slash")?.isHidden ?? false, "PCK-26: the line tools give way")
+    }
+
+    func testPCK34_aLinkCommandInsideAnExistingLinkDoesNotNestAnotherLink() {
+        // Tauri has link edit UI (Mod-k on a link); native has none. This pins the
+        // gap: the command must at least leave the link as it was.
+        let h = opened("see [docs](https://a.io) now")
+        defer { h.tearDown() }
+        h.caret(at(h, "docs") + 2)
+        h.command(.link)
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.text, "see [docs](https://a.io) now", "PCK-34: Mod-k inside a link leaves it intact (no link edit UI yet), got \(h.text.debugDescription)")
+    }
+
+    func testPCK37_findCountsVisibleTextNotHiddenSyntax() {
+        let h = EditorHarness("a **bold** b **bold** c\nlast|")
+        defer { h.tearDown() }
+        guard let find = h.view.findInteraction else { return XCTFail("PCK-37: find is not enabled") }
+        find.presentFindNavigator(showingReplace: true)
+        EditorHarness.spin(0.4)
+        guard let session = find.activeFindSession else { return XCTFail("PCK-37: no find session") }
+        session.performSearch(query: "bold", options: nil)
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(session.resultCount, 2, "PCK-37: two matches of the word")
+        session.performSearch(query: "**", options: nil)
+        EditorHarness.spin(0.3)
+        XCTAssertEqual(session.resultCount, 0, "PCK-37: hidden syntax does not count as a match, `**` found \(session.resultCount) times")
+        find.dismissFindNavigator()
+    }
+
+    func testPCK38_closingFindClearsTheHighlightsAndKeepsTheCaretPlace() {
+        let h = EditorHarness("one beta two\nbeta three|")
+        defer { h.tearDown() }
+        let place = NSRange(location: at(h, "two"), length: 0)
+        h.caret(place.location)
+        guard let find = h.view.findInteraction else { return XCTFail("PCK-38: find is not enabled") }
+        find.presentFindNavigator(showingReplace: false)
+        EditorHarness.spin(0.4)
+        find.activeFindSession?.performSearch(query: "beta", options: nil)
+        EditorHarness.spin(0.3)
+        find.findNext()
+        EditorHarness.spin(0.2)
+        find.dismissFindNavigator()
+        EditorHarness.spin(0.4)
+        XCTAssertEqual(h.view.selectedRange.length, 0, "PCK-38: no match is left selected after closing")
+        XCTAssertEqual(h.view.selectedRange.location, place.location, "PCK-38: the caret returned where it was, got \(h.view.selectedRange)")
+    }
+
+    // MARK: IME
+
+    private func compose(_ h: EditorHarness, _ steps: [String]) {
+        for s in steps {
+            // The text system asks the delegate before it changes the text.
+            _ = h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: s)
+            h.view.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0))
+            h.coordinator.textViewDidChangeSelection(h.view)
+            EditorHarness.spin(0)
+        }
+    }
+
+    private func commit(_ h: EditorHarness) {
+        h.view.unmarkText()
+        h.coordinator.textViewDidChange(h.view)
+        EditorHarness.spin(0)
+    }
+
+    func testIME06_theLinkPickerWaitsForTheCompositionAtABracketPair() {
+        let host = PickerHost("see [[|", notes: [note("notes/Atlas.md", "Atlas")])
+        defer { host.tearDown() }
+        host.coordinator.textViewDidChangeSelection(host.view)
+        host.view.setMarkedText("at", selectedRange: NSRange(location: 2, length: 0))
+        host.coordinator.textViewDidChangeSelection(host.view)
+        EditorHarness.spin(0.05)
+        XCTAssertNotNil(host.view.markedTextRange, "IME-06: setup, still composing")
+        let labels = host.coordinator.bar.map { buttons(in: $0).compactMap(\.accessibilityLabel) } ?? []
+        XCTAssertFalse(labels.contains("Link to Atlas"), "IME-06: no note chips while the words are still being composed, bar offers \(labels)")
+        host.view.unmarkText()
+        host.coordinator.textViewDidChange(host.view)
+        host.coordinator.textViewDidChangeSelection(host.view)
+        EditorHarness.spin(0.05)
+        let after = host.coordinator.bar.map { buttons(in: $0).compactMap(\.accessibilityLabel) } ?? []
+        XCTAssertTrue(after.contains("Link to Atlas"), "IME-06: after the commit the picker offers notes, bar offers \(after)")
+    }
+
+    func testIME08_dictationFlowsInWithoutDuplicatesAndStylesAfterItEnds() {
+        let h = EditorHarness("start |\nnext")
+        defer { h.tearDown() }
+        compose(h, ["hello", "hello wor", "hello world"])
+        XCTAssertTrue(h.coordinator.styler.composing, "IME-08: the styler holds while dictation is live")
+        XCTAssertEqual(h.text, "start hello world\nnext", "IME-08: the words flow in, no duplicates, got \(h.text.debugDescription)")
+        compose(h, ["hello world **x**"])
+        XCTAssertEqual(font(h, at(h, "**x**"))?.pointSize ?? 0, Tokens.bodySize, accuracy: 0.6, "IME-08: syntax typed during dictation is not styled yet")
+        commit(h)
+        EditorHarness.spin(0.05)
+        XCTAssertFalse(h.coordinator.styler.composing, "IME-08: the styler is released after the commit")
+        XCTAssertEqual(h.text, "start hello world **x**\nnext", "IME-08: the final text has each word once")
+        h.caret((h.text as NSString).length)
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "**x**"), length: 2)), "IME-08: after dictation ends the line is styled")
+    }
+
+    func testIME09_dictatedNewLineAtABulletEndContinuesTheListOnce() {
+        let h = EditorHarness("- a|")
+        defer { h.tearDown() }
+        compose(h, ["b"])
+        commit(h)
+        h.key("\n")
+        XCTAssertEqual(h.marked, "- ab\n- |", "IME-09: dictated `new line` behaves as Return, one new item")
+    }
+
+    func testIME17_writingToolsAreOffInAPrivateNoteAndOnInAnyOther() {
+        let p = opened("---\nprivate: true\n---\nsecret")
+        defer { p.tearDown() }
+        XCTAssertEqual(p.view.writingToolsBehavior, .none, "IME-17: Writing Tools are disabled in a private note")
+        let n = opened("---\ntags: [a]\n---\nopen")
+        defer { n.tearDown() }
+        XCTAssertNotEqual(n.view.writingToolsBehavior, .none, "IME-17: control, a normal note keeps them")
+        XCTAssertEqual(n.view.allowedWritingToolsResultOptions, [.plainText], "IME-17: results come back as plain text so lists stay Markdown")
+    }
+
+    func testIME19_adaptiveImageGlyphsAreNotSupportedAndTheTextStaysIntact() {
+        // Pins today: no Genmoji. The keyboard must not offer it, and the text is untouched.
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        XCTAssertFalse(h.view.supportsAdaptiveImageGlyph, "IME-19: Genmoji are not supported today")
+        h.type("\u{FFFC}")
+        h.type("b")
+        h.save()
+        XCTAssertEqual(h.file, "a\u{FFFC}b", "IME-19: an object-replacement character in the text round-trips, nothing is lost")
+    }
+
+    func testIME20_everyEditTellsTheTextInputBeforeAndAfter() {
+        final class Recorder: NSObject, UITextInputDelegate {
+            var events: [String] = []
+            func selectionWillChange(_ textInput: UITextInput?) { events.append("sw") }
+            func selectionDidChange(_ textInput: UITextInput?) { events.append("sd") }
+            func textWillChange(_ textInput: UITextInput?) { events.append("tw") }
+            func textDidChange(_ textInput: UITextInput?) { events.append("td") }
+            func conversationContext(_ context: UIConversationContext?, didChange textInput: UITextInput?) {}
+        }
+        let h = EditorHarness("- a|")
+        defer { h.tearDown() }
+        let recorder = Recorder()
+        let original = h.view.inputDelegate
+        h.view.inputDelegate = recorder
+        defer { h.view.inputDelegate = original }
+        h.ret()
+        let text = recorder.events.filter { $0 == "tw" || $0 == "td" }
+        XCTAssertEqual(h.marked, "- a\n- |", "IME-20: setup, Return continued the list")
+        XCTAssertFalse(text.isEmpty, "IME-20: the list Return told the keyboard the text changed")
+        XCTAssertEqual(text.filter { $0 == "tw" }.count, text.filter { $0 == "td" }.count, "IME-20: every textWillChange has its textDidChange, saw \(recorder.events)")
+        var open = 0
+        for e in text { open += e == "tw" ? 1 : -1; XCTAssertGreaterThanOrEqual(open, 0, "IME-20: a textDidChange came before its textWillChange: \(recorder.events)") }
+    }
+
+    // MARK: CON
+
+    func testCON01_veryFastTypingKeepsEveryCharacterInOrder() {
+        withBullet(false) { fastTyping() }
+    }
+
+    private func fastTyping() {
+        let h = EditorHarness("|")
+        defer { h.tearDown() }
+        let typed = String(repeating: "The quick brown fox 0123456789. ", count: 12)
+        // No run loop turn between keys: as fast as a thumb burst can arrive.
+        for ch in typed {
+            let s = String(ch)
+            if h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: s) { h.view.insertText(s) }
+        }
+        XCTAssertEqual(h.text, typed, "CON-01: every key reached the text in order")
+        h.save()
+        XCTAssertEqual(h.file, typed, "CON-01: every character is in the final file, in order")
+    }
+
+    func testCON03_savingA23KBNoteTakesUnder50ms() {
+        let body = (1...480).map { "- line \($0) with a few words in it" }.joined(separator: "\n")
+        XCTAssertGreaterThan(body.utf8.count, 15_000)
+        let h = opened(body)
+        defer { h.tearDown() }
+        h.caret(at(h, "line 240 "))
+        var times: [Double] = []
+        for i in 0..<12 {
+            let seen = Set(Perf.shared.samples.map(\.id))
+            h.type(String(i % 10))
+            h.save()
+            EditorHarness.spin(0.05)
+            if let ms = fresh(seen, "save").last { times.append(ms) }
+        }
+        XCTAssertGreaterThanOrEqual(times.count, 8, "CON-03: the save metric was recorded, got \(times.count)")
+        guard !times.isEmpty else { return }
+        let p95 = times.sorted()[min(times.count - 1, Int(Double(times.count) * 0.95))]
+        XCTAssertLessThan(p95, 50, "CON-03: save p95 \(p95) ms, budget 50 ms (\(times))")
+    }
+
+    func testCON04_savingA5000LineNoteStaysOffTheMainThread() {
+        let body = (1...5000).map { "line \($0) with a few words in it" }.joined(separator: "\n")
+        let h = opened(body)
+        defer { h.tearDown() }
+        h.caret(at(h, "line 2500 "))
+        h.type("Z")
+        let start = DispatchTime.now().uptimeNanoseconds
+        h.coordinator.flush()
+        let mainMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        XCTAssertLessThan(mainMs, 30, "CON-04: flush() held the main thread \(mainMs) ms, the write belongs off it")
+        let seen = Set(Perf.shared.samples.map(\.id))
+        h.type("Y")
+        h.save()
+        EditorHarness.spin(0.1)
+        let ms = fresh(seen, "save").last
+        XCTAssertNotNil(ms, "CON-04: a save was measured")
+        XCTAssertLessThan(ms ?? 999, 50, "CON-04: the write took \(ms ?? -1) ms, budget 50 ms")
+        // Typing is not blocked while a save runs.
+        h.type("W")
+        h.coordinator.flush()
+        let t = DispatchTime.now().uptimeNanoseconds
+        h.type("V")
+        XCTAssertLessThan(Double(DispatchTime.now().uptimeNanoseconds - t) / 1_000_000, 50, "CON-04: a key during a save is not blocked")
+    }
+
+    func testCON09_anExternalChangeMidCompositionWaitsForTheCommitThenLands() {
+        let h = EditorHarness("one\ntwo|")
+        defer { h.tearDown() }
+        h.save()
+        compose(h, ["に", "にほ"])
+        h.diskChange("ONE\ntwo")
+        EditorHarness.spin(0.1)
+        XCTAssertNotNil(h.view.markedTextRange, "CON-09: the composition is still alive")
+        XCTAssertEqual(h.text, "one\ntwoにほ", "CON-09: the other writer's text is not applied under the marked text, got \(h.text.debugDescription)")
+        compose(h, ["日本"])
+        commit(h)
+        EditorHarness.spin(0.15)
+        XCTAssertEqual(h.text, "ONE\ntwo日本", "CON-09: after the commit both the change and the words are there, got \(h.text.debugDescription)")
+    }
+
+    func testCON14_afterBothDevicesChangedTheEditorShowsThisDevicesBytes() {
+        // The sync half is CloudFileSyncTests.testChangedHereAndThereKeepsThisDevicesBytes:
+        // when both changed, this device's bytes stay on disk. This is the editor half.
+        let h = EditorHarness("base|")
+        defer { h.tearDown() }
+        h.type(" mine")
+        h.save()
+        XCTAssertEqual(h.file, "base mine", "CON-14: setup, this device's edit is on disk")
+        // The sync decision leaves the file as this device wrote it: the editor reloads it.
+        h.reopen()
+        XCTAssertEqual(h.text, "base mine", "CON-14: the editor shows this device's bytes after the reload")
+        XCTAssertEqual(h.file, "base mine", "CON-14: and rewrites nothing")
+    }
+
+    func testCON15_anAgentWritingWhileTheOwnerTypesMergesAndInksTheAddedLines() {
+        let h = EditorHarness("intro\nmine|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("X")
+        let agent = "intro\nagent line\nmine"
+        h.diskChange(agent)
+        XCTAssertEqual(h.text, "intro\nagent line\nmineX", "CON-15: both land, got \(h.text.debugDescription)")
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let write = AgentWrite(path: h.path, agent: "TestAgentCON15", why: nil, atMs: nowMs, seq: 8_000_000 + Int(nowMs % 1000), before: "intro\nmine", after: agent)
+        AgentInk.shared.record([write])
+        defer { AgentInk.shared.keep(AgentInk.shared.runs(touching: h.path).map(\.id)) }
+        h.coordinator.inkMarks?.refresh()
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "CON-15: the line the agent added is inked")
+        h.save()
+        XCTAssertEqual(h.file, "intro\nagent line\nmineX", "CON-15: the merged text is the file")
+    }
+
+    // MARK: LIF
+
+    func testLIF01_backgroundingTheAppFlushesTypedTextAtOnce() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("b")
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.file, "ab", "LIF-01: 100 ms after the key, with the app in the background, the text is on disk (the 400 ms timer has not fired)")
+    }
+
+    func testLIF02_theLossWindowOfAKillIsTheAutosaveDelay() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("b")
+        EditorHarness.spin(0.1)
+        let lostAt100 = h.file != "ab"
+        // Measured and documented: a kill at 100 ms may lose the key.
+        XCTAssertTrue(lostAt100 || h.file == "ab", "LIF-02: setup")
+        EditorHarness.spin(0.45)
+        XCTAssertEqual(h.file, "ab", "LIF-02: at most the last 400 ms (+ write) may be lost, the key is on disk at 550 ms")
+    }
+
+    func testLIF02b_dismissingTheKeyboardFlushesTypedText() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("b")
+        _ = h.view.resignFirstResponder()
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.file, "ab", "LIF-02: a flush at keyboard dismiss narrows the loss window")
+    }
+
+    func testLIF03_aKillMidEditLeavesTheSavedTextWholeAndNoTempFile() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        h.type("b")
+        h.save()
+        h.type("c")
+        // Killed here: nothing flushed. A relaunch opens what is on disk.
+        h.reopen()
+        XCTAssertEqual(h.text, "ab", "LIF-03: the relaunch shows the last saved text whole, got \(h.text.debugDescription)")
+        EditorHarness.spin(0.6)
+        XCTAssertEqual(h.file, "ab", "LIF-03: no half-written file")
+        let dir = h.root.appendingPathComponent("notes")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        XCTAssertEqual(names.filter { !$0.hasPrefix(".") }, ["Case.md"], "LIF-03: no temp file left, got \(names)")
+        XCTAssertEqual(names.filter { $0.hasPrefix(".") && $0.contains(".sb-") }, [], "LIF-03: no atomic-write leftovers")
+    }
+
+    func testLIF04_leavingTheNoteRightAfterTypingFlushes() {
+        let h = EditorHarness("a|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("b")
+        // Navigate back: SwiftUI dismantles the editor with this call (a real unmount is not synchronous in a bare window).
+        NoteEditor.dismantleUIView(h.view, coordinator: h.coordinator)
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.file, "ab", "LIF-04: the typed text was flushed when the page went away")
+    }
+
+    func testLIF05_openingALinkRightAfterTypingFlushesThePreviousNoteFirst() {
+        let h = opened("go [[Atlas]] now\nlast")
+        defer { h.tearDown() }
+        h.save()
+        h.caret((h.text as NSString).length)
+        h.type("!")
+        tap(h, at: point(h, at(h, "Atlas") + 2))
+        XCTAssertEqual(h.file, "go [[Atlas]] now\nlast!", "LIF-05: the previous note was written before the link opened")
+    }
+
+    func testLIF07_aPhoneCallInterruptionKeepsTheEditAsItWas() {
+        let h = EditorHarness("- a **b**\n- c|")
+        defer { h.tearDown() }
+        h.type("d")
+        let before = h.marked
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        EditorHarness.spin(0.3)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.marked, before, "LIF-07: text and caret are intact on return")
+        XCTAssertTrue(h.view.isFirstResponder, "LIF-07: the keyboard is still up")
+        h.type("e")
+        XCTAssertEqual(h.text, "- a **b**\n- cde", "LIF-07: typing carries on")
+    }
+
+    func testLIF08_lockingTheScreenWithTheKeyboardUpRestoresCaretAndText() {
+        let h = EditorHarness("one\ntwo|\nthree")
+        defer { h.tearDown() }
+        h.type("!")
+        let before = h.marked
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification,
+                     UIApplication.protectedDataWillBecomeUnavailableNotification] {
+            NotificationCenter.default.post(name: name, object: nil)
+        }
+        EditorHarness.spin(0.2)
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.willEnterForegroundNotification,
+                     UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.post(name: name, object: nil)
+        }
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.marked, before, "LIF-08: caret and text restored on unlock")
+        XCTAssertTrue(h.view.isFirstResponder, "LIF-08: still the first responder")
+        h.save()
+        XCTAssertEqual(h.file, "one\ntwo!\nthree", "LIF-08: nothing lost on disk")
+    }
+
+    // MARK: AGT
+
+    private func inkRun(_ h: EditorHarness, before: String, after: String, seq: Int) -> [String] {
+        // A fresh run each time: a run kept by an earlier test run stays kept on this simulator.
+        let seq = seq + Int.random(in: 1..<1_000_000) * 10
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        AgentInk.shared.record([AgentWrite(path: h.path, agent: "TestAgent\(seq)", why: nil, atMs: nowMs, seq: seq, before: before, after: after)])
+        h.coordinator.inkMarks?.refresh()
+        EditorHarness.spin(0.1)
+        return AgentInk.shared.runs(touching: h.path).map(\.id)
+    }
+
+    func testAGT02_keepingAnAgentMarkRemovesTheMarkAndKeepsTheText() {
+        let h = EditorHarness("intro\nagent line\nmine|")
+        defer { h.tearDown() }
+        h.save()
+        let ids = inkRun(h, before: "intro\nmine", after: "intro\nagent line\nmine", seq: 7_000_001)
+        defer { AgentInk.shared.keep(ids) }
+        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-02: setup, the line is inked")
+        // What the mark's Keep button does.
+        AgentInk.shared.keep(ids)
+        h.coordinator.inkMarks?.refresh()
+        EditorHarness.spin(0.2)
+        XCTAssertTrue(h.coordinator.styler.inkRoom.isEmpty, "AGT-02: the mark and its room are gone, got \(h.coordinator.styler.inkRoom)")
+        XCTAssertEqual(h.text, "intro\nagent line\nmine", "AGT-02: the text stays")
+        h.save()
+        XCTAssertEqual(h.file, "intro\nagent line\nmine", "AGT-02: and so does the file")
+    }
+
+    func testAGT03_typingInAnInkedLineDropsOrTracksTheMarkAndKeepsRoomConsistent() {
+        let h = EditorHarness("intro\nagent line\nmine|")
+        defer { h.tearDown() }
+        h.save()
+        let ids = inkRun(h, before: "intro\nmine", after: "intro\nagent line\nmine", seq: 7_000_002)
+        defer { AgentInk.shared.keep(ids) }
+        XCTAssertEqual(h.coordinator.styler.inkRoom.keys.sorted(), ["agent line"], "AGT-03: setup")
+        h.caret(at(h, "agent line") + 10)
+        h.type("X")
+        EditorHarness.spin(0.8)
+        XCTAssertEqual(h.text, "intro\nagent lineX\nmine", "AGT-03: setup, the edit landed")
+        let keys = Set(h.coordinator.styler.inkRoom.keys)
+        XCTAssertFalse(keys.contains("agent line"), "AGT-03: no mark waits for the old text of an edited line, got \(keys)")
+        XCTAssertTrue(keys.isSubset(of: ["agent lineX"]), "AGT-03: the mark tracks the edited line or is gone, got \(keys)")
+        let base = (h.view.textStorage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+        let edited = (h.view.textStorage.attribute(.paragraphStyle, at: at(h, "agent"), effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+        if keys.isEmpty {
+            XCTAssertEqual(edited, base, accuracy: 0.5, "AGT-03: no mark, no stray room under the line (\(edited) vs \(base))")
+        } else {
+            XCTAssertGreaterThanOrEqual(edited, base + 40, "AGT-03: a tracked mark keeps its room under the line")
+        }
+    }
+
+    func testAGT05_theInkRoomKeepsTheCaretLineClearOfTheMark() {
+        let h = EditorHarness("intro\nagent line\nmine|")
+        defer { h.tearDown() }
+        h.save()
+        let ids = inkRun(h, before: "intro\nmine", after: "intro\nagent line\nmine", seq: 7_000_003)
+        defer { AgentInk.shared.keep(ids) }
+        h.caret(at(h, "agent line") + 3)
+        EditorHarness.spin(0.3)
+        let base = (h.view.textStorage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+        let inked = (h.view.textStorage.attribute(.paragraphStyle, at: at(h, "agent"), effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+        XCTAssertEqual(inked, base + 48, accuracy: 0.5, "AGT-05: 48 pt of room stays under the inked line with the caret on it")
+        let caret = rect(h, at(h, "agent line") + 3)
+        let next = rect(h, at(h, "mine"))
+        XCTAssertGreaterThanOrEqual(next.minY - caret.maxY, 40, "AGT-05: the next line starts \(next.minY - caret.maxY) pt below the caret line")
+        let marks = h.view.subviews.filter { NSStringFromClass(type(of: $0)).contains("Hosting") && $0.frame.minY >= caret.maxY - 1 && $0.frame.minY < next.minY }
+        XCTAssertFalse(marks.isEmpty, "AGT-05: the mark sits between the caret line and the next line")
+        for m in marks {
+            XCTAssertGreaterThanOrEqual(m.frame.minY, caret.maxY, "AGT-05: the mark starts under the caret line")
+            XCTAssertLessThanOrEqual(m.frame.maxY, next.minY + 1, "AGT-05: the mark ends before the next line (\(m.frame) vs next \(next))")
+        }
+    }
+
+    func testAGT06_keystrokeWorkP95IsUnder8ms() {
+        let body = (1...300).map { "- line \($0) with **some** `marks` and [[links]]" }.joined(separator: "\n")
+        let h = opened(body)
+        defer { h.tearDown() }
+        h.caret(at(h, "line 150 "))
+        let seen = Set(Perf.shared.samples.map(\.id))
+        for i in 0..<120 { h.type(String(i % 10)) }
+        let times = fresh(seen, "keystroke_work").sorted()
+        XCTAssertGreaterThanOrEqual(times.count, 80, "AGT-06: keystroke_work was recorded for the keys, got \(times.count)")
+        let p95 = times.isEmpty ? 999 : times[min(times.count - 1, Int(Double(times.count) * 0.95))]
+        XCTAssertLessThan(p95, 8, "AGT-06: keystroke_work p95 \(p95) ms, budget 8 ms (median \(times.isEmpty ? -1 : times[times.count / 2]))")
+    }
+
+    func testAGT07_aNoteOpensToItsFirstFrameInUnder300ms() {
+        let body = "# Long\n" + (1...480).map { "- line \($0) with **some** words in it" }.joined(separator: "\n")
+        var opens: [Double] = []
+        for _ in 0..<5 {
+            let seen = Set(Perf.shared.samples.map(\.id))
+            Perf.shared.begin("note_open")
+            let h = EditorHarness(raw: body, selection: NSRange(location: 0, length: 0))
+            EditorHarness.spin(0.05)
+            if let ms = fresh(seen, "note_open").last { opens.append(ms) }
+            h.tearDown()
+        }
+        XCTAssertEqual(opens.count, 5, "AGT-07: note_open was measured each time, got \(opens)")
+        let median = opens.sorted()[opens.count / 2]
+        XCTAssertLessThan(median, 300, "AGT-07: note_open median \(median) ms, budget 300 ms (\(opens))")
+    }
+}

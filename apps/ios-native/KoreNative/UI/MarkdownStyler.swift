@@ -198,8 +198,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     func restyleAll(_ storage: NSTextStorage) {
         let text = storage.string as NSString
         blocks = Self.blockRanges(text)
+        // A note with no list item has no lazy continuation lines: the walk
+        // up from every line to look for one is skipped.
+        noListItems = Self.listItemLine.firstMatch(in: storage.string, range: NSRange(location: 0, length: text.length)) == nil
+        defer { noListItems = false }
         style(storage, in: NSRange(location: 0, length: text.length))
     }
+
+    /// Set for a whole-note pass over a note without list items.
+    private var noListItems = false
+    private static let listItemLine = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([-*+]|\d+[.)]) "#)
 
     /// Composing ended (the words were committed, or dictation stopped):
     /// what arrived meanwhile is styled now.
@@ -217,8 +225,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         guard text.length > 0 else { return }
         storage.beginEditing()
+        // A folded section opens and closes whole: the caret going in or out
+        // of it restyles every line under its heading, not just the caret's.
+        let foldedSections = folded.isEmpty ? [] : HeadingFolds.sections(text).filter { folded.contains($0.key) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
+            for section in foldedSections where NSLocationInRange(offset, section.body) {
+                line = NSUnionRange(line, NSUnionRange(section.line, section.body))
+            }
             // A fence or a page reads as one piece: all of it again.
             if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }) { line = NSUnionRange(line, widget.range) }
             style(storage, in: line)
@@ -717,7 +731,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // A line right under a list item, with no blank line between, is
         // that item's lazy continuation (CommonMark): it reads inside the
         // item, at its text column, as in Tauri.
-        if let depth = Self.lazyDepth(text, line, walks: walks) {
+        if !noListItems, let depth = Self.lazyDepth(text, line, walks: walks) {
             s.addAttribute(.paragraphStyle, value: listIndent(depth: depth, gap: !Self.continues(text, line, walks: walks)), range: line)
         }
         styleInline(s, lineText, line, active: active)
@@ -915,19 +929,23 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             [NSRange(location: r.location, length: n), NSRange(location: NSMaxRange(r) - n, length: n)]
         }
 
-        for m in Self.code.matches(in: lineText, range: local) {
+        // Each pattern runs only on a line that holds its mark: a styling
+        // pass over a long note is mostly plain lines.
+        let codes = lineText.contains("`") ? Self.code.matches(in: lineText, range: local) : []
+        for m in codes {
             s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
-        for m in Self.bold.matches(in: lineText, range: local) {
+        let stars = lineText.contains("*"), underscores = lineText.contains("_")
+        for m in stars ? Self.bold.matches(in: lineText, range: local) : [] {
             s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, .semibold), range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
-        for m in Self.italic.matches(in: lineText, range: local) {
+        for m in stars || underscores ? Self.italic.matches(in: lineText, range: local) : [] {
             s.addAttribute(.font, value: Tokens.proseItalic(Tokens.bodySize), range: at(m.range))
             ends(m.range, 1).forEach { marker(s, at($0), active: active) }
         }
-        for m in Self.strike.matches(in: lineText, range: local) {
+        for m in lineText.contains("~~") ? Self.strike.matches(in: lineText, range: local) : [] {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
@@ -938,13 +956,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }
         }
-        let wikis = Self.wiki.matches(in: lineText, range: local)
-        let links = Self.link.matches(in: lineText, range: local)
-        let urls = EditorSyntax.bareURL.matches(in: lineText, range: local)
+        let wikis = lineText.contains("[[") ? Self.wiki.matches(in: lineText, range: local) : []
+        let links = lineText.contains("](") ? Self.link.matches(in: lineText, range: local) : []
+        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local) : []
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
         let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local) : []
-        let taken = (wikis + Self.code.matches(in: lineText, range: local) + links + urls + plains).map(\.range)
+        let taken = (wikis + codes + links + urls + plains).map(\.range)
         var chips: [DateChip] = []
         // A link in a heading keeps the heading's size and weight (Tauri's
         // `## [[Links]]` reads bold); in body text it reads medium.
@@ -1084,6 +1102,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// does an embed with no picture to draw.
     private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool) {
         let local = NSRange(location: 0, length: line.length)
+        guard lineText.contains("![") else { return }
         let matches = Self.image.matches(in: lineText, range: local)
         guard !matches.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
@@ -1206,6 +1225,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// pasted iframe draws as that card; its syntax shows only on the
     /// caret's line.
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
+        guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
         if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
@@ -1235,7 +1255,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func hidePageId(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, active: Bool) {
         guard content.length > 0 else { return }
         let lineText = text.substring(with: content)
-        guard EmbedSyntax.pageId(lineText) != nil, let r = lineText.range(of: #"\s\^page-[A-Za-z0-9-]+\s*$"#, options: .regularExpression) else { return }
+        guard lineText.contains("^page-"), EmbedSyntax.pageId(lineText) != nil, let r = lineText.range(of: #"\s\^page-[A-Za-z0-9-]+\s*$"#, options: .regularExpression) else { return }
         let tail = NSRange(r, in: lineText)
         let range = NSRange(location: content.location + tail.location, length: tail.length)
         if active {

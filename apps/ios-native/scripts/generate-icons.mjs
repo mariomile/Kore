@@ -65,6 +65,7 @@ const USED = [
   'ArrowUp',
   'Microphone',
   'Sparkles',
+  'Bolt',
   'History',
   'Stop',
   'PanelLeft',

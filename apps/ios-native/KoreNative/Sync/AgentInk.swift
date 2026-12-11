@@ -76,6 +76,8 @@ final class AgentInk {
 
     /// How long a run stays inked when nobody keeps it.
     nonisolated static let windowMs: Int64 = 24 * 60 * 60 * 1000
+    /// How far back About this note looks for the agents that touched a note.
+    nonisolated static let weekMs: Int64 = 7 * 24 * 60 * 60 * 1000
     /// The longest pause inside one run.
     nonisolated static let gapMs: Int64 = 30 * 60 * 1000
     private static let keptKey = "kore.agentInk.kept"
@@ -106,6 +108,13 @@ final class AgentInk {
 
     /// The inked runs that touched `path`.
     func runs(touching path: String) -> [AgentRun] { runs.filter { $0.paths.contains(path) } }
+
+    /// Every run this week that touched `path`, kept ones included, newest
+    /// first: the Agents section of About this note (Tauri's agentTouches).
+    func touches(of path: String) -> [AgentRun] {
+        let since = Int64(now().timeIntervalSince1970 * 1000) - Self.weekMs
+        return Self.group(writes).filter { $0.endMs >= since && $0.paths.contains(path) }.reversed()
+    }
 
     /// One sentence per agent: "Claude edited 3 notes and added 1."
     static func summary(_ runs: [AgentRun]) -> [String] {
@@ -221,8 +230,9 @@ final class AgentInk {
 
     // MARK: Store
 
+    /// Writes are kept a week: About this note lists the week's agent runs.
     private func prune() {
-        let since = Int64(now().timeIntervalSince1970 * 1000) - 2 * Self.windowMs
+        let since = Int64(now().timeIntervalSince1970 * 1000) - Self.weekMs
         writes.removeAll { $0.atMs < since }
     }
 

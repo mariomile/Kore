@@ -55,6 +55,7 @@ enum LinkLooks {
     /// comment Tauri writes right after it (`<!-- {"snapshot":…} -->`).
     /// Returns the URL and where the comment starts (NSNotFound without one).
     static func preview(_ line: String) -> (url: String, comment: Int)? {
+        guard line.contains("![](") else { return nil }
         let text = line.trimmingCharacters(in: .whitespaces)
         let ns = text as NSString
         guard let m = previewPattern.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }

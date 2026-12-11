@@ -429,9 +429,17 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Commands (block-selection-commands.ts)
 
-    /// Runs `step` on each selected block, last first so the earlier starts hold.
+    /// Runs `step` on each selected block, last first so the earlier starts
+    /// hold, then moves each start by what the edits above it added or took
+    /// (a Turn into rewrites markers), so the selection still names its blocks.
     private func eachBlock(_ step: (Int) -> Void) {
-        for start in starts.reversed() { step(start) }
+        var deltas: [Int: Int] = [:]
+        for start in starts.reversed() {
+            let before = view?.textStorage.length ?? 0
+            step(start)
+            deltas[start] = (view?.textStorage.length ?? 0) - before
+        }
+        starts = starts.map { start in start + deltas.filter { $0.key < start }.values.reduce(0, +) }
         editor?.blocksEdited()
         refresh()
     }
@@ -543,9 +551,24 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     func remove() {
         guard let view, let editor else { return }
-        let ranges = starts.map { editor.blockRange(at: $0) }
+        let length = view.textStorage.length
+        let ranges = starts.map { start -> NSRange in
+            let range = editor.blockRange(at: start)
+            // The note's last block has no newline of its own: the one
+            // before it goes too, so no empty line is left behind.
+            let text = view.textStorage.string as NSString
+            if NSMaxRange(range) == length, range.location > 0, !text.substring(with: range).hasSuffix("\n") {
+                return NSRange(location: range.location - 1, length: range.length + 1)
+            }
+            return range
+        }
+        // Blocks next to each other go as one span.
+        var spans: [NSRange] = []
+        for range in ranges.sorted(by: { $0.location < $1.location }) {
+            if let last = spans.last, range.location <= NSMaxRange(last) { spans[spans.count - 1] = NSUnionRange(last, range) } else { spans.append(range) }
+        }
         starts = []
-        for range in ranges.reversed() { view.edit(range, "") }
+        for range in spans.reversed() { view.edit(range, "") }
         editor.blocksEdited()
         refresh()
         Haptics.impact(.medium)

@@ -8,7 +8,10 @@ struct TypeArranged: View {
     let type: NoteType
     let layout: SavedView.Layout
     var query = ""
-    var sort: NoteListScreen.Sort = .titleAsc
+    /// What the view filters, sorts and groups by.
+    let lens: SavedView
+    /// Fields the cards leave out.
+    var hidden: Set<String> = []
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
@@ -16,22 +19,26 @@ struct TypeArranged: View {
     @State private var loaded = false
 
     var body: some View {
-        let notes = sort.ordered(store.notes(ofType: type.key))
-        let rows = TypeLens.search(notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }, query, properties: type.properties)
+        let notes = store.notes(ofType: type.key)
+        let properties = type.properties
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        let kept = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
+        let rows = TypeLens.search(kept, query, properties: properties)
+        let shownType = type.showing(properties.filter { !hidden.contains($0.key) })
         Group {
             switch layout {
             case .board:
-                TypeBoard(type: type, rows: rows, loaded: loaded, open: open, write: write, create: create)
+                TypeBoard(type: type, rows: rows, group: lens.group, loaded: loaded, open: open, write: write, create: create)
             case .calendar:
                 if let property = TypeCalendarLayout.dateProperty(type.properties) {
-                    TypeCalendar(type: type, rows: rows, property: property, open: open, create: create)
+                    TypeCalendar(type: shownType, rows: rows, property: property, open: open, create: create)
                 }
             case .timeline:
                 if let fields = TypeTimelineLayout.fields(type.properties) {
                     TypeTimeline(type: type, rows: rows, fields: fields, open: open)
                 }
             case .grid, .table:
-                TypeGallery(type: type, rows: rows, searching: !TypeSearch.words(query).isEmpty, open: open)
+                TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
             }
         }
         .task(id: notes.map(\.path) + [String(store.revision)]) {
@@ -180,23 +187,13 @@ struct GroupPill: View {
 struct TypeBoard: View {
     let type: NoteType
     let rows: [TypeRow]
+    /// The view's lane field; the first one that can lane when unset.
+    let group: String?
     let loaded: Bool
     let open: (NoteSummary) -> Void
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: ([String: FrontmatterValue]) -> Void
     @Environment(VaultStore.self) private var store
-    @AppStorage private var group: String
-
-    init(type: NoteType, rows: [TypeRow], loaded: Bool, open: @escaping (NoteSummary) -> Void,
-         write: @escaping (NoteSummary, String, FrontmatterValue?) -> Void, create: @escaping ([String: FrontmatterValue]) -> Void) {
-        self.type = type
-        self.rows = rows
-        self.loaded = loaded
-        self.open = open
-        self.write = write
-        self.create = create
-        _group = AppStorage(wrappedValue: "", "kore.type.group.\(type.key)")
-    }
 
     var body: some View {
         let choices = TypeBoardLayout.groupable(type.properties)
@@ -205,32 +202,6 @@ struct TypeBoard: View {
             let chips = type.properties.filter { $0.key != property.key }
             let openTasks = Dictionary(grouping: (store.tasks ?? []).filter { !$0.checked }, by: \.notePath).mapValues(\.count)
             VStack(alignment: .leading, spacing: 10) {
-                if choices.count > 1 {
-                    Menu {
-                        Section("Group by") {
-                            ForEach(choices, id: \.key) { choice in
-                                Button {
-                                    Haptics.selection()
-                                    group = choice.key
-                                } label: {
-                                    if choice.key == property.key { Label(choice.name, image: "Check") } else { Text(choice.name) }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(property.name).font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
-                        }
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(height: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                        .frame(minHeight: 44)
-                        .contentShape(Capsule())
-                    }
-                    .accessibilityLabel("Group by: \(property.name)")
-                    .padding(.horizontal, Tokens.screenMargin)
-                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Tokens.space3) {
                         ForEach(lanes) { lane in

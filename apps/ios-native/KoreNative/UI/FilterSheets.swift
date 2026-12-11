@@ -5,7 +5,7 @@ import SwiftUI
 /// and folder-actions-drawer.
 
 /// A tappable row of a sheet's list: the label, a check when chosen.
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     let label: String
     var icon: String?
     var detail: String?

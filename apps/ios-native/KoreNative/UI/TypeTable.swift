@@ -1,42 +1,65 @@
 import SwiftUI
 
-/// A type's notes under its view row (Tauri's `MobileViewBar`): the layout
-/// pill on the left (Table, Board, Calendar, Timeline or Grid, those the
-/// type's fields allow), the view options on the right (the order of the
-/// rows). Both are kept per type on this iPhone.
+/// A type's notes under its view row (Tauri's `MobileViewBar`): the view
+/// pill on the left (its layout's glyph and name) opens the views, the
+/// options on the right filter, sort, group and lay out the one on screen.
 struct TypeCollection: View {
     let type: NoteType
     let zoom: Namespace.ID
     var query = ""
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
-    @AppStorage private var view: SavedView.Layout
-    @AppStorage private var sort: NoteListScreen.Sort
+    @Environment(VaultStore.self) private var store
+    @Environment(\.writeFailed) private var writeFailed
+    @State private var state: TypeViewState?
+    @State private var sheet: Sheet?
 
-    init(type: NoteType, zoom: Namespace.ID, query: String = "", open: @escaping (NoteSummary) -> Void, openFolder: @escaping (String) -> Void) {
-        self.type = type
-        self.zoom = zoom
-        self.query = query
-        self.open = open
-        self.openFolder = openFolder
-        _view = AppStorage(wrappedValue: type.key == "image" ? .grid : .table, "kore.type.view.\(type.key)")
-        _sort = AppStorage(wrappedValue: .updatedDesc, "kore.type.sort.\(type.key)")
+    enum Sheet: String, Identifiable {
+        case views, options
+        var id: String { rawValue }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            viewBar
+        Group {
+            if let state {
+                content(state)
+            } else {
+                Color.clear.frame(height: 1)
+            }
+        }
+        .onAppear {
+            guard state == nil else { return }
+            let vault = store.vault, type = type
+            state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
+        }
+        .onChange(of: store.revision) {
+            state?.reload(store.vault.savedViews(of: type))
+        }
+    }
+
+    private func content(_ state: TypeViewState) -> some View {
+        let view = state.current
+        let shown = available.contains(view.view) ? view.view : .table
+        let hidden = Set(state.hidden)
+        return VStack(alignment: .leading, spacing: 0) {
+            viewBar(state, view: view, shown: shown)
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
                 .padding(.bottom, Tokens.space2)
             switch shown {
             case .table:
-                TypeTable(type: type, query: query, sort: sort, open: open)
+                TypeTable(type: type, query: query, lens: view, hidden: hidden, frozen: state.frozen, open: open)
             default:
-                TypeArranged(type: type, layout: shown, query: query, sort: sort, open: open)
+                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, open: open)
             }
         }
         .animation(.snappy, value: view)
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .views: TypeViewsSheet(state: state, available: available, failed: writeFailed)
+            case .options: TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed)
+            }
+        }
     }
 
     /// The layouts the type's fields allow (Tauri's availableTypeViews): a
@@ -51,28 +74,15 @@ struct TypeCollection: View {
         }
     }
 
-    /// The stored layout, or the table when the fields no longer allow it.
-    private var shown: SavedView.Layout { available.contains(view) ? view : .table }
-
-    private var viewBar: some View {
+    private func viewBar(_ state: TypeViewState, view: SavedView, shown: SavedView.Layout) -> some View {
         HStack(spacing: Tokens.space2) {
-            Menu {
-                ForEach(available, id: \.self) { option in
-                    Button {
-                        Haptics.selection()
-                        view = option
-                    } label: {
-                        if option == shown {
-                            Label(option.label, image: "Check")
-                        } else {
-                            Label(option.label, image: option.icon)
-                        }
-                    }
-                }
+            Button {
+                Haptics.selection()
+                sheet = .views
             } label: {
                 HStack(spacing: 6) {
                     KoreIcon(name: shown.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    Text(shown.label)
+                    Text(view.name)
                         .font(.inter(14, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
@@ -85,35 +95,31 @@ struct TypeCollection: View {
                 .frame(minHeight: 44)
                 .contentShape(Capsule())
             }
-            .accessibilityLabel("View: \(shown.label)")
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("View: \(view.name)")
+            .accessibilityIdentifier("type-views")
             Spacer(minLength: 0)
-            Menu {
-                Section("Sort by") {
-                    sortOption(.titleAsc, "Title, A to Z")
-                    sortOption(.titleDesc, "Title, Z to A")
-                    sortOption(.updatedDesc, "Last updated, newest first")
-                    sortOption(.updatedAsc, "Last updated, oldest first")
-                }
+            Button {
+                Haptics.selection()
+                sheet = .options
             } label: {
-                let lit = sort != .updatedDesc
-                KoreIcon(name: "Sliders", size: 18)
-                    .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                let lit = view.narrowed
+                HStack(spacing: 4) {
+                    KoreIcon(name: "Sliders", size: 18)
+                    if !view.filters.isEmpty {
+                        Text("\(view.filters.count)").font(.inter(13, .semibold)).monospacedDigit()
+                    }
+                }
+                .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
+                .padding(.horizontal, view.filters.isEmpty ? 0 : 10)
+                .frame(minWidth: 36, minHeight: 36)
+                .background(Capsule().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Capsule())
             }
-            .accessibilityLabel("View options")
-            .accessibilityValue(sort.summary)
-        }
-    }
-
-    private func sortOption(_ option: NoteListScreen.Sort, _ title: String) -> some View {
-        Button {
-            Haptics.selection()
-            sort = option
-        } label: {
-            if option == sort { Label(title, image: "Check") } else { Text(title) }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel(view.filters.isEmpty ? "View options" : "View options, \(view.filters.count) \(view.filters.count == 1 ? "filter" : "filters")")
+            .accessibilityIdentifier("type-options")
         }
     }
 }
@@ -153,10 +159,16 @@ extension NoteListScreen.Sort {
 struct TypeTable: View {
     let type: NoteType
     var query = ""
-    var sort: NoteListScreen.Sort = .titleAsc
+    /// What the view filters, sorts and groups by.
+    var lens = SavedView(id: SavedView.liveID, name: "Table", view: .table)
+    /// Fields left out.
+    var hidden: Set<String> = []
+    /// The columns that stay put (TypeViewState.frozen).
+    var frozen = TypeViewState.frozenTitle
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.colorScheme) private var scheme
+    @State private var loaded = false
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     /// How far the fields have scrolled sideways: the header follows it.
     @State private var scrollX: CGFloat = 0
@@ -183,63 +195,44 @@ struct TypeTable: View {
     static let titleWidth: CGFloat = 166
     private static let cellPadding: CGFloat = 10
 
+    /// One group of rows under its pill, numbered across the table.
+    private struct RowGroup: Identifiable {
+        let id: String
+        let label: String?
+        let color: OptionColor?
+        let rows: [(number: Int, note: NoteSummary)]
+    }
+
     var body: some View {
-        let all = sort.ordered(store.notes(ofType: type.key))
+        let properties = type.properties
+        let notes = store.notes(ofType: type.key)
+        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        let kept = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
+        let found = TypeLens.search(kept, query, properties: properties)
         let words = TypeSearch.words(query)
-        let rows = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
         Group {
-            if rows.isEmpty && !words.isEmpty {
+            if found.isEmpty && !loaded && !lens.filters.isEmpty {
+                Color.clear.frame(height: 1)
+            } else if found.isEmpty && !words.isEmpty {
                 EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
                     .padding(.top, 40)
                     .frame(maxWidth: .infinity)
-            } else if rows.isEmpty {
+            } else if found.isEmpty && !lens.filters.isEmpty {
+                EmptyState(title: "No matches", icon: "Sliders", message: "No notes match this view.")
+                    .padding(.top, 40)
+                    .frame(maxWidth: .infinity)
+            } else if found.isEmpty {
                 EmptyState(title: "No \(type.name.lowercased()) yet", icon: type.symbol ?? "Sym-widget", message: "Tap + to write the first one.")
                     .padding(.top, 60)
                     .frame(maxWidth: .infinity)
             } else {
-                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        HStack(alignment: .top, spacing: 0) {
-                            VStack(spacing: 0) {
-                                ForEach(Array(rows.enumerated()), id: \.element.id) { index, note in
-                                    frozenRow(index + 1, note)
-                                }
-                                newRow
-                                Text("\(rows.count) \(rows.count == 1 ? "note" : "notes")")
-                                    .font(.inter(12))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
-                                    .padding(.horizontal, 12)
-                                    .frame(width: Self.numberWidth + Self.titleWidth, height: Self.headerHeight, alignment: .leading)
-                                    .gridLine(.trailing, strong: true)
-                                    .gridLine(.bottom)
-                                    .accessibilityIdentifier("table-count")
-                            }
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                VStack(spacing: 0) {
-                                    ForEach(rows) { note in fieldRow(note) }
-                                    // Beside "New": the row's line runs across.
-                                    Color.clear.frame(height: Self.rowHeight).frame(maxWidth: .infinity).gridLine(.bottom)
-                                    footer(rows)
-                                }
-                                .frame(minWidth: paneWidth, alignment: .leading)
-                            }
-                            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
-                                scrollX = max(0, x)
-                            }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
-                            .overlay(alignment: .leading) { frozenShadow }
-                        }
-                    } header: {
-                        header
-                    }
-                }
+                table(groups(found), notes: found.map(\.note))
             }
         }
-        .task(id: all.map(\.path) + [String(store.revision)]) {
-            let vault = store.vault, paths = all.map(\.path)
+        .task(id: notes.map(\.path) + [String(store.revision)]) {
+            let vault = store.vault, paths = notes.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+            loaded = true
         }
         .sheet(item: $editing) { target in
             NavigationStack {
@@ -252,29 +245,157 @@ struct TypeTable: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
 
+    /// The rows by the view's grouping field, or one group of them all.
+    private func groups(_ rows: [TypeRow]) -> [RowGroup] {
+        var n = 0
+        func numbered(_ rows: [TypeRow]) -> [(number: Int, note: NoteSummary)] {
+            rows.map { row in n += 1; return (n, row.note) }
+        }
+        if let key = lens.tableGroup, let property = TypeBoardLayout.tableGroupable(type.properties).first(where: { $0.key == key }) {
+            return TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }.map {
+                RowGroup(id: $0.id, label: $0.label, color: $0.color, rows: numbered($0.rows))
+            }
+        }
+        return [RowGroup(id: "", label: nil, color: nil, rows: numbered(rows))]
+    }
+
+    private func table(_ groups: [RowGroup], notes: [NoteSummary]) -> some View {
+        let columns = type.properties.filter { !hidden.contains($0.key) }
+        let titlePinned = !frozen.isEmpty
+        let cut = columns.firstIndex { $0.key == frozen }.map { $0 + 1 } ?? 0
+        let pinned = titlePinned ? Array(columns.prefix(cut)) : []
+        let sliding = Array(columns.dropFirst(pinned.count))
+        return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+            Section {
+                HStack(alignment: .top, spacing: 0) {
+                    if titlePinned {
+                        VStack(spacing: 0) {
+                            ForEach(groups) { group in
+                                if group.label != nil { groupHead(group) }
+                                ForEach(group.rows, id: \.note.id) { row in
+                                    HStack(spacing: 0) {
+                                        leadCells(row.number, row.note)
+                                        fieldCells(row.note, pinned)
+                                    }
+                                    .gridLine(.bottom)
+                                }
+                            }
+                            HStack(spacing: 0) {
+                                newRow
+                                Color.clear.frame(width: Self.widths(pinned), height: Self.rowHeight)
+                            }
+                            .gridLine(.bottom)
+                            HStack(spacing: 0) {
+                                countCell(notes.count)
+                                footerCells(pinned, notes)
+                            }
+                            .gridLine(.bottom)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .gridLine(.trailing, strong: true)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(groups) { group in
+                                if group.label != nil {
+                                    if titlePinned {
+                                        Color.clear.frame(height: Self.headerHeight).frame(maxWidth: .infinity).gridLine(.bottom)
+                                    } else {
+                                        groupHead(group)
+                                    }
+                                }
+                                ForEach(group.rows, id: \.note.id) { row in
+                                    HStack(spacing: 0) {
+                                        if !titlePinned { leadCells(row.number, row.note) }
+                                        fieldCells(row.note, sliding)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .gridLine(.bottom)
+                                }
+                            }
+                            // Beside "New": the row's line runs across.
+                            HStack(spacing: 0) {
+                                if !titlePinned { newRow }
+                                Color.clear.frame(height: Self.rowHeight)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .gridLine(.bottom)
+                            HStack(spacing: 0) {
+                                if !titlePinned { countCell(notes.count) }
+                                footerCells(sliding, notes)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .gridLine(.bottom)
+                        }
+                        .frame(minWidth: paneWidth, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
+                        scrollX = max(0, x)
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+                    .overlay(alignment: .leading) { if titlePinned { frozenShadow } }
+                }
+            } header: {
+                header(pinned: pinned, sliding: sliding, titlePinned: titlePinned, columns: columns)
+            }
+        }
+    }
+
+    /// A group's pill and how many notes it holds, across the frozen side.
+    private func groupHead(_ group: RowGroup) -> some View {
+        HStack(spacing: Tokens.space2) {
+            GroupPill(label: group.label ?? "", color: group.color)
+            Text("\(group.rows.count)")
+                .font(.inter(12))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textMuted))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Self.cellPadding)
+        .frame(maxWidth: .infinity, minHeight: Self.headerHeight, maxHeight: Self.headerHeight, alignment: .leading)
+        .background(Color(token: Tokens.surfaceHover).opacity(0.4))
+        .gridLine(.bottom)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func countCell(_ count: Int) -> some View {
+        Text("\(count) \(count == 1 ? "note" : "notes")")
+            .font(.inter(12))
+            .monospacedDigit()
+            .foregroundStyle(Color(token: Tokens.textMuted))
+            .padding(.horizontal, 12)
+            .frame(width: Self.numberWidth + Self.titleWidth, height: Self.headerHeight, alignment: .leading)
+            .gridLine(.trailing)
+            .accessibilityIdentifier("table-count")
+    }
+
+    static func widths(_ properties: [SchemaProperty]) -> CGFloat {
+        properties.reduce(0) { $0 + width($1.type) }
     }
 
     // MARK: Header
 
-    private var header: some View {
+    private func header(pinned: [SchemaProperty], sliding: [SchemaProperty], titlePinned: Bool, columns: [SchemaProperty]) -> some View {
         HStack(spacing: 0) {
-            headerCell("#", icon: nil, width: Self.numberWidth, alignment: .center)
-                .gridLine(.trailing)
-            headerCell("Title", icon: "Note", width: Self.titleWidth)
-                .gridLine(.trailing, strong: true)
-            HStack(spacing: 0) {
-                ForEach(type.properties, id: \.key) { property in
-                    headerCell(property.name, icon: Self.icon(property.type), width: Self.width(property.type),
-                               alignment: Self.numeric(property.type) ? .trailing : .leading)
-                        .gridLine(.trailing)
+            if titlePinned {
+                HStack(spacing: 0) {
+                    leadHeader
+                    headerCells(pinned)
                 }
+                .gridLine(.trailing, strong: true)
+            }
+            HStack(spacing: 0) {
+                if !titlePinned { leadHeader }
+                headerCells(sliding)
             }
             .fixedSize()
             .offset(x: -scrollX)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
-            .overlay(alignment: .leading) { frozenShadow }
+            .overlay(alignment: .leading) { if titlePinned { frozenShadow } }
         }
         .frame(height: Self.headerHeight)
         .background {
@@ -286,7 +407,26 @@ struct TypeTable: View {
         .gridLine(.top)
         .gridLine(.bottom)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((["Title"] + type.properties.map(\.name)).joined(separator: ", "))
+        .accessibilityLabel((["Title"] + columns.map(\.name)).joined(separator: ", "))
+    }
+
+    private var leadHeader: some View {
+        HStack(spacing: 0) {
+            headerCell("#", icon: nil, width: Self.numberWidth, alignment: .center)
+                .gridLine(.trailing)
+            headerCell("Title", icon: "Note", width: Self.titleWidth)
+                .gridLine(.trailing)
+        }
+    }
+
+    private func headerCells(_ properties: [SchemaProperty]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(properties, id: \.key) { property in
+                headerCell(property.name, icon: Self.icon(property.type), width: Self.width(property.type),
+                           alignment: Self.numeric(property.type) ? .trailing : .leading)
+                    .gridLine(.trailing)
+            }
+        }
     }
 
     private func headerCell(_ name: String, icon: String?, width: CGFloat, alignment: Alignment = .leading) -> some View {
@@ -350,8 +490,7 @@ struct TypeTable: View {
                 .accessibilityIdentifier("table-new")
             }
         }
-        .gridLine(.trailing, strong: true)
-        .gridLine(.bottom)
+        .gridLine(.trailing)
     }
 
     private func createFromRow() {
@@ -368,9 +507,9 @@ struct TypeTable: View {
     }
 
     /// Each field's summary under its column (Tauri's columnAggregate).
-    private func footer(_ rows: [NoteSummary]) -> some View {
+    private func footerCells(_ properties: [SchemaProperty], _ rows: [NoteSummary]) -> some View {
         HStack(spacing: 0) {
-            ForEach(type.properties, id: \.key) { property in
+            ForEach(properties, id: \.key) { property in
                 Text(Self.aggregate(property, rows.map { values[$0.path] ?? [:] }))
                     .font(.inter(12))
                     .monospacedDigit()
@@ -382,8 +521,6 @@ struct TypeTable: View {
                     .gridLine(.trailing)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .gridLine(.bottom)
     }
 
     /// "Σ 12" for numbers and ratings, "3 filled" for the rest, empty when
@@ -401,7 +538,7 @@ struct TypeTable: View {
 
     // MARK: Rows
 
-    private func frozenRow(_ number: Int, _ note: NoteSummary) -> some View {
+    private func leadCells(_ number: Int, _ note: NoteSummary) -> some View {
         HStack(spacing: 0) {
             Text("\(number)")
                 .font(.inter(11))
@@ -421,16 +558,15 @@ struct TypeTable: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(CellPressStyle())
-            .gridLine(.trailing, strong: true)
+            .gridLine(.trailing)
             .accessibilityLabel(note.displayTitle)
         }
-        .gridLine(.bottom)
     }
 
-    private func fieldRow(_ note: NoteSummary) -> some View {
+    private func fieldCells(_ note: NoteSummary, _ properties: [SchemaProperty]) -> some View {
         let stored = values[note.path] ?? [:]
         return HStack(spacing: 0) {
-            ForEach(type.properties, id: \.key) { property in
+            ForEach(properties, id: \.key) { property in
                 Button { tapped(note, property) } label: {
                     cell(stored[property.key], property)
                         .padding(.horizontal, Self.cellPadding)
@@ -446,8 +582,6 @@ struct TypeTable: View {
                 .accessibilityIdentifier("cell-\(note.displayTitle)-\(property.key)")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .gridLine(.bottom)
     }
 
     // MARK: Editing
@@ -547,14 +681,6 @@ struct TypeTable: View {
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .lineLimit(1)
                 .truncationMode(.tail)
-        }
-    }
-
-    /// Every field of the note as its cell reads, for the search.
-    private func cells(_ note: NoteSummary) -> [String] {
-        let stored = values[note.path] ?? [:]
-        return type.properties.compactMap { property in
-            stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") }
         }
     }
 

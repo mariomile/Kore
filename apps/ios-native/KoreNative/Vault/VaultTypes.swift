@@ -15,6 +15,13 @@ import Foundation
 
 /// A type: a tag with a definition note.
 struct NoteType: Identifiable, Hashable, Sendable {
+    /// The type with only `properties` (a view's shown fields).
+    func showing(_ properties: [SchemaProperty]) -> NoteType {
+        var type = self
+        type.properties = properties
+        return type
+    }
+
     /// The tag as the definition's path names it (`person`, `type/person`).
     let tag: String
     /// Folded: lower-cased, NFC, no `#`.
@@ -25,7 +32,7 @@ struct NoteType: Identifiable, Hashable, Sendable {
     let folder: String?
     /// `description:` on the definition, when it has one.
     let summary: String?
-    let properties: [SchemaProperty]
+    private(set) var properties: [SchemaProperty]
     /// The definition note's path.
     let path: String
 

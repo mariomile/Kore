@@ -203,6 +203,7 @@ export {
 export {
   wikiNoteReference,
   markdownNoteReference,
+  vaultNoteHref,
   noteLinkHeading,
   noteLinkFragment,
   noteBasenameKey,

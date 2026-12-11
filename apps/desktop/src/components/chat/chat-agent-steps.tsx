@@ -21,7 +21,7 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { routeForPath } from '@/routing/route'
-import { cn } from '@/lib/utils'
+import { ChatActivityFold, ChatErrorDetail } from './chat-activity-fold'
 
 type StepPart = Extract<AssistantPart, { kind: 'step' }>
 type StepNode = AgentStepNode<StepPart>
@@ -88,12 +88,29 @@ function StepDetail({ part }: { part: StepPart }): ReactElement | null {
   )
 }
 
-function StepOutcome({ part }: { part: StepPart }): ReactElement | null {
+function StepOutcome({
+  part,
+  open,
+  onToggle,
+}: {
+  part: StepPart
+  open: boolean
+  onToggle: () => void
+}): ReactElement | null {
   if (part.outcome?.error != null) {
+    // A failed step stays as quiet as the rest: the agent usually works
+    // around it, so its error opens on a click instead of leading in red.
+    const Chevron = open ? ChevronDown : ChevronRight
     return (
-      <span className="min-w-0 truncate text-destructive" title={part.outcome.error}>
-        {part.outcome.error}
-      </span>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-md text-text-muted hover:text-text"
+      >
+        · didn’t work
+        <Chevron aria-hidden className="size-3.5" />
+      </button>
     )
   }
   if (part.outcome?.summary != null) {
@@ -102,17 +119,30 @@ function StepOutcome({ part }: { part: StepPart }): ReactElement | null {
   return null
 }
 
+/** A failed step's error, once its row is opened. */
+function StepError({ part }: { part: StepPart }): ReactElement | null {
+  const error = part.outcome?.error
+  if (error == null) {
+    return null
+  }
+  return <ChatErrorDetail error={error} className="ml-5" />
+}
+
 function StepRow({ part }: { part: StepPart }): ReactElement {
+  const [open, setOpen] = useState(false)
   return (
-    <li className="kore-chat-activity flex min-w-0 items-center gap-1.5 text-xs text-text-muted">
-      {isRunning(part) ? (
-        <Spinner className="size-3.5 shrink-0" />
-      ) : (
-        <StepIcon kind={part.step.kind} />
-      )}
-      <span className="shrink-0 text-text">{part.step.label}</span>
-      <StepDetail part={part} />
-      <StepOutcome part={part} />
+    <li className="flex min-w-0 flex-col gap-1">
+      <div className="kore-chat-activity flex min-w-0 items-center gap-1.5 text-xs text-text-muted">
+        {isRunning(part) ? (
+          <Spinner className="size-3.5 shrink-0" />
+        ) : (
+          <StepIcon kind={part.step.kind} />
+        )}
+        <span className="shrink-0 text-text">{part.step.label}</span>
+        <StepDetail part={part} />
+        <StepOutcome part={part} open={open} onToggle={() => setOpen(!open)} />
+      </div>
+      {open ? <StepError part={part} /> : null}
     </li>
   )
 }
@@ -120,6 +150,7 @@ function StepRow({ part }: { part: StepPart }): ReactElement {
 /** A subagent: its own card, with the steps it ran nested inside. */
 function SubagentCard({ node }: { node: StepNode }): ReactElement {
   const part = node.item
+  const [open, setOpen] = useState(false)
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-2">
       <div className="kore-chat-activity flex min-w-0 items-center gap-1.5 text-xs">
@@ -132,8 +163,9 @@ function SubagentCard({ node }: { node: StepNode }): ReactElement {
         {part.step.detail !== null ? (
           <span className="min-w-0 truncate text-text-muted">{part.step.detail}</span>
         ) : null}
-        <StepOutcome part={part} />
+        <StepOutcome part={part} open={open} onToggle={() => setOpen(!open)} />
       </div>
+      {open ? <StepError part={part} /> : null}
       {node.children.length > 0 ? (
         <ul className="ml-1.5 flex min-w-0 flex-col gap-1 border-l border-border pl-2.5">
           {node.children.map((child) => (
@@ -162,45 +194,23 @@ function StepNodeItem({ node }: { node: StepNode }): ReactElement {
  * Subagents render as cards holding their own steps.
  */
 export function ChatAgentSteps({ steps, turnStatus }: ChatAgentStepsProps): ReactElement {
-  const [toggled, setToggled] = useState<boolean | null>(null)
-  const streaming = turnStatus === 'streaming'
-  const open = toggled ?? streaming
-  const live = streaming ? currentStep(steps) : null
-  const failed = steps.filter((part) => part.outcome?.error != null).length
-  const tree = agentStepTree(steps)
-  const Chevron = open ? ChevronDown : ChevronRight
-
+  const live = turnStatus === 'streaming' ? currentStep(steps) : null
   return (
-    <div className="flex max-w-full min-w-0 flex-col gap-1.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setToggled(!open)}
-        className="kore-chat-activity flex min-w-0 items-center gap-1.5 self-start rounded-md text-xs text-text-muted hover:text-text"
-      >
-        {live !== null ? <Spinner className="size-3.5 shrink-0" /> : null}
-        <span className={cn('shrink-0', live !== null && 'kore-chat-shimmer')}>
-          {live !== null
-            ? 'Working'
-            : `Worked · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`}
-        </span>
-        {live !== null ? (
-          <span className="min-w-0 truncate">
-            {live.step.label}
-            {live.step.detail !== null ? ` ${live.step.detail}` : ''}
-          </span>
-        ) : failed > 0 ? (
-          <span className="shrink-0 text-destructive">· {failed} failed</span>
-        ) : null}
-        <Chevron aria-hidden className="size-3.5 shrink-0" />
-      </button>
-      {open ? (
-        <ul className="flex min-w-0 flex-col gap-1 pl-1" aria-label="Agent steps">
-          {tree.map((node) => (
-            <StepNodeItem key={node.item.step.id} node={node} />
-          ))}
-        </ul>
-      ) : null}
-    </div>
+    <ChatActivityFold
+      count={steps.length}
+      failed={steps.filter((part) => part.outcome?.error != null).length}
+      working={live !== null}
+      liveLabel={
+        live === null
+          ? null
+          : `${live.step.label}${live.step.detail !== null ? ` ${live.step.detail}` : ''}`
+      }
+      turnStatus={turnStatus}
+      label="Agent steps"
+    >
+      {agentStepTree(steps).map((node) => (
+        <StepNodeItem key={node.item.step.id} node={node} />
+      ))}
+    </ChatActivityFold>
   )
 }

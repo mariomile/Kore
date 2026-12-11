@@ -14,11 +14,13 @@ import { routeForPath } from '@/routing/route'
  * with the same branch shape as wiki links except that `missing` is a no-op:
  * an unqualified href has two candidate physical locations, so creation would
  * have to guess where the file belongs. A `#heading` fragment scrolls the
- * opened note to that heading, as it does for wiki links.
+ * opened note to that heading, as it does for wiki links. A host that has a
+ * better guess for a miss passes `onMissing`.
  */
 export function useMarkdownLinkNavigation(
   generation: number | null,
   sourcePath: string,
+  onMissing?: (options: { href: string; openInSplit: boolean }) => void,
 ): (options: { href: string; openInSplit: boolean }) => void {
   const navigateNoteLink = useNoteLinkNavigation()
   const beginLinkIntent = useLinkIntentGuard()
@@ -41,6 +43,8 @@ export function useMarkdownLinkNavigation(
             if (fragment !== null) {
               revealNoteHeading(resolution.path, fragment)
             }
+          } else if (resolution.kind === 'missing') {
+            onMissing?.({ href, openInSplit })
           } else if (resolution.kind === 'ambiguous') {
             reportAmbiguousNoteTitle('Opening link', href)
           } else if (resolution.kind === 'unavailable') {
@@ -54,6 +58,6 @@ export function useMarkdownLinkNavigation(
         }
       })()
     },
-    [beginLinkIntent, generation, navigateNoteLink, sourcePath],
+    [beginLinkIntent, generation, navigateNoteLink, onMissing, sourcePath],
   )
 }

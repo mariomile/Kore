@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-10 — 0.189.0
+
+- Shipped #918 What's new: in-app changelog in Settings > About + post-update toast (Mac + iPhone).
+
 ## 2026-12-10 — 0.188.0
 
 - Shipped #914 heading fold chevron keeps line height (Mac + iPhone).

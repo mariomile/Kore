@@ -249,6 +249,48 @@ describe('cloud sync', () => {
     expect(cloud.source('a.md')).toBeNull()
   })
 
+  it('holds a mass deletion as one set instead of sending it batch by batch', async () => {
+    for (let n = 0; n < 400; n += 1) {
+      disk.put(`${n}.md`, `# ${n}\n`)
+      sync.localChanged([`${n}.md`])
+    }
+    await sync.flush()
+    for (let n = 0; n < 120; n += 1) {
+      disk.notes.delete(`${n}.md`)
+      sync.localChanged([`${n}.md`])
+    }
+    await edit('kept.md', '# Kept\n')
+    expect(statuses.at(-1)).toEqual({
+      state: 'paused',
+      direction: 'outgoing',
+      deleted: 120,
+      tracked: 400,
+    })
+    expect([...cloud.notes.values()].filter((note) => note.source === null)).toHaveLength(0)
+    expect(cloud.source('kept.md')).toBe('# Kept\n')
+    await sync.confirmDeletions()
+    expect(cloud.source('0.md')).toBeNull()
+    expect(cloud.source('119.md')).toBeNull()
+  })
+
+  it('keeps held deletions here when Kore Cloud would take them later', async () => {
+    await edit('a.md', '# A\n')
+    await edit('b.md', '# B\n')
+    cloud.pauseDeletionsOver = 1
+    disk.notes.clear()
+    sync.localChanged(['a.md', 'b.md'])
+    await sync.flush()
+    // The server's window has passed: it would take them now.
+    cloud.pauseDeletionsOver = Infinity
+    await sync.pull()
+    await sync.reconcile()
+    expect(cloud.source('a.md')).toBe('# A\n')
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'outgoing', deleted: 2 })
+    await sync.confirmDeletions()
+    expect(cloud.source('a.md')).toBeNull()
+    expect(cloud.source('b.md')).toBeNull()
+  })
+
   it('on the first sync keeps this Mac’s text over its own older upload, and merges an agent’s', async () => {
     cloud.write('mine.md', '# Mine\n\nold\n')
     cloud.write('agent.md', '# Agent\n\none\n', 'Grok')

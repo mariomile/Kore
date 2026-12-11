@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { createDeletionHold } from './mass-deletion'
+
+const isDeletion = (write: { deleted: boolean }) => write.deleted
+const writes = (deleted: number, kept: number) => [
+  ...Array.from({ length: deleted }, () => ({ deleted: true })),
+  ...Array.from({ length: kept }, () => ({ deleted: false })),
+]
+
+describe('createDeletionHold', () => {
+  it('lets a few deletions through', () => {
+    const { send, held } = createDeletionHold().split(writes(3, 2), isDeletion, 1000)
+    expect(send).toHaveLength(5)
+    expect(held).toHaveLength(0)
+  })
+
+  it('keeps a mass deletion back as one set and lets the rest through', () => {
+    const { send, held } = createDeletionHold().split(writes(150, 2), isDeletion, 1000)
+    expect(send).toHaveLength(2)
+    expect(held).toHaveLength(150)
+  })
+
+  it('keeps holding even small deletions until the user says yes', () => {
+    const hold = createDeletionHold()
+    hold.hold()
+    expect(hold.split(writes(1, 1), isDeletion, 1000).held).toHaveLength(1)
+    hold.release()
+    expect(hold.split(writes(1, 1), isDeletion, 1000).held).toHaveLength(0)
+  })
+})

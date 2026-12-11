@@ -64,8 +64,12 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
         <div
           data-tauri-drag-region
           className={cn(
-            'flex h-11 flex-none items-center gap-1 pr-2',
-            trafficLights ? TRAFFIC_LIGHT_CLEARANCE.sidebarRow : 'pl-2.5',
+            'flex h-11 flex-none items-center gap-1',
+            // As a toolbar (tabs in the sidebar) the row's round buttons sit on
+            // the nav icons' column: 12px + half a 28px button = the 26px
+            // centre of the 32px nav buttons below.
+            tabsInSidebar ? 'pr-3' : 'pr-2',
+            trafficLights ? TRAFFIC_LIGHT_CLEARANCE.sidebarRow : tabsInSidebar ? 'pl-3' : 'pl-2.5',
           )}
         >
           {tabsInSidebar ? (
@@ -82,10 +86,16 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
           </div>
         </div>
         {tabsInSidebar ? (
-          <div className="flex flex-col gap-2 px-2.5 pb-1">
-            <SidebarSearch onOpen={() => context.openPalette()} />
-            <AgentPresenceLayer className="flex-wrap" />
-          </div>
+          <>
+            {/* A row, not a column: in a column the field's flex-1 collapsed
+                its 32px height. Its icon sits on the nav and tab icons'
+                column, and it keeps 12px to the buttons above and the nav
+                below. */}
+            <div className="flex px-2.5 pt-1">
+              <SidebarSearch onOpen={() => context.openPalette()} />
+            </div>
+            <AgentPresenceLayer className="flex-wrap px-2.5 pt-2" />
+          </>
         ) : null}
       </div>
 

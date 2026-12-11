@@ -7,6 +7,19 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.11 (2026-12-11)
+
+### New
+- Sort the Notes list by Last opened: the notes you opened most recently come first.
+- A type's folder page, like Projects, has the list or grid switch and the sort, as on the Mac. The grid shows each project as a card with its status and how many notes it holds.
+- Every heading with something under it shows its fold arrow, without tapping on it first.
+
+### Fixed
+- A type's table lists the most recently edited notes first until you pick another order.
+- A lnkd.in link shows the card of the page it points to: the site's own name, and a video card for YouTube.
+- A second new project made right after another gets its own folder instead of landing inside the first one.
+- A project's status in its properties shows in its colour, like on the folder rows.
+
 ## 0.3.10 (2026-12-11)
 
 ### New

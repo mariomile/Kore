@@ -633,6 +633,22 @@ describe('WorkspacePane', () => {
     await view.unmount()
   })
 
+  it('with the tabs in the sidebar, no pane keeps a strip', async () => {
+    settingsStore.seed(SPLIT_PANES)
+    settingsStore.update(() => ({ sidebarTabs: true }) as never)
+    const view = await renderPanes()
+    const panes = view.getByTestId('workspace-pane').all()
+    expect(panes).toHaveLength(2)
+
+    // The cards take the strip's height: no pills, no toggles, no arrows.
+    for (const pane of panes) {
+      expect(pane.element().querySelector('[role="tablist"]')).toBeNull()
+      expect(pane.element().querySelector('button[aria-label="Go back"]')).toBeNull()
+    }
+
+    await view.unmount()
+  })
+
   it('shows three drop zones over every pane only while a tab is dragging', async () => {
     settingsStore.seed(SPLIT_PANES)
     const idle = await renderPanes()

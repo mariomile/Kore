@@ -370,11 +370,46 @@ jobs:
     needs:
       [changes, node, test, test-webkit, test-webkit-macos, perf, rust, apple-rust, windows-rust]
 
-    # A job skipped by `changes` passes; anything that failed or was cancelled,
-    # or a `changes` that did not succeed (which would skip everything), fails.
+    # Every job the `changes` plan asked for must report success; a job the
+    # plan skipped passes. Looking only for `failure`/`cancelled` let #947
+    # merge while its Apple check, which never got a macOS runner, was
+    # cancelled.
     steps:
-      - name: Verify that all jobs succeeded
-        if: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - name: Verify that all planned jobs succeeded
+        env:
+          EVENT: ${{ github.event_name }}
+          APP: ${{ needs.changes.outputs.app }}
+          RUST: ${{ needs.changes.outputs.rust }}
+          CHANGES: ${{ needs.changes.result }}
+          NODE: ${{ needs.node.result }}
+          TEST: ${{ needs.test.result }}
+          WEBKIT: ${{ needs.test-webkit.result }}
+          WEBKIT_MACOS: ${{ needs.test-webkit-macos.result }}
+          PERF: ${{ needs.perf.result }}
+          RUST_JOB: ${{ needs.rust.result }}
+          APPLE_RUST: ${{ needs.apple-rust.result }}
+          WINDOWS_RUST: ${{ needs.windows-rust.result }}
         run: |
-          echo 'Some jobs did not succeed: ${{ toJSON(needs) }}'
-          exit 1
+          failed=0
+          must_succeed() {
+            if [ "$2" != success ]; then
+              echo "::error::$1 had to run and succeed, but its result is '$2'"
+              failed=1
+            fi
+          }
+          must_succeed changes "$CHANGES"
+          must_succeed lint "$NODE"
+          if [ "$APP" = true ]; then
+            must_succeed test "$TEST"
+            must_succeed 'test webkit' "$WEBKIT"
+            must_succeed 'performance gate' "$PERF"
+          fi
+          if [ "$RUST" = true ]; then
+            must_succeed rust "$RUST_JOB"
+            must_succeed 'apple rust' "$APPLE_RUST"
+            must_succeed 'windows rust' "$WINDOWS_RUST"
+          fi
+          if [ "$EVENT" != pull_request ]; then
+            must_succeed 'test webkit macOS' "$WEBKIT_MACOS"
+          fi
+          exit "$failed"

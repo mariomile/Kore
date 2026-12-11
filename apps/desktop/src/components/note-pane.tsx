@@ -14,6 +14,7 @@ import {
   detectConflictMarkers,
   displayNoteTitle,
   formatCollectionEmbedBody,
+  isTemplatePath,
   openNoteTabTitle,
   parseCollectionEmbedBody,
   parseEmbedFenceBody,
@@ -49,6 +50,7 @@ import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
+import { useNoteTypedPropertiesPending } from '@/lib/tags/use-note-typed-properties'
 import { TagActionsMenu } from '@/editor/tag-actions-menu'
 import { useTagActions } from '@/editor/use-tag-actions'
 import { AutocompleteBlurDismiss } from '@/editor/autocomplete-blur-dismiss'
@@ -95,7 +97,6 @@ import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
 import { useNoteSearchQuery, useNoteSearchReport } from '@/providers/note-find-provider'
 import { useSettings } from '@/providers/settings-provider'
-import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
 import { useEntryCaret } from '@/editor/use-entry-caret'
 
@@ -249,7 +250,10 @@ export function NotePaneComponent({
   // Named by a date or a week, never a title: no title placeholder, no
   // icon or cover editing, no contact suggestion.
   const periodicNote = dailyNote || weeklyWeek !== null
-  const tabsInSidebar = useTabsInSidebar()
+  // A typed note's fields sit between its title and body (EditorNoteProperties
+  // below): the note waits for them so they never push the body down after it
+  // has appeared.
+  const fieldsPending = useNoteTypedPropertiesPending(path, !dailyNote && !isTemplatePath(path))
   const { resolveImageUrl, resolveAssetOpenPath, openAsset, saveFile, resolveFileInfo, saveError } =
     useAssetPersistence(generation, path)
   const resources = useResourceCollection(generation, path, document.header, saveFile)
@@ -534,7 +538,7 @@ export function NotePaneComponent({
     [embedHost, privateNote],
   )
 
-  if (document.status === 'loading') {
+  if (document.status === 'loading' || fieldsPending) {
     // Keep fast local reads invisible; a genuinely slow read gets a layout
     // skeleton instead of collapsing the editor's reserved space.
     return (
@@ -625,8 +629,7 @@ export function NotePaneComponent({
         onCoverChange={editableAppearance?.setCover}
         uploadCover={editableAppearance === null ? undefined : saveFile}
         onCoverPositionChange={editableAppearance?.setCoverPosition}
-        // With the tabs in the sidebar the bar above already names the folder.
-        breadcrumbPath={periodicNote || tabsInSidebar || !showBreadcrumb ? undefined : path}
+        breadcrumbPath={periodicNote || !showBreadcrumb ? undefined : path}
         flushCover={weeklyWeek === null}
       />
 

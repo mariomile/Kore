@@ -31,6 +31,8 @@ mod devtools;
 mod diagnostics;
 mod error;
 mod flavor;
+#[cfg(target_os = "macos")]
+mod frame_rate;
 mod fs;
 mod git;
 mod graph_gitignore;
@@ -267,6 +269,10 @@ pub fn run() {
                 if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     return;
                 }
+                // Every window's webview draws at the screen's refresh rate,
+                // not WebKit's 60 fps pacing (frame_rate.rs).
+                #[cfg(target_os = "macos")]
+                frame_rate::unlock(webview);
                 match settings::load_settings() {
                     Ok(doc) => liquid_glass::sync_from_settings(webview.app_handle(), &doc),
                     Err(err) => tracing::warn!(error = ?err, "settings load failed; Liquid Glass was not applied"),

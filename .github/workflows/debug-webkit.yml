@@ -9,8 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,7 +23,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @kore/desktop exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} webkit
-      - run: pnpm exec vitest run --project browser apps/desktop/src/debug/select-stability.test.tsx
+      - run: pnpm run test --shard ${{ matrix.shard }} --project browser --project core-browser
         env:
           KORE_TEST_BROWSER: webkit
+          HOME: /root

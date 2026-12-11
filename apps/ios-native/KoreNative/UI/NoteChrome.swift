@@ -398,6 +398,8 @@ final class NoteTextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         placePlaceholder()
+        // Scrolled up from a held page end: the held room goes as it leaves the screen.
+        if footerHold > 0, contentOffset.y + bounds.height - adjustedContentInset.bottom < footerHoldBase + footerHold - 1 { chromeRevision += 1 }
         let width = bounds.width
         if footerStale, let layout = textLayoutManager, nearTextEnd(layout, top: textContainerInset.top) {
             footerStale = false
@@ -422,6 +424,10 @@ final class NoteTextView: UITextView {
 
     /// The header and footer measured and placed, the text's insets made
     /// room for them, and the fields' room under the title.
+    /// Room kept under the footer after it shrank, and the page's length without it.
+    private var footerHold: CGFloat = 0
+    private var footerHoldBase: CGFloat = 0
+
     private func layOutChrome(width: CGFloat) {
         let text = textContainer.size.width - 2 * textContainer.lineFragmentPadding
         if text > 0, text != textWidth {
@@ -469,7 +475,14 @@ final class NoteTextView: UITextView {
                 guard let end = self.laidOutTextEnd(top: top) else { return }
                 if abs(max(end + Tokens.space4, top + self.bodyMinHeight) - footer.frame.minY) > 0.5 { self.chromeChanged() }
             }
-            insets.bottom += height
+            // A section folding under "On this day" shortens the page: held
+            // at its length while the page shows its end, so the header stays
+            // under the finger instead of the page clamping down by the
+            // folded rows (as Tauri's page does). Scrolling up gives it back.
+            let contentEnd = textEnd + height + insets.bottom
+            footerHoldBase = contentEnd
+            footerHold = max(0, contentOffset.y + bounds.height - adjustedContentInset.bottom - contentEnd)
+            insets.bottom += height + footerHold
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)
@@ -591,7 +604,7 @@ final class NoteTextView: UITextView {
             // collapsed blank line's 2 pt font until the selection settles.
             let body = Tokens.prose(Tokens.bodySize)
             let height = body.lineHeight
-            let top = rect.height < height - 1 ? rect.minY : rect.maxY - height
+            let top = trailingLineTop() ?? (rect.height < height - 1 ? rect.minY : rect.maxY - height)
             return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: top, width: rect.width, height: height)
         }
         let font: UIFont? = textStorage.length == 0 ? typingAttributes[.font] as? UIFont
@@ -627,6 +640,29 @@ final class NoteTextView: UITextView {
 
     /// The bottom of the last line (an empty last line included), in this
     /// view's coordinates.
+    /// The empty line after the final newline, when TextKit set it a whole
+    /// picture's room below the note: it repeats the last paragraph's room
+    /// above (an image paragraph's), which left a picture-tall gap before
+    /// the footer. Where it belongs instead, in the fragment: right under
+    /// the last line.
+    static func trailingLineTop(_ fragment: NSTextLayoutFragment) -> CGFloat? {
+        let lines = fragment.textLineFragments
+        guard lines.count >= 2, let extra = lines.last, extra.characterRange.length == 0 else { return nil }
+        let above = lines[lines.count - 2].typographicBounds.maxY
+        return extra.typographicBounds.minY > above + 1 ? above : nil
+    }
+
+    /// The final empty line's top in view coordinates, when it was set too low.
+    private func trailingLineTop() -> CGFloat? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        var top: CGFloat?
+        layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresExtraLineFragment]) { fragment in
+            top = Self.trailingLineTop(fragment).map { fragment.layoutFragmentFrame.minY + $0 + textContainerInset.top }
+            return false
+        }
+        return top
+    }
+
     private func laidOutTextEnd(top: CGFloat) -> CGFloat? {
         guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
         // TextKit only estimates the lines it has not laid out: a card's
@@ -648,10 +684,17 @@ final class NoteTextView: UITextView {
             measuredKey = key
         }
         var end: CGFloat?
+        var moved = false
         layout.enumerateTextLayoutFragments(from: content.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             end = fragment.layoutFragmentFrame.maxY
+            if let top = Self.trailingLineTop(fragment) {
+                end = fragment.layoutFragmentFrame.minY + top + Tokens.prose(Tokens.bodySize).lineHeight
+                moved = true
+            }
             return false
         }
+        // The text's own extent counts the misplaced empty line too.
+        if moved, let end { return end + top }
         // The reverse walk can land on a fragment still placed by estimate;
         // the laid-out text's own extent never reads short.
         let used = layout.usageBoundsForTextContainer.maxY

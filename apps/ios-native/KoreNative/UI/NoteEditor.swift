@@ -237,10 +237,21 @@ struct NoteEditor: UIViewRepresentable {
         view.baseInsets = UIEdgeInsets(top: Tokens.space2, left: Tokens.space4 - 5, bottom: 120, right: Tokens.space4 - 5)
         view.textContainerInset = view.baseInsets
         if folder != nil || withBacklinks {
+            // Pinned to the top of its frame, and measured again whenever its
+            // height changes (a section folding, "On this day" arriving):
+            // otherwise SwiftUI centres shorter content in the old frame, and
+            // the sections drift down into empty room.
             let footer = UIHostingController(rootView: VStack(spacing: 0) {
                 BacklinksFooter(model: c.chrome)
                 OnThisDayFooter(model: c.chrome)
-            }.repaintsWithAppearance().ignoresSafeArea(.keyboard))
+            }
+            // Its own height, whatever room the frame gives it: that is what is measured.
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak view] _, _ in
+                DispatchQueue.main.async { view?.chromeChanged() }
+            }
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .repaintsWithAppearance().ignoresSafeArea(.keyboard))
             footer.view.backgroundColor = .clear
             // Laid in the text, not the screen: the keyboard must not push it up.
             footer.safeAreaRegions = []

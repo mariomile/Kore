@@ -44,6 +44,10 @@ struct NoteListScreen: View {
     @State private var folder: String?
     /// The type page on screen: a folded type key.
     @State private var typeKey: String?
+    /// The type whose settings sheet is open.
+    @State private var editingType: NoteType?
+    /// A write from the page that failed, said at the bottom.
+    @State private var writeFailure: String?
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
     @State private var placed = false
@@ -101,6 +105,13 @@ struct NoteListScreen: View {
     }
     /// A page of the tab, pushed as its own card: All notes (with its
     /// search focused, or filtered by tags), a folder, a type.
+    /// The page's name in a note's back history: its folder, its type, or Notes.
+    private var pageTitle: String {
+        if let folder { return (folder as NSString).lastPathComponent }
+        if let typeKey, let type = store.types.first(where: { $0.tag == typeKey }) { return type.name }
+        return "Notes"
+    }
+
     struct Place: Hashable {
         var home = false
         var segment = Segment.notes
@@ -212,6 +223,8 @@ struct NoteListScreen: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        // Unseen (the bar is hidden): names this page in a note's back history.
+        .navigationTitle(pageTitle)
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
         .onChange(of: SearchKey(query: query, chips: chipFilters)) { _, key in store.search(searchText(key.query), chips: key.chips) }
@@ -345,6 +358,21 @@ struct NoteListScreen: View {
             Button("Create") { createFolder() }
         }
         .sheet(isPresented: $sorting) { SortSheet(sort: $sort) }
+        .environment(\.writeFailed) { message in writeFailure = message }
+        .overlay(alignment: .bottom) {
+            if let writeFailure {
+                GlassToast(text: writeFailure, icon: "AlertTriangle")
+                    .padding(.bottom, 96)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .task(id: writeFailure) { try? await Task.sleep(for: .seconds(3)); self.writeFailure = nil }
+            }
+        }
+        .animation(.snappy, value: writeFailure)
+        .sheet(item: $editingType) { type in
+            TypeEditorSheet(type: type, definition: store.vault.typeDefinition(type.tag)) {
+                Task { await store.reloadTypes() }
+            }
+        }
         .sheet(isPresented: $folderActions, onDismiss: runFolderAction) {
             FolderActionsSheet(folder: folder ?? "", fixed: folder.map { $0.isEmpty || isProtected($0) } ?? true, pinned: folder.map(store.isPinned(folder:)) ?? false, includeSubfolders: includeSubfolders) { folderAction = $0 }
         }
@@ -641,8 +669,11 @@ struct NoteListScreen: View {
                 }
             } label: { Label("New \(type.name)", image: "Plus") }
             Button {
+                editingType = type
+            } label: { Label("Edit \(type.name) type", image: "Sliders") }
+            Button {
                 if let definition = store.notes.first(where: { $0.path == type.path }) ?? store.vault.summary(of: type.path) { path.append(definition) }
-            } label: { Label("Edit \(type.name) fields", image: "Sliders") }
+            } label: { Label("Open its note", image: "Note") }
             if let home = type.homeFolder {
                 Button { go(folder: home) } label: { Label("Open \((home as NSString).lastPathComponent)", image: "Folder") }
             }

@@ -39,7 +39,7 @@ private struct PullToSearch: ViewModifier {
                 let open = armed
                 progress = 0
                 armed = false
-                if open { openSearch?() }
+                if open, !PinchIn.recent { openSearch?() }
             }))
             .overlay(alignment: .top) {
                 HStack(spacing: Tokens.space2) {
@@ -74,6 +74,8 @@ private struct PullPan: UIGestureRecognizerRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
             // A held block moves with the finger, downward too: never a pull.
             guard !BlockDrag.holding else { return false }
+            // Two fingers are a pinch (Daily's zoom to the month), not a pull.
+            guard pan.numberOfTouches < 2 else { return false }
             let v = pan.velocity(in: root)
             guard v.y > 0, v.y > abs(v.x) else { return false }
             // The scroller under the finger, or none (a header): at its top.
@@ -96,7 +98,6 @@ private struct PullPan: UIGestureRecognizerRepresentable {
         let pan = UIPanGestureRecognizer()
         pan.delegate = context.coordinator
         pan.cancelsTouchesInView = false
-        pan.maximumNumberOfTouches = 1
         return pan
     }
 
@@ -107,8 +108,9 @@ private struct PullPan: UIGestureRecognizerRepresentable {
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
         switch recognizer.state {
         case .changed:
-            // A block lifted after the pull began: the pull lets go.
-            if BlockDrag.holding {
+            // A block lifted, or a second finger down (a pinch), after the
+            // pull began: the pull lets go.
+            if BlockDrag.holding || recognizer.numberOfTouches > 1 || PinchIn.recent {
                 changed(0)
                 recognizer.isEnabled = false
                 recognizer.isEnabled = isEnabled

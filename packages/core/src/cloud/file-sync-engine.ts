@@ -1,6 +1,7 @@
 import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
 import {
   MASS_DELETION_REASON,
+  heldPaths,
   type CloudFileApi,
   type CloudFileChange,
   type CloudFileWrite,
@@ -295,13 +296,21 @@ export function createFileSync(options: FileSyncOptions): FileSync {
       const tracked = (await known()).size
       const { send, held } = deletionHold.split(writes, (sent) => sent.write.hash === null, tracked)
       if (held.length > 0) {
-        paused = { state: 'paused', direction: 'outgoing', deleted: held.length, tracked }
+        paused = {
+          state: 'paused',
+          direction: 'outgoing',
+          deleted: held.length,
+          tracked,
+          paths: held.map((sent) => sent.write.path),
+        }
         for (const sent of held) {
           pending.add(sent.write.path)
         }
       }
       writes = send
     }
+    /** Deletions Kore Cloud held back in this push. */
+    const refused: string[] = []
     for (let round = 0; round < MAX_PUSH_ROUNDS && writes.length > 0; round += 1) {
       const retries: Outgoing[] = []
       for (let start = 0; start < writes.length; start += PUSH_BATCH) {
@@ -310,8 +319,9 @@ export function createFileSync(options: FileSyncOptions): FileSync {
           batch.map((sent) => sent.write),
           confirmed,
         )
+        refused.push(...heldPaths(response.results))
         if (response.paused !== undefined) {
-          paused = { state: 'paused', direction: 'outgoing', ...response.paused }
+          paused = { state: 'paused', direction: 'outgoing', ...response.paused, paths: refused }
           deletionHold.hold()
         }
         for (const [index, result] of response.results.entries()) {
@@ -383,11 +393,17 @@ export function createFileSync(options: FileSyncOptions): FileSync {
       }
       offUntil = null
       const files = await known()
-      const removing = page.changes.filter(
-        (change) => change.hash === null && files.has(change.path),
-      ).length
-      if (!confirmed && isMassDeletion(removing, files.size)) {
-        paused = { state: 'paused', direction: 'incoming', deleted: removing, tracked: files.size }
+      const removing = page.changes
+        .filter((change) => change.hash === null && files.has(change.path))
+        .map((change) => change.path)
+      if (!confirmed && isMassDeletion(removing.length, files.size)) {
+        paused = {
+          state: 'paused',
+          direction: 'incoming',
+          deleted: removing.length,
+          tracked: files.size,
+          paths: removing,
+        }
         return true
       }
       // The feed holds one entry per path, so its changes apply in any order.

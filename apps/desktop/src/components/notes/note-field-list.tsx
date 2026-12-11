@@ -1,27 +1,13 @@
 import { useState, type ReactElement } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  tagPropertyTypeSchema,
-  type CollectionValue,
-  type TagProperty,
-  type TagPropertyType,
-} from '@kore/core'
+import type { CollectionValue, TagProperty, TagPropertyType } from '@kore/core'
+import { AddPropertyPopover } from '@/components/all-notes/add-property-popover'
 import { readCellValue } from '@/components/all-notes/collection-cell'
 import { ChevronDown, Plus } from '@/components/icons'
 import { PropertyFieldLabel } from '@/components/notes/property-field-label'
 import { PropertyFieldValue } from '@/components/tags/property-field-value'
 import { PropertyValueEditor } from '@/components/tags/property-editors'
-import { PROPERTY_TYPE_LABELS } from '@/components/tags/tag-config-drafts'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { tagTypeQueryKey } from '@/hooks/use-tag-type'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { addTagProperty } from '@/lib/tags/schema-edits'
@@ -49,26 +35,6 @@ const READ_ONLY_TYPES: ReadonlySet<TagPropertyType> = new Set([
   'created',
   'updated',
 ])
-
-const INLINE_TYPES: readonly TagPropertyType[] = [
-  'text',
-  'number',
-  'checkbox',
-  'date',
-  'select',
-  'multiselect',
-  'status',
-  'url',
-  'email',
-  'phone',
-  'rating',
-  'relation',
-  'relations',
-  'person',
-  'files',
-  'created',
-  'updated',
-]
 
 /**
  * A field with nothing to read. Checkboxes never count: unchecked is an answer,
@@ -122,10 +88,6 @@ function foldFields(
         : `${empty + hiddenCount} more`
   return { shown, label }
 }
-
-const INLINE_TYPE_LABELS = Object.fromEntries(
-  INLINE_TYPES.map((type) => [type, PROPERTY_TYPE_LABELS[type]]),
-) as Record<TagPropertyType, string>
 
 interface NoteFieldListProps {
   /** Graph-relative path of the note whose fields are listed. */
@@ -276,11 +238,18 @@ export function NoteFieldList({
                 <span>Add a property</span>
               </button>
             ) : (
-              <DesktopAddPropertyRow
-                tag={primaryTag}
+              <AddPropertyPopover
                 onAdd={handleAddProperty}
                 onEditSchema={() => setConfiguringTag(primaryTag)}
-              />
+                triggerLabel="Add a property"
+                triggerClassName={footerActionClass(false)}
+                placeholder={`New #${primaryTag} property`}
+                align="start"
+                sideOffset={4}
+              >
+                <Plus aria-hidden className="size-3.5 shrink-0" />
+                <span>Add a property</span>
+              </AddPropertyPopover>
             )}
             {foldedCount > 0 ? (
               <button
@@ -337,122 +306,5 @@ function footerActionClass(mobile: boolean): string {
     mobile
       ? 'min-h-11 text-[14px] active:bg-surface-hover active:text-text'
       : 'min-h-7 text-[13px] hover:bg-surface-hover hover:text-text',
-  )
-}
-
-function DesktopAddPropertyRow({
-  tag,
-  onAdd,
-  onEditSchema,
-}: {
-  tag: string
-  onAdd: (name: string, type: TagPropertyType) => Promise<void>
-  onEditSchema: () => void
-}): ReactElement {
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [type, setType] = useState<TagPropertyType>('text')
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  const reset = (): void => {
-    setName('')
-    setType('text')
-    setError(null)
-    setSaving(false)
-  }
-
-  const submit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
-    if (name.trim() === '' || saving) {
-      return
-    }
-    setSaving(true)
-    try {
-      await onAdd(name, type)
-      setOpen(false)
-      reset()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) {
-          reset()
-        }
-      }}
-    >
-      <PopoverTrigger aria-label="Add a property" className={footerActionClass(false)}>
-        <Plus aria-hidden className="size-3.5 shrink-0" />
-        <span>Add a property</span>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={4} className="w-64 p-2">
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5">
-          <Input
-            autoFocus
-            aria-label="Property name"
-            placeholder={`New #${tag} property`}
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setError(null)
-            }}
-            className="h-7 text-sm"
-          />
-          <Select
-            value={type}
-            items={INLINE_TYPE_LABELS}
-            onValueChange={(value) => {
-              const parsed = tagPropertyTypeSchema.safeParse(value)
-              if (parsed.success) {
-                setType(parsed.data)
-              }
-            }}
-          >
-            <SelectTrigger aria-label="Property type" data-size="sm" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {INLINE_TYPES.map((entry) => (
-                <SelectItem key={entry} value={entry}>
-                  {PROPERTY_TYPE_LABELS[entry]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {error === null ? null : (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex items-center justify-between pt-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                reset()
-                onEditSchema()
-              }}
-              className="text-xs text-text-muted transition-colors hover:text-text"
-            >
-              More options…
-            </button>
-            <button
-              type="submit"
-              disabled={name.trim() === '' || saving}
-              className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-soft-text transition-opacity hover:opacity-80 disabled:opacity-50"
-            >
-              Add
-            </button>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
   )
 }

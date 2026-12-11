@@ -30,13 +30,20 @@ describe('SyncStatusHero', () => {
         status={{
           state: 'paused',
           lastChangeAt: null,
-          pausedDeletion: { direction: 'incoming', deleted: 812, tracked: 900 },
+          pausedDeletion: {
+            direction: 'incoming',
+            deleted: 812,
+            tracked: 900,
+            paths: ['daily/2023-11-22.md', 'Input/Books/Sapiens.md'],
+          },
         }}
         onConfirmDeletions={confirm}
       />,
     )
     await expect.element(page.getByText('Sync is paused')).toBeVisible()
     await expect.element(page.getByText(/deleting 812 of 900 notes/)).toBeVisible()
+    await expect.element(page.getByText('Sapiens')).toBeVisible()
+    await expect.element(page.getByText('Input/Books')).toBeVisible()
     await page.getByRole('button', { name: 'Delete them anyway' }).click()
     expect(confirm).toHaveBeenCalledOnce()
   })

@@ -229,6 +229,7 @@ describe('cloud sync', () => {
       direction: 'incoming',
       deleted: 25,
       tracked: 30,
+      paths: Array.from({ length: 25 }, (_, n) => `${n}.md`),
     })
     expect(disk.notes.size).toBe(30)
     await sync.confirmDeletions()
@@ -243,7 +244,12 @@ describe('cloud sync', () => {
     disk.notes.clear()
     sync.localChanged(['a.md', 'b.md'])
     await sync.flush()
-    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'outgoing', deleted: 2 })
+    expect(statuses.at(-1)).toMatchObject({
+      state: 'paused',
+      direction: 'outgoing',
+      deleted: 2,
+      paths: ['a.md', 'b.md'],
+    })
     expect(cloud.source('a.md')).toBe('# A\n')
     await sync.confirmDeletions()
     expect(cloud.source('a.md')).toBeNull()
@@ -265,6 +271,7 @@ describe('cloud sync', () => {
       direction: 'outgoing',
       deleted: 120,
       tracked: 400,
+      paths: Array.from({ length: 120 }, (_, n) => `${n}.md`),
     })
     expect([...cloud.notes.values()].filter((note) => note.source === null)).toHaveLength(0)
     expect(cloud.source('kept.md')).toBe('# Kept\n')

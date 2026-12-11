@@ -84,6 +84,15 @@ export type CloudWriteResult =
 /** Why Kore Cloud held a deletion back (see `MASS_DELETION_REASON` in the Worker). */
 export const MASS_DELETION_REASON = 'massDeletion'
 
+/** The paths in a push's results that Kore Cloud held back as part of a mass deletion. */
+export function heldPaths(
+  results: readonly { path: string; status: string; reason?: string }[],
+): string[] {
+  return results.flatMap((result) =>
+    result.status === 'rejected' && result.reason === MASS_DELETION_REASON ? [result.path] : [],
+  )
+}
+
 /** A push's results; `paused` when deletions wait for the user's yes. */
 export interface CloudPushResult {
   results: CloudWriteResult[]

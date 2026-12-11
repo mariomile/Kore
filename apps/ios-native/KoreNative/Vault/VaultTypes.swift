@@ -140,18 +140,16 @@ extension Vault {
         }
     }
 
-    /// The folded frontmatter tags of each note, read from the first 4 KB of
-    /// its file. Only notes with frontmatter tags are in the map.
+    /// The folded member tags of each note (frontmatter `tags:` and a
+    /// tags-only first or last paragraph, as Kore counts a type's notes).
+    /// Only notes with member tags are in the map.
     func frontmatterTags(of paths: [String]) -> [String: [String]] {
         var out = [[String]?](repeating: nil, count: paths.count)
         out.withUnsafeMutableBufferPointer { buffer in
             let buffer = buffer
             DispatchQueue.concurrentPerform(iterations: paths.count) { i in
-                guard let handle = try? FileHandle(forReadingFrom: url(for: paths[i])) else { return }
-                defer { try? handle.close() }
-                let head = String(decoding: (try? handle.read(upToCount: 4096)) ?? Data(), as: UTF8.self)
-                guard head.hasPrefix("---") else { return }
-                let tags = Self.typedTags(head)
+                guard let data = try? Data(contentsOf: url(for: paths[i])) else { return }
+                let tags = Self.typedTags(String(decoding: data, as: UTF8.self))
                 if !tags.isEmpty { buffer[i] = tags }
             }
         }
@@ -160,11 +158,13 @@ extension Vault {
         return map
     }
 
-    /// A note's frontmatter `tags:`, folded, in order.
+    /// A note's member tags, folded, in order: its frontmatter `tags:`, then
+    /// those of a tags-only first or last paragraph.
     static func typedTags(_ text: String) -> [String] {
-        (NoteText.frontmatterValues(text).first { $0.key == "tags" }?.value.items ?? [])
+        let frontmatter = (NoteText.frontmatterValues(text).first { $0.key == "tags" }?.value.items ?? [])
             .map(NoteType.fold)
             .filter { !$0.isEmpty }
+        return TagMembership.memberTags(frontmatter: frontmatter, body: String(NoteText.splitFrontmatter(text).1))
     }
 
     /// A new note of `type` titled `title`: `tags: [type]` in the frontmatter,

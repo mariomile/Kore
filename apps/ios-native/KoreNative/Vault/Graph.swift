@@ -242,15 +242,23 @@ extension Vault {
 
     /// Every tag with its note count, most used first: from the index, or
     /// read from the notes themselves when there is none.
-    func tags() -> [TagCount]? {
-        guard let db = openIndex() else {
-            return scanTags()
+    /// `members`: only the notes that are the tag (Kore's tag list and
+    /// Types counts), never daily notes; false counts every mention too
+    /// (for `#` suggestions).
+    func tags(members: Bool = true) -> [TagCount]? {
+        let scanned = {
+            (members ? self.scanTags(members: true) : self.scanTags())
                 .map { TagCount(tag: $0.key, count: $0.value.count) }
                 .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
         }
+        guard let db = openIndex() else { return scanned() }
         defer { sqlite3_close(db) }
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT tag, count(DISTINCT note_path) FROM tags GROUP BY tag ORDER BY 2 DESC, 1", -1, &stmt, nil) == SQLITE_OK else { return nil }
+        let query = members
+            ? "SELECT min(tags.tag), count(DISTINCT tags.note_path) FROM tags JOIN notes ON notes.path = tags.note_path WHERE notes.kind = 'note' AND tags.member = 1 GROUP BY tags.tag_key ORDER BY 2 DESC, 1"
+            : "SELECT tag, count(DISTINCT note_path) FROM tags GROUP BY tag ORDER BY 2 DESC, 1"
+        // An index older than membership (no `member` column) is read from the notes.
+        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return members ? scanned() : nil }
         defer { sqlite3_finalize(stmt) }
         var tags: [TagCount] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -309,6 +317,24 @@ extension Vault {
     /// Without an index: `#tag`s in each note's body (outside code) and its
     /// frontmatter `tags:`, as Kore's tag grammar reads them (a letter, then
     /// letters, digits, `/`, `_`, `-`). Tag -> note paths.
+    /// Member tags from the notes themselves, daily notes left out.
+    private func scanTags(members: Bool) -> [String: Set<String>] {
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [:] }
+        let rootPath = root.standardizedFileURL.path
+        var map: [String: Set<String>] = [:]
+        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            let stem = url.deletingPathExtension().lastPathComponent
+            if stem.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { continue }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            let (yaml, body) = NoteText.splitFrontmatter(text)
+            for tag in TagMembership.memberTags(frontmatter: yaml.map(Self.frontmatterTags) ?? [], body: String(body)) {
+                map[tag, default: []].insert(path)
+            }
+        }
+        return map
+    }
+
     private func scanTags() -> [String: Set<String>] {
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [:] }
         let rootPath = root.standardizedFileURL.path

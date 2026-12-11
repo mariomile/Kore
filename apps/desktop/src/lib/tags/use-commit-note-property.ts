@@ -3,6 +3,7 @@ import { errorMessage, subscribeIndexApplied } from '@kore/core'
 import { toast } from '@/components/ui/toast'
 import { commitNoteFrontmatter } from '@/lib/note-frontmatter'
 import { invalidateIndexQueries } from '@/lib/query-client'
+import { showWrittenProperties } from '@/lib/tags/show-written-properties'
 import { useGraph } from '@/providers/graph-provider'
 
 /**
@@ -29,7 +30,8 @@ export function invalidateOnNextIndexApply(): void {
 /**
  * Persist property values into a note's frontmatter (TDR 0005) in one patch,
  * so a multi-key write (a positional board drop: lane value + rank) lands
- * atomically. Routes through the session-or-disk patch channel; the
+ * atomically, and shows in every cached view before the write lands
+ * ({@link showWrittenProperties}). Routes through the session-or-disk patch channel; the
  * reserved-key guard lives in `frontmatterPatchToYaml`, so no caller can
  * clobber app metadata. Rejects with the failure, for a caller that shows it
  * (the chat's change card); {@link useCommitNoteProperties} toasts instead.
@@ -40,15 +42,24 @@ export function useWriteNoteProperties(): (
 ) => Promise<void> {
   const { graph } = useGraph()
   const generation = graph?.generation ?? null
+  const root = graph?.root ?? null
   return useCallback(
     async (path: string, values: Record<string, unknown>) => {
-      if (generation === null) {
+      if (generation === null || root === null) {
         throw new Error('No vault is open.')
       }
-      await commitNoteFrontmatter(path, { properties: values }, generation)
+      // Every view shows the new value now; the re-index confirms it, and a
+      // failed write refetches the indexed truth back.
+      await showWrittenProperties(root, path, values)
+      try {
+        await commitNoteFrontmatter(path, { properties: values }, generation)
+      } catch (error) {
+        invalidateIndexQueries()
+        throw error
+      }
       invalidateOnNextIndexApply()
     },
-    [generation],
+    [generation, root],
   )
 }
 

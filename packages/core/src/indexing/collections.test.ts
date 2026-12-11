@@ -12,6 +12,7 @@ import {
   listTagTypes,
   TITLE_SORT_KEY,
   UPDATED_SORT_KEY,
+  withWrittenProperties,
   type CollectionEntry,
 } from './collections'
 import { deriveCollectionPropertySchema } from './collection-schema'
@@ -440,5 +441,31 @@ describe('listNoteTypeBadges', () => {
   it('asks nothing for an empty list', async () => {
     expect((await listNoteTypeBadges([])).size).toBe(0)
     expect(mockInvoke).not.toHaveBeenCalled()
+  })
+})
+
+describe('withWrittenProperties', () => {
+  const stored = {
+    status: { value: 'active', valueType: 'string', valueNumber: null },
+    priority: { value: 'Low', valueType: 'string', valueNumber: null },
+  } as const
+
+  it('stores a picked value the way the indexer will', () => {
+    expect(
+      withWrittenProperties(stored, { priority: 'High', rank: 3, people: ['a', 'b'] }),
+    ).toEqual({
+      status: stored.status,
+      priority: { value: 'High', valueType: 'string', valueNumber: null },
+      rank: { value: '3', valueType: 'number', valueNumber: 3 },
+      people: { value: '["a","b"]', valueType: 'list', valueNumber: null },
+    })
+  })
+
+  it('drops a cleared value, as the index skips it', () => {
+    expect(withWrittenProperties(stored, { priority: undefined, status: [] })).toEqual({})
+  })
+
+  it('returns the same record when nothing changes', () => {
+    expect(withWrittenProperties(stored, { priority: 'Low', missing: null })).toBe(stored)
   })
 })

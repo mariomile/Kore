@@ -498,6 +498,7 @@ export {
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
+  withWrittenProperties,
   deriveCollectionPropertySchema,
   listCollectionDefinitions,
   listReusableCollection,

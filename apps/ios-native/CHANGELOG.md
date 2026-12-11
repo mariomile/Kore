@@ -7,6 +7,12 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.13 (2026-12-11)
+
+### Fixed
+- A base whose filters, formulas or names are written over several lines (YAML `|` or `>` blocks) opens and computes as on the Mac, instead of losing those parts.
+- Quoted text with escapes like `\n` or `\"` in a base or a type note reads as the Mac reads it.
+
 ## 0.3.12 (2026-12-11)
 
 ### New

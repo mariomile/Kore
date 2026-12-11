@@ -12,6 +12,7 @@ import { NoteFindProvider } from '@/providers/note-find-provider'
 import { OpenTabsProvider } from '@/providers/open-tabs-provider'
 import { PaneScope, usePanes, type WorkspacePaneHandle } from '@/providers/panes-provider'
 import { RouterProvider } from '@/routing/router'
+import { useTabsInSidebar } from '@/providers/sidebar-provider'
 
 interface WorkspacePaneProps {
   pane: WorkspacePaneHandle
@@ -36,6 +37,9 @@ export const WorkspacePane = memo(function WorkspacePane({
 }: WorkspacePaneProps): ReactElement {
   const { activePane, setActivePane } = usePanes()
   const active = activePane.id === pane.id
+  // With the tabs in the sidebar there is no strip: the card rises to the
+  // window's top, leaving the overlaid title-bar strip only its 8px gutter.
+  const stripless = useTabsInSidebar()
   const activate = useCallback(() => {
     if (!active) {
       setActivePane(pane.id)
@@ -69,12 +73,18 @@ export const WorkspacePane = memo(function WorkspacePane({
                   />
                   <div
                     data-testid="note-pane-gutter"
-                    className="workspace-pane-gutter min-h-0 flex-1 pl-2 pb-2"
+                    className={cn(
+                      'workspace-pane-gutter min-h-0 flex-1 pl-2 pb-2',
+                      stripless && 'pt-2',
+                    )}
                   >
                     <div
                       className={cn(
                         'app-glass-card h-full overflow-hidden rounded-xl bg-surface',
                         !active && 'opacity-95',
+                        // The card now reaches into the overlaid title-bar strip:
+                        // it lifts above it so its top stays clickable.
+                        stripless && 'window-drag-control',
                       )}
                     >
                       <AppShell className="bg-transparent">

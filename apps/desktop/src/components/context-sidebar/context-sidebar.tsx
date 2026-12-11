@@ -6,6 +6,9 @@ import { ChatContextOverview } from '@/components/chat/chat-context-overview'
 import { formatMobileDayTitle } from '@/lib/dates'
 import { usePeekPath } from '@/lib/selection/peek-store'
 import { useSettings } from '@/providers/settings-provider'
+import { useSidebar, useTabsInSidebar } from '@/providers/sidebar-provider'
+import { PanelToggle } from '@/components/panel-toggle'
+import { cn } from '@/lib/utils'
 import type { Route } from '@/routing/route'
 import { DailyContextSidebar } from './daily-context-sidebar'
 import { FolderContextSidebar } from './folder-context-sidebar'
@@ -33,6 +36,7 @@ interface ContextSidebarProps {
 export function ContextSidebar({ target, route }: ContextSidebarProps): ReactElement {
   const peekPath = usePeekPath()
   const { settings } = useSettings()
+  const stripless = useTabsInSidebar()
   // The ask belongs to the page it was opened on: a new page shows its details.
   const subjectKey = target === null ? routeKey(route) : `${target.kind}:${pathOf(target)}`
   const [askingOn, setAskingOn] = useState<string | null>(null)
@@ -81,15 +85,25 @@ export function ContextSidebar({ target, route }: ContextSidebarProps): ReactEle
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* The rail rides the same 44px top band as the tab strip, one optical
-          line across the window; on macOS the band is title-bar drag area. */}
-      <div data-tauri-drag-region className="h-11 flex-none" />
+          line across the window; on macOS the band is title-bar drag area.
+          With the tabs in the sidebar there is no strip, so the band shrinks
+          to the cards' 8px gutter, like the note pane's beside it. */}
+      <div data-tauri-drag-region className={cn('flex-none', stripless ? 'h-2' : 'h-11')} />
       {/* The rail's own card, sunken off the window edges exactly like the
           note pane's. Its left gutter is also the resize handle's lane. */}
       <div
         data-testid="context-pane-gutter"
         className="workspace-pane-gutter min-h-0 flex-1 pl-2 pb-2"
       >
-        <div className="app-glass-card flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface">
+        <div
+          data-corner-toggle={stripless ? '' : undefined}
+          className={cn(
+            'group/rail app-glass-card relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface',
+            // Lifted above the overlaid title-bar strip it now reaches into.
+            stripless && 'window-drag-control',
+          )}
+        >
+          {stripless ? <ContextCornerToggle /> : null}
           {asking && subject !== null ? (
             <PageAskPanel subject={subject} onBack={() => setAskingOn(null)} />
           ) : (
@@ -102,6 +116,24 @@ export function ContextSidebar({ target, route }: ContextSidebarProps): ReactEle
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The tab strip's context-rail toggle, in the Details card's corner while
+ * the strip is gone ("Tabs in sidebar"); the rail headers keep clear of it.
+ */
+function ContextCornerToggle(): ReactElement {
+  const { toggleContextSidebar } = useSidebar()
+  return (
+    <div className="absolute top-3 right-3 z-10">
+      <PanelToggle
+        side="right"
+        collapsed={false}
+        onToggle={toggleContextSidebar}
+        label="Toggle context panel"
+      />
     </div>
   )
 }

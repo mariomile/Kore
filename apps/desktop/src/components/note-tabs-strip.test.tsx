@@ -565,14 +565,16 @@ describe('workspace tabs', () => {
     await view.unmount()
   })
 
-  it('with tabs in the sidebar, the shelf holds them and the bar names the page', async () => {
+  it('with tabs in the sidebar, the shelf holds them and the bar goes away', async () => {
     settingsStore.set({ sidebarTabs: true } as never)
     const view = await renderTabs({ shelf: true })
     await view.getByTestId('open-alpha').click()
     await view.getByTestId('open-beta').click()
 
-    // Never in both places: the strip drops its pills for the page's title.
+    // Never in both places: the strip is gone, toggles and arrows with it,
+    // so the page takes its height back.
     expect(view.getByRole('tablist').query()).toBeNull()
+    expect(view.getByRole('button', { name: 'Go back' }).query()).toBeNull()
     const shelf = view.getByRole('region', { name: 'Tabs' })
     await expect
       .element(shelf.getByRole('button', { name: 'Beta Review', exact: true }))

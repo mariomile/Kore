@@ -84,8 +84,9 @@ export function useSidebar(): SidebarContextValue {
 /**
  * Whether the open tabs show as the sidebar's Tabs shelf right now: the
  * "Tabs in sidebar" setting is on and the sidebar is expanded. The tabs are
- * only ever in one place, so the strip shows the page's title and folder in
- * their stead, and the note drops the breadcrumb the strip already carries.
+ * only ever in one place, so the strip goes away entirely: its toggle and
+ * arrows move to the sidebar's top row, the context rail's toggle to the
+ * Details card's corner, and the pages rise into the space it held.
  * False outside the workspace (no provider: the note window, the iPhone).
  */
 export function useTabsInSidebar(): boolean {

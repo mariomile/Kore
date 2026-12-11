@@ -97,7 +97,6 @@ import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
 import { useNoteSearchQuery, useNoteSearchReport } from '@/providers/note-find-provider'
 import { useSettings } from '@/providers/settings-provider'
-import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
 import { useEntryCaret } from '@/editor/use-entry-caret'
 
@@ -255,7 +254,6 @@ export function NotePaneComponent({
   // below): the note waits for them so they never push the body down after it
   // has appeared.
   const fieldsPending = useNoteTypedPropertiesPending(path, !dailyNote && !isTemplatePath(path))
-  const tabsInSidebar = useTabsInSidebar()
   const { resolveImageUrl, resolveAssetOpenPath, openAsset, saveFile, resolveFileInfo, saveError } =
     useAssetPersistence(generation, path)
   const resources = useResourceCollection(generation, path, document.header, saveFile)
@@ -631,8 +629,7 @@ export function NotePaneComponent({
         onCoverChange={editableAppearance?.setCover}
         uploadCover={editableAppearance === null ? undefined : saveFile}
         onCoverPositionChange={editableAppearance?.setCoverPosition}
-        // With the tabs in the sidebar the bar above already names the folder.
-        breadcrumbPath={periodicNote || tabsInSidebar || !showBreadcrumb ? undefined : path}
+        breadcrumbPath={periodicNote || !showBreadcrumb ? undefined : path}
         flushCover={weeklyWeek === null}
       />
 

@@ -259,7 +259,10 @@ final class VaultStore {
     func tagSuggestions(for query: String, limit: Int = 8) -> [String] {
         if tagNames == nil {
             tagNames = []
-            Task { tagNames = (await tags() ?? []).map(\.tag) }
+            Task {
+                let vault = self.vault
+                tagNames = (await Task.detached(priority: .userInitiated) { vault.tags(members: false) }.value ?? []).map(\.tag)
+            }
         }
         let q = query.lowercased()
         let names = tagNames ?? []

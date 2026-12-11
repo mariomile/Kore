@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   deriveCollectionPropertySchema,
@@ -36,6 +36,53 @@ export interface NoteTypedProperties {
   ownerTagOf: (key: string) => string | null
 }
 
+// The two reads behind a note's fields, shared with
+// `useNoteTypedPropertiesPending` so both name the same cache entries.
+function noteTagsQuery(root: string | undefined, path: string, enabled: boolean) {
+  return {
+    queryKey: [INDEX_QUERY_SCOPE, root, 'note-tags', path],
+    queryFn: () => listTagsOnNote(path),
+    enabled,
+  }
+}
+
+function noteValuesQuery(root: string | undefined, path: string, enabled: boolean) {
+  return {
+    queryKey: [INDEX_QUERY_SCOPE, root, 'note-properties', path],
+    queryFn: () => getNoteProperties(path),
+    enabled,
+  }
+}
+
+/**
+ * The longest a note waits for its fields before showing without them. The
+ * index answers well inside it; a busy index (a first launch still indexing)
+ * must not hold the note back.
+ */
+const FIELDS_WAIT_MS = 250
+
+/**
+ * Whether a note's fields are still on their way, so the pane can draw its
+ * title, fields and body in one frame instead of the fields pushing the body
+ * down after it has appeared. False once they load, or after
+ * {@link FIELDS_WAIT_MS}.
+ */
+export function useNoteTypedPropertiesPending(path: string, wanted: boolean): boolean {
+  const { graph } = useGraph()
+  const bridgeReady = useBridgeReady()
+  const enabled = wanted && bridgeReady && graph !== null
+  const tags = useQuery(noteTagsQuery(graph?.root, path, enabled))
+  const values = useQuery(noteValuesQuery(graph?.root, path, enabled))
+  const pending = enabled && (tags.isPending || values.isPending)
+  const [waitedFor, setWaitedFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pending) return
+    const timer = window.setTimeout(() => setWaitedFor(path), FIELDS_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [pending, path])
+  return pending && waitedFor !== path
+}
+
 /**
  * The properties a note carries (TDR 0005), shared by every surface
  * that renders a note as a row — the context rail's Properties section and
@@ -51,11 +98,7 @@ export function useNoteTypedProperties(path: string): NoteTypedProperties {
   const bridgeReady = useBridgeReady()
   const enabled = bridgeReady && graph !== null
 
-  const { data: tags } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'note-tags', path],
-    queryFn: () => listTagsOnNote(path),
-    enabled,
-  })
+  const { data: tags } = useQuery(noteTagsQuery(graph?.root, path, enabled))
   // One read serves both: the Type row lists every tag, the property union
   // only the ones a definition gave a schema.
   const tagTypes = useMemo(
@@ -73,11 +116,7 @@ export function useNoteTypedProperties(path: string): NoteTypedProperties {
       ),
     [tags],
   )
-  const { data: values } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'note-properties', path],
-    queryFn: () => getNoteProperties(path),
-    enabled,
-  })
+  const { data: values } = useQuery(noteValuesQuery(graph?.root, path, enabled))
 
   // A loose `up:` stays in the file but not in the panel (folders and tags
   // organize notes); a key a schema declares is always listed.

@@ -80,6 +80,8 @@ jobs:
       - name: Build
         run: pnpm build
 
+  # Chromium is the full run: every project, including the five that never
+  # read KORE_TEST_BROWSER.
   test:
     needs: changes
     if: needs.changes.outputs.app == 'true'
@@ -87,21 +89,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['1/3', '2/3', '3/3']
-        config:
-          # Chromium is the full run: every project, including the five that
-          # never read KORE_TEST_BROWSER. WebKit exists to cover the engine
-          # the production Tauri webview actually uses, so it runs only the two
-          # browser projects. Re-running ~250 engine-independent Node files on
-          # a macOS runner costs 10x per minute and proves nothing new.
-          - os: ubuntu-latest
-            browser: chromium
-            projects: ''
-          - os: macos-latest
-            browser: webkit
-            projects: '--project browser --project core-browser'
 
-    name: test ${{ matrix.config.browser }} ${{ matrix.shard }}
-    runs-on: ${{ matrix.config.os }}
+    name: test chromium ${{ matrix.shard }}
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,12 +111,92 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright
-        run: pnpm --filter @kore/desktop exec playwright install ${{ matrix.config.browser }}
+        run: pnpm --filter @kore/desktop exec playwright install chromium
 
       - name: Test
-        run: pnpm run test --shard ${{ matrix.shard }} ${{ matrix.config.projects }}
+        run: pnpm run test --shard ${{ matrix.shard }}
+
+  # WebKit covers the engine the production Tauri webview uses, so it runs only
+  # the two browser projects. It runs on Linux inside the Playwright image
+  # (WebKit and its system libraries preinstalled; a bare `playwright install
+  # --with-deps` spent up to 12 minutes in apt), so no PR waits for one of the
+  # account's few macOS runners.
+  test-webkit:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+
+    name: test webkit ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    # Keep the tag in step with the `playwright` version in
+    # apps/desktop/package.json.
+    container: mcr.microsoft.com/playwright:v1.62.1-noble
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm run test --shard ${{ matrix.shard }} --project browser --project core-browser
         env:
-          KORE_TEST_BROWSER: ${{ matrix.config.browser }}
+          KORE_TEST_BROWSER: webkit
+          # The image's browsers live under root's home; the runner points
+          # HOME elsewhere inside containers.
+          HOME: /root
+
+  # The same WebKit run on macOS, the production platform, for what only the
+  # Mac port does differently. Only on pushes to master: it never holds up a PR.
+  test-webkit-macos:
+    needs: changes
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+
+    name: test webkit macOS ${{ matrix.shard }}
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright
+        run: pnpm --filter @kore/desktop exec playwright install webkit
+
+      - name: Test
+        run: pnpm run test --shard ${{ matrix.shard }} --project browser --project core-browser
+        env:
+          KORE_TEST_BROWSER: webkit
 
   # Blocks a change that makes Kore slower: times note open, tab switch,
   # typing, the save after it and daily scrolling on the seeded Obsidian vault
@@ -297,7 +367,8 @@ jobs:
     timeout-minutes: 10
 
     if: always()
-    needs: [changes, node, test, perf, rust, apple-rust, windows-rust]
+    needs:
+      [changes, node, test, test-webkit, test-webkit-macos, perf, rust, apple-rust, windows-rust]
 
     # A job skipped by `changes` passes; anything that failed or was cancelled,
     # or a `changes` that did not succeed (which would skip everything), fails.

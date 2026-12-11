@@ -35,7 +35,11 @@ final class LinkPreviews {
 
     private init() {
         if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: LinkPreview].self, from: data) {
-            previews = stored.filter { Date().timeIntervalSince($0.value.fetched) < Self.maxAge }
+            // A short link read before it was followed kept LinkedIn's name: read again.
+            previews = stored.filter {
+                Date().timeIntervalSince($0.value.fetched) < Self.maxAge
+                    && !(URL(string: $0.key)?.host?.lowercased() == "lnkd.in" && $0.value.site == "LinkedIn")
+            }
         }
     }
 
@@ -63,6 +67,11 @@ final class LinkPreviews {
     // MARK: Fetch
 
     private static func fetch(_ url: URL) async -> LinkPreview? {
+        // A `lnkd.in` short link that leaves LinkedIn is a card for the page
+        // it points to: a video, a post or a page like any pasted link.
+        if url.host?.lowercased() == "lnkd.in", let target = await shortLinkTarget(url) {
+            return await fetch(target)
+        }
         if let id = xPostID(url) { return await fetchPost(id) }
         if EmbedSyntax.youtubeId(url.absoluteString) != nil { return await fetchVideo(url) }
         // A LinkedIn feed link goes to the sign-in wall; its embed page is public.
@@ -76,20 +85,35 @@ final class LinkPreviews {
     }
 
     private static func fetchPage(_ url: URL) async -> LinkPreview? {
+        guard let (html, final) = await load(url) else { return nil }
+        return parsePage(html, url: final)
+    }
+
+    /// The page's HTML (the first 512 KB) and where it ended up.
+    private static func load(_ url: URL) async -> (String, URL)? {
         var request = URLRequest(url: url, timeoutInterval: 15)
         // Pages answer a browser with their tags; a bare client often gets less.
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
-        let html = String(decoding: data.prefix(512 * 1024), as: UTF8.self)
-        // A `lnkd.in` short link that leaves LinkedIn answers with a "you are
-        // leaving" page: the card is for the page it points to.
-        if url.host?.lowercased() == "lnkd.in",
-           let target = html.firstMatch(#"data-tracking-control-name="external_url_click"[^>]*href="([^"]+)""#) ?? html.firstMatch(#"href="([^"]+)"[^>]*data-tracking-control-name="external_url_click""#),
-           let next = URL(string: decodeEntities(target)), next.host?.lowercased() != "lnkd.in" {
-            return await fetchPage(next)
-        }
-        return parsePage(html, url: response.url ?? url)
+        return (String(decoding: data.prefix(512 * 1024), as: UTF8.self), response.url ?? url)
+    }
+
+    /// Where a `lnkd.in` link goes: it answers with a "you are leaving
+    /// LinkedIn" page whose button holds the address. Nil for a link that
+    /// stays on LinkedIn (the page itself is the card then).
+    private static func shortLinkTarget(_ url: URL) async -> URL? {
+        guard let (html, final) = await load(url) else { return nil }
+        if final.host?.lowercased() != "lnkd.in", !isLinkedIn(final) { return final }
+        return shortLinkTarget(in: html)
+    }
+
+    static func shortLinkTarget(in html: String) -> URL? {
+        guard let target = html.firstMatch(#"data-tracking-control-name="external_url_click"[^>]*href="([^"]+)""#)
+            ?? html.firstMatch(#"href="([^"]+)"[^>]*data-tracking-control-name="external_url_click""#),
+            let next = URL(string: decodeEntities(target)), next.host?.lowercased() != "lnkd.in",
+            next.scheme?.hasPrefix("http") == true else { return nil }
+        return next
     }
 
     /// LinkedIn, including its `lnkd.in` short links (Kore's isLinkedInUrl).

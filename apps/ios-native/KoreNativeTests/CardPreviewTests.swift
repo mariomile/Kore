@@ -44,4 +44,12 @@ final class CardPreviewTests: XCTestCase {
         XCTAssertTrue(LinkPreviews.isLinkedIn(URL(string: "https://lnkd.in/abc")!))
         XCTAssertEqual(LinkPreviews.linkedInEmbed(URL(string: "https://www.linkedin.com/feed/update/urn:li:activity:123/")!)?.absoluteString, "https://www.linkedin.com/embed/feed/update/urn:li:activity:123")
     }
+
+    /// lnkd.in's "you are leaving LinkedIn" page names where the link goes.
+    func testShortLinkTargetIsReadFromTheLeavingPage() {
+        let page = #"<a class="btn" data-tracking-control-name="external_url_click" data-tracking-will-navigate href="https://www.youtube.com/watch?v=PjfX4CjSVGE&amp;t=5">Continue</a>"#
+        XCTAssertEqual(LinkPreviews.shortLinkTarget(in: page)?.absoluteString, "https://www.youtube.com/watch?v=PjfX4CjSVGE&t=5")
+        XCTAssertNil(LinkPreviews.shortLinkTarget(in: #"<a data-tracking-control-name="external_url_click" href="https://lnkd.in/x">"#))
+        XCTAssertNil(LinkPreviews.shortLinkTarget(in: "<title>LinkedIn</title>"))
+    }
 }

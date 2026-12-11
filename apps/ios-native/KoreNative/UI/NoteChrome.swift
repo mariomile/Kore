@@ -176,6 +176,19 @@ final class NoteTextView: UITextView {
     /// so embedded pictures fit again.
     var onTextWidth: ((CGFloat) -> Void)?
     private var textWidth: CGFloat?
+    /// The caret was on screen when the width began to change (a rotation,
+    /// a resized window): it is brought back on screen once the text has
+    /// wrapped again, as the lines above it grow or shrink.
+    private var caretOnScreenBeforeResize = false
+
+    override var bounds: CGRect { willSet { noteCaret(beforeWidth: newValue.width) } }
+    override var frame: CGRect { willSet { noteCaret(beforeWidth: newValue.width) } }
+
+    private func noteCaret(beforeWidth width: CGFloat) {
+        guard width != bounds.width, bounds.width > 0, let end = selectedTextRange?.end else { return }
+        let caret = caretRect(for: end)
+        caretOnScreenBeforeResize = caretOnScreenBeforeResize || (caret.maxY > bounds.minY && caret.minY < bounds.maxY)
+    }
     /// Paste: true when the editor handled it (a picture, a link over a
     /// selection); otherwise the system pastes the text.
     var onPaste: (() -> Bool)?
@@ -186,6 +199,47 @@ final class NoteTextView: UITextView {
     /// The zoom bar: pinned at the top while the page is zoomed into a block.
     var zoomBar: UIView? { didSet { oldValue?.removeFromSuperview(); zoomBar.map(addSubview) } }
 
+    // MARK: Find
+
+    /// ⌘F and Find in Note: Kore's own find over the page (`NoteFinder`),
+    /// so a match inside hidden syntax is not one, and closing it puts the
+    /// caret back. Replaces UIKit's built-in find interaction.
+    private lazy var finder = NoteFinder(view: self)
+    private var ownFind: UIFindInteraction?
+
+    func enableFind() {
+        guard ownFind == nil else { return }
+        let interaction = UIFindInteraction(sessionDelegate: finder)
+        addInteraction(interaction)
+        ownFind = interaction
+    }
+
+    override var findInteraction: UIFindInteraction? { ownFind }
+
+    override func find(_ sender: Any?) { ownFind?.presentFindNavigator(showingReplace: false) }
+    override func findAndReplace(_ sender: Any?) { ownFind?.presentFindNavigator(showingReplace: true) }
+    override func findNext(_ sender: Any?) { ownFind?.findNext() }
+    override func findPrevious(_ sender: Any?) { ownFind?.findPrevious() }
+
+    /// True when every character of `range` is drawn hidden.
+    func isHidden(_ range: NSRange) -> Bool {
+        guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return false }
+        var hidden = true
+        textStorage.enumerateAttributes(in: range) { attributes, _, stop in
+            let font = attributes[.font] as? UIFont
+            let clear = (attributes[.foregroundColor] as? UIColor) == .clear
+            if !((font.map { $0.pointSize < 1 } ?? false) || clear) { hidden = false; stop.pointee = true }
+        }
+        return hidden
+    }
+
+    /// No Genmoji: a note is a Markdown file, which cannot hold an image
+    /// glyph, so the keyboard does not offer them here.
+    override var supportsAdaptiveImageGlyph: Bool {
+        get { false }
+        set {}
+    }
+
     override func paste(_ sender: Any?) {
         if onPaste?() != true { super.paste(sender) }
     }
@@ -195,7 +249,18 @@ final class NoteTextView: UITextView {
     override func copy(_ sender: Any?) {
         let range = selectedRange
         guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return super.copy(sender) }
-        RichText.copy((textStorage.string as NSString).substring(with: range))
+        RichText.copy((textStorage.string as NSString).substring(with: Self.outsideMarkers(range, in: textStorage.string as NSString)))
+    }
+
+    /// A selection edge inside a run of inline syntax (between the two
+    /// stars of a hidden `**`) steps out of it, so a copy never carries half
+    /// a marker: the part of the run inside the selection is left out.
+    static func outsideMarkers(_ range: NSRange, in text: NSString) -> NSRange {
+        let markers: Set<unichar> = [42, 95, 126, 61, 96] // * _ ~ = `
+        var start = range.location, end = NSMaxRange(range)
+        while start < end, start > 0, markers.contains(text.character(at: start)), text.character(at: start - 1) == text.character(at: start) { start += 1 }
+        while end > start, end < text.length, markers.contains(text.character(at: end - 1)), text.character(at: end) == text.character(at: end - 1) { end -= 1 }
+        return NSRange(location: start, length: end - start)
     }
 
     override func cut(_ sender: Any?) {
@@ -208,6 +273,7 @@ final class NoteTextView: UITextView {
 
     /// A picture or rich text alone on the pasteboard can be pasted too.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if [#selector(find(_:)), #selector(findAndReplace(_:)), #selector(findNext(_:)), #selector(findPrevious(_:))].contains(action) { return ownFind != nil }
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
         // Rich text alone (a web copy with no plain text) pastes as Markdown.
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.contains(pasteboardTypes: ["public.html", "public.rtf"]) { return true }
@@ -359,8 +425,22 @@ final class NoteTextView: UITextView {
     private func layOutChrome(width: CGFloat) {
         let text = textContainer.size.width - 2 * textContainer.lineFragmentPadding
         if text > 0, text != textWidth {
+            let resized = textWidth != nil
             textWidth = text
             onTextWidth?(text)
+            if resized, caretOnScreenBeforeResize || isFirstResponder {
+                caretOnScreenBeforeResize = false
+                DispatchQueue.main.async { [weak self] in
+                    // Every line wrapped anew: measured, not estimated, before
+                    // the caret is scrolled to (a partial layout left the
+                    // caret's place off by the lines still estimated). Only on
+                    // a resize, which relays out the note anyway.
+                    guard let self, let layout = self.textLayoutManager else { return }
+                    layout.ensureLayout(for: layout.documentRange)
+                    self.layoutIfNeeded()
+                    self.revealCaret()
+                }
+            }
         }
         var insets = baseInsets
         if let header {
@@ -748,12 +828,15 @@ final class NoteTextView: UITextView {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        if overlay != nil {
+        if overlay != nil || selectedRange.length > 0 {
             let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
             escape.wantsPriorityOverSystemBehavior = true
             commands.append(escape)
         }
         guard onCommand != nil else { return commands }
+        let softBreak = UIKeyCommand(title: "Line Break", action: #selector(softBreakPressed), input: "\r", modifierFlags: .shift)
+        softBreak.wantsPriorityOverSystemBehavior = true
+        commands.append(softBreak)
         for (index, shortcut) in Self.shortcuts.enumerated() {
             let command = UIKeyCommand(title: shortcut.2, action: #selector(shortcutPressed(_:)), input: shortcut.0, modifierFlags: shortcut.1, propertyList: index)
             command.wantsPriorityOverSystemBehavior = true
@@ -762,7 +845,37 @@ final class NoteTextView: UITextView {
         return commands
     }
 
-    @objc private func escapePressed() { _ = onEscape?() }
+    /// Esc closes an open card first; with nothing open it collapses the
+    /// selection to its end, as Tauri's editor does.
+    @objc private func escapePressed() {
+        if overlay != nil, onEscape?() == true { return }
+        let selection = selectedRange
+        guard selection.length > 0 else { return }
+        selectedRange = NSRange(location: NSMaxRange(selection), length: 0)
+    }
+
+    /// Shift-Return: a line break inside the block. In a list item the new
+    /// line is indented to the item's text, so it stays the same item
+    /// (Tauri's Shift-Enter) instead of starting the next one.
+    @objc private func softBreakPressed() {
+        guard isEditable else { return }
+        let text = textStorage.string as NSString
+        let selection = selectedRange
+        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        let lineText = text.substring(with: NSRange(location: line.location, length: selection.location - line.location))
+        var indent = ""
+        if let m = lineText.range(of: #"^[ \t]*([-*+]|\d+[.)]) (\[[ xX]\] )?"#, options: .regularExpression) {
+            let lead = lineText[m].prefix { $0 == " " || $0 == "\t" }
+            indent = String(lead) + String(repeating: " ", count: lineText[m].count - lead.count)
+        } else if let m = lineText.range(of: #"^[ \t]+"#, options: .regularExpression) {
+            indent = String(lineText[m])
+        }
+        let insert = "\n" + indent
+        edit(selection, insert)
+        selectedRange = NSRange(location: selection.location + (insert as NSString).length, length: 0)
+        delegate?.textViewDidChange?(self)
+        revealCaret()
+    }
 
     @objc private func shortcutPressed(_ sender: UIKeyCommand) {
         guard let index = sender.propertyList as? Int, Self.shortcuts.indices.contains(index) else { return }
@@ -797,3 +910,124 @@ final class KeyboardFrame {
     }
 }
 
+
+
+
+/// The find bar's search over a note, as the page shows it: UIKit's text
+/// search with matches inside hidden syntax left out, highlighting and
+/// replacing through the text view, and the caret put back on close.
+final class NoteFinder: NSObject, UIFindInteractionDelegate, UITextSearching {
+    typealias DocumentIdentifier = AnyHashable?
+    private weak var view: NoteTextView?
+    private var caretBeforeFind: NSRange?
+
+    init(view: NoteTextView) { self.view = view }
+
+    // MARK: Session
+
+    func findInteraction(_ interaction: UIFindInteraction, sessionFor view: UIView) -> UIFindSession? {
+        UITextSearchingFindSession(searchableObject: self)
+    }
+
+    func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
+        caretBeforeFind = view?.selectedRange
+    }
+
+    func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
+        guard let view else { return }
+        view.clearAllDecoratedFoundText()
+        if let place = caretBeforeFind, NSMaxRange(place) <= view.textStorage.length { view.selectedRange = place }
+        caretBeforeFind = nil
+    }
+
+    // MARK: Searching
+
+    var selectedTextRange: UITextRange? { view?.selectedTextRange }
+
+    /// Every visible match of `query`, first to last.
+    func matches(_ query: String, options: UITextSearchOptions) -> [NSRange] {
+        guard let view, !query.isEmpty else { return [] }
+        let text = view.textStorage.string as NSString
+        var compare = options.stringCompareOptions
+        compare.remove(.backwards)
+        var found: [NSRange] = []
+        var from = 0
+        while from < text.length {
+            let hit = text.range(of: query, options: compare, range: NSRange(location: from, length: text.length - from))
+            guard hit.location != NSNotFound, hit.length > 0 else { break }
+            from = NSMaxRange(hit)
+            if Self.wordMatches(hit, in: text, method: options.wordMatchMethod), !view.isHidden(hit) { found.append(hit) }
+        }
+        return found
+    }
+
+    private func textRange(_ range: NSRange) -> UITextRange? {
+        guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
+              let end = view.position(from: start, offset: range.length) else { return nil }
+        return view.textRange(from: start, to: end)
+    }
+
+    func performTextSearch(queryString: String, options: UITextSearchOptions, resultAggregator: UITextSearchAggregator<AnyHashable?>) {
+        for hit in matches(queryString, options: options) {
+            if let range = textRange(hit) { resultAggregator.foundRange(range, searchString: queryString, document: nil) }
+        }
+        resultAggregator.finishedSearching()
+    }
+
+    func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable??) -> ComparisonResult {
+        view?.compare(foundRange, toRange: toRange, document: document) ?? .orderedSame
+    }
+
+    func decorate(foundTextRange: UITextRange, document: AnyHashable??, usingStyle style: UITextSearchFoundTextStyle) {
+        view?.decorate(foundTextRange: foundTextRange, document: document, usingStyle: style)
+    }
+
+    func clearAllDecoratedFoundText() { view?.clearAllDecoratedFoundText() }
+
+    var supportsTextReplacement: Bool { view?.isEditable ?? false }
+
+    func shouldReplace(foundTextRange: UITextRange, document: AnyHashable??, withText text: String) -> Bool {
+        view?.isEditable ?? false
+    }
+
+    /// A replace is the editor's own undoable edit, saved like typing.
+    func replace(foundTextRange: UITextRange, document: AnyHashable??, withText text: String) {
+        guard let view else { return }
+        let start = view.offset(from: view.beginningOfDocument, to: foundTextRange.start)
+        let length = view.offset(from: foundTextRange.start, to: foundTextRange.end)
+        view.edit(NSRange(location: start, length: length), text)
+        view.delegate?.textViewDidChange?(view)
+    }
+
+    /// Replace All: every visible match, last first so the earlier ones hold, as one undo step.
+    func replaceAll(queryString: String, options: UITextSearchOptions, withText text: String) {
+        guard let view else { return }
+        let hits = matches(queryString, options: options)
+        guard !hits.isEmpty else { return }
+        view.undoManager?.beginUndoGrouping()
+        for hit in hits.reversed() { view.edit(hit, text) }
+        view.undoManager?.endUndoGrouping()
+        view.delegate?.textViewDidChange?(view)
+    }
+
+    func willHighlight(foundTextRange: UITextRange, document: AnyHashable??) {
+        view?.willHighlight(foundTextRange: foundTextRange, document: document)
+    }
+
+    func scrollRangeToVisible(_ range: UITextRange, inDocument document: AnyHashable??) {
+        view?.scrollRangeToVisible(range, inDocument: document)
+    }
+
+    static func wordMatches(_ found: NSRange, in text: NSString, method: UITextSearchOptions.WordMatchMethod) -> Bool {
+        let isWord = { (index: Int) -> Bool in
+            guard index >= 0, index < text.length, let scalar = Unicode.Scalar(text.character(at: index)) else { return false }
+            return CharacterSet.alphanumerics.contains(scalar)
+        }
+        switch method {
+        case .startsWith: return !isWord(found.location - 1)
+        case .fullWord: return !isWord(found.location - 1) && !isWord(NSMaxRange(found))
+        default: return true
+        }
+    }
+
+}

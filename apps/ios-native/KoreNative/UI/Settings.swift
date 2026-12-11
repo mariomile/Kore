@@ -451,6 +451,7 @@ private struct WritingPage: View {
 struct AboutPage: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openURL) private var openURL
+    @State private var showWhatsNew = false
 
     /// `PRIVACY_POLICY_URL` (mobile/legal-urls.ts).
     private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
@@ -477,7 +478,16 @@ struct AboutPage: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                NavigationLink("What's new") { WhatsNewView() }
+                Button { showWhatsNew = true } label: {
+                    HStack(spacing: Tokens.space3) {
+                        Text("What's new").foregroundStyle(Color(token: Tokens.text))
+                        Spacer()
+                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("settings-whats-new")
                 NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
             } header: { SectionTitle(text: "About Kore Native") } footer: {
                 Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))
@@ -486,6 +496,7 @@ struct AboutPage: View {
         }
         .font(.inter(15))
         .koreList()
+        .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
         .navigationTitle("About Kore")
         .navigationBarTitleDisplayMode(.inline)
     }

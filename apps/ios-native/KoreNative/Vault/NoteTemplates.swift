@@ -57,6 +57,11 @@ enum NoteTemplates {
     // MARK: Listing and reading
 
     /// Every note in the templates folder, A to Z by title.
+    /// The note is a template (under the templates folder): no About this note.
+    static func isTemplate(_ path: String, in vault: Vault) -> Bool {
+        path.hasPrefix(Layout.load(root: vault.root).folder + "/")
+    }
+
     static func list(in vault: Vault) -> [Entry] {
         let layout = Layout.load(root: vault.root)
         let base = vault.url(for: layout.folder)

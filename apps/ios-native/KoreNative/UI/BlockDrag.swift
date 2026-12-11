@@ -42,6 +42,13 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var overStrip = false
     /// The finger's offset from the card's centre while over the strip.
     private var grabPoint: CGPoint = .zero
+    /// Held near the top or bottom of the page, it scrolls on its own:
+    /// the finger's height on screen, and the frame clock that scrolls.
+    private var fingerOnScreen: CGFloat?
+    private var edgeScroll: CADisplayLink?
+    /// How close to the page's edge the scroll starts, and its top speed per frame.
+    private static let edgeZone: CGFloat = 56
+    private static let edgeSpeed: CGFloat = 14
 
     init(view: UITextView, onMoved: @escaping () -> Void) {
         self.view = view
@@ -91,7 +98,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let y = point.y
         switch state {
         case .began: Self.holding = true; lift(at: y, in: view)
-        case .changed: if !strip(point, in: view) { follow(y) }
+        case .changed:
+            if strip(point, in: view) { stopEdgeScroll() } else { follow(y); edgeScrollIfNeeded(in: view) }
         case .ended:
             Self.holding = false
             if overStrip { land(in: view) } else { drop(in: view, commit: true) }
@@ -181,6 +189,29 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         held = index
         slot = index
         return true
+    }
+
+    /// A list item takes the depth of where it lands, as Tauri's block move
+    /// (block-move.test.ts, "nests an item dropped among another item's
+    /// children"): set before a list item it becomes that item's sibling;
+    /// among lines that are no list it stands at the margin. Its own
+    /// children keep their depth under it.
+    static func reindented(_ piece: String, next: String?, previous: String?) -> String {
+        guard listIndent(piece) != nil else { return piece }
+        let lead = { (line: String) in String(line.prefix { $0 == " " || $0 == "\t" }) }
+        let own = lead(piece)
+        let target: String
+        if let next, listIndent(next) != nil {
+            target = lead(next)
+        } else if let previous, listIndent(previous) != nil {
+            return piece
+        } else {
+            target = ""
+        }
+        guard target != own else { return piece }
+        return piece.components(separatedBy: "\n").map { line in
+            line.hasPrefix(own) && !line.isEmpty ? target + line.dropFirst(own.count) : line
+        }.joined(separator: "\n")
     }
 
     private static func indent(_ line: String) -> Int {
@@ -312,6 +343,94 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    // MARK: Edge scroll
+
+    /// Starts the frame clock when the finger is near the page's top or bottom.
+    private func edgeScrollIfNeeded(in view: UITextView) {
+        guard let card = lifted else { return }
+        fingerOnScreen = card.center.y + grab - view.contentOffset.y
+        guard edgeScroll == nil, edgeSpeed(in: view) != 0 else { return }
+        let link = CADisplayLink(target: self, selector: #selector(edgeTick))
+        link.add(to: .main, forMode: .common)
+        edgeScroll = link
+    }
+
+    private func stopEdgeScroll() {
+        edgeScroll?.invalidate()
+        edgeScroll = nil
+        fingerOnScreen = nil
+    }
+
+    /// Points per frame: up is negative, faster the deeper into the zone.
+    private func edgeSpeed(in view: UITextView) -> CGFloat {
+        guard let finger = fingerOnScreen else { return 0 }
+        let top = view.adjustedContentInset.top + Self.edgeZone
+        let bottom = view.bounds.height - view.adjustedContentInset.bottom - Self.edgeZone
+        if finger < top { return -Self.edgeSpeed * min(1, (top - finger) / Self.edgeZone) }
+        if finger > bottom { return Self.edgeSpeed * min(1, (finger - bottom) / Self.edgeZone) }
+        return 0
+    }
+
+    @objc private func edgeTick() {
+        guard let view, let finger = fingerOnScreen, lifted != nil else { return stopEdgeScroll() }
+        let speed = edgeSpeed(in: view)
+        guard speed != 0 else { return stopEdgeScroll() }
+        let minY = -view.adjustedContentInset.top
+        let maxY = max(minY, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
+        let y = min(max(view.contentOffset.y + speed, minY), maxY)
+        guard y != view.contentOffset.y else { return }
+        view.contentOffset.y = y
+        // The lines the scroll brings in join the ones that make room.
+        extendUnits(in: view)
+        follow(finger + y)
+    }
+
+    /// Adds the lines now wholly on screen above the first unit or below
+    /// the last, snapshotted as the others were, the cover grown under them.
+    private func extendUnits(in view: UITextView) {
+        guard let layout = view.textLayoutManager, let content = layout.textContentManager, let cover, !units.isEmpty else { return }
+        let text = view.textStorage.string as NSString
+        let protected = Self.protectedRanges(text)
+        let visible = CGRect(origin: view.contentOffset, size: view.bounds.size)
+        let inset = view.textContainerInset
+        let start = content.documentRange.location
+        var above: [Unit] = [], below: [Unit] = []
+        let first = units[0].range.location, last = NSMaxRange(units[units.count - 1].range)
+        let viewport = layout.textViewportLayoutController.viewportRange ?? content.documentRange
+        layout.enumerateTextLayoutFragments(from: viewport.location, options: [.ensuresLayout]) { fragment in
+            let r = fragment.rangeInElement
+            let location = content.offset(from: start, to: r.location)
+            let length = content.offset(from: r.location, to: r.endLocation)
+            let frame = fragment.layoutFragmentFrame
+            let rect = CGRect(x: 0, y: frame.minY + inset.top, width: view.bounds.width, height: frame.height)
+            guard length > 0, visible.contains(CGRect(x: visible.minX, y: rect.minY, width: 1, height: rect.height)) else { return rect.minY < visible.maxY }
+            let range = NSRange(location: location, length: length)
+            if let frontmatter = protected.frontmatter, location < NSMaxRange(frontmatter) { return true }
+            // Code moves only as a whole fence: its lines wait until all are on screen.
+            if protected.fences.contains(where: { NSLocationInRange(location, $0) }) { return true }
+            if NSMaxRange(range) <= first { above.append(Unit(range: range, rect: rect)) }
+            if location >= last { below.append(Unit(range: range, rect: rect)) }
+            return rect.minY < visible.maxY
+        }
+        // Only lines that touch the units, so the run stays unbroken.
+        var joinAbove: [Unit] = []
+        for unit in above.reversed() where NSMaxRange(unit.range) == (joinAbove.first?.range.location ?? first) { joinAbove.insert(unit, at: 0) }
+        var joinBelow: [Unit] = []
+        for unit in below where unit.range.location == (joinBelow.last.map { NSMaxRange($0.range) } ?? last) { joinBelow.append(unit) }
+        guard !joinAbove.isEmpty || !joinBelow.isEmpty else { return }
+        for i in joinAbove.indices + joinBelow.indices.map({ $0 + joinAbove.count }) {
+            let unit = i < joinAbove.count ? joinAbove[i] : joinBelow[i - joinAbove.count]
+            let snapshot = view.resizableSnapshotView(from: unit.rect, afterScreenUpdates: false, withCapInsets: .zero)
+            snapshot?.frame = unit.rect
+            if let snapshot { view.insertSubview(snapshot, aboveSubview: cover) }
+            if i < joinAbove.count { joinAbove[i].snapshot = snapshot } else { joinBelow[i - joinAbove.count].snapshot = snapshot }
+        }
+        cover.frame = (joinAbove + joinBelow).reduce(cover.frame) { $0.union($1.rect) }
+        units = joinAbove + units + joinBelow
+        held += joinAbove.count
+        slot += joinAbove.count
+    }
+
     /// Each unit's top with the held block in `slot`.
     private func layout() -> [Int: CGFloat] {
         var order = units.indices.filter { $0 != held }
@@ -326,6 +445,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func drop(in view: UITextView, commit: Bool) {
+        stopEdgeScroll()
         guard let card = lifted else { units = []; return }
         if !commit { slot = held }
         let target = layout()[held] ?? units[held].rect.minY
@@ -359,6 +479,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         order.insert(held, at: min(slot, order.count))
         var pieces = order.map { text.substring(with: units[$0].range) }
         pieces = pieces.map { $0.hasSuffix("\n") ? $0 : $0 + "\n" }
+        if let at = order.firstIndex(of: held) {
+            pieces[at] = Self.reindented(pieces[at], next: at + 1 < pieces.count ? pieces[at + 1] : nil,
+                                         previous: at > 0 ? pieces[at - 1] : nil)
+        }
         var joined = pieces.joined()
         if !endsWithNewline, joined.hasSuffix("\n") { joined.removeLast() }
         let heldStart = span.location + pieces.prefix(order.firstIndex(of: held) ?? 0).reduce(0) { $0 + ($1 as NSString).length }
@@ -476,6 +600,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func tearDown(in view: UITextView) {
+        stopEdgeScroll()
         if toDay { DayDrop.shared.end() }
         toDay = false
         overStrip = false

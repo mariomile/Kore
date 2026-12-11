@@ -21,6 +21,7 @@ struct NoteEditorScreen: View {
     @State private var fileError: String?
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
+    @State private var showAbout = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -33,6 +34,7 @@ struct NoteEditorScreen: View {
                     openNote(target)
                 }
             }
+            .sheet(isPresented: $showAbout) { NoteAboutSheet(note: note) }
             .sheet(isPresented: $addingTag) {
                 AddTagSheet(carried: carriedTags) { tag in
                     NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
@@ -87,6 +89,10 @@ struct NoteEditorScreen: View {
                 // One button, as on Tauri: the outline and the notes linking
                 // here are in its menu with the note's actions.
                 Menu {
+                    if !NoteTemplates.isTemplate(note.path, in: store.vault) {
+                        Button { showAbout = true } label: { Label("About this note", image: "Info") }
+                        Divider()
+                    }
                     if chrome.hasOutline {
                         Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
                     }
@@ -313,6 +319,13 @@ struct NoteEditor: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = c
         view.addGestureRecognizer(tap)
+        // A double tap on a link selects its word instead of opening it.
+        let linkDoubleTap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.linkDoubleTapped(_:)))
+        linkDoubleTap.numberOfTapsRequired = 2
+        linkDoubleTap.delegate = c
+        view.addGestureRecognizer(linkDoubleTap)
+        c.linkTap = tap
+        c.linkDoubleTap = linkDoubleTap
 
         let bar = FormatBar { [weak c] action in c?.apply(action) }
         view.inputAccessoryView = bar
@@ -320,7 +333,7 @@ struct NoteEditor: UIViewRepresentable {
         view.onEscape = { [weak c] in c?.closeSlash() ?? false }
         view.onCommand = { [weak c] command in c?.run(command) }
         // ⌘F, and Find in Note from the page's menu: UIKit's find bar, with replace.
-        view.isFindInteractionEnabled = true
+        view.enableFind()
         c.chrome.find = { [weak view] in
             guard let view else { return }
             // After the menu closes, or the find bar has no window to sit in.
@@ -564,6 +577,14 @@ struct NoteEditor: UIViewRepresentable {
             NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.keyboard = .null
             }
+            // Leaving the app saves what is typed now, not 400 ms later: the
+            // system may suspend or kill it before the timer fires.
+            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.pendingSave != nil else { return }
+                let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
+                self.flush()
+                self.io.async { DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) } }
+            }
             // A rename, move or delete is about to take the file: save what
             // is typed now, wait for it, and never write to this path again.
             NotificationCenter.default.addObserver(forName: .koreRetireEditor, object: nil, queue: .main) { [weak self] note in
@@ -708,13 +729,12 @@ struct NoteEditor: UIViewRepresentable {
                 let at = NSRange(location: range.location, length: 0)
                 if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
                 if continueList(in: textView, at: at) { return false }
-                if range.length > 0 {
-                    textView.edit(at, "\n")
-                    textView.selectedRange = NSRange(location: at.location + 1, length: 0)
-                    textViewDidChange(textView)
-                    return false
-                }
-                return true
+                // Each Return is its own undo step: UIKit's typing undo ran
+                // a burst of them together, so one Undo took them all back.
+                textView.edit(at, "\n")
+                textView.selectedRange = NSRange(location: at.location + 1, length: 0)
+                textViewDidChange(textView)
+                return false
             }
             if text.isEmpty, range.length == 1, textView.selectedRange.length == 0, handleDelete(range, forward: textView.selectedRange.location == range.location, in: textView) {
                 return false
@@ -880,8 +900,19 @@ struct NoteEditor: UIViewRepresentable {
         private func updateSuggestions(in view: UITextView) {
             updateSlash(in: view)
             guard let bar else { return }
-            if let query = linkQuery(in: view) {
-                bar.show(noteChips(query.text) { [weak self] note in self?.complete(with: note) })
+            // A word still being composed is not the query yet: the chips
+            // wait for it (they come back as it commits).
+            if view.markedTextRange != nil {
+                bar.show([])
+            } else if let query = linkQuery(in: view) {
+                var chips = noteChips(query.text) { [weak self] note in self?.complete(with: note) }
+                // No note by that name: one to make it, as Tauri's picker offers.
+                let name = query.text.trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                    chips.append(.init(id: "new:" + name, title: name, icon: "NotePlus", label: "New note named \(name)",
+                                       detail: "New note") { [weak self] in self?.completeWithNewNote(named: name) })
+                }
+                bar.show(chips)
             } else if let query = mentionQuery(in: view) {
                 bar.show(noteChips(query.text) { [weak self] note in self?.completeMention(with: note) })
             } else if let query = tagQuery(in: view) {
@@ -962,6 +993,14 @@ struct NoteEditor: UIViewRepresentable {
             Haptics.selection()
             bar?.show([])
             textViewDidChange(view)
+        }
+
+        /// Makes the note `[[name` asks for, at the vault's root as Tauri
+        /// does, and links it.
+        func completeWithNewNote(named name: String) {
+            guard let path = try? vault.createNote(named: name), let note = vault.summary(of: path) else { return }
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            complete(with: note)
         }
 
         // MARK: Slash menu
@@ -1956,6 +1995,14 @@ struct NoteEditor: UIViewRepresentable {
         /// `[words](url)`: the copied address when there is one, else the
         /// caret waits where the address goes.
         func linkSelection(in view: UITextView) {
+            // The caret is inside a link already: no link in a link. Its
+            // words are selected (Tauri edits the link here; Kore Native
+            // has no link editor yet).
+            if view.selectedRange.length == 0, let label = linkLabel(around: view.selectedRange.location, in: view) {
+                view.selectedRange = label
+                Haptics.selection()
+                return
+            }
             if let range = selectionLinkRange(in: view) {
                 presentLinkSheet(range, in: view)
                 return
@@ -1963,6 +2010,23 @@ struct NoteEditor: UIViewRepresentable {
             let copied = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString : nil
             let address = copied.flatMap { $0.hasPrefix("http") ? $0 : nil }
             commit(InlineFormat.link(in: view.textStorage.string as NSString, selection: view.selectedRange, address: address), in: view)
+        }
+
+        /// The words of the `[label](url)` or `[[target|label]]` holding `offset`, if any.
+        private func linkLabel(around offset: Int, in view: UITextView) -> NSRange? {
+            let text = view.textStorage.string as NSString
+            let line = text.lineRange(for: NSRange(location: min(offset, text.length), length: 0))
+            let lineText = text.substring(with: line)
+            let patterns = [#"(?<!!)\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)"#, #"\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]"#]
+            for pattern in patterns {
+                let re = try! NSRegularExpression(pattern: pattern)
+                for m in re.matches(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) {
+                    let whole = NSRange(location: line.location + m.range.location, length: m.range.length)
+                    guard offset > whole.location, offset < NSMaxRange(whole) else { continue }
+                    return NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length)
+                }
+            }
+            return nil
         }
 
         /// The selected words a link would wrap: inside one line, not code,
@@ -2253,6 +2317,9 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The caret's line shows its Markdown; when the caret changes line,
         /// the old line goes clean and the new one opens up.
+        /// The selection as last seen, to tell which edge a Shift-arrow moved.
+        private var lastSelection: NSRange?
+
         func textViewDidChangeSelection(_ textView: UITextView) {
             if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
             // An empty last line takes its look from the typing attributes,
@@ -2273,6 +2340,26 @@ struct NoteEditor: UIViewRepresentable {
             guard textView.isFirstResponder else { return }
             // The caret never rests inside a hidden list marker.
             let selection = textView.selectedRange
+            defer { lastSelection = textView.selectedRange }
+            // Nor does a selection's moving edge: Shift-arrows step over it,
+            // forward to the item's text, back to the line start.
+            if selection.length > 0, let last = lastSelection {
+                let end = NSMaxRange(selection)
+                let movedEnd = selection.location == last.location
+                let edge = movedEnd ? end : selection.location
+                let previous = movedEnd ? NSMaxRange(last) : last.location
+                if let marker = listMarker(around: edge, in: textView, listsOnly: true), edge > marker.location, edge < NSMaxRange(marker) {
+                    let snapped = edge >= previous ? NSMaxRange(marker) : marker.location
+                    let next = movedEnd
+                        ? NSRange(location: selection.location, length: snapped - selection.location)
+                        : NSRange(location: snapped, length: end - snapped)
+                    // A selection wholly inside the marker has no edge to move.
+                    if next.length > 0, NSMaxRange(next) <= textView.textStorage.length {
+                        textView.selectedRange = next
+                        return
+                    }
+                }
+            }
             if selection.length == 0, let marker = listMarker(around: selection.location, in: textView, listsOnly: true),
                selection.location < NSMaxRange(marker), selection.location >= marker.location {
                 textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
@@ -2326,6 +2413,8 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            // The keyboard went down: what was typed is saved now.
+            if pendingSave != nil { flush() }
             refreshOutline()
             hideSlash()
             guard let old = styler.caret else { return }
@@ -2353,8 +2442,31 @@ struct NoteEditor: UIViewRepresentable {
 
         /// A tap in a task's gutter toggles it and wins over the text view's
         /// own tap, so ticking a box never opens the keyboard or the Markdown.
+        weak var linkTap: UITapGestureRecognizer?
+        weak var linkDoubleTap: UITapGestureRecognizer?
+        /// A double tap on a wiki link: its word is selected, as on any text
+        /// (Tauri opens a link on a single click only), and it does not open.
+        @objc func linkDoubleTapped(_ g: UITapGestureRecognizer) {
+            guard let view = textView, view.isEditable else { return }
+            let point = g.location(in: view)
+            guard let position = view.closestPosition(to: point) else { return }
+            if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+            let word = view.tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.forward))
+                ?? view.tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.backward))
+            if let word { view.selectedTextRange = word }
+        }
+
+        /// On a link the single tap waits for the double tap to fail, judged
+        /// by UIKit on the touches' own times (a timer of ours lost that race
+        /// when the main thread was busy). Elsewhere a tap acts at once.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            guard g === linkTap, other === linkDoubleTap, let view = textView else { return false }
+            return blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil
+        }
+
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let view = textView else { return false }
+            if g === linkDoubleTap { return blockSelector?.active != true && link(at: g.location(in: view), in: view) != nil }
             // While blocks are selected every tap adds or drops one.
             if blockSelector?.active == true { return true }
             let point = g.location(in: view)

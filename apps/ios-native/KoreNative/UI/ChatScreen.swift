@@ -10,6 +10,10 @@ struct ChatScreen: View {
     let openNote: (String) -> Void
     /// A chat to open on arrival (the tab bar's quick list), else a new one.
     var conversation: UUID? = nil
+    /// A note to ask about: a new chat opens with it attached (About this note).
+    /// Read when Chat opens (a binding: the value set just before the cover
+    /// presents, not the one its content was built with).
+    var askAbout: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -112,6 +116,11 @@ struct ChatScreen: View {
         }
         .task {
             if let conversation { chat.open(conversation) }
+            if let path = askAbout.wrappedValue, let note = store.vault.summary(of: path) {
+                chat.newChat()
+                chat.attached = [note]
+                composing = true
+            }
         }
         .sheet(isPresented: $pickingNote) {
             NotePicker { note in

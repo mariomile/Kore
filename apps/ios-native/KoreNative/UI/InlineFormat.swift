@@ -45,6 +45,15 @@ enum InlineFormat: String, CaseIterable {
         // Leave spaces and the line break outside the marks: `** word**` is not bold.
         while sel.length > 0, Self.isSpace(text.character(at: sel.location)) { sel = NSRange(location: sel.location + 1, length: sel.length - 1) }
         while sel.length > 0, Self.isSpace(text.character(at: NSMaxRange(sel) - 1)) { sel.length -= 1 }
+        // A line's own syntax (`## `, `- `, `> `, `- [ ] `) stays outside the
+        // marks: a whole selected heading reads `## **Title**`, never `**## Title**`.
+        if sel.length > 0 {
+            let line = text.lineRange(for: NSRange(location: sel.location, length: 0))
+            let lead = text.substring(with: line) as NSString
+            let prefix = lead.range(of: #"^[ \t]*(#{1,6} |> |([-*+]|\d+[.)]) (\[[ xX]\] )?)+"#, options: .regularExpression)
+            let end = line.location + (prefix.location == NSNotFound ? 0 : prefix.length)
+            if sel.location < end, NSMaxRange(sel) > end { sel = NSRange(location: end, length: NSMaxRange(sel) - end) }
+        }
 
         if sel.length == 0 {
             let pair = (rawValue + rawValue)

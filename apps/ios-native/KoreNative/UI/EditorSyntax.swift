@@ -45,14 +45,16 @@ enum EditorSyntax {
     /// The page a paragraph draws as a card, as Tauri's link cards: the
     /// paragraph is one http(s) URL, bare or as `[url](url)`.
     static func cardURL(_ line: String) -> String? {
+        // Every styled line asks: most hold no address at all.
+        guard line.contains("://") else { return nil }
         let text = line.trimmingCharacters(in: .whitespaces)
         if text.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil { return text }
         let ns = text as NSString
-        guard let m = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
-            .firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+        guard let m = namedCardURL.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
               ns.substring(with: m.range(at: 1)) == ns.substring(with: m.range(at: 2)) else { return nil }
         return ns.substring(with: m.range(at: 2))
     }
+    private static let namedCardURL = try! NSRegularExpression(pattern: #"^\[(https?://[^\]\s]+)\]\((https?://[^)\s]+)\)$"#, options: .caseInsensitive)
 
     // MARK: Date chips
 
@@ -118,7 +120,7 @@ enum EditorSyntax {
     /// The callout holding `line`: its run of `>` lines whose first one
     /// names a kind, and where `line` sits in it.
     static func callout(_ text: NSString, _ line: NSRange) -> (block: NSRange, kind: String, first: Bool, last: Bool)? {
-        guard let run = run(text, line, where: { $0.range(of: #"^[ \t]*>"#, options: .regularExpression) != nil }) else { return nil }
+        guard let run = run(text, line, where: { $0.drop { $0 == " " || $0 == "\t" }.first == ">" }) else { return nil }
         let head = text.substring(with: run.first)
         guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
         let kind = calloutKind((head as NSString).substring(with: m.range(at: 1)))

@@ -18,9 +18,17 @@ build="$(date -u +%Y%m%d%H%M)"
 out="${TMPDIR:-/tmp}/kore-native-$build"
 
 # Every build says what it adds: the version's CHANGELOG.md section is the
-# in-app What's new and the TestFlight "What to Test" text.
-notes="$(awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on && /^- /' "$here/CHANGELOG.md")"
-[ -n "$notes" ] || { echo "error: apps/ios-native/CHANGELOG.md has no '## $version' section with '- ' lines" >&2; exit 1; }
+# in-app What's new and the TestFlight "What to Test" text. Its shape is the
+# one the app reads: `## <version> (<YYYY-MM-DD>)`, then `### New`,
+# `### Faster` or `### Fixed` groups of "- " lines, and nothing else.
+section="$(awk -v v="$version" 'index($0, "## " v " (")==1{on=1;print;next} /^## /{on=0} on' "$here/CHANGELOG.md")"
+[ -n "$section" ] || { echo "error: apps/ios-native/CHANGELOG.md has no '## $version (YYYY-MM-DD)' section" >&2; exit 1; }
+printf '%s\n' "$section" | head -1 | grep -Eq "^## $version \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" || { echo "error: the heading must read '## $version (YYYY-MM-DD)'" >&2; exit 1; }
+stray="$(printf '%s\n' "$section" | tail -n +2 | grep -Ev '^(### (New|Faster|Fixed)|- .+)?$' || true)"
+[ -z "$stray" ] || { printf 'error: %s section has lines outside ### New, Faster or Fixed groups of "- " lines:\n%s\n' "$version" "$stray" >&2; exit 1; }
+notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{print g ": " substr($0,3)}')"
+[ -n "$notes" ] || { echo "error: the $version section has no '- ' lines under ### New, Faster or Fixed" >&2; exit 1; }
+printf '%s\n' "$section" | awk '/^- /&&!g{bad=1} /^### /{g=1} END{exit bad}' || { echo "error: a '- ' line in $version sits above its ### group" >&2; exit 1; }
 
 cd "$here"
 sed -i '' "s/^    MARKETING_VERSION: '.*'/    MARKETING_VERSION: '$version'/; s/^    CURRENT_PROJECT_VERSION: '.*'/    CURRENT_PROJECT_VERSION: '$build'/" project.yml

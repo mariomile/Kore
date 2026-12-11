@@ -17,7 +17,10 @@ struct KoreNativeApp: App {
     @State private var reportedLaunch = false
     /// Timings sheet, for the bench harness: `korenative://perf`.
     @State private var showPerf = false
-    @State private var showWhatsNew = WhatsNew.shouldShow
+    /// After an update: "Kore updated to X" with its headline change.
+    @State private var announcement: WhatsNew.Announcement?
+    /// What's new, opened from that toast (`since`: the version before the update).
+    @State private var whatsNewSince: WhatsNew.Since?
     @State private var showCapture = false
     @State private var showChat = false
     /// The sync pill's tap: Settings, on Sync.
@@ -26,6 +29,7 @@ struct KoreNativeApp: App {
     @State private var showSearch = false
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
+    @State private var chatAskAbout: String?
     @State private var recentChats: [(id: UUID, title: String)] = []
     @State private var dayJump: DayJump?
     @State private var tab = AppTab.daily
@@ -146,17 +150,29 @@ struct KoreNativeApp: App {
                     ChatScreen(openNote: { path in
                         showChat = false
                         openNote(at: path)
-                    }, conversation: chatToOpen)
+                    }, conversation: chatToOpen, askAbout: $chatAskAbout)
                     .environment(store)
                     .environment(cloud)
                     .environment(github)
                     .navigationTransition(.zoom(sourceID: KoreTabBar.chatSource, in: chatZoom))
                 }
                 .sheet(isPresented: $showSyncSettings) { SettingsSheet(start: .sync) }
-                // Once after an update: what this version adds.
-                .sheet(isPresented: Binding(get: { showWhatsNew && session.phase == .ready }, set: { showWhatsNew = $0 })) {
-                    WhatsNewView(inSheet: true)
+                // After an update: a toast, and What's new from its button.
+                .overlay(alignment: .bottom) {
+                    if let announcement, session.phase == .ready {
+                        UpdateToast(announcement: announcement) {
+                            withAnimation(.snappy) { self.announcement = nil }
+                            whatsNewSince = WhatsNew.Since(version: announcement.since)
+                        }
+                        .environment(\.tabBarClearance, KoreTabBar.clearance)
+                        .task {
+                            try? await Task.sleep(for: .seconds(12))
+                            withAnimation(.snappy) { self.announcement = nil }
+                        }
+                    }
                 }
+                .animation(.snappy, value: announcement)
+                .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
                 .fullScreenCover(isPresented: $showSearch) {
                     GlobalSearchSheet { note in
                         showSearch = false
@@ -187,6 +203,10 @@ struct KoreNativeApp: App {
                     github.resume()
                     loadRecentChats()
                     indexMeanings()
+                    if announcement == nil, let found = WhatsNew.announce() {
+                        try? await Task.sleep(for: .seconds(1))
+                        withAnimation(.snappy) { announcement = found }
+                    }
                     guard !reportedLaunch else { return }
                     reportedLaunch = true
                     // The list is on screen on the next runloop turn.
@@ -239,6 +259,13 @@ struct KoreNativeApp: App {
                     if let path = note.object as? String { store.noteChangedOnDisk(path) }
                 }
                 // A backlink from a daily note, a day of a weekly note: Daily at that date.
+                // About this note's "Ask about this note": Chat, focused on it.
+                .onReceive(NotificationCenter.default.publisher(for: .koreAskAboutNote)) { note in
+                    guard let path = note.object as? String else { return }
+                    chatToOpen = nil
+                    chatAskAbout = path
+                    showChat = true
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .koreOpenDay)) { note in
                     guard let day = note.object as? Date else { return }
                     tab = .daily
@@ -316,9 +343,9 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; chatAskAbout = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; showChat = true }
+                       QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }

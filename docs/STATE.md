@@ -1,5 +1,11 @@
 # Kore working state
 
+## 2026-12-11 (later): Kore Native About this note and What's new, in progress (branch claude/project-thread-8mb9ds, uncommitted)
+
+- About this note: `Vault/LatestDecision.swift` ports Tauri's latest-decision.ts (4 tests, mirrored from the TS ones, green); `UI/NoteAboutSheet.swift` adds the header, tasks, latest decision, agents (from agent ink, now kept a week: `AgentInk.weekMs`, `touches(of:)`) and "Ask about this note" (opens Chat with the note attached via `.koreAskAboutNote`). It is the first row of the ••• menu, hidden on templates. `KoreNativeUITests/NoteAboutTests` written, not run yet.
+- What's new (Tauri #918 port): `Changelog.parse/compare/isUpdate/releases` in `UI/WhatsNew.swift`, a sheet with one card per release, an update toast in place of the sheet that used to open by itself, and the Settings row now opens a sheet. `CHANGELOG.md` is restructured into `## v (date)` with New / Faster / Fixed groups (75 bullets kept). `testflight.sh` refuses any other shape. `ChangelogTests` written; the run is blocked while a test agent's file is half-written. Bolt icon added by hand (the worktree's desktop icons predate #918).
+- Running in parallel: two agents are writing tests for the 150 untested UI rows. Next: fix their reds, then 0.3.6 to TestFlight.
+
 ## 2026-12-11: Kore Native 0.3.5 editor batch 1 (branch claude/project-thread-8mb9ds, not master)
 
 - Zero-bug editor program: `apps/ios-native/bench/editor-use-cases.md` lists 476 use and edge cases (244 covered, 82 fixed, 150 untested, all UI-kind: gestures, IME, rotation, hardware keyboard, blocks). Root causes fixed are listed at its top.

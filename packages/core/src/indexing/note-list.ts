@@ -150,6 +150,10 @@ function folderMembership(folder: NoteListFolder): RawBuilder<boolean> {
 export interface FolderPeekNote {
   readonly path: string
   readonly title: string
+  /** The indexed plain-text preview, as on a note card. */
+  readonly snippet: string
+  /** Last edit, epoch ms: the first peek's is the folder's last update. */
+  readonly mtime: number
 }
 
 /**
@@ -171,13 +175,21 @@ export async function recentNotesByFolder(
   // `length` counts code points, like `substr`, so a prefix with accents or
   // emoji compares the same text the tree grouped by.
   const prefixes = sql.join(folders.map((folder) => sql`(${folder}, ${`${folder}/`})`))
-  const result = await sql<{ folder: string; path: string; title: string }>`
+  const result = await sql<{
+    folder: string
+    path: string
+    title: string
+    preview: string
+    mtime: number
+  }>`
     WITH folders(folder, prefix) AS (VALUES ${prefixes})
-    SELECT folder, path, title FROM (
+    SELECT folder, path, title, preview, mtime FROM (
       SELECT
         folders.folder AS folder,
         notes.path AS path,
         notes.title AS title,
+        notes.preview AS preview,
+        notes.mtime AS mtime,
         row_number() OVER (
           PARTITION BY folders.folder ORDER BY notes.mtime DESC, notes.path
         ) AS rank
@@ -189,7 +201,7 @@ export async function recentNotesByFolder(
   `.execute(db)
   for (const row of result.rows) {
     const notes = peeks.get(row.folder)
-    const note = { path: row.path, title: row.title }
+    const note = { path: row.path, title: row.title, snippet: row.preview, mtime: row.mtime }
     if (notes === undefined) {
       peeks.set(row.folder, [note])
     } else {

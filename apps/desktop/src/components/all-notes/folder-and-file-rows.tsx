@@ -8,7 +8,7 @@ import { useSettings } from '@/providers/settings-provider'
 import { useRouter } from '@/routing/router'
 import { ALL_NOTES_GRID } from './all-notes-row'
 import { fileFolderLabel, FileThumb, fileStem, fileTypeLabel } from './folder-files'
-import { folderCountLabel } from './folder-subfolders'
+import { folderCountLabel } from './folder-count-label'
 
 /*
  * The rows the notes table lists beside its notes (all-notes-table.tsx): a

@@ -62,6 +62,10 @@ Cascade layer order, low to high priority.
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-surface-inverse: var(--surface-inverse);
+  --color-folder-back: var(--folder-back);
+  --color-folder-front: var(--folder-front);
+  --color-folder-front-on-page: var(--folder-front-on-page);
+  --color-folder-paper: var(--folder-paper);
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
 

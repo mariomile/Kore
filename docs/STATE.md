@@ -2,7 +2,7 @@
 
 ## 2026-12-11 — 0.195.0
 
-- Shipped #938 folder-shaped subfolder cards (code already in 0.194.0 build), #946 Kore Cloud holds mass deletion as one set.
+- Shipped #938 folder-shaped subfolder cards (code already in 0.194.0 build), #946 Kore Cloud holds mass deletion as one set, #948 Settings > Sync lists the notes of a paused deletion.
 
 ## 2026-12-11 — 0.194.0
 

@@ -116,4 +116,18 @@ final class TypeLayoutsTests: XCTestCase {
         let last = calendar.date(byAdding: .day, value: window.days - 1, to: window.start)!
         XCTAssertGreaterThanOrEqual(last, calendar.date(byAdding: .day, value: 14, to: today)!)
     }
+
+    /// Last opened: the latest open first, then notes never opened, newest edit first.
+    func testLastOpenedPutsRecentOpensFirstThenNewestEdits() {
+        let day: (Double) -> Date = { Date(timeIntervalSince1970: $0 * 86_400) }
+        let notes = [
+            NoteSummary(path: "a.md", title: "A", preview: "", modified: day(5), folder: ""),
+            NoteSummary(path: "b.md", title: "B", preview: "", modified: day(1), folder: ""),
+            NoteSummary(path: "c.md", title: "C", preview: "", modified: day(9), folder: ""),
+            NoteSummary(path: "d.md", title: "D", preview: "", modified: day(2), folder: ""),
+        ]
+        let opened = ["b.md": day(20), "d.md": day(30)]
+        XCTAssertEqual(NoteListScreen.Sort.openedDesc.ordered(notes, opened: opened).map(\.path), ["d.md", "b.md", "c.md", "a.md"])
+        XCTAssertEqual(NoteListScreen.Sort(.opened, ascending: true), .openedDesc)
+    }
 }

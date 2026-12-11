@@ -19,6 +19,10 @@ final class VaultStore {
     var noteTags: [String: [String]] = [:]
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// When this device last opened each note (Tauri's `kore.noteOpens`):
+    /// what the "Last opened" sort reads. A per-device view memory, so it
+    /// lives in the app's defaults per vault and follows renames.
+    private(set) var opens: [String: Date] = [:]
 
     @ObservationIgnored let vault: Vault
     /// The `VaultEntry.id` this store shows: Kore Cloud is paired with one vault.
@@ -36,6 +40,27 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
+        let stored = UserDefaults.standard.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
+        opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
+    }
+
+    private var opensKey: String { "kore.noteOpens.\(vaultID)" }
+    /// Notes remembered per vault; the least recently opened go first.
+    private static let opensLimit = 1000
+
+    /// Remember that `path` was just opened.
+    func recordOpen(_ path: String, at now: Date = Date()) {
+        var next = opens
+        next[path] = now
+        if next.count > Self.opensLimit {
+            next.sorted { $0.value < $1.value }.prefix(next.count - Self.opensLimit).forEach { next[$0.key] = nil }
+        }
+        saveOpens(next)
+    }
+
+    private func saveOpens(_ next: [String: Date]) {
+        opens = next
+        UserDefaults.standard.set(next.mapValues(\.timeIntervalSince1970), forKey: opensKey)
     }
 
     func exists(_ path: String) -> Bool {
@@ -349,6 +374,9 @@ final class VaultStore {
             return next
         }
         noteTags = Dictionary(noteTags.map { key, tags in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, tags) }, uniquingKeysWith: { a, _ in a })
+        if opens.keys.contains(where: { $0.hasPrefix(prefix) }) {
+            saveOpens(Dictionary(opens.map { key, at in (key.hasPrefix(prefix) ? destination + "/" + key.dropFirst(prefix.count) : key, at) }, uniquingKeysWith: max))
+        }
         if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
         onLocalChange?()
@@ -377,6 +405,12 @@ final class VaultStore {
 
     /// A file moved: the old row goes, the new one comes in at the top.
     private func replace(_ old: String, with new: String) {
+        if let at = opens[old] {
+            var next = opens
+            next[old] = nil
+            next[new] = at
+            saveOpens(next)
+        }
         notes.removeAll { $0.path == old }
         noteTags[old] = nil
         Task.detached(priority: .background) { await NoteSearchIndex.remove(old) }

@@ -119,9 +119,18 @@ struct TypeCollection: View {
 }
 
 extension NoteListScreen.Sort {
-    /// A type's notes in this order: by title, or by when they last changed.
-    func ordered(_ notes: [NoteSummary]) -> [NoteSummary] {
+    /// A type's notes in this order: by title, by when they last changed,
+    /// or by when this device last opened them (never opened ones follow,
+    /// newest edit first).
+    func ordered(_ notes: [NoteSummary], opened: [String: Date] = [:]) -> [NoteSummary] {
         switch field {
+        case .opened:
+            notes.sorted {
+                let a = opened[$0.path] ?? .distantPast, b = opened[$1.path] ?? .distantPast
+                if a != b { return a > b }
+                if $0.modified != $1.modified { return $0.modified > $1.modified }
+                return $0.path < $1.path
+            }
         case .title:
             notes.sorted {
                 let order = $0.displayTitle.localizedStandardCompare($1.displayTitle)

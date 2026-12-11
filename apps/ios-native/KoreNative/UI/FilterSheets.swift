@@ -38,7 +38,8 @@ private struct ChoiceRow: View {
     }
 }
 
-/// Sort by Last updated or Title, then the direction. Choices apply at once
+/// Sort by Last updated, Last opened or Title, then the direction (Last
+/// opened has none: recent first). Choices apply at once
 /// and the sheet stays, so a field and its direction are one visit.
 struct SortSheet: View {
     @Binding var sort: NoteListScreen.Sort
@@ -49,9 +50,13 @@ struct SortSheet: View {
             List {
                 Section {
                     field("Last updated", .updated)
+                    field("Last opened", .opened)
                     field("Title", .title)
-                } header: { SectionTitle(text: "Sort by") }
-                Section {
+                } header: { SectionTitle(text: "Sort by") } footer: {
+                    // A field that reads one way has no Order row; the footer moves up with it.
+                    if sort.field == .opened { pinnedFooter }
+                }
+                if sort.field != .opened { Section {
                     Picker("Order", selection: Binding(get: { sort.ascending }, set: { sort = NoteListScreen.Sort(sort.field, ascending: $0) })) {
                         Text(sort.field == .updated ? "Newest first" : "A to Z").tag(sort.field == .title)
                         Text(sort.field == .updated ? "Oldest first" : "Z to A").tag(sort.field == .updated)
@@ -59,11 +64,7 @@ struct SortSheet: View {
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
-                } header: { SectionTitle(text: "Order") } footer: {
-                    Text("Pinned notes always stay on top.")
-                        .font(.inter(13))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                }
+                } header: { SectionTitle(text: "Order") } footer: { pinnedFooter } }
             }
             .koreList()
             .navigationTitle("Sort")
@@ -77,6 +78,12 @@ struct SortSheet: View {
         }
         .presentationDetents([.medium])
         .koreFeedback(.selection, trigger: sort)
+    }
+
+    private var pinnedFooter: some View {
+        Text("Pinned notes always stay on top.")
+            .font(.inter(13))
+            .foregroundStyle(Color(token: Tokens.textMuted))
     }
 
     private func field(_ title: String, _ field: NoteListScreen.Sort.Field) -> some View {

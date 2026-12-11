@@ -124,16 +124,25 @@ struct NoteListScreen: View {
 
     /// The sort sheet's field and direction, stored as Kore stores them.
     enum Sort: String {
-        case updatedDesc = "updated-desc", updatedAsc = "updated-asc", titleAsc = "title-asc", titleDesc = "title-desc"
+        case updatedDesc = "updated-desc", updatedAsc = "updated-asc", openedDesc = "opened-desc", titleAsc = "title-asc", titleDesc = "title-desc"
 
-        enum Field { case updated, title }
-        var field: Field { self == .updatedDesc || self == .updatedAsc ? .updated : .title }
+        /// Last opened reads one way only: the notes opened least recently
+        /// are what Last updated, oldest first, already finds.
+        enum Field { case updated, opened, title }
+        var field: Field {
+            switch self {
+            case .updatedDesc, .updatedAsc: .updated
+            case .openedDesc: .opened
+            case .titleAsc, .titleDesc: .title
+            }
+        }
         var ascending: Bool { self == .updatedAsc || self == .titleAsc }
 
         init(_ field: Field, ascending: Bool) {
             switch (field, ascending) {
             case (.updated, false): self = .updatedDesc
             case (.updated, true): self = .updatedAsc
+            case (.opened, _): self = .openedDesc
             case (.title, true): self = .titleAsc
             case (.title, false): self = .titleDesc
             }
@@ -144,6 +153,7 @@ struct NoteListScreen: View {
             switch self {
             case .updatedDesc: "Last updated, newest first"
             case .updatedAsc: "Last updated, oldest first"
+            case .openedDesc: "Last opened"
             case .titleAsc: "Title, A to Z"
             case .titleDesc: "Title, Z to A"
             }
@@ -1070,6 +1080,8 @@ struct NoteListScreen: View {
             switch sort.field {
             case .updated:
                 if sort.ascending { notes.sort { $0.modified < $1.modified } }
+            case .opened:
+                notes = sort.ordered(notes, opened: store.opens)
             case .title:
                 notes.sort { sort.ascending ? titleOrder($0, $1) : titleOrder($1, $0) }
             }
@@ -1101,6 +1113,7 @@ struct NoteListScreen: View {
         .sorted { first, second in
             switch sort.field {
             case .updated: sort.ascending ? first.modified < second.modified : first.modified > second.modified
+            case .opened: (store.opens[first.path] ?? .distantPast, first.modified) > (store.opens[second.path] ?? .distantPast, second.modified)
             case .title: sort.ascending ? first.name.localizedStandardCompare(second.name) == .orderedAscending : second.name.localizedStandardCompare(first.name) == .orderedAscending
             }
         }

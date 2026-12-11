@@ -707,7 +707,7 @@ struct TypeNotesView: View {
         // A folder per note: only the notes whose folder sits in the home
         // are its folders (one filed elsewhere is no subfolder here).
         let typed = store.notes(ofType: type.key)
-        let all = sort.ordered(type.isFolderNoteHome ? typed.filter { type.holds(folder: $0.folder) } : typed)
+        let all = sort.ordered(type.isFolderNoteHome ? typed.filter { type.holds(folder: $0.folder) } : typed, opened: sort == .openedDesc ? store.opens : [:])
         let words = TypeSearch.words(query)
         let notes = words.isEmpty ? all : all.filter { TypeSearch.matches(words, title: $0.displayTitle, cells: cells($0)) }
         Group {

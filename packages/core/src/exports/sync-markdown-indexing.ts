@@ -598,8 +598,6 @@ export {
   listRecentNotes,
   buildTagTree,
   getTagTree,
-  listTagMentions,
-  type TagMention,
   splitTypesFromTags,
   filterTagTree,
   type TypeShelfEntry,

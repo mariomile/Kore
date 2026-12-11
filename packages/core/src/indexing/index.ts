@@ -242,7 +242,6 @@ export {
   type BacklinkSortDirection,
   type BacklinkSortField,
 } from './backlink-sort'
-export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
   getTagTree,

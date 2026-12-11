@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-11 — 0.197.0
+
+- Shipped #952 view-transition CSS scoped to html (faster style recalcs).
+
 ## 2026-12-11 — 0.196.0
 
 - Shipped #940 search palette / Graph freeze fixes, faster list pages.

@@ -1,5 +1,5 @@
 import {
-  foldTag,
+  tagDisplayName,
   startingValueKind,
   startingValueOf,
   isOptionColor,
@@ -334,45 +334,15 @@ export function schemaFromDrafts(drafts: readonly PropertyDraft[]): TagProperty[
   })
 }
 
-/** One tag a relation (or reverse) can point at. `key` is folded; `label` is display casing. */
+/** One type a relation (or reverse) can point at. `key` is folded; `label` is display. */
 export interface RelationTargetTag {
   key: string
   label: string
 }
 
 /**
- * Tags a relation can target: every tag on notes (the sidebar list) plus
- * typed collections that don't have rows yet. Display casing prefers the
- * spelling notes actually use.
- */
-export function relationTargetTags(
-  noteTags: readonly { tag: string }[],
-  typedKeys: readonly string[],
-): RelationTargetTag[] {
-  const labels = new Map<string, string>()
-  for (const key of typedKeys) {
-    if (key !== '') {
-      labels.set(key, key)
-    }
-  }
-  for (const { tag } of noteTags) {
-    const key = foldTag(tag)
-    if (key !== '') {
-      labels.set(key, tag)
-    }
-  }
-  const tags: RelationTargetTag[] = []
-  for (const [key, label] of labels) {
-    tags.push({ key, label })
-  }
-  tags.sort((left, right) => left.key.localeCompare(right.key))
-  return tags
-}
-
-/**
  * Labels for the relation Target / reverse Of select. A stored key that is
- * no longer in {@link tags} still appears so opening the dialog cannot drop
- * it; a key that is present keeps the notes’ preferred casing.
+ * no longer a type still appears so opening the dialog cannot drop it.
  */
 export function relationTargetSelectItems(
   tags: readonly RelationTargetTag[],
@@ -380,10 +350,10 @@ export function relationTargetSelectItems(
 ): Record<string, string> {
   const items: Record<string, string> = {}
   for (const tag of tags) {
-    items[tag.key] = `#${tag.label}`
+    items[tag.key] = tag.label
   }
   if (storedKey !== '' && !(storedKey in items)) {
-    items[storedKey] = `#${storedKey}`
+    items[storedKey] = tagDisplayName(storedKey)
   }
   return items
 }

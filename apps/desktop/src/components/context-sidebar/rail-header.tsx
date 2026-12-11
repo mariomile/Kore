@@ -27,7 +27,7 @@ export function RailHeader({
   children?: ReactNode
 }): ReactElement {
   return (
-    <header className="flex flex-none items-center gap-2.5 px-4 pt-3.5 pb-1.5">
+    <header className="flex flex-none items-center gap-2.5 px-4 pt-3.5 pb-1.5 group-data-[corner-toggle]/rail:pr-12">
       {leading ?? (
         <span
           aria-hidden

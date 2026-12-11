@@ -38,11 +38,19 @@ final class TypeLayoutsTests: XCTestCase {
         XCTAssertTrue(project.waitForExistence(timeout: 4), "no pinned Project type")
         project.tap()
         p(1.2)
+        // The views sheet: a view of that name, or a new one with that layout.
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch.tap()
         p(0.6)
-        let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
-        XCTAssertTrue(option.waitForExistence(timeout: 3), "no \(name) in the views menu")
-        option.tap()
+        let saved = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        if saved.waitForExistence(timeout: 1.5) {
+            saved.tap()
+        } else {
+            app.buttons["views-new"].firstMatch.tap()
+            p(0.6)
+            let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(layout.waitForExistence(timeout: 3), "no \(name) among the layouts")
+            layout.tap()
+        }
         p(1)
     }
 

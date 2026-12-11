@@ -45,11 +45,19 @@ final class TypeTableTests: XCTestCase {
     }
 
     private func choose(_ view: String) {
+        // The views sheet: a view of that name, or a new one with that layout.
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'View: '")).firstMatch.tap()
         p(0.6)
-        let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", view)).firstMatch
-        XCTAssertTrue(option.waitForExistence(timeout: 3), "no \(view) in the views menu")
-        option.tap()
+        let saved = app.buttons.matching(NSPredicate(format: "label == %@", view)).firstMatch
+        if saved.waitForExistence(timeout: 1.5) {
+            saved.tap()
+        } else {
+            app.buttons["views-new"].firstMatch.tap()
+            p(0.6)
+            let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", view)).firstMatch
+            XCTAssertTrue(layout.waitForExistence(timeout: 3), "no \(view) among the layouts")
+            layout.tap()
+        }
         p(1)
     }
 

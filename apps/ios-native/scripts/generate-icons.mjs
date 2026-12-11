@@ -115,6 +115,8 @@ const USED = [
   'ArrowRight',
   'SunDim',
   'TableView',
+  'BoardView',
+  'TimelineView',
   'Graph',
 ]
 

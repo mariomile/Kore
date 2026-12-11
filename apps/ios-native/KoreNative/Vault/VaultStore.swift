@@ -411,8 +411,13 @@ final class VaultStore {
     }
 
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
-    func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil) -> NoteSummary? {
+    /// `values` are fields it starts with (a board lane's, a calendar day's).
+    func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
         guard let path = try? vault.createNote(of: type, titled: title, in: folder) else { return nil }
+        if !values.isEmpty, let text = try? vault.read(path) {
+            let next = values.keys.sorted().reduce(text) { NoteText.settingProperty($0, key: $1, value: values[$1]) }
+            try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         noteTags[path] = [type.key]

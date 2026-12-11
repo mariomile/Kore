@@ -59,7 +59,7 @@ final class TypeTableTests: XCTestCase {
 
     private func personTable() {
         tap("Person")
-        if app.buttons["View: List"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
+        if app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3))
     }
 
@@ -104,21 +104,23 @@ final class TypeTableTests: XCTestCase {
 
     func testTypePageIsATable() {
         tap("Person")
-        // The view is kept per type: an earlier run may have left List.
-        if app.buttons["View: List"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
+        // The view is kept per type: an earlier run may have left Grid.
+        if app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3), "the view pill")
         XCTAssertTrue(shows("Title, Company"), "the header names the fields")
         shot("v30-type-table")
-        choose("List")
-        XCTAssertTrue(app.buttons["View: List"].firstMatch.waitForExistence(timeout: 3), "List is kept")
+        choose("Grid")
+        XCTAssertTrue(app.buttons["View: Grid"].firstMatch.waitForExistence(timeout: 3), "Grid is kept")
         XCTAssertTrue(shows("Alan Turing"))
-        shot("v30-type-list")
+        shot("v30-type-grid")
         choose("Table")
         XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3))
         tap("Back")
         tap("All notes")
         tap("Types")
         tap("Project")
+        // The layout is kept per type: an earlier run may have left another.
+        if !app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
         XCTAssertTrue(shows("Title, Status"))
         shot("v30-type-table-project")
         // The fields scroll sideways under Title.

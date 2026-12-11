@@ -7,6 +7,13 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.10 (2026-12-11)
+
+### New
+- A type's page opens as a Board, a Calendar, a Timeline or a Grid, as on the Mac. Board lanes follow a select, a status, a checkbox or a person; move a card with its menu, or add one straight into a lane.
+- Calendar shows the month with a dot on each day that has a note, and "New on" adds a note on the day you picked. Timeline lays notes out by date, zooms by week, month or quarter, and jumps back to today.
+- Grid shows each note as a card with its cover and fields.
+
 ## 0.3.9 (2026-12-11)
 
 ### New

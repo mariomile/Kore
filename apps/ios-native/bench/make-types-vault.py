@@ -112,7 +112,7 @@ with open(os.path.join(V, "Knowledge/Books/reading-list.csv"), "w") as f:
     f.write("title,author\nDesigning Data-Intensive Applications,Martin Kleppmann\n")
 
 with open(os.path.join(V, ".kore.json"), "w") as f:
-    json.dump({"pinned": [{"folder": "daily", "label": "Daily"}, {"folder": "Active/Projects"}, {"type": "person"}]}, f, indent=2)
+    json.dump({"pinned": [{"folder": "daily", "label": "Daily"}, {"folder": "Active/Projects"}, {"type": "person"}, {"type": "project"}]}, f, indent=2)
     f.write("\n")
 
 print(f"{len(types)} types, {len(notes)} notes in {V}")

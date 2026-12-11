@@ -1,0 +1,27 @@
+name: debug webkit (temporary)
+on:
+  push:
+    branches: [claude/project-thread-0crmv0]
+permissions:
+  contents: read
+jobs:
+  debug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kore/desktop exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} webkit
+      - run: pnpm exec vitest run --project browser apps/desktop/src/debug/select-stability.test.tsx
+        env:
+          KORE_TEST_BROWSER: webkit

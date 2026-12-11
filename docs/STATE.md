@@ -1,10 +1,11 @@
 # Kore working state
 
-## 2026-12-11 (later): Kore Native About this note and What's new, in progress (branch claude/project-thread-8mb9ds, uncommitted)
+## 2026-12-11 (later): Kore Native 0.3.6, About this note, What's new, editor batch 2 (branch claude/project-thread-8mb9ds, not master)
 
-- About this note: `Vault/LatestDecision.swift` ports Tauri's latest-decision.ts (4 tests, mirrored from the TS ones, green); `UI/NoteAboutSheet.swift` adds the header, tasks, latest decision, agents (from agent ink, now kept a week: `AgentInk.weekMs`, `touches(of:)`) and "Ask about this note" (opens Chat with the note attached via `.koreAskAboutNote`). It is the first row of the ••• menu, hidden on templates. `KoreNativeUITests/NoteAboutTests` written, not run yet.
-- What's new (Tauri #918 port): `Changelog.parse/compare/isUpdate/releases` in `UI/WhatsNew.swift`, a sheet with one card per release, an update toast in place of the sheet that used to open by itself, and the Settings row now opens a sheet. `CHANGELOG.md` is restructured into `## v (date)` with New / Faster / Fixed groups (75 bullets kept). `testflight.sh` refuses any other shape. `ChangelogTests` written; the run is blocked while a test agent's file is half-written. Bolt icon added by hand (the worktree's desktop icons predate #918).
-- Running in parallel: two agents are writing tests for the 150 untested UI rows. Next: fix their reds, then 0.3.6 to TestFlight.
+- About this note (first row of the ••• menu: tasks, latest decision via `Vault/LatestDecision.swift`, agents of the week, Ask about this note opening Chat with the note attached) and What's new (Tauri #918 port: `Changelog` in `UI/WhatsNew.swift`, update toast, Settings row; `CHANGELOG.md` in `## v (date)` with New / Faster / Fixed, enforced by `testflight.sh`).
+- Editor matrix `apps/ios-native/bench/editor-use-cases.md`: 476 rows, 0 untested (354 covered, 104 fixed, 13 manual, 5 decision). Root causes of batch 2 listed at its top. New suites `EditorUIRowsATests`, `EditorUIRowsBTests`, `EditorGestureATests`.
+- Verified: KoreNativeUnit 453 tests, 0 failures (fuzz 2000 included); UI tests EditorGestureATests, NoteAboutTests, WhatsNewTests green in light and dark (1 skipped: software keyboard). Commit a1a81b18.
+- Parity: the type editor (Tauri `TagConfigDialog`, #930 Target/Of rule) exists on Tauri iPhone and not on Native; noted in `bench/parity.md`. Next: port it, then pinch through time and trail.
 
 ## 2026-12-11: Kore Native 0.3.5 editor batch 1 (branch claude/project-thread-8mb9ds, not master)
 

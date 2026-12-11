@@ -30,6 +30,7 @@ import {
   type LooseFile,
   type FolderTreeFolder,
 } from '@kore/core'
+import { useFocusOnMount } from '@/hooks/use-focus-on-mount'
 import { Check, Settings, Sliders } from '@/components/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TagConfigDialog } from '@/components/tags/tag-config-dialog'
@@ -551,11 +552,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
     scrollToIndex,
   })
 
-  // Move focus into the surface on mount so the shortcuts work the moment you
-  // navigate here, without first clicking the list (mirrors the Tasks view).
-  useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true })
-  }, [])
+  useFocusOnMount(rootRef)
 
   // Exactly one selected row is the side peek: the context rail previews it
   // (Details has nothing else to say on this route). Cleared on the way out.

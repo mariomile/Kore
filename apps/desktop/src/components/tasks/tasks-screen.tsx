@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,6 +7,7 @@ import {
   type ReactElement,
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useFocusOnMount } from '@/hooks/use-focus-on-mount'
 import { Archive, CalendarClock, Checklist, Flag, List, Plus, SearchOff } from '@/components/icons'
 import {
   countTasksByView,
@@ -368,12 +368,9 @@ export function TasksScreen(): ReactElement {
     [settings.dateFormat],
   )
 
-  // Move focus into the Tasks surface on mount so the shortcuts work the moment
-  // you navigate here — without it, focus would linger on the sidebar link that
-  // navigated, where the scoping guard (rightly) backs the shortcuts off.
-  useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true })
-  }, [])
+  // Without it, focus would linger on the sidebar link that navigated, where
+  // the scoping guard (rightly) backs the shortcuts off.
+  useFocusOnMount(rootRef)
 
   return (
     <div

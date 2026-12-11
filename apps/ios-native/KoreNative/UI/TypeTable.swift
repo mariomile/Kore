@@ -165,6 +165,8 @@ struct TypeTable: View {
     var hidden: Set<String> = []
     /// The columns that stay put (TypeViewState.frozen).
     var frozen = TypeViewState.frozenTitle
+    /// Rows from elsewhere (a base) in place of the type's notes.
+    var source: TypeSource?
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -205,9 +207,9 @@ struct TypeTable: View {
 
     var body: some View {
         let properties = type.properties
-        let notes = store.notes(ofType: type.key)
+        let notes = source?.notes ?? store.notes(ofType: type.key)
         let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let kept = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
+        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
         let found = TypeLens.search(kept, query, properties: properties)
         let words = TypeSearch.words(query)
         Group {
@@ -216,6 +218,10 @@ struct TypeTable: View {
             } else if found.isEmpty && !words.isEmpty {
                 EmptyState(title: "No matches", icon: "Search", message: "No \(type.name.lowercased()) has every word of \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.")
                     .padding(.top, 40)
+                    .frame(maxWidth: .infinity)
+            } else if found.isEmpty && source != nil {
+                EmptyState(title: "No notes", icon: "TableView", message: "No notes in this view.")
+                    .padding(.top, 60)
                     .frame(maxWidth: .infinity)
             } else if found.isEmpty && !lens.filters.isEmpty {
                 EmptyState(title: "No matches", icon: "Sliders", message: "No notes match this view.")
@@ -229,9 +235,9 @@ struct TypeTable: View {
                 table(groups(found), notes: found.map(\.note))
             }
         }
-        .task(id: notes.map(\.path) + [String(store.revision)]) {
+        .task(id: notes.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
             let vault = store.vault, paths = notes.map(\.path)
-            values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+            values = TypeSource.merged(await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value, source)
             loaded = true
         }
         .sheet(item: $editing) { target in
@@ -499,7 +505,9 @@ struct TypeTable: View {
         newTitle = nil
         newFocused = false
         guard !title.isEmpty else { return }
-        if store.newNote(of: type, titled: title) != nil {
+        if let source {
+            if source.create(title, [:]) != nil { Haptics.notify(.success) } else { writeFailed("Couldn't add \(title).") }
+        } else if store.newNote(of: type, titled: title) != nil {
             Haptics.notify(.success)
         } else {
             writeFailed("Couldn't add \(title).")
@@ -597,7 +605,7 @@ struct TypeTable: View {
     private func tapped(_ note: NoteSummary, _ property: SchemaProperty) {
         let target = CellTarget(note: note, property: property)
         let field = field(target)
-        guard field.typed else { open(note); return }
+        guard field.typed, source?.readOnly.contains(property.key) != true else { open(note); return }
         Haptics.selection()
         if field.kind == .checkbox {
             let on = field.value.map { $0 == .bool(true) || $0.text.lowercased() == "true" } ?? false

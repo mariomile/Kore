@@ -12,6 +12,8 @@ struct TypeArranged: View {
     let lens: SavedView
     /// Fields the cards leave out.
     var hidden: Set<String> = []
+    /// Rows from elsewhere (a base) in place of the type's notes.
+    var source: TypeSource?
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
@@ -19,10 +21,10 @@ struct TypeArranged: View {
     @State private var loaded = false
 
     var body: some View {
-        let notes = store.notes(ofType: type.key)
+        let notes = source?.notes ?? store.notes(ofType: type.key)
         let properties = type.properties
         let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let kept = TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
+        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
         let rows = TypeLens.search(kept, query, properties: properties)
         let shownType = type.showing(properties.filter { !hidden.contains($0.key) })
         Group {
@@ -41,9 +43,9 @@ struct TypeArranged: View {
                 TypeGallery(type: shownType, rows: rows, searching: !TypeSearch.words(query).isEmpty || !lens.filters.isEmpty, open: open)
             }
         }
-        .task(id: notes.map(\.path) + [String(store.revision)]) {
+        .task(id: notes.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
             let vault = store.vault, paths = notes.map(\.path)
-            values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+            values = TypeSource.merged(await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value, source)
             loaded = true
         }
     }
@@ -70,7 +72,7 @@ struct TypeArranged: View {
     /// A new note of the type with `fields` set, opened to write in.
     private func create(_ fields: [String: FrontmatterValue]) {
         Haptics.impact(.light)
-        if let note = store.newNote(of: type, values: fields) {
+        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
             open(note)
         } else {
             writeFailed("Couldn't create the note.")

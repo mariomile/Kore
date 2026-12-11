@@ -1242,7 +1242,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func styleEmbedLine(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool) -> Bool {
         guard lineText.contains("![[") || lineText.contains("<iframe") else { return false }
         let block: EmbedBlock
-        if let embed = EmbedSyntax.noteEmbed(lineText) {
+        if let base = EmbedSyntax.baseEmbed(lineText) {
+            let key = "b:\(base.target)#\(base.view ?? "")"
+            block = EmbedBlock(.web(WebSpec(key: key, source: .base(base.target, view: base.view), height: embeds.height(key) ?? 200)), width: contentWidth)
+        } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
         } else if let file = EmbedSyntax.fileEmbed(lineText) {
             block = EmbedBlock(.file((file as NSString).lastPathComponent), width: contentWidth)

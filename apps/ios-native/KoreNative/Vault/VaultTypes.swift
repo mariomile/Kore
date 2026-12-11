@@ -269,7 +269,7 @@ enum TypeYAML {
     }
 
     /// Where `key:` ends in a line, outside quotes and brackets.
-    private static func keyColon(_ line: String) -> String.Index? {
+    static func keyColon(_ line: String) -> String.Index? {
         var quote: Character?
         var idx = line.startIndex
         while idx < line.endIndex {
@@ -308,7 +308,7 @@ enum TypeYAML {
     }
 
     /// Splits a flow collection's inside on its top-level commas.
-    private static func split(_ s: String) -> [String] {
+    static func split(_ s: String) -> [String] {
         var parts: [String] = [], current = "", depth = 0
         var quote: Character?
         for c in s {
@@ -328,7 +328,7 @@ enum TypeYAML {
         return parts
     }
 
-    private static func unquote(_ s: String) -> String {
+    static func unquote(_ s: String) -> String {
         if s.count >= 2, s.hasPrefix("\""), s.hasSuffix("\"") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "\\\"", with: "\"") }
         if s.count >= 2, s.hasPrefix("'"), s.hasSuffix("'") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'") }
         return s

@@ -65,7 +65,8 @@ struct CanvasDocument: Equatable, Sendable {
 
     static func displayName(_ path: String) -> String {
         let name = (path as NSString).lastPathComponent
-        return name.lowercased().hasSuffix(".canvas") ? String(name.dropLast(7)) : name
+        for ext in [".canvas", ".base"] where name.lowercased().hasSuffix(ext) { return String(name.dropLast(ext.count)) }
+        return name
     }
 
     // MARK: Reading

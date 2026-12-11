@@ -17,12 +17,20 @@ import Foundation
 ///
 /// One `sync` runs at a time (the caller makes sure), so a pull never
 /// mistakes this device's own write for someone else's.
+/// The parts of Kore Cloud note sync needs, so tests can stand in for it.
+protocol CloudNotesAPI: Sendable {
+    func changes(since: Int, limit: Int) async throws -> CloudChangePage
+    func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult
+}
+
+extension CloudClient: CloudNotesAPI {}
+
 actor CloudSyncEngine {
     enum Paused: Equatable, Sendable {
         /// Changes from Kore Cloud would delete `deleted` of `tracked` notes here.
         case incoming(deleted: Int, tracked: Int)
-        /// This iPhone would delete them in Kore Cloud.
-        case outgoing(deleted: Int, tracked: Int)
+        /// This iPhone would delete them in Kore Cloud; `paths` are the ones held here.
+        case outgoing(deleted: Int, tracked: Int, paths: [String])
     }
 
     /// Largest note Kore Cloud stores (D1 caps a row at 2 MB).
@@ -31,9 +39,11 @@ actor CloudSyncEngine {
     private static let page = 200
 
     private enum Pending { case local, merged(String) }
-    private enum Local { case missing, unreadable, text(String, modifiedMs: Int64?) }
+    /// `evicted`: iOS moved the note to iCloud, a placeholder stands in for
+    /// it. It is still there, only not downloaded: never a deletion.
+    private enum Local { case missing, evicted, unreadable, text(String, modifiedMs: Int64?) }
 
-    private let cloud: CloudClient
+    private let cloud: CloudNotesAPI
     private let vault: Vault
     private let state: CloudSyncState
     private var pending: [String: Pending] = [:]
@@ -45,15 +55,20 @@ actor CloudSyncEngine {
     private var agentWrites: [AgentWrite] = []
 
     init(access: CloudAccess, vault: Vault) {
-        cloud = CloudClient(access: access)
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access))
+    }
+
+    init(cloud: CloudNotesAPI, vault: Vault, state: CloudSyncState) {
+        self.cloud = cloud
         self.vault = vault
-        state = CloudSyncState(for: access)
+        self.state = state
     }
 
     /// Pull what changed in Kore Cloud, find what changed here, push it.
     /// `confirmDeletions` is the user's yes to a paused mass deletion.
     func sync(confirmDeletions: Bool = false, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
         confirmed = confirmDeletions
+        if confirmDeletions { state.holdingDeletions = false }
         paused = nil
         defer {
             confirmed = false
@@ -79,7 +94,12 @@ actor CloudSyncEngine {
 
     private func read(_ path: String) -> Local {
         let url = vault.url(for: path)
-        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            if FileManager.default.fileExists(atPath: Vault.evicted(url).path) { return .evicted }
+            // Only a note truly gone reads as missing; an unreachable vault
+            // folder is not a vault with no notes.
+            return vault.isTrulyAbsent(path) ? .missing : .unreadable
+        }
         guard let source = try? String(contentsOf: url, encoding: .utf8) else { return .unreadable }
         return .text(source, modifiedMs: Self.modifiedMs(url))
     }
@@ -121,8 +141,8 @@ actor CloudSyncEngine {
         case .local: local = read(path)
         }
         switch local {
-        case .unreadable:
-            return nil // not UTF-8: leave it, on both sides
+        case .unreadable, .evicted:
+            return nil // not UTF-8, or not downloaded: leave it, on both sides
         case .missing:
             return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version) }
         case .text(let source, let modifiedMs):
@@ -198,13 +218,33 @@ actor CloudSyncEngine {
 
     private func push(_ entries: [String: Pending]) async throws {
         var writes = entries.compactMap { outgoing($0.key, $0.value) }
+        // Every deletion decided as one set before anything goes (Kore's
+        // createDeletionHold): a mass deletion, or any deletion once Kore
+        // Cloud has held some, stays here until the user says yes.
+        if !confirmed {
+            var hold = DeletionHold(holding: state.holdingDeletions)
+            let tracked = state.count
+            let (send, held) = hold.split(writes, isDeletion: { $0.source == nil }, tracked: tracked)
+            state.holdingDeletions = hold.holding
+            if !held.isEmpty {
+                paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.path).sorted())
+                for write in held { pending[write.path] = .local }
+            }
+            writes = send
+        }
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [CloudWrite] = []
             for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
                 let batch = Array(writes[start..<min(start + CloudClient.pushBatch, writes.count)])
                 let response = try await cloud.push(batch, confirmDeletions: confirmed)
-                if let held = response.paused { paused = .outgoing(deleted: held.deleted, tracked: held.tracked) }
+                if let held = response.paused {
+                    state.holdingDeletions = true
+                    let paths = zip(batch, response.results).compactMap { write, result -> String? in
+                        if case .rejected(CloudClient.massDeletion) = result { return write.path } else { return nil }
+                    }
+                    paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
+                }
                 for (write, result) in zip(batch, response.results) {
                     if let retry = try settle(write, result) { retries.append(retry) }
                 }
@@ -242,7 +282,11 @@ actor CloudSyncEngine {
         var localMtime: Int64?
         switch local {
         case .text(let source, let mtime): (localSource, localMtime) = (source, mtime)
-        case .unreadable: return // leave a file we can't read alone
+        case .unreadable, .evicted:
+            // Leave a file we can't read alone; an evicted one is asked back
+            // from iCloud, and the next scan merges what changed meanwhile.
+            if case .evicted = local { try? FileManager.default.startDownloadingUbiquitousItem(at: vault.url(for: change.path)) }
+            return
         case .missing: break
         }
         let untouched = localSource != nil && base != nil && NoteMerge.same(localSource!, base!.source)
@@ -329,7 +373,14 @@ actor CloudSyncEngine {
             let mtime = Int64((file.modified.timeIntervalSince1970 * 1000).rounded())
             if state.entry(file.path)?.modifiedMs != mtime, pending[file.path] == nil { pending[file.path] = .local }
         }
+        // A note iOS evicted to iCloud is a hidden placeholder the listing
+        // skips: it is still there, so it is asked back, never deleted.
+        let evicted = vault.evictedNotePaths()
         for path in state.paths where !onDisk.contains(path) && pending[path] == nil {
+            if evicted.contains(path) {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: vault.url(for: path))
+                continue
+            }
             pending[path] = .local
         }
     }

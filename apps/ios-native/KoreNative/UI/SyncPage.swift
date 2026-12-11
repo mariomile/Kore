@@ -139,6 +139,19 @@ struct SyncPage: View {
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("sync-detail")
+                    if let paths = overview?.pausedDeletion?.paths, !paths.isEmpty {
+                        // What would go, so a yes is never blind.
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(paths.prefix(8), id: \.self) { path in
+                                Text(path).font(Font(Tokens.mono(12))).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1).truncationMode(.middle)
+                            }
+                            if paths.count > 8 {
+                                Text("and \((paths.count - 8).formatted()) more").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                            }
+                        }
+                        .padding(.top, Tokens.space1)
+                        .accessibilityIdentifier("sync-held-paths")
+                    }
                     if overview?.pausedDeletion != nil {
                         Button(role: .destructive) { confirmCloudDeletions = true } label: {
                             Text("Delete them anyway").font(.inter(14, .semibold)).frame(minHeight: 44).padding(.horizontal, Tokens.space2)
@@ -442,7 +455,8 @@ private struct SyncOverview {
     let tone: Tone
     var lastChangeAt: Date?
     var message: String?
-    var pausedDeletion: (deleted: Int, tracked: Int)?
+    /// `paths`: the notes held on this iPhone (an outgoing pause), to check before saying yes.
+    var pausedDeletion: (deleted: Int, tracked: Int, paths: [String])?
 
     var headline: String {
         switch tone {
@@ -466,8 +480,10 @@ private struct SyncOverview {
         case .failed(let message): self.init(tone: .error, message: message)
         case .paused(let held):
             switch held {
-            case .incoming(let deleted, let tracked), .outgoing(let deleted, let tracked):
-                self.init(tone: .paused, pausedDeletion: (deleted, tracked))
+            case .incoming(let deleted, let tracked):
+                self.init(tone: .paused, pausedDeletion: (deleted, tracked, []))
+            case .outgoing(let deleted, let tracked, let paths):
+                self.init(tone: .paused, pausedDeletion: (deleted, tracked, paths))
             }
         }
     }
@@ -491,7 +507,7 @@ private struct SyncOverview {
         }
     }
 
-    private init(tone: Tone, lastChangeAt: Date? = nil, message: String? = nil, pausedDeletion: (deleted: Int, tracked: Int)? = nil) {
+    private init(tone: Tone, lastChangeAt: Date? = nil, message: String? = nil, pausedDeletion: (deleted: Int, tracked: Int, paths: [String])? = nil) {
         self.tone = tone
         self.lastChangeAt = lastChangeAt
         self.message = message

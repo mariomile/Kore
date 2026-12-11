@@ -154,6 +154,10 @@ actor GitHubSyncEngine {
                 remote = try await fetchRemote()
             }
             guard let head = remote.head, let tree = remote.tree else { throw GitHubError.other("GitHub has no commit to sync with.") }
+            // A vault folder that is unavailable lists nothing: never read as every file deleted.
+            guard (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) != nil else {
+                throw GitHubError.other("The vault's folder isn't available right now. Nothing was synced.")
+            }
             let (local, tooLarge, unreadable) = scan()
             var plan = makePlan(remote: remote.files, local: local, leaving: unreadable)
 
@@ -238,6 +242,15 @@ actor GitHubSyncEngine {
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if values.isDirectory == true {
                 if !Self.entersFolder(path) { walker.skipDescendants() }
+                continue
+            }
+            // A file iOS evicted to iCloud (`.Name.md.icloud`) is still the
+            // user's: its real path is kept, never pushed as a deletion, and
+            // the placeholder itself never travels.
+            if values.isRegularFile == true, let logical = Vault.evictedName(url.lastPathComponent) {
+                let folder = (path as NSString).deletingLastPathComponent
+                unreadable.insert(folder.isEmpty ? logical : folder + "/" + logical)
+                try? FileManager.default.startDownloadingUbiquitousItem(at: url.deletingLastPathComponent().appendingPathComponent(logical))
                 continue
             }
             guard values.isRegularFile == true, Self.isSynced(path) else { continue }

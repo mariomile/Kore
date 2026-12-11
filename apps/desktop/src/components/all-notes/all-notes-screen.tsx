@@ -91,7 +91,6 @@ import { FolderSettingsMenu } from './folder-settings-menu'
 import { FolderSubfolders } from './folder-subfolders'
 import { NewFolderNoteButton } from './new-folder-note-button'
 import { NewNoteButton } from './new-note-button'
-import { TagMentionsSection } from './tag-mentions-section'
 import { TagTasksSection } from './tag-tasks-section'
 import { TagPageDescription } from './tag-page-description'
 import { TagPageTitle } from './tag-page-title'
@@ -629,7 +628,6 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
       </header>
       <TagPageDescription tag={tag} />
       <TagTasksSection tag={tag} />
-      <TagMentionsSection tag={tag} />
       {collectionAvailable && tag !== null ? (
         <div className="flex flex-none flex-wrap items-center justify-between gap-3 pb-3 pl-12 pr-7">
           <CollectionViewTabs

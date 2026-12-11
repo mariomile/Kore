@@ -51,6 +51,25 @@ export interface HostToolRunner {
   run: (request: HostToolRequest, signal?: AbortSignal) => Promise<HostToolOutcome>
 }
 
+/**
+ * A schema failure as one readable line (`limit: Too big…; description:
+ * Required`) rather than the validator's issue JSON: the model reads it to
+ * fix the call, and the transcript keeps it behind the failed chip.
+ */
+export function inputIssues(error: unknown): string {
+  const issues = (error as { issues?: unknown } | null)?.issues
+  if (!Array.isArray(issues) || issues.length === 0) {
+    return errorMessage(error)
+  }
+  return issues
+    .map((issue: { path?: unknown; message?: unknown }) => {
+      const path = Array.isArray(issue.path) ? issue.path.join('.') : ''
+      const message = typeof issue.message === 'string' ? issue.message : 'invalid'
+      return path === '' ? message : `${path}: ${message}`
+    })
+    .join('; ')
+}
+
 type AnyExecute = (input: unknown, options: ToolExecutionOptions<unknown>) => unknown
 
 /** Build the runner over `tools`, exposing only the `active` names. */
@@ -90,7 +109,7 @@ export async function createHostToolRunner(
     }
     return checked.success
       ? { name: entry.name, input: checked.value }
-      : { error: `Invalid input for ${request.name}: ${errorMessage(checked.error)}` }
+      : { error: `Invalid input for ${request.name}: ${inputIssues(checked.error)}` }
   }
 
   return {
@@ -166,7 +185,12 @@ export async function answerHostTool(
   }
   const outcome = await runner.run(request, signal)
   if (!outcome.ok) {
-    events.push({ type: 'tool-error', toolCallId: request.toolCallId, message: outcome.error })
+    events.push({
+      type: 'tool-error',
+      toolCallId: request.toolCallId,
+      toolName: request.name,
+      message: outcome.error,
+    })
     return { text: outcome.error, isError: true, events }
   }
   if (outcome.result !== null) {

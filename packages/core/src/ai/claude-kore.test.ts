@@ -94,7 +94,12 @@ describe('createClaudeKoreSession', () => {
       { type: 'event', event: { type: 'tool-call', call: { id: 'toolu_1', kind: 'read' } } },
       {
         type: 'event',
-        event: { type: 'tool-error', toolCallId: 'toolu_1', message: 'This note is private.' },
+        event: {
+          type: 'tool-error',
+          toolCallId: 'toolu_1',
+          toolName: 'read_note',
+          message: 'This note is private.',
+        },
       },
     ])
   })

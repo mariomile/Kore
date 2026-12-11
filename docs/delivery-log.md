@@ -7,7 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.194.0 (2026-12-11): #928 sidebar search height fix.
+- 0.194.0 (2026-12-11): #928 sidebar search height fix, #930 relation Target + dropdowns.
 - 0.193.0 (2026-12-11): #924 no strip when right sidebar closed, #926 tabs in sidebar full height.
 - 0.192.0 (2026-12-11): #916 smoother page changes + 120 Hz.
 - 0.191.0 (2026-12-11): #921 Terminal removed.

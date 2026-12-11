@@ -3,6 +3,7 @@
 ## 2026-12-11 — 0.194.0
 
 - Shipped #928 sidebar search keeps full height with Tabs in sidebar (Mac).
+- Shipped #930 relation Target lists only types with icons; dropdowns stay in window (Mac + iPhone).
 
 ## 2026-12-11 — 0.193.0
 

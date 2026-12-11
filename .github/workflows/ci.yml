@@ -367,7 +367,8 @@ jobs:
     timeout-minutes: 10
 
     if: always()
-    needs: [changes, node, test, test-webkit, test-webkit-macos, perf, rust, apple-rust, windows-rust]
+    needs:
+      [changes, node, test, test-webkit, test-webkit-macos, perf, rust, apple-rust, windows-rust]
 
     # A job skipped by `changes` passes; anything that failed or was cancelled,
     # or a `changes` that did not succeed (which would skip everything), fails.

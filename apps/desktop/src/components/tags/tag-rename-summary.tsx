@@ -79,6 +79,12 @@ export function TagRenameSummary({
             ? `${to} already exists: ${fromTag} merges into it in ${plural(changes, 'note', 'notes')}.`
             : `Changes ${plural(changes, 'note', 'notes')}.`}
       </li>
+      {plan.baseWrites.length > 0 ? (
+        <li>
+          {plural(plan.baseWrites.length, 'saved view filters', 'saved views filter')} by {fromTag}{' '}
+          and {plan.baseWrites.length === 1 ? 'follows' : 'follow'} the new name.
+        </li>
+      ) : null}
       {nested.length > 0 ? (
         <li>
           Nested tags follow:{' '}

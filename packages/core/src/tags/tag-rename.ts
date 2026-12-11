@@ -19,6 +19,11 @@ import { tagDefinitionPath } from './tag-type'
  * across thousands of notes, a noisy diff in every file the user never meant
  * to touch, and the vault has to stay byte-friendly for Obsidian and git.
  *
+ * Saved views (Obsidian `.base` files) filter by tag in their expressions,
+ * `file.hasTag("type/project")` or `file.tags.contains("type/project")`, so
+ * a rename rewrites those string literals too; otherwise the view of the
+ * renamed type comes back empty in Kore and in Obsidian alike.
+ *
  * Nested tags follow their parent, as in the sidebar's tree: renaming
  * `type/project` to `project` turns `type/project/client` into
  * `project/client`. Renaming onto a tag that already exists is a merge: the
@@ -86,6 +91,42 @@ export function renameTagInSource(source: string, rename: TagRename): string | n
     ? (renameBodyTags(afterFrontmatter, rewrite) ?? afterFrontmatter)
     : afterFrontmatter
   return afterBody === source ? null : afterBody
+}
+
+/**
+ * A tag-filter call in a `.base` expression and its argument list:
+ * `hasTag(...)` on its own, or `contains`/`containsAny`/`containsAll` called
+ * on `tags`. Arguments are plain string literals, never nested calls.
+ */
+const BASE_TAG_CALL = /(\bhasTag|\btags\.contains(?:Any|All)?)\(([^()]*)\)/g
+
+/** A quoted string literal inside a call's argument list. */
+const BASE_STRING = /(["'])((?:(?!\1)[^\\\n])*)\1/g
+
+/**
+ * `source` (a `.base` file's text) with the tag renamed in its tag filters,
+ * or `null` when no filter names it. Only the characters of each matching
+ * literal change, so the file's YAML and every other expression stay as
+ * written.
+ */
+export function renameTagInBaseSource(source: string, rename: TagRename): string | null {
+  const next = source.replaceAll(BASE_TAG_CALL, (call: string, callee: string, args: string) => {
+    const renamedArgs = args.replaceAll(
+      BASE_STRING,
+      (literal: string, quote: string, value: string) => {
+        const name = value.replace(/^#/, '')
+        if (!isTagName(name)) {
+          return literal
+        }
+        const renamed = renamedTagName(name, rename)
+        return renamed === null
+          ? literal
+          : `${quote}${value.slice(0, value.length - name.length)}${renamed}${quote}`
+      },
+    )
+    return renamedArgs === args ? call : `${callee}(${renamedArgs})`
+  })
+  return next === source ? null : next
 }
 
 /** One text replacement inside the frontmatter, in source offsets. */
@@ -255,6 +296,8 @@ export interface TagDefinitionMove {
 /** What a rename will do, computed before anything is written. */
 export interface TagRenamePlan {
   readonly writes: readonly TagRenameWrite[]
+  /** Saved views (`.base` files) whose tag filters name the tag. */
+  readonly baseWrites: readonly TagRenameWrite[]
   readonly moves: readonly TagDefinitionMove[]
   /**
    * Definitions that stay where they are because the renamed tag already has
@@ -279,6 +322,8 @@ export interface TagRenameInput {
   }[]
   /** Every tag in use, display casing. */
   readonly tags: readonly string[]
+  /** The `.base` files that may filter by the tag, with their current text. */
+  readonly bases?: readonly { readonly path: string; readonly source: string }[]
 }
 
 /** Plan `rename` over `input`. Pure: nothing is read or written. */
@@ -288,6 +333,13 @@ export function planTagRename(rename: TagRename, input: TagRenameInput): TagRena
     const after = renameTagInSource(note.source, rename)
     if (after !== null) {
       writes.push({ path: note.path, before: note.source, after })
+    }
+  }
+  const baseWrites: TagRenameWrite[] = []
+  for (const base of input.bases ?? []) {
+    const after = renameTagInBaseSource(base.source, rename)
+    if (after !== null) {
+      baseWrites.push({ path: base.path, before: base.source, after })
     }
   }
   const fromKey = foldTag(normalizeTagInput(rename.from))
@@ -330,6 +382,7 @@ export function planTagRename(rename: TagRename, input: TagRenameInput): TagRena
   }
   return {
     writes,
+    baseWrites,
     moves,
     keptDefinitions,
     nestedTags: nestedTags.sort(),

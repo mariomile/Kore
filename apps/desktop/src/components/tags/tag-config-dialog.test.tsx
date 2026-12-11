@@ -7,6 +7,7 @@ import type { FolderTreeFolder } from '@kore/core'
 import type { TagDefinitionState } from '@/lib/tags/tag-type-write'
 import { ChatContext, type ChatContextValue } from '@/providers/chat-context'
 import { RouterProvider, useRouter } from '@/routing/router'
+import { toast } from '@/components/ui/toast'
 import { TagConfigDialog } from './tag-config-dialog'
 
 /**
@@ -43,11 +44,21 @@ const definition = vi.hoisted(() => ({
     parents: [],
   } as TagDefinitionState,
 }))
+/** Definitions of other tags, by path: a rebind target that already has one. */
+const otherDefinitions = vi.hoisted(() => ({ current: new Map<string, TagDefinitionState>() }))
 const saveTagType = vi.hoisted(() => vi.fn(async () => {}))
 const invalidateQueries = vi.hoisted(() => vi.fn(async () => {}))
 
 vi.mock('@/lib/tags/tag-type-write', () => ({
-  readTagDefinition: async () => definition.current,
+  readTagDefinition: async (tag: string) => {
+    const path = `tags/${tag.toLowerCase()}.md`
+    const other = otherDefinitions.current.get(path)
+    if (other !== undefined) return other
+    // The configured tag reads its own definition; any other tag has none.
+    return path === definition.current.path
+      ? definition.current
+      : { ...definition.current, path, exists: false, properties: [] }
+  },
   saveTagType,
 }))
 const propertyUses = vi.hoisted(() => ({
@@ -73,6 +84,8 @@ vi.mock('@kore/core', async (importOriginal) => ({
   listTagParentCandidates: async () => parentCandidates.current,
   listNoteTags: async () => noteTagsRows.current,
   listTagOccurrences: async () => [],
+  listBaseFiles: async () => [],
+  indexNote,
   tagMemberFolders: async () => [{ path: 'Work/Clients', count: 12 }],
 }))
 vi.mock('@/hooks/use-folder-tree', () => {
@@ -94,9 +107,10 @@ vi.mock('@/lib/note-frontmatter', async (importOriginal) => ({
   commitNoteFrontmatter,
 }))
 const moveNoteCarryingSession = vi.hoisted(() => vi.fn(async () => {}))
+const indexNote = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/editor/move-note', () => ({ moveNoteCarryingSession }))
 vi.mock('@/providers/graph-provider', () => ({
-  useGraph: () => ({ graph: { root: '/g', generation: 7 } }),
+  useGraph: () => ({ graph: { root: '/g', generation: 7 }, indexGeneration: 3 }),
 }))
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
@@ -122,6 +136,8 @@ beforeEach(() => {
   invalidateQueries.mockClear()
   commitNoteFrontmatter.mockClear()
   moveNoteCarryingSession.mockClear()
+  indexNote.mockClear()
+  otherDefinitions.current = new Map()
 })
 
 describe('TagConfigDialog', () => {
@@ -715,6 +731,35 @@ describe('TagConfigDialog', () => {
       'tags/type/project.md',
       7,
     )
+    // The moved definition is re-filed under its new tag in the index.
+    expect(indexNote).toHaveBeenCalledWith('tags/type/project.md', { generation: 3 })
+  })
+
+  it('never binds over a tag that already has its own settings', async () => {
+    // A rename moved the definition to tags/company.md while the index still
+    // listed it under type/company: the banner must not wipe its fields.
+    noteTagsRows.current = [{ tag: 'Company', count: 123 }]
+    otherDefinitions.current.set('tags/company.md', {
+      path: 'tags/company.md',
+      exists: true,
+      needsConversion: false,
+      properties: [{ name: 'Website', key: 'website', type: 'url' }],
+      template: null,
+      folder: 'CRM/Companies',
+      icon: null,
+      parents: [],
+    })
+    definition.current = { ...definition.current, path: 'tags/type/company.md' }
+    const addToast = vi.spyOn(toast, 'add')
+    const view = await render(<Dialog tag="type/company" onClose={() => {}} />)
+
+    await view.getByRole('button', { name: 'Use #Company' }).click()
+
+    await expect
+      .poll(() => addToast.mock.calls.at(-1)?.[0])
+      .toMatchObject({ description: '#company already has its own settings.' })
+    expect(saveTagType).not.toHaveBeenCalled()
+    expect(moveNoteCarryingSession).not.toHaveBeenCalled()
   })
 
   it('gives fields a starting value and keeps a stored one', async () => {

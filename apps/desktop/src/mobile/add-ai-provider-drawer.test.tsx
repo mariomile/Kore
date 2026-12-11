@@ -62,6 +62,7 @@ async function typeKeyAndSubmit(key: string, submitLabel = 'Add provider') {
 
 async function selectAnthropic(): Promise<void> {
   await page.getByRole('combobox', { name: 'Provider' }).click()
+  await (await import('@/test-utils/setup-browser')).probeOptions('add-provider')
   await page.getByRole('option', { name: 'Anthropic' }).click()
 }
 

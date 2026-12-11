@@ -22,10 +22,10 @@ describe('cloudOverviewStatus', () => {
     })
     expect(
       cloudOverviewStatus(
-        { state: 'paused', direction: 'incoming', deleted: 120, tracked: 400 },
+        { state: 'paused', direction: 'incoming', deleted: 120, tracked: 400, paths: ['a.md'] },
         null,
       ).pausedDeletion,
-    ).toEqual({ direction: 'incoming', deleted: 120, tracked: 400 })
+    ).toEqual({ direction: 'incoming', deleted: 120, tracked: 400, paths: ['a.md'] })
   })
 })
 

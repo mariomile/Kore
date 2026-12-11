@@ -33,6 +33,7 @@ import {
 import { formatAgo } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
 import { CopyButton } from './copy-button'
+import { PausedDeletionList } from './paused-deletion-list'
 import { BrandMark } from './provider-brands'
 
 /**
@@ -131,8 +132,14 @@ export function SyncStatusHero({
           {statusDetail(primary, status, now)}
         </span>
         {status?.pausedDeletion !== undefined ? (
-          <div className="mt-2">
-            <Button size="sm" variant="destructive" onClick={onConfirmDeletions}>
+          <div className="mt-2 flex flex-col gap-2.5">
+            <PausedDeletionList paths={status.pausedDeletion.paths} />
+            <Button
+              size="sm"
+              variant="destructive"
+              className="self-start"
+              onClick={onConfirmDeletions}
+            >
               Delete them anyway
             </Button>
           </div>

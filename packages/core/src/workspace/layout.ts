@@ -25,7 +25,6 @@ export const workspaceSurfaceSchema = z.enum([
   'memory',
   'activity',
   'graphMap',
-  'terminal',
   'browser',
 ])
 
@@ -215,7 +214,7 @@ const openSearchTabStoredSchema = z.object({
 
 const openStaticSurfaceTabStoredSchema = z.object({
   kind: z.literal('surface'),
-  surface: z.enum(['tasks', 'insights', 'memory', 'activity', 'graphMap', 'terminal', 'browser']),
+  surface: z.enum(['tasks', 'insights', 'memory', 'activity', 'graphMap', 'browser']),
   pinned: z.boolean().catch(false),
 }) satisfies z.ZodType<OpenStaticSurfaceTab>
 
@@ -239,11 +238,43 @@ const openTabSchema: z.ZodType<OpenTab> = z.union([
   openStaticSurfaceTabStoredSchema,
 ])
 
-const openPaneSchema: z.ZodType<OpenPane> = z.object({
-  id: z.string().min(1),
-  tabs: z.array(openTabSchema).catch([]),
-  activeKey: z.string().nullable().catch(null),
-})
+/**
+ * The in-app terminal, removed 2026-12. A stored tab for it is dropped on its
+ * own (and stops being the active tab), so the rest of its pane survives
+ * instead of the whole list failing to parse.
+ */
+const RETIRED_SURFACE = 'terminal'
+
+function withoutRetiredTabs(pane: unknown): unknown {
+  if (typeof pane !== 'object' || pane === null || !('tabs' in pane) || !Array.isArray(pane.tabs)) {
+    return pane
+  }
+  const tabs: unknown[] = pane.tabs
+  return {
+    ...pane,
+    tabs: tabs.filter(
+      (tab) =>
+        !(
+          typeof tab === 'object' &&
+          tab !== null &&
+          'surface' in tab &&
+          tab.surface === RETIRED_SURFACE
+        ),
+    ),
+    ...('activeKey' in pane && pane.activeKey === `surface:${RETIRED_SURFACE}`
+      ? { activeKey: null }
+      : {}),
+  }
+}
+
+const openPaneSchema: z.ZodType<OpenPane> = z.preprocess(
+  withoutRetiredTabs,
+  z.object({
+    id: z.string().min(1),
+    tabs: z.array(openTabSchema).catch([]),
+    activeKey: z.string().nullable().catch(null),
+  }),
+)
 
 const openColumnSchema: z.ZodType<OpenColumn> = z.object({
   id: z.string().min(1),

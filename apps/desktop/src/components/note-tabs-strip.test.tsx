@@ -307,13 +307,6 @@ function Probe(): ReactElement {
       </button>
       <button
         type="button"
-        data-testid="open-terminal"
-        onClick={() => navigate({ kind: 'terminal' })}
-      >
-        terminal
-      </button>
-      <button
-        type="button"
         data-testid="open-chat-one"
         onClick={() => {
           chatStore.set('chat-1')
@@ -666,7 +659,6 @@ describe('workspace tabs', () => {
       ['open-tasks', 'Tasks'],
       ['open-insights', 'Insights'],
       ['open-graph', 'Graph'],
-      ['open-terminal', 'Terminal'],
       ['open-browser', 'Browser'],
     ] as const
 

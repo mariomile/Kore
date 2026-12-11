@@ -2,8 +2,7 @@
 //!
 //! Kore starts long-lived helpers that immediately start helpers of their
 //! own: an agent CLI (`claude`, `codex`, `cursor-agent`) spawns MCP servers
-//! and Node workers, and the in-app terminal's login shell runs whatever the
-//! user types into it. Signalling only the root leaves that whole subtree
+//! and Node workers. Signalling only the root leaves that whole subtree
 //! alive — reparented to `launchd`, invisible from the app, and holding its
 //! memory for the rest of the session. A handful of abandoned agent runs is
 //! enough to account for gigabytes of resident memory the user reads as
@@ -25,7 +24,7 @@
 //! so and is out of reach here by construction; nothing the agent CLIs run
 //! does that today.
 
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 /// How long the tree gets between `SIGTERM` and `SIGKILL`. Long enough for a
@@ -46,34 +45,6 @@ pub struct ProcessRow {
     /// Resident set size in kilobytes, as the OS reports it.
     pub rss_kb: u64,
     pub command: String,
-}
-
-/// A spawned child this process is responsible for reaping.
-///
-/// Implemented for [`std::process::Child`] here and for the in-app
-/// terminal's `portable_pty` child in `pty.rs`, so both kill paths share one
-/// termination sequence.
-pub trait ReapableChild {
-    /// The child's pid, or `None` once it has been reaped.
-    fn pid(&self) -> Option<u32>;
-    /// Reap without blocking; `true` once the child has exited.
-    fn try_reap(&mut self) -> bool;
-    /// Block until the child has exited and been reaped.
-    fn reap(&mut self);
-}
-
-impl ReapableChild for std::process::Child {
-    fn pid(&self) -> Option<u32> {
-        Some(self.id())
-    }
-
-    fn try_reap(&mut self) -> bool {
-        matches!(self.try_wait(), Ok(Some(_)) | Err(_))
-    }
-
-    fn reap(&mut self) {
-        let _ = self.wait();
-    }
 }
 
 /// Put `command`'s child in its own process group, so a later signal can
@@ -104,11 +75,9 @@ pub fn hide_console_window(command: &mut Command) -> &mut Command {
 
 /// Terminate `child` and everything it started. Idempotent: a child that has
 /// already exited is only reaped.
-pub fn terminate_tree(child: &mut impl ReapableChild) {
-    let Some(root) = child.pid() else {
-        return;
-    };
-    // The root is polled through `try_reap`, not through the process table:
+pub fn terminate_tree(child: &mut Child) {
+    let root = child.id();
+    // The root is polled through `try_wait`, not through the process table:
     // an exited-but-unreaped child is still a live pid to `kill(pid, 0)`.
     let descendants: Vec<u32> = tree_pids(&process_table(), root)
         .into_iter()
@@ -121,7 +90,7 @@ pub fn terminate_tree(child: &mut impl ReapableChild) {
 
     let deadline = Instant::now() + TERMINATE_GRACE;
     loop {
-        let root_done = child.try_reap();
+        let root_done = matches!(child.try_wait(), Ok(Some(_)) | Err(_));
         let survivors: Vec<u32> = descendants
             .iter()
             .copied()
@@ -140,7 +109,7 @@ pub fn terminate_tree(child: &mut impl ReapableChild) {
         }
         std::thread::sleep(POLL_INTERVAL);
     }
-    child.reap();
+    let _ = child.wait();
 }
 
 /// Snapshot `root`'s tree so it can be swept after `root` exits on its own.
@@ -321,7 +290,7 @@ fn signal_group(root: u32, signal: i32) {
 }
 
 /// Whether `pid` still exists. A zombie counts as alive, which is why the
-/// root is polled through [`ReapableChild::try_reap`] instead.
+/// root is polled through `try_wait` instead.
 fn is_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {

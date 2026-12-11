@@ -230,8 +230,7 @@ function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly 
  * The workspace sidebar's primary navigation (Daily notes, All notes, Tasks,
  * Chat, Graph, and Memory, shown only in a cyber-brain vault), in the
  * order the user dragged them into. Same closed-set contract as {@link sidebarSectionsSchema}: the rows live in the app, this
- * key only records their arrangement. The terminal is not a row: it opens as
- * a tab from the tab strip's "+" menu.
+ * key only records their arrangement.
  */
 // No "New note" entry: the tab strip's "+" and Mod-N already create one.
 const sidebarNavEnum = z.enum(['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'])

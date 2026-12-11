@@ -10,8 +10,7 @@ import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-v
 import { RouterAt, useRouter } from '@/routing/router'
 import { ScrollRestored } from '@/routing/scroll-restore'
 
-// The routes below are reached deliberately, never on boot, and one of them
-// (`terminal`) pulls xterm, 345 KB already minified. Statically imported they
+// The routes below are reached deliberately, never on boot. Statically imported they
 // all landed in `desktop-root`, which `warmPlatformRoot` fetches during
 // startup. The four eager ones above are the routes the app opens into (the
 // daily stream, a note, a search hand-off) and the chat the right rail shows,
@@ -74,11 +73,6 @@ const ActivityScreen = lazy(() =>
 )
 const SettingsScreen = lazy(() =>
   import('@/components/settings-screen').then((module) => ({ default: module.SettingsScreen })),
-)
-const TerminalScreen = lazy(() =>
-  import('@/components/terminal/terminal-screen').then((module) => ({
-    default: module.TerminalScreen,
-  })),
 )
 
 /**
@@ -214,8 +208,6 @@ function RouteView(): ReactElement | null {
       // Keyed by the focus so a new hand-off starts from that note's
       // neighborhood instead of whatever the screen was showing.
       return <GraphMapScreen key={route.focus ?? ''} focus={route.focus ?? null} />
-    case 'terminal':
-      return <TerminalScreen />
     case 'browser':
       // Owns no scroll container — the embedded webview covers its host.
       return <BrowserPane />

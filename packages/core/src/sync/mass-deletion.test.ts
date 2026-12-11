@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { createDeletionHold } from './mass-deletion'
 
-const isDeletion = (write: { deleted: boolean }) => write.deleted
-const writes = (deleted: number, kept: number) => [
-  ...Array.from({ length: deleted }, () => ({ deleted: true })),
-  ...Array.from({ length: kept }, () => ({ deleted: false })),
-]
+function isDeletion(write: { deleted: boolean }): boolean {
+  return write.deleted
+}
+
+function writes(deleted: number, kept: number): { deleted: boolean }[] {
+  return [
+    ...Array.from({ length: deleted }, () => ({ deleted: true })),
+    ...Array.from({ length: kept }, () => ({ deleted: false })),
+  ]
+}
 
 describe('createDeletionHold', () => {
   it('lets a few deletions through', () => {

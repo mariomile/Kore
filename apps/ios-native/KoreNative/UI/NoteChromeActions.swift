@@ -48,7 +48,7 @@ struct NoteChromeMenuItems: View {
             Haptics.impact(.light)
             model.togglePrivate()
         } label: {
-            Label(model.isPrivate ? "Make public" : "Make private", image: model.isPrivate ? "Globe" : "Lock")
+            Label(model.isPrivate ? "Unlock note" : "Lock note", image: "Lock")
         }
     }
 }

@@ -207,6 +207,8 @@ final class NoteChromeModel {
     @ObservationIgnored var relayout: () -> Void = {}
     /// Opens the find bar over the note (Find in Note, from its menu).
     @ObservationIgnored var find: () -> Void = {}
+    /// Focus mode began: the caret goes into the note and its block lights.
+    @ObservationIgnored var focusEditor: () -> Void = {}
     /// The type, tags and fields sit under the note's own `#` title line
     /// rather than above the text.
     var fieldsBelowTitle = false

@@ -1,4 +1,4 @@
-import { memo, useCallback, useSyncExternalStore, type ReactElement } from 'react'
+import { memo, useEffect, useState, type ReactElement } from 'react'
 import { cn } from '@/lib/utils'
 
 /** Scrolled past this, the veil is on; within it, the surface is at rest. */
@@ -26,35 +26,35 @@ interface ScrollVeilProps {
  * element's background — see `.app-scroll-veil`, which also says why there
  * is no blur). The veil only exists while the container is actually
  * scrolled — at rest it is hidden outright, so resting content stays crisp.
- * Scrolling re-renders nothing but the on/off flip: the scroll position is
- * an external store and the snapshot is the boolean.
+ * Scrolling re-renders nothing but the on/off flip.
+ *
+ * The offset is never read while rendering: a page that mounts lays out the
+ * whole page on that read (50-60 ms at 4x CPU for a daily stream), and the
+ * frame lays it out again anyway. A mounted veil reads it a frame later,
+ * then on each scroll event, when the layout is already done.
  */
 export const ScrollVeil = memo(function ScrollVeil({
   scrollElement,
   className,
 }: ScrollVeilProps): ReactElement {
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      if (scrollElement === null) {
-        return () => {}
-      }
-      scrollElement.addEventListener('scroll', onStoreChange, { passive: true })
-      return () => {
-        scrollElement.removeEventListener('scroll', onStoreChange)
-      }
-    },
-    [scrollElement],
-  )
-  const getSnapshot = useCallback(
-    () => (scrollElement?.scrollTop ?? 0) > VEIL_THRESHOLD_PX,
-    [scrollElement],
-  )
-  const veiled = useSyncExternalStore(subscribe, getSnapshot)
+  const [veiled, setVeiled] = useState(false)
+  useEffect(() => {
+    if (scrollElement === null) {
+      return
+    }
+    const update = () => setVeiled(scrollElement.scrollTop > VEIL_THRESHOLD_PX)
+    const frame = requestAnimationFrame(update)
+    scrollElement.addEventListener('scroll', update, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      scrollElement.removeEventListener('scroll', update)
+    }
+  }, [scrollElement])
 
   return (
     <div
       aria-hidden
-      data-veiled={veiled ? 'true' : undefined}
+      data-veiled={veiled && scrollElement !== null ? 'true' : undefined}
       className={cn('app-scroll-veil h-12', className)}
     />
   )

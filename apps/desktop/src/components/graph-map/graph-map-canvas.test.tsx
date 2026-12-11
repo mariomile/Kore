@@ -7,13 +7,13 @@ const observed = vi.hoisted(() => ({ frames: 0, settled: false }))
 vi.mock('@/lib/graph-frame-scheduler', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/graph-frame-scheduler')>()
   return {
-    createGraphFrameScheduler: (renderFrame: () => boolean) =>
+    createGraphFrameScheduler: (renderFrame: () => boolean, surface?: Element) =>
       actual.createGraphFrameScheduler(() => {
         observed.frames += 1
         const moving = renderFrame()
         observed.settled = !moving
         return moving
-      }),
+      }, surface),
   }
 })
 

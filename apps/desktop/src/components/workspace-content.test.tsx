@@ -118,6 +118,8 @@ vi.mock('@/providers/sidebar-provider', () => ({
     toggleFocusMode: vi.fn(),
     setContextRailAvailable,
   }),
+  // The tab strip, the sidebar and the context card read the setting.
+  useTabsInSidebar: () => false,
 }))
 // The asides mount resize handles, which read the persisted widths. The
 // query key rides along for modules deeper in the import graph (graph boot).

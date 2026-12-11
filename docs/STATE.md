@@ -3,6 +3,7 @@
 ## 2026-12-11 — 0.193.0
 
 - Shipped #924 closed right sidebar leaves no empty strip (Mac).
+- Shipped #926 Tabs in sidebar: tab bar removed, full-height pages, toggles moved (Mac).
 
 ## 2026-12-11 — 0.192.0
 

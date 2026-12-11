@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-11 — 0.192.0
+
+- Shipped #916 no blank flash on page change (hold + fade), fields render with text, 120 Hz ProMotion drawing on Mac.
+
 ## 2026-12-11 — 0.191.0
 
 - Shipped #921 built-in Terminal removed; open Terminal tabs close on load.

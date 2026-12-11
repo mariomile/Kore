@@ -1576,16 +1576,16 @@ html:root {
 /* Editor image lightbox: zoom the clicked image into the full-window preview
    and back via the View Transition API (an instant swap where unsupported).
    The root snapshot is suppressed so only the image animates. */
-::view-transition-old(root),
-::view-transition-new(root) {
+html::view-transition-old(root),
+html::view-transition-new(root) {
   animation-duration: 0s;
 }
-::view-transition-group(kore-image-lightbox) {
+html::view-transition-group(kore-image-lightbox) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-::view-transition-old(kore-image-lightbox),
-::view-transition-new(kore-image-lightbox) {
+html::view-transition-old(kore-image-lightbox),
+html::view-transition-new(kore-image-lightbox) {
   height: 100%;
   object-fit: contain;
   overflow: clip;

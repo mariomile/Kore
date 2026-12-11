@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-11 — 0.194.0
+
+- Shipped #928 sidebar search keeps full height with Tabs in sidebar (Mac).
+
 ## 2026-12-11 — 0.193.0
 
 - Shipped #924 closed right sidebar leaves no empty strip (Mac).

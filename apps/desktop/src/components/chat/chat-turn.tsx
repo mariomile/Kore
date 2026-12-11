@@ -7,6 +7,7 @@ import {
 } from '@kore/core'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent, MessageFooter, MessageGroup } from '@/components/ui/message'
+import { useAnswerLinkNavigation } from '@/editor/use-answer-link-navigation'
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
 import { assistantReplyMarkdown } from '@/lib/chat-copy'
 import { ChatActivityFold } from './chat-activity-fold'
@@ -91,6 +92,7 @@ interface ChatTurnProps {
  */
 export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
   const navigateWikiLink = useWikiLinkNavigation(null)
+  const navigateAnswerLink = useAnswerLinkNavigation(navigateWikiLink)
   const replyMarkdown = turn.status === 'done' ? assistantReplyMarkdown(turn) : null
 
   return (
@@ -135,6 +137,7 @@ export function ChatTurn({ turn }: ChatTurnProps): ReactElement {
                 part={block.part}
                 status={turn.status}
                 onWikiLinkClick={navigateWikiLink}
+                onNoteLinkClick={navigateAnswerLink}
               />
             ),
           )}

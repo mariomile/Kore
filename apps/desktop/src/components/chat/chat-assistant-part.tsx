@@ -16,6 +16,7 @@ interface ChatAssistantPartProps {
   part: Exclude<AssistantPart, { kind: 'step' }>
   status: ChatTurn['status']
   onWikiLinkClick: (options: { target: string; openInSplit: boolean }) => void
+  onNoteLinkClick: (options: { href: string; openInSplit: boolean }) => void
 }
 
 /**
@@ -26,6 +27,7 @@ export function ChatAssistantPart({
   part,
   status,
   onWikiLinkClick,
+  onNoteLinkClick,
 }: ChatAssistantPartProps): ReactElement {
   const deferredText = useDeferredValue(part.kind === 'text' ? part.text : '')
 
@@ -47,6 +49,7 @@ export function ChatAssistantPart({
                     key={segmentIndex}
                     content={segment.text}
                     onWikiLinkClick={onWikiLinkClick}
+                    onNoteLinkClick={onNoteLinkClick}
                     className="kore-chat-message text-sm"
                   />
                 ),

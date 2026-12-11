@@ -7,6 +7,21 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.12 (2026-12-11)
+
+### New
+- Bases open as database pages, as on the Mac: a .base file shows its views as a table, a board or a gallery, with its filters, sorts and formulas. Rename, add or delete a view, change its sort, grouping, filters and columns, and the base file keeps the change.
+- Edit a base's cells and add a row from its table: the new note lands in the folder the base reads.
+- `![[Projects.base#View]]` in a note shows a card with that view's first notes and a button that opens the base.
+- A type's page has saved views: switch, add one with a layout, rename or delete it. View options filter by any field, sort by several, group, pick the shown fields and freeze columns.
+- A type's view inside a note: a collection shows as a live table, board, calendar or grid, with its own view options, and /Type inserts one.
+- Canvas boards open from links, embeds and the file list, with their cards, groups and arrows.
+
+### Fixed
+- Focus mode puts the caret after a note's properties, never inside them.
+- The relation picker no longer offers a note that is already linked.
+- On this day shows each note's first three lines in full, even when they are short.
+
 ## 0.3.11 (2026-12-11)
 
 ### New

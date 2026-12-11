@@ -136,7 +136,8 @@ extension Vault {
                   !key.isEmpty, !NoteField.reserved.contains(key), !claimed.contains(key) else { return nil }
             claimed.insert(key)
             let options = (map["options"] as? [Any])?.compactMap { $0 as? String } ?? []
-            return SchemaProperty(name: (map["name"] as? String) ?? key, key: key, type: type, options: options, target: map["target"] as? String)
+            return SchemaProperty(name: (map["name"] as? String) ?? key, key: key, type: type, options: options, target: map["target"] as? String,
+                                  colors: (map["colors"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String })
         }
     }
 

@@ -459,7 +459,8 @@ final class NoteTextView: UITextView {
             // Where the text ends now, from the laid-out lines: the content
             // size lags an edit, and the footer must never sit over a new
             // last line.
-            let textEnd = max(laidOutTextEnd(top: insets.top).map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
+            let laidOut = laidOutTextEnd(top: insets.top)
+            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + bodyMinHeight)
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: height)
             // The text can finish laying out after this pass (a card, a
             // byline measured): look again once it has, and move if it grew.
@@ -482,7 +483,12 @@ final class NoteTextView: UITextView {
             let contentEnd = textEnd + height + insets.bottom
             footerHoldBase = contentEnd
             footerHold = max(0, contentOffset.y + bounds.height - adjustedContentInset.bottom - contentEnd)
-            insets.bottom += height + footerHold
+            // The page ends below the footer: the room between the last line
+            // and the footer (the gap, or the body's least height on a short
+            // day) counts too, or the end of "On this day" stayed under the
+            // tab bar by that much.
+            let gap = laidOut.map { max(0, textEnd - $0) } ?? 0
+            insets.bottom += gap + height + footerHold
         }
         if textContainerInset != insets { textContainerInset = insets }
         placeBelowTitle(width: width)

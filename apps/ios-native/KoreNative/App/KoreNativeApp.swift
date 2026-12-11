@@ -144,7 +144,7 @@ struct KoreNativeApp: App {
                         tab = .daily
                         dailyPath = NavigationPath()
                         toToday += 1
-                    }, note: openNewNote)
+                    }, tasks: { tab = .tasks }, note: openNewNote, open: openNote(at:))
                 }
                 .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
                     ChatScreen(openNote: { path in

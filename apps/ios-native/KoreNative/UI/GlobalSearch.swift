@@ -73,7 +73,7 @@ private struct PullPan: UIGestureRecognizerRepresentable {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer, let root = pan.view else { return false }
             // A held block moves with the finger, downward too: never a pull.
-            guard !BlockDrag.holding else { return false }
+            guard !BlockDrag.holding, !HoldLink.holding else { return false }
             // Two fingers are a pinch (Daily's zoom to the month), not a pull.
             guard pan.numberOfTouches < 2 else { return false }
             let v = pan.velocity(in: root)
@@ -110,7 +110,7 @@ private struct PullPan: UIGestureRecognizerRepresentable {
         case .changed:
             // A block lifted, or a second finger down (a pinch), after the
             // pull began: the pull lets go.
-            if BlockDrag.holding || recognizer.numberOfTouches > 1 || PinchIn.recent {
+            if BlockDrag.holding || HoldLink.holding || recognizer.numberOfTouches > 1 || PinchIn.recent {
                 changed(0)
                 recognizer.isEnabled = false
                 recognizer.isEnabled = isEnabled

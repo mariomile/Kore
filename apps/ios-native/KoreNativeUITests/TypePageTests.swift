@@ -3,7 +3,7 @@ import XCTest
 /// Tauri #881 on the iPhone (bench/screenshots/v28-*): the type page's
 /// search narrows rows by title and cells, and a folder page shows its
 /// subfolders as cards with only its own notes. Run on bench/make-types-vault.py's
-/// vault; nothing here writes to it.
+/// vault (the New row test adds one note).
 ///
 ///     KORE_VAULT=<vault> KORE_SHOTS=<dir> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/TypePageTests
@@ -55,6 +55,24 @@ final class TypePageTests: XCTestCase {
         shot("v28-type-search")
         tap("Search Person", 0.8)
         XCTAssertTrue(shows("Alan Turing"), "closing the search keeps every row")
+    }
+
+    /// Tauri's table: tinted option badges, a "+ New" last row that adds a
+    /// note titled as typed, and a footer of counts.
+    func testTableNewRowAndFooter() {
+        tap("Person")
+        let count = app.staticTexts["table-count"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 4), "the footer shows")
+        let before = Int(count.label.split(separator: " ").first ?? "") ?? 0
+        XCTAssertTrue(shows("filled"), "a field's footer counts its values")
+        shot("b2-type-table")
+        app.buttons["table-new"].tap()
+        p(0.6)
+        app.typeText("Barbara Liskov\n")
+        p(1.5)
+        XCTAssertTrue(shows("Barbara Liskov"), "the new row's note is in the table")
+        XCTAssertEqual(app.staticTexts["table-count"].firstMatch.label, "\(before + 1) notes")
+        shot("b2-type-table-new")
     }
 
     func testFolderShowsDirectChildren() {

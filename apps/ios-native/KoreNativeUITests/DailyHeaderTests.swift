@@ -81,9 +81,11 @@ final class DailyHeaderTests: XCTestCase {
         let file = (env["KORE_VAULT"] ?? "") + "/daily/" + Date.now.formatted(.iso8601.year().month().day()) + ".md"
         let before = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
         XCTAssertTrue(before.contains("Send the Atlas brief"), "today's note has the task to drag")
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 324))
+        // Past the line's end: a hold there lifts the block (a hold on a
+        // word opens the link lens instead).
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 340, dy: 316))
         // Down and a little sideways: neither search nor the next day.
-        let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 280, dy: 440))
+        let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 360, dy: 420))
         start.press(forDuration: 0.7, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1.5)
         // The search sheet's own Cancel (the Notes tab keeps a search pill of its own).
@@ -95,6 +97,17 @@ final class DailyHeaderTests: XCTestCase {
             after.range(of: "Send the Atlas brief").map { $0.lowerBound > dentist.lowerBound } ?? false
         } ?? false
         XCTAssertTrue(moved, "the held task moved down:\n\(after.prefix(200))")
+    }
+
+    /// Holding a word opens the link lens; sliding down onto it never pulls
+    /// global search open (the lens sits below the word).
+    func testWordHoldSlidingDownDoesNotOpenSearch() {
+        launch()
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 316))
+        let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 400))
+        start.press(forDuration: 0.7, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        p(1.2)
+        XCTAssertFalse(app.buttons["Cancel"].exists, "the slide opened global search")
     }
 
     /// Selecting a block with the keyboard up (the page scrolled to the

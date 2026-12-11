@@ -7,6 +7,20 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.9 (2026-12-11)
+
+### New
+- New opens straight on a text field: type, pick Daily, Task or Note, and send. The line lands on today's daily, as a task for today, or as a new note titled by it. With nothing typed, the chips still open their screens and the mic records a memo.
+- In a type's table, select values show in their option's colour, a "+ New" last row adds a note titled as you type, and a footer counts the notes and how many fill each field.
+- A folder's title sits on one line in the top bar, with the folders above it and how many notes it holds.
+
+### Fixed
+- The tag list counts only the notes that are a tag, as the Mac does, so its numbers match the Types list. A #tag written inside a sentence no longer counts.
+- Holding a word and sliding down no longer opens search.
+- The end of On this day scrolls clear of the tab bar.
+- A folder of projects lists only the projects filed in it.
+- On this day shows a day's lines as one paragraph.
+
 ## 0.3.8 (2026-12-11)
 
 ### New

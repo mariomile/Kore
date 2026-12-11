@@ -117,7 +117,8 @@ extension VaultStore {
                 .replacingOccurrences(of: #"\*\*|__|`"#, with: "", options: .regularExpression)
             return line.isEmpty ? nil : line
         }
-        let out = lines.prefix(limit).joined(separator: "\n")
+        // One paragraph, as Tauri's card: the view cuts it at 3 lines.
+        let out = lines.prefix(limit).joined(separator: " ")
         return out.isEmpty ? note.preview : out
     }
 }

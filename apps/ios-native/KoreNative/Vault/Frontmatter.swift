@@ -150,6 +150,8 @@ struct SchemaProperty: Sendable, Hashable {
     let type: String
     let options: [String]
     let target: String?
+    /// Per-option colours (`{ Done: green }`), for select-like kinds.
+    var colors: [String: String] = [:]
 }
 
 /// What a tag declares: its fields and its icon.
@@ -171,7 +173,8 @@ extension Vault {
             guard let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return nil }
             let props = (object["properties"] as? [[String: Any]] ?? []).compactMap { raw -> SchemaProperty? in
                 guard let key = raw["key"] as? String, let type = raw["type"] as? String else { return nil }
-                return SchemaProperty(name: raw["name"] as? String ?? key, key: key, type: type, options: raw["options"] as? [String] ?? [], target: raw["target"] as? String)
+                return SchemaProperty(name: raw["name"] as? String ?? key, key: key, type: type, options: raw["options"] as? [String] ?? [], target: raw["target"] as? String,
+                                      colors: (raw["colors"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String })
             }
             return TagSchema(tag: tag, icon: object["icon"] as? String, properties: props)
         }

@@ -18,6 +18,33 @@ permissions:
   contents: read
 
 jobs:
+  # Decides which jobs this run needs (scripts/ci-plan.mjs), so a PR waits only
+  # for the checks its files can break. Pushes to master and manual runs run
+  # everything. A job skipped here still satisfies `all-green`; a failed
+  # `changes` does not.
+  changes:
+    name: detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.areas.outputs.app }}
+      rust: ${{ steps.areas.outputs.rust }}
+    steps:
+      # A pull_request checkout is the merge commit, so HEAD^1 is the base and
+      # the diff is exactly what the PR changes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed areas
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi \
+            | node scripts/ci-plan.mjs "$EVENT" | tee -a "$GITHUB_OUTPUT"
+
   node:
     name: lint
     runs-on: ubuntu-latest
@@ -54,6 +81,8 @@ jobs:
         run: pnpm build
 
   test:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +133,8 @@ jobs:
   # at a throttled CPU, against apps/desktop/e2e/perf-budgets.json.
   perf:
     name: performance gate
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -131,6 +162,8 @@ jobs:
 
   rust:
     name: fmt · clippy · test (Rust)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,6 +214,8 @@ jobs:
 
   apple-rust:
     name: check Apple Rust bindings
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -228,6 +263,8 @@ jobs:
   # PR instead of the next Windows installer build.
   windows-rust:
     name: clippy (Windows)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,11 +297,13 @@ jobs:
     timeout-minutes: 10
 
     if: always()
-    needs: [node, test, perf, rust, apple-rust, windows-rust]
+    needs: [changes, node, test, perf, rust, apple-rust, windows-rust]
 
+    # A job skipped by `changes` passes; anything that failed or was cancelled,
+    # or a `changes` that did not succeed (which would skip everything), fails.
     steps:
       - name: Verify that all jobs succeeded
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        if: ${{ needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           echo 'Some jobs did not succeed: ${{ toJSON(needs) }}'
           exit 1

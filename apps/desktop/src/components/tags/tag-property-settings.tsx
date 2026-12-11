@@ -1,6 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { listNoteTags, listTagTypes, rollupAggregationSchema } from '@kore/core'
+import { rollupAggregationSchema, tagDisplayName } from '@kore/core'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -9,18 +8,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useBridgeReady } from '@/hooks/use-bridge-ready'
-import { allNotesTagsQueryKey } from '@/lib/notes/all-notes-query'
-import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
-import { useGraph } from '@/providers/graph-provider'
+import { useTagIcons } from '@/hooks/use-tag-icons'
+import { useTypeShelves } from '@/hooks/use-type-shelves'
 import { PropertyOptionsField } from './property-options-field'
 import { StartingValueField } from './starting-value-field'
+import { TagIcon } from './tag-icon'
 import {
   draftOptionNames,
   FIELD_LABEL_CLASS,
   relationTargetSelectItems,
-  relationTargetTags,
   type PropertyDraft,
+  type RelationTargetTag,
 } from './tag-config-drafts'
 
 /** Capitalized once, for both the menu and the closed trigger. */
@@ -63,25 +61,30 @@ export function TagPropertySettings({
     draft.type === 'select' || draft.type === 'multiselect' || draft.type === 'status'
   const isRelation = draft.type === 'relation' || draft.type === 'relations'
   const keyOpen = keyEditing || keyInvalid
-  // Relation targets are every tag the sidebar lists, plus typed collections
-  // that don't have rows yet. `listTagTypes` alone misses a tag that exists
-  // on notes but has no `tags/<name>.md` yet (Amendment A).
-  const needsTargets = isRelation || draft.type === 'reverse'
-  const { graph } = useGraph()
-  const bridgeReady = useBridgeReady()
-  const { data: noteTags } = useQuery({
-    queryKey: allNotesTagsQueryKey(graph?.root),
-    queryFn: () => listNoteTags(),
-    enabled: needsTargets && bridgeReady && graph !== null,
-  })
-  const { data: tagTypes } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'tag-types'],
-    queryFn: () => listTagTypes(),
-    enabled: needsTargets && bridgeReady && graph !== null,
-  })
-  const targetTags = relationTargetTags(
-    noteTags ?? [],
-    (tagTypes ?? []).map((entry) => entry.tagKey),
+  // Relation targets are the sidebar's Types shelf, exactly: configured tags
+  // (one with no notes yet included), never the plain tags notes are about.
+  const targetTags: RelationTargetTag[] = useTypeShelves().types.map((node) => ({
+    key: node.key,
+    label: tagDisplayName(node.name),
+  }))
+  const icons = useTagIcons()
+  const targetItems = (storedKey: string): ReactElement => (
+    <>
+      {targetTags.map((entry) => (
+        <SelectItem key={entry.key} value={entry.key}>
+          <TagIcon icon={icons.get(entry.key)} className="size-3.5" emojiClassName="text-xs" />
+          {entry.label}
+        </SelectItem>
+      ))}
+      {/* A stored target that is no longer a type still shows, so opening
+          the dialog cannot silently drop it. */}
+      {storedKey !== '' && !targetTags.some((entry) => entry.key === storedKey) ? (
+        <SelectItem value={storedKey}>
+          <TagIcon icon={undefined} className="size-3.5" />
+          {tagDisplayName(storedKey)}
+        </SelectItem>
+      ) : null}
+    </>
   )
   return (
     <>
@@ -120,16 +123,7 @@ export function TagPropertySettings({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__any">Any note</SelectItem>
-              {targetTags.map((entry) => (
-                <SelectItem key={entry.key} value={entry.key}>
-                  #{entry.label}
-                </SelectItem>
-              ))}
-              {/* A stored target whose tag is gone still shows, so opening
-                  the dialog cannot silently drop it. */}
-              {draft.target !== '' && !targetTags.some((entry) => entry.key === draft.target) ? (
-                <SelectItem value={draft.target}>#{draft.target}</SelectItem>
-              ) : null}
+              {targetItems(draft.target)}
             </SelectContent>
           </Select>
         </label>
@@ -171,17 +165,7 @@ export function TagPropertySettings({
               <SelectTrigger className="flex-1" aria-label="Reverse type">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
-                {targetTags.map((entry) => (
-                  <SelectItem key={entry.key} value={entry.key}>
-                    #{entry.label}
-                  </SelectItem>
-                ))}
-                {draft.reverseTag !== '' &&
-                !targetTags.some((entry) => entry.key === draft.reverseTag) ? (
-                  <SelectItem value={draft.reverseTag}>#{draft.reverseTag}</SelectItem>
-                ) : null}
-              </SelectContent>
+              <SelectContent>{targetItems(draft.reverseTag)}</SelectContent>
             </Select>
           </label>
           <label className="flex items-center gap-2">

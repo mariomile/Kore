@@ -43,8 +43,8 @@ interface WorkspaceContentProps {
 
 /**
  * Everything inside the workspace's providers: two full-height sidebars — the
- * workspace rail on the left, the context rail (details, chat, calendar,
- * browser, terminal) on the right — and between them the content column.
+ * workspace rail on the left, the context rail (the open page's details) on
+ * the right — and between them the content column.
  * Both the content column and the context rail are a 44px band (tab bar /
  * panel switcher) over a floating card with all four corners rounded. A
  * sunken gutter keeps every card off the window's edges so collapsing a

@@ -613,7 +613,15 @@ export function CollectionTable({
         </span>
         {showAddColumn ? (
           <span className="flex h-full items-center justify-center border-r border-border transition-colors hover:bg-surface-hover/60">
-            <AddPropertyPopover onAdd={onAddProperty} onEditSchema={onEditSchema} />
+            <AddPropertyPopover
+              onAdd={onAddProperty}
+              onEditSchema={onEditSchema}
+              triggerLabel="Add property"
+              triggerTitle="Add a property"
+              triggerClassName="flex h-full w-full min-h-6 min-w-6 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text"
+            >
+              <Plus aria-hidden className="size-3.5" />
+            </AddPropertyPopover>
           </span>
         ) : null}
         <span aria-hidden className="h-full" />

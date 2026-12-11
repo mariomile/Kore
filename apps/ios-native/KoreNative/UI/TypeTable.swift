@@ -20,7 +20,7 @@ struct TypeCollection: View {
         self.open = open
         self.openFolder = openFolder
         _view = AppStorage(wrappedValue: type.key == "image" ? .grid : .table, "kore.type.view.\(type.key)")
-        _sort = AppStorage(wrappedValue: .titleAsc, "kore.type.sort.\(type.key)")
+        _sort = AppStorage(wrappedValue: .updatedDesc, "kore.type.sort.\(type.key)")
     }
 
     var body: some View {
@@ -95,7 +95,7 @@ struct TypeCollection: View {
                     sortOption(.updatedAsc, "Last updated, oldest first")
                 }
             } label: {
-                let lit = sort != .titleAsc
+                let lit = sort != .updatedDesc
                 KoreIcon(name: "Sliders", size: 18)
                     .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
                     .frame(width: 36, height: 36)

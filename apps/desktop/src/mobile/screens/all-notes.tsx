@@ -267,6 +267,7 @@ export function MobileAllNotes({
           files={pages}
           onOpenFile={openVaultFile}
           ranked={ranked}
+          onDeleted={removeDeletedRow}
         />
       ) : (
         <NoteRowList

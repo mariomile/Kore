@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { CheckCircle, Circle } from '@/components/icons'
-import type { OpenTask } from '@kore/core'
+import type { OpenTask, TaskPriority } from '@kore/core'
 import { getIsComposing } from '@meowdown/core'
 import { TaskText } from '@/components/tasks/task-text'
 import { formatShortDate } from '@/lib/dates'
@@ -8,6 +8,8 @@ import { taskKey } from '@/lib/tasks/task-identity'
 import { useTaskCheckboxToggle } from '@/lib/tasks/use-task-checkbox-toggle'
 import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/haptics'
+import { TaskHoldMenu } from '@/mobile/task-hold-menu'
+import { useLongPress } from '@/mobile/use-long-press'
 import { useSettings } from '@/providers/settings-provider'
 
 interface MobileTaskRowProps {
@@ -16,6 +18,10 @@ interface MobileTaskRowProps {
   showSource: boolean
   /** Open the quick-edit sheet for this task (V1 mobile: tap edits in place). */
   onEdit: (task: OpenTask) => void
+  /** Set the task's priority mark from its hold menu. */
+  onSetPriority: (task: OpenTask, priority: TaskPriority | null) => void
+  /** Open the note the task lives in, from its hold menu. */
+  onOpenNote: (path: string) => void
 }
 
 /**
@@ -25,13 +31,28 @@ interface MobileTaskRowProps {
  * rendered as markdown. A completed (struck) row stays visible until archived.
  * Tapping the row body gives the same light confirmation and opens the
  * quick-edit sheet instead of desktop's multi-select; there is no inline editor
- * on touch.
+ * on touch. Holding the row opens Kore Native's task menu (Edit, Priority,
+ * Open note).
  */
-export function MobileTaskRow({ task, showSource, onEdit }: MobileTaskRowProps): ReactElement {
+export function MobileTaskRow({
+  task,
+  showSource,
+  onEdit,
+  onSetPriority,
+  onOpenNote,
+}: MobileTaskRowProps): ReactElement {
   const { settings } = useSettings()
   const { toggle, isPending } = useTaskCheckboxToggle(task)
   const label = task.text || 'Empty task'
   const edit = (): void => onEdit(task)
+  // Holding the row opens its menu under the row's text; it stays mounted
+  // after the first hold so it can animate out.
+  const [heldRow, setHeldRow] = useState<HTMLElement | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const hold = useLongPress<HTMLDivElement>((body) => {
+    setHeldRow(body)
+    setMenuOpen(true)
+  })
 
   return (
     <li data-task-key={taskKey(task)} className="flex min-h-12 items-start bg-surface">
@@ -61,7 +82,12 @@ export function MobileTaskRow({ task, showSource, onEdit }: MobileTaskRowProps):
         role="button"
         tabIndex={0}
         aria-label={`Edit: ${label}`}
-        onClick={edit}
+        {...hold.handlers}
+        onClick={() => {
+          if (!hold.consumeClick()) {
+            edit()
+          }
+        }}
         onKeyDown={(event) => {
           if (getIsComposing()) {
             return
@@ -89,6 +115,17 @@ export function MobileTaskRow({ task, showSource, onEdit }: MobileTaskRowProps):
           </span>
         ) : null}
       </div>
+      {heldRow !== null ? (
+        <TaskHoldMenu
+          task={task}
+          anchor={heldRow}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          onEdit={edit}
+          onSetPriority={(priority) => onSetPriority(task, priority)}
+          onOpenNote={() => onOpenNote(task.notePath)}
+        />
+      ) : null}
     </li>
   )
 }

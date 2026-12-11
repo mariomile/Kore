@@ -1,8 +1,10 @@
 import { useState, type ReactElement } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from 'vitest-browser-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NoteRowList } from './note-row-list'
 import { SwipeableNoteRow, type NoteRowModel } from './swipeable-note-row'
+import { LONG_PRESS_MS } from './use-long-press'
 import { act } from '@/test-utils/act'
 
 vi.mock('@/providers/settings-provider', () => ({
@@ -14,6 +16,9 @@ vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
 }))
 vi.mock('@/mobile/use-reduced-motion', () => ({ usePrefersReducedMotion: () => true }))
+vi.mock('@/lib/read-existing-note-source', () => ({
+  readExistingNoteSource: async () => '# Alpha\n\nFirst line',
+}))
 
 const onOpen = vi.fn()
 const onTogglePin = vi.fn()
@@ -274,5 +279,47 @@ describe('NoteRowList', () => {
     )
 
     await expect.element(view.getByRole('button', { name: 'Delete Alpha' })).toBeInTheDocument()
+  })
+
+  it('lifts a held row into its peek with the quick actions', async () => {
+    const view = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NoteRowList rows={[row()]} onOpen={onOpen} onDeleted={() => {}} />
+      </QueryClientProvider>,
+    )
+    const rowButton = view.getByRole('button', { name: /Alpha.*First line/ })
+    await expect.element(rowButton).toBeInTheDocument()
+    const surface = rowButton.element()
+    const rect = surface.getBoundingClientRect()
+
+    await pointer(surface, 'pointerdown', rect.left + 40, rect.top + 32)
+    await expect
+      .element(view.getByRole('dialog', { name: 'Alpha' }), { timeout: 2000 })
+      .toBeInTheDocument()
+    await pointer(surface, 'pointerup', rect.left + 40, rect.top + 32)
+
+    for (const action of ['Open', 'Pin', 'Move to…', 'Copy Link', 'Share', 'Delete']) {
+      await expect.element(view.getByRole('button', { name: action, exact: true })).toBeVisible()
+    }
+    await view.getByRole('button', { name: 'Open', exact: true }).click()
+    expect(onOpen).toHaveBeenCalledWith('notes/alpha.md')
+  })
+
+  it('lets a moving finger scroll instead of lifting the row', async () => {
+    const view = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NoteRowList rows={[row()]} onOpen={onOpen} onDeleted={() => {}} />
+      </QueryClientProvider>,
+    )
+    const rowButton = view.getByRole('button', { name: /Alpha.*First line/ })
+    await expect.element(rowButton).toBeInTheDocument()
+    const surface = rowButton.element()
+    const rect = surface.getBoundingClientRect()
+
+    await pointer(surface, 'pointerdown', rect.left + 40, rect.top + 32)
+    await pointer(surface, 'pointermove', rect.left + 40, rect.top + 60)
+    await new Promise((resolve) => setTimeout(resolve, LONG_PRESS_MS + 100))
+
+    expect(view.getByRole('dialog').query()).toBeNull()
   })
 })

@@ -235,6 +235,7 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
           leading={leading}
           files={files}
           onOpenFile={openFolderFile}
+          onDeleted={removeDeletedRow}
         />
       ) : (
         <NoteRowList

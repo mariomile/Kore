@@ -21,6 +21,16 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
                 self?.onOpenLink(note.path)
             }, change: { [weak self] old, new in self?.replaceFence(old, with: new) }, height: height)
         }
+        web.makeBase = { [weak self] target, name, height in
+            guard let self, let store = chrome.store else { return CollectionCard.empty }
+            return BaseEmbedCard(target: target, view: name, store: store, open: { [weak self] note in
+                self?.flush()
+                self?.onOpenLink(note.path)
+            }, openBase: { [weak self] in
+                self?.flush()
+                self?.onOpenLink(name.map { target + "#" + $0 } ?? target)
+            }, height: height)
+        }
         view.webEmbeds = web
         self.web = web
         NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [weak self] _ in self?.noteCache = [:] }
@@ -118,7 +128,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             onOpenLink(heading.map { target + "#" + $0 } ?? target)
         case .file(let name):
             // A canvas opens as its board, as a `[[link]]` to it does.
-            if CanvasDocument.isCanvas(name) { flush(); onOpenLink(name); return }
+            if FileRoute.opens(name) { flush(); onOpenLink(name); return }
             guard let url = vault.attachmentURL(name) else { Haptics.notify(.warning); return }
             FilePreview.show(url, from: view)
         case .page:

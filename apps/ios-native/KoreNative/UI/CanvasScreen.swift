@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 /// A `.canvas` file pushed on a tab's stack.
-struct CanvasRoute: Hashable { let path: String }
 
 /// A JSON Canvas board (Obsidian's `.canvas`): its cards, groups and arrows
 /// on a board you pan and pinch. On the iPhone it is a view, as Tauri's is;
@@ -74,8 +73,8 @@ struct CanvasScreen: View {
     private func open(_ node: CanvasDocument.Node) {
         switch node.kind {
         case .file(let file, let subpath):
-            if CanvasDocument.isCanvas(file) {
-                openNote.route(CanvasRoute(path: file))
+            if FileRoute.opens(file) {
+                openNote.route(FileRoute.of(file))
             } else if file.lowercased().hasSuffix(".md") {
                 openNote(link: subpath.map { file + "#" + $0 } ?? file, in: store)
             } else {
@@ -315,12 +314,12 @@ private struct CanvasCard: View {
         } else {
             Button { open(node) } label: {
                 HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: CanvasDocument.isCanvas(file) ? "BoardView" : "Paperclip", size: 16)
+                    KoreIcon(name: CanvasDocument.isCanvas(file) ? "BoardView" : FileRoute.isBase(file) ? "TableView" : "Paperclip", size: 16)
                         .foregroundStyle(Color(token: Tokens.textMuted))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(CanvasDocument.isCanvas(file) ? CanvasDocument.displayName(file) : (file as NSString).lastPathComponent)
+                        Text(FileRoute.opens(file) ? CanvasDocument.displayName(file) : (file as NSString).lastPathComponent)
                             .font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                        Text(CanvasDocument.isCanvas(file) ? "Canvas" : file).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                        Text(CanvasDocument.isCanvas(file) ? "Canvas" : FileRoute.isBase(file) ? "Base" : file).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, Tokens.space4)

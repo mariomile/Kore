@@ -267,6 +267,8 @@ struct TypeViewOptionsSheet: View {
     let failed: (String) -> Void
     /// A collection fence in a note: everything is saved in the fence.
     var embedded = false
+    /// The notes to offer filter values from, when not the type's (a base's rows).
+    var members: [NoteSummary]?
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
@@ -333,7 +335,7 @@ struct TypeViewOptionsSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task(id: store.revision) {
-            let vault = store.vault, notes = store.notes(ofType: type.key)
+            let vault = store.vault, notes = members ?? store.notes(ofType: type.key)
             let values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: notes.map(\.path)) }.value
             rows = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
         }

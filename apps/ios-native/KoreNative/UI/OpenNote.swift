@@ -4,8 +4,8 @@ import SwiftUI
 /// stack installs its own, so a link opens in the tab you tapped it in.
 struct OpenNoteAction {
     let push: (NoteSummary) -> Void
-    /// Pushes a `.canvas` board.
-    var route: (CanvasRoute) -> Void = { _ in }
+    /// Pushes a file's own screen: a `.canvas` board, a `.base` database.
+    var route: (FileRoute) -> Void = { _ in }
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
     /// Opens a tapped `[[link]]`. A date (a chip) opens that day in Daily;
@@ -16,8 +16,10 @@ struct OpenNoteAction {
             IntentInbox.shared.day = day
             return
         }
-        if CanvasDocument.isCanvas(target) {
-            if let path = store.canvasPath(target) { route(CanvasRoute(path: path)) } else { Haptics.notify(.warning) }
+        if FileRoute.opens(target) {
+            // `[[Board.base#View]]` opens that view of the base.
+            let view = link.split(separator: "#", maxSplits: 1).dropFirst().first.map { String($0).trimmingCharacters(in: .whitespaces) }
+            if let path = store.filePath(target) { route(FileRoute.of(path, view: view)) } else { Haptics.notify(.warning) }
             return
         }
         if let note = store.resolve(link) {
@@ -61,8 +63,8 @@ extension VaultStore {
         return nil
     }
 
-    /// The `.canvas` file a link names: by vault path, else by file name.
-    func canvasPath(_ target: String) -> String? {
+    /// The `.canvas` or `.base` file a link names: by vault path, else by file name.
+    func filePath(_ target: String) -> String? {
         if exists(target) { return target }
         let name = (target as NSString).lastPathComponent.lowercased()
         return vault.files().first { ($0.path as NSString).lastPathComponent.lowercased() == name }?.path

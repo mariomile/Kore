@@ -40,6 +40,13 @@ enum EmbedSyntax {
         return target
     }
 
+    /// `![[Projects.base#View]]`: the base and the view it names.
+    static func baseEmbed(_ line: String) -> (target: String, view: String?)? {
+        guard let inner = wikiEmbedInner(line) else { return nil }
+        let (target, view) = split(inner)
+        return target.lowercased().hasSuffix(".base") ? (target, view) : nil
+    }
+
     private static func wikiEmbedInner(_ line: String) -> String? {
         let text = line.trimmingCharacters(in: .whitespaces)
         guard text.hasPrefix("![["), text.hasSuffix("]]"), text.count > 5 else { return nil }

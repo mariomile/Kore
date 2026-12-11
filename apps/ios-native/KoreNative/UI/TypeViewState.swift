@@ -81,6 +81,11 @@ final class TypeViewState {
         }
     }
 
+    /// Hidden fields read from where they are kept (a base's columns), not a change to write.
+    func adoptHidden(_ keys: [String]) {
+        hidden = keys
+    }
+
     func setHidden(_ keys: [String]) {
         hidden = keys
         if let onHidden { onHidden(keys) } else { defaults.set(keys, forKey: key("hidden")) }
@@ -164,5 +169,28 @@ extension SavedView {
     /// Lights the options button: a filter, a sort, or a table's grouping.
     var narrowed: Bool {
         !filters.isEmpty || !sorts.isEmpty || (tableGroup != nil && (view == .table || view == .timeline))
+    }
+}
+
+/// Rows a type page's table and cards show in place of a type's notes: a
+/// base's view, already filtered and sorted by the base engine, with its
+/// formula columns computed and kept read-only.
+struct TypeSource {
+    /// The rows, in the order to show them.
+    let notes: [NoteSummary]
+    /// Formula values per note path, laid over the notes' own fields.
+    let computed: [String: [String: FrontmatterValue]]
+    /// Fields a cell never edits (formulas): tapping one opens the note.
+    let readOnly: Set<String>
+    /// Bumped each time the rows are recomputed, so the views reload values.
+    let revision: Int
+    /// A new note for the view (title, then fields a board lane or the view implies).
+    let create: (String?, [String: FrontmatterValue]) -> NoteSummary?
+
+    static func merged(_ values: [String: [String: FrontmatterValue]], _ source: TypeSource?) -> [String: [String: FrontmatterValue]] {
+        guard let source, !source.computed.isEmpty else { return values }
+        var out = values
+        for (path, extra) in source.computed { out[path, default: [:]].merge(extra) { _, new in new } }
+        return out
     }
 }

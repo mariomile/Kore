@@ -19,6 +19,8 @@ final class WebEmbeds: NSObject {
     /// Makes a collection fence's live card (the editor knows the vault);
     /// the card reports its height through the closure it is given.
     var makeCollection: ((CollectionFence, @escaping (CGFloat) -> Void) -> any LiveCard)?
+    /// Makes an embedded base's card (`![[X.base#View]]`).
+    var makeBase: ((String, String?, @escaping (CGFloat) -> Void) -> any LiveCard)?
 
     private var cards: [String: any LiveCard] = [:]
     /// The live cards of the text, found again when `dirty`.
@@ -81,6 +83,8 @@ final class WebEmbeds: NSObject {
         let card: any LiveCard
         if case .collection(let fence) = spec.source, let makeCollection {
             card = makeCollection(fence) { measured(spec.key, $0) }
+        } else if case .base(let target, let view) = spec.source, let makeBase {
+            card = makeBase(target, view) { measured(spec.key, $0) }
         } else {
             let web = WebCard(spec: spec)
             web.onHeight = measured
@@ -155,7 +159,7 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
             web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
         case .mermaid(let source):
             web.loadHTMLString(Self.diagram(source, traits: traitCollection), baseURL: nil)
-        case .collection:
+        case .collection, .base:
             break
         }
     }

@@ -459,6 +459,23 @@ final class VaultStore {
         return note
     }
 
+    /// A note made from a base's view (new-note.ts): in the view's folder,
+    /// with the values and tags its filters imply.
+    func newNote(titled title: String, in folder: String, values: [String: FrontmatterValue], tags: [String]) -> NoteSummary? {
+        guard let path = try? vault.createNote(named: title, in: folder) else { return nil }
+        var all = values
+        if !tags.isEmpty { all["tags"] = .list(tags) }
+        if !all.isEmpty, let text = try? vault.read(path) {
+            let next = all.keys.sorted().reduce(text) { NoteText.settingProperty($0, key: $1, value: all[$1]) }
+            try? next.write(to: vault.url(for: path), atomically: true, encoding: .utf8)
+        }
+        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
+        notes.insert(note, at: 0)
+        if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }
+        onLocalChange?()
+        return note
+    }
+
     /// The note a `[[link]]` names when there is none yet, at Tauri's path.
     func createLinkedNote(_ title: String) -> NoteSummary? {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }

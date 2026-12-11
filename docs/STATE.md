@@ -1,5 +1,12 @@
 # Kore working state
 
+## 2026-12-11 (evening): Kore Native 0.3.7 (branch claude/project-thread-8mb9ds, not master)
+
+- Shipped: type editor, editable table cells (#935), pinch the day to the month (`UI/MonthZoom.swift`, window-level pinch in `PinchIn`), hold Back for history (`UI/BackHistory.swift`).
+- Daily bug from the device (feedback/2026-12-11): iCloud-evicted pictures (`.name.icloud`) were invisible, so never downloaded; fixed in `VaultLayout.present` + `EditorImages.download`. Gap above On this day came from the trailing empty line repeating a picture's room (`NoteChrome.trailingLineTop`). Fold jump fixed by a top-anchored, re-measured footer that holds the page length. Diffs in `bench/visual-parity.md`.
+- Verified: KoreNativeUnit 467, 0 failures; DailyParityTests 3 green light and dark. Pre-existing UI failures (also red before today's work): DailyHeaderTests.testBlockDragDownDoesNotOpenSearch, EditorScrollTests.testLongNoteScrollsWithoutJumpsOrGaps, LinkLookTests (3).
+- Next: chat parity with PR 937, then parity audit batch 1 (`bench/parity-audit-2026-12-11.md`).
+
 ## 2026-12-11 (later): Kore Native 0.3.6, About this note, What's new, editor batch 2 (branch claude/project-thread-8mb9ds, not master)
 
 - About this note (first row of the ••• menu: tasks, latest decision via `Vault/LatestDecision.swift`, agents of the week, Ask about this note opening Chat with the note attached) and What's new (Tauri #918 port: `Changelog` in `UI/WhatsNew.swift`, update toast, Settings row; `CHANGELOG.md` in `## v (date)` with New / Faster / Fixed, enforced by `testflight.sh`).

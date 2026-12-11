@@ -1,5 +1,4 @@
 import { render } from 'vitest-browser-react'
-import { userEvent } from 'vitest/browser'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -59,7 +58,7 @@ describe('NoteContextSidebar', () => {
     await view.unmount()
   })
 
-  it('lists similar notes under their own section and navigates on click', async () => {
+  it('lists similar notes under their own section and opens one on ⌘-click', async () => {
     relatedNotes.mockResolvedValue([
       {
         path: 'notes/zig.md',
@@ -72,7 +71,7 @@ describe('NoteContextSidebar', () => {
     ])
     const view = await renderSidebar('notes/rust.md')
     await expect.element(view.getByText('Similar notes')).toBeInTheDocument()
-    await userEvent.click(view.getByText('Zig'))
+    await view.getByRole('button', { name: 'Zig' }).click({ modifiers: ['ControlOrMeta'] })
     await expect.element(view.getByTestId('route')).toHaveTextContent('"kind":"note"')
     await expect.element(view.getByTestId('route')).toHaveTextContent('notes/zig.md')
     await view.unmount()

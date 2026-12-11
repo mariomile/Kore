@@ -35,6 +35,8 @@ export interface LinkPeekRequest {
   readonly target: string
   /** The link's label on screen, which the peek opens from. */
   readonly anchor: HTMLElement
+  /** Which side of the anchor the card opens on: under a link in the note, beside a row in the rail. */
+  readonly side?: 'bottom' | 'left'
 }
 
 type Resolved =
@@ -89,7 +91,7 @@ export function LinkPeek({
     >
       <PopoverContent
         anchor={anchor}
-        side="bottom"
+        side={request.side ?? 'bottom'}
         align="start"
         sideOffset={8}
         data-testid="link-peek"

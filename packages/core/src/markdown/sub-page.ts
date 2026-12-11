@@ -32,7 +32,7 @@ export function newPageBlockId(random: () => number = Math.random): string {
  * Inline Markdown as a reader sees it: a wiki link or a link reads as its
  * label, an image as its alt text, emphasis and code marks go.
  */
-function plainInline(text: string): string {
+export function plainInline(text: string): string {
   return text
     .replaceAll(/\[\[([^[\]|]+)(?:\|([^[\]]*))?\]\]/g, (_, target: string, label?: string) =>
       (label ?? target).trim(),

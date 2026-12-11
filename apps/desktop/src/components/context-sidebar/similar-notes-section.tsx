@@ -1,10 +1,8 @@
 import { useId, useState, type ReactElement } from 'react'
 import { ArrowUturnRight } from '@/components/icons'
-import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { useSimilarNotes } from '@/lib/use-similar-notes'
-import { routeForPath } from '@/routing/route'
 import { SidebarSection } from './sidebar-section'
-import { isModEvent } from '@meowdown/core'
+import { useRailPeek } from './use-rail-peek'
 
 interface SimilarNotesSectionProps {
   /** Graph-relative path of the note whose semantic neighbors to show. */
@@ -24,7 +22,7 @@ interface SimilarNotesSectionProps {
  * daily and note context sidebars.
  */
 export function SimilarNotesSection({ path }: SimilarNotesSectionProps): ReactElement | null {
-  const navigateNoteLink = useNoteLinkNavigation()
+  const { open, peek } = useRailPeek()
   const related = useSimilarNotes(path)
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
   const [hoveredPath, setHoveredPath] = useState<string | null>(null)
@@ -51,12 +49,7 @@ export function SimilarNotesSection({ path }: SimilarNotesSectionProps): ReactEl
                 onMouseLeave={() =>
                   setHoveredPath((current) => (current === hit.path ? null : current))
                 }
-                onClick={(event) =>
-                  navigateNoteLink({
-                    target: routeForPath(hit.path),
-                    openInSplit: isModEvent(event),
-                  })
-                }
+                onClick={(event) => open(hit.path, event)}
                 className="flex w-full items-start space-x-1 rounded-md px-3 py-1 leading-5 text-text-secondary transition-colors duration-100 hover:bg-surface-hover hover:text-text"
               >
                 <span className="min-w-0 flex-1 text-left">
@@ -78,6 +71,7 @@ export function SimilarNotesSection({ path }: SimilarNotesSectionProps): ReactEl
           )
         })}
       </ul>
+      {peek}
     </SidebarSection>
   )
 }

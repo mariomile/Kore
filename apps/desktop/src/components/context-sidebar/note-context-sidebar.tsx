@@ -1,4 +1,6 @@
 import type { ReactElement } from 'react'
+import { AgentsSection } from './agents-section'
+import { DecisionSection } from './decision-section'
 import { DetailsSections } from './details-sections'
 import { LocalGraphSection } from './local-graph-section'
 import { NoteActionsSection } from './note-actions-section'
@@ -15,7 +17,8 @@ interface NoteContextSidebarProps {
 
 /**
  * An ordinary note's contextual sidebar, ordered by how often you look at it:
- * the note's open tasks, its shape (the heading outline, which hides itself
+ * the note's open tasks, its latest decision, the agents that worked on it
+ * this week and why, its shape (the heading outline, which hides itself
  * when there are no headings), its link neighborhood as a local graph, its
  * semantic neighbors (the only place similar notes appear), its history, and
  * last the note actions, which are commands you reach for rarely and which
@@ -28,11 +31,17 @@ interface NoteContextSidebarProps {
  */
 export function NoteContextSidebar({ path }: NoteContextSidebarProps): ReactElement {
   return (
-    <div className="flex flex-col py-2 text-text">
-      <div className="my-4 pb-4">
+    <div className="flex flex-col text-text">
+      <div className="mt-2 pb-4">
         <DetailsSections
           sections={[
             { id: 'tasks', title: 'Tasks', node: <NoteTasksSection path={path} /> },
+            { id: 'decision', title: 'Latest decision', node: <DecisionSection path={path} /> },
+            {
+              id: 'agents',
+              title: 'Agents',
+              node: <AgentsSection scope={{ kind: 'note', path }} />,
+            },
             { id: 'outline', title: 'Outline', node: <NoteOutlineSection key={path} /> },
             { id: 'localGraph', title: 'Local graph', node: <LocalGraphSection path={path} /> },
             {

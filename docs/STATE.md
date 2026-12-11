@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-11 — 0.193.0
+
+- Shipped #924 closed right sidebar leaves no empty strip (Mac).
+
 ## 2026-12-11 — 0.192.0
 
 - Shipped #916 no blank flash on page change (hold + fade), fields render with text, 120 Hz ProMotion drawing on Mac.

@@ -15,9 +15,10 @@ import {
   createGraphLayout,
   isSettled,
   reheatGraphLayout,
-  stepGraphLayout,
+  stepGraphLayoutUntil,
   type GraphLayout,
   type GraphLayoutEdge,
+  type GraphLayoutTick,
 } from '@/lib/graph-layout'
 
 export interface CanvasNode {
@@ -96,10 +97,13 @@ const MAX_SCALE = 4
 const CLICK_SLOP = 4
 /** A graph this small labels every node it has room for, at any zoom. */
 const LABEL_ALL_BELOW = 60
-/** Ceiling on the steps an unanimated initial layout runs before its first paint. */
-const MAX_SETTLE_STEPS = 600
-/** Layout time an unanimated initial layout may spend per frame (ms). */
-const SETTLE_FRAME_BUDGET_MS = 6
+/**
+ * Layout time a frame may spend (ms): the rest of a tick waits for the next
+ * frame, so settling a big map never stalls the window.
+ */
+const LAYOUT_FRAME_BUDGET_MS = 6
+/** Ticks an animated layout advances per frame at most: the settle's pace. */
+const TICKS_PER_FRAME = 2
 
 /** Label type, in screen px: names stay this size however far you zoom. */
 const LABEL_FONT_SIZE = 11
@@ -183,20 +187,15 @@ export function GraphMapCanvas({
     let minScale = MIN_SCALE
     const pacePaint = createPaintPacer()
     let settleAtOnce = !animateInitialLayoutRef.current && nodes.length > 0
-    let settleSteps = 0
+    let tick: GraphLayoutTick | null = null
     const frames = createGraphFrameScheduler(() => {
       const frameStart = performance.now()
+      const deadline = frameStart + LAYOUT_FRAME_BUDGET_MS
       if (settleAtOnce) {
         // Settle within a frame budget and paint nothing until done, so the
         // work never grows the frame the note itself is drawn in.
-        while (!isSettled(layout) && performance.now() - frameStart < SETTLE_FRAME_BUDGET_MS) {
-          stepGraphLayout(layout, layoutEdges)
-          settleSteps += 1
-          if (settleSteps >= MAX_SETTLE_STEPS) {
-            break
-          }
-        }
-        if (!isSettled(layout) && settleSteps < MAX_SETTLE_STEPS) {
+        tick = stepGraphLayoutUntil(layout, layoutEdges, deadline, tick)
+        if (tick !== null || !isSettled(layout)) {
           return true
         }
         settleAtOnce = false
@@ -205,14 +204,12 @@ export function GraphMapCanvas({
         }
       }
       if (layout.nodes.length > 0 && !isSettled(layout)) {
-        // Keep the existing two steps per frame and the same layout policy.
-        stepGraphLayout(layout, layoutEdges)
-        stepGraphLayout(layout, layoutEdges)
+        tick = stepGraphLayoutUntil(layout, layoutEdges, deadline, tick, TICKS_PER_FRAME)
         if (autoFit) {
           fitView()
         }
       }
-      const moving = layout.nodes.length > 0 && !isSettled(layout)
+      const moving = layout.nodes.length > 0 && (tick !== null || !isSettled(layout))
       pacePaint(frameStart, moving, draw)
       // Empty graphs never cool down, so they must not keep a loop alive.
       return moving

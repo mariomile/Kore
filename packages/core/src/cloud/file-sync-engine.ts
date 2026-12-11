@@ -1,4 +1,4 @@
-import { isMassDeletion } from '../sync/mass-deletion'
+import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
 import {
   MASS_DELETION_REASON,
   type CloudFileApi,
@@ -119,6 +119,7 @@ export function createFileSync(options: FileSyncOptions): FileSync {
   let stopped = false
   let confirmed = false
   let paused: Extract<CloudSyncStatus, { state: 'paused' }> | null = null
+  const deletionHold = createDeletionHold()
   /** Set while the Worker has no files: when to ask again. */
   let offUntil: number | null = null
   /** Whether the disk was compared with Kore Cloud since files turned on. */
@@ -290,6 +291,17 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         writes.push(write)
       }
     })
+    if (!confirmed) {
+      const tracked = (await known()).size
+      const { send, held } = deletionHold.split(writes, (sent) => sent.write.hash === null, tracked)
+      if (held.length > 0) {
+        paused = { state: 'paused', direction: 'outgoing', deleted: held.length, tracked }
+        for (const sent of held) {
+          pending.add(sent.write.path)
+        }
+      }
+      writes = send
+    }
     for (let round = 0; round < MAX_PUSH_ROUNDS && writes.length > 0; round += 1) {
       const retries: Outgoing[] = []
       for (let start = 0; start < writes.length; start += PUSH_BATCH) {
@@ -300,6 +312,7 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         )
         if (response.paused !== undefined) {
           paused = { state: 'paused', direction: 'outgoing', ...response.paused }
+          deletionHold.hold()
         }
         for (const [index, result] of response.results.entries()) {
           const retry = await settle(batch[index] as Outgoing, result)
@@ -434,6 +447,7 @@ export function createFileSync(options: FileSyncOptions): FileSync {
     confirmDeletions: () =>
       serial(async () => {
         confirmed = true
+        deletionHold.release()
         try {
           await sync(false)
         } finally {

@@ -48,3 +48,44 @@ export function assertNoMassDeletion(
     throw new MassDeletionError(direction, deleted, counts.tracked)
   }
 }
+
+/**
+ * A device's outgoing deletions, decided as one set. When the set is a mass
+ * deletion, or Kore Cloud has already held some back, every deletion stays on
+ * the device until the user says yes. Without this, batches sent one by one
+ * get under the server's guard piecemeal, and a device retrying held
+ * deletions passes about a hundred more each time the server's one-hour
+ * window frees up: a slow wipe instead of a pause.
+ */
+export interface DeletionHold {
+  /** Split `writes` into what may go now and the deletions kept back. */
+  split<Write>(
+    writes: readonly Write[],
+    isDeletion: (write: Write) => boolean,
+    tracked: number,
+  ): { send: Write[]; held: Write[] }
+  /** Kore Cloud held deletions back: keep holding until {@link DeletionHold.release}. */
+  hold(): void
+  /** The user's yes. */
+  release(): void
+}
+
+export function createDeletionHold(): DeletionHold {
+  let holding = false
+  return {
+    split(writes, isDeletion, tracked) {
+      const held = writes.filter(isDeletion)
+      if (held.length === 0 || (!holding && !isMassDeletion(held.length, tracked))) {
+        return { send: [...writes], held: [] }
+      }
+      holding = true
+      return { send: writes.filter((write) => !isDeletion(write)), held }
+    },
+    hold() {
+      holding = true
+    },
+    release() {
+      holding = false
+    },
+  }
+}

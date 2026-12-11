@@ -760,11 +760,13 @@ struct TypeNotesView: View {
         return (Array(parts.prefix(2)) + [note.modified.koreShort]).joined(separator: " · ")
     }
 
-    /// The type's status (a status or select field), with its dot.
-    private func status(_ note: NoteSummary) -> String? {
+    /// The type's status (a status or select field), with its option's
+    /// colour for the dot, as the table's badge shows it.
+    private func status(_ note: NoteSummary) -> (text: String, color: OptionColor)? {
         let stored = values[note.path] ?? [:]
-        let property = type.properties.first { $0.type == "status" } ?? type.properties.first { $0.type == "select" }
-        return property.flatMap { stored[$0.key]?.items.first }
+        guard let property = type.properties.first(where: { $0.type == "status" }) ?? type.properties.first(where: { $0.type == "select" }),
+              let text = stored[property.key]?.items.first else { return nil }
+        return (text, OptionColor.of(text, colors: property.colors))
     }
 
     private func noteRow(_ note: NoteSummary) -> some View {
@@ -798,8 +800,8 @@ struct TypeNotesView: View {
                         .lineLimit(1)
                     HStack(spacing: Tokens.space1) {
                         if let status = status(note) {
-                            Circle().fill(Color(token: StatusInk.tone(for: status))).frame(width: 8, height: 8)
-                            Text(status)
+                            Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: 8, height: 8)
+                            Text(status.text)
                             Text("·")
                         }
                         let count = store.noteCount(in: note.folder)
@@ -818,18 +820,6 @@ struct TypeNotesView: View {
         }
         .buttonStyle(RowPressStyle())
         .padding(.horizontal, Tokens.space1)
-    }
-}
-
-/// A status word's ink: done and active read as success, paused as warning,
-/// anything else muted.
-enum StatusInk {
-    static func tone(for status: String) -> UIColor {
-        switch status.lowercased() {
-        case "active", "in progress", "doing", "ongoing", "done", "approved", "complete", "completed", "shipped", "live": Tokens.success
-        case "paused", "blocked", "waiting", "on hold", "at risk": Tokens.warning
-        default: Tokens.textMuted
-        }
     }
 }
 

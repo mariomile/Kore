@@ -105,7 +105,7 @@ extension VaultStore {
     }
 
     /// A note's first lines of text, markers off: Tauri's daily card.
-    nonisolated static func excerpt(of note: NoteSummary, in vault: Vault, lines limit: Int = 3) -> String {
+    nonisolated static func excerpt(of note: NoteSummary, in vault: Vault, characters limit: Int = 400) -> String {
         guard let text = try? vault.read(note.path) else { return note.preview }
         let lines = NoteText.splitFrontmatter(text).1.components(separatedBy: "\n").compactMap { raw -> String? in
             var line = raw.trimmingCharacters(in: .whitespaces)
@@ -117,8 +117,10 @@ extension VaultStore {
                 .replacingOccurrences(of: #"\*\*|__|`"#, with: "", options: .regularExpression)
             return line.isEmpty ? nil : line
         }
-        // One paragraph, as Tauri's card: the view cuts it at 3 lines.
-        let out = lines.prefix(limit).joined(separator: " ")
+        // One paragraph, as Tauri's card: every line joins it and the view
+        // cuts it at 3 lines with "…", so short lines never end it early.
+        var out = ""
+        for line in lines where out.count < limit { out += out.isEmpty ? line : " " + line }
         return out.isEmpty ? note.preview : out
     }
 }

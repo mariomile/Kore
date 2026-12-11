@@ -4,7 +4,7 @@
 
 - Shipped: saved views and View options on type pages, collection fences as live cards in notes, read-only canvas boards, and `.base` files as database pages (table, board, gallery; view edits written to the file; cell edit; new row) plus `![[X.base#View]]` cards. Base engine ported to Swift (`apps/ios-native/KoreNative/Vault/Base*.swift`). Fixes: Focus mode caret after the frontmatter, relation picker hides linked notes, On this day excerpt.
 - Verified: BaseEngineTests 24 and the type, collection, canvas, editor and parity suites (166 tests, 0 failures); base page, board, gallery, view add/rename/sort/delete, cell edit, new row and the embed checked by hand in light and dark, screenshots `apps/ios-native/bench/screenshots/v312-base-*`.
-- Known gaps vs core: `this` in base formulas reads null; YAML block scalars in `.base` are not read.
+- 0.3.13: `.base` YAML block scalars (`|`, `>`, chomping, indent indicators) and double-quoted escapes now read as core's `yaml` package does (shared `TypeYAML`, so type notes gain it too). `this` already matched core (null on master), pinned by a test. BaseEngineTests 27.
 - Next: parity audit batch 1 (`apps/ios-native/bench/parity-audit-2026-12-11.md`).
 
 ## 2026-12-11 (evening): Kore Native 0.3.7 (branch claude/project-thread-8mb9ds, not master)

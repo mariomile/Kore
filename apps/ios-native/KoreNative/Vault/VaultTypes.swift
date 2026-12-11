@@ -205,7 +205,7 @@ extension Vault {
 /// `properties:`; anything else reads as a plain string.
 enum TypeYAML {
     static func parse(_ text: String) -> [String: Any] {
-        let lines = text.components(separatedBy: "\n").map { line -> (Int, String) in
+        let lines = inlineBlockScalars(text).components(separatedBy: "\n").map { line -> (Int, String) in
             let indent = line.prefix { $0 == " " }.count
             return (indent, String(line.dropFirst(indent)))
         }.filter { !$0.1.trimmingCharacters(in: .whitespaces).isEmpty && !$0.1.hasPrefix("#") }
@@ -329,8 +329,119 @@ enum TypeYAML {
     }
 
     static func unquote(_ s: String) -> String {
-        if s.count >= 2, s.hasPrefix("\""), s.hasSuffix("\"") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "\\\"", with: "\"") }
+        if s.count >= 2, s.hasPrefix("\""), s.hasSuffix("\"") { return unescape(String(s.dropFirst().dropLast())) }
         if s.count >= 2, s.hasPrefix("'"), s.hasSuffix("'") { return String(s.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'") }
         return s
+    }
+
+    /// A double-quoted scalar's escapes, as YAML reads them; an unknown
+    /// escape keeps its backslash.
+    static func unescape(_ s: String) -> String {
+        guard s.contains("\\") else { return s }
+        var out = "", escaping = false
+        for c in s {
+            if escaping {
+                switch c {
+                case "n": out.append("\n")
+                case "t": out.append("\t")
+                case "r": out.append("\r")
+                case "0": out.append("\0")
+                case "\"", "\\", "/": out.append(c)
+                default: out.append("\\"); out.append(c)
+                }
+                escaping = false
+            } else if c == "\\" {
+                escaping = true
+            } else {
+                out.append(c)
+            }
+        }
+        if escaping { out.append("\\") }
+        return out
+    }
+
+    // MARK: Block scalars
+
+    private static let blockHeader = try! NSRegularExpression(pattern: #"^([|>])([1-9]?)([+-]?)([1-9]?)\s*(#.*)?$"#)
+
+    /// Rewrites every `key: |` / `key: >` block scalar (and `- |` in a
+    /// list) as one double-quoted line holding the text YAML reads from it:
+    /// literal or folded, with its chomping and indentation indicators. The
+    /// line reader after it then needs no notion of blocks.
+    static func inlineBlockScalars(_ text: String) -> String {
+        guard text.contains("|") || text.contains(">") else { return text }
+        let lines = text.components(separatedBy: "\n")
+        var out: [String] = []
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
+            let indent = line.prefix { $0 == " " }.count
+            let body = String(line.dropFirst(indent))
+            var head = body, prefix = ""
+            if body.hasPrefix("- ") { prefix = "- "; head = String(body.dropFirst(2)) }
+            var valueStart = head.startIndex
+            if let colon = keyColon(head) { valueStart = head.index(after: colon) } else if prefix.isEmpty { out.append(line); i += 1; continue }
+            let value = head[valueStart...].trimmingCharacters(in: .whitespaces)
+            let ns = value as NSString
+            guard let m = blockHeader.firstMatch(in: value, range: NSRange(location: 0, length: ns.length)) else { out.append(line); i += 1; continue }
+            let folded = ns.substring(with: m.range(at: 1)) == ">"
+            let digit = ns.substring(with: m.range(at: 2)) + ns.substring(with: m.range(at: 4))
+            let chomp = ns.substring(with: m.range(at: 3))
+            // The block's lines: deeper than the header line, or blank.
+            var j = i + 1
+            var contentIndent = Int(digit).map { indent + $0 }
+            var block: [String] = []
+            while j < lines.count {
+                let l = lines[j]
+                let lIndent = l.prefix { $0 == " " }.count
+                let blank = l.trimmingCharacters(in: .whitespaces).isEmpty
+                if blank { block.append(""); j += 1; continue }
+                if contentIndent == nil { contentIndent = lIndent }
+                guard let ci = contentIndent, lIndent >= ci, lIndent > indent else { break }
+                block.append(String(l.dropFirst(ci)))
+                j += 1
+            }
+            var trailing = 0
+            while let last = block.last, last.isEmpty { block.removeLast(); trailing += 1 }
+            var content = folded ? fold(block) : block.joined(separator: "\n")
+            if !block.isEmpty {
+                switch chomp {
+                case "-": break
+                case "+": content += String(repeating: "\n", count: trailing + 1)
+                default: content += "\n"
+                }
+            } else if chomp == "+" {
+                content = String(repeating: "\n", count: trailing)
+            }
+            let quoted = "\"" + content
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+                .replacingOccurrences(of: "\n", with: "\\n")
+                .replacingOccurrences(of: "\t", with: "\\t") + "\""
+            out.append(String(repeating: " ", count: indent) + prefix + String(head[..<valueStart]) + (valueStart == head.startIndex ? "" : " ") + quoted)
+            // Blank lines the block swallowed past its end belong to what follows.
+            i = j
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// A folded block's lines: a line break between two plain lines reads
+    /// as a space, blank lines as breaks, more-indented lines keep theirs.
+    private static func fold(_ lines: [String]) -> String {
+        var out = "", previous: String?, blanks = 0
+        for line in lines {
+            if line.isEmpty { blanks += 1; continue }
+            if let prev = previous {
+                let literal = prev.hasPrefix(" ") || prev.hasPrefix("\t") || line.hasPrefix(" ") || line.hasPrefix("\t")
+                if blanks > 0 { out += String(repeating: "\n", count: literal ? blanks + 1 : blanks) }
+                else { out += literal ? "\n" : " " }
+            } else {
+                out += String(repeating: "\n", count: blanks)
+            }
+            out += line
+            previous = line
+            blanks = 0
+        }
+        return out
     }
 }

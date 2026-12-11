@@ -23,7 +23,7 @@ Checked on a synthetic vault in the simulator, screenshots `screenshots/v312-bas
 - **Canvas boards (read only):** `.canvas` files open from links, embeds and the file list. `N/UI/CanvasScreen.swift`, `N/Vault/CanvasFile.swift`, `CanvasFileTests`.
 - **Bases as database pages:** a `.base` file opens as its page (`[[X.base]]`, `[[X.base#View]]`, the file list) with the base's views as table, board or gallery. Rows come from a Swift port of the core base engine (filters, sorts, formulas, groups, columns: `N/Vault/BaseFile.swift`, `BaseExpression.swift`, `BaseRun.swift`, `BaseFileEdit.swift`, `BaseEngineTests` 24). View edits (rename, add, delete, sort, group, filters, columns) are written back to the `.base` file line by line; cells edit the notes; "+ New" creates the note where the base's filters put it. `N/UI/BaseScreen.swift`.
 - **Embedded bases:** `![[X.base#View]]` draws a card with the view's first rows and an open button. `N/UI/BaseEmbed.swift`.
-- Known differences from core: `this` in a formula reads as null, YAML block scalars in a `.base` are not read, and a field whose every value is one `[[link]]` shows as a relation (Tauri types it text but draws the same linked chips).
+- Same as core: `this` in a formula reads as null (core's `evaluate.ts` on master does the same), and YAML block scalars (`|`, `>`, chomping and indent indicators) and double-quoted escapes read as the `yaml` package reads them (0.3.13). One difference: a field whose every value is one `[[link]]` shows as a relation (Tauri types it text but draws the same linked chips).
 
 Rows flipped: embedded collections and bases in a note, collection views on iPhone (table, board, calendar, gallery; timeline on type pages), `Type: #tag` slash item.
 

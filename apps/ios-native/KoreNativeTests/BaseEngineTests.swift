@@ -53,6 +53,11 @@ final class BaseEngineTests: XCTestCase {
         XCTAssertEqual(try evaluate("7 % 3 * 2 - -1", ada), .number(3))
     }
 
+    /// core's evaluate.ts reads `this` as null (Kore's own rule, not Obsidian's).
+    func testReadsThisAsNullAsCoreDoes() throws {
+        guard case .null = try evaluate("this", "CRM/People/Ada.md") else { return XCTFail("this is not null") }
+    }
+
     func testReportsSyntaxAndEvaluationErrors() {
         XCTAssertThrowsError(try evaluate("file.nope(", "CRM/People/Ada.md")) { XCTAssertEqual($0 as? BaseError, .syntax("unexpected end of file.nope(")) }
         XCTAssertThrowsError(try evaluate("file.nope()", "CRM/People/Ada.md")) { XCTAssertEqual($0 as? BaseError, .evaluation("unknown file method nope")) }
@@ -254,6 +259,77 @@ final class BaseEngineTests: XCTestCase {
         ])
         let fields = BaseDatabases.fieldSet(base, members: BaseDatabases.members(base, vault, now: 0)).noteFields
         XCTAssertEqual(fields.map { [$0.key ?? "", $0.type] }, [["owner", "relation"], ["see", "text"]])
+    }
+
+    // MARK: YAML blocks (the yaml package core parses .base files with)
+
+    func testReadsLiteralAndFoldedBlockScalarsInABase() throws {
+        let base = try BaseFile.parse("""
+        filters: |
+          file.inFolder("Active/Projects")
+        formulas:
+          idle: >-
+            (now() -
+            file.mtime).days.round(0)
+          note: |-
+            line one
+              indented
+
+            after a blank
+        properties:
+          formula.idle:
+            displayName: >
+              Days
+              idle
+        views:
+          - type: table
+            name: Idle
+            order:
+              - |-
+                formula.idle
+        """)
+        XCTAssertEqual(base.formulas["idle"], "(now() - file.mtime).days.round(0)")
+        XCTAssertEqual(base.formulas["note"], "line one\n  indented\n\nafter a blank")
+        XCTAssertEqual(base.formulaNames, ["idle", "note"])
+        XCTAssertEqual(base.displayNames["formula.idle"], "Days idle\n")
+        XCTAssertEqual(base.views.first?.order, ["formula.idle"])
+        let result = BaseRun.run(base, view: 0, vault: vault, now: Self.now)
+        XCTAssertEqual(result.rows.map(\.title).sorted(), ["Captoo", "Kore", "Ship bases"])
+        XCTAssertEqual(result.rows.first { $0.title == "Captoo" }?.cells.last?.text, "30")
+    }
+
+    func testBlockScalarChompingAndIndentIndicators() {
+        let yaml = TypeYAML.parse("""
+        clip: |
+          a
+          b
+
+
+        strip: |-
+          a
+        keep: |+
+          a
+
+        explicit: |2
+            deeper
+          base
+        folded: >
+          one
+          two
+
+          three
+            kept
+          four
+        quoted: "tab\\tand \\"quote\\" and \\\\ slash"
+        after: plain
+        """)
+        XCTAssertEqual(yaml["clip"] as? String, "a\nb\n")
+        XCTAssertEqual(yaml["strip"] as? String, "a")
+        XCTAssertEqual(yaml["keep"] as? String, "a\n\n")
+        XCTAssertEqual(yaml["explicit"] as? String, "  deeper\nbase\n")
+        XCTAssertEqual(yaml["folded"] as? String, "one two\nthree\n  kept\nfour\n")
+        XCTAssertEqual(yaml["quoted"] as? String, "tab\tand \"quote\" and \\ slash")
+        XCTAssertEqual(yaml["after"] as? String, "plain")
     }
 
     // MARK: New notes (new-note.test.ts)

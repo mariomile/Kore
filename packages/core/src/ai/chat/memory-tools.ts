@@ -63,7 +63,7 @@ export const closeLoopInput = z.object({
 
 export const recordDecisionInput = z.object({
   title: text('Short title'),
-  description: text('One line: what was decided about'),
+  description: optional('One line: what was decided about (defaults to the decision itself)'),
   decision: text('What was decided'),
   context: optional('Why it came up'),
   options: optional('The options considered'),
@@ -125,6 +125,22 @@ export type MemoryTools = {
   log_episode: Tool<z.infer<typeof logEpisodeInput>, MemoryWriteOutput>
 }
 
+/** Longest derived decision description, in characters. */
+const DECISION_SUMMARY_MAX = 120
+
+/**
+ * The one-line description a decision note needs when the model gave none:
+ * the decision's first line, cut at a word near {@link DECISION_SUMMARY_MAX}.
+ * The `kore mcp` server derives it the same way (`decision_summary`).
+ */
+export function decisionSummary(decision: string): string {
+  const line = decision.split('\n', 1)[0]?.trim() ?? ''
+  if (line.length <= DECISION_SUMMARY_MAX) return line
+  const cut = line.slice(0, DECISION_SUMMARY_MAX)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > DECISION_SUMMARY_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
 /** Drop the fields the model left out, so the kit gets no empty flags. */
 function given<T extends object>(input: T): { [K in keyof T]: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as {
@@ -182,7 +198,11 @@ export function buildMemoryTools(deps: MemoryToolDeps): MemoryTools {
         "Record a decision the user took as its own decision note in the vault's kit format. Only a decision actually taken, not a hypothesis.",
       inputSchema: recordDecisionInput,
       execute: async (input): Promise<MemoryWriteOutput> =>
-        await write({ ...given(input), kind: 'decision' }),
+        await write({
+          ...given(input),
+          description: input.description ?? decisionSummary(input.decision),
+          kind: 'decision',
+        }),
     }),
     log_episode: tool({
       description:

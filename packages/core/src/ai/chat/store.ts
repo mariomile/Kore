@@ -48,6 +48,7 @@ const toolCallSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('assets'), toolCallId: z.string(), paths: z.array(z.string()) }),
   z.object({ tool: z.literal('browse'), toolCallId: z.string(), url: z.string() }),
   z.object({ tool: z.literal('readPage'), toolCallId: z.string() }),
+  z.object({ tool: z.literal('failed'), toolCallId: z.string(), name: z.string() }),
   z.object({
     tool: z.literal('memory'),
     toolCallId: z.string(),

@@ -200,3 +200,34 @@ describe('ChatToolChip setProperty', () => {
     await legacy.unmount()
   })
 })
+
+describe('ChatToolChip — a call that failed before it ran', () => {
+  const failedPart: Extract<AssistantPart, { kind: 'tool' }> = {
+    kind: 'tool',
+    call: { tool: 'failed', toolCallId: 'f1', name: 'list_collection' },
+    result: null,
+    error: 'Invalid input for list_collection: limit: Too big: expected number to be <=100',
+  }
+
+  it('reads as one quiet line and keeps the error behind a click', async () => {
+    const view = await render(<ChatToolChip part={failedPart} />)
+    const toggle = view.getByRole('button', { name: /Couldn’t list the collection/ })
+    await expect.element(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(view.container.textContent).not.toContain('Too big')
+    expect(view.container.querySelector('.text-destructive')).toBeNull()
+    await toggle.click()
+    await expect.element(view.getByText(/limit: Too big/)).toBeVisible()
+  })
+
+  it('spaces out the name of a tool it does not know', async () => {
+    const view = await render(
+      <ChatToolChip
+        part={{
+          ...failedPart,
+          call: { tool: 'failed', toolCallId: 'f2', name: 'mcp__kore__open_note' },
+        }}
+      />,
+    )
+    await expect.element(view.getByText(/Couldn’t mcp kore open note/)).toBeVisible()
+  })
+})

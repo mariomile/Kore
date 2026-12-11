@@ -143,7 +143,7 @@ describe('appendEvent', () => {
     })
   })
 
-  it('a tool error settles the in-flight call with its failure and a notice', () => {
+  it('a tool error settles the in-flight call quietly, with no red notice', () => {
     const parts = fold([
       { type: 'tool-call', call: { tool: 'read', toolCallId: 'tool-4', paths: ['notes/a.md'] } },
       { type: 'tool-error', toolCallId: 'tool-4', message: 'file unreadable' },
@@ -155,7 +155,25 @@ describe('appendEvent', () => {
         result: null,
         error: 'file unreadable',
       },
-      { kind: 'notice', tone: 'error', text: 'file unreadable' },
+    ])
+  })
+
+  it('a call that failed before it ran becomes one failed chip', () => {
+    const parts = fold([
+      {
+        type: 'tool-error',
+        toolCallId: 'tool-5',
+        toolName: 'list_collection',
+        message: 'Invalid input for list_collection: limit: Too big',
+      },
+    ])
+    expect(parts).toEqual([
+      {
+        kind: 'tool',
+        call: { tool: 'failed', toolCallId: 'tool-5', name: 'list_collection' },
+        result: null,
+        error: 'Invalid input for list_collection: limit: Too big',
+      },
     ])
   })
 

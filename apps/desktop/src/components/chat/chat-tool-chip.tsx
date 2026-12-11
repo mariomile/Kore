@@ -27,6 +27,7 @@ import { useRouter } from '@/routing/router'
 import { isModEvent } from '@meowdown/core'
 import { ChatNotePatchCard } from './chat-note-patch-card'
 import { ChipFrame } from './chat-chip-frame'
+import { ChatFailedChip } from './chat-failed-chip'
 import { ChatNoteTypeCard } from './chat-note-type-card'
 import { ChatTagIconCard } from './chat-tag-icon-card'
 import { ChatTagSchemaCard } from './chat-tag-schema-card'
@@ -144,6 +145,10 @@ export function ChatToolChip({ part, turnStatus = 'done' }: ChatToolChipProps): 
   }
   const pending = isToolPending(part)
   const call = part.call
+
+  if (call.tool === 'failed') {
+    return <ChatFailedChip name={call.name} error={part.error ?? ''} />
+  }
 
   if (call.tool === 'search') {
     const result = part.result?.tool === 'search' ? part.result : null

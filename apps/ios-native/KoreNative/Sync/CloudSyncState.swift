@@ -33,8 +33,13 @@ final class CloudSyncState {
     private var dirty = false
 
     /// State for one Worker; a different Kore Cloud starts fresh.
-    init(for access: CloudAccess) {
-        folder = Self.root.appendingPathComponent(Self.digest(access.url + "|" + access.deviceId), isDirectory: true)
+    convenience init(for access: CloudAccess) {
+        self.init(folder: Self.root.appendingPathComponent(Self.digest(access.url + "|" + access.deviceId), isDirectory: true))
+    }
+
+    /// State kept in `folder` (tests use a temporary one).
+    init(folder: URL) {
+        self.folder = folder
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("base"), withIntermediateDirectories: true)
         index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: folder.appendingPathComponent("index.json")))) ?? Index()
     }
@@ -72,6 +77,16 @@ final class CloudSyncState {
         index.notes[path] = nil
         try? FileManager.default.removeItem(at: baseFile(path))
         dirty = true
+    }
+
+    /// Whether outgoing deletions are held until the user's yes (DeletionHold),
+    /// kept as its own small file so a relaunch keeps holding.
+    var holdingDeletions: Bool {
+        get { FileManager.default.fileExists(atPath: folder.appendingPathComponent("holding-deletions").path) }
+        set {
+            let flag = folder.appendingPathComponent("holding-deletions")
+            if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) }
+        }
     }
 
     func save() {

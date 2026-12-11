@@ -7,6 +7,21 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.8 (2026-12-11)
+
+### New
+- Focus mode, from a note's ••• menu: the header and tab bar step away, the rest of the note fades except the line you are writing, and a small bar keeps the word count and a way out.
+- Incoming backlinks have a ⋯ menu: Expand all, Collapse all, and sort alphabetically, by date or by number of mentions (tap again to flip the order).
+- In the chat, links to notes in an answer open the note, even when written as a file path.
+- In the chat, the steps the assistant took fold into one "Worked · N steps" line, and a step that failed shows as a quiet "Couldn't ..." row you can tap for the error.
+
+### Fixed
+- Kore Cloud no longer deletes notes that iOS moved to iCloud to save space. Those notes are asked back instead, and nothing is deleted because of them.
+- A large deletion from this iPhone is now held back as a whole until you say yes, and the pause lists the notes it would delete. Before, it could slip out a little at a time.
+- GitHub sync also keeps notes that iOS moved to iCloud, and syncs nothing while the vault's folder is unavailable.
+- On this day now lists the same notes as the Mac, including the day a note was made from its created date, and skips templates.
+- "Make private" is now "Lock note", as on the Mac.
+
 ## 0.3.7 (2026-12-11)
 
 ### New

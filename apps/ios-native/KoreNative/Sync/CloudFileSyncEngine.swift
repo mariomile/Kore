@@ -50,6 +50,15 @@ final class CloudFileState {
         try? data.write(to: file, options: .atomic)
         dirty = false
     }
+
+    /// Whether outgoing deletions are held until the user's yes (DeletionHold),
+    /// a flag file beside the index so a relaunch keeps holding.
+    var holdingDeletions: Bool {
+        get { FileManager.default.fileExists(atPath: flag.path) }
+        set { if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) } }
+    }
+
+    private var flag: URL { file.deletingLastPathComponent().appendingPathComponent(file.deletingPathExtension().lastPathComponent + "-holding-deletions") }
 }
 
 /// The parts of Kore Cloud file sync needs, so tests can stand in for it.
@@ -105,6 +114,7 @@ actor CloudFileSyncEngine {
     /// Returns nil when nothing is held back; `.off` callers ignore.
     func sync(confirmDeletions: Bool = false) async throws -> CloudSyncEngine.Paused? {
         confirmed = confirmDeletions
+        if confirmDeletions { state.holdingDeletions = false }
         paused = nil
         defer {
             confirmed = false
@@ -196,7 +206,7 @@ actor CloudFileSyncEngine {
     private func outgoing(_ path: String) async throws -> Outgoing? {
         let base = state.synced(path)
         guard let s = stat(path) else {
-            if evicted(path) { return nil }
+            if evicted(path) || !vault.isTrulyAbsent(path) { return nil }
             return base.map { Outgoing(write: CloudFileWrite(path: path, hash: nil, size: 0, baseVersion: $0.version), modifiedMs: 0) }
         }
         if s.size > CloudFileRules.maxBytes { return nil }
@@ -267,13 +277,31 @@ actor CloudFileSyncEngine {
         for path in paths.sorted() {
             if let write = try await outgoing(path) { writes.append(write) }
         }
+        // Every deletion decided as one set before anything goes (Kore's createDeletionHold).
+        if !confirmed {
+            var hold = DeletionHold(holding: state.holdingDeletions)
+            let tracked = state.count
+            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil }, tracked: tracked)
+            state.holdingDeletions = hold.holding
+            if !held.isEmpty {
+                paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
+                for sent in held { pending.insert(sent.write.path) }
+            }
+            writes = send
+        }
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [Outgoing] = []
             for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
                 let batch = Array(writes[start..<min(start + CloudClient.pushBatch, writes.count)])
                 let response = try await cloud.pushFiles(batch.map(\.write), confirmDeletions: confirmed)
-                if let held = response.paused { paused = .outgoing(deleted: held.deleted, tracked: held.tracked) }
+                if let held = response.paused {
+                    state.holdingDeletions = true
+                    let paths = zip(batch, response.results).compactMap { sent, result -> String? in
+                        if case .rejected(CloudClient.massDeletion) = result { return sent.write.path } else { return nil }
+                    }
+                    paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
+                }
                 for (sent, result) in zip(batch, response.results) {
                     if let retry = try await settle(sent, result) { retries.append(retry) }
                 }

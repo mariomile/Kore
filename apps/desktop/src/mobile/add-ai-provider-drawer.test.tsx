@@ -27,7 +27,7 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn(() => Promise.resol
 vi.mock('@/components/ui/drawer', () => ({
   Drawer: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DrawerBody: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  DrawerBody: ({ children }: { children?: ReactNode }) => <div className="px-8">{children}</div>,
   DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
 }))
 
@@ -62,7 +62,6 @@ async function typeKeyAndSubmit(key: string, submitLabel = 'Add provider') {
 
 async function selectAnthropic(): Promise<void> {
   await page.getByRole('combobox', { name: 'Provider' }).click()
-  await (await import('@/test-utils/setup-browser')).probeOptions('add-provider')
   await page.getByRole('option', { name: 'Anthropic' }).click()
 }
 

@@ -17,7 +17,7 @@ import '@/test-utils/locator'
 vi.mock('@/components/ui/drawer', () => ({
   Drawer: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DrawerBody: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  DrawerBody: ({ children }: { children?: ReactNode }) => <div className="px-8">{children}</div>,
   DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
 }))
 
@@ -66,7 +66,6 @@ describe('AiPromptDrawer', () => {
     await user.fill(page.getByLabelText('Prompt'), 'Shorten this: {{selectedText}} ')
     // Options render in a portal, so query them from the page.
     await user.click(page.getByRole('combobox', { name: 'Result' }))
-    await (await import('@/test-utils/setup-browser')).probeOptions('ai-prompt')
     await user.click(page.getByRole('option', { name: 'Inserted below the selection' }))
     await user.click(page.getByRole('button', { name: 'Add prompt' }))
 

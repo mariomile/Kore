@@ -1137,6 +1137,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     continue
                 }
             }
+            // Still downloading from iCloud: no raw Markdown in the card or
+            // the page while it comes (it draws when it lands).
+            if !active, let embed = EditorSyntax.imageEmbed(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
+                s.addAttributes(Self.hidden, range: at(m.range))
+                continue
+            }
             s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
         }
         guard !blocks.isEmpty || !inline.isEmpty else { return }

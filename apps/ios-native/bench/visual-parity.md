@@ -71,6 +71,20 @@ Both apps on the same simulator (iPhone 17 Pro) reading the same synthetic vault
 | Folders | `folders.png` | Native: tree under Notes / Folders / Types; Tauri: a card grid page | Kept (vault organisation v2) |
 | Widgets in simulator tests | (crash log) | `KoreWidgets` stopped with "Can't create CHSIntentReference from OpenURLIntent": the simulator's Siri intents service was unreachable | Fixed: the two Control Center controls are left out of simulator builds; devices keep them |
 
+## Daily page, 11 Dec 2026 (device feedback)
+
+Reference: `feedback/2026-12-11/` (Mario's iPhone recording and the Tauri
+recording of the same day). Native shots on `bench/make-daily-vault.py`, light
+and dark, by `DailyParityTests`.
+
+| Element | Tauri | Native before | Native now | Test |
+|---|---|---|---|---|
+| X post card: face, name, handle, date, X posts pill, picture | All shown | Raw `![](assets/x-….png)` line, initials, no picture: the files were still in iCloud (hidden `.name.icloud` placeholders), which Native never saw, so it never downloaded them | Placeholders count as present, the download starts, the raw line stays hidden while it comes and the picture draws when it lands | `testPicturesStillInICloudDrawWhenTheyLand` |
+| Other pictures (page images, link card thumbnails, attachments) | Shown | Same as above | Same fix (one lookup serves every embed) | same |
+| Room between the last picture and On this day | One gap | About 280pt empty: the line after the final newline repeated the picture's room above it | One gap | `testOnThisDayFoldsUnderAStillHeader` (gap under 80pt) |
+| Folding On this day | Header pinned, rows fold under it | Header jumped down ~110pt and overlapped the rows mid-animation (footer kept its old height, content centred in it, then the page clamped) | Header holds still while folding and opening (sampled mid-animation), rows never cross it | same |
+| On this day labels (Created this day, N years ago, weekday + year, Show more) | Same strings | Same | Same | `testLook` shots |
+
 ## Editor behaviour checklist
 
 Each row is checked by a UI test on the simulator (synthetic vaults only).

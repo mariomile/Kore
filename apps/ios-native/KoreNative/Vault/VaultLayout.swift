@@ -92,16 +92,28 @@ extension Vault {
     /// `resolveAttachmentSource`: a vault path as written, else the file of
     /// that name in the attachment folder, `assets` or `attachments`, else
     /// anywhere in the vault. Nil for a web address or a missing file.
+    /// On this device, or in iCloud only: an evicted file is a hidden
+    /// `.name.icloud` placeholder beside where it belongs, and its real URL is
+    /// what starts the download.
+    static func present(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: url.path) || fm.fileExists(atPath: evicted(url).path)
+    }
+
+    /// Where iCloud keeps an evicted file's placeholder.
+    static func evicted(_ url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+    }
+
     func attachmentURL(_ source: String) -> URL? {
         var src = source.removingPercentEncoding ?? source
         if src.range(of: #"^[a-z][a-z0-9+.-]*:"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
         if src.hasPrefix("./") { src.removeFirst(2) }
         if src.hasPrefix("/") { src.removeFirst() }
         guard !src.isEmpty, !src.contains("..") else { return nil }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: url(for: src).path) { return url(for: src) }
+        if Self.present(url(for: src)) { return url(for: src) }
         let name = (src as NSString).lastPathComponent
-        for folder in [attachmentFolder, "assets", "attachments"] where fm.fileExists(atPath: url(for: folder + "/" + name).path) {
+        for folder in [attachmentFolder, "assets", "attachments"] where Self.present(url(for: folder + "/" + name)) {
             return url(for: folder + "/" + name)
         }
         return AttachmentNames.shared.find(name, in: root)

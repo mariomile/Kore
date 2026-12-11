@@ -7,6 +7,20 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.7 (2026-12-11)
+
+### New
+- Edit a type: from a type page's ••• menu, rename it, pick its icon and colour, and add, rename, reorder or remove its fields.
+- Edit table cells in place: tap a cell in a type's table to change its value, and it saves at once.
+- Pinch the daily page to see the whole month: each day shows if you wrote, tasks done and notes made. Pinch open on a day, or tap it, to read it.
+- Hold the back button to jump to any page further back.
+
+### Fixed
+- Pictures still in iCloud now download and appear as soon as they land, in X post cards, link cards and the page. Before, an X post showed a line of raw text and no face until the app was restarted.
+- No more big empty gap between a picture at the end of the day and On this day.
+- Folding On this day keeps its header still under your finger, as on the Mac; the rows fold under it instead of the page jumping down.
+- Ask about this note opens the chat with the note attached.
+
 ## 0.3.6 (2026-12-11)
 
 ### New

@@ -101,20 +101,25 @@ final class EditorImages {
     /// A picture still in iCloud (an X avatar saved on the Mac, not yet on
     /// this phone): ask for it, and look again until it lands.
     private var downloads: [String: Int] = [:]
+    /// A picture still in iCloud: asked for, then looked at every 2 s (for a
+    /// minute) until it lands, when the embed draws. Before, a picture not on
+    /// the iPhone when the note opened stayed missing until the app restarted.
     private func download(_ source: String, _ url: URL, attempt: Int = 0) {
-        guard (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded,
-              downloads[source, default: 0] == attempt, attempt < 15 else { return }
-        if attempt == 0 { try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: url.path), downloads[source, default: 0] == attempt, attempt < 30 else { return }
+        if attempt == 0 { try? fm.startDownloadingUbiquitousItem(at: url) }
         downloads[source] = attempt + 1
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
-            let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
-            if status == .notDownloaded { self.download(source, url, attempt: attempt + 1); return }
+            if !fm.fileExists(atPath: url.path) { self.download(source, url, attempt: attempt + 1); return }
             self.downloads[source] = nil
             self.missing.remove(source)
             self.onChange?()
         }
     }
+
+    /// The picture is on its way from iCloud: its syntax stays out of sight.
+    func isComing(_ source: String) -> Bool { downloads[source] != nil }
 
     /// Web pictures kept on this iPhone (a card's thumbnail, a site's icon,
     /// a post's photo), so cards draw offline and at once. A cache the

@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils'
 import { CardPreviewSlot } from '@/components/all-notes/card-preview-slot'
 import { GRID_CARD_SURFACE_CLASS } from '@/components/all-notes/grid-card-classes'
 import { HighlightedText } from '@/mobile/highlighted-text'
+import { NotePeek, type NotePeekTarget } from '@/mobile/note-peek'
+import { useLongPress } from '@/mobile/use-long-press'
 import { noteRowTitle, type NoteRowModel } from '@/mobile/swipeable-note-row'
 import { useSettings } from '@/providers/settings-provider'
 import { useNoteOpensFor } from '@/lib/note-opens'
@@ -35,6 +37,8 @@ interface NoteCardGridProps {
   onOpenFile?: (path: string) => void
   /** The rows are search results in relevance order: keep it, files after. */
   ranked?: boolean
+  /** Called after a held card's Delete moved its note to the trash. */
+  onDeleted?: (path: string) => void
 }
 
 const NO_FILES: readonly LooseFile[] = []
@@ -61,6 +65,7 @@ export function NoteCardGrid({
   files = NO_FILES,
   onOpenFile,
   ranked = false,
+  onDeleted,
 }: NoteCardGridProps): ReactElement {
   const { settings } = useSettings()
   const openedAt = useNoteOpensFor(settings.allNotesSort)
@@ -86,6 +91,11 @@ export function NoteCardGrid({
   const onOpenFileRef = useRef(onOpenFile)
   onOpenFileRef.current = onOpenFile
   const openFile = useCallback((path: string) => onOpenFileRef.current?.(path), [])
+  const [peek, setPeek] = useState<NotePeekTarget | null>(null)
+  const peekCard = useCallback(
+    (row: NoteRowModel, anchorTop: number) => setPeek({ row, anchorTop }),
+    [setPeek],
+  )
 
   useEffect(() => {
     const sentinel = sentinelRef.current
@@ -135,6 +145,7 @@ export function NoteCardGrid({
                     item.note.mtime > 0 ? formatRecencyLabel(item.note.mtime, settings) : '—'
                   }
                   onOpen={openPath}
+                  onPeek={peekCard}
                 />
               ),
             )}
@@ -142,6 +153,15 @@ export function NoteCardGrid({
         ))}
       </div>
       {hasMore ? <div ref={sentinelRef} aria-hidden className="h-px" /> : null}
+      {peek !== null ? (
+        <NotePeek
+          key={peek.row.path}
+          target={peek}
+          onOpen={openPath}
+          onDismissed={() => setPeek(null)}
+          onDeleted={onDeleted}
+        />
+      ) : null}
     </div>
   )
 }
@@ -152,6 +172,8 @@ interface NoteCardProps {
   resolveImageUrl: (src: string) => string | null
   recency: string
   onOpen: (path: string) => void
+  /** Hold the card: lift the note into its peek, from the card's top edge. */
+  onPeek: (row: NoteRowModel, anchorTop: number) => void
 }
 
 /**
@@ -177,11 +199,16 @@ const NoteCard = memo(function NoteCard({
   resolveImageUrl,
   recency,
   onOpen,
+  onPeek,
 }: NoteCardProps): ReactElement {
   const title = row.titleSegments.map((segment) => segment.text).join('')
   // A search hit shows where it matched; otherwise the card shows the note.
   const isSearchHit = row.snippet.some((segment) => segment.highlighted)
   const snippet = row.snippet.map((segment) => segment.text).join('')
+  const hold = useLongPress<HTMLButtonElement>((button) => {
+    // The button covers the card, so its top is the card's.
+    onPeek(row, button.getBoundingClientRect().top)
+  })
   return (
     <div className="pb-3">
       {/* The button covers the card instead of wrapping it: WebKit does not
@@ -199,7 +226,12 @@ const NoteCard = memo(function NoteCard({
         <button
           type="button"
           aria-label={title}
-          onClick={() => onOpen(row.path)}
+          {...hold.handlers}
+          onClick={() => {
+            if (!hold.consumeClick()) {
+              onOpen(row.path)
+            }
+          }}
           // The card clips its picture, so the focus ring is drawn inside.
           className="kore-card-button absolute inset-0 z-[1] rounded-xl"
         />

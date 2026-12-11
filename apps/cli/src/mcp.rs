@@ -1175,6 +1175,30 @@ mod tests {
         assert_eq!(missing["result"]["isError"], true);
     }
 
+    #[test]
+    fn a_decision_without_a_description_uses_the_decision() {
+        let recorder = Recorder::default();
+        let server = Server::new(&recorder, false).with_memory_kit(Some("System".to_string()));
+        let reply = call(
+            &server,
+            "record_decision",
+            json!({ "title": "One Captoo project", "decision": "Keep Captoo.io as the only Project\nThe rest stay notes." }),
+        );
+        assert_ne!(reply["result"]["isError"], true);
+        let calls = recorder.calls.borrow();
+        assert_eq!(
+            calls[0].0,
+            [
+                "brain",
+                "decision",
+                "new",
+                "--title=One Captoo project",
+                "--description=Keep Captoo.io as the only Project",
+                "--decision=Keep Captoo.io as the only Project\nThe rest stay notes."
+            ]
+        );
+    }
+
     /// Answers every call as a write of `CRM/Ada.md`.
     #[derive(Default)]
     struct NoteWriter {

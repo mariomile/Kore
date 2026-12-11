@@ -4,6 +4,7 @@ import type { HighlightSegment } from '@kore/core'
 import { formatRecencyLabel } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { HighlightedText } from '@/mobile/highlighted-text'
+import { useLongPress } from '@/mobile/use-long-press'
 import { useNoteRowSwipe } from '@/mobile/use-note-row-swipe'
 import { useSettings } from '@/providers/settings-provider'
 
@@ -54,6 +55,8 @@ interface SwipeableNoteRowProps {
   /** Open the Move to… sheet for this note. */
   onMove: () => void
   onDelete: () => void
+  /** Hold the row: lift the note into its peek, from the row's top edge. */
+  onPeek?: (anchorTop: number) => void
 }
 
 /**
@@ -72,6 +75,7 @@ export function SwipeableNoteRow({
   onTogglePin,
   onMove,
   onDelete,
+  onPeek,
 }: SwipeableNoteRowProps): ReactElement {
   const { settings } = useSettings()
   const actionWidth = ACTION_BUTTON_WIDTH * (row.canDelete ? 3 : 1)
@@ -87,6 +91,10 @@ export function SwipeableNoteRow({
     onClose,
     onBeginInteraction,
   })
+  const hold = useLongPress<HTMLButtonElement>((element) => {
+    onClose()
+    onPeek?.(element.getBoundingClientRect().top)
+  }, onPeek !== undefined)
 
   return (
     <div className="relative overflow-hidden" style={{ height }}>
@@ -131,9 +139,27 @@ export function SwipeableNoteRow({
       <button
         type="button"
         ref={swipe.ref}
-        {...swipe.handlers}
+        onPointerDown={(event) => {
+          swipe.handlers.onPointerDown(event)
+          hold.handlers.onPointerDown(event)
+        }}
+        onPointerMove={(event) => {
+          hold.handlers.onPointerMove(event)
+          // A held row has lifted into its peek: it no longer swipes.
+          if (!hold.isHeld()) {
+            swipe.handlers.onPointerMove(event)
+          }
+        }}
+        onPointerUp={(event) => {
+          swipe.handlers.onPointerUp(event)
+          hold.handlers.onPointerUp(event)
+        }}
+        onPointerCancel={(event) => {
+          swipe.handlers.onPointerCancel(event)
+          hold.handlers.onPointerCancel(event)
+        }}
         onClick={(event) => {
-          if (swipe.consumeDragClick()) {
+          if (hold.consumeClick() || swipe.consumeDragClick()) {
             event.preventDefault()
             return
           }

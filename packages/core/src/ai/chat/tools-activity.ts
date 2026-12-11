@@ -54,6 +54,11 @@ export type NoteToolCall =
   | { tool: 'browse'; toolCallId: string; url: string }
   | { tool: 'readPage'; toolCallId: string }
   | { tool: 'memory'; toolCallId: string; action: MemoryToolName; label: string }
+  /**
+   * A call that failed before it could run (bad input, unknown tool): no
+   * other chip can describe it, so the transcript shows this quiet one.
+   */
+  | { tool: 'failed'; toolCallId: string; name: string }
 
 /** One settled tool invocation. A failed read or listing keeps its refusal. */
 export type NoteToolResult =

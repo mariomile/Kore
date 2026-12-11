@@ -1,6 +1,6 @@
 import { Fragment, type ReactElement } from 'react'
 import { Plus } from '@/components/icons'
-import { groupTaskContexts, type OpenTask, type TaskGroup } from '@kore/core'
+import { groupTaskContexts, type OpenTask, type TaskGroup, type TaskPriority } from '@kore/core'
 import { TaskBreadcrumbs } from '@/components/tasks/task-breadcrumbs'
 import { Button } from '@/components/ui/button'
 import { formatDayLabel } from '@/lib/dates'
@@ -23,8 +23,10 @@ interface MobileTaskGroupProps {
   onAdd: (target: InsertTaskTarget) => void
   /** Open the quick-edit sheet for a tapped row. */
   onEdit: (task: OpenTask) => void
-  /** Open a note group's source note from its header. */
+  /** Open a note group's source note from its header, or a task's from its hold menu. */
   onOpen: (notePath: string) => void
+  /** Set a task's priority mark from its hold menu. */
+  onSetPriority: (task: OpenTask, priority: TaskPriority | null) => void
 }
 
 /**
@@ -41,6 +43,7 @@ export function MobileTaskGroup({
   onAdd,
   onEdit,
   onOpen,
+  onSetPriority,
 }: MobileTaskGroupProps): ReactElement {
   const showSource = group.kind !== 'note'
   const { notePath } = group
@@ -119,6 +122,8 @@ export function MobileTaskGroup({
                 task={task}
                 showSource={showSource}
                 onEdit={onEdit}
+                onSetPriority={onSetPriority}
+                onOpenNote={onOpen}
               />
             ))}
           </Fragment>

@@ -242,7 +242,6 @@ export {
   type BacklinkSortDirection,
   type BacklinkSortField,
 } from './backlink-sort'
-export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
   getTagTree,
@@ -323,6 +322,7 @@ export {
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
+  withWrittenProperties,
   type TagTypeEntry,
   type NoteTagEntry,
   type NoteTypeBadge,

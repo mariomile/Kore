@@ -30,6 +30,9 @@ vi.mock('@/hooks/use-memory-kit', () => ({ useMemoryKitActive: () => false }))
 vi.mock('@/providers/sidebar-provider', () => ({
   useSidebar: () => ({ toggleSidebar }),
 }))
+// The nav module reaches for the panes (⌘-click opens beside the page); the
+// collapsed rail never mounts them.
+vi.mock('@/providers/panes-provider', () => ({ useOptionalPanes: () => null }))
 vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({
     settings: {

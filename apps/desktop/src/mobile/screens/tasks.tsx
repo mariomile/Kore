@@ -6,12 +6,14 @@ import {
   getCompletedTasks,
   getOpenTasks,
   TASK_VIEWS,
+  withTaskContentPriority,
   type OpenTask,
 } from '@kore/core'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useRecentlyCompleted } from '@/lib/tasks/recently-completed'
+import { taskContent } from '@/lib/tasks/task-content'
 import { taskKey } from '@/lib/tasks/task-identity'
 import { useTaskFilters } from '@/lib/tasks/task-filters'
 import type { InsertTaskTarget } from '@/lib/tasks/task-insert-target'
@@ -316,6 +318,9 @@ export function MobileTasks({
               onAdd={onAdd}
               onEdit={editTask}
               onOpen={(path) => navigate(routeForPath(path))}
+              onSetPriority={(task, priority) =>
+                actions.edit(task, withTaskContentPriority(taskContent(task.raw), priority))
+              }
             />
           ))}
         </div>

@@ -29,6 +29,19 @@ export const MAX_DAILY_NOTE_DAYS = 31
 export const DEFAULT_COLLECTION_LIMIT = 30
 const MAX_COLLECTION_LIMIT = 100
 
+/**
+ * A per-call row count the tool forgives: past the ceiling (or under one) the
+ * call gets the nearest count it allows instead of a refusal the model has to
+ * read and retry. The schema the model sees still states the ceiling.
+ */
+function rowLimit(max: number, fallback: number, noun: string) {
+  return z
+    .number()
+    .transform((value) => Math.min(max, Math.max(1, Math.round(value))))
+    .optional()
+    .describe(`How many ${noun} to return (default ${fallback}, at most ${max})`)
+}
+
 export interface SearchNotesOutput {
   hits: CloudSafe<CloudSearchHit>[]
 }
@@ -296,23 +309,11 @@ export const setNotePropertyInput = z.object({
 
 export const searchNotesInput = z.object({
   query: z.string().min(1).describe('Full-text search query over the note graph'),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_SEARCH_LIMIT)
-    .optional()
-    .describe(`How many notes to return (default ${DEFAULT_SEARCH_LIMIT})`),
+  limit: rowLimit(MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT, 'notes'),
 })
 
 export const listRecentNotesInput = z.object({
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_RECENT_LIMIT)
-    .optional()
-    .describe(`How many notes to return (default ${DEFAULT_RECENT_LIMIT})`),
+  limit: rowLimit(MAX_RECENT_LIMIT, DEFAULT_RECENT_LIMIT, 'notes'),
   tag: z
     .string()
     .nullish()
@@ -335,13 +336,7 @@ export const listCollectionInput = z.object({
         'Omit, or pass null, for the default order (pinned first, then newest).',
     ),
   direction: z.enum(['asc', 'desc']).nullish().describe('Sort direction (default asc)'),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_COLLECTION_LIMIT)
-    .optional()
-    .describe(`How many rows to return (default ${DEFAULT_COLLECTION_LIMIT})`),
+  limit: rowLimit(MAX_COLLECTION_LIMIT, DEFAULT_COLLECTION_LIMIT, 'rows'),
 })
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'an ISO date, YYYY-MM-DD')

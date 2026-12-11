@@ -449,8 +449,10 @@ private struct RelationEditorPage: View {
 
     var body: some View {
         let linked = field.value?.items ?? []
+        let linkedStems = Set(linked.map(Self.target))
         let notes = store.notes
             .filter { note in targets.map { $0.contains(note.path) } ?? true }
+            .filter { !linkedStems.contains(Self.stem(of: $0).lowercased()) }
             .filter { query.isEmpty || $0.title.localizedStandardContains(query) }
             .prefix(60)
         List {
@@ -495,10 +497,21 @@ private struct RelationEditorPage: View {
         }
     }
 
+    /// The linked note's file name, lowercased: `[[CRM/Ada|Ada L.]]` is `ada`.
+    private static func target(_ link: String) -> String {
+        var inner = Substring(link)
+        if inner.hasPrefix("[["), inner.hasSuffix("]]") { inner = inner.dropFirst(2).dropLast(2) }
+        let name = inner.split(separator: "|", maxSplits: 1).first.map(String.init) ?? ""
+        return (name as NSString).lastPathComponent.lowercased()
+    }
+
+    private static func stem(of note: NoteSummary) -> String {
+        ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+
     private func link(_ note: NoteSummary, linked: [String]) {
         Haptics.selection()
-        let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let value = "[[\(stem)]]"
+        let value = "[[\(Self.stem(of: note))]]"
         if multiple {
             guard !linked.contains(value) else { return }
             model.set(field.key, .list(linked + [value]))

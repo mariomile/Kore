@@ -5,6 +5,8 @@ import {
   reheatGraphLayout,
   settleGraphLayout,
   stepGraphLayout,
+  stepGraphLayoutUntil,
+  type GraphLayoutTick,
 } from './graph-layout'
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
@@ -123,6 +125,23 @@ describe('graph layout', () => {
     const before = overlaps(points)
     expect(before).toBeGreaterThan(20)
     expect(overlaps(circles)).toBeLessThan(before / 10)
+  })
+
+  it('lands where whole steps land when its ticks are spread over many calls', () => {
+    const ids = Array.from({ length: 300 }, (_, index) => `n${index}`)
+    const edges = ids.slice(1).map((_, index) => ({ source: index, target: index + 1, weight: 1 }))
+    const whole = createGraphLayout(ids)
+    const sliced = createGraphLayout(ids)
+    for (let step = 0; step < 5; step += 1) stepGraphLayout(whole, edges)
+    // A deadline already past still repels one batch per call.
+    let tick: GraphLayoutTick | null = null
+    let calls = 0
+    while (sliced.alpha > whole.alpha || tick !== null) {
+      tick = stepGraphLayoutUntil(sliced, edges, -Infinity, tick)
+      calls += 1
+    }
+    expect(calls).toBeGreaterThan(5)
+    expect(sliced.nodes).toEqual(whole.nodes)
   })
 
   it('steps an empty layout without dividing by zero', () => {

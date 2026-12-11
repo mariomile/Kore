@@ -163,6 +163,7 @@ export {
   requoteCalloutBlock,
   separateCalloutTitles,
   withUndrawnDiagramsAsCode,
+  clipToPreviewSource,
   type CalloutFold,
   type CalloutKind,
   type CalloutMarker,

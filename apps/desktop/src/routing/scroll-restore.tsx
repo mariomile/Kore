@@ -42,14 +42,23 @@ export function ScrollRestored({
 }: ScrollRestoredProps): ReactElement {
   const { entryId, saveScrollState, savedScroll } = useRouter()
   const ref = useRef<HTMLDivElement | null>(null)
+  // The offset as the last scroll event left it (a new container sits at 0).
+  // Writing `scrollTop` forces a layout of the whole page mid-commit (100 ms
+  // for a daily page at 4x CPU), so it is written only when it would move.
+  const topRef = useRef(0)
 
   // Re-run whenever the history entry changes (back/forward, or note→note in
   // the same mounted container): restore the entry's offset, or reset to the
   // top for an entry that has none — never carry the previous view's position.
   useEffect(() => {
     const saved = savedScroll()
-    if (ref.current && (saved !== null || !keepUnsavedEntries)) {
-      ref.current.scrollTop = saved ?? 0
+    if (ref.current === null || (saved === null && keepUnsavedEntries)) {
+      return
+    }
+    const target = saved ?? 0
+    if (target !== topRef.current) {
+      ref.current.scrollTop = target
+      topRef.current = target
     }
   }, [entryId, savedScroll, keepUnsavedEntries])
 
@@ -69,8 +78,9 @@ export function ScrollRestored({
       ref={mergedRef}
       className={cn(className, 'relative')}
       onScroll={(event) => {
-        saveScrollState(event.currentTarget.scrollTop)
-        onScroll?.(event.currentTarget.scrollTop)
+        topRef.current = event.currentTarget.scrollTop
+        saveScrollState(topRef.current)
+        onScroll?.(topRef.current)
       }}
     >
       {children}

@@ -36,7 +36,7 @@ function afterNextPaint(callback: () => void): void {
 
 /**
  * Write lag the user feels into the local log, silently: every freeze of the
- * screen and every key or click that took longer than 100 ms to show, with
+ * screen and every key or click that took longer than 50 ms to show, with
  * what the user was doing and the size of the note, plus a summary of input
  * latency every five minutes of use. The thresholds and wording live in
  * `@kore/core`'s `ResponsivenessTracker`; this file only measures. Main

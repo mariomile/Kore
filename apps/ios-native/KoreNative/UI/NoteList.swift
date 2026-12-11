@@ -508,16 +508,7 @@ struct NoteListScreen: View {
     /// List or cards, sort, and Filter (with how many filters are on).
     private var controlRow: some View {
         HStack(spacing: Tokens.space2) {
-            LayoutToggle(layout: $layout)
-            Button { sorting = true } label: {
-                KoreIcon(name: "SortVertical", size: 20)
-                    .foregroundStyle(Color(token: sort == .updatedDesc ? Tokens.text : Tokens.accentSoftText))
-                    .frame(width: 48, height: 48)
-                    .background(Circle().fill(Color(token: sort == .updatedDesc ? Tokens.surfaceActive : Tokens.accentSoft)))
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Sort")
-            .accessibilityValue(sort.summary)
+            layoutAndSort
             Spacer(minLength: 0)
             do {
                 // No Show pill (Tauri has none): what the list shows is the
@@ -529,6 +520,20 @@ struct NoteListScreen: View {
             }
         }
         .padding(.horizontal, Tokens.space4)
+    }
+
+    /// List or cards, then the sort (accented when not newest first).
+    @ViewBuilder private var layoutAndSort: some View {
+        LayoutToggle(layout: $layout)
+        Button { sorting = true } label: {
+            KoreIcon(name: "SortVertical", size: 20)
+                .foregroundStyle(Color(token: sort == .updatedDesc ? Tokens.text : Tokens.accentSoftText))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Color(token: sort == .updatedDesc ? Tokens.surfaceActive : Tokens.accentSoft)))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Sort")
+        .accessibilityValue(sort.summary)
     }
 
     /// The Filter sheet's Show choices: a folder's notes, files or both;
@@ -547,16 +552,19 @@ struct NoteListScreen: View {
 
     @ViewBuilder private func folderScreen(_ current: String, notes: [NoteSummary], files: [VaultFile]) -> some View {
         topBar(back: true, title: folderTitle(current, count: notes.count)) {
-            if let type = store.type(homedIn: current) {
-                typeSearchButton(type)
-                newNoteButton(type, in: nil)
-            }
             pinMenu(VaultPin(kind: .folder, target: current), extra: true)
         }
         .padding(.bottom, Tokens.space4)
         if let type = store.type(homedIn: current) {
-            typeSearchField(type)
-            TypeNotesView(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
+            // Tauri's folder page: list or grid and the sort, no search or +
+            // (New note is in •••).
+            HStack(spacing: Tokens.space2) {
+                layoutAndSort
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Tokens.space4)
+            .padding(.bottom, Tokens.space4)
+            TypeNotesView(type: type, zoom: zoomID, sort: sort, grid: layout == .grid, open: { path.append($0) }, openFolder: { go(folder: $0) })
             if !files.isEmpty { fileList(files) }
         } else {
             SearchPill(placeholder: "Search in \(current.isEmpty ? "the vault" : (current as NSString).lastPathComponent)", text: $query, focused: $searchFocused)
@@ -713,22 +721,6 @@ struct NoteListScreen: View {
                 .padding(.bottom, Tokens.space4)
                 .transition(.opacity.combined(with: .move(edge: .top)))
         }
-    }
-
-    private func newNoteButton(_ type: NoteType, in place: String?) -> some View {
-        Button {
-            if let note = store.newNote(of: type, in: place) {
-                Haptics.impact(.light)
-                path.append(note)
-            }
-        } label: {
-            KoreIcon(name: "Plus", size: 20)
-                .foregroundStyle(Color(token: Tokens.text))
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel("New \(type.name)")
     }
 
     /// The page's ••• menu: pin or unpin, and the folder's own actions.

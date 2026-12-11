@@ -696,6 +696,8 @@ struct TypeNotesView: View {
     let zoom: Namespace.ID
     var query = ""
     var sort: NoteListScreen.Sort = .titleAsc
+    /// Cards in two columns instead of rows (the folder page's grid).
+    var grid = false
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
     @Environment(VaultStore.self) private var store
@@ -722,12 +724,16 @@ struct TypeNotesView: View {
                     SectionTitle(text: "\(type.isFolderNoteHome ? "Folders" : type.name) · \(notes.count)")
                         .padding(.horizontal, Tokens.space5)
                         .padding(.bottom, Tokens.space2)
-                    Card {
-                        ForEach(notes) { note in
-                            if type.isFolderNoteHome {
-                                folderRow(note)
-                            } else {
-                                NoteRowButton(note: note, zoom: zoom, open: open) { noteRow(note) }
+                    if grid {
+                        cards(notes)
+                    } else {
+                        Card {
+                            ForEach(notes) { note in
+                                if type.isFolderNoteHome {
+                                    folderRow(note)
+                                } else {
+                                    NoteRowButton(note: note, zoom: zoom, open: open) { noteRow(note) }
+                                }
                             }
                         }
                     }
@@ -787,6 +793,57 @@ struct TypeNotesView: View {
         .padding(.horizontal, Tokens.space3)
         .frame(minHeight: 64)
         .contentShape(Rectangle())
+    }
+
+    /// The grid: a folder per note as a compact card (Tauri's subfolder
+    /// cards), other notes as the Notes tab's cards, two columns dealt row
+    /// by row so the order still reads left to right.
+    private func cards(_ notes: [NoteSummary]) -> some View {
+        HStack(alignment: .top, spacing: Tokens.space3) {
+            ForEach(0..<2, id: \.self) { column in
+                LazyVStack(spacing: Tokens.space3) {
+                    ForEach(Array(notes.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { note in
+                        if type.isFolderNoteHome {
+                            folderCard(note)
+                        } else {
+                            NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note, type: type) }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Tokens.screenMargin)
+    }
+
+    private func folderCard(_ note: NoteSummary) -> some View {
+        Button { openFolder(note.folder) } label: {
+            VStack(alignment: .leading, spacing: Tokens.space2) {
+                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                Text(note.displayTitle)
+                    .font(.inter(16, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: Tokens.space1) {
+                    if let status = status(note) {
+                        Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: 8, height: 8)
+                        Text(status.text)
+                        Text("·")
+                    }
+                    let count = store.noteCount(in: note.folder)
+                    Text(count == 1 ? "1 note" : "\(count) notes")
+                }
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .lineLimit(1)
+            }
+            .padding(Tokens.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(note.displayTitle)
     }
 
     private func folderRow(_ note: NoteSummary) -> some View {

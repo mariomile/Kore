@@ -149,12 +149,7 @@ export function WorkspaceTabsStrip({
       {/* One pane speaks for the window: the focused one. */}
       {paneActive ? <AgentPresenceLayer className="ml-auto pl-3" /> : null}
       {showContextToggle ? (
-        <div
-          className={cn(
-            'window-drag-control ml-auto flex items-center',
-            contextCollapsed && 'lg:hidden',
-          )}
-        >
+        <div className="window-drag-control ml-auto flex items-center">
           <PanelToggle
             side="right"
             collapsed={contextCollapsed}

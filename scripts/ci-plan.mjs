@@ -3,7 +3,7 @@
 //
 //   node scripts/ci-plan.mjs <event> [changed files on stdin]
 //
-// Prints `app=`, `rust=` and `tests=` lines for $GITHUB_OUTPUT. For a
+// Prints `app=` and `rust=` lines for $GITHUB_OUTPUT. For a
 // pull_request the changed files come on stdin; any other event (push to
 // master, workflow_dispatch) runs everything.
 
@@ -35,41 +35,6 @@ const RUST = new RegExp(
     ')',
 )
 
-function shards(count, config) {
-  return Array.from({ length: count }, (_, i) => ({
-    ...config,
-    name: `${config.name} ${i + 1}/${count}`,
-    shard: `${i + 1}/${count}`,
-  }))
-}
-
-// Chromium is the full run: every project, including the ones that never read
-// KORE_TEST_BROWSER. WebKit covers the engine the production Tauri webview
-// uses, so it runs only the two browser projects, on Linux (same engine, no
-// macOS runner queue). Pushes to master also run it on macOS as a safety net
-// for platform-only differences.
-const BROWSER_PROJECTS = '--project browser --project core-browser'
-
-function testMatrix(event) {
-  return [
-    ...shards(3, { name: 'chromium', os: 'ubuntu-latest', browser: 'chromium', projects: '' }),
-    ...shards(4, {
-      name: 'webkit',
-      os: 'ubuntu-latest',
-      browser: 'webkit',
-      projects: BROWSER_PROJECTS,
-    }),
-    ...(event === 'pull_request'
-      ? []
-      : shards(3, {
-          name: 'webkit macOS',
-          os: 'macos-latest',
-          browser: 'webkit',
-          projects: BROWSER_PROJECTS,
-        })),
-  ]
-}
-
 const event = process.argv[2]
 const files = event === 'pull_request' ? readFileSync(0, 'utf8').split('\n').filter(Boolean) : null
 
@@ -78,4 +43,3 @@ const rust = files ? files.some((file) => RUST.test(file)) : true
 
 console.log(`app=${app}`)
 console.log(`rust=${rust}`)
-console.log(`tests=${JSON.stringify(testMatrix(event))}`)

@@ -114,7 +114,6 @@ in AGENTS.md. These additional gates are what actually turn CI red:
   parity fixtures), and skips tests and the perf gate on docs-only PRs. When a
   crate starts reading a file outside its folder (`include_str!`, a fixture),
   add that path to its `RUST` pattern or its tests stop running on PRs.
-  WebKit tests run on Linux for PRs; pushes to master also run them on macOS.
 - The eslint pass runs under `node --max-old-space-size=4096` deliberately — its
   type-aware rules peak just past the default heap on a stock runner, and
   without the flag the job dies with "JavaScript heap out of memory" instead of

@@ -23,18 +23,11 @@ vi.mock('@/lib/provider-fetch', () => ({ providerFetch: vi.fn() }))
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn(() => Promise.resolve()) }))
 
 // Keep the sheet content inline so this suite exercises its state flow
-// without depending on the drawer's drag and animation behavior. The stand-ins
-// keep the real sheet's layout (a fixed panel whose body scrolls) so the page
-// itself never scrolls: a scrolling page under the Select's scroll lock keeps
-// the options moving on engines with classic scrollbars (WebKit on Linux).
+// without depending on the drawer's drag and animation behavior.
 vi.mock('@/components/ui/drawer', () => ({
   Drawer: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  DrawerContent: ({ children }: { children?: ReactNode }) => (
-    <div className="fixed inset-0 flex flex-col">{children}</div>
-  ),
-  DrawerBody: ({ children }: { children?: ReactNode }) => (
-    <div className="flex min-h-0 flex-col overflow-y-auto">{children}</div>
-  ),
+  DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  DrawerBody: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
 }))
 

@@ -53,6 +53,55 @@ final class TypeTableTests: XCTestCase {
         p(1)
     }
 
+    private func cell(_ note: String, _ key: String) -> XCUIElement {
+        app.buttons.matching(identifier: "cell-\(note)-\(key)").firstMatch
+    }
+
+    private func personTable() {
+        tap("Person")
+        if app.buttons["View: List"].firstMatch.waitForExistence(timeout: 2) { choose("Table") }
+        XCTAssertTrue(app.buttons["View: Table"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+
+    /// Tauri #935: a value picked in a cell shows at once and is written.
+    func testEditingACellShowsTheValueAtOnce() {
+        personTable()
+        let role = cell("Alan Turing", "role")
+        XCTAssertTrue(role.waitForExistence(timeout: 3))
+        role.tap()
+        p(1)
+        app.typeText("Logician")
+        app.buttons["cell-done"].firstMatch.tap()
+        // At once: no wait for a reindex.
+        XCTAssertTrue(role.waitForExistence(timeout: 1))
+        XCTAssertEqual(role.value as? String, "Logician")
+        let file = (try? String(contentsOfFile: vault + "/CRM/People/Alan Turing.md", encoding: .utf8)) ?? ""
+        XCTAssertTrue(file.contains("role: Logician"), file)
+        shot("type-table-cell-edited")
+    }
+
+    /// A write that fails puts the old value back and says so.
+    func testAFailedWriteRevertsTheCell() throws {
+        let folder = vault + "/CRM/People"
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        let before = try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8)
+        personTable()
+        let role = cell("Grace Hopper", "role")
+        XCTAssertTrue(role.waitForExistence(timeout: 3))
+        role.tap()
+        p(1)
+        app.typeText(" and friend")
+        app.buttons["cell-done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn' AND label CONTAINS 'Grace Hopper'")).firstMatch.waitForExistence(timeout: 2), "says the save failed")
+        XCTAssertEqual(role.value as? String, "Mentor", "the old value is back")
+        XCTAssertEqual(try String(contentsOfFile: folder + "/Grace Hopper.md", encoding: .utf8), before)
+        shot("type-table-cell-failed")
+    }
+
     func testTypePageIsATable() {
         tap("Person")
         // The view is kept per type: an earlier run may have left List.

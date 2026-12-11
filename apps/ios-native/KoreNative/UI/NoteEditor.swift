@@ -62,12 +62,18 @@ struct NoteEditorScreen: View {
         .background(Color(token: Tokens.surfaceApp))
         // On-screen awareness: "summarize this", "share this" mean this note.
         .appEntityIdentifier(EntityIdentifier(for: NoteEntity.self, identifier: note.path))
+        // Never shown (the folder is the bar's middle): it names this note
+        // in the back button's long-press history (BackHistoryButton).
+        .navigationTitle(note.displayTitle)
+        // Our own back button, with the history on a long press (BackHistory).
+        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         // The bar stays: back, the outline and the note's actions are always one tap away.
         .toolbar { toolbarItems }
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+            ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
             // Where the note lives, centred in the bar (Tauri's two nearest
             // folders, #863).
             ToolbarItem(placement: .principal) {

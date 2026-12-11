@@ -1,0 +1,67 @@
+import Foundation
+
+/// What a day holds, for the month a pinch zooms out to (core's
+/// indexing/day-digests.ts, read here from the files): the daily note's first
+/// line, its tasks, open tasks anywhere due that day, notes made that day.
+struct DayDigest: Equatable, Sendable {
+    let date: Date
+    var preview = ""
+    /// Checked tasks, and all tasks, in the day's own daily note.
+    var tasksDone = 0
+    var tasksTotal = 0
+    /// Open tasks anywhere in the vault due that day.
+    var tasksDue = 0
+    /// Notes (not dailies) whose `created:` or `date:` is that day.
+    var notesMade = 0
+    /// The day has a daily note.
+    var hasNote = false
+
+    var isEmpty: Bool { !hasNote && tasksDue == 0 && notesMade == 0 }
+}
+
+enum MonthGrid {
+    /// The weeks covering `month`, each seven days, starting on the
+    /// calendar's first weekday.
+    static func weeks(of month: Date, calendar: Calendar = .current) -> [[Date]] {
+        guard let interval = calendar.dateInterval(of: .month, for: month),
+              let first = calendar.dateInterval(of: .weekOfYear, for: interval.start)?.start else { return [] }
+        var weeks: [[Date]] = []
+        var start = first
+        while start < interval.end {
+            weeks.append((0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) })
+            guard let next = calendar.date(byAdding: .day, value: 7, to: start) else { break }
+            start = next
+        }
+        return weeks
+    }
+}
+
+extension Vault {
+    /// The digests of `days`, keyed by the day's start.
+    func dayDigests(_ days: [Date], layout: DailyLayout, openTasks: [TaskItem], notes: [NoteSummary], calendar: Calendar = .current) -> [Date: DayDigest] {
+        let starts = days.map { calendar.startOfDay(for: $0) }
+        let wanted = Set(starts)
+        var out = Dictionary(uniqueKeysWithValues: starts.map { ($0, DayDigest(date: $0)) })
+        for day in starts {
+            let path = layout.path(for: day)
+            guard let text = try? read(path) else { continue }
+            out[day]?.hasNote = true
+            let summary = NoteText.summarize(text, fileName: (path as NSString).lastPathComponent, path: path)
+            out[day]?.preview = summary.preview
+            let tasks = TaskText.extract(text, path: path, title: summary.title, modified: .now, openOnly: false)
+            out[day]?.tasksTotal = tasks.count
+            out[day]?.tasksDone = tasks.filter(\.checked).count
+        }
+        for task in openTasks where !task.checked {
+            guard let due = TaskDates.due(task.raw).map(calendar.startOfDay(for:)), wanted.contains(due) else { continue }
+            out[due]?.tasksDue += 1
+        }
+        let others = notes.map(\.path).filter { TaskDates.daily($0, layout: layout) == nil }
+        for values in frontmatter(of: others).values {
+            guard let made = (values["created"] ?? values["date"]).map({ String($0.text.prefix(10)) }),
+                  let day = TaskDates.iso.date(from: made).map(calendar.startOfDay(for:)), wanted.contains(day) else { continue }
+            out[day]?.notesMade += 1
+        }
+        return out
+    }
+}

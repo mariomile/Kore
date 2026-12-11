@@ -383,6 +383,10 @@ struct SwipeBack: UIViewControllerRepresentable {
             // the text and paging the days start without a delay.
             // Taps are left alone, so a tap still places the caret at once.
             guard let nav = navigationController else { return false }
+            // The bar's own gestures stay free: the back button's long press
+            // (its history menu) must not wait on an edge swipe that a still
+            // finger never ends.
+            if let view = other.view, view.isDescendant(of: nav.navigationBar) { return false }
             if gesture === nav.interactivePopGestureRecognizer { return true }
             return gesture === nav.interactiveContentPopGestureRecognizer && other is UIPanGestureRecognizer
         }

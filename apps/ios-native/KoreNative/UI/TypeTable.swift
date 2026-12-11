@@ -143,7 +143,10 @@ extension NoteListScreen.Sort {
 /// sticky header with `#`, Title and one column per field of the type, each
 /// with its kind's glyph; one 44pt row per note, single-line cells cut with
 /// an ellipsis, gridlines between rows and columns. `#` and Title stay put
-/// while the fields scroll sideways under them. A row opens its note.
+/// while the fields scroll sideways under them. The title opens its note; a
+/// cell opens its value's editor in a sheet (Tauri's MobileCellEditorDrawer),
+/// a checkbox flips in place. A picked value shows at once (Tauri #935) and
+/// goes back, with a note saying so, only if the write fails.
 struct TypeTable: View {
     let type: NoteType
     var query = ""
@@ -156,6 +159,16 @@ struct TypeTable: View {
     @State private var scrollX: CGFloat = 0
     /// The width the fields have beside Title.
     @State private var paneWidth: CGFloat = 0
+    /// The cell whose editor is open.
+    @State private var editing: CellTarget?
+    /// Says that a write failed, at the screen's bottom.
+    @Environment(\.writeFailed) private var writeFailed
+
+    struct CellTarget: Identifiable {
+        let note: NoteSummary
+        let property: SchemaProperty
+        var id: String { note.path + "\u{0}" + property.key }
+    }
 
     /// Tauri's `MOBILE_TABLE_ROW_HEIGHT`, `HEADER_HEIGHT`, `NUMBER_WIDTH`, `TITLE_WIDTH`.
     static let rowHeight: CGFloat = 44
@@ -209,6 +222,18 @@ struct TypeTable: View {
             let vault = store.vault, paths = all.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
         }
+        .sheet(item: $editing) { target in
+            NavigationStack {
+                PropertyEditor(field: field(target), model: cellModel(target.note))
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Done") { editing = nil }.fontWeight(.semibold).accessibilityIdentifier("cell-done")
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+
     }
 
     // MARK: Header
@@ -299,25 +324,84 @@ struct TypeTable: View {
 
     private func fieldRow(_ note: NoteSummary) -> some View {
         let stored = values[note.path] ?? [:]
-        return Button { open(note) } label: {
-            HStack(spacing: 0) {
-                ForEach(type.properties, id: \.key) { property in
+        return HStack(spacing: 0) {
+            ForEach(type.properties, id: \.key) { property in
+                Button { tapped(note, property) } label: {
                     cell(stored[property.key], property)
                         .padding(.horizontal, Self.cellPadding)
                         .frame(width: Self.width(property.type), height: Self.rowHeight,
                                alignment: Self.numeric(property.type) ? .trailing : property.type == "checkbox" ? .center : .leading)
                         .clipped()
-                        .gridLine(.trailing)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(CellPressStyle())
+                .gridLine(.trailing)
+                .accessibilityLabel("\(note.displayTitle), \(property.name)")
+                .accessibilityValue(stored[property.key].map { $0.items.map(NoteField.linkLabel).joined(separator: ", ") } ?? "")
+                .accessibilityIdentifier("cell-\(note.displayTitle)-\(property.key)")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(CellPressStyle())
+        .frame(maxWidth: .infinity, alignment: .leading)
         .gridLine(.bottom)
-        .accessibilityLabel(([note.displayTitle] + type.properties.compactMap { property in
-            stored[property.key].map { "\(property.name) \($0.items.map(NoteField.linkLabel).joined(separator: ", "))" }
-        }).joined(separator: ", "))
+    }
+
+    // MARK: Editing
+
+    /// Kinds a cell edits; the computed ones open the note instead.
+    private func field(_ target: CellTarget) -> NoteField {
+        let values = (self.values[target.note.path] ?? [:]).map { (key: $0.key, value: $0.value) }
+        let schema = TagSchema(tag: type.tag, icon: type.icon, properties: type.properties)
+        return NoteField.fields(values: values, schemas: [schema]).first { $0.key == target.property.key }
+            ?? NoteField(key: target.property.key, name: target.property.name, kind: .text, options: [], target: nil, value: nil, typed: false)
+    }
+
+    private func tapped(_ note: NoteSummary, _ property: SchemaProperty) {
+        let target = CellTarget(note: note, property: property)
+        let field = field(target)
+        guard field.typed else { open(note); return }
+        Haptics.selection()
+        if field.kind == .checkbox {
+            let on = field.value.map { $0 == .bool(true) || $0.text.lowercased() == "true" } ?? false
+            write(note) { NoteText.settingProperty($0, key: property.key, value: .bool(!on)) }
+        } else {
+            editing = target
+        }
+    }
+
+    /// A model for the value editors, whose edits go to the note's file.
+    private func cellModel(_ note: NoteSummary) -> NoteChromeModel {
+        let model = NoteChromeModel()
+        model.path = note.path
+        model.vault = store.vault
+        model.store = store
+        model.fileTypes = store.types
+        model.head = (try? store.vault.read(note.path)).map { NoteText.splitFrontmatter($0).0.map { "---\n\($0)\n---\n" } ?? "" } ?? ""
+        model.edit = { [weak model] change in
+            write(note, change)
+            if let text = try? store.vault.read(note.path) { model?.head = NoteText.splitFrontmatter(text).0.map { "---\n\($0)\n---\n" } ?? "" }
+        }
+        return model
+    }
+
+    /// Shows the change in the table at once, then writes it; a failed
+    /// write puts the old values back and says so.
+    private func write(_ note: NoteSummary, _ change: (String) -> String?) {
+        let vault = store.vault
+        guard let text = try? vault.read(note.path), let next = change(text), next != text else { return }
+        let before = values[note.path]
+        values[note.path] = Self.values(of: next)
+        do {
+            _ = try vault.save(next, to: note.path, base: text)
+            store.noteChangedOnDisk(note.path)
+        } catch {
+            values[note.path] = before
+            writeFailed("Couldn't save \(note.displayTitle). The value is back as it was.")
+            Haptics.notify(.error)
+        }
+    }
+
+    static func values(of text: String) -> [String: FrontmatterValue] {
+        Dictionary(NoteText.frontmatterValues(text).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// One field's value as its kind reads (Tauri's `CollectionCell`).
@@ -481,4 +565,9 @@ private extension Edge {
         case .trailing: .trailing
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Shows a note that a write failed (the screen around the view owns it).
+    @Entry var writeFailed: (String) -> Void = { _ in }
 }

@@ -1,0 +1,107 @@
+import XCTest
+
+/// The type editor on the iPhone (Tauri's TagConfigSheet, #930): a type's
+/// gear opens it, Add property makes a relation, its Target lists "Any note"
+/// first and then only types, never plain tags, and Save writes the
+/// definition note. Run on bench/make-types-vault.py's vault (it writes
+/// `tags/person.md`):
+///
+///     KORE_VAULT=<vault> KORE_SHOTS=<dir> xcodebuild test-without-building \
+///       -only-testing:KoreNativeUITests/TypeEditorTests
+final class TypeEditorTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var vault: String { env["KORE_VAULT"] ?? "/nonexistent" }
+    private var scheme: String { env["KORE_SCHEME"] ?? "light" }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-appearance.theme", scheme]
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+    }
+
+    private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func shot(_ tag: String) {
+        guard let dir = env["KORE_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
+    }
+
+    private func row(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label), ")).firstMatch
+    }
+
+    private func id(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private var definition: String {
+        (try? String(contentsOfFile: vault + "/tags/person.md", encoding: .utf8)) ?? ""
+    }
+
+    func testAddARelationWhoseTargetListsOnlyTypes() {
+        XCTAssertTrue(row("Person").waitForExistence(timeout: 4))
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-add-property").waitForExistence(timeout: 4), "the type editor opens")
+        p(0.6)
+        shot("type-editor")
+
+        id("type-add-property").tap()
+        p(0.8)
+        app.typeText("Client")
+        id("type-kind-relation").tap()
+        p(0.4)
+        id("type-field-target").tap()
+        p(0.8)
+        // #930: "Any note" first, then the vault's types by name, no plain tags.
+        let order = ["type-choice-any", "type-choice-book", "type-choice-meeting", "type-choice-person", "type-choice-project"]
+        let ys = order.map { name -> CGFloat in
+            let e = id(name)
+            XCTAssertTrue(e.waitForExistence(timeout: 3), "\(name) is listed")
+            return e.frame.minY
+        }
+        XCTAssertEqual(ys, ys.sorted(), "Any note first, then types by name")
+        XCTAssertFalse(id("type-choice-launch").exists, "a plain tag is never a target")
+        for name in order { XCTAssertFalse(id(name).label.contains("#"), "\(id(name).label): names without #") }
+        shot("type-editor-target")
+        id("type-choice-project").tap()
+        p(0.8)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        p(0.8)
+        id("type-save").tap()
+        p(1.2)
+
+        let written = definition
+        XCTAssertTrue(written.contains("  - name: Client\n    key: client\n    type: relation\n    target: project"), written)
+        XCTAssertTrue(written.contains("kore: tag"))
+        XCTAssertFalse(id("type-add-property").exists, "the sheet closed")
+    }
+
+    func testCancelWithEditsAsksBeforeDiscarding() {
+        row("Person").tap()
+        p(1.2)
+        app.buttons["Person settings"].firstMatch.tap()
+        p(0.6)
+        app.buttons["Edit Person type"].firstMatch.tap()
+        XCTAssertTrue(id("type-add-property").waitForExistence(timeout: 4))
+        let before = definition
+        id("type-add-property").tap()
+        p(0.8)
+        app.typeText("Budget")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        p(0.8)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard"].firstMatch.waitForExistence(timeout: 3), "edits are not dropped silently")
+        app.buttons["Discard"].firstMatch.tap()
+        p(1)
+        XCTAssertEqual(definition, before, "nothing written")
+    }
+}

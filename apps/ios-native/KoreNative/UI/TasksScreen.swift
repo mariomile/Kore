@@ -206,6 +206,7 @@ struct TasksScreen: View {
         }
         .navigationTitle("Tasks")
         .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Tasks")
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .koreFeedback(.success, trigger: done)
         .koreFeedback(.warning, trigger: stale)

@@ -27,6 +27,8 @@ struct TodayScreen: View {
     /// follows it at once, not when the page comes to rest.
     @State private var heading: Date?
     @State private var showMonth = false
+    /// Zoomed out to the month (a pinch in on the day).
+    @State private var zoomed = false
     @State private var calendar = DayCalendar()
 
     var body: some View {
@@ -71,8 +73,28 @@ struct TodayScreen: View {
             .onAppear { settle(on: day) }
         }
         .background(Color(token: Tokens.surfaceApp))
+        // Pinch in through time: the day zooms out to its month.
+        // A pinch in on the window over this screen (see PinchIn).
+        .background(PinchIn(enabled: !zoomed) {
+            Haptics.impact(.light)
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = true }
+        })
+        .overlay {
+            if zoomed {
+                MonthZoom(origin: heading ?? day, open: { target in
+                    go(to: target)
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
+                }, close: {
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.35)) { zoomed = false }
+                })
+                .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
+            }
+        }
         .pullToSearch()
         .toolbar(.hidden, for: .navigationBar)
+        // Unseen: names the day in a note's back history.
+        .navigationTitle((heading ?? day).formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
         .koreFeedback(.selection, trigger: day)
         .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen() }

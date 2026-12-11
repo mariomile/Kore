@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-11 — 0.190.0
+
+- Shipped #917 right sidebar describes the open page (tasks, decision, agents, Ask about this note); iPhone under About this note. Calendar/Terminal/Browser panels removed.
+
 ## 2026-12-10 — 0.189.0
 
 - Shipped #918 What's new: in-app changelog in Settings > About + post-update toast (Mac + iPhone).

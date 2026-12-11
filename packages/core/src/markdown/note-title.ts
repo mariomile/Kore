@@ -18,6 +18,13 @@ import { scanInlineSegments } from './scan'
  * editor renders it.
  */
 export function displayNoteTitle(title: string): string {
+  // Only a `[…]` link or a `<…>` autolink reads differently from its source
+  // (a bare URL shows as written), so a title with neither is its own display
+  // form. Most titles are, and skipping the parse matters where thousands are
+  // shown at once: the Graph labelled every note through it, ~250 ms at 4x CPU.
+  if (!title.includes('[') && !title.includes('<')) {
+    return title
+  }
   return scanInlineSegments(title)
     .map((segment) => {
       switch (segment.kind) {

@@ -48,15 +48,24 @@ export function tabCloseClass(active: boolean): string {
  * rather than squeezing every pill to a stump, the tab you just activated (or
  * the one a keyboard cycle landed on) can sit off-screen — this brings it back
  * with the least scrolling that does it, leaving every other scroller alone.
+ *
+ * It waits for the frame after the page change is painted: a page change
+ * remounts the active pill, and measuring it in the commit forced a layout of
+ * the whole new page before React had finished writing it (15-80 ms at 4x
+ * CPU), which the browser then threw away and laid out again.
  */
 export function useTabScrollIntoView<TabElement extends HTMLElement = HTMLElement>(
   active: boolean,
 ): RefObject<TabElement | null> {
   const ref = useRef<TabElement | null>(null)
   useEffect(() => {
-    if (active) {
-      ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!active) {
+      return
     }
+    const frame = requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [active])
   return ref
 }

@@ -10,7 +10,7 @@
  */
 
 /** A freeze or input delay at least this long gets its own log line. */
-export const LAG_THRESHOLD_MS = 100
+export const LAG_THRESHOLD_MS = 50
 
 /** Lag lines allowed per minute; a burst past it is counted in the summary. */
 export const LAG_LINES_PER_MINUTE = 20

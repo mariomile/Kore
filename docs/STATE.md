@@ -1,5 +1,16 @@
 # Kore working state
 
+## 2026-12-11 — 0.195.0
+
+- Shipped #938 folder-shaped subfolder cards (code already in 0.194.0 build), #946 Kore Cloud holds mass deletion as one set, #948 Settings > Sync lists the notes of a paused deletion.
+
+## 2026-12-11 — 0.194.0
+
+- Shipped #928 sidebar search keeps full height with Tabs in sidebar (Mac).
+- Shipped #930 relation Target lists only types with icons; dropdowns stay in window (Mac + iPhone).
+- Shipped #929 picker search fields aligned with results (Mac).
+- Shipped #903 iPhone hold gestures, #925 smooth swipe back, #933 sidebar split/reopen, #934 type pages w/o Mentioned in, #935 instant picked values, #937 calmer chat + note links.
+
 ## 2026-12-11 — 0.193.0
 
 - Shipped #924 closed right sidebar leaves no empty strip (Mac).

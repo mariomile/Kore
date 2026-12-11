@@ -32,7 +32,7 @@ describe('ResponsivenessTracker', () => {
     expect(tracker.recordFrameGap('key', 1000, 1300, NOTE)).not.toBeNull()
     // The key pressed during that freeze reached the screen with it.
     expect(tracker.recordInput('key', 1100, 1310, NOTE)).toBeNull()
-    expect(tracker.summary(SUMMARY_INTERVAL_MS)).toContain('1 freezes over 100 ms, longest 300 ms')
+    expect(tracker.summary(SUMMARY_INTERVAL_MS)).toContain('1 freezes over 50 ms, longest 300 ms')
   })
 
   it('caps lag lines per minute and counts the rest in the summary', () => {
@@ -54,7 +54,7 @@ describe('ResponsivenessTracker', () => {
     expect(tracker.summary(SUMMARY_INTERVAL_MS - 1)).toBeNull()
     expect(tracker.summary(SUMMARY_INTERVAL_MS)).toBe(
       'responsiveness, last 5 min: 10 keys median 18 ms, p95 120 ms, worst 120 ms; ' +
-        '1 clicks median 30 ms, p95 30 ms, worst 30 ms; 1 freezes over 100 ms, longest 120 ms',
+        '1 clicks median 30 ms, p95 30 ms, worst 30 ms; 1 freezes over 50 ms, longest 120 ms',
     )
     expect(tracker.summary(2 * SUMMARY_INTERVAL_MS)).toBeNull()
   })
@@ -67,7 +67,7 @@ describe('ResponsivenessTracker', () => {
       return { kind: 'other' }
     }
     tracker.recordInput('key', 1000, 1010, place)
-    tracker.recordFrameGap('key', 1000, 1050, place)
+    tracker.recordFrameGap('key', 1000, 1040, place)
     expect(measured).toBe(0)
     tracker.recordFrameGap('key', 2000, 2200, place)
     expect(measured).toBe(1)

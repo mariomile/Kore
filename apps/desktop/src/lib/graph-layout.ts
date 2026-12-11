@@ -283,22 +283,34 @@ function accumulateRepulsion(
   }
 }
 
-/** Advance the simulation one tick, mutating positions in place. */
-export function stepGraphLayout(layout: GraphLayout, edges: readonly GraphLayoutEdge[]): void {
-  const { nodes } = layout
-  if (nodes.length === 0 || isSettled(layout)) {
-    return
-  }
-  const alpha = layout.alpha
+/**
+ * A tick in progress: the quadtree it repels through and the next node whose
+ * repulsion is still to sum. Positions only move when the tick completes, so
+ * a tick can be spread over several frames without any node seeing another
+ * half-moved.
+ */
+export interface GraphLayoutTick {
+  tree: QuadCell
+  next: number
+}
 
+/** Begin a tick: snapshot the nodes into the repulsion quadtree. */
+function beginTick(layout: GraphLayout): GraphLayoutTick {
   // Repulsion through a Barnes–Hut quadtree: near nodes push exactly, far
   // clusters push as one body, and anything past the cutoff not at all. A
   // step stays ~O(n log n) even when thousands of notes crowd one region,
   // where a flat cutoff grid degrades towards O(n²).
-  const tree = buildQuadtree(nodes)
+  return { tree: buildQuadtree(layout.nodes), next: 0 }
+}
+
+/** Sum repulsion, gravity and collision into the velocities of `nodes[from, to)`. */
+function repelNodes(layout: GraphLayout, tree: QuadCell, from: number, to: number): void {
+  const { nodes } = layout
+  const alpha = layout.alpha
   const force = { x: 0, y: 0 }
   const collision = { x: 0, y: 0 }
-  for (const [index, node] of nodes.entries()) {
+  for (let index = from; index < to; index += 1) {
+    const node = nodes[index] as GraphLayoutNode
     if (node.pinned) {
       continue
     }
@@ -310,7 +322,12 @@ export function stepGraphLayout(layout: GraphLayout, edges: readonly GraphLayout
     node.vx = (node.vx + force.x * alpha) * VELOCITY_DAMPING + collision.x
     node.vy = (node.vy + force.y * alpha) * VELOCITY_DAMPING + collision.y
   }
+}
 
+/** Finish a tick: pull along the edges, move every node, cool down. */
+function finishTick(layout: GraphLayout, edges: readonly GraphLayoutEdge[]): void {
+  const { nodes } = layout
+  const alpha = layout.alpha
   for (const edge of edges) {
     const source = nodes[edge.source]
     const target = nodes[edge.target]
@@ -350,6 +367,53 @@ export function stepGraphLayout(layout: GraphLayout, edges: readonly GraphLayout
   }
 
   layout.alpha *= ALPHA_DECAY
+}
+
+/** Nodes repelled between two looks at the clock. */
+const REPEL_BATCH = 64
+
+/**
+ * Advance the simulation until `deadline` (a `performance.now()` time) or
+ * until `maxTicks` ticks have completed, carrying a tick that does not fit
+ * over to the next call. One tick over a few thousand notes takes longer than
+ * a frame on a slow machine (about 50 ms at 4x CPU), and run whole it froze
+ * the page for that long every frame the map settled; sliced, a frame spends
+ * only its budget (and at least one batch of nodes, so every call makes
+ * progress). Returns the tick still in progress, or null when none is.
+ * Pass the returned tick back in on the next call.
+ */
+export function stepGraphLayoutUntil(
+  layout: GraphLayout,
+  edges: readonly GraphLayoutEdge[],
+  deadline: number,
+  pending: GraphLayoutTick | null,
+  maxTicks = Infinity,
+): GraphLayoutTick | null {
+  let tick = pending
+  let completed = 0
+  // At least one batch per call, so every frame makes progress.
+  do {
+    if (tick === null) {
+      if (layout.nodes.length === 0 || isSettled(layout)) {
+        return null
+      }
+      tick = beginTick(layout)
+    }
+    const to = Math.min(tick.next + REPEL_BATCH, layout.nodes.length)
+    repelNodes(layout, tick.tree, tick.next, to)
+    tick.next = to
+    if (to === layout.nodes.length) {
+      finishTick(layout, edges)
+      tick = null
+      completed += 1
+    }
+  } while (completed < maxTicks && performance.now() < deadline)
+  return tick
+}
+
+/** Advance the simulation one whole tick, mutating positions in place. */
+export function stepGraphLayout(layout: GraphLayout, edges: readonly GraphLayoutEdge[]): void {
+  stepGraphLayoutUntil(layout, edges, Infinity, null, 1)
 }
 
 /** Run the simulation to rest synchronously (tests; small graphs). */

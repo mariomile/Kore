@@ -971,6 +971,20 @@ final class EditorUIRowsATests: XCTestCase {
         XCTAssertFalse(isHidden(h, at: ns.range(of: "body2").location), "KBD-24: the whole section unfolds")
     }
 
+    /// Every heading with something under it shows its chevron, caret or not
+    /// (Tauri's iPhone); an empty one and the title have none.
+    func testKBD24b_everyFoldableHeadingHasItsChevron() {
+        let text = "# T\n## A\nbody\n## Empty\n## B\nbodyB"
+        let h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
+        defer { h.tearDown() }
+        let ns = text as NSString
+        let fold = { (words: String) in h.view.textStorage.attribute(.koreFold, at: ns.range(of: words).location, effectiveRange: nil) as? FoldMark }
+        XCTAssertNotNil(fold("## A"), "KBD-24b: a heading away from the caret has its chevron")
+        XCTAssertNotNil(fold("## B"), "KBD-24b: the caret's section heading has it too")
+        XCTAssertNil(fold("## Empty"), "KBD-24b: a heading with nothing under it has none")
+        XCTAssertNil(fold("# T"), "KBD-24b: the title has none")
+    }
+
     func testKBD25_zoomIntoABlockKeepsTheWholeNote() {
         let text = "# T\n## A\nbody\n## B\nother\n"
         let h = EditorHarness(raw: text, selection: NSRange(location: 0, length: 0))

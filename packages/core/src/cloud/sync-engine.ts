@@ -2,6 +2,7 @@ import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
 import { mergeNoteText } from '../sync/note-merge'
 import {
   MASS_DELETION_REASON,
+  heldPaths,
   type CloudChange,
   type CloudSyncApi,
   type CloudWrite,
@@ -59,6 +60,8 @@ export type CloudSyncStatus =
       direction: 'incoming' | 'outgoing'
       deleted: number
       tracked: number
+      /** The notes this device would delete (or, `incoming`, lose), as vault paths. */
+      paths: readonly string[]
     }
 
 export interface CloudSyncOptions {
@@ -278,20 +281,29 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       const tracked = (await known()).size
       const { send, held } = deletionHold.split(writes, (write) => write.source === null, tracked)
       if (held.length > 0) {
-        paused = { state: 'paused', direction: 'outgoing', deleted: held.length, tracked }
+        paused = {
+          state: 'paused',
+          direction: 'outgoing',
+          deleted: held.length,
+          tracked,
+          paths: held.map((write) => write.path),
+        }
         for (const write of held) {
           pending.set(write.path, { kind: 'local' })
         }
       }
       writes = send
     }
+    /** Deletions Kore Cloud held back in this push. */
+    const refused: string[] = []
     for (let round = 0; round < MAX_PUSH_ROUNDS && writes.length > 0; round += 1) {
       const retries: CloudWrite[] = []
       for (let start = 0; start < writes.length; start += PUSH_BATCH) {
         const batch = writes.slice(start, start + PUSH_BATCH)
         const response = await cloud.push(batch, confirmed)
+        refused.push(...heldPaths(response.results))
         if (response.paused !== undefined) {
-          paused = { state: 'paused', direction: 'outgoing', ...response.paused }
+          paused = { state: 'paused', direction: 'outgoing', ...response.paused, paths: refused }
           deletionHold.hold()
         }
         for (const [index, result] of response.results.entries()) {
@@ -374,10 +386,12 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     }
   }
 
-  /** Deletions in `page` that would remove a note from this disk. */
-  async function removals(page: readonly CloudChange[]): Promise<number> {
+  /** The notes deletions in `page` would remove from this disk. */
+  async function removals(page: readonly CloudChange[]): Promise<string[]> {
     const notes = await known()
-    return page.filter((change) => change.source === null && notes.has(change.path)).length
+    return page
+      .filter((change) => change.source === null && notes.has(change.path))
+      .map((change) => change.path)
   }
 
   /** Tell the host which changes in `page` are agents' writes this device has not seen. */
@@ -399,8 +413,14 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
       const page = await cloud.changes(cursor, PAGE)
       const removing = await removals(page.changes)
       const tracked = (await known()).size
-      if (!confirmed && isMassDeletion(removing, tracked)) {
-        paused = { state: 'paused', direction: 'incoming', deleted: removing, tracked }
+      if (!confirmed && isMassDeletion(removing.length, tracked)) {
+        paused = {
+          state: 'paused',
+          direction: 'incoming',
+          deleted: removing.length,
+          tracked,
+          paths: removing,
+        }
         return
       }
       await announceAgentWrites(page.changes)

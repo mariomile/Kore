@@ -24,6 +24,7 @@ import { providerFetch } from '@/lib/provider-fetch'
 import { cn } from '@/lib/utils'
 import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { SettingsField } from './field'
+import { PausedDeletionList } from './paused-deletion-list'
 import { BrandTile } from './provider-brands'
 
 type Phase =
@@ -344,6 +345,7 @@ export function CloudSyncLine({
             ? `Sync paused: changes in Kore Cloud would delete ${share} on this Mac. Nothing has been deleted.`
             : `Sync paused: this Mac would delete ${share} in Kore Cloud. Nothing has been deleted.`}
         </p>
+        <PausedDeletionList paths={status.paths} />
         <div className="-ml-2">
           <Button size="xs" variant="ghost" className="text-destructive" onClick={onConfirm}>
             Delete them anyway

@@ -1,0 +1,246 @@
+import XCTest
+import SwiftUI
+@testable import Kore_Native
+
+/// A real note editor, hosted in a window the way a note page hosts it,
+/// on a throwaway vault: the cases and the fuzz drive it as the keyboard
+/// does (insertText, deleteBackward, the delegate's own Return and
+/// Backspace handling) and read back its text, caret and file.
+///
+/// A case's text marks the caret with `|` and a selection with `[` `]`.
+@MainActor
+final class EditorHarness {
+    let root: URL
+    let vault: Vault
+    let path: String
+    let window: UIWindow
+    let view: NoteTextView
+    let coordinator: NoteEditor.Coordinator
+
+    convenience init(_ marked: String = "", path: String = "notes/Case.md", page: Bool = false) {
+        let (text, selection) = Self.parse(marked)
+        self.init(raw: text, selection: selection, path: path, page: page)
+    }
+
+    /// A text taken as it is (its `|` and brackets are text), the caret at `selection`.
+    init(raw text: String, selection: NSRange, path: String = "notes/Case.md", page: Bool = false) {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-harness-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent((path as NSString).deletingLastPathComponent), withIntermediateDirectories: true)
+        try? text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        vault = Vault(root: root)
+        self.path = path
+        let editor = NoteEditor(path: path, vault: vault, folder: page ? "notes" : nil, backlinks: page ? [] : nil, onSaved: { _, _ in })
+        let host = UIHostingController(rootView: editor)
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        guard let found = Self.find(in: host.view) else { fatalError("no editor view") }
+        view = found
+        coordinator = found.delegate as! NoteEditor.Coordinator
+        Self.spin(0.05)
+        _ = view.becomeFirstResponder()
+        view.selectedRange = selection
+        Self.spin(0.02)
+    }
+
+    func tearDown() {
+        coordinator.flush()
+        window.isHidden = true
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    // MARK: Reading
+
+    var text: String { view.textStorage.string }
+
+    /// The text with the caret (or selection) marked.
+    var marked: String {
+        let s = NSMutableString(string: text)
+        let sel = view.selectedRange
+        if sel.length == 0 {
+            s.insert("|", at: sel.location)
+        } else {
+            s.insert("]", at: NSMaxRange(sel))
+            s.insert("[", at: sel.location)
+        }
+        return s as String
+    }
+
+    var file: String { (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)) ?? "" }
+
+    /// Every file in the vault but the note: conflict copies, moved blocks.
+    var otherFiles: [String] {
+        let all = FileManager.default.enumerator(atPath: root.path)?.compactMap { $0 as? String } ?? []
+        return all.filter { $0 != path && $0.hasSuffix(".md") }
+    }
+
+    /// Saves now and waits for the write.
+    func save() {
+        coordinator.flush()
+        let deadline = Date().addingTimeInterval(2)
+        while file != NoteEditor.Coordinator.unseeded(text), Date() < deadline {
+            Self.spin(0.01)
+            coordinator.flush()
+        }
+    }
+
+    // MARK: Acting as the keyboard does
+
+    /// The keyboard asks the delegate before each key (programmatic
+    /// insertText does not), and inserts only when it agrees.
+    func type(_ string: String) {
+        for ch in string { key(String(ch)) }
+    }
+
+    func key(_ s: String) {
+        if coordinator.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: s) {
+            view.insertText(s)
+        }
+        Self.spin(0)
+    }
+
+    func ret() { key("\n") }
+
+    func backspace(_ n: Int = 1) {
+        for _ in 0..<n {
+            var range = view.selectedRange
+            if range.length == 0 {
+                guard range.location > 0 else { continue }
+                let ns = text as NSString
+                range = ns.rangeOfComposedCharacterSequence(at: range.location - 1)
+            }
+            if coordinator.textView(view, shouldChangeTextIn: range, replacementText: "") {
+                view.deleteBackward()
+            }
+            Self.spin(0)
+        }
+    }
+    /// A tap or arrow placing the caret: the view tells its delegate.
+    func select(_ range: NSRange) {
+        view.selectedRange = range
+        coordinator.textViewDidChangeSelection(view)
+        Self.spin(0)
+    }
+
+    func caret(_ at: Int) { select(NSRange(location: at, length: 0)) }
+
+    /// The hardware arrows: one grapheme left or right, or extend with shift.
+    func left(shift: Bool = false) { arrow(-1, shift: shift) }
+    func right(shift: Bool = false) { arrow(1, shift: shift) }
+    private func arrow(_ dir: Int, shift: Bool) {
+        let ns = text as NSString
+        let sel = view.selectedRange
+        let from = dir < 0 ? sel.location : NSMaxRange(sel)
+        var to = from
+        if dir < 0, from > 0 { to = ns.rangeOfComposedCharacterSequence(at: from - 1).location }
+        if dir > 0, from < ns.length { to = NSMaxRange(ns.rangeOfComposedCharacterSequence(at: from)) }
+        if shift {
+            let anchor = dir < 0 ? NSMaxRange(sel) : sel.location
+            select(NSRange(location: min(anchor, to), length: abs(anchor - to)))
+        } else if sel.length > 0 {
+            caret(dir < 0 ? sel.location : NSMaxRange(sel))
+        } else {
+            caret(to)
+        }
+    }
+
+    /// The hardware Tab and Shift-Tab keys, as the key commands send them.
+    func tab() { pressKey("\t", shift: false) }
+    func shiftTab() { pressKey("\t", shift: true) }
+    private func pressKey(_ input: String, shift: Bool) {
+        let flags: UIKeyModifierFlags = shift ? .shift : []
+        if let command = view.keyCommands?.first(where: { $0.input == input && $0.modifierFlags == flags }), let action = command.action {
+            view.perform(action, with: command)
+        } else {
+            key(input)
+        }
+        Self.spin(0)
+    }
+
+    /// A shortcut or menu command (Bold, Heading 2, Indent, Toggle Done…).
+    func command(_ c: NoteTextView.Command) { view.onCommand?(c); Self.spin(0) }
+    /// A button on the format bar above the keyboard.
+    func bar(_ a: FormatBar.Action) { coordinator.apply(a); Self.spin(0) }
+    /// Paste plain text, as the Paste menu does.
+    func paste(_ string: String) {
+        UIPasteboard.general.string = string
+        let before = text, selection = view.selectedRange
+        view.paste(nil)
+        // UIKit may deliver the pasteboard on a later turn.
+        let deadline = Date().addingTimeInterval(1)
+        while text == before, view.selectedRange == selection, !string.isEmpty, Date() < deadline { Self.spin(0.005) }
+    }
+    func cut() { view.cut(nil); Self.spin(0) }
+    func copy() { view.copy(nil); Self.spin(0) }
+    var pasteboard: String? { UIPasteboard.general.string }
+
+    /// Another writer changed the file (a Shortcut, sync): the editor hears of it.
+    func diskChange(_ newText: String) {
+        try? newText.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+        Self.spin(0.02)
+    }
+
+    /// The note opened again from its file.
+    func reopen() { coordinator.load(); Self.spin(0.01) }
+
+    /// The caret's rect as drawn, in the text view.
+    var caretRect: CGRect {
+        guard let p = view.selectedTextRange?.end else { return .null }
+        return view.caretRect(for: p)
+    }
+    func undo() { view.undoManager?.undo(); Self.spin(0.01) }
+    func redo() { view.undoManager?.redo(); Self.spin(0.01) }
+
+    // MARK: Helpers
+
+    static func parse(_ marked: String) -> (String, NSRange) {
+        let s = NSMutableString(string: marked)
+        if let open = Optional(s.range(of: "[")), open.location != NSNotFound,
+           case let close = s.range(of: "]"), close.location != NSNotFound, close.location > open.location, s.range(of: "|").location == NSNotFound {
+            s.deleteCharacters(in: close)
+            s.deleteCharacters(in: open)
+            return (s as String, NSRange(location: open.location, length: close.location - open.location - 1))
+        }
+        let caret = s.range(of: "|")
+        guard caret.location != NSNotFound else { return (marked, NSRange(location: s.length, length: 0)) }
+        s.deleteCharacters(in: caret)
+        return (s as String, NSRange(location: caret.location, length: 0))
+    }
+
+    static func spin(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private static func find(in view: UIView) -> NoteTextView? {
+        if let v = view as? NoteTextView { return v }
+        for sub in view.subviews { if let v = find(in: sub) { return v } }
+        return nil
+    }
+}
+
+/// A matrix row run on a real hosted editor: a starting text with the
+/// caret marked, what the keyboard does, and the marked text that must
+/// result. The row id is in every failure message.
+struct EditorCase {
+    let id: String
+    let start: String
+    let expect: String
+    let act: @MainActor (EditorHarness) -> Void
+    init(_ id: String, _ start: String, _ expect: String, _ act: @escaping @MainActor (EditorHarness) -> Void) {
+        self.id = id; self.start = start; self.expect = expect; self.act = act
+    }
+}
+
+@MainActor
+func runCases(_ cases: [EditorCase], page: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+    for c in cases {
+        let h = EditorHarness(c.start, page: page)
+        c.act(h)
+        XCTAssertEqual(h.marked, c.expect, "\(c.id): \(c.start.debugDescription) gave \(h.marked.debugDescription), want \(c.expect.debugDescription)", file: file, line: line)
+        h.save()
+        XCTAssertEqual(h.file, NoteEditor.Coordinator.unseeded(h.text), "\(c.id): the file is the text", file: file, line: line)
+        h.tearDown()
+    }
+}

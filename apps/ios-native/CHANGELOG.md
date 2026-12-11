@@ -6,6 +6,21 @@ and `scripts/testflight.sh` refuses to upload a version that has no section
 here. Plain words for the person using the app: what they can now do, what
 works better. Lines start with "- ".
 
+## 0.3.5
+
+A round of fixes to the editor, each one found by an automated test that now guards it.
+
+- The caret is always a full line high. It no longer shrinks to a dot or a sliver on the empty line under a list, on an empty heading, on a blank line, after deleting back to a quote, or on the first line under a note's properties.
+- Undo gives back exactly what you had. Undoing after Return and Backspace in a list no longer leaves an extra bullet behind.
+- Tab and Shift-Tab indent and outdent list items (several lines at once too), move between table cells, and type a tab inside code. Numbered lists renumber themselves when you add, remove, indent or move items.
+- Backspace at the start of an item first outdents it, then removes its bullet, number, checkbox, heading or quote mark. It never merges a line into a code block's fence or into the properties.
+- Return keeps a quote going, leaves a table below it, splits an item where the caret is, and turns an empty heading back into text.
+- Paste several lines onto a list item and they become items of that list at its indent. A copy from Kore pastes back with its nesting. Inside code, everything pastes as plain text. Tables from a web page arrive as tables, code snippets as code blocks.
+- Links whose address has parentheses (like Wikipedia's) work whole. Bold words inside a link stay bold, italic right after bold shows, and an escaped star stays a star.
+- Return while the [[ suggestions are showing picks the first note. When two notes share a name, the link names the folder, so it opens the one you picked.
+- With a keyboard, shortcuts now match Kore on the Mac: Cmd-1 to 6 for headings and Cmd-0 for text, Shift-Cmd-7, 8 and 9 for numbered, bulleted and checklists, Option-Up and Down to move a line, Tab and Shift-Tab to indent.
+- Saving is safer. If a save fails, the next edit tries again and nothing is lost. A note you only open and close is never rewritten. Notes written with Windows line endings keep them.
+
 ## 0.3.4
 
 - See what your agents wrote while you were away. When Claude, ChatGPT or another agent changes your notes through Kore Cloud, today's page opens with a short summary ("Claude edited 2 notes and added 1."), and the lines they wrote carry a small mark with who and when. Tap Why to read the reason the agent gave, Keep to accept it, or Undo to put the note back as it was. See changes lists every note they touched.

@@ -20,6 +20,11 @@ extension UITextView {
             view.delegate?.textViewDidChange?(view)
             (view as? NoteTextView)?.revealCaret()
         }
+        // The text system hears of it as of typing: UIKit's own typing undo
+        // and the keyboard otherwise keep a stale picture of the text, and
+        // a later Backspace's undo restored text this edit had removed.
+        inputDelegate?.textWillChange(self)
         textStorage.replaceCharacters(in: range, with: string)
+        inputDelegate?.textDidChange(self)
     }
 }

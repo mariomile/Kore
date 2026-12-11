@@ -163,7 +163,19 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let inFrontmatter = blocks.frontmatter.map { lines.location < NSMaxRange($0) } ?? false
         let opensFrontmatter = lines.location == 0 && touched.hasPrefix("---")
         let inWidget = blocks.widgets.contains { NSIntersectionRange($0.range, lines).length > 0 || NSMaxRange($0.range) == lines.location }
-        if let zoomed = zoom { zoom = Blocks.moved(zoomed, at: editedRange.location, by: delta) }
+        // A zoomed section grows with typing at its very end (its last line may have no newline).
+        if let zoomed = zoom {
+            zoom = NSMaxRange(zoomed) == editedRange.location ? NSRange(location: zoomed.location, length: max(0, zoomed.length + delta)) : Blocks.moved(zoomed, at: editedRange.location, by: delta)
+        }
+        // The caret moves with the edit: its line is styled with the caret
+        // where it lands, not where it stood. Deleting back to `> ` styled
+        // the line as away from the caret, its marker collapsed under it:
+        // a caret 0.01 pt high (EditorFuzzTests).
+        if let old = caret {
+            let replaced = editedRange.length - delta
+            if old >= editedRange.location + replaced { caret = old + delta }
+            else if old > editedRange.location { caret = NSMaxRange(editedRange) }
+        }
         if needsFullRestyle || !folded.isEmpty || touched.contains("```") || touched.contains("^page-") || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
             restyleAll(textStorage)
@@ -566,6 +578,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return caret >= line.location && caret <= NSMaxRange(line)
     }
 
+    /// A `**bold**` run's face (semibold or heavier).
+    static func isHeavy(_ font: UIFont) -> Bool {
+        if font.fontDescriptor.symbolicTraits.contains(.traitBold) { return true }
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return ((traits?[.weight] as? CGFloat) ?? 0) >= UIFont.Weight.semibold.rawValue - 0.01
+    }
+
     private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})\s+.*$"#)
     private static let task = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) \[( |x|X)\] "#)
     private static let bullet = try! NSRegularExpression(pattern: #"^(\s*)([-*+]) "#)
@@ -879,12 +898,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Inline
 
     private static let code = try! NSRegularExpression(pattern: #"`[^`\n]+`"#)
-    private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+\*\*"#)
-    private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])([*_])(?!\s)[^*_\n]+(?<!\s)\1(?![*\w])"#)
+    private static let bold = try! NSRegularExpression(pattern: #"(?<!\\)\*\*[^*\n]+(?<!\\)\*\*"#)
+    // After a closing `**` too (`**a***b*`, CommonMark's bold then italic); never an escaped `\*`.
+    private static let italic = try! NSRegularExpression(pattern: #"(?:(?<![*\w\\])|(?<=[^*\s\\]\*\*))([*_])(?!\s)[^*_\n]+(?<![\s\\])\1(?![*\w])"#)
     private static let strike = try! NSRegularExpression(pattern: #"~~[^~\n]+~~"#)
     private static let highlight = try! NSRegularExpression(pattern: #"==[^=\n]+=="#)
     private static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
-    private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
+    // The address may hold balanced parentheses (`…/Kore_(film)`).
+    private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
     private static let tag = try! NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#)
 
     private func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false, linkFont headingFont: UIFont? = nil) {
@@ -969,7 +990,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         for m in links {
             let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
             s.removeAttribute(.koreURL, range: at(m.range))
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreURL: href], range: at(m.range(at: 1)))
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: href], range: at(m.range(at: 1)))
+            // The link's face, keeping what the label's own Markdown did:
+            // bold or italic words stay so, their hidden stars stay hidden.
+            s.enumerateAttribute(.font, in: at(m.range(at: 1))) { value, run, _ in
+                let font = value as? UIFont
+                if let font, font.pointSize <= 1 { return }
+                var face = linkFont
+                if let font, Self.isHeavy(font) { face = Tokens.prose(linkFont.pointSize, .semibold) }
+                else if let font, font.fontDescriptor.symbolicTraits.contains(.traitItalic) { face = Tokens.proseItalic(linkFont.pointSize) }
+                s.addAttribute(.font, value: face, range: run)
+            }
             marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
             marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
             // A named web link away from the caret is a mention: a pill with
@@ -980,7 +1011,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let label = m.range(at: 1)
             if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
                !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
-                s.addAttributes([.foregroundColor: Tokens.text, .font: Tokens.prose(Tokens.bodySize, .medium)], range: at(label))
+                s.addAttribute(.foregroundColor, value: Tokens.text, range: at(label))
+                // Medium, as a mention reads; bold words in it stay bolder.
+                s.enumerateAttribute(.font, in: at(label)) { value, run, _ in
+                    let font = value as? UIFont
+                    if let font, font.pointSize <= 1 { return }
+                    let bold = font.map(Self.isHeavy) ?? false
+                    s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, bold ? .bold : .medium), range: run)
+                }
                 let lead = DateChip.tagPad + DateChip.faviconSize + DateChip.iconGap + 2
                 s.addAttribute(.kern, value: lead, range: at(NSRange(location: m.range.location, length: 1)))
                 let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
@@ -1097,7 +1135,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
     }
 
-    private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\([^)\n]+\)|!\[\[[^\]\n]+\]\]"#)
+    private static let image = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)|!\[\[[^\]\n]+\]\]"#)
 
     // MARK: Cards
 
@@ -1229,7 +1267,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         static func moved(_ r: NSRange, at location: Int, by delta: Int) -> NSRange {
             if delta == 0 { return r }
             if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
-            if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
+            // A block's range ends after its last newline: an edit right at
+            // its end is on the next line, never inside (inserting `1. ` on
+            // the line under the properties folded that line into them).
+            if NSMaxRange(r) > location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
             return r
         }
 

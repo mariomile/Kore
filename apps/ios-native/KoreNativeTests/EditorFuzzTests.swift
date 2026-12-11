@@ -1,0 +1,217 @@
+import XCTest
+@testable import Kore_Native
+
+/// Random edit sequences on fixture notes, driven through a real hosted
+/// editor as the keyboard drives it. After every step: the caret is a full
+/// line high inside the text container. After every sequence: the saved
+/// file is the text, the text survives a reopen byte for byte, and undoing
+/// everything gives back the original exactly.
+///
+/// Reproducible: a failure prints its seed; `KORE_FUZZ_SEED=<n>` replays
+/// that sequence alone, `KORE_FUZZ_SEQUENCES` sets how many run (default 2000).
+@MainActor
+final class EditorFuzzTests: XCTestCase {
+    /// SplitMix64: the same seed, the same sequence, on every machine.
+    struct Rng {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        mutating func int(_ n: Int) -> Int { n <= 0 ? 0 : Int(next() % UInt64(n)) }
+        mutating func pick<T>(_ a: [T]) -> T { a[int(a.count)] }
+    }
+
+    static let fixtures: [String] = [
+        "",
+        "x",
+        "## Meetings\n- 10:00 Analisi POC Operator\n- ggghh\n\n",
+        "# Plan\n\nIntro with **bold**, *italic*, `code` and a [[Project Atlas|link]].\n\n- one\n  - nested\n    - deeper\n- [ ] task\n- [x] done\n1. first\n2. second\n\n> quote line\n\n> [!note] Callout\n> body\n\n```\nlet x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
+        "---\ntitle: Note\ntags:\n  - one\n---\nBody after frontmatter\n",
+        "Emoji 😀 family 👨‍👩‍👧 accent é café\nعربى עברית 中文 日本語\n",
+        "\t- tab item\n\t\t- tab nested\n* star\n+ plus\n",
+        "No trailing newline at the end",
+    ]
+
+    static let words = ["a", "word", "Kore", "😀", "👨‍👩‍👧", "é", "عربى", "中文", "**b**", "[[", "]]", "`", "#", "- ", "- [ ] ", "1. ", "> ", "\t", "  ", "https://example.com/(x)"]
+
+    enum Op: CaseIterable { case type, ret, backspace, move, selectType, selectDelete, tab, shiftTab, toggle, checklist, bullets, numbers, heading, bold, paste, cut, undo, redo, moveUp, moveDown }
+
+    func testRandomEditSequences() {
+        let env = ProcessInfo.processInfo.environment
+        let count = Int(env["KORE_FUZZ_SEQUENCES"] ?? "") ?? 2000
+        let steps = Int(env["KORE_FUZZ_STEPS"] ?? "") ?? 25
+        let seeds: [UInt64] = env["KORE_FUZZ_SEED"].flatMap(UInt64.init).map { [$0] } ?? (0..<count).map { UInt64($0) &* 7919 &+ 17 }
+        var failures = 0
+        let body = Tokens.prose(Tokens.bodySize).lineHeight
+        for (n, seed) in seeds.enumerated() {
+            var rng = Rng(state: seed)
+            let original = rng.pick(Self.fixtures)
+            let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+            h.caret(rng.int((original as NSString).length + 1))
+            var log: [String] = []
+            var bad: String?
+            for _ in 0..<steps {
+                let op = rng.pick(Op.allCases)
+                let before = h.marked
+                apply(op, to: h, rng: &rng, log: &log)
+                if let problem = check(h, body: body) {
+                    bad = "after \(log.last ?? "?") on \(before.debugDescription): \(problem)"
+                    break
+                }
+            }
+            if bad == nil {
+                // The file is the text.
+                h.save()
+                if h.file != NoteEditor.Coordinator.unseeded(h.text) {
+                    bad = "file \(h.file.debugDescription) is not the text \(h.text.debugDescription); other files \(h.otherFiles)"
+                }
+            }
+            if bad == nil {
+                // The text survives a reopen byte for byte (the styler only styles).
+                let shown = h.text
+                h.reopen()
+                if h.text != NoteEditor.Coordinator.seeded(NoteEditor.Coordinator.unseeded(shown)), h.text != shown {
+                    bad = "reopen changed \(shown.debugDescription) into \(h.text.debugDescription)"
+                }
+            }
+            if bad == nil {
+                // Undo everything: the original, exactly. A reopen clears the
+                // history, so this runs on a fresh sequence of the same steps.
+                if let (text, ops) = undoAll(seed: seed, original: original, steps: steps) {
+                    // The first step whose undo leaks: replay one step more each time.
+                    var culprit = ""
+                    for k in 1...steps where undoAll(seed: seed, original: original, steps: k) != nil {
+                        var replay = Rng(state: seed)
+                        _ = replay.pick(Self.fixtures)
+                        let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+                        r.caret(replay.int((original as NSString).length + 1))
+                        var log2: [String] = []
+                        for i in 0..<k {
+                            let op = replay.pick(Op.allCases.filter { $0 != .undo && $0 != .redo })
+                            let before = r.marked
+                            apply(op, to: r, rng: &replay, log: &log2)
+                            if i == k - 1 {
+                                let after = r.marked
+                                while r.view.undoManager?.canUndo == true, r.text != NoteEditor.Coordinator.unseeded(before.replacingOccurrences(of: "|", with: "")) { r.undo() }
+                                culprit = "LEAK step \(k) \(log2.last ?? "") on \(before.debugDescription) gave \(after.debugDescription); undo back gives \(r.text.debugDescription)"
+                            }
+                        }
+                        r.tearDown()
+                        break
+                    }
+                    bad = "undo all gave \(text.debugDescription), want \(original.debugDescription) after \(ops.joined(separator: ", ")) || \(culprit)"
+                }
+            }
+            h.tearDown()
+            if let bad {
+                failures += 1
+                XCTFail("seed \(seed) (sequence \(n)) fixture \(original.debugDescription): \(bad)\nsteps: \(log.joined(separator: ", "))")
+                if failures >= 20 { break }
+            }
+        }
+    }
+
+    /// Replays a sequence's first `steps` edits (no undo or redo) on a
+    /// fresh editor and undoes everything; the text and steps when that
+    /// does not give the original back.
+    func undoAll(seed: UInt64, original: String, steps: Int) -> (String, [String])? {
+        var replay = Rng(state: seed)
+        _ = replay.pick(Self.fixtures)
+        let r = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+        defer { r.tearDown() }
+        r.caret(replay.int((original as NSString).length + 1))
+        var ops: [String] = []
+        for _ in 0..<steps {
+            let op = replay.pick(Op.allCases.filter { $0 != .undo && $0 != .redo })
+            apply(op, to: r, rng: &replay, log: &ops)
+        }
+        var guardCount = 0
+        while r.view.undoManager?.canUndo == true, guardCount < 500 { r.undo(); guardCount += 1 }
+        return NoteEditor.Coordinator.unseeded(r.text) != NoteEditor.Coordinator.unseeded(original) ? (r.text, ops) : nil
+    }
+
+    private func apply(_ op: Op, to h: EditorHarness, rng: inout Rng, log: inout [String]) {
+        let length = (h.text as NSString).length
+        switch op {
+        case .type:
+            let w = rng.pick(Self.words); log.append("type \(w.debugDescription)"); h.type(w)
+        case .ret: log.append("return"); h.ret()
+        case .backspace:
+            let k = 1 + rng.int(3); log.append("backspace \(k)"); h.backspace(k)
+        case .move:
+            let at = Self.boundary(h.text, rng.int(length + 1)); log.append("caret \(at)"); h.caret(at)
+        case .selectType, .selectDelete:
+            let a = Self.boundary(h.text, rng.int(length + 1)), b = Self.boundary(h.text, rng.int(length + 1))
+            let range = NSRange(location: min(a, b), length: abs(a - b))
+            h.select(range)
+            if op == .selectType {
+                let w = rng.pick(Self.words); log.append("select \(range) type \(w.debugDescription)"); h.type(w)
+            } else {
+                log.append("select \(range) backspace"); h.backspace()
+            }
+        case .tab: log.append("tab"); h.tab()
+        case .shiftTab: log.append("shift-tab"); h.shiftTab()
+        case .toggle: log.append("toggle done"); h.command(.toggleDone)
+        case .checklist: log.append("checklist"); h.command(.checklist)
+        case .bullets: log.append("bullets"); h.command(.bullets)
+        case .numbers: log.append("numbers"); h.command(.numbers)
+        case .heading:
+            let l = rng.int(4); log.append("heading \(l)"); h.command(.heading(l))
+        case .bold:
+            let a = Self.boundary(h.text, rng.int(length + 1)), b = Self.boundary(h.text, rng.int(length + 1))
+            h.select(NSRange(location: min(a, b), length: abs(a - b)))
+            log.append("bold \(min(a, b))..<\(max(a, b))"); h.command(.format(.bold))
+        case .paste:
+            let w = rng.pick(["pasted", "two\nlines", "- item\n- item2", "https://example.com", "😀"]); log.append("paste \(w.debugDescription)"); h.paste(w)
+        case .cut:
+            let a = Self.boundary(h.text, rng.int(length + 1)), b = Self.boundary(h.text, rng.int(length + 1))
+            h.select(NSRange(location: min(a, b), length: abs(a - b)))
+            log.append("cut \(min(a, b))..<\(max(a, b))"); h.cut()
+        case .undo: log.append("undo"); h.undo()
+        case .redo: log.append("redo"); h.redo()
+        case .moveUp: log.append("move up"); h.command(.moveUp)
+        case .moveDown: log.append("move down"); h.command(.moveDown)
+        }
+    }
+
+    /// The nearest grapheme boundary at or before `at`: a tap never lands
+    /// inside a composed character.
+    static func boundary(_ text: String, _ at: Int) -> Int {
+        let ns = text as NSString
+        guard at > 0, at < ns.length else { return max(0, min(at, ns.length)) }
+        return ns.rangeOfComposedCharacterSequence(at: at).location
+    }
+
+    private func check(_ h: EditorHarness, body: CGFloat) -> String? {
+        let length = (h.text as NSString).length
+        let sel = h.view.selectedRange
+        guard NSMaxRange(sel) <= length else { return "selection \(sel) past the end \(length)" }
+        guard sel.length == 0 else { return nil }
+        let rect = h.caretRect
+        guard rect.minX.isFinite, rect.minY.isFinite, !rect.isNull else { return "caret rect not finite \(rect)" }
+        // As tall as the text it stands in: a heading's, the frontmatter's
+        // smaller type, else the body's; never a dot or a sliver.
+        let storage = h.view.textStorage
+        func visibleFont(_ i: Int) -> UIFont? {
+            guard i >= 0, i < storage.length, (storage.string as NSString).character(at: i) != 10,
+                  let f = storage.attribute(.font, at: i, effectiveRange: nil) as? UIFont, f.pointSize > 1 else { return nil }
+            return f
+        }
+        // On an empty line its newline carries the line's face (the
+        // properties' monospace when they are open).
+        let lineEnd = sel.location < storage.length ? storage.attribute(.font, at: sel.location, effectiveRange: nil) as? UIFont : nil
+        let near = visibleFont(sel.location) ?? visibleFont(sel.location - 1) ?? lineEnd.flatMap { $0.pointSize > 1 ? $0 : nil }
+        // A code line's monospace or a heading marker's face may stand a
+        // little shorter than the body; a dot or a sliver never passes.
+        let want = min(body, near?.lineHeight ?? body) * 0.85
+        if rect.height < want - 1 { return "caret \(rect.height)pt high, its text is \(want)" }
+        let left = h.view.textContainerInset.left - 1
+        let right = h.view.bounds.width - h.view.textContainerInset.right + 4
+        if rect.minX < left || rect.maxX > right { return "caret x \(rect.minX) outside the text container \(left)...\(right)" }
+        return nil
+    }
+}

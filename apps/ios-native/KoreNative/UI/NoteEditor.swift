@@ -468,6 +468,11 @@ struct NoteEditor: UIViewRepresentable {
 
         /// The text as last read from or written to disk: the compare-before-write base.
         private var base = ""
+        /// The file ends its lines with CRLF (Windows): the editor shows
+        /// plain newlines and every save writes CRLF again, never mixed.
+        private var crlf = false
+        private func toDisk(_ text: String) -> String { crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text }
+        private func fromDisk(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
         private var pendingSave: DispatchWorkItem?
         /// Set once the file was renamed, moved or deleted from the menu.
         private var retired = false
@@ -494,8 +499,10 @@ struct NoteEditor: UIViewRepresentable {
         func load() {
             guard let view = textView else { return }
             ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
-            let stored = (try? vault.read(path)) ?? ""
-            base = stored
+            let disk = (try? vault.read(path)) ?? ""
+            base = disk
+            crlf = disk.contains("\r\n")
+            let stored = fromDisk(disk)
             seedText = stored.isEmpty ? seedProvider?() : nil
             let text = seedText ?? Self.seeded(stored)
             // Decided on load, never per keystroke: typing a new title would
@@ -601,7 +608,7 @@ struct NoteEditor: UIViewRepresentable {
                     return
                 }
                 let caret = view.selectedRange
-                if saved(view.textStorage.string) == self.base {
+                if toDisk(saved(view.textStorage.string)) == self.base {
                     self.reloadKeepingPlace(caret: caret)
                 } else {
                     self.mergeFromDisk(caret: caret.location)
@@ -628,7 +635,7 @@ struct NoteEditor: UIViewRepresentable {
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
             let mine = view.textStorage.string
-            let merged = NoteMerge.merge(base: base, ours: saved(mine), theirs: disk, newer: .ours) ?? mine
+            let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
             base = disk
             guard merged != mine else { return }
             let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
@@ -649,29 +656,138 @@ struct NoteEditor: UIViewRepresentable {
             // nothing rewrites or restyles it until the words are committed.
             styler.composing = textView.markedTextRange != nil
             if styler.composing { return true }
-            let replaced = (textView.textStorage.string as NSString).substring(with: range)
-            // Deleting a fence or the frontmatter fence reshapes blocks below it.
-            if replaced.contains("```") || replaced.contains("---") { styler.needsFullRestyle = true }
-            if text == "\n", continueList(in: textView, at: range) { return false }
-            // Backspace at the start of a list item removes its (hidden) marker.
-            if text.isEmpty, range.length == 1, let marker = listMarker(around: range.location + 1, in: textView),
-               NSMaxRange(marker) == range.location + 1 {
-                textView.edit(marker, "")
-                textView.selectedRange = NSRange(location: marker.location, length: 0)
+            // UIKit's own Undo and Redo put text back through this delegate:
+            // a restored newline is not a Return, a restored character not a
+            // Backspace. Continuing the list there wrote `- ` twice.
+            if let undo = textView.undoManager, undo.isUndoing || undo.isRedoing {
+                if text.contains("\n") || (textView.textStorage.string as NSString).substring(with: range).contains("\n") { styler.needsFullRestyle = true }
+                return true
+            }
+            let storage = textView.textStorage.string as NSString
+            let replaced = storage.substring(with: range)
+            // Deleting a fence or the frontmatter fence reshapes blocks below
+            // it, also one backtick of it (the line held the fence before).
+            let touchedLines = storage.lineRange(for: range)
+            if replaced.contains("```") || replaced.contains("---") || storage.substring(with: touchedLines).contains("```") { styler.needsFullRestyle = true }
+            // A select-all over the collapsed properties replaces the body,
+            // never the properties above it.
+            if let fm = BlockDrag.protectedRanges(storage).frontmatter, range.location == 0, NSMaxRange(range) > NSMaxRange(fm) {
+                let body = NSRange(location: NSMaxRange(fm), length: NSMaxRange(range) - NSMaxRange(fm))
+                textView.edit(body, text)
+                textView.selectedRange = NSRange(location: body.location + (text as NSString).length, length: 0)
                 textViewDidChange(textView)
-                revealCaret(in: textView)
+                return false
+            }
+            if text == "\n", range.length == 0 {
+                // Return while the link or mention picker offers notes picks
+                // the first, as Enter does in Tauri's picker.
+                if let query = linkQuery(in: textView), let first = suggest(query.text).first(where: { $0.path != path }) {
+                    complete(with: first)
+                    return false
+                }
+                if let query = mentionQuery(in: textView), let first = suggest(query.text).first(where: { $0.path != path }) {
+                    completeMention(with: first)
+                    return false
+                }
+            }
+            if text == "\n" {
+                // Return over a selection: the selection goes, then Return acts where it was.
+                let at = NSRange(location: range.location, length: 0)
+                if range.length > 0 { textView.edit(range, ""); textView.selectedRange = at }
+                if continueList(in: textView, at: at) { return false }
+                if range.length > 0 {
+                    textView.edit(at, "\n")
+                    textView.selectedRange = NSRange(location: at.location + 1, length: 0)
+                    textViewDidChange(textView)
+                    return false
+                }
+                return true
+            }
+            if text.isEmpty, range.length == 1, textView.selectedRange.length == 0, handleDelete(range, forward: textView.selectedRange.location == range.location, in: textView) {
+                return false
+            }
+            // A deletion across lines of a numbered list: the rest counts on.
+            if text.isEmpty, replaced.contains("\n"), storage.substring(with: touchedLines).range(of: #"(^|\n)\s*\d+\. "#, options: .regularExpression) != nil {
+                textView.edit(range, "")
+                textView.selectedRange = NSRange(location: range.location, length: 0)
+                renumber(around: range.location, in: textView)
+                textViewDidChange(textView)
                 return false
             }
             return true
         }
 
-        /// The hidden `- [ ] ` / `- ` marker of the list line holding `offset`.
-        private func listMarker(around offset: Int, in view: UITextView) -> NSRange? {
+        /// Backspace (or forward delete) of one character, where the blocks
+        /// decide what goes: a block's marker as a whole, a nested item one
+        /// level up, never a fence into its neighbour. True when handled.
+        private func handleDelete(_ range: NSRange, forward: Bool, in view: UITextView) -> Bool {
+            let text = view.textStorage.string as NSString
+            let removed = text.substring(with: range)
+            if forward {
+                // The newline goes with the next line's hidden list marker.
+                guard removed == "\n", NSMaxRange(range) < text.length,
+                      let marker = listMarker(around: NSMaxRange(range), in: view), marker.location == NSMaxRange(range) else { return false }
+                view.edit(NSRange(location: range.location, length: 1 + marker.length), "")
+                view.selectedRange = NSRange(location: range.location, length: 0)
+                renumber(around: range.location, in: view)
+                textViewDidChange(view)
+                return true
+            }
+            let caret = NSMaxRange(range)
+            // Backspace right after a block's marker: the marker as a whole.
+            if let marker = listMarker(around: caret, in: view), NSMaxRange(marker) == caret {
+                let markerText = text.substring(with: marker)
+                if markerText.first == " " || markerText.first == "\t" {
+                    // A nested item lifts one level, as Tauri's lists do.
+                    shiftIndent(by: -1, in: view)
+                } else {
+                    view.edit(marker, "")
+                    view.selectedRange = NSRange(location: marker.location, length: 0)
+                }
+                renumber(around: view.selectedRange.location, in: view)
+                textViewDidChange(view)
+                revealCaret(in: view)
+                return true
+            }
+            let protected = BlockDrag.protectedRanges(text)
+            if removed == "\n" {
+                let above = text.lineRange(for: NSRange(location: range.location, length: 0))
+                let aboveText = text.substring(with: above).trimmingCharacters(in: .whitespacesAndNewlines)
+                // Never into the properties' closing fence.
+                if let fm = protected.frontmatter, NSMaxRange(fm) == caret { return true }
+                if aboveText.hasPrefix("```"), let fence = protected.fences.first(where: { $0.location == above.location }) {
+                    // An empty code block goes as a whole; else the first
+                    // code line never joins its opening fence.
+                    let inner = text.substring(with: NSRange(location: NSMaxRange(above), length: max(0, NSMaxRange(fence) - NSMaxRange(above))))
+                    let lines = inner.components(separatedBy: "\n").filter { !$0.isEmpty }
+                    if lines.count == 1, lines[0].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                        styler.needsFullRestyle = true
+                        view.edit(fence, "")
+                        view.selectedRange = NSRange(location: fence.location, length: 0)
+                        textViewDidChange(view)
+                    }
+                    return true
+                }
+                // Nor a body line into a code block's closing fence.
+                if aboveText.hasPrefix("```"), protected.fences.contains(where: { NSMaxRange($0) == caret }) { return true }
+            }
+            // A table's pipes stay: Backspace at a cell's start only moves left.
+            if removed == "|", EditorSyntax.table(text, text.lineRange(for: range)) != nil {
+                view.selectedRange = NSRange(location: range.location, length: 0)
+                return true
+            }
+            return false
+        }
+
+        /// The block marker of the line holding `offset`: a list item's
+        /// (`- [ ] `, `- `, `1. `), a heading's or a quote's.
+        private func listMarker(around offset: Int, in view: UITextView, listsOnly: Bool = false) -> NSRange? {
             let text = view.textStorage.string as NSString
             guard text.length > 0 else { return nil }
             let line = text.lineRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
             let lineText = text.substring(with: line)
-            guard let m = lineText.range(of: #"^\s*[-*+] (\[[ xX]\] )?"#, options: .regularExpression) else { return nil }
+            let pattern = listsOnly ? #"^\s*[-*+] (\[[ xX]\] )?"# : #"^(\s*([-*+] (\[[ xX]\] )?|\d+\. )|#{1,6} |> ?)"#
+            guard let m = lineText.range(of: pattern, options: .regularExpression) else { return nil }
             return NSRange(location: line.location, length: (String(lineText[m]) as NSString).length)
         }
 
@@ -691,6 +807,13 @@ struct NoteEditor: UIViewRepresentable {
                     Perf.shared.record("keystroke", ms: ms)
                 }
             }
+            // The styler's caret follows the real selection after every
+            // change. During an edit it can only guess where the caret
+            // lands, and when the selection ends where it stood (a task
+            // ticked, `1. ` made a heading) no selection change corrects it:
+            // the caret's line stayed styled as away, its marks collapsed
+            // under the caret (EditorFuzzTests seeds 5313666, 4474252).
+            moveCaret(to: textView.selectedRange.location, in: textView)
             updateSuggestions(in: textView)
             placeTitleLine()
             inkMarks?.textChanged()
@@ -811,7 +934,11 @@ struct NoteEditor: UIViewRepresentable {
         /// by file name, the way Kore and Obsidian resolve it.
         func complete(with note: NoteSummary) {
             guard let view = textView, let query = linkQuery(in: view) else { return }
-            let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            // Two notes share the name: the link names the folder, so it
+            // opens the one picked (Tauri writes the shortest unique path).
+            let twin = suggest(stem).contains { $0.path != note.path && (($0.path as NSString).lastPathComponent as NSString).deletingPathExtension.caseInsensitiveCompare(stem) == .orderedSame }
+            let name = twin ? (note.path as NSString).deletingPathExtension : stem
             let text = view.textStorage.string as NSString
             let after = NSMaxRange(query.range)
             let closed = after + 2 <= text.length && text.substring(with: NSRange(location: after, length: 2)) == "]]"
@@ -1378,14 +1505,64 @@ struct NoteEditor: UIViewRepresentable {
                 textViewDidChange(view)
                 return true
             }
-            // Rich text from Safari, Mail, Notes or Pages arrives as Markdown.
-            guard let markdown = RichText.markdown(from: board) else { return false }
+            let text = view.textStorage.string as NSString
+            // In a code block everything pastes as plain text.
+            if BlockDrag.protectedRanges(text).fences.contains(where: { NSLocationInRange(selection.location, $0) && $0.location != text.lineRange(for: NSRange(location: selection.location, length: 0)).location }),
+               let plain = board.string {
+                view.edit(selection, plain)
+                view.selectedRange = NSRange(location: selection.location + (plain as NSString).length, length: 0)
+                textViewDidChange(view)
+                return true
+            }
+            // Kore's own copy (or Obsidian's) brings its Markdown, which the
+            // clean plain-text flavour beside it would lose; rich text from
+            // Safari, Mail, Notes or Pages arrives as Markdown.
+            let own = board.data(forPasteboardType: RichText.markdownType).flatMap { String(data: $0, encoding: .utf8) }
+            let incoming = own ?? RichText.markdown(from: board)
+            // Lines pasted into a list item become items of that list.
+            if let lines = incoming ?? board.string, let (range, listed) = listPaste(lines, at: selection, in: view) {
+                view.edit(range, listed)
+                view.selectedRange = NSRange(location: range.location + (listed as NSString).length, length: 0)
+                renumber(around: range.location, in: view)
+                styler.needsFullRestyle = true
+                textViewDidChange(view)
+                return true
+            }
+            guard let markdown = incoming else { return false }
             view.edit(selection, markdown)
             view.selectedRange = NSRange(location: selection.location + (markdown as NSString).length, length: 0)
             styler.needsFullRestyle = true
             textViewDidChange(view)
             Haptics.selection()
             return true
+        }
+
+        /// Several lines pasted on a list item, as Tauri pastes them: list
+        /// lines keep their own nesting under the item's indent (replacing
+        /// an empty item), plain lines each become an item like it. Nil
+        /// when the caret is not on a list item or the paste is one line.
+        private func listPaste(_ pasted: String, at selection: NSRange, in view: UITextView) -> (NSRange, String)? {
+            var lines = pasted.components(separatedBy: "\n")
+            while lines.count > 1, lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
+            guard lines.count > 1 else { return nil }
+            let text = view.textStorage.string as NSString
+            let line = caretLine(text, selection.location)
+            var lineText = line.length > 0 ? text.substring(with: line) : ""
+            if lineText.hasSuffix("\n") { lineText.removeLast() }
+            guard let m = lineText.range(of: #"^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. )"#, options: .regularExpression) else { return nil }
+            let head = String(lineText[m])
+            let indent = String(head.prefix { $0 == " " || $0 == "\t" })
+            let marker = String(head.dropFirst(indent.count))
+            let next = marker.contains("[") ? "- [ ] " : marker
+            let isItem = { (l: String) in l.trimmingCharacters(in: .whitespaces).isEmpty || l.range(of: Self.listPattern, options: .regularExpression) != nil }
+            let emptyItem = lineText == head && selection.location == NSMaxRange(NSRange(location: line.location, length: (lineText as NSString).length))
+            if lines.allSatisfy(isItem) {
+                let block = lines.map { $0.isEmpty ? $0 : indent + $0 }.joined(separator: "\n")
+                if emptyItem { return (NSRange(location: line.location, length: (lineText as NSString).length), block) }
+                return (selection, "\n" + block)
+            }
+            let rest = lines.dropFirst().map { indent + next + $0.trimmingCharacters(in: .whitespaces) }
+            return (selection, ([lines[0]] + rest).joined(separator: "\n"))
         }
 
         /// Saves the picture as Kore names pasted files (`assets/pasted-<ms>.png`)
@@ -1423,10 +1600,38 @@ struct NoteEditor: UIViewRepresentable {
             let text = view.textStorage.string as NSString
             let line = text.lineRange(for: NSRange(location: range.location, length: 0))
             let current = text.substring(with: NSRange(location: line.location, length: range.location - line.location))
-            // Return at the end of a heading starts a bullet (Bullet after a heading).
             let rest = text.substring(with: NSRange(location: range.location, length: NSMaxRange(line) - range.location))
-            if EditorPrefs.bulletAfterHeading, range.length == 0,
-               rest.trimmingCharacters(in: .newlines).isEmpty,
+            let atEnd = rest.trimmingCharacters(in: .newlines).isEmpty
+            let protected = BlockDrag.protectedRanges(text)
+            // Code and the properties take a plain newline: no list goes on there.
+            if protected.fences.contains(where: { NSLocationInRange(line.location, $0) && $0.location != line.location })
+                || protected.frontmatter.map({ NSLocationInRange(line.location, $0) }) == true {
+                return false
+            }
+            // A table row stays whole: Return leaves the table below it.
+            if let table = EditorSyntax.table(text, line) {
+                let end = NSMaxRange(table.block)
+                let lastLine = text.substring(with: table.rows.last!)
+                let close = lastLine.hasSuffix("\n") ? end - 1 : end
+                if end >= text.length, !lastLine.hasSuffix("\n") {
+                    view.edit(NSRange(location: end, length: 0), "\n")
+                    view.selectedRange = NSRange(location: end + 1, length: 0)
+                } else {
+                    view.selectedRange = NSRange(location: min(close + 1, view.textStorage.length), length: 0)
+                }
+                textViewDidChange(view)
+                revealCaret(in: view)
+                return true
+            }
+            // An empty heading: Return makes it a paragraph.
+            if range.length == 0, atEnd, current.range(of: #"^#{1,6} $"#, options: .regularExpression) != nil {
+                view.edit(NSRange(location: line.location, length: (current as NSString).length), "")
+                view.selectedRange = NSRange(location: line.location, length: 0)
+                textViewDidChange(view)
+                return true
+            }
+            // Return at the end of a heading starts a bullet (Bullet after a heading).
+            if EditorPrefs.bulletAfterHeading, range.length == 0, atEnd,
                current.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
                 view.edit(range, "\n- ")
                 view.selectedRange = NSRange(location: range.location + 3, length: 0)
@@ -1434,15 +1639,17 @@ struct NoteEditor: UIViewRepresentable {
                 revealCaret(in: view)
                 return true
             }
-            let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#]
+            let patterns = [#"^(\s*)([-*+]) \[[ xX]\] "#, #"^(\s*)([-*+]) "#, #"^(\s*)(\d+)\. "#, #"^(\s*)> ?"#]
             for (kind, pattern) in patterns.enumerated() {
                 guard let m = current.range(of: pattern, options: .regularExpression) else { continue }
                 let marker = String(current[m])
-                if current.count == marker.count, marker.first == " " || marker.first == "\t" {
+                // An item with nothing in it (before or after the caret) ends the list.
+                let empty = current.count == marker.count && atEnd
+                if empty, kind < 3, marker.first == " " || marker.first == "\t" {
                     // Empty nested item: up a level, as Tauri's lists do.
                     shiftIndent(by: -1, in: view)
-                } else if current.count == marker.count {
-                    // Empty top-level item: drop the marker.
+                } else if empty {
+                    // Empty top-level item or quote line: drop the marker.
                     view.edit(NSRange(location: line.location, length: (marker as NSString).length), "")
                     view.selectedRange = NSRange(location: line.location, length: 0)
                 } else {
@@ -1452,18 +1659,192 @@ struct NoteEditor: UIViewRepresentable {
                     // The same bullet: a recurring `+ [ ]` task continues as one.
                     case 0: next = indent + (marker.contains("+") ? "+" : "-") + " [ ] "
                     case 1: next = marker
-                    default:
+                    case 2:
                         let n = Int(marker.filter(\.isNumber)) ?? 0
                         next = indent + "\(n + 1). "
+                    default: next = indent + "> "
                     }
                     view.edit(range, "\n" + next)
                     view.selectedRange = NSRange(location: range.location + 1 + (next as NSString).length, length: 0)
                 }
+                renumber(around: view.selectedRange.location, in: view)
                 textViewDidChange(view)
                 revealCaret(in: view)
                 return true
             }
             return false
+        }
+
+        /// Numbered items count by position, as Tauri's ordered lists do:
+        /// each depth of the list around `location` counts up from its first
+        /// item's number (a nested list from 1), after any edit that adds,
+        /// removes, moves or re-nests an item. `starts` keeps a top-level
+        /// list's first number from before a move.
+        func renumber(around location: Int, in view: UITextView, start: Int? = nil) {
+            let text = view.textStorage.string as NSString
+            guard text.length > 0 else { return }
+            let isItem = { (t: String) in t.range(of: Self.listPattern, options: .regularExpression) != nil }
+            let isNested = { (t: String) in !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (t.first == " " || t.first == "\t") }
+            var first = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+            guard isItem(text.substring(with: first)) || isNested(text.substring(with: first)) || first.location > 0 else { return }
+            // The run of list lines (items and their nested lines) around the caret.
+            if !isItem(text.substring(with: first)), !isNested(text.substring(with: first)), first.location > 0 {
+                first = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
+                guard isItem(text.substring(with: first)) || isNested(text.substring(with: first)) else { return }
+            }
+            while first.location > 0 {
+                let prev = text.lineRange(for: NSRange(location: first.location - 1, length: 0))
+                let t = text.substring(with: prev)
+                guard isItem(t) || isNested(t) else { break }
+                first = prev
+            }
+            var lines: [NSRange] = []
+            var cursor = first.location
+            while cursor < text.length {
+                let l = text.lineRange(for: NSRange(location: cursor, length: 0))
+                let t = text.substring(with: l)
+                guard isItem(t) || isNested(t) else { break }
+                lines.append(l)
+                cursor = NSMaxRange(l)
+            }
+            guard !lines.isEmpty else { return }
+            let top = lines.map { Self.width(text.substring(with: $0).prefix { $0 == " " || $0 == "\t" }) }.min() ?? 0
+            var counters: [Int: Int] = [:]
+            var edits: [(NSRange, String)] = []
+            for l in lines {
+                let t = text.substring(with: l)
+                let width = Self.width(t.prefix { $0 == " " || $0 == "\t" })
+                counters = counters.filter { $0.key <= width }
+                guard let m = t.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) else {
+                    if isItem(t) { counters[width] = nil }
+                    continue
+                }
+                let digits = t[m].drop { $0 == " " || $0 == "\t" }
+                let own = Int(digits) ?? 1
+                let n = counters[width] ?? (width == top ? (start ?? own) : 1)
+                counters[width] = n + 1
+                if n != own {
+                    let indentLength = (String(t[m].prefix { $0 == " " || $0 == "\t" }) as NSString).length
+                    edits.append((NSRange(location: l.location + indentLength, length: (String(digits) as NSString).length), "\(n)"))
+                }
+            }
+            guard !edits.isEmpty else { return }
+            var caret = view.selectedRange.location
+            for (range, number) in edits.reversed() {
+                view.edit(range, number)
+                if caret > range.location { caret += (number as NSString).length - range.length }
+            }
+            view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
+        }
+
+        /// Tab and Shift-Tab from a hardware keyboard, as on Tauri: a list
+        /// item sinks under the one above or lifts a level (with its
+        /// children, and every item in a selection), a code line takes or
+        /// gives a tab, a table moves cell to cell; elsewhere nothing, never
+        /// a stray tab in prose.
+        private func handleTab(shift: Bool, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let selection = view.selectedRange
+            let line = caretLine(text, selection.location)
+            let lineText = line.length > 0 ? text.substring(with: line) : ""
+            let protected = BlockDrag.protectedRanges(text)
+            if protected.fences.contains(where: { NSLocationInRange(line.location, $0) && $0.location != line.location }) {
+                if shift {
+                    let lead = lineText.hasPrefix("\t") ? 1 : min(4, lineText.prefix { $0 == " " }.count)
+                    guard lead > 0 else { return }
+                    view.edit(NSRange(location: line.location, length: lead), "")
+                    view.selectedRange = NSRange(location: max(line.location, selection.location - lead), length: 0)
+                } else {
+                    view.edit(selection, "\t")
+                    view.selectedRange = NSRange(location: selection.location + 1, length: 0)
+                }
+                textViewDidChange(view)
+                return
+            }
+            if let table = EditorSyntax.table(text, line) {
+                // The next (or previous) cell's text, row after row.
+                let starts = table.rows.flatMap { row -> [Int] in
+                    let rowText = text.substring(with: row)
+                    let pipes = EditorSyntax.tableCells(rowText).pipes
+                    guard text.substring(with: row).range(of: #"^\s*\|[\s:|-]+\|?\s*$"#, options: .regularExpression) == nil else { return [] }
+                    return pipes.dropLast().map { pipe in
+                        var at = row.location + pipe + 1
+                        if at < text.length, text.character(at: at) == 32 { at += 1 }
+                        return at
+                    }
+                }
+                let target = shift ? starts.last { $0 < selection.location - 1 } : starts.first { $0 > selection.location }
+                if let target { view.selectedRange = NSRange(location: target, length: 0); textViewDidChangeSelection(view) }
+                return
+            }
+            if selection.length > 0, text.substring(with: selection).contains("\n") {
+                let lines = text.lineRange(for: selection)
+                var out: [String] = []
+                let unit = indentUnit(text)
+                for l in text.substring(with: lines).components(separatedBy: "\n") {
+                    guard l.range(of: Self.listPattern, options: .regularExpression) != nil else { out.append(l); continue }
+                    if !shift { out.append(unit + l) }
+                    else if l.hasPrefix("\t") { out.append(String(l.dropFirst())) }
+                    else { out.append(String(l.dropFirst(min(unit == "\t" ? 2 : unit.count, l.prefix { $0 == " " }.count)))) }
+                }
+                let joined = out.joined(separator: "\n")
+                view.edit(lines, joined)
+                let trailing = joined.hasSuffix("\n") ? 1 : 0
+                view.selectedRange = NSRange(location: lines.location, length: (joined as NSString).length - trailing)
+                renumber(around: lines.location, in: view)
+                view.selectedRange = NSRange(location: lines.location, length: min(view.textStorage.length - lines.location, (joined as NSString).length - trailing))
+                textViewDidChange(view)
+                return
+            }
+            guard lineText.range(of: Self.listPattern, options: .regularExpression) != nil else { return }
+            if shift {
+                guard lineText.first == " " || lineText.first == "\t" else { return }
+                shiftIndent(by: -1, in: view)
+            } else {
+                guard canIndent(line, lineText, in: text) else { return }
+                shiftIndent(by: 1, in: view)
+            }
+            renumber(around: view.selectedRange.location, in: view)
+            textViewDidChange(view)
+            updateCapabilities(in: view)
+        }
+
+        /// The bullets, numbers or checklist command over a selection of
+        /// lines: every line that has text takes the marker (numbered by
+        /// position), or every line loses it when all had it already.
+        private func prefixLines(_ kind: NoteTextView.Command, in view: UITextView) -> Bool {
+            let text = view.textStorage.string as NSString
+            let selection = view.selectedRange
+            guard selection.length > 0, text.substring(with: selection).contains("\n") else { return false }
+            let lines = text.lineRange(for: selection)
+            let rows = text.substring(with: lines).components(separatedBy: "\n")
+            let marker = #"^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. )?"#
+            let has: (String) -> Bool = { l in
+                switch kind {
+                case .numbers: return l.range(of: #"^\s*\d+\. "#, options: .regularExpression) != nil
+                case .checklist: return l.range(of: #"^\s*[-*+] \[[ xX]\] "#, options: .regularExpression) != nil
+                default: return l.range(of: #"^\s*[-*+] (?!\[[ xX]\] )"#, options: .regularExpression) != nil
+                }
+            }
+            let filled = rows.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            let off = !filled.isEmpty && filled.allSatisfy(has)
+            var n = 0
+            let out = rows.map { l -> String in
+                guard !l.trimmingCharacters(in: .whitespaces).isEmpty, let m = l.range(of: marker, options: .regularExpression) else { return l }
+                let indent = String(l.prefix { $0 == " " || $0 == "\t" })
+                let body = String(l[m.upperBound...])
+                if off { return indent + body }
+                n += 1
+                switch kind {
+                case .numbers: return indent + "\(n). " + body
+                case .checklist: return indent + "- [ ] " + body
+                default: return indent + "- " + body
+                }
+            }
+            let joined = out.joined(separator: "\n")
+            view.edit(lines, joined)
+            view.selectedRange = NSRange(location: lines.location, length: (joined as NSString).length - (joined.hasSuffix("\n") ? 1 : 0))
+            return true
         }
 
         // MARK: Properties
@@ -1501,8 +1882,8 @@ struct NoteEditor: UIViewRepresentable {
             case .tag:
                 if let onTag { onTag(); return }
                 insertTrigger("#", in: view)
-            case .outdent: shiftIndent(by: -1, in: view)
-            case .indent: shiftIndent(by: 1, in: view)
+            case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
+            case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
             case .moveUp: moveBlock(up: true, in: view)
             case .moveDown: moveBlock(up: false, in: view)
             case .image:
@@ -1525,6 +1906,14 @@ struct NoteEditor: UIViewRepresentable {
         func run(_ command: NoteTextView.Command) {
             guard let view = textView else { return }
             switch command {
+            case .tab: handleTab(shift: false, in: view); return
+            case .shiftTab: handleTab(shift: true, in: view); return
+            case .bullets, .numbers, .checklist:
+                if prefixLines(command, in: view) { Haptics.selection(); textViewDidChange(view); return }
+            default: break
+            }
+            switch command {
+            case .tab, .shiftTab: return
             case .format(let kind): format(kind, in: view); return
             case .link: linkSelection(in: view); return
             case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
@@ -1535,8 +1924,8 @@ struct NoteEditor: UIViewRepresentable {
                 let parts = lineParts(view)
                 guard parts.marker.contains("[") else { cycleTask(in: view); break }
                 setBlockPrefix(parts.marker.contains("[ ]") ? "- [x] " : "- [ ] ", in: view)
-            case .indent: shiftIndent(by: 1, in: view)
-            case .outdent: shiftIndent(by: -1, in: view)
+            case .indent: shiftIndent(by: 1, in: view); renumber(around: view.selectedRange.location, in: view)
+            case .outdent: shiftIndent(by: -1, in: view); renumber(around: view.selectedRange.location, in: view)
             case .moveUp: moveBlock(up: true, in: view)
             case .moveDown: moveBlock(up: false, in: view)
             }
@@ -1767,6 +2156,9 @@ struct NoteEditor: UIViewRepresentable {
             let line = caretLine(text, caret)
             guard line.length > 0, let sibling = siblingBlock(of: line, up: up, in: text) else { return }
             let mine = block(at: line, in: text)
+            // A numbered list keeps its first number; the items count on by position.
+            let firstOfRun = text.substring(with: NSUnionRange(sibling, mine)).range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression)
+            let start = firstOfRun.flatMap { Int(text.substring(with: NSUnionRange(sibling, mine))[$0].trimmingCharacters(in: .whitespaces)) }
             var a = text.substring(with: up ? sibling : mine)
             var b = text.substring(with: up ? mine : sibling)
             // The last line of the note may have no newline.
@@ -1776,6 +2168,7 @@ struct NoteEditor: UIViewRepresentable {
             let offsetInBlock = caret - mine.location
             let newStart = up ? sibling.location : whole.location + (b as NSString).length
             view.selectedRange = NSRange(location: newStart + offsetInBlock, length: 0)
+            if start != nil { renumber(around: whole.location, in: view, start: start) }
             view.scrollRangeToVisible(view.selectedRange)
             styler.needsFullRestyle = true
         }
@@ -1866,10 +2259,24 @@ struct NoteEditor: UIViewRepresentable {
             guard textView.isFirstResponder else { return }
             // The caret never rests inside a hidden list marker.
             let selection = textView.selectedRange
-            if selection.length == 0, let marker = listMarker(around: selection.location, in: textView),
+            if selection.length == 0, let marker = listMarker(around: selection.location, in: textView, listsOnly: true),
                selection.location < NSMaxRange(marker), selection.location >= marker.location {
                 textView.selectedRange = NSRange(location: NSMaxRange(marker), length: 0)
                 return
+            }
+            // Nor inside a numbered item's indent, which draws as the
+            // paragraph's indent and is collapsed text under it.
+            if selection.length == 0, selection.location < textView.textStorage.length {
+                let text = textView.textStorage.string as NSString
+                let line = caretLine(text, selection.location)
+                let lineText = text.substring(with: line)
+                if let m = lineText.range(of: #"^[ \t]+(?=\d+\. )"#, options: .regularExpression) {
+                    let end = line.location + (String(lineText[m]) as NSString).length
+                    if selection.location < end {
+                        textView.selectedRange = NSRange(location: end, length: 0)
+                        return
+                    }
+                }
             }
             moveCaret(to: textView.selectedRange.location, in: textView)
             updateSuggestions(in: textView)
@@ -1920,9 +2327,11 @@ struct NoteEditor: UIViewRepresentable {
             let old = styler.caret
             styler.caret = offset
             guard text.length > 0 else { return }
-            let clamp = { (o: Int) in min(max(0, o), max(0, text.length - 1)) }
-            let newLine = text.paragraphRange(for: NSRange(location: clamp(offset), length: 0))
-            if let old, NSLocationInRange(clamp(old), newLine) { return }
+            // The empty line after a final newline is a line of its own:
+            // clamping it into the line above skipped the restyle when the
+            // caret moved between them (an empty heading's `# ` stayed
+            // collapsed under the caret, a blank line kept its 2 pt height).
+            if let old, caretLine(text, old) == caretLine(text, offset) { return }
             styler.restyleLines(view.textStorage, at: [old, offset].compactMap { $0 })
         }
 
@@ -2126,8 +2535,15 @@ struct NoteEditor: UIViewRepresentable {
 
         static func unseeded(_ shown: String) -> String {
             let (yaml, body) = NoteText.splitFrontmatter(shown)
-            guard body.range(of: #"^\s*[-*+]\s*$"#, options: .regularExpression) != nil else { return shown }
-            return yaml == nil ? "" : String(shown[..<body.startIndex])
+            if body.range(of: #"^\s*[-*+]\s*$"#, options: .regularExpression) != nil {
+                return yaml == nil ? "" : String(shown[..<body.startIndex])
+            }
+            // An item Return just started and nothing was typed in: not written
+            // (Tauri saves no empty last item).
+            if let empty = shown.range(of: #"\n[ \t]*([-*+]( \[[ xX]\])?|\d+\.) $"#, options: .regularExpression) {
+                return String(shown[..<empty.lowerBound]) + "\n"
+            }
+            return shown
         }
 
         // MARK: Writing Tools
@@ -2170,23 +2586,35 @@ struct NoteEditor: UIViewRepresentable {
             pendingSave?.cancel()
             pendingSave = nil
             guard !retired, let shown = textView?.textStorage.string else { return }
-            let text = saved(shown)
+            // What load showed for the file, untouched: nothing to write (a
+            // whitespace-only file shown as an empty bullet stays as it is).
+            guard shown != Self.seeded(fromDisk(base)) || seedText != nil else { return }
+            let lf = saved(shown)
+            let text = toDisk(lf)
             guard text != base else { return }
             // The note has a file from here on: the seed is its text, not a stand-in.
             seedText = nil
-            refreshProperties(text)
-            if let view = textView { guardWritingTools(text, in: view) }
+            refreshProperties(lf)
+            if let view = textView { guardWritingTools(lf, in: view) }
             let base = self.base
             self.base = text
             let vault = self.vault, path = self.path, onSaved = self.onSaved
-            io.async {
+            io.async { [weak self] in
                 let start = DispatchTime.now().uptimeNanoseconds
                 let outcome = try? vault.save(text, to: path, base: base)
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
+                    guard let outcome else {
+                        // The write failed (the folder went away, a full
+                        // disk): the file still holds the old text, so the
+                        // next save compares against that and retries,
+                        // instead of sending the typing to a conflict copy.
+                        if self?.base == text { self?.base = base }
+                        return
+                    }
                     MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
-                    if let outcome { onSaved(text, outcome) }
+                    onSaved(text, outcome)
                 }
             }
         }

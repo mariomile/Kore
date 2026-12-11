@@ -1,4 +1,4 @@
-import { isMassDeletion } from '../sync/mass-deletion'
+import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
 import { mergeNoteText } from '../sync/note-merge'
 import {
   MASS_DELETION_REASON,
@@ -110,6 +110,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
   let stopped = false
   let confirmed = false
   let paused: Extract<CloudSyncStatus, { state: 'paused' }> | null = null
+  const deletionHold = createDeletionHold()
 
   function emit(status: CloudSyncStatus): void {
     if (!stopped) {
@@ -273,6 +274,17 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         writes.push(write)
       }
     }
+    if (!confirmed) {
+      const tracked = (await known()).size
+      const { send, held } = deletionHold.split(writes, (write) => write.source === null, tracked)
+      if (held.length > 0) {
+        paused = { state: 'paused', direction: 'outgoing', deleted: held.length, tracked }
+        for (const write of held) {
+          pending.set(write.path, { kind: 'local' })
+        }
+      }
+      writes = send
+    }
     for (let round = 0; round < MAX_PUSH_ROUNDS && writes.length > 0; round += 1) {
       const retries: CloudWrite[] = []
       for (let start = 0; start < writes.length; start += PUSH_BATCH) {
@@ -280,6 +292,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         const response = await cloud.push(batch, confirmed)
         if (response.paused !== undefined) {
           paused = { state: 'paused', direction: 'outgoing', ...response.paused }
+          deletionHold.hold()
         }
         for (const [index, result] of response.results.entries()) {
           const retry = await settle(batch[index] as CloudWrite, result)
@@ -443,6 +456,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
     confirmDeletions: () =>
       serial(async () => {
         confirmed = true
+        deletionHold.release()
         paused = null
         try {
           await pullAll()

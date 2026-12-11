@@ -40,7 +40,10 @@ struct NoteEditorScreen: View {
                     NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
                 }
             }
-            .onAppear { configureChrome() }
+            .onAppear {
+                configureChrome()
+                store.recordOpen(note.path)
+            }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .task {
                 let found = await store.backlinks(to: note)

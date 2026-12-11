@@ -411,9 +411,9 @@ final class VaultStore {
     }
 
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
-    func newNote(of type: NoteType, in folder: String? = nil) -> NoteSummary? {
-        guard let path = try? vault.createNote(of: type, titled: "Untitled", in: folder) else { return nil }
-        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
+    func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil) -> NoteSummary? {
+        guard let path = try? vault.createNote(of: type, titled: title, in: folder) else { return nil }
+        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         noteTags[path] = [type.key]
         onLocalChange?()

@@ -546,14 +546,14 @@ struct NoteListScreen: View {
     // MARK: Folder page
 
     @ViewBuilder private func folderScreen(_ current: String, notes: [NoteSummary], files: [VaultFile]) -> some View {
-        topBar(back: true) {
+        topBar(back: true, title: folderTitle(current, count: notes.count)) {
             if let type = store.type(homedIn: current) {
                 typeSearchButton(type)
                 newNoteButton(type, in: nil)
             }
             pinMenu(VaultPin(kind: .folder, target: current), extra: true)
         }
-        folderTitle(current)
+        .padding(.bottom, Tokens.space4)
         if let type = store.type(homedIn: current) {
             typeSearchField(type)
             TypeNotesView(type: type, zoom: zoomID, query: typeQuery, open: { path.append($0) }, openFolder: { go(folder: $0) })
@@ -573,29 +573,25 @@ struct NoteListScreen: View {
         }
     }
 
-    /// The folder's name, its icon when it is pinned or a type's home, and
-    /// the folders above it.
-    private func folderTitle(_ current: String) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.space1) {
-            if current.contains("/") {
-                Text((current as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: " / "))
-                    .font(.inter(13, .medium))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-            }
-            HStack(spacing: Tokens.space3) {
-                PlaceIcon(symbol: store.folderIcon(current), glyph: store.type(homedIn: current)?.glyph, size: 56)
-                Text(store.folderLabel(current))
-                    .font(.inter(32, .bold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
+    /// The folder's place on one line, as Tauri's bar: the folders above it
+    /// muted ("Active / "), its own name, then how many notes it holds.
+    private func folderTitle(_ current: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            (Text(current.contains("/") ? (current as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: " / ") + " / " : "")
+                .foregroundStyle(Color(token: Tokens.textMuted))
+             + Text(store.folderLabel(current)).foregroundStyle(Color(token: Tokens.text)).fontWeight(.semibold))
+                .font(.inter(18))
+                .lineLimit(1)
+                .truncationMode(.head)
+            Text("\(count)")
+                .font(.inter(14))
+                .monospacedDigit()
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .fixedSize()
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space3)
-        .padding(.bottom, Tokens.space4)
+        .padding(.leading, Tokens.space1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Type page
@@ -758,7 +754,7 @@ struct NoteListScreen: View {
     // MARK: Chrome
 
     /// Back on the left, the page's round buttons on the right.
-    private func topBar<Trailing: View>(back showsBack: Bool, @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func topBar<Trailing: View>(back showsBack: Bool, title: (some View)? = Optional<EmptyView>.none, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: Tokens.space2) {
             if showsBack {
                 Button { back() } label: {
@@ -770,6 +766,7 @@ struct NoteListScreen: View {
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Back")
             }
+            if let title { title }
             Spacer(minLength: 0)
             trailing()
         }

@@ -186,62 +186,108 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
-/// What New offers, as Kore's capture drawer does: today's daily, a task
-/// into it, or a new note.
+/// Quick capture, as Kore's capture drawer: New opens on a text field with
+/// the keyboard up. Type, pick where it goes (today's daily by default, a
+/// task, or a new note titled by the line), send. With nothing typed, Daily,
+/// Task and Note open their screens and the mic records a memo.
 struct CaptureSheet: View {
+    enum Destination { case daily, task, note }
+
     let daily: () -> Void
+    let tasks: () -> Void
     let note: () -> Void
+    let open: (String) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var task = ""
-    @State private var writingTask = false
+    @State private var text = ""
+    @State private var destination = Destination.daily
     @State private var recording = false
+    @State private var error: String?
     @FocusState private var focused: Bool
 
+    /// Kore's foldQuickCaptureText: one line, trimmed.
+    static func fold(_ raw: String) -> String {
+        raw.replacingOccurrences(of: #"[\r\n]+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var line: String { Self.fold(text) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.space4) {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
             if recording {
                 AudioMemoPanel(vault: store.vault) { dismiss() }
-            } else if writingTask {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Circle", size: 22)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                    TextField("Add a task to today", text: $task)
-                        .font(.inter(17))
-                        .focused($focused)
-                        .submitLabel(.done)
-                        .onSubmit(addTask)
-                }
-                .padding(.horizontal, Tokens.space4)
-                .frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-                .onAppear { focused = true }
+                    .padding(.horizontal, Tokens.space4)
             } else {
-                HStack(spacing: Tokens.space3) {
-                    tile("Daily", icon: "NoteEdit") { dismiss(); daily() }
-                    tile("Task", icon: "CheckCircle") { withAnimation(.snappy) { writingTask = true } }
-                    tile("Note", icon: "NotePlus") { dismiss(); note() }
-                    tile("Voice", icon: "Microphone") {
-                        withAnimation(.snappy) { recording = true }
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .lineLimit(2...4)
+                    .font(.inter(17))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .focused($focused)
+                    .submitLabel(.send)
+                    .onChange(of: text) { _, new in
+                        // Return sends, as Enter does in Kore.
+                        if new.contains("\n") { text = new.replacingOccurrences(of: "\n", with: ""); send() }
                     }
+                    .accessibilityIdentifier("capture-field")
+                    .accessibilityLabel("Capture")
+                if let error {
+                    Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                }
+                HStack(spacing: 6) {
+                    chip("Daily", icon: "NoteEdit", .daily)
+                    chip("Task", icon: "CheckCircle", .task)
+                    chip("Note", icon: "NotePlus", .note)
+                    Spacer(minLength: 0)
+                    Button { withAnimation(.snappy) { recording = true } } label: {
+                        KoreIcon(name: "Microphone", size: 20)
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(Color(token: Tokens.surfaceHover)))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Record")
+                    Button(action: send) {
+                        KoreIcon(name: "ArrowRight", size: 20)
+                            .foregroundStyle(Color(token: line.isEmpty ? Tokens.text : Tokens.surfaceApp))
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(line.isEmpty ? Color(token: Tokens.text).opacity(0.15) : Color(token: Tokens.text)))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("Add")
+                    .accessibilityIdentifier("capture-send")
                 }
             }
         }
         .padding(.horizontal, Tokens.space4)
-        .frame(maxHeight: .infinity)
-        // The Add to Today control or the widget's + asked for the task field.
+        .padding(.top, Tokens.space4)
+        .frame(maxHeight: .infinity, alignment: .top)
         .onAppear {
+            // The Add to Today control or the widget's + asked for a task.
             if IntentInbox.shared.captureTask {
                 IntentInbox.shared.captureTask = false
-                writingTask = true
+                destination = .task
             }
             startRecordingIfAsked()
+            if !recording { focused = true }
         }
         // Siri, the widget or a quick action asked while the sheet was already open.
         .onChange(of: IntentInbox.shared.record) { startRecordingIfAsked() }
-        .presentationDetents([.height(recording ? 250 : writingTask ? 112 : 128)])
+        .presentationDetents([.height(recording ? 250 : 150)])
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
+    }
+
+    private var placeholder: String {
+        switch destination {
+        case .daily: "Add to today\u{2019}s daily"
+        case .task: "New task for today"
+        case .note: "New note"
+        }
     }
 
     private func startRecordingIfAsked() {
@@ -250,40 +296,66 @@ struct CaptureSheet: View {
         withAnimation(.snappy) { recording = true }
     }
 
-    private func tile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: Tokens.space2) {
-                KoreIcon(name: icon, size: 26)
-                    .foregroundStyle(Color(token: Tokens.text))
-                Text(title)
-                    .font(.inter(14, .medium))
-                    .foregroundStyle(Color(token: Tokens.text))
+    private func chip(_ title: String, icon: String, _ target: Destination) -> some View {
+        let active = destination == target
+        return Button {
+            Haptics.selection()
+            // Nothing typed: a shortcut to its screen. Text: where it goes.
+            if line.isEmpty { openScreen(target) } else { destination = target }
+        } label: {
+            HStack(spacing: 6) {
+                KoreIcon(name: icon, size: 16)
+                Text(title).font(.inter(14, .medium))
             }
-            .frame(maxWidth: .infinity, minHeight: 88)
-            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
-            .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+            .foregroundStyle(Color(token: active ? Tokens.accent : Tokens.text))
+            .padding(.horizontal, Tokens.space3)
+            .frame(height: 36)
+            .background(Capsule().fill(active ? Color(token: Tokens.accent).opacity(0.15) : Color(token: Tokens.surfaceHover)))
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("capture-\(title.lowercased())")
+    }
+
+    private func openScreen(_ target: Destination) {
+        dismiss()
+        switch target {
+        case .daily: daily()
+        case .task: tasks()
+        case .note: note()
+        }
     }
 
     /// Tells this process at once (the Daily page reloads, Tasks recounts),
-    /// then the widgets and Spotlight. The cross-process ping alone left the
-    /// new line unseen whenever it didn't come back to this app.
+    /// then the widgets and Spotlight.
     private func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
     }
 
-    /// Appends `- [ ] text` to today's daily note, the file the Daily tab shows.
-    private func addTask() {
-        let text = task.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { dismiss(); return }
-        let path = store.daily.path(for: .now)
-        if (try? store.vault.append("- [ ] " + text, to: path)) != nil {
+    private func send() {
+        let line = self.line
+        guard !line.isEmpty else { openScreen(destination); return }
+        do {
+            if destination == .note {
+                let path = try store.vault.createNote(named: line)
+                wrote(path)
+                Haptics.notify(.success)
+                dismiss()
+                open(path)
+                return
+            }
+            let path = store.daily.path(for: .now)
+            try store.vault.append((destination == .task ? "- [ ] " : "- ") + line, to: path)
             wrote(path)
             Haptics.notify(.success)
+            text = ""
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
         }
-        dismiss()
     }
 }
 

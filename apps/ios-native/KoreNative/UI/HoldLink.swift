@@ -42,6 +42,9 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
     private var lens: Lens?
     /// The lens stayed open after the finger lifted: rows are tapped.
     private var resting = false
+    /// A finger is holding a word: pull to search stays out of it, as for a
+    /// held block (sliding down onto the lens is no pull).
+    private(set) static var holding = false
 
     init(view: UITextView) {
         self.view = view
@@ -73,6 +76,11 @@ final class HoldLink: NSObject, UIGestureRecognizerDelegate {
     @objc private func pressed(_ g: UILongPressGestureRecognizer) {
         guard let view else { return }
         let point = g.location(in: view)
+        switch g.state {
+        case .began: Self.holding = true
+        case .ended, .cancelled, .failed: Self.holding = false
+        default: break
+        }
         if carrying {
             carry?.track(g.state, at: point)
             if g.state == .ended || g.state == .cancelled || g.state == .failed { carrying = false }

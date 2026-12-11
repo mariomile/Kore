@@ -163,6 +163,9 @@ struct TypeTable: View {
     @State private var editing: CellTarget?
     /// Says that a write failed, at the screen's bottom.
     @Environment(\.writeFailed) private var writeFailed
+    /// The last row's title while a note is being added from it.
+    @State private var newTitle: String?
+    @FocusState private var newFocused: Bool
 
     struct CellTarget: Identifiable {
         let note: NoteSummary
@@ -198,10 +201,23 @@ struct TypeTable: View {
                                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, note in
                                     frozenRow(index + 1, note)
                                 }
+                                newRow
+                                Text("\(rows.count) \(rows.count == 1 ? "note" : "notes")")
+                                    .font(.inter(12))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .padding(.horizontal, 12)
+                                    .frame(width: Self.numberWidth + Self.titleWidth, height: Self.headerHeight, alignment: .leading)
+                                    .gridLine(.trailing, strong: true)
+                                    .gridLine(.bottom)
+                                    .accessibilityIdentifier("table-count")
                             }
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
                                     ForEach(rows) { note in fieldRow(note) }
+                                    // Beside "New": the row's line runs across.
+                                    Color.clear.frame(height: Self.rowHeight).frame(maxWidth: .infinity).gridLine(.bottom)
+                                    footer(rows)
                                 }
                                 .frame(minWidth: paneWidth, alignment: .leading)
                             }
@@ -292,6 +308,92 @@ struct TypeTable: View {
             .opacity(scrollX > 0.5 ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: scrollX > 0.5)
             .allowsHitTesting(false)
+    }
+
+    // MARK: New row and footer
+
+    /// Tauri's NewRow: "New" until tapped, then a title field that creates
+    /// the note on Return (and when it loses focus with something typed).
+    private var newRow: some View {
+        HStack(spacing: 0) {
+            KoreIcon(name: "Plus", size: 14)
+                .foregroundStyle(Color(token: newTitle == nil ? Tokens.textMuted : Tokens.accent))
+                .frame(width: Self.numberWidth, height: Self.rowHeight)
+                .gridLine(.trailing)
+            if newTitle != nil {
+                TextField("Title", text: Binding(get: { newTitle ?? "" }, set: { newTitle = $0 }))
+                    .font(.inter(16, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .focused($newFocused)
+                    .submitLabel(.done)
+                    .onSubmit(createFromRow)
+                    .padding(.horizontal, Self.cellPadding)
+                    .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
+                    .accessibilityLabel("New note title")
+                    .onChange(of: newFocused) { _, focused in if !focused { createFromRow() } }
+            } else {
+                Button {
+                    newTitle = ""
+                    newFocused = true
+                } label: {
+                    Text("New")
+                        .font(.inter(14))
+                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .padding(.horizontal, Self.cellPadding)
+                        .frame(width: Self.titleWidth, height: Self.rowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(CellPressStyle())
+                .accessibilityIdentifier("table-new")
+            }
+        }
+        .gridLine(.trailing, strong: true)
+        .gridLine(.bottom)
+    }
+
+    private func createFromRow() {
+        guard let draft = newTitle else { return }
+        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        newTitle = nil
+        newFocused = false
+        guard !title.isEmpty else { return }
+        if store.newNote(of: type, titled: title) != nil {
+            Haptics.notify(.success)
+        } else {
+            writeFailed("Couldn't add \(title).")
+        }
+    }
+
+    /// Each field's summary under its column (Tauri's columnAggregate).
+    private func footer(_ rows: [NoteSummary]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(type.properties, id: \.key) { property in
+                Text(Self.aggregate(property, rows.map { values[$0.path] ?? [:] }))
+                    .font(.inter(12))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .lineLimit(1)
+                    .padding(.horizontal, Self.cellPadding)
+                    .frame(width: Self.width(property.type), height: Self.headerHeight,
+                           alignment: Self.numeric(property.type) ? .trailing : .leading)
+                    .gridLine(.trailing)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .gridLine(.bottom)
+    }
+
+    /// "Σ 12" for numbers and ratings, "3 filled" for the rest, empty when
+    /// no note has a value.
+    static func aggregate(_ property: SchemaProperty, _ rows: [[String: FrontmatterValue]]) -> String {
+        if numeric(property.type) {
+            let numbers = rows.compactMap { row -> Double? in row[property.key].flatMap { Double($0.text) } }
+            guard !numbers.isEmpty else { return "" }
+            let sum = numbers.reduce(0, +)
+            return sum == sum.rounded() && abs(sum) < 9e15 ? "\u{03A3} \(Int(sum))" : "\u{03A3} \((sum * 100).rounded() / 100)"
+        }
+        let filled = rows.filter { row in row[property.key].map { !$0.text.isEmpty || !$0.items.filter { !$0.isEmpty }.isEmpty } ?? false }.count
+        return filled == 0 ? "" : "\(filled) filled"
     }
 
     // MARK: Rows
@@ -428,26 +530,11 @@ struct TypeTable: View {
                 }
             }
         } else if kind == "select" || kind == "status", let first = items.first {
-            HStack(spacing: 6) {
-                Circle().fill(Color(token: StatusInk.tone(for: first))).frame(width: 6, height: 6)
-                Text(first).lineLimit(1)
-            }
-            .font(.inter(12, .medium))
-            .foregroundStyle(Color(token: Tokens.textSecondary))
-            .padding(.horizontal, Tokens.space2)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
+            OptionBadge(option: first, colors: property.colors)
         } else if kind == "multiselect", !items.isEmpty {
             HStack(spacing: Tokens.space1) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    Text(item)
-                        .font(.inter(12, .medium))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .lineLimit(1)
-                        .padding(.horizontal, Tokens.space2)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(token: Tokens.surfaceActive)))
-                        .fixedSize()
+                    OptionBadge(option: item, colors: property.colors).fixedSize()
                 }
             }
         } else {
@@ -570,4 +657,22 @@ private extension Edge {
 extension EnvironmentValues {
     /// Shows a note that a write failed (the screen around the view owns it).
     @Entry var writeFailed: (String) -> Void = { _ in }
+}
+
+/// A select option as Kore's table badge: the option's colour as a wash
+/// with its readable ink (select-colors.ts).
+struct OptionBadge: View {
+    let option: String
+    var colors: [String: String] = [:]
+
+    var body: some View {
+        let color = OptionColor.of(option, colors: colors)
+        Text(option)
+            .font(.inter(12, .medium))
+            .foregroundStyle(Color(token: Tokens.optionInk(color)))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(token: Tokens.optionWash(color))))
+    }
 }

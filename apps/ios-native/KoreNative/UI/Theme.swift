@@ -234,3 +234,35 @@ enum EditorPrefs {
         set { UserDefaults.standard.set(newValue, forKey: "editor.smoothCaret") }
     }
 }
+
+/// Select option colours, as Kore's select-colors.ts paints them: a badge is
+/// the 500 hue as a wash (20% for brown, 15% otherwise) with 700 text, 300
+/// in dark; a dot is the solid hue.
+extension Tokens {
+    private static let optionHues: [OptionColor: (dot: UInt32, light: UInt32, dark: UInt32)] = [
+        .gray: (0x737373, 0x404040, 0xD4D4D4),
+        .brown: (0x78716C, 0x44403C, 0xD6D3D1),
+        .red: (0xEF4444, 0xB91C1C, 0xFCA5A5),
+        .orange: (0xF97316, 0xC2410C, 0xFDBA74),
+        .amber: (0xF59E0B, 0xB45309, 0xFCD34D),
+        .green: (0x22C55E, 0x15803D, 0x86EFAC),
+        .teal: (0x14B8A6, 0x0F766E, 0x5EEAD4),
+        .blue: (0x3B82F6, 0x1D4ED8, 0x93C5FD),
+        .violet: (0x8B5CF6, 0x6D28D9, 0xC4B5FD),
+        .pink: (0xEC4899, 0xBE185D, 0xF9A8D4),
+    ]
+
+    static func optionWash(_ color: OptionColor) -> UIColor {
+        rgb(color == .gray ? 0x737373 : optionHues[color]!.dot).withAlphaComponent(color == .brown ? 0.2 : 0.15)
+    }
+
+    static func optionInk(_ color: OptionColor) -> UIColor {
+        let hue = optionHues[color]!
+        return dynamic(light: rgb(hue.light), dark: rgb(hue.dark))
+    }
+
+    /// Tauri's dot is neutral-400 for gray, the 500 hue otherwise.
+    static func optionDot(_ color: OptionColor) -> UIColor {
+        rgb(color == .gray ? 0xA3A3A3 : optionHues[color]!.dot)
+    }
+}

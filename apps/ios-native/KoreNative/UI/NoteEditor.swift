@@ -378,6 +378,15 @@ struct NoteEditor: UIViewRepresentable {
             guard let view else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+                // A caret still at the top sits in the hidden frontmatter,
+                // whose `---` would show: start writing at the note's end.
+                let ns = view.text as NSString
+                if ns.hasPrefix("---\n") {
+                    let close = ns.range(of: "\n---", options: [], range: NSRange(location: 3, length: ns.length - 3))
+                    if close.location != NSNotFound, view.selectedRange.location <= NSMaxRange(close) {
+                        view.selectedRange = NSRange(location: ns.length, length: 0)
+                    }
+                }
                 FocusMode.light(view, active: true)
                 c?.focusCount(view)
             }

@@ -14,6 +14,19 @@ Path shorthand used in the tables:
 Status legend: ✅ same, 🟡 partial or different, ❌ missing in Native, ➕ Native only.
 
 
+## Progress after 0.3.12: views, collections, canvas and bases (2026-12-11)
+
+Checked on a synthetic vault in the simulator, screenshots `screenshots/v312-base-*` (light and dark).
+
+- **Saved views and view options on a type page:** views sheet (switch, new with a layout, rename, delete) written to the type note, View options (filter with conditions, multi-field sort, group, shown fields, frozen columns). `N/UI/TypeViewSheets.swift`, `N/UI/TypeViewState.swift`, `TypeViewStateTests`.
+- **Collections in a note:** a collection fence draws as a live table, board, calendar or grid with its own view options; `/Type` inserts one. `N/UI/CollectionEmbed.swift`, `N/Vault/CollectionFence.swift`, `CollectionFenceTests`.
+- **Canvas boards (read only):** `.canvas` files open from links, embeds and the file list. `N/UI/CanvasScreen.swift`, `N/Vault/CanvasFile.swift`, `CanvasFileTests`.
+- **Bases as database pages:** a `.base` file opens as its page (`[[X.base]]`, `[[X.base#View]]`, the file list) with the base's views as table, board or gallery. Rows come from a Swift port of the core base engine (filters, sorts, formulas, groups, columns: `N/Vault/BaseFile.swift`, `BaseExpression.swift`, `BaseRun.swift`, `BaseFileEdit.swift`, `BaseEngineTests` 24). View edits (rename, add, delete, sort, group, filters, columns) are written back to the `.base` file line by line; cells edit the notes; "+ New" creates the note where the base's filters put it. `N/UI/BaseScreen.swift`.
+- **Embedded bases:** `![[X.base#View]]` draws a card with the view's first rows and an open button. `N/UI/BaseEmbed.swift`.
+- Known differences from core: `this` in a formula reads as null, YAML block scalars in a `.base` are not read, and a field whose every value is one `[[link]]` shows as a relation (Tauri types it text but draws the same linked chips).
+
+Rows flipped: embedded collections and bases in a note, collection views on iPhone (table, board, calendar, gallery; timeline on type pages), `Type: #tag` slash item.
+
 ## Progress after the 2026-12-07 parity pass
 
 Rows flipped from ❌ by this pass (verified in the simulator on a synthetic vault, screenshots `screenshots/v18-*`): pull-down global search, backlinks under each day, tag tap, callouts, tables, inline images and lightbox, link and X post cards (YouTube embeds still missing), outline rail, callout and page slash items, divider and table slash items, paste of pictures and links (file attachments still missing), tag chips in the note header, task filters, archive completed tasks, recurring `@repeat` tasks. Also done but outside these rows: keyboard toolbar with every Tauri tool, native swipe back, no black band on keyboard close, week strip follows the pager, date chips, wiki link create and aliases, `+ [ ]` tasks.
@@ -163,8 +176,8 @@ Method and caveats:
 | Images `![[x]]` and `![](x)` drawn inline | `D/editor/vault-media-plugin.ts`, `D/components/notes/embedded-media.tsx` | not drawn, syntax shown small: `N/UI/MarkdownStyler.swift:323-330` | ✅ |
 | Image lightbox with dismiss drag | `D/editor/image-lightbox.tsx`, `use-image-dismiss-drag.ts` | none | ✅ |
 | Date chips for `[[YYYY-MM-DD]]` | `D/editor/date-chip-plugin.ts`, `date-chips.tsx` | shown as a wiki link to the daily note | 🟡 |
-| Embedded notes `![[note]]` and collections or bases in a note | `D/components/notes/embedded-note.tsx`, `M/collection/mobile-collection-embed.tsx` | none | ❌ |
-| Collection views on iPhone: table, board, calendar, gallery, timeline, cell editor, view options | `M/collection/*` (about 5000 lines) | none | ❌ |
+| Embedded notes `![[note]]` and collections or bases in a note | `D/components/notes/embedded-note.tsx`, `M/collection/mobile-collection-embed.tsx` | `N/UI/EmbedBlocks.swift`, `N/UI/CollectionEmbed.swift`, `N/UI/BaseEmbed.swift` | ✅ |
+| Collection views on iPhone: table, board, calendar, gallery, timeline, cell editor, view options | `M/collection/*` (about 5000 lines) | `N/UI/TypeTable.swift`, `TypeLayoutViews.swift`, `TypeViewSheets.swift`, `BaseScreen.swift` | ✅ |
 | Link cards, link previews, X and YouTube post embeds | `D/editor/link-card-plugin.ts`, `link-preview-cards.tsx`, `use-post-embed-resolvers.ts` | none (STATE.md: "no long-press link preview") | 🟡 |
 | Embedded HTML iframe card, Mermaid diagram | `D/editor/iframe-card-plugin.ts`, `mermaid-diagram.tsx` | none | ❌ |
 | Sub-page blocks | `D/editor/page-block-plugin.ts`, `use-page-slash-items.ts` | none | ❌ |
@@ -194,7 +207,7 @@ Method and caveats:
 | Insert a note template | `D/editor/use-template-slash-items.ts:38` | none (no templates) | ❌ |
 | Embed a link, Embed HTML | `D/editor/use-embed-slash-items.ts:30,41` | none | ❌ |
 | Page (sub-page) | `D/editor/use-page-slash-items.ts:18` | none | ✅ |
-| Type collection `Type: #tag` | `D/editor/use-collection-slash-items.ts:42` | none | ❌ |
+| Type collection `Type: #tag` | `D/editor/use-collection-slash-items.ts:42` | `N/UI/SlashMenu.swift` (`.collection`) | ✅ |
 | Keyword search ("task", "h1", "photo") | Meowdown | `N/UI/SlashMenu.swift:58-85` | ✅ |
 
 ### 3c. Keyboard toolbar
@@ -531,5 +544,5 @@ Ordered by daily-use importance. Sizes are relative: small is under about 150 li
 46. Audio memos with transcription | 🟡 | Record audio, save the file, transcribe with a provider and auto-format; show a recording drawer. Mirror `M/recording-drawer.tsx`, `M/audio-memo-provider.tsx`, `M/use-native-audio-recorder.ts`. Size: large.
 47. Record widget, Live Activity, Siri start or stop recording, quick actions | ❌ | Needs the recording above first. Mirror `TA/RecordingWidget/*`. Size: medium.
 48. Share extension destination | 🟡 | Let the user choose daily note, an existing note or a new note. Mirror `TA/ShareExtension/ShareChoices.swift`, `ShareView.swift`. Size: medium.
-49. Collection views (table, board, calendar, gallery, timeline) and embedded bases | ❌ | Large Tauri-only surface on iPhone; defer unless Native becomes the product. Mirror `M/collection/*`. Size: large.
+49. Collection views (table, board, calendar, gallery, timeline) and embedded bases | ✅ | Done in 0.3.12. Mirror `M/collection/*`. Size: large.
 50. Template notes and daily template seed | ❌ | Insert templates from `/` and seed new daily notes. Mirror `D/lib/note-templates.ts`, `D/hooks/use-periodic-note-seed.ts`. Size: medium.

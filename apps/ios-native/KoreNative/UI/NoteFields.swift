@@ -18,6 +18,8 @@ struct NoteField: Identifiable, Equatable {
     /// Declared by one of the note's tags: its name and kind belong to the
     /// tag, so the note can clear its value but not rename or drop it.
     var typed = false
+    /// A choice field's option colours, from its type (select-colors.ts).
+    var colors: [String: String] = [:]
     var id: String { key }
 
     /// One glyph per kind, as Kore's `PROPERTY_TYPE_ICONS`.
@@ -51,7 +53,7 @@ struct NoteField: Identifiable, Equatable {
         var fields: [NoteField] = []
         for property in schemas.flatMap(\.properties) where !fields.contains(where: { $0.key == property.key }) {
             guard let kind = kind(of: property.type) else { continue }
-            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true))
+            fields.append(NoteField(key: property.key, name: property.name, kind: kind, options: property.options, target: property.target, value: stored[property.key], typed: true, colors: property.colors))
         }
         for (key, value) in values where !reserved.contains(key) && !fields.contains(where: { $0.key == key }) {
             fields.append(NoteField(key: key, name: key, kind: inferred(value), options: [], target: nil, value: value))

@@ -614,13 +614,15 @@ struct PropertyValue: View {
             switch field.kind {
             case .select, .multiselect:
                 FlowLayout(spacing: Tokens.space1) {
+                    // Each option in its colour, as the type's table shows it.
                     ForEach(Array((field.value?.items ?? []).enumerated()), id: \.offset) { _, item in
+                        let color = OptionColor.of(item, colors: field.colors)
                         Text(item)
                             .font(.inter(13, .medium))
-                            .foregroundStyle(Color(token: Tokens.text))
+                            .foregroundStyle(Color(token: Tokens.optionInk(color)))
                             .padding(.horizontal, Tokens.space2)
                             .frame(minHeight: 24)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                            .background(Capsule().fill(Color(token: Tokens.optionWash(color))))
                     }
                 }
             case .relation, .relations:

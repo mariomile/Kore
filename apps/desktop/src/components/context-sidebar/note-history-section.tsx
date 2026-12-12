@@ -56,7 +56,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
   return (
     <SidebarSection storageKey="note-history" title="History">
       {versions.length === 0 ? (
-        <p className="px-2 text-xs text-text-muted">
+        <p className="px-3 text-xs text-text-muted">
           No versions yet. They appear once Kore syncs your edits.
         </p>
       ) : (
@@ -68,7 +68,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
                 onClick={() => {
                   openAt(version.commit)
                 }}
-                className="flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left transition-colors duration-100 hover:bg-surface-hover"
+                className="flex w-full items-baseline gap-2 rounded-md px-3 py-1 text-left transition-colors duration-100 hover:bg-surface-hover"
               >
                 <span className="shrink-0 text-xs font-medium text-text">
                   {formatRecencyLabel(version.timeMs, settings)}
@@ -84,7 +84,7 @@ export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElem
                 onClick={() => {
                   openAt(null)
                 }}
-                className="w-full rounded-md px-2 py-1 text-left text-xs text-text-secondary transition-colors duration-100 hover:bg-surface-hover"
+                className="w-full rounded-md px-3 py-1 text-left text-xs text-text-secondary transition-colors duration-100 hover:bg-surface-hover"
               >
                 {versions.length >= INLINE_HISTORY_LIMIT
                   ? 'All versions…'

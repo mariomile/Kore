@@ -51,10 +51,8 @@ export function FolderContextSidebar({
       <FolderRailHeader path={folder} subtitle={subtitle} />
       <div className="mt-2 flex flex-col gap-4 pb-4">
         {peekPath === null ? null : <NotePeek path={peekPath} />}
-        <div className="flex flex-col gap-4 px-2">
-          <RecentNotesSection notes={notes ?? []} />
-          <AgentsSection scope={{ kind: 'folder', path: folder }} />
-        </div>
+        <RecentNotesSection notes={notes ?? []} />
+        <AgentsSection scope={{ kind: 'folder', path: folder }} />
       </div>
     </>
   )

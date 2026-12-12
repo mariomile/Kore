@@ -10,12 +10,10 @@ const stop = () => { try { process.kill(-server.pid, 'SIGTERM') } catch {} }
 process.on('exit', stop)
 for (let i = 0; i < 120; i++) { try { if ((await fetch(BASE)).ok) break } catch {} await new Promise((r) => setTimeout(r, 500)) }
 const steps = [
-  ['env.mjs', { ENGINE: 'webkit' }], ['env.mjs', { ENGINE: 'chromium' }],
-  ['drift.mjs', { ENGINE: 'webkit' }], ['drift.mjs', { ENGINE: 'chromium' }],
-  ['nav2.mjs', { ENGINE: 'webkit' }], ['nav2.mjs', { ENGINE: 'webkit', NOVT: '1' }],
-  ['nav2.mjs', { ENGINE: 'chromium' }], ['nav2.mjs', { ENGINE: 'chromium', NOVT: '1' }],
-  ['wk-profile.mjs', { TOP: '8' }], ['wk-profile.mjs', { TOP: '8', NOVT: '1' }],
-  ['surgery3.mjs', { ENGINE: 'webkit' }],
+  ['env.mjs', { ENGINE: 'webkit' }],
+  ['scroll-probe.mjs', { ENGINE: 'webkit' }],
+  ['scroll-probe.mjs', { ENGINE: 'webkit', PX: '0.97', NOTES: 'long,work120', SPEEDS: 'medium:30,fast:120' }],
+  ['scroll-probe.mjs', { ENGINE: 'chromium' }],
 ]
 const only = process.env.PROBE_ONLY
 for (const [file, env] of steps) {

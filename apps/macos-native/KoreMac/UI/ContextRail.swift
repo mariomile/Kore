@@ -89,7 +89,8 @@ private struct NoteRail: View {
                         }
                     }
                 }
-                let values = NoteText.frontmatterValues(text)
+                // icon, cover and cover_y are the page's chrome (the note header), not properties.
+                let values = NoteText.frontmatterValues(text).filter { !["icon", "cover", "cover_y"].contains($0.key) }
                 if !values.isEmpty {
                     RailSection(title: "Properties") {
                         ForEach(values, id: \.key) { item in

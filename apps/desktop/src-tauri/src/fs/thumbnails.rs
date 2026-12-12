@@ -85,15 +85,12 @@ pub(super) fn render(
         let page = super::pdf_page::page(original, number, long_edge)?;
         crate::raster::encode_jpeg(&image::DynamicImage::ImageRgb8(page)).ok()
     };
-    let jpeg = match (picture, mime == "application/pdf") {
-        (Picture::Card, true) => pdf_page(1, THUMBNAIL_LONG_EDGE)?,
-        (Picture::Card, false) => {
-            crate::raster::downscale_jpeg(original, THUMBNAIL_LONG_EDGE).ok()?
-        }
-        (Picture::Inline, _) if mime == "image/jpeg" => inline_jpeg(original)?,
-        (Picture::Inline, _) => return None,
-        (Picture::PdfPage(number), true) => pdf_page(number, PDF_PAGE_LONG_EDGE)?,
-        (Picture::PdfPage(_), false) => return None,
+    let jpeg = match (picture, mime) {
+        (Picture::Card, "application/pdf") => pdf_page(1, THUMBNAIL_LONG_EDGE)?,
+        (Picture::Card, _) => crate::raster::downscale_jpeg(original, THUMBNAIL_LONG_EDGE).ok()?,
+        (Picture::Inline, "image/jpeg") => crate::raster::inline_jpeg(original, INLINE_LONG_EDGE)?,
+        (Picture::PdfPage(number), "application/pdf") => pdf_page(number, PDF_PAGE_LONG_EDGE)?,
+        (Picture::Inline | Picture::PdfPage(_), _) => return None,
     };
     if let Some(dir) = cache_file.parent() {
         // A failed write only costs the next request a fresh thumbnail. Each
@@ -109,38 +106,6 @@ pub(super) fn render(
         }
     }
     Some(jpeg)
-}
-
-/// Read only the headers until we know a smaller JPEG is useful. Apply
-/// EXIF after shrinking so a phone photo rotates at preview size.
-fn inline_jpeg(original: &[u8]) -> Option<Vec<u8>> {
-    use image::ImageDecoder;
-
-    let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(original)).ok()?;
-    let (width, height) = decoder.dimensions();
-    if width.max(height) <= INLINE_LONG_EDGE
-        || width.max(height) > crate::raster::MAX_DIMENSION
-        || decoder.total_bytes() > crate::raster::MAX_ALLOC
-    {
-        return None;
-    }
-    let orientation = decoder.orientation().ok()?;
-    // EXIF 5–8 swap the axes. Keep panoramas at their natural size if
-    // shrinking would put them below Meowdown's 500px display-height cap
-    // and change the layout of a full-width note.
-    let (w, h) = if orientation.to_exif() >= 5 {
-        (height, width)
-    } else {
-        (width, height)
-    };
-    if h * INLINE_LONG_EDGE < w * 500 {
-        return None;
-    }
-    let mut preview = image::DynamicImage::from_decoder(decoder)
-        .ok()?
-        .thumbnail(INLINE_LONG_EDGE, INLINE_LONG_EDGE);
-    preview.apply_orientation(orientation);
-    crate::raster::encode_jpeg(&preview).ok()
 }
 
 /// A process-unique suffix for a staging file.

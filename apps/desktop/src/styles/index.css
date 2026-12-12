@@ -2066,9 +2066,8 @@ html[data-sidebar-resizing] aside {
 /* A static picture takes the box of the editor's resizable image, which never
    outgrows its line and keeps a 2.5rem square while it has nothing to draw. */
 [data-static-day] .md-image-view-preview img {
-  /* A cached width is just a placeholder. Only a deliberate resize sets
-     inline width before load, so a replacement photo gets measured anew. */
-  width: var(--md-image-pending-width, auto);
+  /* The editor's natural size is a fallback. A saved resize wins inline. */
+  width: var(--md-image-width, auto);
   max-width: 100%;
   height: auto;
   object-fit: contain;

@@ -14,8 +14,7 @@ import { withDateLinks } from './static-day-dates'
  *
  * The static drawing is meowdown's read-only view in the editor's own
  * classes. It matches the editor pixel for pixel on plain writing: text,
- * headings, lists, quotes, wiki links, tags, links, images (the static
- * picture is given the editor's box, see `editorImageSize`), X and YouTube
+ * headings, lists, quotes, wiki links, tags, links, images, X and YouTube
  * post cards, and dates typed as plain text (drawn as the editor's chip, see
  * `withDateLinks`). Everything the live pane draws with a part the static
  * view lacks keeps its editor instead, so a row never changes height when
@@ -78,28 +77,6 @@ export function staticDayBody(source: string): string | null {
     return null
   }
   return parsedBody(body)
-}
-
-/** Meowdown's cap on the height an image without a stored size is drawn at. */
-const IMAGE_MAX_HEIGHT = 500
-
-/**
- * The box the editor gives a loaded image (meowdown's
- * `applyImageDisplaySize`): the width its markdown sets, else the natural
- * size scaled down to `IMAGE_MAX_HEIGHT`, rounded up to a whole pixel, at the
- * picture's own ratio. Null for a picture without a size.
- */
-export function editorImageSize(
-  naturalWidth: number,
-  naturalHeight: number,
-  setWidth: number | null,
-): { width: number; ratio: number } | null {
-  const ratio = naturalWidth / naturalHeight
-  if (!Number.isFinite(ratio) || ratio <= 0) {
-    return null
-  }
-  const width = setWidth ?? Math.min(naturalHeight, IMAGE_MAX_HEIGHT) * ratio
-  return { width: Math.ceil(width), ratio }
 }
 
 /**

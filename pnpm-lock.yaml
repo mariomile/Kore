@@ -11,9 +11,9 @@ overrides:
 
 patchedDependencies:
   '@base-ui/react@1.8.0': e8671b6715feea428e7079ef176a4ca2b6576e5c7dc196d02ef61184cf5928ad
-  '@meowdown/core@0.74.1': 5310094d9b7cb9c5bac4abf610d773c7cc424c479cd530ff34248132c362d335
+  '@meowdown/core@0.74.1': 4cfd432627ced27f9ce0a483bc933eaca3515ec23897598a0b03e685a43b1e4b
   '@meowdown/markdown@0.72.0': 2a2ffc82dc50c5f86e624d0e7cb9f6ed29089ad2c069b6d0a51b80d92d59d9a0
-  '@meowdown/react@0.73.1': b3233a99c5c29c027212c2ee152b901b1c0964f207b3e8fd5caf436f8f45ad6b
+  '@meowdown/react@0.73.1': da8d61d7fcd4ebb511eb34f499fd70fea40f42c26c9630cb434c9bc9b8dab974
   '@prosekit/core@0.13.3': 40d2ffdd2013123acda4341eb3a4b247cfdc1e2107ea1868b7ba64505224ca2f
   '@prosekit/web@0.9.3': 4ed84b4c3c0f0386fc991974a62d933a6f6bd1a0a304ca8ad3c69d29ac1cd5c1
   react-dom@19.3.0: 3e7a60c01e558043dc1814614edc4617ef7d69d4689ed8c55b2f57ab65760492
@@ -124,10 +124,10 @@ importers:
         version: link:../../packages/utils
       '@meowdown/core':
         specifier: ^0.74.1
-        version: 0.74.1(patch_hash=5310094d9b7cb9c5bac4abf610d773c7cc424c479cd530ff34248132c362d335)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)
+        version: 0.74.1(patch_hash=4cfd432627ced27f9ce0a483bc933eaca3515ec23897598a0b03e685a43b1e4b)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)
       '@meowdown/react':
         specifier: ^0.73.1
-        version: 0.73.1(patch_hash=b3233a99c5c29c027212c2ee152b901b1c0964f207b3e8fd5caf436f8f45ad6b)(@lezer/common@1.5.2)(@lezer/highlight@1.2.3)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(@types/react@19.3.0)(date-fns@4.4.0)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(react-dom@19.3.0)(react@19.3.0)(supports-color@10.2.2)(typescript@6.0.3)
+        version: 0.73.1(patch_hash=da8d61d7fcd4ebb511eb34f499fd70fea40f42c26c9630cb434c9bc9b8dab974)(@lezer/common@1.5.2)(@lezer/highlight@1.2.3)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(@types/react@19.3.0)(date-fns@4.4.0)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(react-dom@19.3.0)(react@19.3.0)(supports-color@10.2.2)(typescript@6.0.3)
       '@ocavue/utils':
         specifier: ^1.7.0
         version: 1.7.0
@@ -6996,7 +6996,7 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.3': {}
 
-  '@meowdown/core@0.74.1(patch_hash=5310094d9b7cb9c5bac4abf610d773c7cc424c479cd530ff34248132c362d335)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)':
+  '@meowdown/core@0.74.1(patch_hash=4cfd432627ced27f9ce0a483bc933eaca3515ec23897598a0b03e685a43b1e4b)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
       '@codemirror/language': 6.12.4
       '@codemirror/language-data': 6.5.2
@@ -7063,10 +7063,10 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@meowdown/react@0.73.1(patch_hash=b3233a99c5c29c027212c2ee152b901b1c0964f207b3e8fd5caf436f8f45ad6b)(@lezer/common@1.5.2)(@lezer/highlight@1.2.3)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(@types/react@19.3.0)(date-fns@4.4.0)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(react-dom@19.3.0)(react@19.3.0)(supports-color@10.2.2)(typescript@6.0.3)':
+  '@meowdown/react@0.73.1(patch_hash=da8d61d7fcd4ebb511eb34f499fd70fea40f42c26c9630cb434c9bc9b8dab974)(@lezer/common@1.5.2)(@lezer/highlight@1.2.3)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(@types/react@19.3.0)(date-fns@4.4.0)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(react-dom@19.3.0)(react@19.3.0)(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
       '@base-ui/react': 1.8.0(patch_hash=e8671b6715feea428e7079ef176a4ca2b6576e5c7dc196d02ef61184cf5928ad)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0)(react@19.3.0)
-      '@meowdown/core': 0.74.1(patch_hash=5310094d9b7cb9c5bac4abf610d773c7cc424c479cd530ff34248132c362d335)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)
+      '@meowdown/core': 0.74.1(patch_hash=4cfd432627ced27f9ce0a483bc933eaca3515ec23897598a0b03e685a43b1e4b)(@lezer/common@1.5.2)(@shikijs/types@4.4.3)(@types/hast@3.0.5)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.1)(prosemirror-view@1.42.5)(supports-color@10.2.2)(typescript@6.0.3)
       '@meowdown/embed': 0.2.0(typescript@6.0.3)
       '@meowdown/markdown': 0.72.0(patch_hash=2a2ffc82dc50c5f86e624d0e7cb9f6ed29089ad2c069b6d0a51b80d92d59d9a0)(typescript@6.0.3)
       '@ocavue/utils': 1.8.0

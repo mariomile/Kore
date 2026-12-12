@@ -42,7 +42,7 @@ index c9a7398865634156e4ef521f1087f3ac4d671233..adf496ddcfe54eda18047c3def307963
 +export { type AcceptPendingReplacementOptions, type CheckRoundTripOptions, type CodeBlockAttrs, type CodeBlockFenceStyle, type CodeToken, type DocToMarkdownOptions, type EditorConfig, type EditorExtension, type EditorExtensionOptions, type ExitBoundaryHandler, type ExitBoundaryOptions, type FileClickHandler, type FileClickPayload, type FileInfo, type FileInfoResolver, type FileLinkOptions, type FileLinkPayload, type FileLinkResolver, type FilePasteHandler, type FilePasteOptions, type FileSaveErrorHandler, type FileViewOptions, type FollowLinkHandlers, type ImageClickHandler, type ImageClickPayload, type ImageOptions, type InlineMarkContext, type InlineMarkOptions, type InsertMarkdownOptions, type KaTeXRender, type LanguageItem, type LinkAttrs, type LinkClickHandler, type LinkClickPayload, type LinkCopyHandler, type LinkCopyPayload, type LinkEditHandler, type LinkEditOptions, type LinkHoverHandler, type LinkHoverOptions, type LinkPreview, type LinkPreviewResolver, type LinkUnit, type ListMarker, type MarkChunk, type MarkMode, type MarkName, type MarkdownToDocOptions, type MdFileAttrs, type MdImageAttrs, type MdLinkTextAttrs, type MdMathAttrs, type MdWikilinkAttrs, type MeowdownCodeBlockAttrs, type MeowdownHTMLCommentAttrs, type MeowdownListAttrs, type MeowdownTableCellAttrs, type NodeName, type ParsedWikiEmbed, type PendingReplacement, type PendingReplacementEvent, type PendingReplacementHandler, type PendingReplacementMode, type PendingReplacementOutcome, type PlaceholderOptions, type PositionRange, type PostEmbedSnapshot, Priority, type ReferenceDefinition, type ReferenceDefinitionIndex, type ReferenceDefinitions, type RoundTripFidelity, type SearchStatus, type SearchStatusHandler, type StartPendingReplacementOptions, type TableColumnAlign, type TagClickHandler, type TagClickPayload, type TypedEditor, type TypedMarkBuilders, type VirtualElement, type WikiEmbedOptions, type WikiEmbedResolution, type WikiEmbedResolver, type WikilinkClickHandler, type WikilinkClickPayload, type WikilinkHoverHandler, type WikilinkHoverHit, type WikilinkOptions, type WikilinkPayload, type WikilinkResolution, type WikilinkResolver, type XPostMediaClickHandler, type XPostResolver, type YouTubeVideoClickHandler, type YouTubeVideoResolver, defineCodeBlockPreviewPlugin, definePlaceholder, defineSearchStatusHandler, getSearchStatus, isCodeBlockPreviewHiddenDecoration, withPriority };
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index 4cab7b4..b58843a 100644
+index 4cab7b4..b091146 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -2260,6 +2260,30 @@ function getCodeTokens(code, language) {
@@ -160,30 +160,52 @@ index 4cab7b4..b58843a 100644
  		}
  		return true;
  	};
-@@ -3800,6 +3862,22 @@ function applySize(root, width, height) {
+@@ -3800,6 +3862,27 @@ function applySize(root, width, height) {
  	if (width != null) root.setAttribute("data-width", String(Math.ceil(width)));
  	if (height != null) root.setAttribute("data-height", String(Math.ceil(height)));
  }
 +// Keep only dimensions, never the bytes of a data URL. Both renderers use
 +// the same graph-session URL, including across a daily preview handover.
 +const imageSizes = new Map();
++function naturalImageSize(image) {
++	const ratio = image.naturalWidth / image.naturalHeight;
++	if (!Number.isFinite(ratio) || ratio <= 0) return;
++	const height = Math.min(image.naturalHeight, MAX_DISPLAY_HEIGHT);
++	return { width: Math.ceil(height * ratio), height, ratio };
++}
 +export function rememberImageSize(image) {
-+	const { src, naturalWidth: width, naturalHeight: height } = image;
-+	if (!width || !height || src.startsWith("data:")) return;
-+	imageSizes.set(src, { width, height });
-+	if (imageSizes.size > 512) imageSizes.delete(imageSizes.keys().next().value);
++	const size = naturalImageSize(image);
++	if (size && !image.src.startsWith("data:")) {
++		imageSizes.set(image.src, size);
++		if (imageSizes.size > 512) imageSizes.delete(imageSizes.keys().next().value);
++	}
++	return size;
 +}
 +export function pendingImageSize(url, width, height) {
 +	if (width && height) return { width, ratio: width / height };
-+	const size = imageSizes.get(url);
-+	if (!size) return;
-+	const ratio = size.width / size.height;
-+	return { width: width ?? Math.ceil(Math.min(size.height, MAX_DISPLAY_HEIGHT) * ratio), ratio };
++	return imageSizes.get(url);
 +}
  /**
  * Write the display size onto the resizable root. Persisted dimensions win;
  * missing ones derive from the image's natural size (capping the height at
-@@ -3975,7 +4053,8 @@ var ImageMarkView = class {
+@@ -3811,13 +3894,9 @@ function applyImageDisplaySize(root, image, width, height) {
+ 		applySize(root, width, height);
+ 		return;
+ 	}
+-	const ratio = image.naturalWidth / image.naturalHeight;
+-	if (!Number.isFinite(ratio) || ratio <= 0) {
+-		applySize(root, width, height);
+-		return;
+-	}
+-	const displayHeight = width == null ? Math.min(image.naturalHeight, MAX_DISPLAY_HEIGHT) : width / ratio;
+-	applySize(root, width ?? displayHeight * ratio, displayHeight);
++	const size = naturalImageSize(image);
++	if (!size) return applySize(root, width, height);
++	applySize(root, width ?? size.width, width == null ? size.height : width / size.ratio);
+ }
+ /**
+ * Rewrite only the trailing magic comment of the image source at `range`,
+@@ -3975,7 +4054,8 @@ var ImageMarkView = class {
  		return wrapper;
  	}
  	/**
@@ -193,7 +215,7 @@ index 4cab7b4..b58843a 100644
  	*/
  	#buildPostEmbed(kind, src) {
  		const saved = this.#attrs.snapshot == null ? void 0 : parsePostEmbedSnapshot(this.#attrs.snapshot);
-@@ -3983,7 +4062,8 @@ var ImageMarkView = class {
+@@ -3983,7 +4063,8 @@ var ImageMarkView = class {
  			registerXPost();
  			const element = document.createElement("meowdown-embed-x");
  			element.mediaUrlProtocols = this.#mediaUrlProtocols ?? null;
@@ -203,7 +225,7 @@ index 4cab7b4..b58843a 100644
  			element.url = src;
  			return element;
  		}
-@@ -4053,12 +4133,20 @@ var ImageMarkView = class {
+@@ -4053,12 +4134,20 @@ var ImageMarkView = class {
  		root.dataset.testid = "image-resizable";
  		root.setAttribute("data-loading", "");
  		const image = document.createElement("img");
@@ -212,7 +234,7 @@ index 4cab7b4..b58843a 100644
 +		const pending = pendingImageSize(url, this.#attrs.width, this.#attrs.height);
 +		if (pending) {
 +			root.setAttribute("data-aspect-ratio", String(pending.ratio));
-+			applySize(root, pending.width, null);
++			applySize(root, this.#attrs.width ?? pending.width, null);
 +		}
  		image.src = url;
  		image.alt = this.#attrs.alt;
@@ -224,7 +246,7 @@ index 4cab7b4..b58843a 100644
  			const ratio = image.naturalWidth / image.naturalHeight;
  			if (!Number.isFinite(ratio) || ratio <= 0) return;
  			root.setAttribute("data-aspect-ratio", String(ratio));
-@@ -8777,6 +8865,7 @@ var VirtualCaretView = class {
+@@ -8777,6 +8866,7 @@ var VirtualCaretView = class {
  	#lastTail;
  	#blinkIndex = 0;
  	#repositionRequested = false;
@@ -232,7 +254,7 @@ index 4cab7b4..b58843a 100644
  	constructor(view, layer) {
  		this.#view = view;
  		this.#document = view.dom.ownerDocument;
-@@ -8787,6 +8876,8 @@ var VirtualCaretView = class {
+@@ -8787,6 +8877,8 @@ var VirtualCaretView = class {
  		this.#caret.dataset.testid = "virtual-caret";
  		this.#document.addEventListener("selectionchange", this.#requestReposition);
  		this.#unsubscribeModality = onIsTouchInputChange(this.#requestReposition);
@@ -241,7 +263,7 @@ index 4cab7b4..b58843a 100644
  		view.dom.addEventListener("focus", this.#handleFocus);
  		view.dom.addEventListener("blur", this.#handleBlur);
  		if (typeof ResizeObserver !== "undefined") {
-@@ -8803,6 +8894,8 @@ var VirtualCaretView = class {
+@@ -8803,6 +8895,8 @@ var VirtualCaretView = class {
  	destroy() {
  		this.#document.removeEventListener("selectionchange", this.#requestReposition);
  		this.#unsubscribeModality();
@@ -250,7 +272,7 @@ index 4cab7b4..b58843a 100644
  		this.#view.dom.removeEventListener("focus", this.#handleFocus);
  		this.#view.dom.removeEventListener("blur", this.#handleBlur);
  		this.#resizeObserver?.disconnect();
-@@ -8811,6 +8904,12 @@ var VirtualCaretView = class {
+@@ -8811,6 +8905,12 @@ var VirtualCaretView = class {
  		delete this.#layer.dataset.focused;
  		this.#view.dom.removeAttribute(DATA_ATTRIBUTE);
  	}
@@ -263,7 +285,7 @@ index 4cab7b4..b58843a 100644
  	#handleFocus = () => {
  		this.#layer.dataset.focused = "";
  	};
-@@ -8874,13 +8973,14 @@ var VirtualCaretView = class {
+@@ -8874,13 +8974,14 @@ var VirtualCaretView = class {
  			view.dom.removeAttribute(DATA_ATTRIBUTE);
  			return;
  		}

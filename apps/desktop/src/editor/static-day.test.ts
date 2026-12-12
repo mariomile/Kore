@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorImageSize, staticDayBody } from './static-day'
+import { staticDayBody } from './static-day'
 
 describe('staticDayBody', () => {
   it('draws plain writing as static text', () => {
@@ -70,23 +70,5 @@ describe('staticDayBody', () => {
     ['conflict markers', '<<<<<<< this device\na\n=======\nb\n>>>>>>> other device\n'],
   ])('keeps the editor for %s', (_, source) => {
     expect(staticDayBody(source)).toBeNull()
-  })
-})
-
-describe('editorImageSize', () => {
-  it('keeps a picture shorter than the cap at its natural size', () => {
-    expect(editorImageSize(350, 388, null)).toEqual({ width: 350, ratio: 350 / 388 })
-  })
-
-  it('scales a tall picture down to the cap, rounding the width up', () => {
-    expect(editorImageSize(321, 505, null)).toEqual({ width: 318, ratio: 321 / 505 })
-  })
-
-  it('uses the width the markdown sets', () => {
-    expect(editorImageSize(1000, 2000, 300)).toEqual({ width: 300, ratio: 0.5 })
-  })
-
-  it('has no box for a picture without a size', () => {
-    expect(editorImageSize(0, 0, null)).toBeNull()
   })
 })

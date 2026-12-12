@@ -95,10 +95,15 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..b829b45ff386189154810198a90e91c5
 +export { type CodeBlockRenderOptions, type CodeBlockRenderer, type EditorHandle, type EditorMode, type EditorProps, type EditorStateSnapshot, type LightboxCloseOptions, type LightboxController, type LightboxFrameItem, type LightboxFrameProps, type LightboxImageItem, type LightboxImageProps, type LightboxItem, type LightboxRootProps, type LightboxVideoItem, type LightboxVideoProps, type LinkPreview, type LinkPreviewResolver, type MarkdownViewProps, type PendingReplacementResolveHandler, type ReactNodeViewComponent, type SelectionHint, type SelectionJSON, type SelectionMenuContext, type SelectionMenuItem, type SelectionMenuSearchHandler, type SlashMenuItem, type SlashMenuSearchHandler, type TagItem, type TagSearchHandler, type TaskClickHandler, type TaskClickPayload, type TimeFormat, type WikilinkHoverCardProps, type WikilinkItem, type WikilinkSearchHandler, type XPostResolver, type YouTubeVideoResolver, useEditor, useExtension, useKeymap };
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index dda0d22..9196e9d 100644
+index dda0d22..f7805da 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -7,8 +7,9 @@ import { Selection, TextSelection } from "@prosekit/pm/state";
+@@ -1,3 +1,4 @@
++import { pendingImageSize, rememberImageSize } from "@meowdown/core";
+ import { clsx } from "clsx/lite";
+ import { Fragment, ViewTransition, cloneElement, createElement, memo, startTransition, useCallback, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+ import { buildFileMarkdown, codeBlockLanguages, collectReferenceDefinitions, defaultResolveImageUrl, defaultResolveXPost, defaultResolveYouTubeVideo, defineCodeBlockPreviewPlugin, defineEditorExtension, defineLinkEditKeymap, defineLinkHoverHandler, definePendingReplacementHandler, defineSearchStatusHandler, defineVirtualCaret, defineWikilinkHoverHandler, docToMarkdown, formatFileSize, getCodeTokens, getFileKind, getLinkText, getMarkBuilders, getPendingReplacement, getSearchStatus, getSelectedText, getTableColumnAlign, getTextblockDisplayText, getVirtualElementFromRange, inlineTextToMarkChunksWithContext, isCodeBlockPreviewHiddenDecoration, isLinkTextForHref, isModEvent, isNodeOfType, isReferenceDefinitionNode, isSelectionInTableCell, loadKaTeX, markdownToDoc, normalizeHref, parsePostEmbedSnapshot, renderMathInto, updateEditorConfig } from "@meowdown/core";
+@@ -7,8 +8,9 @@ import { Selection, TextSelection } from "@prosekit/pm/state";
  import { ProseKit, defineReactNodeView, useEditor, useEditor as useEditor$1, useEditorDerivedValue, useExtension, useExtension as useExtension$1, useKeymap } from "@prosekit/react";
  import GithubSlugger from "github-slugger";
  import { Combobox } from "@base-ui/react/combobox";
@@ -109,7 +114,7 @@ index dda0d22..9196e9d 100644
  import { BlockHandleDraggable, BlockHandlePopup, BlockHandlePositioner, BlockHandleRoot } from "@prosekit/react/block-handle";
  import { DropIndicator } from "@prosekit/react/drop-indicator";
  import { Popover } from "@base-ui/react/popover";
-@@ -17,8 +18,7 @@ import { MenuItem, MenuPopup, MenuPositioner } from "@prosekit/react/menu";
+@@ -17,8 +19,7 @@ import { MenuItem, MenuPopup, MenuPositioner } from "@prosekit/react/menu";
  import { TableHandleColumnMenuRoot, TableHandleColumnMenuTrigger, TableHandleColumnPopup, TableHandleColumnPositioner, TableHandleDragPreview, TableHandleDropIndicator, TableHandleRoot, TableHandleRowMenuRoot, TableHandleRowMenuTrigger, TableHandleRowPopup, TableHandleRowPositioner } from "@prosekit/react/table-handle";
  import { X_POST_MEDIA_CLICK, registerXPost } from "@meowdown/embed/x";
  import { YOUTUBE_VIDEO_CLICK, registerYouTubeVideo } from "@meowdown/embed/youtube";
@@ -119,7 +124,7 @@ index dda0d22..9196e9d 100644
  import { BOOLEAN, OVERLOADED_BOOLEAN, getPropertyInfo, possibleStandardNames } from "react-property";
  import { PreviewCard } from "@base-ui/react/preview-card";
  
-@@ -80,6 +80,7 @@ const NON_PROSE_PROPS = {
+@@ -80,6 +81,7 @@ const NON_PROSE_PROPS = {
  //#region src/components/code-block-view.module.css
  var code_block_view_module_default = {
  	"CopyButton": "meow_CopyButton_D3j_9q",
@@ -127,7 +132,7 @@ index dda0d22..9196e9d 100644
  	"Empty": "meow_Empty_D3j_9q",
  	"Item": "meow_Item_D3j_9q",
  	"ItemIndicator": "meow_ItemIndicator_D3j_9q",
-@@ -214,17 +215,34 @@ function MermaidRender(props) {
+@@ -214,17 +216,34 @@ function MermaidRender(props) {
  function CodeBlockView(props) {
  	const { node, view, getPos, decorations, selected, setAttrs, contentRef } = props;
  	const language = node.attrs.language || "";
@@ -165,7 +170,7 @@ index dda0d22..9196e9d 100644
  	const focusSource = useCallback((event) => {
  		event.preventDefault();
  		const pos = getPos();
-@@ -238,6 +256,7 @@ function CodeBlockView(props) {
+@@ -238,6 +257,7 @@ function CodeBlockView(props) {
  	}, [setAttrs]);
  	return /* @__PURE__ */ jsxs("div", {
  		className: code_block_view_module_default.Root,
@@ -173,7 +178,7 @@ index dda0d22..9196e9d 100644
  		"data-preview": previewOnly || void 0,
  		children: [
  			/* @__PURE__ */ jsx("pre", {
-@@ -245,7 +264,13 @@ function CodeBlockView(props) {
+@@ -245,7 +265,13 @@ function CodeBlockView(props) {
  				"data-language": language,
  				...NON_PROSE_PROPS
  			}),
@@ -188,7 +193,7 @@ index dda0d22..9196e9d 100644
  				code,
  				language,
  				setLanguage
-@@ -356,11 +381,28 @@ function CodeBlockToolbar({ code, language, setLanguage }) {
+@@ -356,11 +382,28 @@ function CodeBlockToolbar({ code, language, setLanguage }) {
  
  //#endregion
  //#region src/extensions/code-block-view.ts
@@ -219,7 +224,7 @@ index dda0d22..9196e9d 100644
  	}), defineCodeBlockPreviewPlugin());
  }
  
-@@ -1070,6 +1112,7 @@ function SelectionMenu({ onSelectionMenuSearch, context, onOpen, onClose, afford
+@@ -1070,6 +1113,7 @@ function SelectionMenu({ onSelectionMenuSearch, context, onOpen, onClose, afford
  			const anchorable = !empty && isTextSelection(view.state.selection) && !getPendingReplacement(view.state) && getSearchStatus(view.state).active === 0;
  			setSelection((previous) => {
  				if (previous?.from === from && previous?.to === to && previous?.anchorable === anchorable) return previous;
@@ -227,7 +232,7 @@ index dda0d22..9196e9d 100644
  				return {
  					from,
  					to,
-@@ -1195,7 +1238,7 @@ function SelectionMenuPopup({ onSelectionMenuSearch, context, onClose }) {
+@@ -1195,7 +1239,7 @@ function SelectionMenuPopup({ onSelectionMenuSearch, context, onClose }) {
  			if (item) selectItem(item);
  		}
  	}
@@ -236,7 +241,7 @@ index dda0d22..9196e9d 100644
  		autoFocus: true,
  		className: selection_menu_module_default.Input,
  		value: query,
-@@ -1354,7 +1397,7 @@ function SlashMenu({ timeFormat = "12", onSlashMenuSearch, onFilePaste, onFileSa
+@@ -1354,7 +1398,7 @@ function SlashMenu({ timeFormat = "12", onSlashMenuSearch, onFilePaste, onFileSa
  				className: autocomplete_menu_module_default.Popup,
  				"data-testid": "slash-menu",
  				children: [
@@ -245,7 +250,7 @@ index dda0d22..9196e9d 100644
  						/* @__PURE__ */ jsx(SlashMenuItem, {
  							label: "Text",
  							keywords: ["paragraph", "plain"],
-@@ -1532,8 +1575,29 @@ function ColumnAlignMenuItem({ align, columnAlign, onSelect }) {
+@@ -1532,8 +1576,29 @@ function ColumnAlignMenuItem({ align, columnAlign, onSelect }) {
  		children: [/* @__PURE__ */ jsx("span", { children: COLUMN_ALIGN_LABELS[align] }), active && /* @__PURE__ */ jsx(CheckIcon, {})]
  	});
  }
@@ -276,7 +281,7 @@ index dda0d22..9196e9d 100644
  	return /* @__PURE__ */ jsxs(TableHandleRoot, { children: [
  		/* @__PURE__ */ jsx(TableHandleDragPreview, {}),
  		/* @__PURE__ */ jsx(TableHandleDropIndicator, {}),
-@@ -1563,7 +1627,7 @@ function TableHandle() {
+@@ -1563,7 +1628,7 @@ function TableHandle() {
  								onSelect: state.addTableColumnAfter.command,
  								children: /* @__PURE__ */ jsx("span", { children: "Insert Right" })
  							}),
@@ -285,7 +290,7 @@ index dda0d22..9196e9d 100644
  								/* @__PURE__ */ jsx(ColumnAlignMenuItem, {
  									align: "left",
  									columnAlign: state.columnAlign,
-@@ -1787,7 +1851,11 @@ function WikilinkMenu({ onWikilinkSearch }) {
+@@ -1787,7 +1852,11 @@ function WikilinkMenu({ onWikilinkSearch }) {
  						editor.commands.insertText({ text: `[[${item.target}]]` });
  						item.onSelect?.();
  					},
@@ -298,7 +303,7 @@ index dda0d22..9196e9d 100644
  						className: autocomplete_menu_module_default.Label,
  						children: item.label ?? item.target
  					}), item.detail ? /* @__PURE__ */ jsx("span", {
-@@ -1848,7 +1916,7 @@ function findHeadingPosition(doc, fragment) {
+@@ -1848,7 +1917,7 @@ function findHeadingPosition(doc, fragment) {
  	});
  	return match;
  }
@@ -307,7 +312,7 @@ index dda0d22..9196e9d 100644
  	const suppressDocChangeRef = useRef(false);
  	const handleDocChange = useMemo(() => {
  		if (!onDocChange) return;
-@@ -1917,9 +1985,11 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
+@@ -1917,9 +1986,11 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
  		editorClassName,
  		wikilinkEnabled
  	]);
@@ -320,7 +325,7 @@ index dda0d22..9196e9d 100644
  		const editor = createEditor({ extension });
  		if (initialMarkdown) editor.setContent(markdownToDoc(initialMarkdown, {
  			nodes: editor.nodes,
-@@ -1984,8 +2054,8 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
+@@ -1984,8 +2055,8 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
  			const [markdown, selection] = getState();
  			replaceState(markdown, selection, false, true);
  		}
@@ -331,7 +336,7 @@ index dda0d22..9196e9d 100644
  		}
  		function setSelection(selection) {
  			setState(void 0, selection);
-@@ -2109,7 +2179,7 @@ const CARET_GLIDE_OFF = { "--meowdown-caret-glide": "0ms" };
+@@ -2109,7 +2180,7 @@ const CARET_GLIDE_OFF = { "--meowdown-caret-glide": "0ms" };
  *
  * Callbacks and resolvers should be stable; pass them via `useCallback`.
  */
@@ -340,7 +345,7 @@ index dda0d22..9196e9d 100644
  	const childRef = useRef(null);
  	useImperativeHandle(handleRef, () => {
  		function getMarkdown() {
-@@ -2118,8 +2188,8 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
+@@ -2118,8 +2189,8 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
  		function setMarkdown(markdown) {
  			childRef.current?.setMarkdown(markdown);
  		}
@@ -351,7 +356,7 @@ index dda0d22..9196e9d 100644
  		}
  		function getState() {
  			return childRef.current?.getState() ?? ["", {
-@@ -2210,6 +2280,7 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
+@@ -2210,6 +2281,7 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
  			markMode: mode,
  			initialMarkdown,
  			onDocChange,
@@ -359,7 +364,7 @@ index dda0d22..9196e9d 100644
  			onSlashMenuSearch,
  			onTagSearch,
  			onWikilinkSearch,
-@@ -2395,7 +2466,7 @@ function PostEmbed(props) {
+@@ -2395,7 +2467,7 @@ function PostEmbed(props) {
  		"data-testid": `${kind}-embed`,
  		"data-post-embed": kind,
  		children: kind === "x-post" ? createElement("meowdown-embed-x", {
@@ -368,18 +373,16 @@ index dda0d22..9196e9d 100644
  			url: src,
  			resolver: resolveXPost ?? defaultResolveXPost,
  			mediaUrlProtocols: mediaUrlProtocols ?? null
-@@ -2411,8 +2482,9 @@ function PostEmbed(props) {
- 		})
+@@ -2412,7 +2484,7 @@ function PostEmbed(props) {
  	});
  }
-+import { pendingImageSize, rememberImageSize } from "@meowdown/core";
  function ImagePreview(props) {
 -	const { src, alt, width, snapshot, resolveImageUrl, resolveXPost, mediaUrlProtocols, resolveYouTubeVideo, onImageClick, interactive } = props;
 +	const { src, alt, width, height, snapshot, resolveImageUrl, resolveXPost, mediaUrlProtocols, resolveYouTubeVideo, onImageClick, interactive } = props;
  	const kind = matchEmbed(src);
  	if (kind) {
  		if (!interactive) return null;
-@@ -2428,11 +2500,15 @@ function ImagePreview(props) {
+@@ -2428,11 +2500,20 @@ function ImagePreview(props) {
  	}
  	const url = (resolveImageUrl ?? defaultResolveImageUrl)(src);
  	if (!url) return null;
@@ -391,16 +394,25 @@ index dda0d22..9196e9d 100644
  		children: /* @__PURE__ */ jsx("img", {
 +			loading: "lazy",
 +			decoding: "async",
-+			onLoad: (event) => rememberImageSize(event.currentTarget),
++			onLoad: ({ currentTarget: image }) => {
++				delete image.dataset.failed;
++				const size = rememberImageSize(image);
++				if (size) image.style.setProperty("--md-image-width", size.width + "px");
++			},
++			onError: ({ currentTarget: image }) => { image.dataset.failed = ""; },
  			src: url,
  			alt,
  			draggable: false,
-@@ -2445,18 +2521,19 @@ function ImagePreview(props) {
+@@ -2445,18 +2526,23 @@ function ImagePreview(props) {
  					mod: isModEvent(event)
  				});
  			} : void 0,
 -			style: width == null ? void 0 : { width: `${width}px` }
-+			style: pending ? { width: width ?? void 0, aspectRatio: "auto " + pending.ratio, "--md-image-pending-width": pending.width + "px" } : width == null ? void 0 : { width: `${width}px` }
++			style: {
++				width: width ?? void 0,
++				aspectRatio: pending && "auto " + pending.ratio,
++				"--md-image-width": pending && pending.width + "px"
++			}
  		})
  	});
  }
@@ -417,7 +429,7 @@ index dda0d22..9196e9d 100644
  			snapshot,
  			resolveImageUrl: context.resolveImageUrl,
  			resolveXPost: context.resolveXPost,
-@@ -2657,6 +2734,7 @@ function wrapMark(mark, children, context) {
+@@ -2657,6 +2743,7 @@ function wrapMark(mark, children, context) {
  				src: attrs.src,
  				alt: attrs.alt,
  				width: attrs.width,

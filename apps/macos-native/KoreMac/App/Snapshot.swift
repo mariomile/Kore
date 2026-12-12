@@ -4,6 +4,10 @@ import SwiftUI
 /// CI and review screenshots: `-KoreSnapshot <dir>` walks Today, All notes,
 /// Tasks and one note (`-KoreSnapshotNote <path>`) in light and dark, writes
 /// `<mode>-<page>.png` of the window, then quits. Never on in normal use.
+extension Notification.Name {
+    static let koreSnapshotSettings = Notification.Name("kore.mac.snapshotSettings")
+}
+
 extension MacSession {
     func snapshotIfAsked() async {
         let args = ProcessInfo.processInfo.arguments
@@ -50,7 +54,7 @@ extension MacSession {
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
             // Settings (⌘,), its own window.
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
             try? await Task.sleep(for: .milliseconds(1500))
             if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window && $0.contentView != nil && $0.frame.width > 200 }) {
                 Self.capture(settings, to: dir.appendingPathComponent("\(mode)-settings.png"))

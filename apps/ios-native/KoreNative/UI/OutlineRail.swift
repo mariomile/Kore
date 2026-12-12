@@ -7,12 +7,7 @@ import UIKit
 /// scrolls to it. Only for notes with three or more sections, and it steps
 /// aside while the keyboard is up.
 final class OutlineRail: UIButton {
-    struct Entry: Equatable {
-        let level: Int
-        let text: String
-        /// Where its line starts in the note.
-        let location: Int
-    }
+    typealias Entry = OutlineEntry
 
     /// Scrolls the page to the heading starting at this offset.
     var onJump: ((Int) -> Void)?

@@ -2,6 +2,7 @@
 
 ## 2026-12-12 — 0.199.0
 
+- Shipped #957 Canvases page previews + New canvas + Archived fold.
 - Shipped #956 rename a note from its title even when named by file or frontmatter title.
 
 ## 2026-12-12 — 0.198.0

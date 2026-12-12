@@ -7,7 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
-- 0.199.0 (2026-12-12): #956 rename note from its title.
+- 0.199.0 (2026-12-12): #956 rename note from its title, #957 Canvases page previews.
 - 0.198.0 (2026-12-12): #941 no freeze after opening notes/pages.
 - 0.197.0 (2026-12-11): #952 small note-open speedup.
 - 0.196.0 (2026-12-11): #940 no freeze on search/Graph.

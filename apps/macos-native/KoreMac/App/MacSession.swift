@@ -30,6 +30,11 @@ enum MacRoute: Hashable {
 @Observable
 final class MacSession {
     private(set) var store: VaultStore?
+    /// Kore Cloud for the open vault (the shared engine the iPhone runs).
+    private(set) var cloud: KoreCloudSync?
+    /// The Kore app (Tauri) is open: it syncs this Mac's vault itself, so
+    /// this app holds its own sync off rather than run a second one.
+    private(set) var koreAppRunning = false
     /// The open tabs, each a page with its own back and forward (Tauri's
     /// tab strip); `active` is the one in front.
     private(set) var tabs: [MacTab] = [MacTab(route: .today)]
@@ -52,6 +57,7 @@ final class MacSession {
     static let vaultKey = "kore.mac.vaultPath"
 
     init() {
+        defer { watchKoreApp() }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
@@ -72,7 +78,41 @@ final class MacSession {
         active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey)
-        Task { await store.load() }
+        cloud?.suspend()
+        let cloud = KoreCloudSync(store: store)
+        self.cloud = cloud
+        store.onLocalChange = { [weak cloud] in cloud?.localChanged() }
+        Task {
+            await store.load()
+            resumeCloud()
+        }
+    }
+
+    // MARK: Kore Cloud
+
+    static let koreAppID = "app.kore.desktop"
+
+    /// Syncs when this Mac is paired and the Kore app is not open; called on
+    /// launch, when the app comes forward, and when Kore opens or quits.
+    func resumeCloud() {
+        koreAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.koreAppID).isEmpty
+        guard let cloud, cloud.connected, ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false else { return }
+        if koreAppRunning { cloud.suspend() } else { cloud.resume() }
+    }
+
+    private var watchers: [NSObjectProtocol] = []
+
+    /// Follows the Kore app opening and quitting.
+    func watchKoreApp() {
+        guard watchers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            watchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == MacSession.koreAppID else { return }
+                MainActor.assumeIsolated { self?.resumeCloud() }
+            })
+        }
     }
 
     func chooseVault() {
@@ -86,6 +126,8 @@ final class MacSession {
     }
 
     func closeVault() {
+        cloud?.suspend()
+        cloud = nil
         store = nil
         UserDefaults.standard.removeObject(forKey: Self.vaultKey)
     }

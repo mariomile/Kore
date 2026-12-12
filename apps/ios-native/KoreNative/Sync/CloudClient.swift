@@ -14,7 +14,14 @@ struct CloudAccess: Codable, Equatable, Sendable {
 
     var host: String { URL(string: url)?.host ?? url }
 
+    // The Mac keychain is shared with the Kore app (Tauri), whose own entries
+    // are "kore-cloud" and, on a paired device, "kore-cloud-device": this app
+    // keeps its device key apart so neither reads or deletes the other's.
+    #if os(macOS)
+    private static let account = "kore-native-mac-cloud-device"
+    #else
     private static let account = "kore-cloud-device"
+    #endif
 
     static var saved: CloudAccess? {
         get { Keychain.string(account).flatMap { try? JSONDecoder().decode(CloudAccess.self, from: Data($0.utf8)) } }
@@ -271,9 +278,18 @@ struct CloudClient: Sendable {
         return ("\(worker.scheme!)://\(printedHost)\(port)", code)
     }
 
-    /// Trades a pairing code for this iPhone's own key. The code works once.
+    /// Trades a pairing code for this device's own key. The code works once.
     static func claim(url: String, code: String, name: String) async throws -> CloudAccess {
-        struct Claim: Encodable { let code: String; let name: String; let kind = "iphone" }
+        struct Claim: Encodable {
+            let code: String
+            let name: String
+            // Kore Cloud's device kinds: the Mac app joins as a Mac.
+            #if os(macOS)
+            let kind = "mac"
+            #else
+            let kind = "iphone"
+            #endif
+        }
         struct Answer: Decodable {
             struct Device: Decodable { let id: String; let name: String }
             let device: Device

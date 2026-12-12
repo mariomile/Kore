@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 
 /// The open conversation and the reply streaming into it. The screen reads
 /// it; history, settings and models sit behind it.

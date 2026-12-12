@@ -2,7 +2,11 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import Network
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Sign in with ChatGPT (packages/core/src/ai/chatgpt-sign-in.ts): the user's
 /// Plus or Pro plan pays instead of an API key. OAuth authorization code with
@@ -261,7 +265,11 @@ private final class SignInPage: NSObject, ASWebAuthenticationPresentationContext
     func close() { session?.cancel(); session = nil }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        #if canImport(UIKit)
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+        #else
+        NSApplication.shared.keyWindow ?? ASPresentationAnchor()
+        #endif
     }
 }
 

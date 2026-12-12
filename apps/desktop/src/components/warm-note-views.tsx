@@ -5,6 +5,7 @@ import { usePaneIsActive } from '@/providers/panes-provider'
 import { useOpenTabs } from '@/providers/open-tabs-provider'
 import { RouterFreeze } from '@/routing/router'
 import { nextWarmNotes, type WarmNote } from '@/lib/warm-notes'
+import { useEditorHoverRelease } from '@/editor/pointer-hover'
 
 /**
  * The hidden warm note a back-swipe is uncovering, drawn under the page that
@@ -63,6 +64,7 @@ function WarmNoteView({ path, active }: { path: string; active: boolean }): Reac
     }
     wasActive.current = active
   }, [active, paneIsActive])
+  useEditorHoverRelease(ref, !active)
   return (
     <div
       ref={ref}

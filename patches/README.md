@@ -47,6 +47,27 @@ patch).
 
 Drop both once ProseKit batches queued extensions itself.
 
+`@prosekit/web@0.9.3` also carries a second, unrelated change in
+`dist/block-handle.js`: an editor under an `inert` ancestor has no block
+under the pointer, and its block handle closes at once. Kore keeps up to five
+notes of a pane drawn but hidden (`inert`, `content-visibility: hidden`), and
+ProseKit finds the hovered block from coordinates alone, so a note hidden
+with the pointer over it kept its handle open: the handle's positioning then
+read the hidden note's rects once a second, and every read laid the hidden
+note out again (30-50 ms on a long note, measured in WebKit). No plugin can
+do this from outside: the hover state lives inside the handle, and the only
+way to reach it is a pointer event, which makes ProseKit measure the editor
+it is about to forget.
+
+- `handlePointerEvent` returns before measuring when `view.dom` sits under
+  `[inert]`, and reports "no block" with a third argument, `atOnce`.
+- `useHoverExtension` clears the hover on `atOnce` without its 180 ms grace
+  delay, so nothing measures the hidden note while that timer runs.
+
+`pointer-hover.test.tsx` ("lets go of its block handle and is not measured
+again") guards it. Drop these hunks once ProseKit ignores inert editors
+itself.
+
 ## Meowdown
 
 Kore patches the exact installed `@meowdown/core@0.74.1` and

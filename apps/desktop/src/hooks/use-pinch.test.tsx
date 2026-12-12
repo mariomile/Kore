@@ -2,7 +2,8 @@ import { cleanup, render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactElement } from 'react'
-import { usePinch, type PinchHandlers } from './use-pinch'
+import { pinch } from '@/test-utils/pinch'
+import { hasGestureEvents, usePinch, type PinchHandlers } from './use-pinch'
 
 /** A trackpad pinch read as one discrete step per gesture. */
 
@@ -28,17 +29,37 @@ describe('usePinch', () => {
     render(<Surface onPinchIn={onPinchIn} />)
     await expect.element(page.getByTestId('surface')).toBeInTheDocument()
     const surface = page.getByTestId('surface').element()
-    const events = [wheel(surface, 30), wheel(surface, 30), wheel(surface, 30)]
+    const events = [pinch(surface, 'in'), pinch(surface, 'in'), pinch(surface, 'in')]
     expect(onPinchIn).toHaveBeenCalledOnce()
     expect(events.every((event) => event.defaultPrevented)).toBe(true)
     // After the gesture settles, the next pinch counts again.
     await vi.waitFor(
       () => {
-        wheel(surface, 60)
+        pinch(surface, 'in')
         expect(onPinchIn).toHaveBeenCalledTimes(2)
       },
       { timeout: 1000, interval: 300 },
     )
+  })
+
+  it.skipIf(hasGestureEvents())('adds up the small steps of a ctrl-wheel pinch', async () => {
+    const onPinchIn = vi.fn()
+    render(<Surface onPinchIn={onPinchIn} />)
+    await expect.element(page.getByTestId('surface')).toBeInTheDocument()
+    const surface = page.getByTestId('surface').element()
+    wheel(surface, 30)
+    expect(onPinchIn).not.toHaveBeenCalled()
+    wheel(surface, 30)
+    expect(onPinchIn).toHaveBeenCalledOnce()
+  })
+
+  it('never holds a scroll back where the engine has gesture events', async () => {
+    render(<Surface onPinchIn={vi.fn()} />)
+    await expect.element(page.getByTestId('surface')).toBeInTheDocument()
+    const surface = page.getByTestId('surface').element()
+    // A wheel listener that may cancel is what makes WebKit wait for the page
+    // before it scrolls; where pinches arrive as gestures there is none.
+    expect(wheel(surface, 60).defaultPrevented).toBe(!hasGestureEvents())
   })
 
   it('leaves plain scrolling alone', async () => {

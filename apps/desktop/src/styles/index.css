@@ -57,6 +57,30 @@ Cascade layer order, low to high priority.
   margin-right: var(--pane-corner-clear, 0px);
 }
 
+/* A touch control keeps Apple's 44pt minimum hit size whatever it draws: an
+   invisible box centered on it, at least 44pt each way. For controls in the
+   normal flow (it makes them `relative`) whose neighbours leave that room. */
+@utility touch-target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
+  }
+}
+
+/* The top inset of an iPhone header bar: the safe area plus 4px. Every bar
+   that opens with a 44pt row takes it, so Back and the controls beside it
+   sit at one height from one screen of the stack to the next. */
+@utility mobile-bar-inset {
+  padding-top: calc(env(safe-area-inset-top) + 0.25rem);
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the
@@ -1425,6 +1449,13 @@ html:root {
   animation: kore-note-loading-reveal 160ms var(--ease-standard, ease) 180ms forwards;
 }
 
+/* A note whose editor is still putting itself together (editor/note-arrival):
+   unseen, so it arrives whole instead of body first and title after. Opacity,
+   not visibility: the editor takes the focus and is measured meanwhile. */
+[data-note-arriving] {
+  opacity: 0;
+}
+
 /* AppBootScreen's gem: a slow opacity breathe so the splash says "working"
    without a rectangular sheen clipping the transparent mark. */
 .kore-boot-mark img {
@@ -2232,10 +2263,14 @@ html[data-sidebar-resizing] aside {
 .ProseMirror table.kore-block-selected {
   overflow: visible;
 }
+/* The card comes in whole: only its tint fades, never its opacity or size.
+   An opacity or transform animation gets a compositing layer of its own in
+   WebKit, which on iPhone drew the card's edges above and below the block a
+   beat before the part over the block, so the selection arrived in strips
+   (Mario, 2026-12-09). A colour change repaints the card as one shape. */
 @keyframes kore-block-select-in {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    background-color: transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2658,44 +2693,6 @@ html[data-sidebar-resizing] aside {
   font-size: 0;
   letter-spacing: 0;
   opacity: 0;
-}
-
-/* Page changes (routing/page-transition.ts): the page leaving holds until
-   the one arriving has drawn. The active pane's page then fades through
-   (the old page is mostly gone before the new one comes up, so two pages of
-   text never overlap) while the chrome around it crossfades, unchanged.
-   Clicks reach the live page underneath meanwhile. */
-:root.kore-page-transition::view-transition {
-  pointer-events: none;
-}
-:root.kore-page-transition .workspace-main[data-active] [data-page-surface] {
-  view-transition-name: kore-page;
-}
-:root.kore-page-transition::view-transition-group(*) {
-  animation-duration: var(--duration-base);
-  animation-timing-function: var(--ease-swift);
-}
-:root.kore-page-transition::view-transition-old(root),
-:root.kore-page-transition::view-transition-new(root) {
-  animation-duration: var(--duration-base);
-  animation-timing-function: var(--ease-swift);
-}
-:root.kore-page-transition::view-transition-old(kore-page) {
-  animation-duration: var(--duration-fast);
-  animation-timing-function: var(--ease-swift);
-}
-:root.kore-page-transition::view-transition-new(kore-page) {
-  animation: kore-page-in var(--duration-base) var(--ease-swift) both;
-}
-
-@keyframes kore-page-in {
-  0%,
-  30% {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 /* A note tab kept drawn while another tab shows (warm-note-views.tsx): out

@@ -1,9 +1,7 @@
 import { useId, useState, type ReactElement } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import {
   aiProvider,
   aiProviderRequiresApiKey,
-  listNotes,
   syncSummary,
   normalizeChatSystemPrompt,
   configuredTranscriptionProviders,
@@ -17,11 +15,11 @@ import {
 import { useAiPrompts } from '@/hooks/use-ai-prompts'
 import { useAiProviders } from '@/hooks/use-ai-providers'
 import { useAppVersion } from '@/hooks/use-app-version'
-import { useBridgeReady } from '@/hooks/use-bridge-ready'
+import { useNoteCount } from '@/hooks/use-note-count'
 import { marketingVersion } from '@/lib/marketing-version'
+import { noteCountLabel } from '@/lib/note-count-label'
 import { openUrlSync } from '@/lib/open-url'
 import { isNativeShell } from '@/lib/platform'
-import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { AddAiProviderDrawer } from '@/mobile/add-ai-provider-drawer'
 import { AiPromptDrawer } from '@/mobile/ai-prompt-drawer'
 import { AiProviderActionsDrawer } from '@/mobile/ai-provider-actions-drawer'
@@ -41,6 +39,7 @@ import { useBarHeightVar } from '@/mobile/use-bar-height'
 import { MobileAppearanceGroup } from '@/mobile/settings-appearance-group'
 import { MobileDailyNotesGroup } from '@/mobile/settings-daily-notes-group'
 import { MobileSearchGroup } from '@/mobile/settings-search-group'
+import { MobileLinksGroup } from '@/mobile/settings-links-group'
 import {
   SettingsActionRow,
   SettingsChipsRow,
@@ -135,12 +134,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const [manageOpen, setManageOpen] = useState(false)
 
   const openAboutYou = useOpenAboutYou()
-  const bridgeReady = useBridgeReady()
-  const { data: notes } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'mobile-note-count'],
-    queryFn: () => listNotes(),
-    enabled: bridgeReady && graph !== null,
-  })
+  const noteCount = useNoteCount()
 
   const github = useGithubSyncSummary()
   const sync = useSyncState()
@@ -159,6 +153,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
   const showMemory = showsMobileSettingsSection('memory', group, settingsQuery)
   const showCalendar = isIos && showsMobileSettingsSection('calendar', group, settingsQuery)
   const showEditor = showsMobileSettingsSection('editor', group, settingsQuery)
+  const showLinks = showsMobileSettingsSection('links', group, settingsQuery)
   const showAi = showsMobileSettingsSection(
     'ai',
     group,
@@ -194,6 +189,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
     showAppearance ||
     showCalendar ||
     showEditor ||
+    showLinks ||
     showAi ||
     showPrompts ||
     showAudio ||
@@ -245,9 +241,9 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
             <MobileSettingsHome
               vaultName={graph?.name ?? null}
               vaultDetail={
-                notes === undefined
+                noteCount === undefined
                   ? storageLabel
-                  : [`${notes.length} notes`, storageLabel].filter(Boolean).join(' · ')
+                  : [noteCountLabel(noteCount), storageLabel].filter(Boolean).join(' · ')
               }
               onOpenVault={() => navigate(settingsRoute('vault'))}
               pageValues={pageValues}
@@ -308,6 +304,8 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
           ) : null}
 
           {showEditor ? <MobileDailyNotesGroup /> : null}
+
+          {showLinks ? <MobileLinksGroup /> : null}
 
           {showAi ? (
             <SettingsGroup
@@ -430,7 +428,7 @@ export function MobileSettings({ group }: MobileSettingsProps): ReactElement {
             <SettingsGroup header="About">
               <SettingsValueRow
                 label="Notes"
-                value={notes === undefined ? '…' : String(notes.length)}
+                value={noteCount === undefined ? '…' : noteCount.toLocaleString()}
               />
               <SettingsValueRow
                 label="Version"

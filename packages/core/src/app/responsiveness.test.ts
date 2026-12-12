@@ -77,4 +77,32 @@ describe('ResponsivenessTracker', () => {
     const tracker = new ResponsivenessTracker(0)
     expect(tracker.summary(60_000, true)).toBeNull()
   })
+
+  it('logs a note that was slow to open, and summarises every opening', () => {
+    const tracker = new ResponsivenessTracker(0)
+    expect(tracker.recordNoteOpen(1000, 1060, () => 512)).toBeNull()
+    expect(tracker.recordNoteOpen(2000, 2240, () => 284_112)).toBe(
+      'lag: a note took 240 ms to open (284,112 chars)',
+    )
+    expect(tracker.summary(SUMMARY_INTERVAL_MS)).toBe(
+      'responsiveness, last 5 min: 2 note opens median 60 ms, p95 240 ms, worst 240 ms; ' +
+        'no freezes over 50 ms',
+    )
+  })
+
+  it('summarises how smoothly the page scrolled, slow frames under a freeze included', () => {
+    const tracker = new ResponsivenessTracker(0)
+    let frame = 1000
+    for (const length of [...Array<number>(238).fill(8), 25, 33]) {
+      tracker.recordScrollFrame(frame, frame + length)
+      frame += length
+    }
+    expect(tracker.summary(SUMMARY_INTERVAL_MS)).toBe(
+      'responsiveness, last 5 min: scrolled 2 s in 240 frames, 2 over 20 ms, worst 33 ms; ' +
+        'no freezes over 50 ms',
+    )
+    // A new window starts empty.
+    tracker.recordInput('key', SUMMARY_INTERVAL_MS + 1000, SUMMARY_INTERVAL_MS + 1010, OTHER)
+    expect(tracker.summary(2 * SUMMARY_INTERVAL_MS)).not.toContain('scrolled')
+  })
 })

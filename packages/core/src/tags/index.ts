@@ -55,6 +55,7 @@ export {
   normalizeTagInput,
   planTagRename,
   renamedTagName,
+  renameTagInBaseSource,
   renameTagInSource,
   tagRenameProblem,
   type TagDefinitionMove,

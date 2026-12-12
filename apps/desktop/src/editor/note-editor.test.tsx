@@ -110,6 +110,9 @@ describe('NoteEditor wiki-link hover card', () => {
   })
 
   it('shows the host-rendered card body when a wiki link is hovered', async () => {
+    // A card opens for a pointer that moved onto its link, and the test
+    // before left the pointer on this very spot.
+    await unhover()
     await render(
       <NoteEditor
         initialContent="see [[Note]] here"

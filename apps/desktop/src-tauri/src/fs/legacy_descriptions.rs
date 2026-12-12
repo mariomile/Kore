@@ -12,19 +12,17 @@
 use std::fs;
 use std::path::Path;
 
-use kore_graph_paths::is_dataless;
+use kore_graph_paths::{is_dataless, ASSETS_DIR, DESCRIPTION_SUFFIX, LEGACY_DESCRIPTION_SUFFIX};
 
 use super::io::atomic_write;
 
-const LEGACY_SUFFIX: &str = ".reflect.md";
-const SUFFIX: &str = ".kore.md";
 const LEGACY_MARKER: &str = "reflectAsset: true";
 const MARKER: &str = "koreAsset: true";
 
 /// Rename `assets/**/*.reflect.md` to `*.kore.md`. Best effort: a file that
 /// cannot be moved stays where it is and is retried on the next open.
 pub(super) fn migrate(root: &Path) {
-    let assets = root.join("assets");
+    let assets = root.join(ASSETS_DIR);
     if fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.file_type().is_dir()) {
         walk(root, &assets);
     }
@@ -49,10 +47,10 @@ fn walk(root: &Path, dir: &Path) {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let Some(stem) = name.strip_suffix(LEGACY_SUFFIX) else {
+        let Some(stem) = name.strip_suffix(LEGACY_DESCRIPTION_SUFFIX) else {
             continue;
         };
-        let target = path.with_file_name(format!("{stem}{SUFFIX}"));
+        let target = path.with_file_name(format!("{stem}{DESCRIPTION_SUFFIX}"));
         if fs::symlink_metadata(&target).is_ok() {
             continue;
         }

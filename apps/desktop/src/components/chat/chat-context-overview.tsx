@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react'
 import { conversationContextNotes } from '@kore/core'
 import { SidebarSection } from '@/components/context-sidebar/sidebar-section'
+import { Note } from '@/components/icons'
+import { EmptyState } from '@/components/ui/empty-state'
 import { useOptionalChatSession } from '@/providers/chat-context'
 import { ContextNoteRow } from './chat-context-sources'
 
@@ -17,9 +19,12 @@ export function ChatContextOverview(): ReactElement {
 
   if (notes.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center px-6 text-center text-xs text-text-muted">
-        Notes this chat reads show up here.
-      </div>
+      <EmptyState
+        icon={Note}
+        title="Notes in this chat"
+        description="Notes this chat reads show up here."
+        className="my-auto"
+      />
     )
   }
 

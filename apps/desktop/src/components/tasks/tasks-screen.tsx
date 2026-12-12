@@ -482,7 +482,7 @@ export function TasksScreen(): ReactElement {
         )}
       >
         {isError ? (
-          <p role="alert" className="px-4 py-6 text-sm text-text-muted lg:px-12">
+          <p role="alert" className="py-6 pr-7 pl-12 text-sm text-text-muted">
             Couldn’t load tasks.
           </p>
         ) : ready && groups.length === 0 ? (

@@ -14,7 +14,6 @@ import {
   isNotePath,
   isSafeVisibleGraphPath,
   isTemplatePath,
-  mayContainNotes,
   notePath,
   templatePath,
 } from './paths'
@@ -57,7 +56,7 @@ describe('graph paths', () => {
     expect(audioMemoPath('memo.m4a')).toBe('audio-memos/memo.m4a')
   })
 
-  it('recognizes indexable Markdown anywhere outside hidden and reserved trees', () => {
+  it('recognizes indexable Markdown anywhere outside hidden folders', () => {
     expect(isNotePath('notes/a.md')).toBe(true)
     expect(isNotePath('daily/2026-06-12.md')).toBe(true)
     expect(isNotePath('notes/sub/deep.md')).toBe(true)
@@ -67,7 +66,9 @@ describe('graph paths', () => {
     expect(isNotePath('notes/a.txt')).toBe(false)
     expect(isNotePath('audio-memos/audio-memo-2026-06-12-090000-000.m4a')).toBe(false)
     expect(isNotePath('assets/pasted.png')).toBe(false)
-    expect(isNotePath('assets/caption.md')).toBe(false)
+    expect(isNotePath('assets/Receipts.md')).toBe(true)
+    expect(isNotePath('assets/scans/Lease notes.md')).toBe(true)
+    expect(isNotePath('audio-memos/Interview.md')).toBe(true)
     expect(isNotePath('.obsidian/note.md')).toBe(false)
     expect(isNotePath('Projects/.private/note.md')).toBe(false)
     expect(isNotePath('Projects/Plan.MD')).toBe(false)
@@ -105,11 +106,12 @@ describe('graph paths', () => {
     expect(isSafeVisibleGraphPath(String.raw`Projects\Plan.md`)).toBe(false)
   })
 
-  it('prunes hidden and reserved root trees from note traversal', () => {
-    expect(mayContainNotes('Projects')).toBe(true)
-    expect(mayContainNotes('assets')).toBe(false)
-    expect(mayContainNotes('audio-memos/archive')).toBe(false)
-    expect(mayContainNotes('.obsidian')).toBe(false)
+  it("never takes an asset's description for a note", () => {
+    expect(classifyGraphPath('assets/photo.png.kore.md')).toBeNull()
+    expect(classifyGraphPath('assets/scans/lease.pdf.kore.md')).toBeNull()
+    expect(classifyGraphPath('Assets/photo.png.kore.md')).toBeNull()
+    // Only beside an asset: the same name elsewhere is an ordinary note.
+    expect(isNotePath('notes/plan.kore.md')).toBe(true)
   })
 
   it('recognizes template paths', () => {

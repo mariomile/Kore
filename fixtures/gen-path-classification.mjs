@@ -10,7 +10,9 @@
 // Unicode confusables, separator garbage) so the corpus can't silently
 // under-cover what the implementations differ on.
 
-const RESERVED = new Set(['assets', 'audio-memos'])
+// The one Markdown that is not a note: an asset's description (Plan 20),
+// written beside the asset under `assets/`.
+const DESCRIPTION_SUFFIXES = ['.kore.md', '.reflect.md']
 const ATTACHMENTS = new Set([
   '3gp',
   '7z',
@@ -86,8 +88,11 @@ function expected(path) {
     return null
   }
   const extension = filename.slice(dot + 1)
-  if (extension === 'md' && !RESERVED.has(asciiLower(first))) {
-    return 'note'
+  if (extension === 'md') {
+    const description =
+      asciiLower(first) === 'assets' &&
+      DESCRIPTION_SUFFIXES.some((suffix) => filename.endsWith(suffix))
+    return description ? null : 'note'
   }
   return ATTACHMENTS.has(asciiLower(extension)) ? 'attachment' : null
 }
@@ -110,8 +115,16 @@ const SEEDS = [
   'Projects/.private/note.md',
   'assets/caption.md',
   'Assets/caption.md',
+  'assets/scans/receipt.md',
   'audio-memos/transcript.md',
   'AUDIO-MEMOS/transcript.md',
+  'assets/photo.png.kore.md',
+  'Assets/photo.png.kore.md',
+  'assets/scans/lease.pdf.kore.md',
+  'assets/photo.png.reflect.md',
+  'assets/photo.png.KORE.md',
+  'notes/plan.kore.md',
+  'audio-memos/memo.m4a.kore.md',
   '../outside.md',
   'Projects/../outside.md',
   'Projects/./note.md',
@@ -153,7 +166,7 @@ const DIRS = [
   '.hidden/',
   'notes/.private/',
 ]
-const STEMS = ['note', 'İstanbul', 'K-kelvin', 'trailing.', 'no']
+const STEMS = ['note', 'İstanbul', 'K-kelvin', 'trailing.', 'no', 'photo.png.kore']
 const EXTS = [
   'md',
   'MD',

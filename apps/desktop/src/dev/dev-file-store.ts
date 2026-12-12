@@ -29,8 +29,12 @@ export interface DevFileStore {
   remove: (path: string) => void
   /** Rename a file; refuses (returns false) when the destination exists. */
   move: (from: string, to: string) => boolean
-  /** List visible folders (derived from files + explicitly created empty folders). */
-  listFolders: () => string[]
+  /**
+   * List visible folders (derived from files + explicitly created empty
+   * folders), plus the folders of `alsoHolding`: files kept apart from this
+   * store (the bridge's attachments) that sit in folders on disk too.
+   */
+  listFolders: (alsoHolding?: Iterable<string>) => string[]
   /** Create an empty folder; returns false when it already exists. */
   createFolder: (path: string) => boolean
   /** Move/rename a folder and every file inside it; returns false on missing/collision. */
@@ -59,18 +63,11 @@ export function createDevFileStore(seed: Record<string, string>): DevFileStore {
     files.set(path, { contents, modifiedMs })
   }
 
-  const allFolders = (): Set<string> => {
+  const allFolders = (alsoHolding: Iterable<string> = []): Set<string> => {
     const folders = new Set<string>()
     const addAncestors = (folderPath: string): void => {
       const parts = folderPath.split('/').filter((part) => part !== '')
-      if (parts.length === 0) {
-        return
-      }
-      if (
-        parts[0] === 'assets' ||
-        parts[0] === 'audio-memos' ||
-        parts.some((part) => part.startsWith('.'))
-      ) {
+      if (parts.length === 0 || parts.some((part) => part.startsWith('.'))) {
         return
       }
       let current = ''
@@ -82,7 +79,7 @@ export function createDevFileStore(seed: Record<string, string>): DevFileStore {
     for (const dir of emptyFolders) {
       addAncestors(dir)
     }
-    for (const filePath of files.keys()) {
+    for (const filePath of [...files.keys(), ...alsoHolding]) {
       const slash = filePath.lastIndexOf('/')
       if (slash > 0) {
         addAncestors(filePath.slice(0, slash))
@@ -130,7 +127,7 @@ export function createDevFileStore(seed: Record<string, string>): DevFileStore {
       files.set(to, file)
       return true
     },
-    listFolders: () => [...allFolders()].sort(),
+    listFolders: (alsoHolding) => [...allFolders(alsoHolding)].sort(),
     createFolder: (path) => {
       if (allFolders().has(path)) {
         return false

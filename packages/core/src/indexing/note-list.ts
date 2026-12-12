@@ -132,6 +132,20 @@ export async function listNotes(options: NoteListOptions = {}): Promise<Classifi
 }
 
 /**
+ * How many notes the unfiltered All Notes list holds (daily notes left out,
+ * as there), counted in the index so a screen that only shows the number
+ * loads no row for it.
+ */
+export async function countNotes(): Promise<number> {
+  const row = await db
+    .selectFrom('notes')
+    .where('kind', '=', 'note')
+    .select(sql<number>`count(*)`.as('count'))
+    .executeTakeFirst()
+  return row?.count ?? 0
+}
+
+/**
  * The SQL predicate for "filed under `folder`": a path prefix compared with
  * `substr`, not `LIKE`, so `_` and `%` in folder names match literally and
  * case stays significant (the tree groups paths case-sensitively too).

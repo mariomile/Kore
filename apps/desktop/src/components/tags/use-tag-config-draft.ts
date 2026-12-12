@@ -10,8 +10,9 @@ import {
   type TemplateEntry,
 } from '@kore/core'
 import { toast } from '@/components/ui/toast'
-import { moveNoteCarryingSession } from '@/editor/move-note'
 import { tagTypeQueryKey } from '@/hooks/use-tag-type'
+import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
+import { moveTagDefinition } from '@/lib/tags/move-tag-definition'
 import type { TagSchemaPreset } from '@/lib/tags/schema-presets'
 import {
   migrateOptionRenames,
@@ -128,7 +129,7 @@ export interface TagConfigDraft {
  * only in layout and can never save differently.
  */
 export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDraft {
-  const { graph } = useGraph()
+  const { graph, indexGeneration } = useGraph()
   const [exists, setExists] = useState(false)
   const queryClient = useQueryClient()
   const [loading, setLoading] = useState(true)
@@ -369,25 +370,26 @@ export function useTagConfigDraft(tag: string, onSaved: () => void): TagConfigDr
     }
     setSaving(true)
     try {
+      // Never over another type's settings: binding onto a tag that already
+      // has a definition would replace its fields with these (an empty list
+      // when this tag has none), losing them.
+      if ((await readTagDefinition(nextTag)).exists) {
+        throw new Error(`#${foldTag(nextTag)} already has its own settings.`)
+      }
       const extras = { template, folder, icon, parents }
       if (exists) {
         // Save the edits where they live, then carry the whole note (body,
         // views, comments) to the new path, refusing an occupied one.
         await saveTagType(tag, schemaFromDrafts(drafts), graph.generation, extras)
-        await moveNoteCarryingSession(
-          tagDefinitionPath(tag),
-          tagDefinitionPath(nextTag),
-          graph.generation,
-        )
+        await moveTagDefinition(tagDefinitionPath(tag), tagDefinitionPath(nextTag), {
+          graph: graph.generation,
+          index: indexGeneration,
+        })
       } else {
         await saveTagType(nextTag, schemaFromDrafts(drafts), graph.generation, extras)
       }
-      await queryClient.invalidateQueries({
-        queryKey: tagTypeQueryKey(graph.root, tag),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: tagTypeQueryKey(graph.root, nextTag),
-      })
+      // The sidebar's types and every tag list read the index: refresh them all.
+      await queryClient.invalidateQueries({ queryKey: [INDEX_QUERY_SCOPE, graph.root] })
       return true
     } catch (error) {
       toast.add({

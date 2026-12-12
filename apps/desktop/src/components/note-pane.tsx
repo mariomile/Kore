@@ -66,6 +66,7 @@ import { LinkPreviewCards } from '@/editor/link-preview-cards'
 import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
+import { NoteArrival, arrivesWhole } from '@/editor/note-arrival'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
 import { useInlineTitleRename } from '@/editor/use-inline-title-rename'
 import { BlockIds } from '@/editor/block-ids'
@@ -86,6 +87,7 @@ import { EmbedFence } from '@/components/notes/embed-fence'
 import { LinkLayoutMenu } from '@/editor/link-layout-menu'
 import { LinkMentions } from '@/editor/link-mentions'
 import { YouTubePreviews } from '@/editor/youtube-previews'
+import { LinkPasteLooks } from '@/editor/link-paste-looks'
 import { EmbeddedNote } from '@/components/notes/embedded-note'
 import { NoteAppearance } from '@/components/notes/note-appearance'
 import { useNoteAppearanceEdit } from '@/components/notes/use-note-appearance-edit'
@@ -620,7 +622,11 @@ export function NotePaneComponent({
   )
 
   return (
-    <div className={cn('group/note relative', className)} aria-label={`Editing ${path}`}>
+    <div
+      {...arrivesWhole}
+      className={cn('group/note relative', className)}
+      aria-label={`Editing ${path}`}
+    >
       {weeklyWeek !== null ? (
         <div className={gutterClassName}>
           <WeekHeader week={weeklyWeek} />
@@ -762,6 +768,7 @@ export function NotePaneComponent({
         <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
+        <LinkPasteLooks />
         {/* A note named only by its file or its frontmatter `title:` still
             opens under its name, and renames there. Periodic notes are
             titled by their date. */}
@@ -802,6 +809,7 @@ export function NotePaneComponent({
             [[ / slash menu must not outlive it (pointer users dismiss it by
             clicking outside). */}
         {isTouchEditorSurface() ? <AutocompleteBlurDismiss /> : null}
+        <NoteArrival />
       </NoteEditor>
 
       <TagActionsMenu

@@ -428,8 +428,9 @@ pub fn move_note(
         .execute(params![from, to])?;
     // The row rides along for FK integrity; its `tag_key` derives from the
     // path and goes stale on a cross-stem move. External (healed) moves
-    // reproject the destination right after this, which rewrites the row —
-    // and in-app renames never target `tags/` today.
+    // reproject the destination right after this, which rewrites the row,
+    // and so do in-app moves of a definition (a tag rename or rebind,
+    // `moveTagDefinition` in the desktop app).
     conn.prepare_cached("UPDATE tag_types SET note_path = ?2 WHERE note_path = ?1")?
         .execute(params![from, to])?;
     conn.prepare_cached("UPDATE embedding_chunks SET note_path = ?2 WHERE note_path = ?1")?

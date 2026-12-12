@@ -7,6 +7,14 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.208.0 (2026-12-12): #986 no scroll stalls, instant page change.
+- 0.207.0 (2026-12-12): #984 assets folder under Folders.
+- 0.206.0 (2026-12-12): #931 renaming a type keeps it a type, #902 iPhone block selection, #907 per-site link look.
+- 0.205.0 (2026-12-12): #979 iPhone All notes count, #981 tab scroll after Back, #980 callouts without bar.
+- 0.204.0 (2026-12-12): #975 first-read progress, #976 iPhone Back position.
+- 0.203.0 (2026-12-12): #973 tab keeps place, #972 Tasks edges.
+- 0.202.0 (2026-12-12): #968 links during first read, #970 right sidebar edges.
+- 0.201.0 (2026-12-12): #967 iPhone 44pt targets + task rows, #966 Back keeps note scroll.
 - 0.200.0 (2026-12-12): #962 split pane close in corner, #963 open views follow moved folder (+ internal #959 #960 #961).
 - 0.199.0 (2026-12-12): #956 rename note from its title, #957 Canvases page previews.
 - 0.198.0 (2026-12-12): #941 no freeze after opening notes/pages.

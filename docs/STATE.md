@@ -1,5 +1,45 @@
 # Kore working state
 
+## 2026-12-12 — 0.208.0
+
+- Shipped #986 Mac scroll without stalls, instant page change (no fade), atomic note open, lag log click→visible.
+
+## 2026-12-12 — 0.207.0
+
+- Shipped #984 assets folder under Folders (PDFs on its page), assets/audio-memos protected like daily/notes.
+
+## 2026-12-12 — 0.206.0
+
+- Shipped #907 per-site pasted link look + YouTube moment chips.
+- Shipped #902 iPhone block selection card whole, swipe/tap clears.
+- Shipped #931 type rename keeps fields, notes and saved views; binding can't overwrite another type.
+
+## 2026-12-12 — 0.205.0
+
+- Shipped #980 callouts without left bar, rounded tinted blocks.
+- Shipped #981 tab keeps scroll after Back showed note from top.
+- Shipped #979 iPhone All notes count excludes daily notes (same in Settings).
+
+## 2026-12-12 — 0.204.0
+
+- Shipped #976 iPhone Back/••• fixed position across pages.
+- Shipped #975 first vault read progress (Mac sidebar + search, iPhone search).
+
+## 2026-12-12 — 0.203.0
+
+- Shipped #973 note tab restores reading position and caret.
+- Shipped #972 Mac Tasks rows keep header edges at every width.
+
+## 2026-12-12 — 0.202.0
+
+- Shipped #968 links during first vault read open the real note (no empty copies).
+- Shipped #970 Mac right sidebar shared edges + chat rail empty state.
+
+## 2026-12-12 — 0.201.0
+
+- Shipped #966 Back restores scroll in a note left several pages ago.
+- Shipped #967 iPhone 44pt touch targets, task rows without white band, Pinned hint aligned.
+
 ## 2026-12-12 — 0.200.0
 
 - Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.

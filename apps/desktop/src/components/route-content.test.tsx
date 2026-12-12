@@ -378,34 +378,54 @@ describe('RouteContent', () => {
     await view.unmount()
   })
 
+  let router: ReturnType<typeof useRouter> | null = null
+  function RouterGrab(): null {
+    router = useRouter()
+    return null
+  }
+
+  async function onNoteA(): Promise<void> {
+    files['notes/a.md'] = '# A\n'
+    files['notes/b.md'] = '# B\n'
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await render(
+      <QueryClientProvider client={client}>
+        <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
+          <PaletteProvider>
+            <RouteContent />
+            <NavigateArrows />
+            <RouterGrab />
+          </PaletteProvider>
+        </RouterProvider>
+      </QueryClientProvider>,
+    )
+    await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
+  }
+
+  async function onNoteB(): Promise<HTMLElement> {
+    await onNoteA()
+    act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+    await expect.element(page.getByLabelText('Editing notes/b.md')).toBeVisible()
+    return document.querySelector<HTMLElement>('[data-swipe]')!
+  }
+
+  it('takes the pointer off a note in the commit that hides it', async () => {
+    await onNoteA()
+    const editor = page.getByTestId('fake-editor').element()
+    editor.classList.add('ProseMirror')
+    // The pane's own leave, not the one the engine sends when the test
+    // pointer happens to rest on the note.
+    const pointerLeft = vi.fn()
+    editor.addEventListener('pointerout', (event) => {
+      if (!event.isTrusted) pointerLeft()
+    })
+
+    await act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+    expect(pointerLeft).toHaveBeenCalledOnce()
+    expect(editor.closest('[data-warm-note="notes/a.md"]')).not.toBeNull()
+  })
+
   describe('two-finger swipe back', () => {
-    let router: ReturnType<typeof useRouter> | null = null
-    function RouterGrab(): null {
-      router = useRouter()
-      return null
-    }
-
-    async function onNoteB(): Promise<HTMLElement> {
-      files['notes/a.md'] = '# A\n'
-      files['notes/b.md'] = '# B\n'
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      await render(
-        <QueryClientProvider client={client}>
-          <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
-            <PaletteProvider>
-              <RouteContent />
-              <NavigateArrows />
-              <RouterGrab />
-            </PaletteProvider>
-          </RouterProvider>
-        </QueryClientProvider>,
-      )
-      await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
-      act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
-      await expect.element(page.getByLabelText('Editing notes/b.md')).toBeVisible()
-      return document.querySelector<HTMLElement>('[data-swipe]')!
-    }
-
     function swipe(surface: HTMLElement, distance: number): void {
       for (let moved = 0; moved < distance; moved += 50) {
         surface.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -50, deltaY: 0 }))

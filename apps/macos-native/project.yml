@@ -34,11 +34,7 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Search
         group: Shared
-      - path: ../ios-native/KoreNative/Perf/Perf.swift
-        group: Shared
       - path: ../ios-native/KoreNative/Sync
-        group: Shared
-      - path: ../ios-native/KoreNative/Intents/WidgetKinds.swift
         group: Shared
       - path: ../ios-native/KoreNative/Chat/Keychain.swift
         group: Shared
@@ -51,8 +47,6 @@ targets:
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/UI/NoteSeed.swift
         group: Shared
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
       - path: ../ios-native/KoreNative/Resources/Icons.xcassets

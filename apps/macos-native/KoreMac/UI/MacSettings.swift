@@ -117,6 +117,7 @@ private struct KoreCloudSettings: View {
 private struct AISettings: View {
     @State private var store = AIStore.shared
     @State private var claudeCode: Bool?
+    @State private var codex: Bool?
     @State private var provider: AIProviderID = .anthropic
     @State private var key = ""
     @State private var model = ""
@@ -128,17 +129,12 @@ private struct AISettings: View {
 
     var body: some View {
         Section("AI") {
-            LabeledContent {
-                Text(claudeCode == nil ? "Checking…" : claudeCode == true ? "Installed: chat answers on your Claude subscription." : "Not installed. Get it at claude.com/claude-code, then run `claude` once in Terminal to sign in.")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } label: {
-                HStack(spacing: MacTokens.space2) {
-                    Image("Logo-claude").resizable().scaledToFit().frame(width: 14, height: 14)
-                    Text("Claude Code")
-                }
-            }
+            CLIRow(name: "Claude Code", logo: "Logo-claude", installed: claudeCode,
+                   ready: "Installed: chat answers on your Claude subscription.",
+                   missing: "Not installed. Get it at claude.com/claude-code, then run `claude` once in Terminal to sign in.")
+            CLIRow(name: "Codex", logo: "Logo-openai", installed: codex,
+                   ready: "Installed: chat answers on your ChatGPT plan.",
+                   missing: "Not installed. Run `npm i -g @openai/codex`, then `codex login` once in Terminal.")
             ForEach(store.providers) { config in
                 LabeledContent {
                     HStack {
@@ -187,6 +183,30 @@ private struct AISettings: View {
         .task {
             if model.isEmpty { model = AICatalog.info(provider).models.first?.id ?? "" }
             claudeCode = await Task.detached { ClaudeCodeEngine.installed }.value
+            codex = await Task.detached { CodexEngine.installed }.value
+        }
+    }
+}
+
+/// An agent CLI on this Mac: its logo, name and whether chat can use it.
+private struct CLIRow: View {
+    let name: String
+    let logo: String
+    let installed: Bool?
+    let ready: String
+    let missing: String
+
+    var body: some View {
+        LabeledContent {
+            Text(installed == nil ? "Checking…" : installed == true ? ready : missing)
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(MacTokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } label: {
+            HStack(spacing: MacTokens.space2) {
+                Image(logo).resizable().scaledToFit().frame(width: 14, height: 14)
+                Text(name)
+            }
         }
     }
 }

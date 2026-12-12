@@ -63,7 +63,7 @@ final class MacSession {
 
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
-        HostEngines.all = [ClaudeCodeEngine.host]
+        HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host]
         chat = ChatController()
         defer { watchKoreApp() }
         let args = ProcessInfo.processInfo.arguments

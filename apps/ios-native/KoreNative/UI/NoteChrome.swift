@@ -154,6 +154,28 @@ struct NoteHeader: View {
 /// The editor's text view, with room for a header above the text and a
 /// footer below it that scroll along with it.
 final class NoteTextView: UITextView {
+    /// The menu a link card's appearance button opens, and where that
+    /// button draws (this view's coordinates), for a point; nil elsewhere.
+    var cardMenu: ((CGPoint) -> (menu: UIMenu, rect: CGRect)?)?
+    /// One invisible button that takes a touch on a card's appearance
+    /// glyph, so the "Show link as" menu opens from a tap as on Tauri.
+    private lazy var cardMenuButton: UIButton = {
+        let button = UIButton(type: .custom)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityLabel = "Link appearance"
+        addSubview(button)
+        return button
+    }()
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let found = cardMenu?(point) {
+            cardMenuButton.frame = found.rect
+            cardMenuButton.menu = found.menu
+            return cardMenuButton
+        }
+        return super.hitTest(point, with: event)
+    }
+
     /// Cards drawn in one solid tone over the page, slices overlapping:
     /// a scaled copy (a backlink's snippet) shows no seams between lines.
     var solidCards = false

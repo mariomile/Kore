@@ -25,7 +25,7 @@ struct ContextRail: View {
             } else {
                 RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
             }
-        case .tasks:
+        case .tasks, .graph:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
     }

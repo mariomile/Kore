@@ -419,16 +419,18 @@ struct NoteMenu: View {
 /// The page's own filter: a small search pill.
 struct FilterField: View {
     @Binding var text: String
+    var placeholder = "Filter notes"
+    var width: CGFloat = 176
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            TextField("Filter notes", text: $text)
+            TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(width: 176, height: 28)
+        .frame(width: width, height: 28)
         .background(Capsule().fill(MacTokens.surfaceHover))
     }
 }

@@ -143,6 +143,9 @@ enum MacTokens {
         Color(nsColor: c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15))
     }
 
+    /// An option's dot: the 500 hue (a graph node, a select dot).
+    static func optionDot(_ color: OptionColor) -> Color { Color(nsColor: c(optionHues[color]!.dot)) }
+
     /// An option badge's text: the 700 hue, 300 in dark.
     static func optionInk(_ color: OptionColor) -> Color {
         let hue = optionHues[color]!

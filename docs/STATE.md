@@ -1,5 +1,10 @@
 # Kore working state
 
+## 2026-12-12 — 0.203.0
+
+- Shipped #973 note tab restores reading position and caret.
+- Shipped #972 Mac Tasks rows keep header edges at every width.
+
 ## 2026-12-12 — 0.202.0
 
 - Shipped #968 links during first vault read open the real note (no empty copies).

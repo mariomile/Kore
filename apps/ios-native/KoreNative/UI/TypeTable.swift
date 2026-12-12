@@ -766,11 +766,11 @@ private struct CellPressStyle: ButtonStyle {
     }
 }
 
-private extension View {
+extension View {
     /// A table's gridline on one edge: the hairline, or the stronger rule
     /// that frames the columns that stay put.
     func gridLine(_ edge: Edge, strong: Bool = false) -> some View {
-        overlay(alignment: edge.alignment) {
+        overlay(alignment: edge.gridAlignment) {
             Rectangle()
                 .fill(Color(token: strong ? Tokens.rule : Tokens.border))
                 .frame(width: edge == .leading || edge == .trailing ? 1 : nil,
@@ -781,7 +781,7 @@ private extension View {
 }
 
 private extension Edge {
-    var alignment: Alignment {
+    var gridAlignment: Alignment {
         switch self {
         case .top: .top
         case .bottom: .bottom

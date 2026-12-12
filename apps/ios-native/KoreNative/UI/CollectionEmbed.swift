@@ -69,7 +69,6 @@ struct CollectionEmbedView: View {
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     @State private var loaded = false
     @State private var all = false
-    @State private var folded = false
     @State private var box: FenceBox?
 
     /// Rows a preview shows before "Show all".
@@ -129,19 +128,17 @@ struct CollectionEmbedView: View {
         let shown = properties.filter { !fence.hidden.contains($0.key) }
         VStack(alignment: .leading, spacing: Tokens.space2) {
             header(type: type, count: rows.count)
-            if !folded {
-                pills
-                if !loaded {
-                    message("Loading view\u{2026}")
-                } else if rows.isEmpty {
-                    message(fence.filters.isEmpty ? "No notes yet." : "No notes match this view.")
-                } else {
-                    switch fence.view {
-                    case .board: board(rows, properties: properties, shown: shown)
-                    case .calendar: calendar(rows, properties: properties)
-                    case .grid: grid(rows, shown: shown)
-                    default: table(rows, properties: properties, shown: shown)
-                    }
+            pills(properties)
+            if !loaded {
+                message("Loading view\u{2026}")
+            } else if rows.isEmpty {
+                message(fence.filters.isEmpty ? "No notes yet." : "No notes match this view.")
+            } else {
+                switch fence.view {
+                case .board: board(rows, properties: properties, shown: shown)
+                case .calendar: calendar(rows, properties: properties)
+                case .grid: grid(rows, shown: shown)
+                default: table(rows, properties: properties, shown: shown)
                 }
             }
         }
@@ -161,6 +158,8 @@ struct CollectionEmbedView: View {
 
     // MARK: Header
 
+    /// Tauri's embed header: the type, its count and a chevron to its page,
+    /// then View options and remove as plain icons.
     private func header(type: NoteType?, count: Int) -> some View {
         HStack(spacing: Tokens.space2) {
             Group {
@@ -171,26 +170,37 @@ struct CollectionEmbedView: View {
                 }
             }
             .frame(width: 22)
-            Text(title).font(.inter(16, .semibold)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-            Text("\(count)").font(.inter(14)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+            Button {
+                guard let tag = typeTag else { return }
+                Haptics.selection()
+                IntentInbox.shared.tag = tag
+            } label: {
+                HStack(spacing: 6) {
+                    Text(title).font(.inter(16, .semibold)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    Text("\(count)").font(.inter(14)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+                    if typeTag != nil {
+                        KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(typeTag == nil)
+            .accessibilityLabel("Open \(title)")
             Spacer(minLength: 0)
             if let type {
                 iconButton("Sliders", label: "View options", lit: fence.lens.narrowed) { options(type) }
             }
-            Menu {
-                Button(role: .destructive) { change(fence, nil) } label: { Label("Remove view from note", image: "Trash") }
-            } label: {
-                KoreIcon(name: "MoreHorizontal", size: 18)
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color(token: Tokens.surfaceActive)))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .accessibilityLabel("More")
-            iconButton(folded ? "ChevronRight" : "ChevronDown", label: folded ? "Expand" : "Collapse", lit: false) {
-                withAnimation(.easeOut(duration: 0.15)) { folded.toggle() }
-            }
+            iconButton("Trash", label: "Remove view from note", lit: false) { change(fence, nil) }
+        }
+    }
+
+    /// The tag whose page the chevron opens: the type's.
+    private var typeTag: String? {
+        switch fence.selection {
+        case .tag(let tag): tag
+        case .definition: source.type?.key
         }
     }
 
@@ -202,7 +212,7 @@ struct CollectionEmbedView: View {
             KoreIcon(name: icon, size: 18)
                 .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
+                .background(Circle().fill(Color(token: lit ? Tokens.accentSoft : .clear)))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -210,9 +220,19 @@ struct CollectionEmbedView: View {
         .accessibilityLabel(label)
     }
 
-    private var pills: some View {
-        HStack(spacing: Tokens.space1) {
-            ForEach(CollectionFence.layouts, id: \.self) { layout in
+    /// Tauri's shape switcher: icons in one soft track, the chosen shape
+    /// lit with its name, and only the shapes this type can draw (a board
+    /// needs a field to group by, a calendar a date).
+    private func pills(_ properties: [SchemaProperty]) -> some View {
+        let shapes = CollectionFence.layouts.filter { layout in
+            switch layout {
+            case .board: !TypeBoardLayout.groupable(properties).isEmpty
+            case .calendar: TypeLens.dateField(properties) != nil
+            default: true
+            }
+        }
+        return HStack(spacing: 2) {
+            ForEach(shapes, id: \.self) { layout in
                 let on = fence.view == layout
                 Button {
                     guard !on else { return }
@@ -222,14 +242,13 @@ struct CollectionEmbedView: View {
                     change(fence, next)
                 } label: {
                     HStack(spacing: 6) {
-                        KoreIcon(name: layout.icon, size: 15)
-                        Text(layout.label).font(.inter(13, .medium))
+                        KoreIcon(name: layout.icon, size: 16)
+                        if on { Text(layout.label).font(.inter(14, .medium)) }
                     }
                     .foregroundStyle(Color(token: on ? Tokens.text : Tokens.textMuted))
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(Capsule().fill(Color(token: on ? Tokens.surfaceActive : .clear)))
-                    .frame(minHeight: 44)
+                    .padding(.horizontal, on ? 12 : 10)
+                    .frame(minWidth: 40, minHeight: 36)
+                    .background(Capsule().fill(Color(token: on ? Tokens.surface : .clear)))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())
@@ -237,6 +256,9 @@ struct CollectionEmbedView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .padding(3)
+        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+        .frame(minHeight: 44)
     }
 
     private func message(_ text: String) -> some View {
@@ -288,64 +310,118 @@ struct CollectionEmbedView: View {
         open(note)
     }
 
+    /// Tauri's embedded table: the type page's grid (row numbers, column
+    /// icons, hairlines) edge to edge in the card, then a New row.
     private func table(_ rows: [TypeRow], properties: [SchemaProperty], shown: [SchemaProperty]) -> some View {
         let limit = all ? rows.count : Self.preview
-        var items: [(id: String, head: BoardLane?, row: TypeRow?)] = []
+        var items: [(id: String, head: BoardLane?, row: TypeRow?, number: Int)] = []
         var count = 0
         if let key = fence.group, let property = TypeBoardLayout.tableGroupable(properties).first(where: { $0.key == key }) {
             for lane in TypeBoardLayout.lanes(rows, by: property) where !lane.rows.isEmpty {
                 guard count < limit else { break }
-                items.append(("h:" + lane.label, lane, nil))
-                for row in lane.rows.prefix(limit - count) { items.append((lane.label + row.id, nil, row)); count += 1 }
+                items.append(("h:" + lane.label, lane, nil, 0))
+                for row in lane.rows.prefix(limit - count) { count += 1; items.append((lane.label + row.id, nil, row, count)) }
             }
         } else {
-            for row in rows.prefix(limit) { items.append((row.id, nil, row)); count += 1 }
+            for row in rows.prefix(limit) { count += 1; items.append((row.id, nil, row, count)) }
         }
+        let number = TypeTable.numberWidth, titleWidth = TypeTable.titleWidth
         return VStack(alignment: .leading, spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
-                        headCell("Title", width: 166)
-                        ForEach(shown, id: \.key) { headCell($0.name, width: 140) }
+                        headCell("#", icon: nil, width: number, alignment: .center)
+                        headCell("Title", icon: "Note", width: titleWidth)
+                        ForEach(shown, id: \.key) {
+                            headCell($0.name, icon: TypeTable.icon($0.type), width: TypeTable.width($0.type),
+                                     alignment: TypeTable.numeric($0.type) ? .trailing : .leading)
+                        }
                     }
+                    .gridLine(.bottom)
                     ForEach(items, id: \.id) { item in
                         if let lane = item.head {
                             HStack(spacing: Tokens.space2) {
                                 GroupPill(label: lane.label, color: lane.color)
                                 Text("\(lane.rows.count)").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            .frame(height: 40)
+                            .padding(.horizontal, Tokens.space3)
+                            .frame(height: TypeTable.headerHeight)
+                            .gridLine(.bottom)
                         } else if let row = item.row {
                             Button { openRow(row.note) } label: {
                                 HStack(spacing: 0) {
+                                    Text("\(item.number)")
+                                        .font(.inter(11)).monospacedDigit()
+                                        .foregroundStyle(Color(token: Tokens.textMuted).opacity(0.8))
+                                        .frame(width: number, height: TypeTable.rowHeight)
+                                        .gridLine(.trailing)
                                     Text(row.note.displayTitle)
                                         .font(.inter(14, .medium))
                                         .foregroundStyle(Color(token: Tokens.text))
                                         .lineLimit(1)
-                                        .frame(width: 166, alignment: .leading)
+                                        .padding(.horizontal, 10)
+                                        .frame(width: titleWidth, height: TypeTable.rowHeight, alignment: .leading)
+                                        .gridLine(.trailing)
                                     ForEach(shown, id: \.key) { property in
-                                        cell(row, property).frame(width: 140, alignment: .leading).padding(.trailing, Tokens.space2)
+                                        cell(row, property)
+                                            .padding(.horizontal, 10)
+                                            .frame(width: TypeTable.width(property.type), height: TypeTable.rowHeight,
+                                                   alignment: TypeTable.numeric(property.type) ? .trailing : .leading)
+                                            .gridLine(.trailing)
                                     }
                                 }
-                                .frame(height: 40)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(PressScaleStyle())
+                            .gridLine(.bottom)
                             .accessibilityLabel(row.note.displayTitle)
                         }
                     }
+                    newRow(number: number, titleWidth: titleWidth)
                 }
             }
+            .padding(.horizontal, -Tokens.space3)
             if count < rows.count { showAll(rows.count) }
         }
     }
 
-    private func headCell(_ name: String, width: CGFloat) -> some View {
-        Text(name)
-            .font(.inter(12, .medium))
-            .foregroundStyle(Color(token: Tokens.textMuted))
-            .lineLimit(1)
-            .frame(width: width, height: 28, alignment: .leading)
+    /// "New" under the rows: a note of this type, opened to write.
+    private func newRow(number: CGFloat, titleWidth: CGFloat) -> some View {
+        Button {
+            guard let type = source.type, let note = store.newNote(of: type) else { return }
+            Haptics.selection()
+            open(note)
+        } label: {
+            HStack(spacing: 0) {
+                KoreIcon(name: "Plus", size: 14)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .frame(width: number, height: TypeTable.rowHeight)
+                    .gridLine(.trailing)
+                Text("New")
+                    .font(.inter(14))
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .padding(.horizontal, 10)
+                    .frame(width: titleWidth, height: TypeTable.rowHeight, alignment: .leading)
+                    .gridLine(.trailing)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(source.type == nil)
+        .accessibilityLabel("New")
+    }
+
+    private func headCell(_ name: String, icon: String?, width: CGFloat, alignment: Alignment = .leading) -> some View {
+        HStack(spacing: 6) {
+            if let icon { KoreIcon(name: icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted)) }
+            Text(name)
+                .font(.inter(12, .medium))
+                .foregroundStyle(Color(token: Tokens.textSecondary))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: TypeTable.headerHeight, alignment: alignment)
+        .gridLine(.trailing)
     }
 
     @ViewBuilder private func cell(_ row: TypeRow, _ property: SchemaProperty) -> some View {
@@ -377,12 +453,17 @@ struct CollectionEmbedView: View {
                 HStack(alignment: .top, spacing: Tokens.space2) {
                     // A preview keeps the lanes that hold notes.
                     ForEach(TypeBoardLayout.lanes(rows, by: property).filter { !$0.rows.isEmpty }) { lane in
-                        VStack(alignment: .leading, spacing: Tokens.space1) {
-                            HStack(spacing: Tokens.space2) {
-                                GroupPill(label: lane.label, color: lane.color)
-                                Text("\(lane.rows.count)").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        // Tauri's lane: a grey column, its dot, name and count on top.
+                        VStack(alignment: .leading, spacing: Tokens.space2) {
+                            HStack(spacing: 6) {
+                                if let color = lane.color {
+                                    Circle().fill(Color(token: Tokens.optionDot(color))).frame(width: 8, height: 8)
+                                }
+                                Text(lane.label).font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                                Text("\(lane.rows.count)").font(.inter(13)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            .padding(.bottom, 2)
+                            .padding(.horizontal, Tokens.space1)
+                            .frame(minHeight: 28)
                             ForEach(lane.rows.prefix(Self.laneCards)) { row in
                                 card(row, fields: shown.filter { $0.key != property.key })
                             }
@@ -393,7 +474,10 @@ struct CollectionEmbedView: View {
                                     .padding(.leading, Tokens.space1)
                             }
                         }
-                        .frame(width: 200, alignment: .topLeading)
+                        .padding(Tokens.space2)
+                        .frame(width: 216, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
                     }
                 }
             }

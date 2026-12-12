@@ -14,14 +14,19 @@ struct TypedNoteHeader: View {
     let model: NoteChromeModel
     let folder: String
     @Environment(VaultStore.self) private var store
+    /// Tauri's phone folds a typed note's properties into one line of pills
+    /// (note-field-summary.tsx); its chevron opens the full panel.
+    @State private var open = false
 
     var body: some View {
         let types = model.types
         let typed = Set(types.map(\.key))
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            // A note with no type and no tag keeps a clean page, as Tauri's
-            // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
-            if !types.isEmpty || model.tags.contains(where: { !typed.contains(NoteType.fold($0)) }) {
+            if !types.isEmpty && !open {
+                summary(types)
+            } else if !types.isEmpty || model.tags.contains(where: { !typed.contains(NoteType.fold($0)) }) {
+                // A note with no type and no tag keeps a clean page, as Tauri's
+                // phone does: types and tags are added from ⋯ (and # on the keyboard bar).
                 row(types)
             }
             if let misplaced = types.first(where: { !$0.holds(folder: folder) && model.path != $0.path }) {
@@ -30,10 +35,92 @@ struct TypedNoteHeader: View {
             if model.isPrivate { privateMark }
             if types.isEmpty {
                 NoteFieldList(model: model)
-            } else {
+            } else if open {
                 TypedFieldsCard(model: model, types: types)
             }
         }
+    }
+
+    // MARK: Folded summary
+
+    /// The folded line: each type as a tinted `# name` pill, the first two
+    /// filled fields, and the chevron that opens the panel.
+    private func summary(_ types: [NoteType]) -> some View {
+        let tints = [Tokens.accentSoft, Tokens.optionWash(.green), Tokens.optionWash(.orange), Tokens.optionWash(.pink)]
+        let previews = Self.previews(types: types, values: model.values)
+        return Button {
+            Haptics.selection()
+            withAnimation(.easeOut(duration: 0.2)) { open = true }
+        } label: {
+            HStack(spacing: Tokens.space2) {
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
+                        Text("# \(type.name.lowercased())")
+                            .font(.inter(13, .medium))
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color(token: tints[index % tints.count])))
+                    }
+                    ForEach(previews, id: \.key) { item in preview(item) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                KoreIcon(name: "ChevronDown", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier("properties-summary")
+        .accessibilityLabel("Properties")
+        .accessibilityValue((types.map(\.name) + previews.map(\.text)).joined(separator: ", "))
+        .accessibilityHint("Shows the note's properties")
+    }
+
+    @ViewBuilder private func preview(_ item: (key: String, kind: String, text: String, colors: [String: String])) -> some View {
+        switch item.kind {
+        case "status":
+            let color = OptionColor.of(item.text, colors: item.colors)
+            HStack(spacing: 4) {
+                Circle().fill(Color(token: Tokens.optionDot(color))).frame(width: 6, height: 6)
+                Text(item.text).lineLimit(1)
+            }
+            .font(.inter(13, .medium))
+            .foregroundStyle(Color(token: Tokens.optionInk(color)))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color(token: Tokens.optionWash(color))))
+            .frame(maxWidth: 160, alignment: .leading)
+        case "select":
+            OptionBadge(option: item.text, colors: item.colors).frame(maxWidth: 160, alignment: .leading)
+        default:
+            Text(item.text)
+                .font(.inter(13))
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .lineLimit(1)
+                .frame(maxWidth: 144, alignment: .leading)
+        }
+    }
+
+    /// The first two filled fields of the note's types, as the folded line
+    /// reads them (a ticked checkbox by its name, a date short).
+    static func previews(types: [NoteType], values: [(key: String, value: FrontmatterValue)]) -> [(key: String, kind: String, text: String, colors: [String: String])] {
+        var seen = Set<String>()
+        var out: [(key: String, kind: String, text: String, colors: [String: String])] = []
+        for property in types.flatMap(\.properties) where seen.insert(property.key).inserted {
+            let value = values.first { $0.key == property.key }?.value
+            let reading = TypeLens.cell(value, property)
+            guard !reading.mismatch else { continue }
+            if property.type == "checkbox" {
+                if reading.checked { out.append((property.key, "checkbox", property.name, [:])) }
+            } else if !reading.text.isEmpty {
+                let text = ["select", "status"].contains(property.type) ? reading.text : TypeTable.text(value, property.type)
+                out.append((property.key, property.type, text.isEmpty ? reading.text : text, property.colors))
+            }
+            if out.count == 2 { break }
+        }
+        return out
     }
 
     // MARK: Type and tag row
@@ -77,6 +164,21 @@ struct TypedNoteHeader: View {
                         .contentShape(Circle())
                 }
                 .accessibilityLabel("Add a type or a tag")
+                if open {
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.easeOut(duration: 0.2)) { open = false }
+                    } label: {
+                        KoreIcon(name: "ChevronDown", size: 16)
+                            .rotationEffect(.degrees(180))
+                            .foregroundStyle(Color(token: Tokens.textMuted))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityIdentifier("properties-fold")
+                    .accessibilityLabel("Hide properties")
+                }
             }
         }
         .scrollClipDisabled()

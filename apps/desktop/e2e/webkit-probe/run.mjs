@@ -9,11 +9,14 @@ const server = spawn('pnpm', ['exec', 'vite', 'preview', '--outDir', 'node_modul
 const stop = () => { try { process.kill(-server.pid, 'SIGTERM') } catch {} }
 process.on('exit', stop)
 for (let i = 0; i < 120; i++) { try { if ((await fetch(BASE)).ok) break } catch {} await new Promise((r) => setTimeout(r, 500)) }
+const NO_HOVER = "window.__sc.firstElementChild.style.pointerEvents = 'none'"
 const steps = [
   ['env.mjs', { ENGINE: 'webkit' }],
-  ['scroll-probe.mjs', { ENGINE: 'webkit' }],
-  ['scroll-probe.mjs', { ENGINE: 'webkit', PX: '0.97', NOTES: 'long,work120', SPEEDS: 'medium:30,fast:120' }],
-  ['scroll-probe.mjs', { ENGINE: 'chromium' }],
+  ['hitch-probe.mjs', { TARGETS: 'long,work120,prose120', STEPS: '400', THRESH: '40' }],
+  ['hitch-probe.mjs', { TARGETS: 'long,work120', CARET: '1', STEPS: '400', THRESH: '40' }],
+  ['hitch-probe.mjs', { TARGETS: 'daily', STEPS: '400', THRESH: '40' }],
+  ['hitch-probe.mjs', { TARGETS: 'long,work120', STEPS: '400', THRESH: '40', PRE: NO_HOVER }],
+  ['listener-style.mjs', { ENGINE: 'webkit' }],
 ]
 const only = process.env.PROBE_ONLY
 for (const [file, env] of steps) {

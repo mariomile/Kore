@@ -206,17 +206,20 @@ export function OpenTabsProvider({
 
   const activateTab = useCallback(
     (tab: OpenTab) => {
+      // A note tab comes back where it was left, even when its page had to
+      // be built again since (it left the pane's warm set). The Daily tab
+      // keeps arriving fresh: its day takes the caret, ready to capture.
+      const show = (): void =>
+        navigate(routeForOpenTab(tab), { restoreSurface: tab.kind === 'note' })
       if (
         tab.kind === 'chat' &&
         tab.conversationId !== activeConversationId &&
         openConversation !== undefined
       ) {
-        void openConversation(tab.conversationId).then(() => {
-          navigate(routeForOpenTab(tab))
-        })
+        void openConversation(tab.conversationId).then(show)
         return
       }
-      navigate(routeForOpenTab(tab))
+      show()
     },
     [activeConversationId, navigate, openConversation],
   )

@@ -3,7 +3,7 @@ import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import { useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
 import { setBridge, untitledNotePath, type OpenColumn, type OpenPane } from '@kore/core'
 import { emitChatConversationDeleted } from '@/lib/chat-events'
 import { emitNoteMoved } from '@/lib/note-moves'
@@ -202,11 +202,24 @@ setBridge({
 })
 
 function Probe(): ReactElement {
-  const { route, navigate } = useRouter()
+  const { route, entryId, navigate, saveScrollState, savedScroll } = useRouter()
   const { nextTab, previousTab, closeActiveTab, moveTab, tabs } = useOpenTabs()
+  // The offset a page would restore on this history entry, read once per
+  // entry as a page does.
+  const restoredScroll = useRef<HTMLOutputElement>(null)
+  useEffect(() => {
+    if (restoredScroll.current !== null) {
+      restoredScroll.current.textContent = String(savedScroll())
+    }
+  }, [entryId, savedScroll])
   return (
     <div>
       <output data-testid="route">{JSON.stringify(route)}</output>
+      <output ref={restoredScroll} data-testid="restored-scroll" />
+      {/* The open page reporting its scroll, as a note's does. */}
+      <button type="button" data-testid="scroll-to-640" onClick={() => saveScrollState(640)}>
+        scroll
+      </button>
       <button
         type="button"
         data-testid="move-last-first"
@@ -427,6 +440,38 @@ describe('workspace tabs', () => {
     await view.getByTestId('close-active').click()
     await vi.waitFor(() => expect(routeOf(view).kind).toBe('today'))
     expect(view.getByRole('tab', { name: /Beta Review/ }).query()).toBeNull()
+    await view.unmount()
+  })
+
+  it('a tab comes back where its note was left', async () => {
+    const view = await renderTabs()
+    await view.getByTestId('open-alpha').click()
+    await view.getByTestId('scroll-to-640').click()
+    await view.getByTestId('open-beta').click()
+
+    await view
+      .getByRole('tab', { name: /Alpha Plan/ })
+      .getByText('Alpha Plan')
+      .click()
+    await vi.waitFor(() => expect(routeOf(view).path).toBe('notes/alpha.md'))
+    await expect.element(view.getByTestId('restored-scroll')).toHaveTextContent('640')
+
+    // A link to the note opens it at the top instead.
+    await view.getByTestId('open-beta').click()
+    await view.getByTestId('open-alpha').click()
+    await vi.waitFor(() => expect(routeOf(view).path).toBe('notes/alpha.md'))
+    await expect.element(view.getByTestId('restored-scroll')).toHaveTextContent('null')
+    await view.unmount()
+  })
+
+  it('the Daily tab arrives fresh, ready to capture', async () => {
+    const view = await renderTabs()
+    await view.getByTestId('scroll-to-640').click() // read today's notes down
+    await view.getByTestId('open-alpha').click()
+
+    await view.getByRole('tab', { name: 'Daily notes' }).click()
+    await vi.waitFor(() => expect(routeOf(view).kind).toBe('today'))
+    await expect.element(view.getByTestId('restored-scroll')).toHaveTextContent('null')
     await view.unmount()
   })
 

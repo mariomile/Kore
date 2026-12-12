@@ -373,7 +373,7 @@ export function DailyStream({ target }: DailyStreamProps): ReactElement {
       {/* Floating day navigation (Plan 28 slice 3): quiet chrome the days
         pass under — the pill subscribes to the focused day itself so the
         stream keeps consuming only the setter. */}
-      <div className="pointer-events-none absolute right-5 top-3 z-10">
+      <div className="clear-pane-corner pointer-events-none absolute right-5 top-3 z-10">
         <DailyDatePill />
       </div>
     </div>

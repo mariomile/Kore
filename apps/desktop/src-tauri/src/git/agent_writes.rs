@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+use kore_note_policy::agent_identity::AgentIdentity;
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
@@ -25,6 +26,20 @@ pub struct AgentWrite {
     pub email: String,
     /// Graph-relative path the agent wrote.
     pub path: String,
+    /// The reason the agent gave for the write, when it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// A write an agent made through Kore Cloud, as the sync engine reports it:
+/// the name Kore Cloud stored, which [`record`] resolves the way `kore mcp`
+/// does.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudAgentWrite {
+    pub agent: String,
+    pub path: String,
+    pub why: Option<String>,
 }
 
 /// What the journal holds now.
@@ -54,6 +69,35 @@ pub(super) fn read(root: &Path) -> AppResult<AgentWrites> {
         writes,
         lines: lines.len(),
     })
+}
+
+/// Append `writes` to the journal, stamped `at`, each agent resolved to the
+/// name and address its commits carry (`kore_note_policy::agent_identity`).
+pub(super) fn record(root: &Path, writes: &[CloudAgentWrite], at: u64) -> AppResult<()> {
+    if writes.is_empty() {
+        return Ok(());
+    }
+    let path = root.join(JOURNAL);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?;
+    for write in writes {
+        let identity = AgentIdentity::for_caller(Some(&write.agent));
+        let line = AgentWrite {
+            at,
+            agent: identity.name,
+            email: identity.email,
+            path: write.path.clone(),
+            why: write.why.clone().filter(|why| !why.trim().is_empty()),
+        };
+        let json = serde_json::to_string(&line).map_err(std::io::Error::other)?;
+        writeln!(file, "{json}")?;
+    }
+    Ok(())
 }
 
 /// Drop the first `lines` lines, keeping anything appended since they were

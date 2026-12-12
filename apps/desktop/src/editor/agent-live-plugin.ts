@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { Plugin, PluginKey } from '@prosekit/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
-import { agentAvatarElement } from '@/components/agent-presence/agent-avatar'
+import { agentMarkElement, agentMarkWidget } from './agent-mark'
 
 /**
  * An agent's lines, live. Lines that just arrived write themselves in (the
@@ -32,58 +32,11 @@ function matches(text: string, lines: readonly string[]): boolean {
 }
 
 function markDom(mark: AgentLiveMark): HTMLElement {
-  const root = document.createElement('span')
-  root.className = 'kore-agent-mark'
-  root.dataset['writing'] = mark.writing ? 'true' : 'false'
-  root.contentEditable = 'false'
-  if (mark.writing) {
-    const caret = document.createElement('span')
-    caret.className = 'kore-agent-caret'
-    caret.setAttribute('aria-hidden', 'true')
-    root.append(caret)
-  }
-  const avatar = agentAvatarElement(mark.agent, 'xs', mark.writing)
-  if (mark.writing || mark.onUndo === null) {
-    root.title = mark.writing ? `${mark.agent} is writing` : `Written by ${mark.agent}`
-    root.append(avatar)
-    return root
-  }
-  // Settled: the avatar is a quiet handle that opens onto who wrote this and
-  // Undo. Focusable so a tap (iPhone) or Tab opens it like hover does.
-  root.tabIndex = 0
-  root.setAttribute('role', 'group')
-  root.setAttribute('aria-label', `Written by ${mark.agent}`)
-  const drawer = document.createElement('span')
-  drawer.className = 'kore-agent-mark-drawer'
-  const inner = document.createElement('span')
-  inner.className = 'kore-agent-mark-drawer-inner'
-  const name = document.createElement('span')
-  name.className = 'kore-agent-mark-name'
-  name.textContent = mark.agent
-  const undo = document.createElement('button')
-  undo.type = 'button'
-  undo.className = 'kore-agent-mark-undo'
-  undo.textContent = 'Undo'
-  const onUndo = mark.onUndo
-  undo.addEventListener('mousedown', (event) => event.preventDefault())
-  undo.addEventListener('click', (event) => {
-    event.preventDefault()
-    onUndo()
+  return agentMarkElement({
+    agent: mark.agent,
+    writing: mark.writing,
+    actions: mark.onUndo === null ? [] : [{ label: 'Undo', run: mark.onUndo }],
   })
-  inner.append(name, undo)
-  drawer.append(inner)
-  // The editor would take the tap as a caret move; the mark keeps it, so a
-  // tap opens the drawer the way hover does (a second tap elsewhere closes it).
-  root.addEventListener('mousedown', (event) => {
-    if (event.target !== undo) {
-      event.preventDefault()
-      root.dataset['pointerFocus'] = ''
-      root.focus()
-    }
-  })
-  root.addEventListener('blur', () => delete root.dataset['pointerFocus'])
-  root.append(avatar, drawer)
-  return root
 }
 
 export function agentLiveDecorations(
@@ -109,12 +62,11 @@ export function agentLiveDecorations(
     if (last !== null) {
       const { pos, size } = last as { pos: number; size: number }
       decorations.push(
-        Decoration.widget(pos + size - 1, () => markDom(mark), {
-          side: 1,
-          ignoreSelection: true,
-          stopEvent: () => true,
-          key: `agent-mark-${mark.agent}-${mark.writing ? 'writing' : 'settled'}`,
-        }),
+        agentMarkWidget(
+          pos + size - 1,
+          () => markDom(mark),
+          `agent-mark-${mark.agent}-${mark.writing ? 'writing' : 'settled'}`,
+        ),
       )
     }
   }

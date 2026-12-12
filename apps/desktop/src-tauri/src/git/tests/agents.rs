@@ -7,6 +7,41 @@ use git2::Repository;
 use super::{commit_all, fixture, head_tree_paths, read, write, MAX_FILE_BYTES};
 
 #[test]
+fn cloud_agent_writes_are_journaled_under_the_agents_commit_identity() {
+    use super::super::agent_writes::{self, CloudAgentWrite};
+
+    let fixture = fixture();
+    let root = &fixture.graph_a;
+    agent_writes::record(
+        root,
+        &[
+            CloudAgentWrite {
+                agent: "  Claude <web>".into(),
+                path: "notes/a.md".into(),
+                why: Some("Logged the call".into()),
+            },
+            CloudAgentWrite {
+                agent: "Grok".into(),
+                path: "notes/b.md".into(),
+                why: Some("  ".into()),
+            },
+        ],
+        42,
+    )
+    .unwrap();
+    let journal = agent_writes::read(root).unwrap();
+    assert_eq!(journal.lines, 2);
+    let first = &journal.writes[0];
+    assert_eq!(
+        (first.at, first.agent.as_str(), first.email.as_str()),
+        (42, "Claude web", "claude-web@agents.kore")
+    );
+    assert_eq!(first.why.as_deref(), Some("Logged the call"));
+    assert_eq!(journal.writes[1].why, None);
+    assert!(!read(root, ".kore/agent-writes.jsonl").contains("\"why\":null"));
+}
+
+#[test]
 fn commit_paths_commits_only_the_agents_notes_under_its_name() {
     use super::super::agent_writes;
     use super::super::commit::{commit_paths, CommitAuthor};

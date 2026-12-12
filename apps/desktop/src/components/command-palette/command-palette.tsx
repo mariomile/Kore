@@ -23,6 +23,7 @@ import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { runCommand } from '@/lib/commands/registry'
 import type { CommandContext } from '@/lib/commands/types'
 import { formatDayLabel } from '@/lib/dates'
+import { firstIndexProgressLabel, useFirstIndexProgress } from '@/lib/use-first-index-progress'
 import { cn } from '@/lib/utils'
 import type { ModClickEvent } from '@/lib/windows/open-in-new-window'
 import { useSettings } from '@/providers/settings-provider'
@@ -231,7 +232,9 @@ export function CommandPalette({ context }: CommandPaletteProps): ReactElement |
                 </div>
               ) : null}
               {resultsSettled && !searchFailed ? (
-                <Command.Empty className="kore-palette-empty">No results</Command.Empty>
+                <Command.Empty className="kore-palette-empty">
+                  <NoResults />
+                </Command.Empty>
               ) : null}
               {trimmedQuery === '' && savedSearches.length > 0 ? (
                 <Command.Group heading="Saved searches" className="kore-palette-group">
@@ -396,14 +399,40 @@ export function CommandPalette({ context }: CommandPaletteProps): ReactElement |
             <span className="flex items-center gap-1.5">
               <Kbd>esc</Kbd> Close
             </span>
-            {splitLayout ? (
-              <span className="ml-auto truncate font-mono">
-                "phrase" -word tag: path: file: [prop:value]
-              </span>
-            ) : null}
+            {splitLayout ? <SearchFootnote /> : null}
           </div>
         </Command>
       </div>
     </div>
+  )
+}
+
+/**
+ * The empty list's line. While a first index is still reading the vault,
+ * "no results" only means "not read yet" (the footer says how far it is).
+ */
+function NoResults(): ReactElement {
+  return <>{useFirstIndexProgress() === null ? 'No results' : 'No results yet'}</>
+}
+
+/**
+ * The search footer's right corner: the filter syntax, or, while a first
+ * index is still reading the vault, how far it is. Until it ends the results
+ * are only the notes read so far, and nothing else in the palette says so.
+ */
+function SearchFootnote(): ReactElement {
+  const progress = useFirstIndexProgress()
+  if (progress === null) {
+    return (
+      <span className="ml-auto truncate font-mono">
+        "phrase" -word tag: path: file: [prop:value]
+      </span>
+    )
+  }
+  return (
+    <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
+      <span className="size-1.5 flex-none rounded-full bg-accent motion-safe:animate-pulse" />
+      <span className="truncate">{firstIndexProgressLabel(progress)}</span>
+    </span>
   )
 }

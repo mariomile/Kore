@@ -54,6 +54,9 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
 
     function measure(): void {
       if (root === null || host === null) return
+      // A hidden tab's editor has no boxes: measuring it would write zeros
+      // that the next show then has to lay out and correct.
+      if (slotElement.getClientRects().length === 0) return
       // The title may sit behind blank lines (a blank line after the
       // frontmatter, the way Obsidian writes notes, parses as an empty
       // paragraph), and a note may have no H1 at all (its name is the file
@@ -124,7 +127,11 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
       host = slotElement.closest<HTMLElement>('.meowdown')
       if (host === null) return
 
-      resizeObserver = new ResizeObserver(measure)
+      // Resizes measure in the next frame, like mutations: measuring inside
+      // the observer callback moves the title it observes, and the browser
+      // then lays the whole editor out again in the same frame (the
+      // "ResizeObserver loop" error on every window, sidebar or panel resize).
+      resizeObserver = new ResizeObserver(scheduleMeasure)
       resizeObserver.observe(slotElement)
 
       // Watch the title element for size changes, re-pointing the watch only

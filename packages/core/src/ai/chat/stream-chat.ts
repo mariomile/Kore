@@ -113,7 +113,13 @@ export type ChatStreamEvent =
   | { type: 'reasoning-end'; durationMs: number }
   | { type: 'tool-call'; call: NoteToolCall }
   | { type: 'tool-result'; result: NoteToolResult }
-  | { type: 'tool-error'; toolCallId: string; message: string }
+  | {
+      type: 'tool-error'
+      toolCallId: string
+      /** The tool the model asked for, so a call with no chip yet can still show one. */
+      toolName?: string
+      message: string
+    }
   /** A CLI engine started a tool call inside its own loop. */
   | { type: 'agent-step'; step: AgentStep }
   /** That tool call settled. */
@@ -512,6 +518,7 @@ async function* streamLeg(
           yield {
             type: 'tool-error',
             toolCallId: part.toolCallId,
+            toolName: part.toolName,
             message: errorMessage(part.error),
           }
           break

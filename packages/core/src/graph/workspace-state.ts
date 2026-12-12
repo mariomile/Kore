@@ -14,7 +14,7 @@ export interface WorkspaceNotes {
 
 const DEBOUNCE_MS = 500
 
-/** The note a tab shows, or null for browser, terminal, graph, settings, tag pages… */
+/** The note a tab shows, or null for browser, graph, settings, tag pages… */
 function noteOfTab(tab: OpenTab, today: string): string | null {
   if (tab.kind === 'note') {
     return tab.path

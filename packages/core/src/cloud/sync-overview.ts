@@ -22,7 +22,13 @@ export interface SyncOverviewStatus {
   /** Plain words for `offline`, `paused` and `error`. */
   message?: string
   /** Set while `paused`: a mass deletion waiting for the user's yes. */
-  pausedDeletion?: { direction: 'incoming' | 'outgoing'; deleted: number; tracked: number }
+  pausedDeletion?: {
+    direction: 'incoming' | 'outgoing'
+    deleted: number
+    tracked: number
+    /** The notes in question, as vault paths, so the user sees them before saying yes. */
+    paths: readonly string[]
+  }
 }
 
 export interface SyncDevice {
@@ -94,6 +100,7 @@ export function cloudOverviewStatus(
           direction: status.direction,
           deleted: status.deleted,
           tracked: status.tracked,
+          paths: status.paths,
         },
       }
   }

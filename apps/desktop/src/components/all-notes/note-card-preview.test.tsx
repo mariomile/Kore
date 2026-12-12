@@ -14,7 +14,8 @@ vi.mock('@kore/core', async (importOriginal) => ({
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph }),
 }))
-vi.mock('@/editor/open-external-link', () => ({
+vi.mock('@/editor/open-external-link', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/open-external-link')>()),
   useOpenExternalLink: () => undefined,
 }))
 

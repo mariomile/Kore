@@ -67,12 +67,43 @@ describe('NoteStore', () => {
         seq: 2,
         updatedAt: expect.any(String),
         author: null,
+        why: null,
       },
     ])
     expect(await store.write({ path: 'n.md', source: '# Back\n', baseVersion: 0 })).toMatchObject({
       status: 'ok',
       version: 3,
     })
+  })
+
+  it("carries an agent's reason with its write into the change feed, and clears it on the next", async () => {
+    await store.write({
+      path: 'n.md',
+      source: '# A\n',
+      baseVersion: 0,
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    expect((await store.changes(0, 10)).changes[0]).toMatchObject({
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    await store.write({ path: 'n.md', source: '# B\n', baseVersion: 1 })
+    expect((await store.changes(1, 10)).changes[0]).toMatchObject({ author: null, why: null })
+  })
+
+  it('adds the reason column to a vault created before it', async () => {
+    const d1 = fakeD1()
+    d1.sqlite.exec(`CREATE TABLE notes (
+      id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL,
+      tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
+      seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
+    )`)
+    const old = new NoteStore(d1.binding)
+    await old.ensureSchema()
+    await old.ensureSchema()
+    await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
+    expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
   })
 
   it('treats deleting a note that is already gone as done', async () => {
@@ -144,6 +175,37 @@ describe('NoteStore folder map', () => {
     expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 1 }])
     now = '2026-11-09T11:01:00.000Z'
     expect(await clocked.folders()).toEqual([{ folder: 'notes', notes: 2 }])
+  })
+})
+
+describe('NoteStore deletion pressure', () => {
+  it('keeps the live count exact through creations, deletions and re-creations', async () => {
+    const db = fakeD1().binding
+    const clocked = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await clocked.ensureSchema()
+    await clocked.writeMany(
+      ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0 })
+    await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
+    await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
+    await clocked.write({ path: 'b.md', source: '# B2\n', baseVersion: 1 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 1 })
+    await clocked.write({ path: 'a.md', source: '# Back\n', baseVersion: 0 })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 5, recentlyDeleted: 0 })
+  })
+
+  it('seeds the count once from a vault stored before the counter existed', async () => {
+    const db = fakeD1().binding
+    const older = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await older.ensureSchema()
+    await older.writeMany(
+      ['a', 'b', 'c'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    await db.prepare(`DELETE FROM counters WHERE name = 'live:notes'`).run()
+    await older.ensureSchema()
+    await older.ensureSchema()
+    expect(await older.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 0 })
   })
 })
 

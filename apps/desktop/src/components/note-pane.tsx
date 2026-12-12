@@ -14,6 +14,7 @@ import {
   detectConflictMarkers,
   displayNoteTitle,
   formatCollectionEmbedBody,
+  isTemplatePath,
   openNoteTabTitle,
   parseCollectionEmbedBody,
   parseEmbedFenceBody,
@@ -45,9 +46,11 @@ import { MermaidDiagram } from '@/editor/mermaid-diagram'
 import { NoteEditor, type NoteEditorHandle } from '@/editor/note-editor'
 import { useResourceCollection } from '@/editor/use-resource-collection'
 import { resolveAssetFileLink, useAssetPersistence } from '@/editor/use-asset-persistence'
+import { LinkPeek, type LinkPeekRequest } from '@/components/link-peek'
 import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useEditorAutocomplete } from '@/editor/use-editor-autocomplete'
 import { useNotePaneDocument } from '@/components/use-note-pane-document'
+import { useNoteTypedPropertiesPending } from '@/lib/tags/use-note-typed-properties'
 import { TagActionsMenu } from '@/editor/tag-actions-menu'
 import { useTagActions } from '@/editor/use-tag-actions'
 import { AutocompleteBlurDismiss } from '@/editor/autocomplete-blur-dismiss'
@@ -64,6 +67,7 @@ import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
+import { useInlineTitleRename } from '@/editor/use-inline-title-rename'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
 import { HeadingFolds } from '@/editor/heading-folds'
@@ -80,6 +84,8 @@ import { useTemplateSlashItems } from '@/editor/use-template-slash-items'
 import { EmbeddedBase } from '@/components/notes/embedded-base'
 import { EmbedFence } from '@/components/notes/embed-fence'
 import { LinkLayoutMenu } from '@/editor/link-layout-menu'
+import { LinkMentions } from '@/editor/link-mentions'
+import { YouTubePreviews } from '@/editor/youtube-previews'
 import { EmbeddedNote } from '@/components/notes/embedded-note'
 import { NoteAppearance } from '@/components/notes/note-appearance'
 import { useNoteAppearanceEdit } from '@/components/notes/use-note-appearance-edit'
@@ -92,7 +98,6 @@ import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
 import { useNoteSearchQuery, useNoteSearchReport } from '@/providers/note-find-provider'
 import { useSettings } from '@/providers/settings-provider'
-import { useTabsInSidebar } from '@/providers/sidebar-provider'
 import { useRouter } from '@/routing/router'
 import { useEntryCaret } from '@/editor/use-entry-caret'
 
@@ -246,7 +251,10 @@ export function NotePaneComponent({
   // Named by a date or a week, never a title: no title placeholder, no
   // icon or cover editing, no contact suggestion.
   const periodicNote = dailyNote || weeklyWeek !== null
-  const tabsInSidebar = useTabsInSidebar()
+  // A typed note's fields sit between its title and body (EditorNoteProperties
+  // below): the note waits for them so they never push the body down after it
+  // has appeared.
+  const fieldsPending = useNoteTypedPropertiesPending(path, !dailyNote && !isTemplatePath(path))
   const { resolveImageUrl, resolveAssetOpenPath, openAsset, saveFile, resolveFileInfo, saveError } =
     useAssetPersistence(generation, path)
   const resources = useResourceCollection(generation, path, document.header, saveFile)
@@ -263,6 +271,13 @@ export function NotePaneComponent({
     resolveImageUrl,
     resolveAssetOpenPath,
   })
+  // A force-clicked (or ⌥-clicked) `[[link]]` opens its note in a card here.
+  const [peek, setPeek] = useState<LinkPeekRequest | null>(null)
+  const peekLink = useCallback(
+    (target: string, anchor: HTMLElement) => setPeek({ target, anchor }),
+    [],
+  )
+  const closePeek = useCallback(() => setPeek(null), [])
   const openEmbeddedFile = useCallback(
     (href: string) => {
       const assetPath = resolveAssetOpenPath(href)
@@ -291,10 +306,18 @@ export function NotePaneComponent({
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
   // The tab strip's rule, so the tab and the drawn title never disagree.
   const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
+  const renameInlineTitle = useInlineTitleRename(
+    path,
+    generation,
+    document.header,
+    document.renameFile,
+  )
+  // A day's note is linked by its date, indexed yet or not (a day written a
+  // moment ago still takes a moved block and its block links).
   const noteLinkTarget =
-    noteRow === null
-      ? null
-      : (noteRow.dailyDate ?? (noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title)))
+    dailyDate ??
+    noteRow?.dailyDate ??
+    (noteRow === null || noteRow.title === '' ? null : wikiLinkTargetForTitle(noteRow.title))
   const openMovedTo = useCallback(
     (movedTo: string) => navigate({ kind: 'note', path: movedTo }),
     [navigate],
@@ -522,7 +545,7 @@ export function NotePaneComponent({
     [embedHost, privateNote],
   )
 
-  if (document.status === 'loading') {
+  if (document.status === 'loading' || fieldsPending) {
     // Keep fast local reads invisible; a genuinely slow read gets a layout
     // skeleton instead of collapsing the editor's reserved space.
     return (
@@ -613,8 +636,7 @@ export function NotePaneComponent({
         onCoverChange={editableAppearance?.setCover}
         uploadCover={editableAppearance === null ? undefined : saveFile}
         onCoverPositionChange={editableAppearance?.setCoverPosition}
-        // With the tabs in the sidebar the bar above already names the folder.
-        breadcrumbPath={periodicNote || tabsInSidebar || !showBreadcrumb ? undefined : path}
+        breadcrumbPath={periodicNote || !showBreadcrumb ? undefined : path}
         flushCover={weeklyWeek === null}
       />
 
@@ -684,7 +706,13 @@ export function NotePaneComponent({
         resolveFileInfo={resolveFileInfo}
         onWikiLinkClick={onWikiLinkClick}
         onNoteLinkClick={onNoteLinkClick}
-        {...(generation !== null && !isTouchEditorSurface() ? { renderWikilinkHoverCard } : {})}
+        {...(generation !== null && !isTouchEditorSurface()
+          ? // The peek replaces the hover card while it is open.
+            {
+              ...(peek === null ? { renderWikilinkHoverCard } : {}),
+              onWikiLinkPeek: peekLink,
+            }
+          : {})}
         onTagClick={onTagClick}
         onWikilinkSearch={onWikilinkSearch}
         onTagSearch={onTagSearch}
@@ -729,13 +757,20 @@ export function NotePaneComponent({
             note previews nothing — and an unresolved row counts as private,
             the same fail-closed rule the AI menu applies. */}
         <LinkPreviewCards enabled={noteRow?.isPrivate === false} />
+        <LinkMentions enabled={noteRow?.isPrivate === false} />
+        <YouTubePreviews />
         <VaultMedia resolveUrl={resolveImageUrl} openFile={openEmbeddedFile} />
         <IframeCards />
         <LinkLayoutMenu />
         {/* A note named only by its file or its frontmatter `title:` still
-            opens under its name. Periodic notes are titled by their date. */}
+            opens under its name, and renames there. Periodic notes are
+            titled by their date. */}
         {!periodicNote ? (
-          <NoteInlineTitle title={inlineTitle} indexedName={noteRow?.title ?? null} />
+          <NoteInlineTitle
+            title={inlineTitle}
+            indexedName={noteRow?.title ?? null}
+            rename={renameInlineTitle}
+          />
         ) : null}
         <NoteTitleIcon
           header={document.header}
@@ -754,7 +789,9 @@ export function NotePaneComponent({
         {/* Touch only: the gutter grip is pointer-only and pinned off there,
             so the sideways swipe is the only block-structure gesture a thumb
             has. */}
-        {isTouchEditorSurface() ? <BlockSwipeGestures onAskAi={aiMenu.openMenu} /> : null}
+        {isTouchEditorSurface() ? (
+          <BlockSwipeGestures onAskAi={aiMenu.openMenu} dateFormat={settings.dateFormat} />
+        ) : null}
         {/* Pointer only: the grip drag knocks the trackpad as it snaps. */}
         {isTouchEditorSurface() ? null : <BlockDragHaptics />}
         {/* Every surface: a sub page reads as a card, a tap zooms into it. */}
@@ -805,6 +842,7 @@ export function NotePaneComponent({
       ) : null}
 
       {assetViewer}
+      {peek !== null ? <LinkPeek key={peek.target} request={peek} onClose={closePeek} /> : null}
     </div>
   )
 }

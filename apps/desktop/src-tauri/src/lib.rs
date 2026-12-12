@@ -31,6 +31,8 @@ mod devtools;
 mod diagnostics;
 mod error;
 mod flavor;
+#[cfg(target_os = "macos")]
+mod frame_rate;
 mod fs;
 mod git;
 mod graph_gitignore;
@@ -80,11 +82,6 @@ mod embed;
 mod embed_batch;
 #[cfg(all(test, desktop, target_os = "macos"))]
 mod embed_bench;
-#[cfg(desktop)]
-mod pty;
-#[cfg(mobile)]
-#[path = "pty_mobile.rs"]
-mod pty;
 #[cfg(desktop)]
 mod watcher;
 #[cfg(mobile)]
@@ -272,6 +269,10 @@ pub fn run() {
                 if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     return;
                 }
+                // Every window's webview draws at the screen's refresh rate,
+                // not WebKit's 60 fps pacing (frame_rate.rs).
+                #[cfg(target_os = "macos")]
+                frame_rate::unlock(webview);
                 match settings::load_settings() {
                     Ok(doc) => liquid_glass::sync_from_settings(webview.app_handle(), &doc),
                     Err(err) => tracing::warn!(error = ?err, "settings load failed; Liquid Glass was not applied"),
@@ -366,7 +367,6 @@ pub fn run() {
         .manage(remote_mcp::RemoteMcpState::default())
         .manage(agent_cli::AgentCliStdinState::default())
         .manage(browser::BrowserState::default())
-        .manage(pty::PtyState::default())
         .manage(runtime::AgentRunLockState::default())
         .manage(routine_script::RoutineScriptState::default())
         .invoke_handler(tauri::generate_handler![
@@ -540,6 +540,7 @@ pub fn run() {
             agent_activity::agent_activity_since,
             git::git_agent_writes,
             git::git_agent_writes_clear,
+            git::git_agent_writes_record,
             git::git_fetch,
             git::git_merge_remote,
             git::git_sync_deletions,
@@ -562,11 +563,6 @@ pub fn run() {
             browser::browser_embed_reload,
             browser::browser_embed_open,
             browser::browser_embed_read,
-            pty::pty_open,
-            pty::pty_write,
-            pty::pty_ack,
-            pty::pty_resize,
-            pty::pty_close,
             windows::quick_capture_show,
             windows::quick_capture_hide,
             windows::window_bootstrap,
@@ -688,16 +684,14 @@ pub fn run() {
                 }
             }
             // Last stop before the process goes away: every helper Kore
-            // started — agent CLI runs with their MCP servers, open
-            // terminals with whatever is running inside them — dies with the
-            // app. Orphaned subtrees would otherwise keep their memory for
+            // started — agent CLI runs with their MCP servers, routine
+            // scripts — dies with the app. Orphaned subtrees would otherwise keep their memory for
             // as long as the user's session lasts, with no window left to
             // stop them from (see `process_tree`).
             tauri::RunEvent::Exit => {
                 app.state::<routine_script::RoutineScriptState>().cancel_all();
                 app.state::<agent_cli::AgentCliState>().terminate_all();
                 app.state::<remote_mcp::RemoteMcpState>().shutdown();
-                app.state::<pty::PtyState>().close_all();
             }
             tauri::RunEvent::WindowEvent {
                 label,

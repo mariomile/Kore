@@ -29,6 +29,7 @@ export {
 } from './frontmatter'
 export { parseBody } from './grammar'
 export { withUndrawnDiagramsAsCode } from './preview-diagrams'
+export { clipToPreviewSource } from './preview-source'
 export {
   CALLOUT_ALIASES,
   CALLOUT_KINDS,
@@ -60,7 +61,24 @@ export {
   type LinkKind,
   type LinkKindInfo,
 } from './link-kind'
-export { embedPlayer, startSeconds, type EmbedPlayer } from './embed-player'
+export {
+  embedPlayer,
+  startSeconds,
+  youtubeApiPlayerUrl,
+  youtubeVideoRef,
+  type EmbedPlayer,
+  type YouTubeVideoRef,
+} from './embed-player'
+export {
+  clockLabel,
+  isBlockLook,
+  isPostEmbedUrl,
+  LINK_LOOKS,
+  linkLookMarkdown,
+  mentionMarkdown,
+  youtubeMomentMarkdown,
+  type LinkLook,
+} from './link-look'
 export { vaultMediaKind, type VaultMediaKind } from './vault-media'
 export { parseIframeEmbed, type IframeEmbed } from './iframe-embed'
 export {
@@ -92,6 +110,7 @@ export {
   pagePreview,
   pageTitle,
 } from './sub-page'
+export { latestDecision } from './latest-decision'
 export {
   extractHeadingSection,
   formatNoteTransclusion,
@@ -120,6 +139,8 @@ export {
   inlineTagNames,
   hasAuthoredTitle,
   fileNameNamesNote,
+  drawnNameSource,
+  type DrawnNameSource,
   firstHeadingTitle,
   authoredTitleOfSource,
   frontmatterTagNames,

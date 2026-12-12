@@ -41,9 +41,9 @@ export async function gitBlame(
   return await call('git_blame', { path, content, generation }, blameSchema)
 }
 
-/** One line's author: a named author with the commit's time, or not committed yet. */
+/** One line's author: a named author with its commit, or not committed yet. */
 export type LineAuthor =
-  | (ActivityAuthor & { readonly timeMs: number })
+  | (ActivityAuthor & { readonly timeMs: number; readonly commit: string })
   | { readonly kind: 'unsaved' }
 
 /**
@@ -64,7 +64,7 @@ export function lineAuthors(blame: NoteBlame, lineCount: number): LineAuthor[] {
       if (commit === undefined) {
         continue
       }
-      author = { ...activityAuthor(commit), timeMs: commit.timeMs }
+      author = { ...activityAuthor(commit), timeMs: commit.timeMs, commit: hunk.commit }
       named.set(hunk.commit, author)
     }
     const end = Math.min(lineCount, hunk.startLine - 1 + hunk.lines)

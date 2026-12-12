@@ -24,6 +24,7 @@ import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
 import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { isNativeShell } from '@/lib/platform'
+import { isMobileSurface } from '@/lib/platform-surface'
 import { providerFetch } from '@/lib/provider-fetch'
 import { useGraph } from '@/providers/graph-provider'
 
@@ -112,6 +113,7 @@ export function CloudSyncProvider({
         state: state.notes,
         fileState: state.files,
         isActive: windowInUse,
+        journalAgentWrites: !isMobileSurface(),
         onStatus: (next) => {
           if (!cancelled) {
             setStatus(next)

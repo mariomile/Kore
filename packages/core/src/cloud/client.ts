@@ -55,6 +55,8 @@ export interface CloudChange {
   seq: number
   /** The agent that wrote it, or null for the owner (this app, the CLI). */
   author: string | null
+  /** The reason the agent gave for the write; absent from Workers before 0.8.3. */
+  why?: string | null
 }
 
 /** A page of the change feed after a cursor. */
@@ -81,6 +83,15 @@ export type CloudWriteResult =
 
 /** Why Kore Cloud held a deletion back (see `MASS_DELETION_REASON` in the Worker). */
 export const MASS_DELETION_REASON = 'massDeletion'
+
+/** The paths in a push's results that Kore Cloud held back as part of a mass deletion. */
+export function heldPaths(
+  results: readonly { path: string; status: string; reason?: string }[],
+): string[] {
+  return results.flatMap((result) =>
+    result.status === 'rejected' && result.reason === MASS_DELETION_REASON ? [result.path] : [],
+  )
+}
 
 /** A push's results; `paused` when deletions wait for the user's yes. */
 export interface CloudPushResult {

@@ -7,11 +7,12 @@ import { setBridge, upsertFrontmatter } from '@kore/core'
 import { PaletteProvider, usePalette } from '@/components/command-palette/palette-provider'
 import { flushOpenDocuments } from '@/editor/open-documents'
 import type { NoteEditorHandle } from '@/editor/note-editor'
-import { RouterProvider } from '@/routing/router'
+import { RouterProvider, useRouter } from '@/routing/router'
 import type { Route } from '@/routing/route'
 import { setPlatformSurface } from '@/lib/platform-surface'
 import '@/test-utils/locator'
 import { RouteContent } from './route-content'
+import { NavigateArrows } from './sidebar/navigate-arrows'
 import { act } from '@/test-utils/act'
 
 /**
@@ -375,5 +376,87 @@ describe('RouteContent', () => {
       }),
     )
     await view.unmount()
+  })
+
+  describe('two-finger swipe back', () => {
+    let router: ReturnType<typeof useRouter> | null = null
+    function RouterGrab(): null {
+      router = useRouter()
+      return null
+    }
+
+    async function onNoteB(): Promise<HTMLElement> {
+      files['notes/a.md'] = '# A\n'
+      files['notes/b.md'] = '# B\n'
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      await render(
+        <QueryClientProvider client={client}>
+          <RouterProvider initialRoute={{ kind: 'note', path: 'notes/a.md' }}>
+            <PaletteProvider>
+              <RouteContent />
+              <NavigateArrows />
+              <RouterGrab />
+            </PaletteProvider>
+          </RouterProvider>
+        </QueryClientProvider>,
+      )
+      await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
+      act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+      await expect.element(page.getByLabelText('Editing notes/b.md')).toBeVisible()
+      return document.querySelector<HTMLElement>('[data-swipe]')!
+    }
+
+    function swipe(surface: HTMLElement, distance: number): void {
+      for (let moved = 0; moved < distance; moved += 50) {
+        surface.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -50, deltaY: 0 }))
+      }
+    }
+
+    it('slides the page over the live previous note and goes back past a third', async () => {
+      const surface = await onNoteB()
+      swipe(surface, surface.clientWidth / 2)
+      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
+      // The note Back lands on is kept warm and drawn under the page.
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-warm-note="notes/a.md"]')?.className).toContain(
+          'absolute',
+        ),
+      )
+      // The page on screen moves by its own transform, the surface's style
+      // untouched, so a swipe frame restyles nothing else in the pane.
+      await vi.waitFor(() =>
+        expect(
+          surface.querySelector<HTMLElement>(':scope > .kore-swipe-page')?.style.transform,
+        ).toMatch(/^translate3d\(/),
+      )
+      expect(surface.getAttribute('style')).toBeNull()
+      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
+      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
+      await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
+    })
+
+    it('slides home when let go before a third, staying on the page', async () => {
+      const surface = await onNoteB()
+      swipe(surface, 100)
+      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('dragging'))
+      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
+      expect(router!.route).toEqual({ kind: 'note', path: 'notes/b.md' })
+    })
+
+    it('lists the pages behind on a right-click of the back arrow', async () => {
+      await onNoteB()
+      await page.getByRole('button', { name: 'Go back' }).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'A' }).click()
+      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
+    })
+
+    it('ignores vertical scrolling and pinches', async () => {
+      const surface = await onNoteB()
+      surface.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -10, deltaY: 80 }))
+      surface.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, deltaX: -80, deltaY: 0, ctrlKey: true }),
+      )
+      expect(surface.dataset['swipe']).toBe('idle')
+    })
   })
 })

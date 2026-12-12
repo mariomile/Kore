@@ -18,7 +18,7 @@ import { memoryCloudSyncState } from './sync-state'
 class FakeCloud implements CloudSyncApi {
   notes = new Map<
     string,
-    { source: string | null; version: number; seq: number; author: string | null }
+    { source: string | null; version: number; seq: number; author: string | null; why?: string }
   >()
   seq = 0
   pauseDeletionsOver = Infinity
@@ -157,6 +157,27 @@ describe('cloud sync', () => {
     expect(written).toEqual(['n.md'])
   })
 
+  it("announces an agent's write, with its reason, before it reaches disk", async () => {
+    const heard: { writes: unknown; onDisk: string | undefined }[] = []
+    sync = createCloudSync({
+      cloud,
+      files: disk,
+      state: memoryCloudSyncState(),
+      role: 'owner',
+      onAgentWrites: async (writes) => {
+        heard.push({ writes, onDisk: disk.notes.get('n.md')?.source })
+      },
+    })
+    await edit('n.md', '# N\n')
+    cloud.write('n.md', '# N\n\nfrom Claude\n', 'Claude')
+    cloud.notes.get('n.md')!.why = 'Logged the call'
+    await sync.pull()
+    await sync.pull()
+    expect(heard).toEqual([
+      { writes: [{ agent: 'Claude', path: 'n.md', why: 'Logged the call' }], onDisk: '# N\n' },
+    ])
+  })
+
   it('merges a note changed on both sides and sends the merge back', async () => {
     await edit('n.md', '# N\n\nfirst\n\nsecond\n')
     cloud.write('n.md', '# N\n\nfirst from Claude\n\nsecond\n', 'Claude')
@@ -208,6 +229,7 @@ describe('cloud sync', () => {
       direction: 'incoming',
       deleted: 25,
       tracked: 30,
+      paths: Array.from({ length: 25 }, (_, n) => `${n}.md`),
     })
     expect(disk.notes.size).toBe(30)
     await sync.confirmDeletions()
@@ -222,10 +244,58 @@ describe('cloud sync', () => {
     disk.notes.clear()
     sync.localChanged(['a.md', 'b.md'])
     await sync.flush()
-    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'outgoing', deleted: 2 })
+    expect(statuses.at(-1)).toMatchObject({
+      state: 'paused',
+      direction: 'outgoing',
+      deleted: 2,
+      paths: ['a.md', 'b.md'],
+    })
     expect(cloud.source('a.md')).toBe('# A\n')
     await sync.confirmDeletions()
     expect(cloud.source('a.md')).toBeNull()
+  })
+
+  it('holds a mass deletion as one set instead of sending it batch by batch', async () => {
+    for (let n = 0; n < 400; n += 1) {
+      disk.put(`${n}.md`, `# ${n}\n`)
+      sync.localChanged([`${n}.md`])
+    }
+    await sync.flush()
+    for (let n = 0; n < 120; n += 1) {
+      disk.notes.delete(`${n}.md`)
+      sync.localChanged([`${n}.md`])
+    }
+    await edit('kept.md', '# Kept\n')
+    expect(statuses.at(-1)).toEqual({
+      state: 'paused',
+      direction: 'outgoing',
+      deleted: 120,
+      tracked: 400,
+      paths: Array.from({ length: 120 }, (_, n) => `${n}.md`),
+    })
+    expect([...cloud.notes.values()].filter((note) => note.source === null)).toHaveLength(0)
+    expect(cloud.source('kept.md')).toBe('# Kept\n')
+    await sync.confirmDeletions()
+    expect(cloud.source('0.md')).toBeNull()
+    expect(cloud.source('119.md')).toBeNull()
+  })
+
+  it('keeps held deletions here when Kore Cloud would take them later', async () => {
+    await edit('a.md', '# A\n')
+    await edit('b.md', '# B\n')
+    cloud.pauseDeletionsOver = 1
+    disk.notes.clear()
+    sync.localChanged(['a.md', 'b.md'])
+    await sync.flush()
+    // The server's window has passed: it would take them now.
+    cloud.pauseDeletionsOver = Infinity
+    await sync.pull()
+    await sync.reconcile()
+    expect(cloud.source('a.md')).toBe('# A\n')
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'outgoing', deleted: 2 })
+    await sync.confirmDeletions()
+    expect(cloud.source('a.md')).toBeNull()
+    expect(cloud.source('b.md')).toBeNull()
   })
 
   it('on the first sync keeps this Mac’s text over its own older upload, and merges an agent’s', async () => {

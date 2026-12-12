@@ -21,11 +21,6 @@ import { listFiles, readNote } from '../graph/commands'
 /** The vault directory user-taught skills live under. */
 export const AGENT_SKILLS_DIR = 'agents/skills'
 
-/** Graph-relative path of one skill file. */
-export function agentSkillPath(slug: string): string {
-  return `${AGENT_SKILLS_DIR}/${slug}.md`
-}
-
 /** Most skills the prompt catalog lists (token budget; A→Z wins past it). */
 export const VAULT_SKILLS_MAX = 30
 

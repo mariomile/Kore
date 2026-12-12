@@ -199,7 +199,7 @@ interface HiddenSectionsMenuProps {
 /** The way back for hidden sections: a quiet footer line with a menu of them. */
 function HiddenSectionsMenu({ sections, onShow }: HiddenSectionsMenuProps): ReactElement {
   return (
-    <div className="px-3.5">
+    <div className="px-4">
       <DropdownMenu>
         <DropdownMenuTrigger
           render={

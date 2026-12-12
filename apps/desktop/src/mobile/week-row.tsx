@@ -1,6 +1,7 @@
 import { memo, useState, type ReactElement } from 'react'
 import { format } from 'date-fns'
 import { addDaysIso, parseIsoDate } from '@/lib/dates'
+import type { DayDropTargetProps } from '@/hooks/use-day-drop'
 import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/haptics'
 
@@ -15,6 +16,10 @@ interface WeekRowProps {
   dailyNoteDates: ReadonlySet<string>
   /** Select a day — drives the carousel and the route. */
   onSelect: (date: string) => void
+  /** While a block is carried out of a note, what makes a day take it. */
+  dropTarget?: ((date: string) => DayDropTargetProps | undefined) | undefined
+  /** The day under the carried block, when it falls in this week. */
+  hotDay?: string | null | undefined
 }
 
 /**
@@ -31,6 +36,8 @@ function WeekRowComponent({
   todayDay,
   dailyNoteDates,
   onSelect,
+  dropTarget,
+  hotDay,
 }: WeekRowProps): ReactElement {
   const days = Array.from({ length: 7 }, (_, index) => addDaysIso(weekStart, index))
   const selectedIndex = selectedDay ? days.indexOf(selectedDay) : -1
@@ -77,9 +84,11 @@ function WeekRowComponent({
         const selected = day === selectedDay
         const isToday = day === todayDay
         const hasDailyNote = dailyNoteDates.has(day)
+        const hot = day === hotDay
         return (
           <button
             key={day}
+            {...dropTarget?.(day)}
             type="button"
             aria-label={`${format(parseIsoDate(day), 'EEEE, MMMM do')}${hasDailyNote ? ', has daily note' : ''}`}
             aria-current={selected ? 'date' : undefined}
@@ -98,6 +107,9 @@ function WeekRowComponent({
                 selected && 'font-semibold text-primary-foreground',
                 !selected && isToday && 'font-semibold text-primary',
                 !selected && !isToday && 'text-text',
+                // A carried block over this day: it swells, as in the Mac's day drop.
+                'transition-[transform,background-color,color] ease-swift motion-reduce:transition-none',
+                hot && 'scale-110 bg-accent-fill font-semibold text-text-on-brand shadow-sm',
               )}
             >
               {format(parseIsoDate(day), 'd')}

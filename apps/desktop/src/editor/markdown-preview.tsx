@@ -11,7 +11,9 @@ import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { toggleCalloutFromClick } from '@/editor/callout-dom'
 import { useCalloutDom } from '@/editor/use-callout-dom'
 import { useDateChipDom } from '@/editor/use-date-chip-dom'
-import { useOpenExternalLink } from '@/editor/open-external-link'
+import { useMentionDom } from '@/editor/use-mention-dom'
+import { isOpenableExternalUrl, useOpenExternalLink } from '@/editor/open-external-link'
+import { isDeepLinkUrl } from '@/lib/deep-links/parse'
 import { cn } from '@/lib/utils'
 import { resolveWikiEmbed } from '@/editor/resolve-wiki-embed'
 import { resolveWikilink } from '@/editor/resolve-wikilink'
@@ -44,6 +46,11 @@ interface MarkdownPreviewProps {
    */
   onWikiLinkClick?: (options: { target: string; openInSplit: boolean }) => void
   /**
+   * A Markdown link with no web address (`[Plan](Active/Plan.md)`, a path on
+   * disk): a note link the host resolves. Omitted, such a link does nothing.
+   */
+  onNoteLinkClick?: (options: { href: string; openInSplit: boolean }) => void
+  /**
    * Whether rendered links, images, and task checkboxes can be activated
    * (default true). A passive preview renders no anchors, focusable controls,
    * or remote embeds.
@@ -69,6 +76,7 @@ export function MarkdownPreview({
   content,
   resolveImageUrl,
   onWikiLinkClick,
+  onNoteLinkClick,
   interactive = true,
   dateFormat,
   postEmbeds,
@@ -80,9 +88,11 @@ export function MarkdownPreview({
   // whole tree).
   const resolveRef = useRef(resolveImageUrl)
   const navigateRef = useRef(onWikiLinkClick)
+  const noteLinkRef = useRef(onNoteLinkClick)
   useEffect(() => {
     resolveRef.current = resolveImageUrl
     navigateRef.current = onWikiLinkClick
+    noteLinkRef.current = onNoteLinkClick
   })
 
   // Hosts either always pass the handler (chat) or never do (palette
@@ -109,6 +119,23 @@ export function MarkdownPreview({
     [],
   )
 
+  const onLinkClickStable = useCallback<typeof openExternalLink>(
+    (payload) => {
+      const noteLink = noteLinkRef.current
+      if (
+        noteLink !== undefined &&
+        !isDeepLinkUrl(payload.href) &&
+        !isOpenableExternalUrl(payload.href)
+      ) {
+        payload.event.preventDefault()
+        noteLink({ href: payload.href, openInSplit: payload.mod })
+        return
+      }
+      openExternalLink(payload)
+    },
+    [openExternalLink],
+  )
+
   // `^id` markers are Obsidian anchors, never text a reader sees (Plan 33 C3).
   const markdown = useMemo(
     () => withUndrawnDiagramsAsCode(separateCalloutTitles(withoutBlockIds(content))),
@@ -118,6 +145,9 @@ export function MarkdownPreview({
   // Dates first: a callout stamps its title by the text it reads, so the
   // date chips must already be in that text or the stamp goes stale.
   useDateChipDom(hostRef, dateFormat)
+  // Favicons are a request to each linked site: only where the host lets
+  // embeds fetch (its privacy gate).
+  useMentionDom(hostRef, postEmbeds !== undefined)
   // A passive preview can't be clicked open, so it shows folded callouts open.
   useCalloutDom(hostRef, interactive)
 
@@ -161,7 +191,7 @@ export function MarkdownPreview({
           resolveYouTubeVideo={embeds.resolveYouTubeVideo}
           resolveWikiEmbed={resolveWikiEmbed}
           resolveWikilink={resolveWikilink}
-          {...(interactive ? { onLinkClick: openExternalLink } : {})}
+          {...(interactive ? { onLinkClick: onLinkClickStable } : {})}
           {...(navigates ? { onWikilinkClick: onWikilinkClickStable } : {})}
           className={cn('kore-editor', className)}
         />

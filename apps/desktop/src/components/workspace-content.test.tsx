@@ -3,7 +3,6 @@ import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { GraphInfo } from '@kore/core'
-import type { ContextPanel } from '@/components/context-sidebar/context-panel'
 import type { ContextSidebarTarget } from '@/components/context-sidebar/sidebar-route'
 import type { Route } from '@/routing/route'
 
@@ -11,14 +10,12 @@ interface WorkspaceState {
   collapsed: boolean
   contextCollapsed: boolean
   target: ContextSidebarTarget | null
-  openedPanels: ContextPanel[]
 }
 
 const workspaceState = vi.hoisted<WorkspaceState>(() => ({
   collapsed: false,
   contextCollapsed: false,
   target: { kind: 'daily', date: '2026-07-11' },
-  openedPanels: [],
 }))
 const trafficLights = vi.hoisted(() => ({ inset: false }))
 const routerState = vi.hoisted(() => ({
@@ -42,6 +39,13 @@ vi.mock('@/components/context-sidebar/daily-events-section', () => ({
 }))
 vi.mock('@/components/context-sidebar/note-context-sidebar', () => ({
   NoteContextSidebar: ({ path }: { path: string }) => <div data-testid="note-context">{path}</div>,
+}))
+// The rail's page headers read the index; their own tests cover them.
+vi.mock('@/components/context-sidebar/rail-header', () => ({
+  RailHeader: () => null,
+  NoteRailHeader: () => null,
+  DailyRailHeader: () => null,
+  FolderRailHeader: () => null,
 }))
 vi.mock('@/components/embeddings-sync', () => ({ EmbeddingsSync: () => null }))
 vi.mock('@/components/agent-routines-runner', () => ({ AgentRoutinesRunner: () => null }))
@@ -112,11 +116,10 @@ vi.mock('@/providers/sidebar-provider', () => ({
     contextCollapsed: workspaceState.contextCollapsed,
     toggleContextSidebar: vi.fn(),
     toggleFocusMode: vi.fn(),
-    contextPanels: { opened: workspaceState.openedPanels, active: 'details' },
-    openContextPanel: vi.fn(),
-    closeContextPanel: vi.fn(),
     setContextRailAvailable,
   }),
+  // The tab strip, the sidebar and the context card read the setting.
+  useTabsInSidebar: () => false,
 }))
 // The asides mount resize handles, which read the persisted widths. The
 // query key rides along for modules deeper in the import graph (graph boot).
@@ -144,7 +147,6 @@ beforeEach(async () => {
   workspaceState.collapsed = false
   workspaceState.contextCollapsed = false
   workspaceState.target = { kind: 'daily', date: '2026-07-11' }
-  workspaceState.openedPanels = []
   trafficLights.inset = false
   routerState.route = { kind: 'today' }
   // The context sidebar is `hidden lg:block`, so it only renders on a
@@ -208,20 +210,19 @@ describe('WorkspaceContent', () => {
     await expect.element(view.getByTestId('workspace-collapsed-rail')).toBeInTheDocument()
     await expect.element(view.getByRole('complementary', { name: 'Context' })).toBeInTheDocument()
 
-    // …and vice versa; both hidden swap to their slim icon strips.
+    // …and vice versa, except a closed right rail leaves no strip behind:
+    // its toggle lives in the tab band.
     workspaceState.collapsed = false
     workspaceState.contextCollapsed = true
     await view.rerender(<WorkspaceContent graph={GRAPH} />)
     await expect.element(view.getByRole('complementary', { name: 'Workspace' })).toBeInTheDocument()
     expect(view.getByRole('complementary', { name: 'Context' }).query()).toBeNull()
-    await expect.element(view.getByTestId('context-collapsed-rail')).toBeInTheDocument()
 
     workspaceState.collapsed = true
     await view.rerender(<WorkspaceContent graph={GRAPH} />)
     expect(view.getByRole('complementary', { name: 'Workspace' }).query()).toBeNull()
     expect(view.getByRole('complementary', { name: 'Context' }).query()).toBeNull()
     await expect.element(view.getByTestId('workspace-collapsed-rail')).toBeInTheDocument()
-    await expect.element(view.getByTestId('context-collapsed-rail')).toBeInTheDocument()
 
     workspaceState.collapsed = false
     workspaceState.contextCollapsed = false
@@ -229,7 +230,6 @@ describe('WorkspaceContent', () => {
     await expect.element(view.getByRole('complementary', { name: 'Workspace' })).toBeInTheDocument()
     await expect.element(view.getByRole('complementary', { name: 'Context' })).toBeInTheDocument()
     expect(view.getByTestId('workspace-collapsed-rail').query()).toBeNull()
-    expect(view.getByTestId('context-collapsed-rail').query()).toBeNull()
   })
 
   it('collapsing the context rail hides ordinary note context too', async () => {
@@ -268,7 +268,7 @@ describe('WorkspaceContent', () => {
     expect(setContextRailAvailable).toHaveBeenLastCalledWith(false)
   })
 
-  it('keeps balanced sunken gutters beside the collapsed icon rails', async () => {
+  it('runs the card to the window gutter when the right rail is closed', async () => {
     workspaceState.collapsed = true
     workspaceState.contextCollapsed = true
     const view = await render(<WorkspaceContent graph={GRAPH} />)
@@ -276,25 +276,22 @@ describe('WorkspaceContent', () => {
 
     const card = view.getByTestId('note-pane-gutter').element().firstElementChild
     const leftRail = view.getByTestId('workspace-collapsed-rail').element()
-    const rightRail = view.getByTestId('context-collapsed-rail').element()
     const cardRect = card!.getBoundingClientRect()
     const leftRect = leftRail.getBoundingClientRect()
-    const rightRect = rightRail.getBoundingClientRect()
     expect(Math.round(leftRect.left)).toBe(0)
     expect(Math.round(cardRect.left - leftRect.right)).toBe(8)
-    expect(Math.round(rightRect.left - cardRect.right)).toBe(8)
-    expect(Math.round(window.innerWidth - rightRect.right)).toBe(0)
+    // No empty column on the right: the card keeps only the window's gutter.
+    expect(Math.round(window.innerWidth - cardRect.right)).toBe(8)
     expect(Math.round(window.innerHeight - cardRect.bottom)).toBe(8)
-    // The icons centre on the sunken column the eye sees (rail + gutter),
-    // not on the rail's own box.
-    const contentCentre = (rail: Element, rect: DOMRect): number => {
-      const style = getComputedStyle(rail)
-      const left = rect.left + parseFloat(style.paddingLeft)
-      const right = rect.right - parseFloat(style.paddingRight)
-      return (left + right) / 2
-    }
-    expect(contentCentre(leftRail, leftRect)).toBe(cardRect.left / 2)
-    expect(contentCentre(rightRail, rightRect)).toBe((cardRect.right + window.innerWidth) / 2)
+    // The left icons centre on the sunken column the eye sees (rail + gutter).
+    const style = getComputedStyle(leftRail)
+    const centre =
+      (leftRect.left +
+        parseFloat(style.paddingLeft) +
+        leftRect.right -
+        parseFloat(style.paddingRight)) /
+      2
+    expect(centre).toBe(cardRect.left / 2)
   })
 
   it('puts the title-bar line at the window top even while the traffic lights show', async () => {

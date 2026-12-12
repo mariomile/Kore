@@ -230,8 +230,7 @@ function withMissingInDefaultPlace<T>(ordered: readonly T[], defaults: readonly 
  * The workspace sidebar's primary navigation (Daily notes, All notes, Tasks,
  * Chat, Graph, and Memory, shown only in a cyber-brain vault), in the
  * order the user dragged them into. Same closed-set contract as {@link sidebarSectionsSchema}: the rows live in the app, this
- * key only records their arrangement. The terminal is not a row: it opens as
- * a tab from the tab strip's "+" menu.
+ * key only records their arrangement.
  */
 // No "New note" entry: the tab strip's "+" and Mod-N already create one.
 const sidebarNavEnum = z.enum(['daily', 'allNotes', 'tasks', 'chat', 'graph', 'memory'])
@@ -293,13 +292,15 @@ export const hiddenSidebarItemsSchema = z
  * The Details panel's sections (the right rail's note and daily context), by
  * the id their stored arrangement is written in. One closed set across note
  * and daily routes: each route renders the subset it has, in this order
- * unless the user moved them. Events and On this day only exist on a day; tasks, outline and
- * the local graph only on a note.
+ * unless the user moved them. Events and On this day only exist on a day; tasks, the latest decision,
+ * the agents that worked on it, outline and the local graph only on a note.
  */
 const detailsSectionEnum = z.enum([
   'events',
   'onThisDay',
   'tasks',
+  'decision',
+  'agents',
   'outline',
   'localGraph',
   'publishedUrl',
@@ -316,7 +317,8 @@ export const DETAILS_SECTION_IDS: readonly DetailsSection[] = detailsSectionEnum
 /**
  * The stored Details order, normalized the same way as
  * {@link sidebarSectionsSchema}: a complete list, unknown and duplicate
- * entries dropped, unmentioned sections appended in default order.
+ * entries dropped, and each unmentioned section placed after the one it
+ * follows by default.
  */
 export const detailsSectionsSchema = z
   .array(z.unknown())
@@ -329,7 +331,15 @@ export const detailsSectionsSchema = z
         ordered.push(parsed.data)
       }
     }
-    return [...ordered, ...DETAILS_SECTION_IDS.filter((id) => !ordered.includes(id))]
+    // A section the stored order does not mention (one a later version added)
+    // lands after the section it follows by default, not at the bottom.
+    for (const [index, id] of DETAILS_SECTION_IDS.entries()) {
+      if (!ordered.includes(id)) {
+        const previous = index === 0 ? -1 : ordered.indexOf(DETAILS_SECTION_IDS[index - 1]!)
+        ordered.splice(previous + 1, 0, id)
+      }
+    }
+    return ordered
   })
 
 /**

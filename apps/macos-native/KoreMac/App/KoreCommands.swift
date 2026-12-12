@@ -20,6 +20,7 @@ struct KoreCommands: Commands {
             Button("Today") { session.go(.today) }.keyboardShortcut("d")
             Button("All Notes") { session.go(.allNotes) }.keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Tasks") { session.go(.tasks) }.keyboardShortcut("t", modifiers: [.command, .shift])
+            Button("Chat") { session.go(.chat) }.keyboardShortcut("c", modifiers: [.command, .shift])
             Button("Graph") { session.go(.graph) }.keyboardShortcut("g", modifiers: [.command, .shift])
             Divider()
             Button("Back") { session.goBack() }.keyboardShortcut("[")

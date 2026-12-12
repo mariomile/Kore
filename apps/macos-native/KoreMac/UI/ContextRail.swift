@@ -25,6 +25,8 @@ struct ContextRail: View {
             } else {
                 RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
             }
+        case .chat:
+            ChatRail()
         case .tasks, .graph:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
@@ -317,6 +319,45 @@ extension ContextRail {
             rest = rest[close.upperBound...]
         }
         out += AttributedString(String(rest))
+        return out
+    }
+}
+
+/// The chat's rail (chat context panel): the notes this conversation read,
+/// changed or named, newest first; a click opens one.
+private struct ChatRail: View {
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let notes = self.notes
+        if notes.isEmpty {
+            RailEmpty(icon: "Note", title: "Notes in this chat", detail: "Notes this chat reads show up here.")
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    RailHeader(icon: "Chat", title: "Notes in this chat",
+                               subtitle: "\(notes.count) note\(notes.count == 1 ? "" : "s")")
+                    RailSection(title: "Notes") {
+                        ForEach(notes) { note in
+                            RailRow(title: note.displayTitle, trailing: note.folder.isEmpty ? nil : note.folder) { session.go(.note(note.path)) }
+                        }
+                    }
+                }
+                .padding(.bottom, MacTokens.space4)
+            }
+        }
+    }
+
+    private var notes: [NoteSummary] {
+        let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let byTitle = Dictionary(store.notes.map { ($0.title.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>(), out: [NoteSummary] = []
+        for message in session.chat.current.messages.reversed() {
+            let named = message.activity.flatMap(\.paths).compactMap { byPath[$0] }
+                + MacMarkdownText.links(message.text).compactMap { byTitle[$0.lowercased()] ?? byPath[$0] ?? byPath[$0 + ".md"] }
+            for note in named where seen.insert(note.path).inserted { out.append(note) }
+        }
         return out
     }
 }

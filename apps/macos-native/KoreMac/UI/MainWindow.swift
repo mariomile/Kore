@@ -115,6 +115,7 @@ struct PageView: View {
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
         case .graph: GraphPage()
+        case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
         case .folder(let folder): NotesPage(scope: .folder(folder))
         case .type(let key): NotesPage(scope: .type(key))

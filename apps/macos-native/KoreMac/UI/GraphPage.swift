@@ -44,14 +44,21 @@ struct GraphPage: View {
                 .font(MacTokens.font(MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .fixedSize()
-            if let map {
-                Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.links) link\(map.links == 1 ? "" : "s")")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .monospacedDigit()
-                    .fixedSize()
+            // The counts give way first when the page is narrow, so the
+            // Highlight field and the switch always stay whole.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    if let map {
+                        Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.links) link\(map.links == 1 ? "" : "s")")
+                            .font(MacTokens.font(MacTokens.textXs))
+                            .foregroundStyle(MacTokens.textSecondary)
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
+                    Spacer(minLength: MacTokens.space2)
+                }
+                Spacer(minLength: MacTokens.space2)
             }
-            Spacer(minLength: MacTokens.space2)
             FilterField(text: $highlight, placeholder: "Highlight", width: 92)
             Toggle(isOn: $daily) {
                 Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)

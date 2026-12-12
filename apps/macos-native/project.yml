@@ -58,6 +58,9 @@ targets:
       - path: ../ios-native/KoreNative/Resources/Brand.xcassets
         group: Shared
         buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Logos.xcassets
+        group: Shared
+        buildPhase: resources
       - path: ../ios-native/KoreNative/Resources/Fonts
         group: Shared
         type: folder

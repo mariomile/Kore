@@ -10,6 +10,7 @@ enum MacRoute: Hashable {
     case allNotes
     case tasks
     case graph
+    case chat
     case note(String)
     case folder(String)
     case type(String)
@@ -41,6 +42,8 @@ final class MacSession {
     private(set) var active = 0
     var route: MacRoute { tabs[active].route }
 
+    /// The chat (shared with the iPhone's model), kept across pages.
+    let chat: ChatController
     var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
     }
@@ -57,6 +60,9 @@ final class MacSession {
     static let vaultKey = "kore.mac.vaultPath"
 
     init() {
+        // Claude Code joins the models before the chat reads its saved choice.
+        HostEngines.all = [ClaudeCodeEngine.host]
+        chat = ChatController()
         defer { watchKoreApp() }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
@@ -177,6 +183,7 @@ final class MacSession {
         case .allNotes: "All notes"
         case .tasks: "Tasks"
         case .graph: "Graph"
+        case .chat: chat.current.title
         case .note(let path): store?.notes.first(where: { $0.path == path })?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         case .folder(let folder): (folder as NSString).lastPathComponent
@@ -236,6 +243,7 @@ final class MacSession {
         case "all": go(.allNotes)
         case "tasks": go(.tasks)
         case "graph": go(.graph)
+        case "chat": go(.chat)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

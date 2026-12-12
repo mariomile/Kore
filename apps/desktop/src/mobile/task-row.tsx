@@ -55,7 +55,7 @@ export function MobileTaskRow({
   })
 
   return (
-    <li data-task-key={taskKey(task)} className="flex min-h-12 items-start bg-surface">
+    <li data-task-key={taskKey(task)} className="flex min-h-12 items-start">
       <button
         type="button"
         aria-label={task.checked ? `Reopen: ${label}` : `Complete: ${label}`}

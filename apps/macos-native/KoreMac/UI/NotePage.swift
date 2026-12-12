@@ -163,9 +163,11 @@ struct NoteHeader: View {
     private var coverBand: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .top) {
-                coverPicture
+                // The picture fills a band the column sizes; it never sizes the column.
+                Color.clear
                     .frame(height: Self.coverHeight)
                     .frame(maxWidth: .infinity)
+                    .overlay(alignment: coverAlignment) { coverPicture }
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
                 HStack {
                     breadcrumb
@@ -194,13 +196,13 @@ struct NoteHeader: View {
         }
     }
 
+    private var coverAlignment: Alignment { UnitPoint(x: 0.5, y: appearance.coverY / 100).alignment }
+
     @ViewBuilder private var coverPicture: some View {
-        let y = appearance.coverY / 100
         if let root, let image = appearance.coverImage(root: root) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity, maxHeight: Self.coverHeight, alignment: UnitPoint(x: 0.5, y: y).alignment)
         } else if let url = appearance.remoteCover {
             AsyncImage(url: url) { image in
                 image.resizable().aspectRatio(contentMode: .fill)

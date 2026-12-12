@@ -222,7 +222,11 @@ final class MacNoteTextView: NSTextView {
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
-        if textContainerInset != inset { textContainerInset = inset }
+        if textContainerInset != inset {
+            textContainerInset = inset
+            // The text's height moved: let the view resize, which places the footer again.
+            DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
+        }
     }
 
     override func mouseDown(with event: NSEvent) {

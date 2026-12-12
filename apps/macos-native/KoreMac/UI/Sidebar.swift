@@ -14,6 +14,7 @@ struct Sidebar: View {
             // The title bar's line: the traffic lights, then search.
             HStack(spacing: MacTokens.space2) {
                 SearchPill { session.showsQuickOpen = true }
+                AudioMemoButton()
             }
             .padding(.leading, MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space2)

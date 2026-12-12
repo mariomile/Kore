@@ -17,9 +17,10 @@ export const LAG_THRESHOLD_MS = 50
 export const SLOW_OPEN_MS = 100
 
 /**
- * A frame this long while scrolling is counted as slow in the summary: two
- * frames lost at 120 Hz, one at 60 Hz. Under {@link LAG_THRESHOLD_MS} it
- * gets no line of its own, yet a scroll full of them is not smooth.
+ * A frame this long while scrolling is counted as slow in the summary: at
+ * least one frame was lost, at 60 Hz as at 120 Hz. Under
+ * {@link LAG_THRESHOLD_MS} it gets no line of its own, yet a scroll full of
+ * them is not smooth.
  */
 export const SLOW_SCROLL_FRAME_MS = 20
 
@@ -72,13 +73,16 @@ function describeLatencies(label: string, latencies: readonly number[]): string[
   return [`${sorted.length} ${label} median ${median} ms, p95 ${p95} ms, worst ${worst} ms`]
 }
 
-/** How smoothly the page scrolled; frames over seconds is the frame rate. */
-function describeScroll(scroll: {
+/** The frames drawn while the page scrolled. */
+interface ScrollTally {
   ms: number
   frames: number
   slow: number
   worstMs: number
-}): string[] {
+}
+
+/** How smoothly the page scrolled; frames over seconds is the frame rate. */
+function describeScroll(scroll: ScrollTally): string[] {
   if (scroll.frames === 0) {
     return []
   }
@@ -89,6 +93,30 @@ function describeScroll(scroll: {
   ]
 }
 
+/** Everything measured between two summaries. */
+interface Tally {
+  readonly start: number
+  readonly latencies: Record<'key' | 'tap', number[]>
+  readonly opens: number[]
+  readonly scroll: ScrollTally
+  freezes: number
+  longestFreezeMs: number
+  /** Lag lines the per-minute cap kept out of the log. */
+  suppressed: number
+}
+
+function newTally(start: number): Tally {
+  return {
+    start,
+    latencies: { key: [], tap: [] },
+    opens: [],
+    scroll: { ms: 0, frames: 0, slow: 0, worstMs: 0 },
+    freezes: 0,
+    longestFreezeMs: 0,
+    suppressed: 0,
+  }
+}
+
 /**
  * Collects input latencies and frame gaps and decides which become log lines.
  * Every method takes `now` (milliseconds on the host's monotonic clock) and
@@ -97,19 +125,14 @@ function describeScroll(scroll: {
  * mean reading a long note's text.
  */
 export class ResponsivenessTracker {
-  private latencies: Record<'key' | 'tap', number[]> = { key: [], tap: [] }
-  private opens: number[] = []
-  private scroll = { ms: 0, frames: 0, slow: 0, worstMs: 0 }
-  private freezes = 0
-  private longestFreezeMs = 0
-  private suppressed = 0
-  private windowStart: number
+  /** What has been measured since the last summary. */
+  private tally: Tally
   private lineTimes: number[] = []
   /** End of the last freeze or delay already logged, so one stall logs once. */
   private loggedUntil = -Infinity
 
   constructor(now: number) {
-    this.windowStart = now
+    this.tally = newTally(now)
   }
 
   /**
@@ -122,7 +145,7 @@ export class ResponsivenessTracker {
     now: number,
     place: () => InputPlace,
   ): string | null {
-    this.latencies[kind].push(now - start)
+    this.tally.latencies[kind].push(now - start)
     const what = kind === 'key' ? 'a key' : 'a click'
     return this.stall(
       start,
@@ -138,7 +161,7 @@ export class ResponsivenessTracker {
    */
   recordNoteOpen(start: number, now: number, chars: () => number): string | null {
     const durationMs = now - start
-    this.opens.push(durationMs)
+    this.tally.opens.push(durationMs)
     if (durationMs < SLOW_OPEN_MS) {
       return null
     }
@@ -157,11 +180,12 @@ export class ResponsivenessTracker {
    */
   recordScrollFrame(start: number, now: number): void {
     const durationMs = now - start
-    this.scroll.ms += durationMs
-    this.scroll.frames += 1
-    this.scroll.worstMs = Math.max(this.scroll.worstMs, durationMs)
+    const scroll = this.tally.scroll
+    scroll.ms += durationMs
+    scroll.frames += 1
+    scroll.worstMs = Math.max(scroll.worstMs, durationMs)
     if (durationMs >= SLOW_SCROLL_FRAME_MS) {
-      this.scroll.slow += 1
+      scroll.slow += 1
     }
   }
 
@@ -188,32 +212,26 @@ export class ResponsivenessTracker {
    * when no input was measured in the window. Starts a new window.
    */
   summary(now: number, force = false): string | null {
-    if (!force && now - this.windowStart < SUMMARY_INTERVAL_MS) {
+    const tally = this.tally
+    if (!force && now - tally.start < SUMMARY_INTERVAL_MS) {
       return null
     }
-    const minutes = Math.max(1, Math.round((now - this.windowStart) / 60_000))
+    this.tally = newTally(now)
     const parts = [
-      ...describeLatencies('keys', this.latencies.key),
-      ...describeLatencies('clicks', this.latencies.tap),
-      ...describeLatencies('note opens', this.opens),
-      ...describeScroll(this.scroll),
+      ...describeLatencies('keys', tally.latencies.key),
+      ...describeLatencies('clicks', tally.latencies.tap),
+      ...describeLatencies('note opens', tally.opens),
+      ...describeScroll(tally.scroll),
     ]
-    const hadInput = parts.length > 0 || this.freezes > 0
-    const freezes =
-      this.freezes === 0
-        ? `no freezes over ${LAG_THRESHOLD_MS} ms`
-        : `${this.freezes} freezes over ${LAG_THRESHOLD_MS} ms, longest ${Math.round(this.longestFreezeMs)} ms` +
-          (this.suppressed > 0 ? ` (${this.suppressed} not logged)` : '')
-    this.latencies = { key: [], tap: [] }
-    this.opens = []
-    this.scroll = { ms: 0, frames: 0, slow: 0, worstMs: 0 }
-    this.freezes = 0
-    this.longestFreezeMs = 0
-    this.suppressed = 0
-    this.windowStart = now
-    if (!hadInput) {
+    if (parts.length === 0 && tally.freezes === 0) {
       return null
     }
+    const minutes = Math.max(1, Math.round((now - tally.start) / 60_000))
+    const freezes =
+      tally.freezes === 0
+        ? `no freezes over ${LAG_THRESHOLD_MS} ms`
+        : `${tally.freezes} freezes over ${LAG_THRESHOLD_MS} ms, longest ${Math.round(tally.longestFreezeMs)} ms` +
+          (tally.suppressed > 0 ? ` (${tally.suppressed} not logged)` : '')
     return `responsiveness, last ${minutes} min: ${[...parts, freezes].join('; ')}`
   }
 
@@ -226,8 +244,8 @@ export class ResponsivenessTracker {
     if (durationMs < LAG_THRESHOLD_MS || start < this.loggedUntil) {
       return null
     }
-    this.freezes += 1
-    this.longestFreezeMs = Math.max(this.longestFreezeMs, durationMs)
+    this.tally.freezes += 1
+    this.tally.longestFreezeMs = Math.max(this.tally.longestFreezeMs, durationMs)
     this.loggedUntil = now
     return this.lagLine(now, () => describe(Math.round(durationMs)))
   }
@@ -235,7 +253,7 @@ export class ResponsivenessTracker {
   private lagLine(now: number, line: () => string): string | null {
     this.lineTimes = this.lineTimes.filter((time) => now - time < 60_000)
     if (this.lineTimes.length >= LAG_LINES_PER_MINUTE) {
-      this.suppressed += 1
+      this.tally.suppressed += 1
       return null
     }
     this.lineTimes.push(now)

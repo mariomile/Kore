@@ -39,8 +39,8 @@ export function hasGestureEvents(): boolean {
  * pinch as `gesture*` events; an engine without them (Chromium, on Windows)
  * reports it as ctrlKey wheel events. Only the engine's own kind is listened
  * for: a wheel listener that may cancel makes WebKit ask the page before it
- * scrolls the element, so every scroll of the daily page waited for the main
- * thread to answer first.
+ * starts to scroll the element, so each scroll of the daily page began only
+ * once the main thread had answered.
  */
 export function usePinch(element: HTMLElement | null, handlers: PinchHandlers): void {
   const handlersRef = useRef(handlers)

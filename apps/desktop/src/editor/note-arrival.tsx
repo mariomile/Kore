@@ -18,7 +18,12 @@ export function hasArrivingNote(container: ParentNode): boolean {
   return container.querySelector(`[${CSS.escape(ARRIVING)}]`) !== null
 }
 
-/** The element `editor`'s note arrives in, when it is mounted in one. */
+/**
+ * The element `editor`'s note arrives in, when it is mounted in one. Kept
+ * out of the component: the React Compiler reads the property chains an
+ * effect uses while the component renders, and `editor.view` throws before
+ * the mount.
+ */
 function paneOf(editor: Editor): Element | null {
   return editor.mounted ? editor.view.dom.closest(`[${CSS.escape(PANE)}]`) : null
 }

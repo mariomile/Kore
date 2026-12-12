@@ -158,7 +158,7 @@ it('times one note per click: the first that is seen', async () => {
   await settle()
   expect(openingLines(before)).toEqual([expect.stringMatching(/\(20 chars\)$/)])
 
-  // The same pane arriving again is its note reloading where it is.
+  // A note arriving again in its pane has only made its editor anew.
   click()
   blockFor(120)
   noteArrived(opened)

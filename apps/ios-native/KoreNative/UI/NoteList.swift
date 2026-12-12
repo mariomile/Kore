@@ -462,7 +462,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { path.append(FileRoute.canvases) }, openNote: { path.append($0) })
     }
 
     private func openPin(_ pin: VaultPin) {

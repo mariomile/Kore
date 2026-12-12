@@ -445,7 +445,7 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `all`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
+    /// the way a tap does; `korenative://today`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://report`
     /// prints the timing summary.
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -462,6 +462,10 @@ struct KoreNativeApp: App {
         case "all":
             tab = .all
             allPath = NavigationPath()
+        case "canvases":
+            tab = .all
+            allPath = NavigationPath()
+            allPath.append(FileRoute.canvases)
         case "chat":
             showChat = true
         case "pair":

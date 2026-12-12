@@ -26,5 +26,16 @@ export function canvasColor(color: string | null): string | null {
     : null
 }
 
+/**
+ * A card fill: the surface tinted `percent`% toward a canvas color, or the
+ * plain surface when the color is unset or unreadable.
+ */
+export function canvasTint(color: string | null, percent: number): string {
+  const css = canvasColor(color)
+  return css === null
+    ? 'var(--color-surface)'
+    : `color-mix(in srgb, ${css} ${percent}%, var(--color-surface))`
+}
+
 /** The six presets in order, for a colour picker. */
 export const CANVAS_COLOR_PRESETS: readonly string[] = Object.keys(PRESETS)

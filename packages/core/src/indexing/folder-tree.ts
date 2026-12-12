@@ -127,21 +127,27 @@ export function isProtectedFolder(path: string): boolean {
 }
 
 /**
- * Validate a single new folder name (no path separators, hidden dot prefix,
- * or traversal segments). Returns a user-facing reason on failure, else `null`.
+ * Validate a single new file or folder name, `noun` naming it in the reason
+ * ("Folder", "Canvas"): no path separators, hidden dot prefix, or traversal
+ * segments. Returns a user-facing reason on failure, else `null`.
  */
-export function validateFolderName(raw: string): string | null {
+export function validateNameSegment(raw: string, noun: string): string | null {
   const name = raw.trim()
   if (name === '') {
-    return 'Enter a folder name.'
+    return `Enter a ${noun.toLowerCase()} name.`
   }
   if (name === '.' || name === '..' || name.startsWith('.')) {
-    return 'Folder names cannot start with a dot.'
+    return `${noun} names cannot start with a dot.`
   }
   if (name.includes('\0') || /[/\\:]/.test(name)) {
-    return String.raw`Folder names cannot contain /, \, or :.`
+    return String.raw`${noun} names cannot contain /, \, or :.`
   }
   return null
+}
+
+/** Validate a single new folder name; see {@link validateNameSegment}. */
+export function validateFolderName(raw: string): string | null {
+  return validateNameSegment(raw, 'Folder')
 }
 
 /** Every indexed note path inside `folder` and its subfolders, depth-first. */

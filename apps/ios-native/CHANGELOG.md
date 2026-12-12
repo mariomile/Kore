@@ -25,6 +25,8 @@ words for the person using the app: what they can now do, what works better.
 - A link to a file in a folder shows just its name (`Launch map.canvas`), and a note scrolled past its title shows the title in the bar.
 - The month picker shows months as plain text, with only the chosen month filled.
 - A link on its own line, in a list too, is the Mac's card: its picture across the top, title, description, the site with its mark (LinkedIn's for lnkd.in), and buttons to change its look or open it. A list keeps its bullet beside the card, and a tap on the card puts the cursor on its link.
+- A collection in a note looks like the Mac's: its type, count and a way to its page on top, view options and remove beside them, a switcher with only the views the type can show, and a table with row numbers, column icons, grid lines and a New row.
+- A typed note opens with its properties folded into one line, as on the Mac: the type, then its first two filled fields. The chevron opens the full panel and folds it back.
 
 ## 0.3.12 (2026-12-11)
 

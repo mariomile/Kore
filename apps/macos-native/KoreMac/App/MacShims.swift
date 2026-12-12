@@ -34,3 +34,9 @@ extension Vault {
         return out
     }
 }
+
+/// TEMPORARY (same move request): the frontmatter keys Kore owns, from the
+/// iPhone's UI/NoteFields.swift, which the shared type schema reads.
+enum NoteField {
+    static let reserved: Set<String> = ["id", "title", "aliases", "private", "pinned", "gist", "ignoredContacts", "lore", "properties", "template", "cover", "cover_y", "icon", "kore", "koreCollection", "tags", "up"]
+}

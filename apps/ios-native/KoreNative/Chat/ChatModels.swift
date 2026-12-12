@@ -84,26 +84,31 @@ struct ChatModelChoice: Codable, Hashable, Identifiable, Sendable {
     var id: String { (providerID ?? "apple") + "/" + model }
     var onDevice: Bool { providerID == nil }
     var config: AIProviderConfig? { providerID.flatMap { AIStore.shared.provider($0) } }
+    /// The host's own engine this choice names (the Mac's Claude Code CLI).
+    var host: HostEngine? { HostEngines.find(providerID) }
 
     var name: String {
+        if let host { return host.label(model) }
         guard let config else { return "Apple Intelligence" }
         return AICatalog.modelLabel(config.provider, model)
     }
 
     var short: String {
+        if let host { return host.label(model) }
         guard let config else { return "On device" }
         let label = AICatalog.modelLabel(config.provider, model)
         return label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
     }
 
     var detail: String {
+        if let host { return host.name }
         guard let config else { return "Free, private, works offline. Reads private notes." }
         return config.label
     }
 
     var icon: String { onDevice ? "Lock" : "Cloud" }
     /// The provider's own mark; nil for on-device and custom endpoints.
-    var logo: String? { config?.info.logo }
+    var logo: String? { host?.logo ?? config?.info.logo }
 }
 
 /// How hard a cloud model thinks before it answers (`output_config.effort`).
@@ -142,6 +147,25 @@ protocol ChatEngine: Sendable {
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error>
 }
 
+/// An engine the host app brings beside the providers: the Mac's Claude Code
+/// CLI, which answers on the user's subscription as the Kore Mac app does.
+/// The iPhone registers none. `make` gets Kore's chat brief and the model id.
+struct HostEngine: Sendable {
+    let id: String
+    let name: String
+    let logo: String?
+    let models: [AIModelOption]
+    let make: @Sendable (_ system: String, _ model: String) -> ChatEngine
+
+    func label(_ model: String) -> String { models.first { $0.id == model }?.label ?? name }
+}
+
+enum HostEngines {
+    /// Set once at launch, before any chat opens.
+    nonisolated(unsafe) static var all: [HostEngine] = []
+    static func find(_ id: String?) -> HostEngine? { id.flatMap { id in all.first { $0.id == id } } }
+}
+
 /// The chat's settings, kept in UserDefaults (the keys are in the Keychain).
 enum ChatSettings {
     private static let defaults = UserDefaults.standard
@@ -151,8 +175,9 @@ enum ChatSettings {
     static var model: ChatModelChoice {
         get {
             if let saved = defaults.data(forKey: "chat.model").flatMap({ try? JSONDecoder().decode(ChatModelChoice.self, from: $0) }),
-               saved.onDevice || saved.config != nil { return saved }
+               saved.onDevice || saved.config != nil || saved.host != nil { return saved }
             if let provider = AIStore.shared.defaultProvider { return ChatModelChoice(providerID: provider.id, model: provider.model) }
+            if let host = HostEngines.all.first { return ChatModelChoice(providerID: host.id, model: host.models.first?.id ?? "default") }
             return .apple
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "chat.model") }

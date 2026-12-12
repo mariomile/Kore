@@ -76,6 +76,8 @@ final class ChatController {
             engine = DemoEngine()
         } else if model.onDevice {
             engine = AppleEngine(system: system)
+        } else if let host = model.host {
+            engine = host.make(system, model.model)
         } else if var config = model.config, let key = AIStore.shared.apiKey(for: config) ?? (config.provider == .chatgpt ? "" : nil) {
             config.model = model.model
             engine = ProviderEngine.make(config, key: key, system: system, effort: effort)

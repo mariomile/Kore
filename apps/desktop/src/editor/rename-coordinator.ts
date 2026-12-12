@@ -15,15 +15,18 @@ import {
   slugPathForTitle,
   titleFilePathForRetitle,
   writeNote,
-} from '@kore/core'
-import { placeOldTitleAlias } from './alias-placement'
-import { clearDraftTitle, setDraftTitle } from './draft-titles'
-import { moveNoteCarryingSession } from './move-note'
-import type { NoteContentOrigin } from './note-session'
-import { composeRenameFailure, type RenamePhaseFailures } from './rename-failure'
-import { startOperation } from '@/lib/operations'
-import { createTitleRenameTracker } from './title-rename'
-import type { TitleRename } from './title-rename'
+} from "@kore/core";
+import { placeOldTitleAlias } from "./alias-placement";
+import { clearDraftTitle, setDraftTitle } from "./draft-titles";
+import { moveNoteCarryingSession } from "./move-note";
+import type { NoteContentOrigin } from "./note-session";
+import {
+  composeRenameFailure,
+  type RenamePhaseFailures,
+} from "./rename-failure";
+import { startOperation } from "@/lib/operations";
+import { createTitleRenameTracker } from "./title-rename";
+import type { TitleRename } from "./title-rename";
 
 /**
  * Owns one note's auto-rename lifecycle: the settled-title tracker, serialized
@@ -58,38 +61,46 @@ import type { TitleRename } from './title-rename'
 
 export interface RenameCoordinatorOptions {
   /** Graph-relative path of the (possibly renamed) note. */
-  path: string
+  path: string;
   /** Read the graph generation at rewrite time — never captured early. */
-  generation: () => number | null
+  generation: () => number | null;
   /**
    * Gate: no rename fires while false (a parked conflict contests the very
    * content the title came from; "keep mine" re-arms, "load theirs" cancels).
    */
-  canFire: () => boolean
+  canFire: () => boolean;
 }
 
 export interface RenameCoordinator {
   /** Wire into the session's `onContent` stream (load/external/saved). */
-  content(content: string, origin: NoteContentOrigin): void
+  content(content: string, origin: NoteContentOrigin): void;
   /** Follow an external move that retargeted the open session in place. */
-  retarget(nextPath: string): void
+  retarget(nextPath: string): void;
+  /**
+   * Rename the note's file from `from` (its current name) to `to`, with its
+   * links, as typed into the inline title of a vault that names files after
+   * titles. Resolves `true` once the file carries the new name.
+   */
+  renameFile(from: string, to: string): Promise<boolean>;
   /** A settle point (blur, teardown, quit): fire any pending rename now. */
-  settle(): void
+  settle(): void;
   /** Resolves once settled renames' writes have landed (quit awaits this). */
-  settled(): Promise<void>
-  dispose(): void
+  settled(): Promise<void>;
+  dispose(): void;
 }
 
-export function createRenameCoordinator(options: RenameCoordinatorOptions): RenameCoordinator {
-  const { generation, canFire } = options
+export function createRenameCoordinator(
+  options: RenameCoordinatorOptions,
+): RenameCoordinator {
+  const { generation, canFire } = options;
   /** The note's current path — a landed move advances it (Plan 17). */
-  let currentPath = options.path
+  let currentPath = options.path;
   /** Serializes rewrites — a second settle waits for the first. */
-  let chain: Promise<void> = Promise.resolve()
+  let chain: Promise<void> = Promise.resolve();
   /** This coordinator's identity in the draft-title store (see `draft-titles.ts`). */
-  const draftOwner = {}
+  const draftOwner = {};
   /** Latest source saved or adopted by this session, used only for move ownership. */
-  let latestSource = ''
+  let latestSource = "";
 
   /**
    * Move the file onto the path its title derives (Plan 17). A failed move
@@ -101,13 +112,13 @@ export function createRenameCoordinator(options: RenameCoordinatorOptions): Rena
     options?: { rewriteInboundPathLinks?: boolean },
   ): Promise<void> => {
     if (target === currentPath) {
-      return
+      return;
     }
-    const from = currentPath
-    await moveNoteCarryingSession(from, target, gen)
-    currentPath = target
+    const from = currentPath;
+    await moveNoteCarryingSession(from, target, gen);
+    currentPath = target;
     // The note is named now: its tab reads the index under the slug path.
-    clearDraftTitle(from, draftOwner)
+    clearDraftTitle(from, draftOwner);
     // Retarget inbound `[[notes/…]]` path links only after the move landed: a
     // refused move then touches nothing (rollback for free), while the
     // reverse order would strand every rewritten source on a destination that
@@ -122,76 +133,99 @@ export function createRenameCoordinator(options: RenameCoordinatorOptions): Rena
           pathLinkSources: getPathLinkSources,
           read: readNote,
           write: (forPath, contents) => writeNote(forPath, contents, gen),
-        })
+        });
       } catch (cause) {
-        console.error('path link rewrite failed:', cause)
+        console.error("path link rewrite failed:", cause);
       }
     }
-  }
+  };
 
   // Rewrite inbound links across the graph, record the old title as an alias,
   // then move only a Kore-managed file onto the new title's slug. Every
   // write carries the generation read at run time (stale → loud rejection in
   // Rust). A rename pending across a graph switch is dropped, never
   // cross-written.
-  const runRename = (rename: TitleRename): void => {
-    chain = chain.then(async () => {
-      const gen = generation()
+  const runRename = (
+    rename: TitleRename,
+    options?: { fileName?: boolean },
+  ): Promise<boolean> => {
+    // A rename the user typed into the note's file name (the inline title of
+    // a vault that names files after titles) is about the file: the note's
+    // name is its file name, so a rename that cannot move the file changed
+    // nothing and says so.
+    const fileName = options?.fileName === true;
+    const run = chain.then(async (): Promise<boolean> => {
+      const gen = generation();
       if (gen === null) {
         // Unreachable in the current wiring (a rename only arms after a save,
         // which requires a generation; an unmounted pane's ref keeps its
         // non-null value) — but the tracker's baseline has already advanced,
         // so if a future caller gets here the drop must be loud, not silent.
         console.error(
-          `rename dropped (no graph generation): "${rename.from ?? ''}" → "${rename.to}" on ${currentPath}`,
-        )
-        return
+          `rename dropped (no graph generation): "${rename.from ?? ""}" → "${rename.to}" on ${currentPath}`,
+        );
+        return false;
       }
       if (rename.from === null) {
         if (!isKoreManagedNote(currentPath, latestSource)) {
-          return
+          return false;
         }
         // A birth: the first authored title on an untitled note. Nothing
         // links to a title that never existed — no rewrite, no alias — but
         // the file sheds its placeholder name for the title's slug.
-        const operation = startOperation(`Naming "${rename.to}"`)
+        const operation = startOperation(`Naming "${rename.to}"`);
         try {
           // A birth may land in the note's type folder (`folder:` on the type).
-          await runMove(await birthPathForTitle(currentPath, rename.to, latestSource), gen)
-          operation.done()
+          await runMove(
+            await birthPathForTitle(currentPath, rename.to, latestSource),
+            gen,
+          );
+          operation.done();
         } catch (cause) {
-          console.error('note file move failed:', cause)
+          console.error("note file move failed:", cause);
           operation.fail(
             `${errorMessage(cause)} — the note keeps its placeholder filename; the title and its links are unaffected`,
-          )
+          );
         }
-        return
+        return false;
       }
-      const from = rename.from
-      const operation = startOperation(`Renaming "${from}" → "${rename.to}"`)
+      const from = rename.from;
+      const operation = startOperation(`Renaming "${from}" → "${rename.to}"`);
       // The phases fail independently and the report says what held — the
       // permutations live in `composeRenameFailure`.
-      const failures: RenamePhaseFailures = { rewrite: null, alias: null, move: null }
+      const failures: RenamePhaseFailures = {
+        rewrite: null,
+        alias: null,
+        move: null,
+      };
+      let moved = false;
       try {
         // Which file move this retitle carries, if any: a Kore-managed note
         // re-derives its slug name; in a vault that names files after titles
         // (Obsidian), a note named after its old title is renamed in place,
         // and its links then address the new filename. Other notes keep
         // their paths. Decided before the rewrite, which needs the address.
-        const managed = isKoreManagedNote(currentPath, latestSource)
+        const managed = isKoreManagedNote(currentPath, latestSource);
         const inPlaceTarget = managed
           ? null
-          : await titleFilePathForRetitle(currentPath, { from, to: rename.to })
-        let collision = false
+          : await titleFilePathForRetitle(currentPath, { from, to: rename.to });
+        if (fileName && inPlaceTarget === null) {
+          failures.move = `"${rename.to}" can't be this note's file name`;
+          return false;
+        }
+        let collision = false;
+        // The new name already belongs to another note: nothing was rewritten.
+        let destinationBlocked = false;
         // Whether every link to the old title now addresses the new one, so
         // nothing needs the old title as an alias to keep resolving.
-        let linksFollowed = false
+        let linksFollowed = false;
         try {
           const result = await rewriteLinksForTitleChange({
             path: currentPath,
             from,
             to: rename.to,
-            target: inPlaceTarget === null ? undefined : noteFileStem(inPlaceTarget),
+            target:
+              inPlaceTarget === null ? undefined : noteFileStem(inPlaceTarget),
             io: {
               sources: getLinkSources,
               backlinks: getBacklinks,
@@ -200,93 +234,120 @@ export function createRenameCoordinator(options: RenameCoordinatorOptions): Rena
               resolve: resolveWikiTarget,
             },
             onProgress: operation.progress,
-          })
-          collision = result.collision
-          linksFollowed = !result.destinationBlocked && result.failed.length === 0
+          });
+          collision = result.collision;
+          destinationBlocked = result.destinationBlocked;
+          linksFollowed =
+            !result.destinationBlocked && result.failed.length === 0;
         } catch (cause) {
           // A failed rewrite must NOT skip the alias below: the tracker's
           // baseline has already advanced (re-arming would re-fire with a
           // stale `from` after further edits), so the alias is the safety
           // net that keeps every un-rewritten link resolving to this note.
-          failures.rewrite = errorMessage(cause)
-          console.error('rename link rewrite failed:', cause)
+          failures.rewrite = errorMessage(cause);
+          console.error("rename link rewrite failed:", cause);
         }
         // An in-place rename follows the links: when they could not all be
         // repointed (the new name belongs to another note, or a source was
-        // unwritable), the file keeps the name those links still use.
+        // unwritable), the file keeps the name those links still use. A file
+        // rename the user typed moves unless the name is taken: the links it
+        // could not repoint keep resolving through the old-name alias below.
         const moveTarget = managed
           ? await slugPathForTitle(currentPath, rename.to)
-          : linksFollowed
+          : linksFollowed || (fileName && !destinationBlocked)
             ? inPlaceTarget
-            : null
-        let renamedInPlace = false
+            : null;
+        let renamedInPlace = false;
+        if (fileName && destinationBlocked) {
+          failures.move = `another note is already named "${rename.to}"`;
+        }
         if (moveTarget !== null) {
           try {
-            await runMove(moveTarget, gen, { rewriteInboundPathLinks: true })
-            renamedInPlace = !managed
+            await runMove(moveTarget, gen, { rewriteInboundPathLinks: true });
+            moved = true;
+            renamedInPlace = !managed;
           } catch (cause) {
-            failures.move = errorMessage(cause)
-            console.error('note file move failed:', cause)
+            failures.move = errorMessage(cause);
+            console.error("note file move failed:", cause);
           }
         }
         // The old title becomes an alias so links the rewrite missed still
         // resolve, except after an in-place Obsidian rename, which only runs
         // once every link moved: there, as in Obsidian, the filename is the
         // only name.
-        if (!collision && !renamedInPlace) {
+        // A typed file rename keeps the old name only for the links that
+        // could not follow it.
+        const aliasOldTitle = fileName
+          ? moved && !linksFollowed
+          : !renamedInPlace;
+        if (!collision && aliasOldTitle) {
           try {
-            await placeOldTitleAlias(currentPath, { ...rename, from }, gen)
+            await placeOldTitleAlias(currentPath, { ...rename, from }, gen);
           } catch (cause) {
-            failures.alias = errorMessage(cause)
-            console.error('rename alias placement failed:', cause)
+            failures.alias = errorMessage(cause);
+            console.error("rename alias placement failed:", cause);
           }
         }
       } finally {
-        const failure = composeRenameFailure(from, failures)
+        const failure = composeRenameFailure(from, failures);
         if (failure !== null) {
-          operation.fail(failure)
+          operation.fail(failure);
         } else {
-          operation.done()
+          operation.done();
         }
       }
-    })
-  }
+      return moved;
+    });
+    chain = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  };
 
   const tracker = createTitleRenameTracker({
-    onRename: runRename,
+    onRename: (rename) => {
+      void runRename(rename);
+    },
     canFire,
-  })
+  });
 
   return {
     content(content: string, origin: NoteContentOrigin): void {
-      latestSource = content
+      latestSource = content;
       // A ⌘N note keeps its placeholder path until the birth rename settles;
       // publish the typed title so its tab names it right away.
       if (isUntitledNotePath(currentPath)) {
-        setDraftTitle(currentPath, authoredTitleOfSource(content), draftOwner)
+        setDraftTitle(currentPath, authoredTitleOfSource(content), draftOwner);
       }
-      if (origin === 'saved') {
-        tracker.saved(content)
+      if (origin === "saved") {
+        tracker.saved(content);
       } else {
-        tracker.baseline(content) // load/external: new ground truth, no rewrite
+        tracker.baseline(content); // load/external: new ground truth, no rewrite
       }
     },
     retarget(nextPath: string): void {
       if (nextPath === currentPath) {
-        return
+        return;
       }
-      clearDraftTitle(currentPath, draftOwner)
-      currentPath = nextPath
+      clearDraftTitle(currentPath, draftOwner);
+      currentPath = nextPath;
+    },
+    renameFile(from: string, to: string): Promise<boolean> {
+      return runRename(
+        { from, to, previousAutoAlias: null },
+        { fileName: true },
+      );
     },
     settle(): void {
-      tracker.settle()
+      tracker.settle();
     },
     settled(): Promise<void> {
-      return chain
+      return chain;
     },
     dispose(): void {
-      tracker.dispose()
-      clearDraftTitle(currentPath, draftOwner)
+      tracker.dispose();
+      clearDraftTitle(currentPath, draftOwner);
     },
-  }
+  };
 }

@@ -9,22 +9,22 @@ Cascade layer order, low to high priority.
 */
 @layer theme, base, components, utilities, design, meowdown;
 
-@import 'tailwindcss';
-@import '@kore/design-system/styles.css' layer(design);
-@import 'tw-animate-css';
-@import 'shadcn/tailwind.css';
-@import '@meowdown/core/style.css';
-@import '@meowdown/react/style.css';
-@import './callouts.css';
-@import './link-cards.css';
-@import './vault-media.css';
-@import './line-authors.css';
-@import './agent-presence.css';
-@import './block-zoom.css';
-@import './heading-fold.css';
-@import './focus-mode.css';
-@import './block-ids.css';
-@import './post-embeds.css';
+@import "tailwindcss";
+@import "@kore/design-system/styles.css" layer(design);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@meowdown/core/style.css";
+@import "@meowdown/react/style.css";
+@import "./callouts.css";
+@import "./link-cards.css";
+@import "./vault-media.css";
+@import "./line-authors.css";
+@import "./agent-presence.css";
+@import "./block-zoom.css";
+@import "./heading-fold.css";
+@import "./focus-mode.css";
+@import "./block-ids.css";
+@import "./post-embeds.css";
 
 /* Tailwind v4 dark variant keyed to the design-system `.dark` scope set by the
    ThemeProvider on <html>. */
@@ -230,9 +230,9 @@ body,
   height: 100%;
 }
 
-html[data-window-role='quick-capture'],
-html[data-window-role='quick-capture'] body,
-html[data-window-role='quick-capture'] #root {
+html[data-window-role="quick-capture"],
+html[data-window-role="quick-capture"] body,
+html[data-window-role="quick-capture"] #root {
   background: transparent;
 }
 
@@ -291,7 +291,7 @@ body {
      panning. */
   button,
   a,
-  [role='button'],
+  [role="button"],
   label {
     touch-action: manipulation;
   }
@@ -300,13 +300,13 @@ body {
 /* Match native iOS chrome while leaving the editor's explicit font preference
    in control of note content. Drawers portal to body, so the platform marker
    lives on the document root rather than a mobile React wrapper. */
-:root[data-mobile-platform='ios'] body {
+:root[data-mobile-platform="ios"] body {
   font-family:
     ui-sans-serif,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
-    'SF Pro Text',
+    "SF Pro Text",
     sans-serif;
 }
 
@@ -319,7 +319,15 @@ body {
    a 2px `--focus-ring` outline, offset 2px, on `:focus-visible` only. The
    keyboard sees it, the mouse never does. 2px solid is the shape WCAG 2.2
    SC 2.4.13 names as sufficient. */
-:where(button, a, input, select, summary, [role='button'], [tabindex]):focus-visible {
+:where(
+  button,
+  a,
+  input,
+  select,
+  summary,
+  [role="button"],
+  [tabindex]
+):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -345,16 +353,22 @@ body {
    surfaces that take focus on open (dialogs, menus, listboxes) are their own
    indicator. */
 :where(
-  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"]
+  ),
   textarea,
-  [contenteditable]:not([contenteditable='false']),
+  [contenteditable]:not([contenteditable="false"]),
   [cmdk-input],
   [cmdk-item],
-  [role^='menuitem'],
-  [role='option'],
-  [role='dialog'],
-  [role='menu'],
-  [role='listbox']
+  [role^="menuitem"],
+  [role="option"],
+  [role="dialog"],
+  [role="menu"],
+  [role="listbox"]
 ):focus-visible {
   outline: none;
 }
@@ -376,7 +390,9 @@ html:root {
   --meowdown-muted: var(--text-secondary);
   --meowdown-accent: var(--accent);
   --meowdown-mark: var(--text-muted);
-  --meowdown-bullet: var(--text-muted); /* resting bullet dot; collapsed stays themed */
+  --meowdown-bullet: var(
+    --text-muted
+  ); /* resting bullet dot; collapsed stays themed */
   --meowdown-border: var(--border);
   --meowdown-code-bg: var(--surface-sunken);
   --meowdown-table-border: var(--border);
@@ -417,21 +433,30 @@ html:root {
    Mario's Mac, 2026-11-30). Same look through one strength: 70% when shown,
    0% when hidden (still at font-size 0), 100% when revealed at the caret,
    the opacities Meowdown used. */
-.ProseMirror :is(.md-mark, .md-link-uri, .md-link-title, .md-atom-view-content) {
+.ProseMirror
+  :is(.md-mark, .md-link-uri, .md-link-title, .md-atom-view-content) {
   --kore-mark-strength: 70%;
   opacity: 1;
 }
 .ProseMirror .md-mark {
-  color: color-mix(in srgb, var(--meowdown-mark) var(--kore-mark-strength), transparent);
+  color: color-mix(
+    in srgb,
+    var(--meowdown-mark) var(--kore-mark-strength),
+    transparent
+  );
 }
 .ProseMirror :is(.md-link-uri, .md-link-title) {
-  color: color-mix(in srgb, var(--meowdown-accent) var(--kore-mark-strength), transparent);
+  color: color-mix(
+    in srgb,
+    var(--meowdown-accent) var(--kore-mark-strength),
+    transparent
+  );
 }
-.ProseMirror:is([data-mark-mode='hide'], [data-mark-mode='focus'])
+.ProseMirror:is([data-mark-mode="hide"], [data-mark-mode="focus"])
   :is(.md-mark, .md-link-uri, .md-link-title) {
   --kore-mark-strength: 0%;
 }
-.ProseMirror:is([data-mark-mode='hide'], [data-mark-mode='focus'])
+.ProseMirror:is([data-mark-mode="hide"], [data-mark-mode="focus"])
   :is(.md-mark, .md-link-uri, .md-link-title):has(.show) {
   --kore-mark-strength: 100%;
 }
@@ -445,7 +470,7 @@ html:root {
    two-line row: the type glyph spans both lines, the title on top, the
    note's type and folder under it, so same-name notes read apart. Like the
    slash menu, the DOM is meowdown's and must not be mutated: CSS only. */
-[data-testid='wikilink-menu'] [role='option']:not([hidden]) {
+[data-testid="wikilink-menu"] [role="option"]:not([hidden]) {
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: 1.25rem minmax(0, 1fr);
@@ -456,7 +481,7 @@ html:root {
   padding: 0.375rem 0.625rem;
 }
 
-[data-testid='wikilink-menu'] [data-wikilink-icon] {
+[data-testid="wikilink-menu"] [data-wikilink-icon] {
   display: flex;
   grid-column: 1;
   align-items: center;
@@ -464,15 +489,15 @@ html:root {
   color: var(--text-muted);
 }
 
-[data-testid='wikilink-menu'] [data-wikilink-icon]:has(+ * + *) {
+[data-testid="wikilink-menu"] [data-wikilink-icon]:has(+ * + *) {
   grid-row: span 2;
 }
 
-[data-testid='wikilink-menu'] [data-wikilink-icon] + * {
+[data-testid="wikilink-menu"] [data-wikilink-icon] + * {
   grid-column: 2;
 }
 
-[data-testid='wikilink-menu'] [data-wikilink-icon] + * + * {
+[data-testid="wikilink-menu"] [data-wikilink-icon] + * + * {
   grid-column: 2;
   max-width: none;
   font-size: 0.75rem;
@@ -481,7 +506,7 @@ html:root {
 }
 
 @media (pointer: coarse) {
-  [data-testid='wikilink-menu'] [role='option']:not([hidden]) {
+  [data-testid="wikilink-menu"] [role="option"]:not([hidden]) {
     min-height: 2.75rem;
   }
 }
@@ -492,7 +517,7 @@ html:root {
    the popup, so grouping, icon tiles, and descriptions are CSS only.
    Section labels sit on the first *visible* row of each group via sibling
    cancellation; empty groups disappear with their filtered-out rows. */
-[data-testid='slash-menu'] {
+[data-testid="slash-menu"] {
   width: min(20.5rem, calc(100vw - 1.5rem));
   max-height: min(24rem, calc(100vh - 4rem));
   padding: 0.25rem 0.25rem 0.375rem;
@@ -501,7 +526,7 @@ html:root {
   gap: 0.125rem;
 }
 
-[data-testid='slash-menu'] [role='option']:not([hidden]) {
+[data-testid="slash-menu"] [role="option"]:not([hidden]) {
   position: relative;
   display: grid;
   flex: 0 0 auto;
@@ -518,7 +543,7 @@ html:root {
   scroll-margin-top: var(--slash-lead-space, 0px);
 }
 
-[data-testid='slash-menu'] [role='option']:not([hidden])::before {
+[data-testid="slash-menu"] [role="option"]:not([hidden])::before {
   display: flex;
   grid-column: 1;
   grid-row: 1 / span 2;
@@ -538,11 +563,11 @@ html:root {
   pointer-events: none;
 }
 
-[data-testid='slash-menu'] [role='option']::before {
-  content: 'T';
+[data-testid="slash-menu"] [role="option"]::before {
+  content: "T";
 }
 
-[data-testid='slash-menu'] [role='option']:not([hidden])::after {
+[data-testid="slash-menu"] [role="option"]:not([hidden])::after {
   position: absolute;
   top: 0.3rem;
   left: 0.5rem;
@@ -554,7 +579,7 @@ html:root {
   content: var(--slash-lead, none);
 }
 
-[data-testid='slash-menu'] [role='option'] > span:first-of-type {
+[data-testid="slash-menu"] [role="option"] > span:first-of-type {
   display: flex;
   grid-column: 2;
   grid-row: 1;
@@ -565,7 +590,7 @@ html:root {
   font-weight: 500;
 }
 
-[data-testid='slash-menu'] [role='option'] > span:first-of-type::after {
+[data-testid="slash-menu"] [role="option"] > span:first-of-type::after {
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.2;
@@ -576,7 +601,7 @@ html:root {
   text-overflow: ellipsis;
 }
 
-[data-testid='slash-menu'] [role='option'] > span:nth-of-type(2) {
+[data-testid="slash-menu"] [role="option"] > span:nth-of-type(2) {
   grid-column: 2;
   grid-row: 2;
   max-width: none;
@@ -585,7 +610,7 @@ html:root {
   color: var(--text-muted);
 }
 
-[data-testid='slash-menu'] [role='option'] kbd {
+[data-testid="slash-menu"] [role="option"] kbd {
   grid-column: 3;
   grid-row: 1 / span 2;
   font-size: 0.6875rem;
@@ -598,268 +623,286 @@ html:root {
  * template titled "Heading 1 ..." never picks up their badges or sections.
  * Kore's own rows, whose labels and keywords Kore controls, match by prefix.
  */
-[data-testid='slash-menu'] [value='Heading 1 h1']::before {
-  content: 'H1';
+[data-testid="slash-menu"] [value="Heading 1 h1"]::before {
+  content: "H1";
 }
-[data-testid='slash-menu'] [value='Heading 2 h2']::before {
-  content: 'H2';
+[data-testid="slash-menu"] [value="Heading 2 h2"]::before {
+  content: "H2";
 }
-[data-testid='slash-menu'] [value='Heading 3 h3']::before {
-  content: 'H3';
+[data-testid="slash-menu"] [value="Heading 3 h3"]::before {
+  content: "H3";
 }
-[data-testid='slash-menu'] [value='Heading 4 h4']::before {
-  content: 'H4';
+[data-testid="slash-menu"] [value="Heading 4 h4"]::before {
+  content: "H4";
 }
-[data-testid='slash-menu'] [value='Blockquote']::before {
-  content: '“';
+[data-testid="slash-menu"] [value="Blockquote"]::before {
+  content: "“";
 }
-[data-testid='slash-menu'] [value='Bullet list']::before {
-  content: '•';
+[data-testid="slash-menu"] [value="Bullet list"]::before {
+  content: "•";
 }
-[data-testid='slash-menu'] [value='Ordered list']::before {
-  content: '1.';
+[data-testid="slash-menu"] [value="Ordered list"]::before {
+  content: "1.";
 }
-[data-testid='slash-menu'] [value='Task list']::before {
-  content: '○';
+[data-testid="slash-menu"] [value="Task list"]::before {
+  content: "○";
 }
-[data-testid='slash-menu'] [value='Checkbox list']::before {
-  content: '☐';
+[data-testid="slash-menu"] [value="Checkbox list"]::before {
+  content: "☐";
 }
-[data-testid='slash-menu'] [value='Code block']::before {
-  content: '</>';
+[data-testid="slash-menu"] [value="Code block"]::before {
+  content: "</>";
 }
-[data-testid='slash-menu'] [value='Math latex']::before {
-  content: 'Σ';
+[data-testid="slash-menu"] [value="Math latex"]::before {
+  content: "Σ";
 }
-[data-testid='slash-menu'] [value='Table']::before {
-  content: '⊞';
+[data-testid="slash-menu"] [value="Table"]::before {
+  content: "⊞";
 }
-[data-testid='slash-menu'] [value='Now']::before {
-  content: ':';
+[data-testid="slash-menu"] [value="Now"]::before {
+  content: ":";
 }
-[data-testid='slash-menu'] [value='Attach file attachment file upload']::before {
-  content: '📎';
+[data-testid="slash-menu"]
+  [value="Attach file attachment file upload"]::before {
+  content: "📎";
 }
-[data-testid='slash-menu'] [value^='Embed a link']::before {
-  content: 'URL';
+[data-testid="slash-menu"] [value^="Embed a link"]::before {
+  content: "URL";
 }
-[data-testid='slash-menu'] [value^='Embed HTML']::before {
-  content: '</>';
+[data-testid="slash-menu"] [value^="Embed HTML"]::before {
+  content: "</>";
 }
-[data-testid='slash-menu'] [value^='Callout:']::before {
-  content: '!';
+[data-testid="slash-menu"] [value^="Callout:"]::before {
+  content: "!";
 }
-[data-testid='slash-menu'] [value^='Page sub page']::before {
-  content: '❐';
+[data-testid="slash-menu"] [value^="Page sub page"]::before {
+  content: "❐";
 }
-[data-testid='slash-menu'] [value^='Type: #']::before {
-  content: '#';
+[data-testid="slash-menu"] [value^="Type: #"]::before {
+  content: "#";
 }
-[data-testid='slash-menu'] [value$=' template']::before {
-  content: '▤';
+[data-testid="slash-menu"] [value$=" template"]::before {
+  content: "▤";
 }
 
-[data-testid='slash-menu'] [value='Text paragraph plain'] > span:first-of-type::after {
-  content: 'Just start writing';
-}
-[data-testid='slash-menu'] [value='Heading 1 h1'] > span:first-of-type::after {
-  content: 'Large section heading';
-}
-[data-testid='slash-menu'] [value='Heading 2 h2'] > span:first-of-type::after {
-  content: 'Medium section heading';
-}
-[data-testid='slash-menu'] [value='Heading 3 h3'] > span:first-of-type::after {
-  content: 'Small section heading';
-}
-[data-testid='slash-menu'] [value='Heading 4 h4'] > span:first-of-type::after {
-  content: 'Smaller heading';
-}
-[data-testid='slash-menu'] [value='Blockquote'] > span:first-of-type::after {
-  content: 'Capture a quote';
-}
-[data-testid='slash-menu'] [value='Bullet list'] > span:first-of-type::after {
-  content: 'Create a simple list';
-}
-[data-testid='slash-menu'] [value='Ordered list'] > span:first-of-type::after {
-  content: 'Create a numbered list';
-}
-[data-testid='slash-menu'] [value='Task list'] > span:first-of-type::after {
-  content: 'Track tasks with circles';
-}
-[data-testid='slash-menu'] [value='Checkbox list'] > span:first-of-type::after {
-  content: 'Track tasks with checkboxes';
-}
-[data-testid='slash-menu'] [value='Code block'] > span:first-of-type::after {
-  content: 'Capture a code snippet';
-}
-[data-testid='slash-menu'] [value='Math latex'] > span:first-of-type::after {
-  content: 'Display a formula';
-}
-[data-testid='slash-menu'] [value='Table'] > span:first-of-type::after {
-  content: 'Add a table';
-}
-[data-testid='slash-menu'] [value='Now'] > span:first-of-type::after {
-  content: 'Insert the current time';
-}
-[data-testid='slash-menu']
-  [value='Attach file attachment file upload']
+[data-testid="slash-menu"]
+  [value="Text paragraph plain"]
   > span:first-of-type::after {
-  content: 'Upload a file';
+  content: "Just start writing";
+}
+[data-testid="slash-menu"] [value="Heading 1 h1"] > span:first-of-type::after {
+  content: "Large section heading";
+}
+[data-testid="slash-menu"] [value="Heading 2 h2"] > span:first-of-type::after {
+  content: "Medium section heading";
+}
+[data-testid="slash-menu"] [value="Heading 3 h3"] > span:first-of-type::after {
+  content: "Small section heading";
+}
+[data-testid="slash-menu"] [value="Heading 4 h4"] > span:first-of-type::after {
+  content: "Smaller heading";
+}
+[data-testid="slash-menu"] [value="Blockquote"] > span:first-of-type::after {
+  content: "Capture a quote";
+}
+[data-testid="slash-menu"] [value="Bullet list"] > span:first-of-type::after {
+  content: "Create a simple list";
+}
+[data-testid="slash-menu"] [value="Ordered list"] > span:first-of-type::after {
+  content: "Create a numbered list";
+}
+[data-testid="slash-menu"] [value="Task list"] > span:first-of-type::after {
+  content: "Track tasks with circles";
+}
+[data-testid="slash-menu"] [value="Checkbox list"] > span:first-of-type::after {
+  content: "Track tasks with checkboxes";
+}
+[data-testid="slash-menu"] [value="Code block"] > span:first-of-type::after {
+  content: "Capture a code snippet";
+}
+[data-testid="slash-menu"] [value="Math latex"] > span:first-of-type::after {
+  content: "Display a formula";
+}
+[data-testid="slash-menu"] [value="Table"] > span:first-of-type::after {
+  content: "Add a table";
+}
+[data-testid="slash-menu"] [value="Now"] > span:first-of-type::after {
+  content: "Insert the current time";
+}
+[data-testid="slash-menu"]
+  [value="Attach file attachment file upload"]
+  > span:first-of-type::after {
+  content: "Upload a file";
 }
 
-[data-testid='slash-menu'] [value='Text paragraph plain']:not([hidden]),
-[data-testid='slash-menu'] [value='Heading 1 h1']:not([hidden]),
-[data-testid='slash-menu'] [value='Heading 2 h2']:not([hidden]),
-[data-testid='slash-menu'] [value='Heading 3 h3']:not([hidden]),
-[data-testid='slash-menu'] [value='Heading 4 h4']:not([hidden]),
-[data-testid='slash-menu'] [value='Blockquote']:not([hidden]) {
-  --slash-lead: 'Basic blocks';
+[data-testid="slash-menu"] [value="Text paragraph plain"]:not([hidden]),
+[data-testid="slash-menu"] [value="Heading 1 h1"]:not([hidden]),
+[data-testid="slash-menu"] [value="Heading 2 h2"]:not([hidden]),
+[data-testid="slash-menu"] [value="Heading 3 h3"]:not([hidden]),
+[data-testid="slash-menu"] [value="Heading 4 h4"]:not([hidden]),
+[data-testid="slash-menu"] [value="Blockquote"]:not([hidden]) {
+  --slash-lead: "Basic blocks";
   --slash-lead-space: 1.125rem;
 }
 
-[data-testid='slash-menu']
-  [value='Text paragraph plain']:not([hidden])
+[data-testid="slash-menu"]
+  [value="Text paragraph plain"]:not([hidden])
   ~ :is(
-    [value='Heading 1 h1'],
-    [value='Heading 2 h2'],
-    [value='Heading 3 h3'],
-    [value='Heading 4 h4'],
-    [value='Blockquote']
+    [value="Heading 1 h1"],
+    [value="Heading 2 h2"],
+    [value="Heading 3 h3"],
+    [value="Heading 4 h4"],
+    [value="Blockquote"]
   ):not([hidden]),
-[data-testid='slash-menu']
-  [value='Heading 1 h1']:not([hidden])
+[data-testid="slash-menu"]
+  [value="Heading 1 h1"]:not([hidden])
   ~ :is(
-    [value='Heading 2 h2'],
-    [value='Heading 3 h3'],
-    [value='Heading 4 h4'],
-    [value='Blockquote']
+    [value="Heading 2 h2"],
+    [value="Heading 3 h3"],
+    [value="Heading 4 h4"],
+    [value="Blockquote"]
   ):not([hidden]),
-[data-testid='slash-menu']
-  [value='Heading 2 h2']:not([hidden])
-  ~ :is([value='Heading 3 h3'], [value='Heading 4 h4'], [value='Blockquote']):not([hidden]),
-[data-testid='slash-menu']
-  [value='Heading 3 h3']:not([hidden])
-  ~ :is([value='Heading 4 h4'], [value='Blockquote']):not([hidden]),
-[data-testid='slash-menu']
-  [value='Heading 4 h4']:not([hidden])
-  ~ [value='Blockquote']:not([hidden]) {
+[data-testid="slash-menu"]
+  [value="Heading 2 h2"]:not([hidden])
+  ~ :is(
+    [value="Heading 3 h3"],
+    [value="Heading 4 h4"],
+    [value="Blockquote"]
+  ):not([hidden]),
+[data-testid="slash-menu"]
+  [value="Heading 3 h3"]:not([hidden])
+  ~ :is([value="Heading 4 h4"], [value="Blockquote"]):not([hidden]),
+[data-testid="slash-menu"]
+  [value="Heading 4 h4"]:not([hidden])
+  ~ [value="Blockquote"]:not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
 }
 
-[data-testid='slash-menu'] [value='Bullet list']:not([hidden]),
-[data-testid='slash-menu'] [value='Ordered list']:not([hidden]),
-[data-testid='slash-menu'] [value='Task list']:not([hidden]),
-[data-testid='slash-menu'] [value='Checkbox list']:not([hidden]) {
-  --slash-lead: 'Lists';
+[data-testid="slash-menu"] [value="Bullet list"]:not([hidden]),
+[data-testid="slash-menu"] [value="Ordered list"]:not([hidden]),
+[data-testid="slash-menu"] [value="Task list"]:not([hidden]),
+[data-testid="slash-menu"] [value="Checkbox list"]:not([hidden]) {
+  --slash-lead: "Lists";
   --slash-lead-space: 1.125rem;
   --slash-lead-gap: 0.25rem;
   --slash-lead-rule: 1px solid var(--border);
 }
 
-[data-testid='slash-menu']
-  [value='Bullet list']:not([hidden])
-  ~ :is([value='Ordered list'], [value='Task list'], [value='Checkbox list']):not([hidden]),
-[data-testid='slash-menu']
-  [value='Ordered list']:not([hidden])
-  ~ :is([value='Task list'], [value='Checkbox list']):not([hidden]),
-[data-testid='slash-menu']
-  [value='Task list']:not([hidden])
-  ~ [value='Checkbox list']:not([hidden]) {
-  --slash-lead: none;
-  --slash-lead-space: 0px;
-  --slash-lead-gap: 0px;
-  --slash-lead-rule: none;
-}
-
-[data-testid='slash-menu'] [value='Code block']:not([hidden]),
-[data-testid='slash-menu'] [value='Math latex']:not([hidden]),
-[data-testid='slash-menu'] [value='Table']:not([hidden]) {
-  --slash-lead: 'Media';
-  --slash-lead-space: 1.125rem;
-  --slash-lead-gap: 0.25rem;
-  --slash-lead-rule: 1px solid var(--border);
-}
-
-[data-testid='slash-menu']
-  [value='Code block']:not([hidden])
-  ~ :is([value='Math latex'], [value='Table']):not([hidden]),
-[data-testid='slash-menu']
-  [value='Math latex']:not([hidden])
-  ~ :is([value='Math latex'], [value='Table']):not([hidden]) {
+[data-testid="slash-menu"]
+  [value="Bullet list"]:not([hidden])
+  ~ :is(
+    [value="Ordered list"],
+    [value="Task list"],
+    [value="Checkbox list"]
+  ):not([hidden]),
+[data-testid="slash-menu"]
+  [value="Ordered list"]:not([hidden])
+  ~ :is([value="Task list"], [value="Checkbox list"]):not([hidden]),
+[data-testid="slash-menu"]
+  [value="Task list"]:not([hidden])
+  ~ [value="Checkbox list"]:not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
   --slash-lead-gap: 0px;
   --slash-lead-rule: none;
 }
 
-[data-testid='slash-menu'] [value='Now']:not([hidden]) {
-  --slash-lead: 'Inline';
+[data-testid="slash-menu"] [value="Code block"]:not([hidden]),
+[data-testid="slash-menu"] [value="Math latex"]:not([hidden]),
+[data-testid="slash-menu"] [value="Table"]:not([hidden]) {
+  --slash-lead: "Media";
   --slash-lead-space: 1.125rem;
   --slash-lead-gap: 0.25rem;
   --slash-lead-rule: 1px solid var(--border);
 }
 
-[data-testid='slash-menu'] [value='Attach file attachment file upload']:not([hidden]) {
-  --slash-lead: 'Files';
-  --slash-lead-space: 1.125rem;
-  --slash-lead-gap: 0.25rem;
-  --slash-lead-rule: 1px solid var(--border);
-}
-
-[data-testid='slash-menu'] [value^='Type: #']:not([hidden]) {
-  --slash-lead: 'Types';
-  --slash-lead-space: 1.125rem;
-  --slash-lead-gap: 0.25rem;
-  --slash-lead-rule: 1px solid var(--border);
-}
-
-[data-testid='slash-menu'] [value^='Type: #']:not([hidden]) ~ [value^='Type: #']:not([hidden]) {
+[data-testid="slash-menu"]
+  [value="Code block"]:not([hidden])
+  ~ :is([value="Math latex"], [value="Table"]):not([hidden]),
+[data-testid="slash-menu"]
+  [value="Math latex"]:not([hidden])
+  ~ :is([value="Math latex"], [value="Table"]):not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
   --slash-lead-gap: 0px;
   --slash-lead-rule: none;
 }
 
-[data-testid='slash-menu'] [value^='Callout:']:not([hidden]) {
-  --slash-lead: 'Callouts';
+[data-testid="slash-menu"] [value="Now"]:not([hidden]) {
+  --slash-lead: "Inline";
   --slash-lead-space: 1.125rem;
   --slash-lead-gap: 0.25rem;
   --slash-lead-rule: 1px solid var(--border);
 }
 
-[data-testid='slash-menu'] [value^='Callout:']:not([hidden]) ~ [value^='Callout:']:not([hidden]) {
+[data-testid="slash-menu"]
+  [value="Attach file attachment file upload"]:not([hidden]) {
+  --slash-lead: "Files";
+  --slash-lead-space: 1.125rem;
+  --slash-lead-gap: 0.25rem;
+  --slash-lead-rule: 1px solid var(--border);
+}
+
+[data-testid="slash-menu"] [value^="Type: #"]:not([hidden]) {
+  --slash-lead: "Types";
+  --slash-lead-space: 1.125rem;
+  --slash-lead-gap: 0.25rem;
+  --slash-lead-rule: 1px solid var(--border);
+}
+
+[data-testid="slash-menu"]
+  [value^="Type: #"]:not([hidden])
+  ~ [value^="Type: #"]:not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
   --slash-lead-gap: 0px;
   --slash-lead-rule: none;
 }
 
-[data-testid='slash-menu'] [value^='Embed a link']:not([hidden]),
-[data-testid='slash-menu'] [value^='Embed HTML']:not([hidden]) {
-  --slash-lead: 'Embeds';
+[data-testid="slash-menu"] [value^="Callout:"]:not([hidden]) {
+  --slash-lead: "Callouts";
   --slash-lead-space: 1.125rem;
   --slash-lead-gap: 0.25rem;
   --slash-lead-rule: 1px solid var(--border);
 }
 
-[data-testid='slash-menu']
-  [value^='Embed a link']:not([hidden])
-  ~ [value^='Embed HTML']:not([hidden]) {
+[data-testid="slash-menu"]
+  [value^="Callout:"]:not([hidden])
+  ~ [value^="Callout:"]:not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
   --slash-lead-gap: 0px;
   --slash-lead-rule: none;
 }
 
-[data-testid='slash-menu'] [value$=' template']:not([hidden]) {
-  --slash-lead: 'Templates';
+[data-testid="slash-menu"] [value^="Embed a link"]:not([hidden]),
+[data-testid="slash-menu"] [value^="Embed HTML"]:not([hidden]) {
+  --slash-lead: "Embeds";
   --slash-lead-space: 1.125rem;
   --slash-lead-gap: 0.25rem;
   --slash-lead-rule: 1px solid var(--border);
 }
 
-[data-testid='slash-menu'] [value$=' template']:not([hidden]) ~ [value$=' template']:not([hidden]) {
+[data-testid="slash-menu"]
+  [value^="Embed a link"]:not([hidden])
+  ~ [value^="Embed HTML"]:not([hidden]) {
+  --slash-lead: none;
+  --slash-lead-space: 0px;
+  --slash-lead-gap: 0px;
+  --slash-lead-rule: none;
+}
+
+[data-testid="slash-menu"] [value$=" template"]:not([hidden]) {
+  --slash-lead: "Templates";
+  --slash-lead-space: 1.125rem;
+  --slash-lead-gap: 0.25rem;
+  --slash-lead-rule: 1px solid var(--border);
+}
+
+[data-testid="slash-menu"]
+  [value$=" template"]:not([hidden])
+  ~ [value$=" template"]:not([hidden]) {
   --slash-lead: none;
   --slash-lead-space: 0px;
   --slash-lead-gap: 0px;
@@ -875,13 +918,13 @@ html:root {
 :root {
   --editor-font-size: var(--text-base);
 }
-:root[data-editor-text-size='small'] {
+:root[data-editor-text-size="small"] {
   --editor-font-size: var(--text-sm);
 }
-:root[data-editor-text-size='medium'] {
+:root[data-editor-text-size="medium"] {
   --editor-font-size: var(--text-base);
 }
-:root[data-editor-text-size='large'] {
+:root[data-editor-text-size="large"] {
   --editor-font-size: var(--text-lg);
 }
 
@@ -890,10 +933,10 @@ html:root {
    lists, and the design-system type scale — moves together. `default`
    declares nothing and keeps the browser's 16px root; the setting rides on
    `[data-ui-text-size]`, mirrored by `UiTextSizeEffect`. */
-:root[data-ui-text-size='small'] {
+:root[data-ui-text-size="small"] {
   font-size: 93.75%; /* 15px root */
 }
-:root[data-ui-text-size='large'] {
+:root[data-ui-text-size="large"] {
   font-size: 106.25%; /* 17px root */
 }
 
@@ -906,13 +949,13 @@ html:root {
 :root {
   --chat-font-size: var(--text-sm);
 }
-:root[data-chat-text-size='small'] {
+:root[data-chat-text-size="small"] {
   --chat-font-size: var(--text-xs);
 }
-:root[data-chat-text-size='medium'] {
+:root[data-chat-text-size="medium"] {
   --chat-font-size: var(--text-sm);
 }
-:root[data-chat-text-size='large'] {
+:root[data-chat-text-size="large"] {
   --chat-font-size: var(--text-base);
 }
 .kore-chat-message {
@@ -967,7 +1010,7 @@ html:root {
   color: inherit;
   line-height: inherit;
 }
-:root[data-mobile-platform='ios'] .kore-chat-thinking-text {
+:root[data-mobile-platform="ios"] .kore-chat-thinking-text {
   font-size: calc(var(--chat-font-size) - 2px);
 }
 
@@ -979,16 +1022,18 @@ html:root {
 :root {
   --editor-font-family: var(--font-sans);
 }
-:root[data-editor-font-family='sans'] {
+:root[data-editor-font-family="sans"] {
   --editor-font-family: var(--font-sans);
 }
-:root[data-editor-font-family='serif'] {
-  --editor-font-family: 'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif;
+:root[data-editor-font-family="serif"] {
+  --editor-font-family:
+    "Iowan Old Style", Charter, Georgia, "Times New Roman", serif;
 }
-:root[data-editor-font-family='system'] {
-  --editor-font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+:root[data-editor-font-family="system"] {
+  --editor-font-family:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-:root[data-editor-font-family='mono'] {
+:root[data-editor-font-family="mono"] {
   --editor-font-family: var(--font-mono);
 }
 
@@ -997,10 +1042,10 @@ html:root {
    override only the base prose line-height on the primary note surface —
    headings, code blocks, and read-only previews keep their own values. These
    rules are un-layered, so they beat meowdown's layered `.ProseMirror` rule. */
-:root[data-editor-line-spacing='compact'] .kore-note-surface .ProseMirror {
+:root[data-editor-line-spacing="compact"] .kore-note-surface .ProseMirror {
   line-height: 1.45;
 }
-:root[data-editor-line-spacing='relaxed'] .kore-note-surface .ProseMirror {
+:root[data-editor-line-spacing="relaxed"] .kore-note-surface .ProseMirror {
   line-height: 1.95;
 }
 
@@ -1027,7 +1072,7 @@ html:root {
   font-size: var(--editor-font-size, var(--text-base));
 }
 
-:root[data-editor-full-width='true'] {
+:root[data-editor-full-width="true"] {
   --editor-content-gutter: 2rem;
 }
 
@@ -1041,13 +1086,17 @@ html:root {
    Un-layered, so it beats both the `padding: 0` reset above and meowdown's layered
    `--meowdown-gutter` padding. */
 .kore-content-gutter {
-  padding-inline: var(--editor-content-gutter, max(2rem, calc((100% - 42rem) / 2)));
+  padding-inline: var(
+    --editor-content-gutter,
+    max(2rem, calc((100% - 42rem) / 2))
+  );
 }
 
 /* An outline jump lands a section heading clear of the floating chrome
    above the note: the pane's top inset on the Mac, the glass header on the
    iPhone (its note screen sets the variable from the measured bar). */
-:is(.ProseMirror.kore-note-surface, .kore-note-surface .ProseMirror) > :is(h1, h2, h3, h4, h5, h6) {
+:is(.ProseMirror.kore-note-surface, .kore-note-surface .ProseMirror)
+  > :is(h1, h2, h3, h4, h5, h6) {
   scroll-margin-top: var(--kore-outline-scroll-margin, 3.5rem);
 }
 
@@ -1067,7 +1116,8 @@ html:root {
    role with a fixed phone-sized inset: the class must be un-layered so it beats
    `.kore-editor { padding: 0; }` on the contenteditable itself. */
 .kore-mobile-content-gutter {
-  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  padding-inline: max(1rem, env(safe-area-inset-left))
+    max(1rem, env(safe-area-inset-right));
 }
 
 /* Block spacing comes from the element margins below, not the theme's
@@ -1114,10 +1164,17 @@ html:root {
 }
 
 /* A note named only by its file or frontmatter shows that name as its title
-   (`editor/inline-title-plugin.ts`): it reads as the title, and a click on it
+   (`editor/inline-title-plugin.ts`): it reads as the title and is edited in
+   place like one (`editor/note-inline-title.tsx`); read-only, a click on it
    lands in the body like a click on the page. */
 .kore-editor .kore-inline-title {
   cursor: text;
+}
+.kore-editor .kore-inline-title-field {
+  display: block;
+  outline: none;
+}
+.kore-editor .kore-inline-title-field[contenteditable="false"] {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1142,10 +1199,10 @@ html:root {
   visibility: hidden;
   padding-bottom: 1rem;
 }
-.kore-note-properties-slot[data-positioned='true'] {
+.kore-note-properties-slot[data-positioned="true"] {
   visibility: visible;
 }
-.kore-note-properties-slot > [aria-label='Properties'] {
+.kore-note-properties-slot > [aria-label="Properties"] {
   margin-bottom: 0;
 }
 /* A note with no type and no properties offers only "Add a type", shown
@@ -1282,7 +1339,7 @@ html:root {
 .kore-hover-preview .kore-editor h1:first-child {
   margin-top: 0;
 }
-.kore-hover-preview .kore-editor input[type='checkbox'] {
+.kore-hover-preview .kore-editor input[type="checkbox"] {
   width: 0.75rem;
   height: 0.75rem;
 }
@@ -1309,15 +1366,31 @@ html:root {
 /* The same for a table wider than the box: it fades out at the right edge,
    which says there is more instead of cutting a word in half. */
 .kore-hover-preview-overflowing-x {
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.75rem), transparent);
-  mask-image: linear-gradient(to right, black calc(100% - 1.75rem), transparent);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black calc(100% - 1.75rem),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    black calc(100% - 1.75rem),
+    transparent
+  );
 }
 .kore-hover-preview-overflowing.kore-hover-preview-overflowing-x {
   -webkit-mask-image:
-    linear-gradient(to bottom, black calc(100% - var(--kore-preview-fade, 2.5rem)), transparent),
+    linear-gradient(
+      to bottom,
+      black calc(100% - var(--kore-preview-fade, 2.5rem)),
+      transparent
+    ),
     linear-gradient(to right, black calc(100% - 1.75rem), transparent);
   mask-image:
-    linear-gradient(to bottom, black calc(100% - var(--kore-preview-fade, 2.5rem)), transparent),
+    linear-gradient(
+      to bottom,
+      black calc(100% - var(--kore-preview-fade, 2.5rem)),
+      transparent
+    ),
     linear-gradient(to right, black calc(100% - 1.75rem), transparent);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
@@ -1329,7 +1402,7 @@ html:root {
    collapse through it instead of leaving a blank line; the empty paragraphs
    (the stripped title, blank lines) go too. */
 .kore-card-preview-pictured img,
-.kore-card-preview-pictured .md-pack[data-key='image'],
+.kore-card-preview-pictured .md-pack[data-key="image"],
 .kore-card-preview-pictured .kore-editor > p:empty {
   display: none;
 }
@@ -1408,7 +1481,8 @@ html:root {
    completes. */
 .kore-note-loading {
   opacity: 0;
-  animation: kore-note-loading-reveal 160ms var(--ease-standard, ease) 180ms forwards;
+  animation: kore-note-loading-reveal 160ms var(--ease-standard, ease) 180ms
+    forwards;
 }
 
 /* AppBootScreen's gem: a slow opacity breathe so the splash says "working"
@@ -1514,12 +1588,12 @@ html:root {
    checkboxes were Reflect tasks); a GFM `- [ ]` box is plain markdown, so its
    checkbox stays inert — no click, no hover grow. Both draw round now. */
 .kore-backlink-snippet
-  .prosemirror-flat-list[data-list-kind='task']:not([data-list-marker='+'])
+  .prosemirror-flat-list[data-list-kind="task"]:not([data-list-marker="+"])
   > .list-marker {
   pointer-events: none;
 }
 .kore-backlink-snippet
-  .prosemirror-flat-list[data-list-kind='task'][data-list-marker='+']
+  .prosemirror-flat-list[data-list-kind="task"][data-list-marker="+"]
   > .list-marker {
   cursor: pointer;
 }
@@ -1616,9 +1690,9 @@ button:hover .sidebar-icon-slot,
   color: var(--text);
 }
 
-button[aria-current='page'] .sidebar-icon-slot,
-button[aria-selected='true'] .sidebar-icon-slot,
-.kore-palette-item[data-selected='true'] .sidebar-icon-slot {
+button[aria-current="page"] .sidebar-icon-slot,
+button[aria-selected="true"] .sidebar-icon-slot,
+.kore-palette-item[data-selected="true"] .sidebar-icon-slot {
   color: var(--accent);
 }
 
@@ -1693,19 +1767,25 @@ html[data-sidebar-resizing] aside {
 
    meowdown does not fold this gap into its default yet, so it stays a Reflect
    override; meowdown is layered, so the unlayered `.kore-editor` rules win. */
-.kore-editor .prosemirror-flat-list[data-list-kind='task'] > .list-content {
+.kore-editor .prosemirror-flat-list[data-list-kind="task"] > .list-content {
   margin-inline-start: 1lh;
 }
-.kore-editor .prosemirror-flat-list[data-list-kind='task'] > .list-marker {
+.kore-editor .prosemirror-flat-list[data-list-kind="task"] > .list-marker {
   justify-content: start;
 }
-.kore-editor .prosemirror-flat-list[data-list-kind='task'] > .list-marker input[type='checkbox'] {
+.kore-editor
+  .prosemirror-flat-list[data-list-kind="task"]
+  > .list-marker
+  input[type="checkbox"] {
   transform: translateY(0.02em);
 }
 /* One task box in Kore: the round one the Tasks view and Today card draw.
    Markdown keeps whichever marker the file has (`- [ ]` or `+ [ ]`); only the
    look is unified, so a GFM task no longer shows a square next to a round one. */
-.kore-editor .prosemirror-flat-list[data-list-kind='task'] > .list-marker input[type='checkbox'] {
+.kore-editor
+  .prosemirror-flat-list[data-list-kind="task"]
+  > .list-marker
+  input[type="checkbox"] {
   border-radius: 100rem;
   width: 1.05rem;
   height: 1.05rem;
@@ -1722,8 +1802,10 @@ html[data-sidebar-resizing] aside {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl, 0.75rem);
   background: var(--popover);
-  -webkit-backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
-  backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
+  -webkit-backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
+  backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
   box-shadow: var(--shadow-pop);
 }
 .kore-palette-input {
@@ -1760,7 +1842,7 @@ html[data-sidebar-resizing] aside {
   border-radius: var(--radius-sm, 0.375rem);
   cursor: pointer;
 }
-.kore-palette-item[data-selected='true'] {
+.kore-palette-item[data-selected="true"] {
   background: var(--accent-soft);
 }
 .kore-palette-empty {
@@ -1789,7 +1871,8 @@ html[data-sidebar-resizing] aside {
    blurred ground. Liquid Glass raises the same variables; this is the floor,
    not the feature. */
 .bg-popover {
-  -webkit-backdrop-filter: blur(var(--layer-blur)) saturate(var(--layer-saturate));
+  -webkit-backdrop-filter: blur(var(--layer-blur))
+    saturate(var(--layer-saturate));
   backdrop-filter: blur(var(--layer-blur)) saturate(var(--layer-saturate));
 }
 
@@ -1799,12 +1882,14 @@ html[data-sidebar-resizing] aside {
    scrolling under them is what sells the depth. */
 .mobile-glass-bar {
   background: color-mix(in srgb, var(--surface-app) 78%, transparent);
-  -webkit-backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
-  backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
+  -webkit-backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
+  backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
 }
 
 .mobile-nav-bar::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: -1rem 0 0;
   z-index: -1;
@@ -1816,7 +1901,7 @@ html[data-sidebar-resizing] aside {
    background instead, the top-edge mirror of `mobile-nav-bar` above. No
    backdrop-filter on the strip itself: the capsules blur, the fade is free. */
 .mobile-pill-header::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0 0 -1rem;
   z-index: -1;
@@ -1831,8 +1916,10 @@ html[data-sidebar-resizing] aside {
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent),
     0 4px 20px rgb(0 0 0 / 12%);
-  -webkit-backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
-  backdrop-filter: blur(var(--layer-blur, 20px)) saturate(var(--layer-saturate, 140%));
+  -webkit-backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
+  backdrop-filter: blur(var(--layer-blur, 20px))
+    saturate(var(--layer-saturate, 140%));
 }
 
 /* ---- Craft-register scroll chrome (Plan 28) ------------------------------
@@ -1867,10 +1954,16 @@ html[data-sidebar-resizing] aside {
     visibility 0s linear 240ms;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--veil-ground, var(--surface)) var(--veil-surface, 100%), transparent) 0%,
     color-mix(
         in srgb,
-        var(--veil-ground, var(--surface)) calc(var(--veil-surface, 100%) * 0.72),
+        var(--veil-ground, var(--surface)) var(--veil-surface, 100%),
+        transparent
+      )
+      0%,
+    color-mix(
+        in srgb,
+        var(--veil-ground, var(--surface))
+          calc(var(--veil-surface, 100%) * 0.72),
         transparent
       )
       46%,
@@ -1902,42 +1995,43 @@ html[data-sidebar-resizing] aside {
 
 /* Composite the existing sidebar tone once for the whole frame. Sunken can
    be translucent (Midnight): painting it again on each rail creates seams. */
-:root:not([data-visual-theme='liquid-glass']) .app-window-ground {
+:root:not([data-visual-theme="liquid-glass"]) .app-window-ground {
   background:
     linear-gradient(var(--surface-sunken), var(--surface-sunken)),
-    linear-gradient(var(--surface-sunken), var(--surface-sunken)), var(--surface-app);
+    linear-gradient(var(--surface-sunken), var(--surface-sunken)),
+    var(--surface-app);
 }
 
-:root:not([data-visual-theme='liquid-glass']) .app-window-chrome {
+:root:not([data-visual-theme="liquid-glass"]) .app-window-chrome {
   background: transparent;
 }
 
 /* Flat keeps the context rail's internal resize lane, but paints it as part
    of the continuous rail rather than a gap around a floating card. */
-:root[data-visual-theme='flat'] .workspace-frame {
+:root[data-visual-theme="flat"] .workspace-frame {
   padding-right: 0;
 }
-:root[data-visual-theme='flat'] .workspace-tab-pill {
+:root[data-visual-theme="flat"] .workspace-tab-pill {
   border-radius: 9999px;
 }
-:root[data-visual-theme='flat'] .workspace-main {
+:root[data-visual-theme="flat"] .workspace-main {
   background: var(--surface);
 }
-:root[data-visual-theme='flat'] #workspace-sidebar + .workspace-main {
+:root[data-visual-theme="flat"] #workspace-sidebar + .workspace-main {
   border-left: 1px solid var(--border);
 }
-:root[data-visual-theme='flat'] .workspace-pane-gutter {
+:root[data-visual-theme="flat"] .workspace-pane-gutter {
   padding-bottom: 0;
 }
-:root[data-visual-theme='flat'] .workspace-main > .workspace-pane-gutter {
+:root[data-visual-theme="flat"] .workspace-main > .workspace-pane-gutter {
   padding-left: 0;
 }
-:root[data-visual-theme='flat'] .workspace-pane-gutter > .app-glass-card {
+:root[data-visual-theme="flat"] .workspace-pane-gutter > .app-glass-card {
   border-radius: 0;
   background: transparent;
 }
 
-:root[data-theme='codex'] #workspace-sidebar [aria-current='page'] {
+:root[data-theme="codex"] #workspace-sidebar [aria-current="page"] {
   background: var(--surface-active);
   color: var(--text);
 }
@@ -1954,38 +2048,44 @@ html[data-sidebar-resizing] aside {
    native material (menus and popovers); the window material itself
    remains system-owned.
    ============================================================ */
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'] {
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"] {
   --glass-popover: 76%;
   --glass-blur: 28px;
   --glass-saturate: 150%;
   --glass-popover-saturate: 160%;
 }
 /* A restrained web-layer treatment over the system material. */
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'][data-glass-level='subtle'] {
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"][data-glass-level="subtle"] {
   --glass-popover: 88%;
   --glass-blur: 14px;
   --glass-saturate: 120%;
   --glass-popover-saturate: 130%;
 }
 /* Stronger separation for web-layer menus and popovers. */
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'][data-glass-level='strong'] {
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"][data-glass-level="strong"] {
   --glass-popover: 62%;
   --glass-blur: 40px;
   --glass-saturate: 180%;
   --glass-popover-saturate: 190%;
 }
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'] body {
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"] body {
   background: transparent;
 }
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'] .app-window-ground,
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'] .app-window-chrome {
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"]
+  .app-window-ground,
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"]
+  .app-window-chrome {
   background-color: transparent;
 }
 /* Floating layers (menus, selects, dialogs, the palette) get the strongest
    glass: they hover over real content. Retuning the shared knobs reaches every
    one of them — including the palette, which paints its own surface. */
-:root[data-visual-theme='liquid-glass'][data-native-glass='on'] {
-  --popover: color-mix(in srgb, var(--surface) var(--glass-popover), transparent);
+:root[data-visual-theme="liquid-glass"][data-native-glass="on"] {
+  --popover: color-mix(
+    in srgb,
+    var(--surface) var(--glass-popover),
+    transparent
+  );
   --layer-blur: var(--glass-blur);
   --layer-saturate: var(--glass-popover-saturate);
 }
@@ -1996,7 +2096,10 @@ html[data-sidebar-resizing] aside {
    while the caret is inside it. */
 .kore-editor
   div:has(> [data-meowdown-code-block-custom]):not(
-    :has(> [data-meowdown-code-block-custom] > :is([data-kore-diagram], [data-kore-embed]))
+    :has(
+      > [data-meowdown-code-block-custom]
+        > :is([data-kore-diagram], [data-kore-embed])
+    )
   )
   > pre {
   display: none;
@@ -2037,7 +2140,7 @@ html[data-sidebar-resizing] aside {
 }
 
 /* Embedded views use application typography, not Markdown heading styles. */
-.kore-editor [data-testid='collection-embed'] h2.text-xs {
+.kore-editor [data-testid="collection-embed"] h2.text-xs {
   margin: 0;
   font-size: var(--text-xs, 0.75rem);
   font-weight: 500;
@@ -2049,7 +2152,7 @@ html[data-sidebar-resizing] aside {
 /* Static daily days (daily-day.tsx): an empty paragraph keeps the line it has in
    the editor, where ProseMirror fills it with a trailing break. */
 [data-static-day] .kore-editor p:empty::before {
-  content: '\200b';
+  content: "\200b";
 }
 /* The editor root keeps its children's outer margins inside it
    (a contenteditable is its own formatting context); the static root must too. */
@@ -2073,17 +2176,17 @@ html[data-sidebar-resizing] aside {
 /* iPhone design pass (2026-11): read at the iOS body size.
    Apple's reading default is 17pt (Bear, Craft and Notes sit there), so the
    default step (small) lands on it and the larger steps grow from it. */
-:root[data-mobile-platform='ios'],
-:root[data-mobile-platform='ios'][data-editor-text-size='small'] {
+:root[data-mobile-platform="ios"],
+:root[data-mobile-platform="ios"][data-editor-text-size="small"] {
   --editor-font-size: 17px;
 }
-:root[data-mobile-platform='ios'][data-editor-text-size='medium'] {
+:root[data-mobile-platform="ios"][data-editor-text-size="medium"] {
   --editor-font-size: 18px;
 }
-:root[data-mobile-platform='ios'][data-editor-text-size='large'] {
+:root[data-mobile-platform="ios"][data-editor-text-size="large"] {
   --editor-font-size: 20px;
 }
-:root[data-mobile-platform='ios'] .kore-note-surface {
+:root[data-mobile-platform="ios"] .kore-note-surface {
   line-height: 1.5;
 }
 
@@ -2091,23 +2194,23 @@ html[data-sidebar-resizing] aside {
    at 17pt; Mario, 2026-12-06: "il testo della chat è troppo piccolo"). The
    chat's default step (medium) lands on it. Its activity lines (thinking,
    tools) sit two points under the reply, as the native chat apps do. */
-:root[data-mobile-platform='ios'],
-:root[data-mobile-platform='ios'][data-chat-text-size='medium'] {
+:root[data-mobile-platform="ios"],
+:root[data-mobile-platform="ios"][data-chat-text-size="medium"] {
   --chat-font-size: 17px;
 }
-:root[data-mobile-platform='ios'][data-chat-text-size='small'] {
+:root[data-mobile-platform="ios"][data-chat-text-size="small"] {
   --chat-font-size: 15px;
 }
-:root[data-mobile-platform='ios'][data-chat-text-size='large'] {
+:root[data-mobile-platform="ios"][data-chat-text-size="large"] {
   --chat-font-size: 19px;
 }
-:root[data-mobile-platform='ios'] .kore-chat-message {
+:root[data-mobile-platform="ios"] .kore-chat-message {
   line-height: 1.5;
 }
-:root[data-mobile-platform='ios'] .kore-chat-activity {
+:root[data-mobile-platform="ios"] .kore-chat-activity {
   font-size: calc(var(--chat-font-size) - 2px);
 }
-:root[data-mobile-platform='ios'] .kore-chat-activity svg {
+:root[data-mobile-platform="ios"] .kore-chat-activity svg {
   width: 1rem;
   height: 1rem;
 }
@@ -2131,11 +2234,11 @@ html[data-sidebar-resizing] aside {
 /* "Add a type" stays off the page while reading on a phone and appears once
    the note is being edited, so a plain note opens as just a title and text. */
 @media (hover: none) {
-  :root[data-mobile-platform='ios'] .kore-note-add-type {
+  :root[data-mobile-platform="ios"] .kore-note-add-type {
     opacity: 0;
     pointer-events: none;
   }
-  :root[data-mobile-platform='ios']
+  :root[data-mobile-platform="ios"]
     .kore-note-properties-host:has(.ProseMirror-focused)
     .kore-note-add-type {
     opacity: 1;
@@ -2146,17 +2249,24 @@ html[data-sidebar-resizing] aside {
 /* iPhone design pass (2026-11): Dataview queries, which Kore doesn't run,
    read as a quiet chip instead of raw query text. The Markdown is untouched;
    the Mac still shows and edits them. */
-:root[data-mobile-platform='ios'] .kore-note-surface pre[data-language^='dataview'] {
+:root[data-mobile-platform="ios"]
+  .kore-note-surface
+  pre[data-language^="dataview"] {
   position: relative;
   max-height: 2.75rem;
   overflow: hidden;
   border-radius: 0.75rem;
 }
-:root[data-mobile-platform='ios'] .kore-note-surface pre[data-language^='dataview'] > code {
+:root[data-mobile-platform="ios"]
+  .kore-note-surface
+  pre[data-language^="dataview"]
+  > code {
   opacity: 0;
 }
-:root[data-mobile-platform='ios'] .kore-note-surface pre[data-language^='dataview']::before {
-  content: '⌗  Dataview query · shown on the Mac';
+:root[data-mobile-platform="ios"]
+  .kore-note-surface
+  pre[data-language^="dataview"]::before {
+  content: "⌗  Dataview query · shown on the Mac";
   position: absolute;
   inset: 0;
   display: flex;
@@ -2167,9 +2277,9 @@ html[data-sidebar-resizing] aside {
   background: var(--surface-hover);
   pointer-events: none;
 }
-:root[data-mobile-platform='ios']
+:root[data-mobile-platform="ios"]
   .kore-note-surface
-  div:has(> pre[data-language^='dataview'])
+  div:has(> pre[data-language^="dataview"])
   > :not(pre) {
   display: none;
 }
@@ -2187,7 +2297,7 @@ html[data-sidebar-resizing] aside {
   isolation: isolate;
 }
 .kore-block-selected::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: -6px -10px;
   z-index: 1;
@@ -2310,7 +2420,10 @@ html[data-sidebar-resizing] aside {
   opacity: 0;
   pointer-events: none;
 }
-.kore-editor .kore-page-block > .list-content > :not(.kore-page-card, .kore-page-card + *) {
+.kore-editor
+  .kore-page-block
+  > .list-content
+  > :not(.kore-page-card, .kore-page-card + *) {
   display: none;
 }
 .kore-editor .kore-page-card {
@@ -2362,25 +2475,29 @@ html[data-sidebar-resizing] aside {
   border-radius: 1px;
   background: color-mix(in oklab, var(--text) 28%, transparent);
 }
-.kore-page-skel[data-kind='heading'] {
+.kore-page-skel[data-kind="heading"] {
   height: 3px;
   margin-bottom: 1px;
   background: color-mix(in oklab, var(--text) 55%, transparent);
 }
 .kore-page-skel:is(
-  [data-kind='bullet'],
-  [data-kind='ordered'],
-  [data-kind='task'],
-  [data-kind='done'],
-  [data-kind='page'],
-  [data-kind='quote']
+  [data-kind="bullet"],
+  [data-kind="ordered"],
+  [data-kind="task"],
+  [data-kind="done"],
+  [data-kind="page"],
+  [data-kind="quote"]
 ) {
   --lead: 4px;
 }
-.kore-page-skel[data-kind='bullet']::before,
-.kore-page-skel[data-kind='ordered']::before,
-.kore-page-skel:is([data-kind='task'], [data-kind='done'], [data-kind='page'])::before {
-  content: '';
+.kore-page-skel[data-kind="bullet"]::before,
+.kore-page-skel[data-kind="ordered"]::before,
+.kore-page-skel:is(
+    [data-kind="task"],
+    [data-kind="done"],
+    [data-kind="page"]
+  )::before {
+  content: "";
   position: absolute;
   top: 50%;
   left: -4px;
@@ -2390,32 +2507,34 @@ html[data-sidebar-resizing] aside {
   background: color-mix(in oklab, var(--text) 45%, transparent);
   transform: translateY(-50%);
 }
-.kore-page-skel[data-kind='ordered']::before {
+.kore-page-skel[data-kind="ordered"]::before {
   /* A numeral, not a dot: a short upright stroke. */
   width: 1px;
   height: 3.5px;
   left: -3.5px;
   border-radius: 0.5px;
 }
-.kore-page-skel:is([data-kind='task'], [data-kind='done'])::before {
+.kore-page-skel:is([data-kind="task"], [data-kind="done"])::before {
   width: 3px;
   height: 3px;
   left: -4.5px;
   background: transparent;
-  box-shadow: inset 0 0 0 0.75px color-mix(in oklab, var(--text) 55%, transparent);
+  box-shadow: inset 0 0 0 0.75px
+    color-mix(in oklab, var(--text) 55%, transparent);
 }
-.kore-page-skel[data-kind='done']::before {
+.kore-page-skel[data-kind="done"]::before {
   background: color-mix(in oklab, var(--text) 45%, transparent);
 }
-.kore-page-skel[data-kind='page']::before {
+.kore-page-skel[data-kind="page"]::before {
   width: 2.5px;
   height: 3.5px;
   border-radius: 0.5px;
   background: transparent;
-  box-shadow: inset 0 0 0 0.75px color-mix(in oklab, var(--text) 55%, transparent);
+  box-shadow: inset 0 0 0 0.75px
+    color-mix(in oklab, var(--text) 55%, transparent);
 }
-.kore-page-skel[data-kind='quote']::before {
-  content: '';
+.kore-page-skel[data-kind="quote"]::before {
+  content: "";
   position: absolute;
   top: -1px;
   bottom: -1px;
@@ -2438,13 +2557,13 @@ html[data-sidebar-resizing] aside {
     inset 0 0 0 1px color-mix(in oklab, var(--text) 12%, transparent),
     0 1px 2px color-mix(in oklab, var(--text) 6%, transparent);
 }
-.kore-page-thumb[data-size='row'] {
+.kore-page-thumb[data-size="row"] {
   width: 26px;
   height: 32px;
   padding: 6px 5px;
   border-radius: 0.375rem;
 }
-.kore-page-thumb[data-size='stack'] {
+.kore-page-thumb[data-size="stack"] {
   width: 15px;
   height: 19px;
   padding: 4px 3px;
@@ -2454,22 +2573,22 @@ html[data-sidebar-resizing] aside {
     inset 0 0 0 1px color-mix(in oklab, var(--text) 14%, transparent),
     0 0 0 1.5px var(--surface-hover);
 }
-.kore-page-thumb[data-size='stack'] .kore-page-skel {
+.kore-page-thumb[data-size="stack"] .kore-page-skel {
   --lead: 0px;
   height: 1.5px;
 }
-.kore-page-skel[data-kind='block'] {
+.kore-page-skel[data-kind="block"] {
   height: 6px;
   border-radius: 1.5px;
   background: color-mix(in oklab, var(--text) 13%, transparent);
 }
-.kore-page-thumb[data-size='stack'] .kore-page-skel[data-kind='block'] {
+.kore-page-thumb[data-size="stack"] .kore-page-skel[data-kind="block"] {
   height: 3px;
 }
-.kore-page-thumb[data-size='stack'] .kore-page-skel::before {
+.kore-page-thumb[data-size="stack"] .kore-page-skel::before {
   display: none;
 }
-.kore-page-thumb[data-size='stack'] .kore-page-skel[data-kind='heading'] {
+.kore-page-thumb[data-size="stack"] .kore-page-skel[data-kind="heading"] {
   height: 2px;
   margin-bottom: 0;
 }
@@ -2507,21 +2626,22 @@ html[data-sidebar-resizing] aside {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.kore-editor .kore-page-card-line[data-kind='heading'] {
+.kore-editor .kore-page-card-line[data-kind="heading"] {
   font-weight: 500;
 }
 .kore-editor
   .kore-page-card-line:is(
-    [data-kind='bullet'],
-    [data-kind='ordered'],
-    [data-kind='task'],
-    [data-kind='done'],
-    [data-kind='page']
+    [data-kind="bullet"],
+    [data-kind="ordered"],
+    [data-kind="task"],
+    [data-kind="done"],
+    [data-kind="page"]
   ) {
   padding-left: calc(var(--depth) * 0.875em + var(--mark) + 0.25em);
 }
-.kore-editor .kore-page-card-line:is([data-kind='bullet'], [data-kind='page'])::before {
-  content: '';
+.kore-editor
+  .kore-page-card-line:is([data-kind="bullet"], [data-kind="page"])::before {
+  content: "";
   position: absolute;
   top: calc(0.7em - 0.125rem);
   left: calc(var(--depth) * 0.875em + var(--mark) / 2 - 0.125rem);
@@ -2531,7 +2651,7 @@ html[data-sidebar-resizing] aside {
   background: currentColor;
   opacity: 0.6;
 }
-.kore-editor .kore-page-card-line[data-kind='page']::before {
+.kore-editor .kore-page-card-line[data-kind="page"]::before {
   width: 0.375rem;
   height: 0.5rem;
   top: calc(0.7em - 0.25rem);
@@ -2539,7 +2659,7 @@ html[data-sidebar-resizing] aside {
   background: transparent;
   box-shadow: inset 0 0 0 1px currentColor;
 }
-.kore-editor .kore-page-card-line[data-kind='ordered']::before {
+.kore-editor .kore-page-card-line[data-kind="ordered"]::before {
   content: attr(data-number);
   position: absolute;
   left: calc(var(--depth) * 0.875em);
@@ -2547,8 +2667,9 @@ html[data-sidebar-resizing] aside {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.kore-editor .kore-page-card-line:is([data-kind='task'], [data-kind='done'])::before {
-  content: '';
+.kore-editor
+  .kore-page-card-line:is([data-kind="task"], [data-kind="done"])::before {
+  content: "";
   position: absolute;
   top: calc(0.7em - 0.3125rem);
   left: calc(var(--depth) * 0.875em + var(--mark) / 2 - 0.3125rem);
@@ -2559,18 +2680,18 @@ html[data-sidebar-resizing] aside {
   border-radius: 50%;
   opacity: 0.7;
 }
-.kore-editor .kore-page-card-line[data-kind='done'] {
+.kore-editor .kore-page-card-line[data-kind="done"] {
   text-decoration: line-through;
 }
-.kore-editor .kore-page-card-line[data-kind='done']::before {
+.kore-editor .kore-page-card-line[data-kind="done"]::before {
   background: currentColor;
 }
-.kore-editor .kore-page-card-line[data-kind='quote'] {
+.kore-editor .kore-page-card-line[data-kind="quote"] {
   padding-left: calc(var(--depth) * 0.875em + 0.5em);
   font-style: italic;
 }
-.kore-editor .kore-page-card-line[data-kind='quote']::before {
-  content: '';
+.kore-editor .kore-page-card-line[data-kind="quote"]::before {
+  content: "";
   position: absolute;
   top: 0.15em;
   bottom: 0.15em;
@@ -2586,8 +2707,11 @@ html[data-sidebar-resizing] aside {
 
 /* iPhone: a task's round box sits on the same vertical axis as a bullet's
    dot, so a list mixing both reads as one column (Craft's alignment). */
-:is(.kore-mobile-content-gutter.kore-editor, .kore-mobile-content-gutter .kore-editor)
-  .prosemirror-flat-list[data-list-kind='task']
+:is(
+    .kore-mobile-content-gutter.kore-editor,
+    .kore-mobile-content-gutter .kore-editor
+  )
+  .prosemirror-flat-list[data-list-kind="task"]
   > .list-marker {
   justify-content: center;
 }
@@ -2595,15 +2719,15 @@ html[data-sidebar-resizing] aside {
    and its gap to the text. */
 .kore-mobile-content-gutter
   .kore-backlink-snippet
-  .prosemirror-flat-list[data-list-kind='task']
+  .prosemirror-flat-list[data-list-kind="task"]
   > .list-marker {
   justify-content: start;
 }
 .kore-mobile-content-gutter
   .kore-backlink-snippet
-  .prosemirror-flat-list[data-list-kind='task']
+  .prosemirror-flat-list[data-list-kind="task"]
   > .list-marker
-  input[type='checkbox'] {
+  input[type="checkbox"] {
   transform: translateY(0.02em);
 }
 /* A date link (a task's date most of all) never breaks across lines. Other
@@ -2681,7 +2805,7 @@ html[data-sidebar-resizing] aside {
 /* Mac two-finger swipe back (components/swipe-back.ts): the page on screen
    lifts over the page Back lands on, on a layer of its own, and the gesture
    moves it with its own transform (written per frame by the hook). */
-:is([data-swipe='dragging'], [data-swipe='settling']) > .kore-swipe-page {
+:is([data-swipe="dragging"], [data-swipe="settling"]) > .kore-swipe-page {
   position: relative;
   z-index: 1;
   background: var(--color-background);

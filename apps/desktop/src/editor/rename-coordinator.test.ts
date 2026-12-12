@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { upsertFrontmatter } from '@kore/core'
-import { onNoteMoved } from '@/lib/note-moves'
-import type { NoteSession } from './note-session'
-import { openSession, registerOpenDocument, retargetOpenDocument } from './open-documents'
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { upsertFrontmatter } from "@kore/core";
+import { onNoteMoved } from "@/lib/note-moves";
+import type { NoteSession } from "./note-session";
+import {
+  openSession,
+  registerOpenDocument,
+  retargetOpenDocument,
+} from "./open-documents";
 
 /**
  * The rename coordinator owns the riskiest background work in the app: a
@@ -26,9 +30,9 @@ const io = vi.hoisted(() => ({
   slugPathForTitle: vi.fn(),
   titleFilePathForRetitle: vi.fn(),
   moveNoteIndexed: vi.fn(),
-}))
-vi.mock('@kore/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@kore/core')>()),
+}));
+vi.mock("@kore/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@kore/core")>()),
   rewriteLinksForTitleChange: io.rewriteLinksForTitleChange,
   getBacklinks: io.getBacklinks,
   getLinkSources: io.getLinkSources,
@@ -43,50 +47,54 @@ vi.mock('@kore/core', async (importOriginal) => ({
   birthPathForTitle: async (path: string, title: string): Promise<string> =>
     String(await io.slugPathForTitle(path, title)),
   moveNoteIndexed: io.moveNoteIndexed,
-}))
+}));
 
 interface RecordedOperation {
-  label: string
-  outcome: 'running' | 'done' | 'failed'
-  message: string | null
+  label: string;
+  outcome: "running" | "done" | "failed";
+  message: string | null;
 }
-const operationLog = vi.hoisted(() => ({ records: [] as RecordedOperation[] }))
-vi.mock('@/lib/operations', () => ({
+const operationLog = vi.hoisted(() => ({ records: [] as RecordedOperation[] }));
+vi.mock("@/lib/operations", () => ({
   startOperation: (label: string) => {
-    const record: RecordedOperation = { label, outcome: 'running', message: null }
-    operationLog.records.push(record)
+    const record: RecordedOperation = {
+      label,
+      outcome: "running",
+      message: null,
+    };
+    operationLog.records.push(record);
     return {
       progress: () => {},
       done: () => {
-        record.outcome = 'done'
+        record.outcome = "done";
       },
       fail: (message: string) => {
-        record.outcome = 'failed'
-        record.message = message
+        record.outcome = "failed";
+        record.message = message;
       },
-    }
+    };
   },
-}))
+}));
 
-const { createRenameCoordinator } = await import('./rename-coordinator')
-const { draftTitles } = await import('./draft-titles')
+const { createRenameCoordinator } = await import("./rename-coordinator");
+const { draftTitles } = await import("./draft-titles");
 
-const PATH = 'notes/subject.md'
-const MANAGED_ID = '01hv3xq7c2dm8k4t9w5e6r1n98'
+const PATH = "notes/subject.md";
+const MANAGED_ID = "01hv3xq7c2dm8k4t9w5e6r1n98";
 
 function managed(content: string): string {
-  return upsertFrontmatter(content, { id: MANAGED_ID })
+  return upsertFrontmatter(content, { id: MANAGED_ID });
 }
 
 function makeCoordinator(overrides?: {
-  generation?: () => number | null
-  canFire?: () => boolean
+  generation?: () => number | null;
+  canFire?: () => boolean;
 }) {
   return createRenameCoordinator({
     path: PATH,
     generation: overrides?.generation ?? (() => 7),
     canFire: overrides?.canFire ?? (() => true),
-  })
+  });
 }
 
 /** Drive one settled rename: baseline at `from`, save `to`, settle, await. */
@@ -95,24 +103,24 @@ async function renameOnce(
   from: string,
   to: string,
 ): Promise<void> {
-  coordinator.content(managed(`# ${from}\n`), 'load')
-  coordinator.content(managed(`# ${to}\n`), 'saved')
-  coordinator.settle()
-  await coordinator.settled()
+  coordinator.content(managed(`# ${from}\n`), "load");
+  coordinator.content(managed(`# ${to}\n`), "saved");
+  coordinator.settle();
+  await coordinator.settled();
 }
 
 function fakeSession(content: string): NoteSession & {
-  updateFrontmatter: ReturnType<typeof vi.fn>
-  flush: ReturnType<typeof vi.fn>
-  retarget: ReturnType<typeof vi.fn>
+  updateFrontmatter: ReturnType<typeof vi.fn>;
+  flush: ReturnType<typeof vi.fn>;
+  retarget: ReturnType<typeof vi.fn>;
 } {
-  let path = PATH
+  let path = PATH;
   return {
     get path() {
-      return path
+      return path;
     },
     retarget: vi.fn((to: string) => {
-      path = to
+      path = to;
     }),
     load: () => {},
     editorChanged: () => {},
@@ -137,120 +145,132 @@ function fakeSession(content: string): NoteSession & {
     commitBodyTransform: async () => false,
     dispose: () => {},
     discard: () => {},
-  }
+  };
 }
 
 beforeEach(() => {
-  io.rewriteLinksForTitleChange.mockReset()
+  io.rewriteLinksForTitleChange.mockReset();
   io.rewriteLinksForTitleChange.mockResolvedValue({
-    rewritten: ['notes/source.md'],
+    rewritten: ["notes/source.md"],
     failed: [],
     collision: false,
     destinationBlocked: false,
-  })
-  io.getBacklinks.mockReset()
-  io.getBacklinks.mockResolvedValue([])
-  io.getPathLinkSources.mockReset()
-  io.getPathLinkSources.mockResolvedValue([])
-  io.readNote.mockReset()
-  io.writeNote.mockReset()
-  io.writeNote.mockResolvedValue(undefined)
+  });
+  io.getBacklinks.mockReset();
+  io.getBacklinks.mockResolvedValue([]);
+  io.getPathLinkSources.mockReset();
+  io.getPathLinkSources.mockResolvedValue([]);
+  io.readNote.mockReset();
+  io.writeNote.mockReset();
+  io.writeNote.mockResolvedValue(undefined);
   // Default: the filename already matches the title — no move. Move-specific
   // tests override with a diverging target.
-  io.slugPathForTitle.mockReset()
-  io.slugPathForTitle.mockImplementation(async (path: string) => path)
+  io.slugPathForTitle.mockReset();
+  io.slugPathForTitle.mockImplementation(async (path: string) => path);
   // Default: a slug vault — adopted notes keep their paths.
-  io.titleFilePathForRetitle.mockReset()
-  io.titleFilePathForRetitle.mockResolvedValue(null)
-  io.moveNoteIndexed.mockReset()
-  io.moveNoteIndexed.mockResolvedValue(undefined)
-  operationLog.records.length = 0
-})
+  io.titleFilePathForRetitle.mockReset();
+  io.titleFilePathForRetitle.mockResolvedValue(null);
+  io.moveNoteIndexed.mockReset();
+  io.moveNoteIndexed.mockResolvedValue(undefined);
+  operationLog.records.length = 0;
+});
 
 afterEach(() => {
-  vi.restoreAllMocks()
-})
+  vi.restoreAllMocks();
+});
 
-describe('rename coordinator', () => {
-  it('rewrites links with the generation read at run time, then writes the alias to disk', async () => {
-    const content = managed('# New Title\n')
-    io.readNote.mockResolvedValue(content)
-    let generation = 3
-    const coordinator = makeCoordinator({ generation: () => generation })
-    coordinator.content(managed('# Old Title\n'), 'load')
-    coordinator.content(content, 'saved')
-    generation = 4 // bumps between save and settle — the rewrite must see 4
-    coordinator.settle()
-    await coordinator.settled()
+describe("rename coordinator", () => {
+  it("rewrites links with the generation read at run time, then writes the alias to disk", async () => {
+    const content = managed("# New Title\n");
+    io.readNote.mockResolvedValue(content);
+    let generation = 3;
+    const coordinator = makeCoordinator({ generation: () => generation });
+    coordinator.content(managed("# Old Title\n"), "load");
+    coordinator.content(content, "saved");
+    generation = 4; // bumps between save and settle — the rewrite must see 4
+    coordinator.settle();
+    await coordinator.settled();
 
-    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(1)
+    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(1);
     const rewrite = io.rewriteLinksForTitleChange.mock.calls[0]![0] as {
-      path: string
-      from: string
-      to: string
-      io: { write: (path: string, contents: string) => Promise<void> }
-    }
-    expect(rewrite).toMatchObject({ path: PATH, from: 'Old Title', to: 'New Title' })
-    await rewrite.io.write('notes/linker.md', 'patched')
-    expect(io.writeNote).toHaveBeenCalledWith('notes/linker.md', 'patched', 4)
+      path: string;
+      from: string;
+      to: string;
+      io: { write: (path: string, contents: string) => Promise<void> };
+    };
+    expect(rewrite).toMatchObject({
+      path: PATH,
+      from: "Old Title",
+      to: "New Title",
+    });
+    await rewrite.io.write("notes/linker.md", "patched");
+    expect(io.writeNote).toHaveBeenCalledWith("notes/linker.md", "patched", 4);
 
     // No live session → the alias lands via a direct disk write.
-    const expected = upsertFrontmatter(content, { aliases: ['Old Title'] })
-    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 4)
+    const expected = upsertFrontmatter(content, { aliases: ["Old Title"] });
+    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 4);
     expect(operationLog.records).toEqual([
-      { label: 'Renaming "Old Title" → "New Title"', outcome: 'done', message: null },
-    ])
-  })
+      {
+        label: 'Renaming "Old Title" → "New Title"',
+        outcome: "done",
+        message: null,
+      },
+    ]);
+  });
 
-  it('routes the alias through a live session instead of the disk', async () => {
-    const session = fakeSession('# New Title\n')
-    const unregister = registerOpenDocument({ session })
+  it("routes the alias through a live session instead of the disk", async () => {
+    const session = fakeSession("# New Title\n");
+    const unregister = registerOpenDocument({ session });
     try {
-      const coordinator = makeCoordinator()
-      await renameOnce(coordinator, 'Old Title', 'New Title')
+      const coordinator = makeCoordinator();
+      await renameOnce(coordinator, "Old Title", "New Title");
 
-      expect(session.updateFrontmatter).toHaveBeenCalledWith({ aliases: ['Old Title'] })
-      expect(session.flush).toHaveBeenCalled()
-      expect(io.readNote).not.toHaveBeenCalled()
-      expect(io.writeNote).not.toHaveBeenCalled() // rewrite IO mocked whole; alias write only
+      expect(session.updateFrontmatter).toHaveBeenCalledWith({
+        aliases: ["Old Title"],
+      });
+      expect(session.flush).toHaveBeenCalled();
+      expect(io.readNote).not.toHaveBeenCalled();
+      expect(io.writeNote).not.toHaveBeenCalled(); // rewrite IO mocked whole; alias write only
     } finally {
-      unregister()
+      unregister();
     }
-  })
+  });
 
-  it('falls back to the disk write when the session cannot take the patch', async () => {
-    const session = fakeSession('# New Title\n')
-    session.updateFrontmatter.mockReturnValue(false) // loading/protected/disposed
-    const unregister = registerOpenDocument({ session })
-    io.readNote.mockResolvedValue('# New Title\n')
+  it("falls back to the disk write when the session cannot take the patch", async () => {
+    const session = fakeSession("# New Title\n");
+    session.updateFrontmatter.mockReturnValue(false); // loading/protected/disposed
+    const unregister = registerOpenDocument({ session });
+    io.readNote.mockResolvedValue("# New Title\n");
     try {
-      const coordinator = makeCoordinator()
-      await renameOnce(coordinator, 'Old Title', 'New Title')
+      const coordinator = makeCoordinator();
+      await renameOnce(coordinator, "Old Title", "New Title");
 
-      expect(session.flush).not.toHaveBeenCalled()
-      const expected = upsertFrontmatter('# New Title\n', { aliases: ['Old Title'] })
-      expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7)
+      expect(session.flush).not.toHaveBeenCalled();
+      const expected = upsertFrontmatter("# New Title\n", {
+        aliases: ["Old Title"],
+      });
+      expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7);
     } finally {
-      unregister()
+      unregister();
     }
-  })
+  });
 
-  it('a collision rewrites nothing onto the note: no alias write, operation done', async () => {
+  it("a collision rewrites nothing onto the note: no alias write, operation done", async () => {
     io.rewriteLinksForTitleChange.mockResolvedValue({
       rewritten: [],
       failed: [],
       collision: true,
       destinationBlocked: false,
-    })
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+    });
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    expect(io.readNote).not.toHaveBeenCalled()
-    expect(io.writeNote).not.toHaveBeenCalled()
-    expect(operationLog.records[0]!.outcome).toBe('done')
-  })
+    expect(io.readNote).not.toHaveBeenCalled();
+    expect(io.writeNote).not.toHaveBeenCalled();
+    expect(operationLog.records[0]!.outcome).toBe("done");
+  });
 
-  it('a blocked destination skips the rewrite but still places the old-title alias', async () => {
+  it("a blocked destination skips the rewrite but still places the old-title alias", async () => {
     // The new title's derived target belongs to another note (or cannot be
     // serialized): sources keep their old links, so the old-title alias is
     // the only thing keeping them resolving to this note. Unlike a source
@@ -260,364 +280,416 @@ describe('rename coordinator', () => {
       failed: [],
       collision: false,
       destinationBlocked: true,
-    })
-    io.readNote.mockResolvedValue('# New Title\n')
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+    });
+    io.readNote.mockResolvedValue("# New Title\n");
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    const expected = upsertFrontmatter('# New Title\n', { aliases: ['Old Title'] })
-    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7)
-    expect(operationLog.records[0]!.outcome).toBe('done')
-  })
+    const expected = upsertFrontmatter("# New Title\n", {
+      aliases: ["Old Title"],
+    });
+    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7);
+    expect(operationLog.records[0]!.outcome).toBe("done");
+  });
 
-  it('a failed rewrite still places the alias (the safety net) and says so', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    io.rewriteLinksForTitleChange.mockRejectedValue(new Error('index unavailable'))
-    io.readNote.mockResolvedValue('# New Title\n')
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+  it("a failed rewrite still places the alias (the safety net) and says so", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    io.rewriteLinksForTitleChange.mockRejectedValue(
+      new Error("index unavailable"),
+    );
+    io.readNote.mockResolvedValue("# New Title\n");
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    const expected = upsertFrontmatter('# New Title\n', { aliases: ['Old Title'] })
-    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7)
-    expect(operationLog.records[0]!.outcome).toBe('failed')
-    expect(operationLog.records[0]!.message).toContain('index unavailable')
-    expect(operationLog.records[0]!.message).toContain('kept as an alias')
-  })
+    const expected = upsertFrontmatter("# New Title\n", {
+      aliases: ["Old Title"],
+    });
+    expect(io.writeNote).toHaveBeenCalledWith(PATH, expected, 7);
+    expect(operationLog.records[0]!.outcome).toBe("failed");
+    expect(operationLog.records[0]!.message).toContain("index unavailable");
+    expect(operationLog.records[0]!.message).toContain("kept as an alias");
+  });
 
-  it('a failed alias after a clean rewrite reports exactly that', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    io.readNote.mockRejectedValue(new Error('read denied'))
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+  it("a failed alias after a clean rewrite reports exactly that", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    io.readNote.mockRejectedValue(new Error("read denied"));
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    expect(operationLog.records[0]!.outcome).toBe('failed')
-    expect(operationLog.records[0]!.message).toContain('links were rewritten')
-    expect(operationLog.records[0]!.message).toContain('read denied')
-  })
+    expect(operationLog.records[0]!.outcome).toBe("failed");
+    expect(operationLog.records[0]!.message).toContain("links were rewritten");
+    expect(operationLog.records[0]!.message).toContain("read denied");
+  });
 
-  it('both phases failing reports both, flagging links that may not resolve', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    io.rewriteLinksForTitleChange.mockRejectedValue(new Error('index unavailable'))
-    io.readNote.mockRejectedValue(new Error('read denied'))
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+  it("both phases failing reports both, flagging links that may not resolve", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    io.rewriteLinksForTitleChange.mockRejectedValue(
+      new Error("index unavailable"),
+    );
+    io.readNote.mockRejectedValue(new Error("read denied"));
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    const { message } = operationLog.records[0]!
-    expect(message).toContain('index unavailable')
-    expect(message).toContain('read denied')
-    expect(message).toContain('may no longer resolve')
-  })
+    const { message } = operationLog.records[0]!;
+    expect(message).toContain("index unavailable");
+    expect(message).toContain("read denied");
+    expect(message).toContain("may no longer resolve");
+  });
 
-  it('drops the rename loudly when no graph generation is available', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const coordinator = makeCoordinator({ generation: () => null })
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+  it("drops the rename loudly when no graph generation is available", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const coordinator = makeCoordinator({ generation: () => null });
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled()
-    expect(operationLog.records).toEqual([]) // nothing to show: no work started
-    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('rename dropped'))
-  })
+    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
+    expect(operationLog.records).toEqual([]); // nothing to show: no work started
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining("rename dropped"),
+    );
+  });
 
-  it('a blocked settle keeps the rename pending; the next settle fires it', async () => {
-    let armed = false
-    const coordinator = makeCoordinator({ canFire: () => armed })
-    io.readNote.mockResolvedValue(managed('# New Title\n'))
-    coordinator.content(managed('# Old Title\n'), 'load')
-    coordinator.content(managed('# New Title\n'), 'saved')
-    coordinator.settle() // conflict parked: must not fire
-    await coordinator.settled()
-    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled()
+  it("a blocked settle keeps the rename pending; the next settle fires it", async () => {
+    let armed = false;
+    const coordinator = makeCoordinator({ canFire: () => armed });
+    io.readNote.mockResolvedValue(managed("# New Title\n"));
+    coordinator.content(managed("# Old Title\n"), "load");
+    coordinator.content(managed("# New Title\n"), "saved");
+    coordinator.settle(); // conflict parked: must not fire
+    await coordinator.settled();
+    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
 
-    armed = true // "keep mine" resolved the conflict
-    coordinator.settle()
-    await coordinator.settled()
-    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(1)
-  })
+    armed = true; // "keep mine" resolved the conflict
+    coordinator.settle();
+    await coordinator.settled();
+    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(1);
+  });
 
-  it('external content re-baselines: no rewrite for titles the user did not author', async () => {
-    const coordinator = makeCoordinator()
-    coordinator.content(managed('# Old Title\n'), 'load')
-    coordinator.content(managed('# Synced Title\n'), 'external') // another device renamed it
-    coordinator.settle()
-    await coordinator.settled()
-    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled()
-  })
+  it("external content re-baselines: no rewrite for titles the user did not author", async () => {
+    const coordinator = makeCoordinator();
+    coordinator.content(managed("# Old Title\n"), "load");
+    coordinator.content(managed("# Synced Title\n"), "external"); // another device renamed it
+    coordinator.settle();
+    await coordinator.settled();
+    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
+  });
 
-  it('moves the file onto the new slug: flush, retarget, registry re-key, then the move', async () => {
-    const session = fakeSession('# New Title\n')
-    const unregister = registerOpenDocument({ session })
-    io.slugPathForTitle.mockResolvedValue('notes/new-title.md')
-    const moves: Array<[string, string]> = []
+  it("moves the file onto the new slug: flush, retarget, registry re-key, then the move", async () => {
+    const session = fakeSession("# New Title\n");
+    const unregister = registerOpenDocument({ session });
+    io.slugPathForTitle.mockResolvedValue("notes/new-title.md");
+    const moves: Array<[string, string]> = [];
     const unsubscribe = onNoteMoved((from, to) => {
-      moves.push([from, to])
-    })
+      moves.push([from, to]);
+    });
     try {
-      const coordinator = makeCoordinator()
-      await renameOnce(coordinator, 'Old Title', 'New Title')
+      const coordinator = makeCoordinator();
+      await renameOnce(coordinator, "Old Title", "New Title");
 
-      expect(session.flush).toHaveBeenCalled()
-      expect(session.retarget).toHaveBeenCalledWith('notes/new-title.md')
-      expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, 'notes/new-title.md', 7)
+      expect(session.flush).toHaveBeenCalled();
+      expect(session.retarget).toHaveBeenCalledWith("notes/new-title.md");
+      expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+        PATH,
+        "notes/new-title.md",
+        7,
+      );
       // The registry follows: lookups under the new path find the live session.
-      expect(openSession('notes/new-title.md')).toBe(session)
-      expect(openSession(PATH)).toBeNull()
-      expect(moves).toEqual([[PATH, 'notes/new-title.md']])
-      expect(operationLog.records[0]!.outcome).toBe('done')
+      expect(openSession("notes/new-title.md")).toBe(session);
+      expect(openSession(PATH)).toBeNull();
+      expect(moves).toEqual([[PATH, "notes/new-title.md"]]);
+      expect(operationLog.records[0]!.outcome).toBe("done");
     } finally {
-      unsubscribe()
-      retargetOpenDocument('notes/new-title.md', PATH, session) // restore for other tests
-      unregister()
+      unsubscribe();
+      retargetOpenDocument("notes/new-title.md", PATH, session); // restore for other tests
+      unregister();
     }
-  })
+  });
 
-  it('a birth (first authored title) moves the file without rewrite or alias', async () => {
-    io.slugPathForTitle.mockResolvedValue('notes/fresh-note.md')
-    const coordinator = makeCoordinator()
-    coordinator.content('', 'load') // untitled lazy note
-    coordinator.content(managed('# Fresh Note\n'), 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+  it("a birth (first authored title) moves the file without rewrite or alias", async () => {
+    io.slugPathForTitle.mockResolvedValue("notes/fresh-note.md");
+    const coordinator = makeCoordinator();
+    coordinator.content("", "load"); // untitled lazy note
+    coordinator.content(managed("# Fresh Note\n"), "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
-    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled()
-    expect(io.writeNote).not.toHaveBeenCalled() // no alias for a birth
-    expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, 'notes/fresh-note.md', 7)
+    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
+    expect(io.writeNote).not.toHaveBeenCalled(); // no alias for a birth
+    expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+      PATH,
+      "notes/fresh-note.md",
+      7,
+    );
     expect(operationLog.records).toEqual([
-      { label: 'Naming "Fresh Note"', outcome: 'done', message: null },
-    ])
-  })
+      { label: 'Naming "Fresh Note"', outcome: "done", message: null },
+    ]);
+  });
 
   it("publishes a new note's typed title for its tab until the birth rename lands", async () => {
     // Regression: a ⌘N note's tab (strip and list menu) read "Untitled"
     // while the title was already typed, until the placeholder file moved.
-    const placeholder = 'notes/01jxk2v9qz3m4n5p6r7s8t9vwx.md'
-    io.slugPathForTitle.mockResolvedValue('notes/fresh-note.md')
+    const placeholder = "notes/01jxk2v9qz3m4n5p6r7s8t9vwx.md";
+    io.slugPathForTitle.mockResolvedValue("notes/fresh-note.md");
     const coordinator = createRenameCoordinator({
       path: placeholder,
       generation: () => 7,
       canFire: () => true,
-    })
-    coordinator.content(managed('#\n'), 'load')
-    expect(draftTitles().has(placeholder)).toBe(false)
+    });
+    coordinator.content(managed("#\n"), "load");
+    expect(draftTitles().has(placeholder)).toBe(false);
 
-    coordinator.content(managed('# Fresh No\n'), 'saved')
-    expect(draftTitles().get(placeholder)).toBe('Fresh No')
-    coordinator.content(managed('# Fresh Note\n'), 'saved')
-    expect(draftTitles().get(placeholder)).toBe('Fresh Note')
+    coordinator.content(managed("# Fresh No\n"), "saved");
+    expect(draftTitles().get(placeholder)).toBe("Fresh No");
+    coordinator.content(managed("# Fresh Note\n"), "saved");
+    expect(draftTitles().get(placeholder)).toBe("Fresh Note");
 
-    coordinator.settle()
-    await coordinator.settled()
-    expect(io.moveNoteIndexed).toHaveBeenCalledWith(placeholder, 'notes/fresh-note.md', 7)
+    coordinator.settle();
+    await coordinator.settled();
+    expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+      placeholder,
+      "notes/fresh-note.md",
+      7,
+    );
     // Named now: the tab reads the index under the slug path.
-    expect(draftTitles().has(placeholder)).toBe(false)
-    expect(draftTitles().has('notes/fresh-note.md')).toBe(false)
-    coordinator.dispose()
-  })
+    expect(draftTitles().has(placeholder)).toBe(false);
+    expect(draftTitles().has("notes/fresh-note.md")).toBe(false);
+    coordinator.dispose();
+  });
 
   it("drops a new note's draft title when its title is cleared or the pane closes", () => {
-    const placeholder = 'notes/01jxk2v9qz3m4n5p6r7s8t9vwy.md'
+    const placeholder = "notes/01jxk2v9qz3m4n5p6r7s8t9vwy.md";
     const coordinator = createRenameCoordinator({
       path: placeholder,
       generation: () => 7,
       canFire: () => true,
-    })
-    coordinator.content(managed('# Draft\n'), 'saved')
-    expect(draftTitles().get(placeholder)).toBe('Draft')
-    coordinator.content(managed('#\n'), 'saved')
-    expect(draftTitles().has(placeholder)).toBe(false)
-    coordinator.content(managed('# Draft again\n'), 'saved')
-    coordinator.dispose()
-    expect(draftTitles().has(placeholder)).toBe(false)
-  })
+    });
+    coordinator.content(managed("# Draft\n"), "saved");
+    expect(draftTitles().get(placeholder)).toBe("Draft");
+    coordinator.content(managed("#\n"), "saved");
+    expect(draftTitles().has(placeholder)).toBe(false);
+    coordinator.content(managed("# Draft again\n"), "saved");
+    coordinator.dispose();
+    expect(draftTitles().has(placeholder)).toBe(false);
+  });
 
   it("an outgoing coordinator's late dispose keeps its successor's draft title", () => {
-    const placeholder = 'notes/01jxk2v9qz3m4n5p6r7s8t9vwz.md'
+    const placeholder = "notes/01jxk2v9qz3m4n5p6r7s8t9vwz.md";
     const make = () =>
-      createRenameCoordinator({ path: placeholder, generation: () => 7, canFire: () => true })
-    const outgoing = make()
-    outgoing.content(managed('# Draft\n'), 'saved')
-    const successor = make() // StrictMode remount / recreated session on the same path
-    successor.content(managed('# Draft\n'), 'saved')
-    outgoing.dispose()
-    expect(draftTitles().get(placeholder)).toBe('Draft')
-    successor.dispose()
-    expect(draftTitles().has(placeholder)).toBe(false)
-  })
+      createRenameCoordinator({
+        path: placeholder,
+        generation: () => 7,
+        canFire: () => true,
+      });
+    const outgoing = make();
+    outgoing.content(managed("# Draft\n"), "saved");
+    const successor = make(); // StrictMode remount / recreated session on the same path
+    successor.content(managed("# Draft\n"), "saved");
+    outgoing.dispose();
+    expect(draftTitles().get(placeholder)).toBe("Draft");
+    successor.dispose();
+    expect(draftTitles().has(placeholder)).toBe(false);
+  });
 
-  it('a failed move retargets the session back and reports filename drift', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const session = fakeSession('# New Title\n')
-    const unregister = registerOpenDocument({ session })
-    io.readNote.mockResolvedValue('# New Title\n')
-    io.slugPathForTitle.mockResolvedValue('notes/new-title.md')
-    io.moveNoteIndexed.mockRejectedValue(new Error('disk full'))
+  it("a failed move retargets the session back and reports filename drift", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = fakeSession("# New Title\n");
+    const unregister = registerOpenDocument({ session });
+    io.readNote.mockResolvedValue("# New Title\n");
+    io.slugPathForTitle.mockResolvedValue("notes/new-title.md");
+    io.moveNoteIndexed.mockRejectedValue(new Error("disk full"));
     try {
-      const coordinator = makeCoordinator()
-      await renameOnce(coordinator, 'Old Title', 'New Title')
+      const coordinator = makeCoordinator();
+      await renameOnce(coordinator, "Old Title", "New Title");
 
       // Retargeted out and back: the session ends bound to its original path.
-      expect(session.retarget).toHaveBeenNthCalledWith(1, 'notes/new-title.md')
-      expect(session.retarget).toHaveBeenNthCalledWith(2, PATH)
-      expect(openSession(PATH)).toBe(session)
-      expect(operationLog.records[0]!.outcome).toBe('failed')
-      expect(operationLog.records[0]!.message).toContain('keeps its old name')
-      expect(operationLog.records[0]!.message).toContain('disk full')
+      expect(session.retarget).toHaveBeenNthCalledWith(1, "notes/new-title.md");
+      expect(session.retarget).toHaveBeenNthCalledWith(2, PATH);
+      expect(openSession(PATH)).toBe(session);
+      expect(operationLog.records[0]!.outcome).toBe("failed");
+      expect(operationLog.records[0]!.message).toContain("keeps its old name");
+      expect(operationLog.records[0]!.message).toContain("disk full");
     } finally {
-      unregister()
+      unregister();
     }
-  })
+  });
 
-  it('the rewrite collision guard does not block the move (filename follows the NEW title)', async () => {
+  it("the rewrite collision guard does not block the move (filename follows the NEW title)", async () => {
     io.rewriteLinksForTitleChange.mockResolvedValue({
       rewritten: [],
       failed: [],
       collision: true,
       destinationBlocked: false,
-    })
-    io.slugPathForTitle.mockResolvedValue('notes/new-title.md')
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'Old Title', 'New Title')
+    });
+    io.slugPathForTitle.mockResolvedValue("notes/new-title.md");
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "Old Title", "New Title");
 
-    expect(io.writeNote).not.toHaveBeenCalled() // collision: no alias claimed
-    expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, 'notes/new-title.md', 7)
-  })
+    expect(io.writeNote).not.toHaveBeenCalled(); // collision: no alias claimed
+    expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+      PATH,
+      "notes/new-title.md",
+      7,
+    );
+  });
 
-  it('a follow-up rename works against the moved path', async () => {
-    io.readNote.mockResolvedValue('# B\n')
-    io.slugPathForTitle.mockResolvedValueOnce('notes/b.md')
-    const coordinator = makeCoordinator()
-    await renameOnce(coordinator, 'A', 'B')
-    expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, 'notes/b.md', 7)
+  it("a follow-up rename works against the moved path", async () => {
+    io.readNote.mockResolvedValue("# B\n");
+    io.slugPathForTitle.mockResolvedValueOnce("notes/b.md");
+    const coordinator = makeCoordinator();
+    await renameOnce(coordinator, "A", "B");
+    expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, "notes/b.md", 7);
 
-    io.readNote.mockResolvedValue('# C\n')
-    io.slugPathForTitle.mockResolvedValueOnce('notes/c.md')
-    coordinator.content(managed('# C\n'), 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+    io.readNote.mockResolvedValue("# C\n");
+    io.slugPathForTitle.mockResolvedValueOnce("notes/c.md");
+    coordinator.content(managed("# C\n"), "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
     // Both the rewrite and the second move key off the note's current path.
     expect(io.rewriteLinksForTitleChange.mock.calls[1]![0]).toMatchObject({
-      path: 'notes/b.md',
-    })
-    expect(io.slugPathForTitle).toHaveBeenLastCalledWith('notes/b.md', 'C')
-    expect(io.moveNoteIndexed).toHaveBeenLastCalledWith('notes/b.md', 'notes/c.md', 7)
-  })
+      path: "notes/b.md",
+    });
+    expect(io.slugPathForTitle).toHaveBeenLastCalledWith("notes/b.md", "C");
+    expect(io.moveNoteIndexed).toHaveBeenLastCalledWith(
+      "notes/b.md",
+      "notes/c.md",
+      7,
+    );
+  });
 
-  it('chained renames serialize and prune the previous auto-alias', async () => {
-    const coordinator = makeCoordinator()
-    io.readNote.mockResolvedValue('# B\n')
-    await renameOnce(coordinator, 'A', 'B')
+  it("chained renames serialize and prune the previous auto-alias", async () => {
+    const coordinator = makeCoordinator();
+    io.readNote.mockResolvedValue("# B\n");
+    await renameOnce(coordinator, "A", "B");
 
     // Second leg: the note on disk now carries A as the auto-added alias.
-    io.readNote.mockResolvedValue(upsertFrontmatter('# C\n', { aliases: ['A'] }))
-    coordinator.content(managed('# C\n'), 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+    io.readNote.mockResolvedValue(
+      upsertFrontmatter("# C\n", { aliases: ["A"] }),
+    );
+    coordinator.content(managed("# C\n"), "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
-    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(2)
-    expect(io.rewriteLinksForTitleChange.mock.calls[0]![0]).toMatchObject({ from: 'A', to: 'B' })
-    expect(io.rewriteLinksForTitleChange.mock.calls[1]![0]).toMatchObject({ from: 'B', to: 'C' })
+    expect(io.rewriteLinksForTitleChange).toHaveBeenCalledTimes(2);
+    expect(io.rewriteLinksForTitleChange.mock.calls[0]![0]).toMatchObject({
+      from: "A",
+      to: "B",
+    });
+    expect(io.rewriteLinksForTitleChange.mock.calls[1]![0]).toMatchObject({
+      from: "B",
+      to: "C",
+    });
     // A (the intermediate title) is pruned; B (the latest old title) joins.
-    const secondAliasWrite = io.writeNote.mock.calls.findLast((call) => call[0] === PATH)
+    const secondAliasWrite = io.writeNote.mock.calls.findLast(
+      (call) => call[0] === PATH,
+    );
     expect(secondAliasWrite?.[1]).toBe(
-      upsertFrontmatter(upsertFrontmatter('# C\n', { aliases: ['A'] }), { aliases: ['B'] }),
-    )
-  })
+      upsertFrontmatter(upsertFrontmatter("# C\n", { aliases: ["A"] }), {
+        aliases: ["B"],
+      }),
+    );
+  });
 
-  it('maintains links and aliases for an adopted direct note without moving it', async () => {
-    io.readNote.mockResolvedValue('# New Title\n')
-    const coordinator = makeCoordinator()
-    coordinator.content('# Old Title\n', 'load')
-    coordinator.content('# New Title\n', 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+  it("maintains links and aliases for an adopted direct note without moving it", async () => {
+    io.readNote.mockResolvedValue("# New Title\n");
+    const coordinator = makeCoordinator();
+    coordinator.content("# Old Title\n", "load");
+    coordinator.content("# New Title\n", "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
     expect(io.rewriteLinksForTitleChange).toHaveBeenCalledWith(
       expect.objectContaining({
         path: PATH,
-        from: 'Old Title',
-        to: 'New Title',
+        from: "Old Title",
+        to: "New Title",
         io: expect.objectContaining({ backlinks: io.getBacklinks }),
       }),
-    )
-    expect(io.slugPathForTitle).not.toHaveBeenCalled()
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
+    );
+    expect(io.slugPathForTitle).not.toHaveBeenCalled();
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
     expect(io.writeNote).toHaveBeenCalledWith(
       PATH,
-      upsertFrontmatter('# New Title\n', { aliases: ['Old Title'] }),
+      upsertFrontmatter("# New Title\n", { aliases: ["Old Title"] }),
       7,
-    )
+    );
     expect(operationLog.records).toEqual([
-      { label: 'Renaming "Old Title" → "New Title"', outcome: 'done', message: null },
-    ])
-  })
+      {
+        label: 'Renaming "Old Title" → "New Title"',
+        outcome: "done",
+        message: null,
+      },
+    ]);
+  });
 
-  it('maintains links for a valid-id note outside direct notes/ without moving it', async () => {
-    io.readNote.mockResolvedValue(managed('# New Title\n'))
+  it("maintains links for a valid-id note outside direct notes/ without moving it", async () => {
+    io.readNote.mockResolvedValue(managed("# New Title\n"));
     const coordinator = createRenameCoordinator({
-      path: 'Projects/subject.md',
+      path: "Projects/subject.md",
       generation: () => 7,
       canFire: () => true,
-    })
-    coordinator.content(managed('# Old Title\n'), 'load')
-    coordinator.content(managed('# New Title\n'), 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+    });
+    coordinator.content(managed("# Old Title\n"), "load");
+    coordinator.content(managed("# New Title\n"), "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
     expect(io.rewriteLinksForTitleChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        path: 'Projects/subject.md',
-        from: 'Old Title',
-        to: 'New Title',
+        path: "Projects/subject.md",
+        from: "Old Title",
+        to: "New Title",
       }),
-    )
-    expect(io.slugPathForTitle).not.toHaveBeenCalled()
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
-  })
+    );
+    expect(io.slugPathForTitle).not.toHaveBeenCalled();
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
+  });
 
-  it('preserves a capture stable alias and path while maintaining its title links', async () => {
-    const base = 'capture-2026-07-23-154848-811-c2b0'
-    const oldSource = upsertFrontmatter('# Old Title\n', { aliases: [base] })
-    const newSource = upsertFrontmatter('# New Title\n', { aliases: [base] })
-    io.readNote.mockResolvedValue(newSource)
+  it("preserves a capture stable alias and path while maintaining its title links", async () => {
+    const base = "capture-2026-07-23-154848-811-c2b0";
+    const oldSource = upsertFrontmatter("# Old Title\n", { aliases: [base] });
+    const newSource = upsertFrontmatter("# New Title\n", { aliases: [base] });
+    io.readNote.mockResolvedValue(newSource);
     const coordinator = createRenameCoordinator({
       path: `notes/${base}.md`,
       generation: () => 7,
       canFire: () => true,
-    })
-    coordinator.content(oldSource, 'load')
-    coordinator.content(newSource, 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+    });
+    coordinator.content(oldSource, "load");
+    coordinator.content(newSource, "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
     expect(io.rewriteLinksForTitleChange).toHaveBeenCalledWith(
       expect.objectContaining({
         path: `notes/${base}.md`,
-        from: 'Old Title',
-        to: 'New Title',
+        from: "Old Title",
+        to: "New Title",
       }),
-    )
+    );
     expect(io.writeNote).toHaveBeenCalledWith(
       `notes/${base}.md`,
-      upsertFrontmatter(newSource, { aliases: [base, 'Old Title'] }),
+      upsertFrontmatter(newSource, { aliases: [base, "Old Title"] }),
       7,
-    )
-    expect(io.slugPathForTitle).not.toHaveBeenCalled()
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
-  })
+    );
+    expect(io.slugPathForTitle).not.toHaveBeenCalled();
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
+  });
 
-  it('treats a first title on an adopted note as a no-op birth', async () => {
-    const coordinator = makeCoordinator()
-    coordinator.content('', 'load')
-    coordinator.content('# Fresh Note\n', 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+  it("treats a first title on an adopted note as a no-op birth", async () => {
+    const coordinator = makeCoordinator();
+    coordinator.content("", "load");
+    coordinator.content("# Fresh Note\n", "saved");
+    coordinator.settle();
+    await coordinator.settled();
 
-    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled()
-    expect(io.slugPathForTitle).not.toHaveBeenCalled()
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
-    expect(operationLog.records).toEqual([])
-  })
-})
+    expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
+    expect(io.slugPathForTitle).not.toHaveBeenCalled();
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
+    expect(operationLog.records).toEqual([]);
+  });
+});
 
 /**
  * An Obsidian vault names files after titles, so a retitle there is a file
@@ -625,86 +697,199 @@ describe('rename coordinator', () => {
  * address the new filename, and no alias is left behind once every link
  * moved. `titleFilePathForRetitle` (core-tested) decides the destination.
  */
-describe('rename coordinator in a vault that names files after titles', () => {
+describe("rename coordinator in a vault that names files after titles", () => {
   /** Retitle an adopted note (no Kore id) whose filename was its title. */
   async function retitleAdopted(): Promise<void> {
-    io.titleFilePathForRetitle.mockResolvedValue('notes/New Title.md')
-    const coordinator = makeCoordinator()
-    coordinator.content('# Old Title\n', 'load')
-    coordinator.content('# New: Title\n', 'saved')
-    coordinator.settle()
-    await coordinator.settled()
+    io.titleFilePathForRetitle.mockResolvedValue("notes/New Title.md");
+    const coordinator = makeCoordinator();
+    coordinator.content("# Old Title\n", "load");
+    coordinator.content("# New: Title\n", "saved");
+    coordinator.settle();
+    await coordinator.settled();
   }
 
-  it('renames the file in place, points links at the new filename, and adds no alias', async () => {
-    await retitleAdopted()
+  it("renames the file in place, points links at the new filename, and adds no alias", async () => {
+    await retitleAdopted();
 
     expect(io.titleFilePathForRetitle).toHaveBeenCalledWith(PATH, {
-      from: 'Old Title',
-      to: 'New: Title',
-    })
+      from: "Old Title",
+      to: "New: Title",
+    });
     // Links carry the filename stem, not the title: `[[New: Title]]` would
     // name no file in Obsidian.
     expect(io.rewriteLinksForTitleChange).toHaveBeenCalledWith(
-      expect.objectContaining({ from: 'Old Title', to: 'New: Title', target: 'New Title' }),
-    )
-    expect(io.moveNoteIndexed).toHaveBeenCalledWith(PATH, 'notes/New Title.md', 7)
-    expect(io.slugPathForTitle).not.toHaveBeenCalled()
-    expect(io.writeNote).not.toHaveBeenCalled()
+      expect.objectContaining({
+        from: "Old Title",
+        to: "New: Title",
+        target: "New Title",
+      }),
+    );
+    expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+      PATH,
+      "notes/New Title.md",
+      7,
+    );
+    expect(io.slugPathForTitle).not.toHaveBeenCalled();
+    expect(io.writeNote).not.toHaveBeenCalled();
     expect(operationLog.records).toEqual([
-      { label: 'Renaming "Old Title" → "New: Title"', outcome: 'done', message: null },
-    ])
-  })
+      {
+        label: 'Renaming "Old Title" → "New: Title"',
+        outcome: "done",
+        message: null,
+      },
+    ]);
+  });
 
-  it('keeps the file and aliases the old title when the new name belongs to another note', async () => {
+  it("keeps the file and aliases the old title when the new name belongs to another note", async () => {
     io.rewriteLinksForTitleChange.mockResolvedValue({
       rewritten: [],
       failed: [],
       collision: false,
       destinationBlocked: true,
-    })
-    io.readNote.mockResolvedValue('# New: Title\n')
-    await retitleAdopted()
+    });
+    io.readNote.mockResolvedValue("# New: Title\n");
+    await retitleAdopted();
 
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
     expect(io.writeNote).toHaveBeenCalledWith(
       PATH,
-      upsertFrontmatter('# New: Title\n', { aliases: ['Old Title'] }),
+      upsertFrontmatter("# New: Title\n", { aliases: ["Old Title"] }),
       7,
-    )
-  })
+    );
+  });
 
-  it('keeps the file and aliases the old title when a linking note could not be rewritten', async () => {
+  it("keeps the file and aliases the old title when a linking note could not be rewritten", async () => {
     io.rewriteLinksForTitleChange.mockResolvedValue({
-      rewritten: ['notes/a.md'],
-      failed: ['notes/locked.md'],
+      rewritten: ["notes/a.md"],
+      failed: ["notes/locked.md"],
       collision: false,
       destinationBlocked: false,
-    })
-    io.readNote.mockResolvedValue('# New: Title\n')
-    await retitleAdopted()
+    });
+    io.readNote.mockResolvedValue("# New: Title\n");
+    await retitleAdopted();
 
     // `notes/locked.md` still says [[Old Title]]: renaming the file would
     // break it in Obsidian, and the alias keeps it resolving in Kore.
-    expect(io.moveNoteIndexed).not.toHaveBeenCalled()
+    expect(io.moveNoteIndexed).not.toHaveBeenCalled();
     expect(io.writeNote).toHaveBeenCalledWith(
       PATH,
-      upsertFrontmatter('# New: Title\n', { aliases: ['Old Title'] }),
+      upsertFrontmatter("# New: Title\n", { aliases: ["Old Title"] }),
       7,
-    )
-  })
+    );
+  });
 
-  it('aliases the old title when the rename itself is refused', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    io.moveNoteIndexed.mockRejectedValue(new Error('destination exists'))
-    io.readNote.mockResolvedValue('# New: Title\n')
-    await retitleAdopted()
+  it("aliases the old title when the rename itself is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    io.moveNoteIndexed.mockRejectedValue(new Error("destination exists"));
+    io.readNote.mockResolvedValue("# New: Title\n");
+    await retitleAdopted();
 
     expect(io.writeNote).toHaveBeenCalledWith(
       PATH,
-      upsertFrontmatter('# New: Title\n', { aliases: ['Old Title'] }),
+      upsertFrontmatter("# New: Title\n", { aliases: ["Old Title"] }),
       7,
-    )
-    expect(operationLog.records[0]!.outcome).toBe('failed')
-  })
-})
+    );
+    expect(operationLog.records[0]!.outcome).toBe("failed");
+  });
+
+  describe("renameFile (a name typed into the drawn title)", () => {
+    function loaded(): ReturnType<typeof makeCoordinator> {
+      const coordinator = makeCoordinator();
+      // The H1 is a heading, not the name: the file names the note.
+      coordinator.content("# Some heading\n", "load");
+      return coordinator;
+    }
+
+    it("renames the file in place with its links and adds no alias", async () => {
+      io.titleFilePathForRetitle.mockResolvedValue("notes/New Name.md");
+
+      await expect(loaded().renameFile("subject", "New Name")).resolves.toBe(
+        true,
+      );
+
+      expect(io.titleFilePathForRetitle).toHaveBeenCalledWith(PATH, {
+        from: "subject",
+        to: "New Name",
+      });
+      expect(io.rewriteLinksForTitleChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: "subject",
+          to: "New Name",
+          target: "New Name",
+        }),
+      );
+      expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+        PATH,
+        "notes/New Name.md",
+        7,
+      );
+      expect(io.writeNote).not.toHaveBeenCalled();
+      expect(operationLog.records).toEqual([
+        {
+          label: 'Renaming "subject" → "New Name"',
+          outcome: "done",
+          message: null,
+        },
+      ]);
+    });
+
+    it("keeps the file, writes nothing and says why when another note has the name", async () => {
+      io.titleFilePathForRetitle.mockResolvedValue("notes/Taken.md");
+      io.rewriteLinksForTitleChange.mockResolvedValue({
+        rewritten: [],
+        failed: [],
+        collision: false,
+        destinationBlocked: true,
+      });
+
+      await expect(loaded().renameFile("subject", "Taken")).resolves.toBe(
+        false,
+      );
+
+      expect(io.moveNoteIndexed).not.toHaveBeenCalled();
+      expect(io.writeNote).not.toHaveBeenCalled();
+      expect(operationLog.records[0]!.outcome).toBe("failed");
+      expect(operationLog.records[0]!.message).toContain(
+        'another note is already named "Taken"',
+      );
+    });
+
+    it("renames anyway when a linking note could not be rewritten, keeping it resolving by alias", async () => {
+      io.titleFilePathForRetitle.mockResolvedValue("notes/New Name.md");
+      io.rewriteLinksForTitleChange.mockResolvedValue({
+        rewritten: [],
+        failed: ["notes/locked.md"],
+        collision: false,
+        destinationBlocked: false,
+      });
+      io.readNote.mockResolvedValue("# Some heading\n");
+
+      await expect(loaded().renameFile("subject", "New Name")).resolves.toBe(
+        true,
+      );
+
+      expect(io.moveNoteIndexed).toHaveBeenCalledWith(
+        PATH,
+        "notes/New Name.md",
+        7,
+      );
+      expect(io.writeNote).toHaveBeenCalledWith(
+        "notes/New Name.md",
+        upsertFrontmatter("# Some heading\n", { aliases: ["subject"] }),
+        7,
+      );
+    });
+
+    it("touches nothing when the name cannot be a file name", async () => {
+      io.titleFilePathForRetitle.mockResolvedValue(null);
+
+      await expect(loaded().renameFile("subject", "SUBJECT")).resolves.toBe(
+        false,
+      );
+
+      expect(io.rewriteLinksForTitleChange).not.toHaveBeenCalled();
+      expect(io.moveNoteIndexed).not.toHaveBeenCalled();
+      expect(operationLog.records[0]!.outcome).toBe("failed");
+    });
+  });
+});

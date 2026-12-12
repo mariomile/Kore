@@ -1,19 +1,23 @@
-import type { SyntaxNode, Tree } from '@meowdown/markdown'
-import { dateFromDailyPath, hasPlaceholderFileName, isDaily } from '../graph/paths'
-import { getVaultLayout } from '../graph/vault-layout'
+import type { SyntaxNode, Tree } from "@meowdown/markdown";
+import {
+  dateFromDailyPath,
+  hasPlaceholderFileName,
+  isDaily,
+} from "../graph/paths";
+import { getVaultLayout } from "../graph/vault-layout";
 import {
   attachmentReferenceCandidates,
   isAttachmentEmbedTarget,
   wikiEmbedAssetPath,
-} from './asset-paths'
-import { blockIdSpans } from './block-ids'
-import { embedSnapshotText } from './embed-snapshot'
-import { parseFrontmatter, splitFrontmatter } from './frontmatter'
-import { parseBody } from './grammar'
-import { foldKey, foldTag } from './keys'
-import { parseInlineLink } from './link-syntax'
-import { displayNoteTitle } from './note-title'
-import { headingLevelOf } from './node-types'
+} from "./asset-paths";
+import { blockIdSpans } from "./block-ids";
+import { embedSnapshotText } from "./embed-snapshot";
+import { parseFrontmatter, splitFrontmatter } from "./frontmatter";
+import { parseBody } from "./grammar";
+import { foldKey, foldTag } from "./keys";
+import { parseInlineLink } from "./link-syntax";
+import { displayNoteTitle } from "./note-title";
+import { headingLevelOf } from "./node-types";
 import {
   plainTextOfRange,
   plainTextSpans,
@@ -21,14 +25,18 @@ import {
   WORD_BREAK,
   type Cut,
   type PlainTextSpans,
-} from './plain-text'
-import { isPreviewNoiseNode, isPreviewWordBreak, previewSpans } from './preview-noise'
-import { buildPreviewText } from './preview-text'
-import { taskListBullet } from './round-task'
-import { taskBreadcrumbs } from './task-breadcrumbs'
-import { firstDue } from './task-due'
-import { parseTaskMarker } from './task-marker'
-import { isWikiNodeName, wikiBracketStart } from './wiki-nodes'
+} from "./plain-text";
+import {
+  isPreviewNoiseNode,
+  isPreviewWordBreak,
+  previewSpans,
+} from "./preview-noise";
+import { buildPreviewText } from "./preview-text";
+import { taskListBullet } from "./round-task";
+import { taskBreadcrumbs } from "./task-breadcrumbs";
+import { firstDue } from "./task-due";
+import { parseTaskMarker } from "./task-marker";
+import { isWikiNodeName, wikiBracketStart } from "./wiki-nodes";
 import type {
   AssetRef,
   Frontmatter,
@@ -38,9 +46,12 @@ import type {
   ParsedTask,
   Span,
   WikiLink,
-} from './model'
+} from "./model";
 
-export { attachmentReferenceCandidates, canonicalAssetPath } from './asset-paths'
+export {
+  attachmentReferenceCandidates,
+  canonicalAssetPath,
+} from "./asset-paths";
 
 /**
  * Extraction (Plan 03): one walk of the Lezer tree derives every entity the
@@ -53,10 +64,10 @@ export { attachmentReferenceCandidates, canonicalAssetPath } from './asset-paths
  */
 
 // A `#tag`: boundary, a leading letter, then tag chars. Excludes `##`, `#123`, `a#b`.
-const TAG_RE = /(^|\s)#(\p{L}[\p{L}\p{N}/_-]*)/gu
+const TAG_RE = /(^|\s)#(\p{L}[\p{L}\p{N}/_-]*)/gu;
 // The name grammar alone (no `#`, anchored) — the single source for "could
 // this string ever be a tag?" checks (e.g. settings' pinned filter tags).
-const TAG_NAME_RE = /^\p{L}[\p{L}\p{N}/_-]*$/u
+const TAG_NAME_RE = /^\p{L}[\p{L}\p{N}/_-]*$/u;
 
 /**
  * Is `value` a possible tag name (the `#tag` grammar without the `#`)? A name
@@ -64,7 +75,7 @@ const TAG_NAME_RE = /^\p{L}[\p{L}\p{N}/_-]*$/u
  * indexer, so a filter built on it would match nothing, forever.
  */
 export function isTagName(value: string): boolean {
-  return TAG_NAME_RE.test(value)
+  return TAG_NAME_RE.test(value);
 }
 
 /**
@@ -77,25 +88,30 @@ function plainTextWithEmbeds(
   embeds: readonly (Span & { text: string })[],
 ): string {
   if (embeds.length === 0) {
-    return plainTextOfRange(body, 0, body.length, spans)
+    return plainTextOfRange(body, 0, body.length, spans);
   }
-  const parts: string[] = []
-  let pos = 0
+  const parts: string[] = [];
+  let pos = 0;
   for (const embed of embeds) {
-    parts.push(plainTextOfRange(body, pos, embed.from, spans), embed.text)
-    pos = embed.to
+    parts.push(plainTextOfRange(body, pos, embed.from, spans), embed.text);
+    pos = embed.to;
   }
-  parts.push(plainTextOfRange(body, pos, body.length, spans))
+  parts.push(plainTextOfRange(body, pos, body.length, spans));
   return parts
-    .filter((part) => part !== '')
-    .join(' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
+    .filter((part) => part !== "")
+    .join(" ")
+    .replaceAll(/\s+/g, " ")
+    .trim();
 }
 
 /** Names whose source range is markup to drop from plain text. */
 function isSyntaxNode(name: string): boolean {
-  return name.endsWith('Mark') || name === 'URL' || name === 'CodeInfo' || name === 'TaskMarker'
+  return (
+    name.endsWith("Mark") ||
+    name === "URL" ||
+    name === "CodeInfo" ||
+    name === "TaskMarker"
+  );
 }
 
 /**
@@ -104,18 +120,18 @@ function isSyntaxNode(name: string): boolean {
  * {@link Cut} `gap`, so neighbouring cells stay apart.
  */
 function isSeparatorSyntaxNode(name: string): boolean {
-  return name === 'HorizontalRule' || name === 'TableDelimiter'
+  return name === "HorizontalRule" || name === "TableDelimiter";
 }
 
 /** Names whose range should not yield tags (code keeps `#` literal; URLs have `#frag`). */
 function isTagExcludedNode(name: string): boolean {
   return (
-    name === 'InlineCode' ||
-    name === 'FencedCode' ||
-    name === 'CodeBlock' ||
-    name === 'URL' ||
+    name === "InlineCode" ||
+    name === "FencedCode" ||
+    name === "CodeBlock" ||
+    name === "URL" ||
     isWikiNodeName(name)
-  )
+  );
 }
 
 /**
@@ -124,33 +140,33 @@ function isTagExcludedNode(name: string): boolean {
  * consult the same ranges, or a Type-chip remove rewrites example markup.
  */
 export function tagExcludedRanges(body: string): Span[] {
-  const ranges: Span[] = []
+  const ranges: Span[] = [];
   parseBody(body).iterate({
     enter: (node) => {
       if (isTagExcludedNode(node.name)) {
-        ranges.push({ from: node.from, to: node.to })
-        return false
+        ranges.push({ from: node.from, to: node.to });
+        return false;
       }
-      return true
+      return true;
     },
-  })
-  return ranges
+  });
+  return ranges;
 }
 
 function isLiteralPlainTextNode(name: string): boolean {
-  return name === 'InlineCode' || name === 'FencedCode' || name === 'CodeBlock'
+  return name === "InlineCode" || name === "FencedCode" || name === "CodeBlock";
 }
 
 function cleanHeadingText(raw: string): string {
-  const newline = raw.indexOf('\n')
+  const newline = raw.indexOf("\n");
   if (newline !== -1) {
-    return unescapeMarkdownText(raw.slice(0, newline).trim()) // setext: heading text is the first line
+    return unescapeMarkdownText(raw.slice(0, newline).trim()); // setext: heading text is the first line
   }
   const text = raw
-    .replace(/^#{1,6}[ \t]*/, '')
-    .replace(/[ \t]*#*[ \t]*$/, '')
-    .trim()
-  return unescapeMarkdownText(text)
+    .replace(/^#{1,6}[ \t]*/, "")
+    .replace(/[ \t]*#*[ \t]*$/, "")
+    .trim();
+  return unescapeMarkdownText(text);
 }
 
 /** GitHub-style anchor slug. */
@@ -158,53 +174,76 @@ function slugify(text: string): string {
   return text
     .toLowerCase()
     .trim()
-    .replaceAll(/[^\p{L}\p{N}\s-]/gu, '')
-    .replaceAll(/\s+/g, '-')
+    .replaceAll(/[^\p{L}\p{N}\s-]/gu, "")
+    .replaceAll(/\s+/g, "-");
 }
 
 function hostOf(href: string): string | undefined {
   try {
-    const url = new URL(href)
-    if (url.protocol === 'http:' || url.protocol === 'https:') {
-      return url.hostname
+    const url = new URL(href);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return url.hostname;
     }
   } catch {
     // relative or non-URL href — no domain
   }
-  return undefined
+  return undefined;
 }
 
-function stringField(frontmatter: Frontmatter, key: string): string | undefined {
-  const value = (frontmatter as Record<string, unknown>)[key]
-  return typeof value === 'string' ? value : undefined
+function stringField(
+  frontmatter: Frontmatter,
+  key: string,
+): string | undefined {
+  const value = (frontmatter as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
 }
 
 function basename(path: string): string {
-  const file = path.split('/').pop() ?? path
-  return file.replace(/\.md$/i, '')
+  const file = path.split("/").pop() ?? path;
+  return file.replace(/\.md$/i, "");
 }
 
-function readWikiLink(body: string, from: number, to: number, offset: number): WikiLink {
-  const inner = body.slice(from + 2, to - 2)
-  const pipe = inner.indexOf('|')
-  const target = unescapeMarkdownText((pipe === -1 ? inner : inner.slice(0, pipe)).trim())
+function readWikiLink(
+  body: string,
+  from: number,
+  to: number,
+  offset: number,
+): WikiLink {
+  const inner = body.slice(from + 2, to - 2);
+  const pipe = inner.indexOf("|");
+  const target = unescapeMarkdownText(
+    (pipe === -1 ? inner : inner.slice(0, pipe)).trim(),
+  );
   const alias =
-    pipe === -1 ? undefined : unescapeMarkdownText(inner.slice(pipe + 1).trim()) || undefined
-  return { target, alias, from: from + offset, to: to + offset }
+    pipe === -1
+      ? undefined
+      : unescapeMarkdownText(inner.slice(pipe + 1).trim()) || undefined;
+  return { target, alias, from: from + offset, to: to + offset };
 }
 
-function readLink(body: string, from: number, to: number, offset: number): MarkdownLink | null {
-  const parsed = parseInlineLink(body.slice(from, to))
+function readLink(
+  body: string,
+  from: number,
+  to: number,
+  offset: number,
+): MarkdownLink | null {
+  const parsed = parseInlineLink(body.slice(from, to));
   if (!parsed) {
-    return null // reference-style or otherwise non-inline link — skipped this wave
+    return null; // reference-style or otherwise non-inline link — skipped this wave
   }
-  const { href, text } = parsed
-  return { href, text, from: from + offset, to: to + offset, domain: hostOf(href) }
+  const { href, text } = parsed;
+  return {
+    href,
+    text,
+    from: from + offset,
+    to: to + offset,
+    domain: hostOf(href),
+  };
 }
 
 function lineEndAfter(body: string, from: number): number {
-  const newline = body.indexOf('\n', from)
-  return newline === -1 ? body.length : newline
+  const newline = body.indexOf("\n", from);
+  return newline === -1 ? body.length : newline;
 }
 
 /**
@@ -222,25 +261,25 @@ function readTask(
   spans: PlainTextSpans,
   wikiLinks: WikiLink[],
   tagExcluded: Span[],
-): Omit<ParsedTask, 'section'> | null {
-  const { from, to } = taskNode
+): Omit<ParsedTask, "section"> | null {
+  const { from, to } = taskNode;
   if (taskListBullet(body, taskNode) === null) {
-    return null
+    return null;
   }
-  const marker = parseTaskMarker(body.slice(from, from + 3))
+  const marker = parseTaskMarker(body.slice(from, from + 3));
   if (marker === null) {
-    return null
+    return null;
   }
-  const lineEnd = lineEndAfter(body, from)
-  const markerOffset = from + bodyOffset
-  const tags: string[] = []
+  const lineEnd = lineEndAfter(body, from);
+  const markerOffset = from + bodyOffset;
+  const tags: string[] = [];
   for (const match of body.slice(from, lineEnd).matchAll(TAG_RE)) {
     if (inAnyRange(from + (match.index ?? 0) + match[1]!.length, tagExcluded)) {
-      continue
+      continue;
     }
-    const key = foldTag(match[2]!)
+    const key = foldTag(match[2]!);
     if (!tags.includes(key)) {
-      tags.push(key)
+      tags.push(key);
     }
   }
   return {
@@ -253,26 +292,31 @@ function readTask(
     // The due window is the task node's full span, not just the marker
     // line — a `[[YYYY-MM-DD]]` on a wrapped or child line still counts.
     ...firstDue(body, bodyOffset, wikiLinks, markerOffset, to + bodyOffset),
-  }
+  };
 }
 
 /**
  * The section a task at `offset` sits in: the nearest top-level heading above
  * it, unless that heading is the H1 title. `sections` are in document order.
  */
-function taskSection(sections: readonly Heading[], offset: number): string | null {
-  let nearest: Heading | undefined
+function taskSection(
+  sections: readonly Heading[],
+  offset: number,
+): string | null {
+  let nearest: Heading | undefined;
   for (const heading of sections) {
     if (heading.from >= offset) {
-      break
+      break;
     }
-    nearest = heading
+    nearest = heading;
   }
-  return nearest === undefined || nearest.level === 1 || nearest.text === '' ? null : nearest.text
+  return nearest === undefined || nearest.level === 1 || nearest.text === ""
+    ? null
+    : nearest.text;
 }
 
 function inAnyRange(index: number, ranges: Span[]): boolean {
-  return ranges.some((range) => index >= range.from && index < range.to)
+  return ranges.some((range) => index >= range.from && index < range.to);
 }
 
 /**
@@ -283,21 +327,27 @@ function inAnyRange(index: number, ranges: Span[]): boolean {
  * the `#tag` grammar would reject (a number, a name with spaces) is skipped,
  * so a frontmatter tag is always one a body hashtag could also have produced.
  */
-export function frontmatterTagNames(frontmatter: Readonly<Record<string, unknown>>): string[] {
-  const value = frontmatter['tags']
+export function frontmatterTagNames(
+  frontmatter: Readonly<Record<string, unknown>>,
+): string[] {
+  const value = frontmatter["tags"];
   const entries =
-    typeof value === 'string' ? value.split(/[\s,]+/u) : Array.isArray(value) ? value : []
-  const names: string[] = []
+    typeof value === "string"
+      ? value.split(/[\s,]+/u)
+      : Array.isArray(value)
+        ? value
+        : [];
+  const names: string[] = [];
   for (const entry of entries) {
-    if (typeof entry !== 'string') {
-      continue
+    if (typeof entry !== "string") {
+      continue;
     }
-    const name = entry.trim().replace(/^#+/u, '')
+    const name = entry.trim().replace(/^#+/u, "");
     if (isTagName(name)) {
-      names.push(name)
+      names.push(name);
     }
   }
-  return names
+  return names;
 }
 
 /**
@@ -308,12 +358,12 @@ export function frontmatterTagNames(frontmatter: Readonly<Record<string, unknown
 export function inlineTagNames(text: string): string[] {
   // No `#`, no tag: most task lines skip the parse (the Tasks screen runs
   // this over every open task to fill its tag filter).
-  if (!text.includes('#')) {
-    return []
+  if (!text.includes("#")) {
+    return [];
   }
-  const tags = new Map<string, string>()
-  collectTags(text, tagExcludedRanges(text), tags)
-  return [...tags.values()]
+  const tags = new Map<string, string>();
+  collectTags(text, tagExcludedRanges(text), tags);
+  return [...tags.values()];
 }
 
 /**
@@ -323,46 +373,50 @@ export function inlineTagNames(text: string): string[] {
  * the Type field; a `#tag` anywhere else is a mention, not membership.
  */
 export function membershipLineTags(body: string): string[] {
-  const paragraphs = body.split(/\n[ \t]*\n/u).map((part) => part.trim())
-  const blocks = paragraphs.filter((part) => part !== '')
-  const candidates: string[] = []
-  const first = blocks[0]
+  const paragraphs = body.split(/\n[ \t]*\n/u).map((part) => part.trim());
+  const blocks = paragraphs.filter((part) => part !== "");
+  const candidates: string[] = [];
+  const first = blocks[0];
   if (first !== undefined) {
-    const lines = first.split('\n')
-    if (/^#\s/u.test(lines[0] ?? '')) {
-      const rest = lines.slice(1).join('\n').trim()
-      candidates.push(rest !== '' ? rest : (blocks[1] ?? ''))
+    const lines = first.split("\n");
+    if (/^#\s/u.test(lines[0] ?? "")) {
+      const rest = lines.slice(1).join("\n").trim();
+      candidates.push(rest !== "" ? rest : (blocks[1] ?? ""));
     } else {
-      candidates.push(first)
+      candidates.push(first);
     }
   }
-  const last = blocks.at(-1)
+  const last = blocks.at(-1);
   if (last !== undefined && blocks.length > 1) {
-    candidates.push(last)
+    candidates.push(last);
   }
-  const keys = new Set<string>()
+  const keys = new Set<string>();
   for (const candidate of candidates) {
-    if (candidate === '' || candidate.replaceAll(TAG_RE, '').trim() !== '') {
-      continue
+    if (candidate === "" || candidate.replaceAll(TAG_RE, "").trim() !== "") {
+      continue;
     }
     for (const match of candidate.matchAll(TAG_RE)) {
-      keys.add(foldTag(match[2]!))
+      keys.add(foldTag(match[2]!));
     }
   }
-  return [...keys]
+  return [...keys];
 }
 
-function collectTags(body: string, excluded: Span[], into: Map<string, string>): void {
+function collectTags(
+  body: string,
+  excluded: Span[],
+  into: Map<string, string>,
+): void {
   for (const match of body.matchAll(TAG_RE)) {
     // Both groups are mandatory in TAG_RE, so a match always populates them.
-    const hashIndex = (match.index ?? 0) + match[1]!.length
+    const hashIndex = (match.index ?? 0) + match[1]!.length;
     if (inAnyRange(hashIndex, excluded)) {
-      continue
+      continue;
     }
-    const tag = match[2]!
-    const key = foldTag(tag)
+    const tag = match[2]!;
+    const key = foldTag(tag);
     if (!into.has(key)) {
-      into.set(key, tag) // dedupe case-insensitively, keep first-seen casing
+      into.set(key, tag); // dedupe case-insensitively, keep first-seen casing
     }
   }
 }
@@ -374,18 +428,21 @@ function collectTags(body: string, excluded: Span[], into: Map<string, string>):
  * derivation and the {@link hasAuthoredTitle} predicate share, so "is this
  * note titled?" can never drift from how the title is actually derived.
  */
-function authoredTitle(frontmatter: Frontmatter, headings: Heading[]): string | null {
-  const fmTitle = stringField(frontmatter, 'title')
+function authoredTitle(
+  frontmatter: Frontmatter,
+  headings: Heading[],
+): string | null {
+  const fmTitle = stringField(frontmatter, "title");
   if (fmTitle && fmTitle.trim()) {
-    return fmTitle.trim()
+    return fmTitle.trim();
   }
-  return firstHeadingTitle(headings)
+  return firstHeadingTitle(headings);
 }
 
 /** The text of the note's first non-empty H1, or `null` when it has none. */
 export function firstHeadingTitle(headings: readonly Heading[]): string | null {
-  const h1 = headings.find((heading) => heading.level === 1 && heading.text)
-  return h1 ? h1.text : null
+  const h1 = headings.find((heading) => heading.level === 1 && heading.text);
+  return h1 ? h1.text : null;
 }
 
 /**
@@ -393,8 +450,10 @@ export function firstHeadingTitle(headings: readonly Heading[]): string | null {
  * H1), rather than falling back to its filename? E.g. the Plan 17c migration
  * skips unauthored ULID notes — there is nothing readable to rename them to.
  */
-export function hasAuthoredTitle(note: Pick<ParsedNote, 'frontmatter' | 'headings'>): boolean {
-  return authoredTitle(note.frontmatter, note.headings) !== null
+export function hasAuthoredTitle(
+  note: Pick<ParsedNote, "frontmatter" | "headings">,
+): boolean {
+  return authoredTitle(note.frontmatter, note.headings) !== null;
 }
 
 /**
@@ -403,14 +462,15 @@ export function hasAuthoredTitle(note: Pick<ParsedNote, 'frontmatter' | 'heading
  * setext `===` underline. A deliberate superset of what the parser accepts —
  * a miss here would hide a title, a false hit only costs one more parse.
  */
-const H1_CANDIDATE_LINE = /^[ \t>*+\-\d.)]*#(?:[ \t\r]|$)|^[ \t>]*=+[ \t]*\r?$/gm
+const H1_CANDIDATE_LINE =
+  /^[ \t>*+\-\d.)]*#(?:[ \t\r]|$)|^[ \t>]*=+[ \t]*\r?$/gm;
 
 /** Prefix parses to try before one full parse is cheaper than another prefix. */
-const MAX_PREFIX_PARSES = 3
+const MAX_PREFIX_PARSES = 3;
 
 function authoredTitleOfPrefix(source: string): string | null {
-  const parsed = parseNote({ path: '', source })
-  return authoredTitle(parsed.frontmatter, parsed.headings)
+  const parsed = parseNote({ path: "", source });
+  return authoredTitle(parsed.frontmatter, parsed.headings);
 }
 
 /**
@@ -424,22 +484,22 @@ function authoredTitleOfPrefix(source: string): string | null {
  * ~170 ms each time.
  */
 export function authoredTitleOfSource(source: string): string | null {
-  const { body, bodyOffset } = splitFrontmatter(source)
-  let parses = 0
+  const { body, bodyOffset } = splitFrontmatter(source);
+  let parses = 0;
   for (const candidate of body.matchAll(H1_CANDIDATE_LINE)) {
     if (parses === MAX_PREFIX_PARSES) {
-      return authoredTitleOfPrefix(source)
+      return authoredTitleOfPrefix(source);
     }
-    parses += 1
-    const lineEnd = body.indexOf('\n', candidate.index)
-    const end = bodyOffset + (lineEnd === -1 ? body.length : lineEnd)
-    const title = authoredTitleOfPrefix(source.slice(0, end))
+    parses += 1;
+    const lineEnd = body.indexOf("\n", candidate.index);
+    const end = bodyOffset + (lineEnd === -1 ? body.length : lineEnd);
+    const title = authoredTitleOfPrefix(source.slice(0, end));
     if (title !== null) {
-      return title
+      return title;
     }
   }
   // No H1 anywhere: only the frontmatter can title the note.
-  return authoredTitleOfPrefix(source.slice(0, bodyOffset))
+  return authoredTitleOfPrefix(source.slice(0, bodyOffset));
 }
 
 /**
@@ -456,30 +516,65 @@ export function fileNameNamesNote(
   heading: string,
   path: string,
 ): boolean {
-  if (getVaultLayout().noteFileNames !== 'title' || isDaily(path) || hasPlaceholderFileName(path)) {
-    return false
+  if (
+    getVaultLayout().noteFileNames !== "title" ||
+    isDaily(path) ||
+    hasPlaceholderFileName(path)
+  ) {
+    return false;
   }
-  const fmTitle = stringField(frontmatter, 'title')
-  if (fmTitle !== undefined && fmTitle.trim() !== '') {
-    return false
+  const fmTitle = stringField(frontmatter, "title");
+  if (fmTitle !== undefined && fmTitle.trim() !== "") {
+    return false;
   }
   // Compared as read: `# [[Resources/HEART Framework|HEART Framework]]` in
   // `HEART Framework.md` already says the file name.
-  return foldKey(displayNoteTitle(heading)) !== foldKey(basename(path))
+  return foldKey(displayNoteTitle(heading)) !== foldKey(basename(path));
 }
 
-function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string): string {
-  const authored = authoredTitle(frontmatter, headings)
+/**
+ * What a note shown under its drawn name (no `#` title line, or one that is
+ * only a heading) is named by, so renaming that name edits the right thing:
+ * its frontmatter `title:`, its file name in a vault that names files after
+ * titles (Obsidian), or else nothing yet, and the new name becomes the note's
+ * `#` title line. Reads only the frontmatter (`source` may be the header).
+ */
+export type DrawnNameSource = "frontmatter" | "fileName" | "titleLine";
+
+export function drawnNameSource(source: string, path: string): DrawnNameSource {
+  const fmTitle = stringField(
+    parseFrontmatter(splitFrontmatter(source).raw).data,
+    "title",
+  );
+  if (fmTitle !== undefined && fmTitle.trim() !== "") {
+    return "frontmatter";
+  }
+  if (
+    getVaultLayout().noteFileNames === "title" &&
+    !isDaily(path) &&
+    !hasPlaceholderFileName(path)
+  ) {
+    return "fileName";
+  }
+  return "titleLine";
+}
+
+function deriveTitle(
+  frontmatter: Frontmatter,
+  headings: Heading[],
+  path: string,
+): string {
+  const authored = authoredTitle(frontmatter, headings);
   if (authored !== null && !fileNameNamesNote(frontmatter, authored, path)) {
-    return authored
+    return authored;
   }
   if (isDaily(path)) {
-    const date = dateFromDailyPath(path)
+    const date = dateFromDailyPath(path);
     if (date) {
-      return date
+      return date;
     }
   }
-  return basename(path)
+  return basename(path);
 }
 
 /**
@@ -487,10 +582,11 @@ function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string
  * Mirrors the body grammar's reserved set: no brackets, pipe, or newlines
  * inside either part (YAML string values hold these links quoted).
  */
-const FRONTMATTER_WIKI_RE = /\[\[([^[\]|\r\n]+)(\|[^[\]\r\n]*)?\]\]/g
+const FRONTMATTER_WIKI_RE = /\[\[([^[\]|\r\n]+)(\|[^[\]\r\n]*)?\]\]/g;
 
 /** A top-level YAML key at the start of a line: `company:`, `"Due date":`. */
-const FRONTMATTER_KEY_RE = /^(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s#'"\-:][^:\r\n]*?))\s*:(?:\s|$)/
+const FRONTMATTER_KEY_RE =
+  /^(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s#'"\-:][^:\r\n]*?))\s*:(?:\s|$)/;
 
 /**
  * The top-level frontmatter key a header position belongs to: the key on its
@@ -500,26 +596,30 @@ const FRONTMATTER_KEY_RE = /^(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s#'"\-:][^:\r\n]
  * (the opening fence, a stray line). This is the relation's name: what turns
  * a frontmatter link into a named edge of the graph.
  */
-export function frontmatterKeyAt(header: string, index: number): string | undefined {
-  const lines = header.slice(0, index).split('\n')
+export function frontmatterKeyAt(
+  header: string,
+  index: number,
+): string | undefined {
+  const lines = header.slice(0, index).split("\n");
   // The last line holds the position itself; anything after it is irrelevant.
-  lines[lines.length - 1] = header.slice(index - (lines.at(-1)?.length ?? 0)).split('\n')[0] ?? ''
+  lines[lines.length - 1] =
+    header.slice(index - (lines.at(-1)?.length ?? 0)).split("\n")[0] ?? "";
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = (lines[i] ?? '').replace(/\r$/, '')
-    if (line === '---') {
-      return undefined
+    const line = (lines[i] ?? "").replace(/\r$/, "");
+    if (line === "---") {
+      return undefined;
     }
-    const match = FRONTMATTER_KEY_RE.exec(line)
+    const match = FRONTMATTER_KEY_RE.exec(line);
     if (match !== null) {
-      const key = (match[1] ?? match[2] ?? match[3] ?? '').trim()
-      return key === '' ? undefined : key
+      const key = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+      return key === "" ? undefined : key;
     }
     // Only continuation lines (indented, or list items) inherit the key above.
-    if (line !== '' && !/^[\s-]/.test(line)) {
-      return undefined
+    if (line !== "" && !/^[\s-]/.test(line)) {
+      return undefined;
     }
   }
-  return undefined
+  return undefined;
 }
 
 /**
@@ -527,98 +627,110 @@ export function frontmatterKeyAt(header: string, index: number): string | undefi
  * `bodyTree` is the body's parse when the caller already has it (the indexer
  * parses long notes across tasks, see `parseBodyPaced`).
  */
-export function parseNote(input: { path: string; source: string; bodyTree?: Tree }): ParsedNote {
-  const { path, source } = input
-  const { raw, body, bodyOffset } = splitFrontmatter(source)
-  const { data: frontmatter, warning } = parseFrontmatter(raw)
-  const tree = input.bodyTree ?? parseBody(body)
+export function parseNote(input: {
+  path: string;
+  source: string;
+  bodyTree?: Tree;
+}): ParsedNote {
+  const { path, source } = input;
+  const { raw, body, bodyOffset } = splitFrontmatter(source);
+  const { data: frontmatter, warning } = parseFrontmatter(raw);
+  const tree = input.bodyTree ?? parseBody(body);
 
-  const wikiLinks: WikiLink[] = []
-  const links: MarkdownLink[] = []
-  const headings: Heading[] = []
-  const assets: AssetRef[] = []
-  const cuts: Cut[] = [] // body coords — syntax to drop from plain text
-  const tagExcluded: Span[] = [] // body coords — regions that don't yield tags
-  const literalPlainText: Span[] = [] // body coords — regions that render backslashes literally
-  const previewNoise: Cut[] = [] // body coords — noise the preview drops on top of `cuts`
-  const previewHeadings: Span[] = [] // body coords — section headings, scaffolding to the preview
-  const tableNodes: SyntaxNode[] = [] // `Table` nodes, rewritten for the preview after the walk
-  const taskNodes: SyntaxNode[] = [] // body coords — `Task` nodes, resolved after the walk
-  const embedSnapshots: (Span & { text: string })[] = [] // body coords — saved post-embed comments
+  const wikiLinks: WikiLink[] = [];
+  const links: MarkdownLink[] = [];
+  const headings: Heading[] = [];
+  const assets: AssetRef[] = [];
+  const cuts: Cut[] = []; // body coords — syntax to drop from plain text
+  const tagExcluded: Span[] = []; // body coords — regions that don't yield tags
+  const literalPlainText: Span[] = []; // body coords — regions that render backslashes literally
+  const previewNoise: Cut[] = []; // body coords — noise the preview drops on top of `cuts`
+  const previewHeadings: Span[] = []; // body coords — section headings, scaffolding to the preview
+  const tableNodes: SyntaxNode[] = []; // `Table` nodes, rewritten for the preview after the walk
+  const taskNodes: SyntaxNode[] = []; // body coords — `Task` nodes, resolved after the walk
+  const embedSnapshots: (Span & { text: string })[] = []; // body coords — saved post-embed comments
 
   tree.iterate({
     enter: (node) => {
-      const { name, from, to } = node
+      const { name, from, to } = node;
 
       if (isSyntaxNode(name)) {
-        cuts.push({ from, to })
+        cuts.push({ from, to });
       } else if (isSeparatorSyntaxNode(name)) {
-        cuts.push({ from, to, text: WORD_BREAK })
+        cuts.push({ from, to, text: WORD_BREAK });
       }
-      if (name === 'Task') {
+      if (name === "Task") {
         // Resolve after the walk: the child `TaskMarker`/emphasis cuts this task
         // needs to strip its text — and the `[[date]]` due-date link inside it —
         // aren't collected until their own `enter`. The node span bounds the
         // due-date search to this task.
-        taskNodes.push(node.node)
+        taskNodes.push(node.node);
       }
       if (isTagExcludedNode(name)) {
-        tagExcluded.push({ from, to })
+        tagExcluded.push({ from, to });
       }
       if (isLiteralPlainTextNode(name)) {
-        literalPlainText.push({ from, to })
+        literalPlainText.push({ from, to });
       }
-      if (name === 'Comment') {
-        const embedText = embedSnapshotText(body.slice(from, to))
+      if (name === "Comment") {
+        const embedText = embedSnapshotText(body.slice(from, to));
         if (embedText !== null) {
-          embedSnapshots.push({ from, to, text: embedText })
+          embedSnapshots.push({ from, to, text: embedText });
         }
       }
-      const nodeStart = body.slice(from, Math.min(to, from + 8))
+      const nodeStart = body.slice(from, Math.min(to, from + 8));
       if (isPreviewNoiseNode(name, nodeStart)) {
         previewNoise.push(
-          isPreviewWordBreak(name, nodeStart) ? { from, to, text: WORD_BREAK } : { from, to },
-        )
+          isPreviewWordBreak(name, nodeStart)
+            ? { from, to, text: WORD_BREAK }
+            : { from, to },
+        );
       }
 
-      if (name === 'Table') {
-        tableNodes.push(node.node)
+      if (name === "Table") {
+        tableNodes.push(node.node);
       }
 
       if (isWikiNodeName(name)) {
-        const bracketStart = wikiBracketStart(node)
-        const wiki = readWikiLink(body, bracketStart, to, bodyOffset)
+        const bracketStart = wikiBracketStart(node);
+        const wiki = readWikiLink(body, bracketStart, to, bodyOffset);
         // A reader sees an aliased link as its alias alone: the preview drops
         // `[[target|` and `]]`, while the search text keeps both halves.
-        if (name === 'Wikilink' && wiki.alias !== undefined) {
-          const pipe = body.indexOf('|', bracketStart)
-          previewNoise.push({ from: bracketStart, to: pipe + 1 }, { from: to - 2, to })
+        if (name === "Wikilink" && wiki.alias !== undefined) {
+          const pipe = body.indexOf("|", bracketStart);
+          previewNoise.push(
+            { from: bracketStart, to: pipe + 1 },
+            { from: to - 2, to },
+          );
         }
         // `![[photo.png]]` names a file, not a note: it must never become a
         // backlink row or resolve through the note-key tiers. An unsafe
         // target (traversal, hidden components) stays a visible wiki link
         // that resolves to nothing, never an asset row.
         const assetPath =
-          name === 'WikiEmbed' && isAttachmentEmbedTarget(wiki.target)
+          name === "WikiEmbed" && isAttachmentEmbedTarget(wiki.target)
             ? wikiEmbedAssetPath(wiki.target)
-            : null
+            : null;
         if (assetPath !== null) {
-          assets.push({ path: assetPath, from: wiki.from, to: wiki.to })
+          assets.push({ path: assetPath, from: wiki.from, to: wiki.to });
         } else {
-          wikiLinks.push(wiki)
+          wikiLinks.push(wiki);
         }
-        return false
+        return false;
       }
 
-      const headingLevel = headingLevelOf(node)
+      const headingLevel = headingLevelOf(node);
       if (headingLevel !== null) {
         // The H1 is the title, shown next to every preview; a deeper heading
         // labels a section, and the preview shows the prose under it.
-        ;(headingLevel === 1 ? previewNoise : previewHeadings).push({ from, to })
-        const text = cleanHeadingText(body.slice(from, to))
+        (headingLevel === 1 ? previewNoise : previewHeadings).push({
+          from,
+          to,
+        });
+        const text = cleanHeadingText(body.slice(from, to));
         // `isTop` is the `Document` node: a heading anywhere else is nested in a
         // blockquote or list item, so it never opens or ends a real section.
-        const topLevel = node.node.parent?.type.isTop === true
+        const topLevel = node.node.parent?.type.isTop === true;
         headings.push({
           level: headingLevel,
           text,
@@ -626,30 +738,30 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
           topLevel,
           from: from + bodyOffset,
           to: to + bodyOffset,
-        })
-        return true
+        });
+        return true;
       }
 
-      if (name === 'Link' || name === 'Image') {
-        const link = readLink(body, from, to, bodyOffset)
+      if (name === "Link" || name === "Image") {
+        const link = readLink(body, from, to, bodyOffset);
         if (link) {
-          const candidates = attachmentReferenceCandidates(path, link.href)
+          const candidates = attachmentReferenceCandidates(path, link.href);
           if (candidates.length > 0) {
             // One authored reference, several spellings of the same file: the
             // span is shared, and consumers treat `assets` as a path set.
             for (const candidate of candidates) {
-              assets.push({ path: candidate, from: link.from, to: link.to })
+              assets.push({ path: candidate, from: link.from, to: link.to });
             }
           } else {
-            links.push(link)
+            links.push(link);
           }
         }
-        return true
+        return true;
       }
 
-      return true
+      return true;
     },
-  })
+  });
 
   // Frontmatter wiki links (TDR 0005 relations, and any `[[…]]` a tool wrote
   // into the header): the region above the body is YAML, which the markdown
@@ -657,58 +769,68 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
   // every other span, so the index projection, backlink context, and the
   // retitle splice treat them exactly like body links.
   if (bodyOffset > 0) {
-    const headerLinks: WikiLink[] = []
-    const header = source.slice(0, bodyOffset)
+    const headerLinks: WikiLink[] = [];
+    const header = source.slice(0, bodyOffset);
     for (const match of header.matchAll(FRONTMATTER_WIKI_RE)) {
-      const target = (match[1] ?? '').trim()
-      if (target === '') {
-        continue
+      const target = (match[1] ?? "").trim();
+      if (target === "") {
+        continue;
       }
-      const alias = match[2]?.slice(1)
-      const relation = frontmatterKeyAt(header, match.index)
+      const alias = match[2]?.slice(1);
+      const relation = frontmatterKeyAt(header, match.index);
       headerLinks.push({
         target,
         ...(alias === undefined ? {} : { alias }),
         ...(relation === undefined ? {} : { relation }),
         from: match.index,
         to: match.index + match[0].length,
-      })
+      });
     }
-    wikiLinks.unshift(...headerLinks)
+    wikiLinks.unshift(...headerLinks);
   }
 
   // Frontmatter first: a note's declared `tags:` are its types, and their
   // spelling wins over a later inline mention of the same tag.
-  const tags = new Map<string, string>()
+  const tags = new Map<string, string>();
   for (const tag of frontmatterTagNames(frontmatter)) {
-    const key = foldTag(tag)
+    const key = foldTag(tag);
     if (!tags.has(key)) {
-      tags.set(key, tag)
+      tags.set(key, tag);
     }
   }
-  const memberTags = new Set(tags.keys())
+  const memberTags = new Set(tags.keys());
   for (const key of membershipLineTags(body)) {
-    memberTags.add(key)
+    memberTags.add(key);
   }
-  collectTags(body, tagExcluded, tags)
+  collectTags(body, tagExcluded, tags);
 
   // Obsidian `^id` anchors (Plan 33 C3) are addresses, not words: no task
   // title, search text or preview carries one.
-  cuts.push(...blockIdSpans(body))
-  const plainSpans = plainTextSpans(cuts, literalPlainText)
+  cuts.push(...blockIdSpans(body));
+  const plainSpans = plainTextSpans(cuts, literalPlainText);
 
-  const tasks: ParsedTask[] = []
-  const sections = headings.filter((heading) => heading.topLevel)
+  const tasks: ParsedTask[] = [];
+  const sections = headings.filter((heading) => heading.topLevel);
   for (const taskNode of taskNodes) {
-    const task = readTask(body, taskNode, bodyOffset, plainSpans, wikiLinks, tagExcluded)
+    const task = readTask(
+      body,
+      taskNode,
+      bodyOffset,
+      plainSpans,
+      wikiLinks,
+      tagExcluded,
+    );
     if (task) {
-      tasks.push({ ...task, section: taskSection(sections, task.markerOffset) })
+      tasks.push({
+        ...task,
+        section: taskSection(sections, task.markerOffset),
+      });
     }
   }
 
   return {
     path,
-    id: stringField(frontmatter, 'id'),
+    id: stringField(frontmatter, "id"),
     title: deriveTitle(frontmatter, headings, path),
     frontmatter,
     frontmatterWarning: warning,
@@ -727,5 +849,5 @@ export function parseNote(input: { path: string; source: string; bodyTree?: Tree
       spans: previewSpans(body, literalPlainText),
       literalRanges: literalPlainText,
     }),
-  }
+  };
 }

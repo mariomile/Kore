@@ -1,5 +1,11 @@
 # Kore working state
 
+## 2026-12-12 — 0.206.0
+
+- Shipped #907 per-site pasted link look + YouTube moment chips.
+- Shipped #902 iPhone block selection card whole, swipe/tap clears.
+- Shipped #931 type rename keeps fields, notes and saved views; binding can't overwrite another type.
+
 ## 2026-12-12 — 0.205.0
 
 - Shipped #980 callouts without left bar, rounded tinted blocks.

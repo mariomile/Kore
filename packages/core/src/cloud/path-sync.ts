@@ -1,0 +1,399 @@
+import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
+import { MASS_DELETION_REASON, heldPaths } from './client'
+import type { CloudPathState } from './sync-state'
+import { PUSH_BATCH } from './upload'
+
+/**
+ * The engine both Kore Cloud syncs run on: notes (`sync-engine.ts`) and
+ * attachments (`file-sync-engine.ts`). It owns everything the two share, so
+ * each rule exists once:
+ *
+ * - **One thing at a time.** Tasks run strictly one after another, so a pull
+ *   never mistakes this device's own write for someone else's.
+ * - **No mass deletions**, in either direction, without the user's yes. An
+ *   outgoing wipe is decided as one set by the deletion hold; an incoming one
+ *   stops the pull before a single path is touched.
+ * - **Nothing is dropped.** A push that fails keeps every path queued, a lost
+ *   race retries up to {@link MAX_PUSH_ROUNDS} times, and a deletion Kore
+ *   Cloud held back stays queued until the user says yes.
+ * - **Off is quiet.** While Kore Cloud answers a feed with null (a Worker
+ *   without that feed), the engine asks again after {@link OFF_RECHECK_MS}
+ *   and does nothing else.
+ * - **The first sync compares the whole disk**, whether it is a pull or a
+ *   reconcile, so nothing changed while the engine was away is missed.
+ *
+ * What a path's write looks like, how a lost race settles and how a remote
+ * change lands are the kind's own: it supplies them as a {@link PathSyncKind}.
+ */
+
+export type CloudSyncStatus =
+  | { state: 'idle'; syncedAt: number | null }
+  | { state: 'syncing' }
+  | { state: 'offline'; message: string }
+  | {
+      state: 'paused'
+      /** `outgoing`: this device would delete in Kore Cloud; `incoming`: the reverse. */
+      direction: 'incoming' | 'outgoing'
+      deleted: number
+      tracked: number
+      /** The paths this device would delete (or, `incoming`, lose), as vault paths. */
+      paths: readonly string[]
+    }
+
+/** The sync's interface to its host, the same for every kind. */
+export interface PathSync {
+  /** Paths changed on disk (watcher); pushed on the next {@link PathSync.flush}. */
+  localChanged(paths: readonly string[]): void
+  /** Push every pending local change. */
+  flush(): Promise<void>
+  /** Pull what changed in Kore Cloud, then push anything pending. */
+  pull(): Promise<void>
+  /** Compare the whole vault with what was last synced (launch, wake), then pull. */
+  reconcile(): Promise<void>
+  /** The user's yes to a paused mass deletion, in either direction. */
+  confirmDeletions(): Promise<void>
+  stop(): void
+}
+
+/** A page of a Kore Cloud feed. */
+export interface PathFeedPage<Change> {
+  changes: readonly Change[]
+  cursor: number
+  more: boolean
+}
+
+/** A push's results; `paused` when Kore Cloud held deletions back. */
+export interface PathPushResponse<Result> {
+  results: readonly Result[]
+  paused?: { deleted: number; tracked: number }
+}
+
+/** The fields of a write result the engine reads; the rest is the kind's. */
+export type PathWriteResult =
+  | { path: string; status: 'ok' | 'conflict' }
+  | { path: string; status: 'rejected'; reason: string }
+
+/** What a kind gets from the engine: the agreed state and the push queue. */
+export interface PathSyncStore<Synced, Hint> {
+  /** Every path as this device and Kore Cloud last agreed on it. */
+  known(): Promise<Map<string, Synced>>
+  /** Record (or with null, forget) what both sides agree on for `path`. */
+  remember(path: string, synced: Synced | null): Promise<void>
+  /** Push `path` on the next flush; `hint` travels to {@link PathSyncKind.outgoing}. */
+  queue(path: string, hint?: Hint): void
+}
+
+/** One kind of path (notes, attachments): its transport and its policy. */
+export interface PathSyncKind<
+  Out,
+  Result extends PathWriteResult,
+  Change extends { path: string },
+  Hint,
+> {
+  /** Whether a watcher-reported path belongs to this kind. */
+  accepts(path: string): boolean
+  /** Every local path that may sync, with its mtime (for scans). */
+  list(): Promise<readonly { path: string; modifiedMs: number }[]>
+  /** What this device would send for `path` now, or undefined when nothing. */
+  outgoing(path: string, hint: Hint | undefined): Promise<Out | undefined>
+  pathOf(out: Out): string
+  isDeletion(out: Out): boolean
+  push(outs: readonly Out[], confirmed: boolean): Promise<PathPushResponse<Result>>
+  /**
+   * Settle an `ok` or `conflict` result (the engine handles `rejected`);
+   * returns the retry after a lost race.
+   */
+  settle(out: Out, result: Exclude<Result, { status: 'rejected' }>): Promise<Out | undefined>
+  /** A feed page, or null while Kore Cloud has no such feed. */
+  changes(cursor: number, limit: number): Promise<PathFeedPage<Change> | null>
+  /** Whether `change` removes the path from this device. */
+  isRemoval(change: Change): boolean
+  /** Heard once per page, before any of it lands. Must not throw. */
+  beforeApply?(changes: readonly Change[]): Promise<void>
+  /** Apply one remote change to disk and memory. */
+  apply(change: Change): Promise<void>
+}
+
+export interface PathSyncOptions<Synced> {
+  state: CloudPathState<Synced>
+  onStatus?: ((status: CloudSyncStatus) => void) | undefined
+  now?: (() => number) | undefined
+  /** Paths read or applied at once; 1 runs them in order. */
+  parallel?: number
+}
+
+/** How long a feed that answered null (a Worker without it) is left alone before asking again. */
+export const OFF_RECHECK_MS = 5 * 60_000
+
+/** Push rounds per flush: each lost race settles and retries. */
+export const MAX_PUSH_ROUNDS = 3
+
+const PAGE = 200
+
+/** Run `task` over `items`, at most `limit` at a time. */
+async function eachParallel<T>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const item = items[next] as T
+      next += 1
+      await task(item)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
+type Paused = Extract<CloudSyncStatus, { state: 'paused' }>
+
+export function createPathSync<
+  Synced extends { modifiedMs: number },
+  Out,
+  Result extends PathWriteResult,
+  Change extends { path: string },
+  Hint = never,
+>(
+  options: PathSyncOptions<Synced>,
+  makeKind: (store: PathSyncStore<Synced, Hint>) => PathSyncKind<Out, Result, Change, Hint>,
+): PathSync {
+  const { state } = options
+  const now = options.now ?? Date.now
+  const parallel = options.parallel ?? 1
+  let synced: Map<string, Synced> | null = null
+  /** Paths to push, with the kind's hint for each. */
+  const pending = new Map<string, Hint | undefined>()
+  let tail: Promise<void> = Promise.resolve()
+  let stopped = false
+  let confirmed = false
+  let paused: Paused | null = null
+  const deletionHold = createDeletionHold()
+  /** Set while Kore Cloud has no feed for this kind: when to ask again. */
+  let offUntil: number | null = null
+  /** Whether the disk was compared with Kore Cloud since the feed answered. */
+  let scanned = false
+
+  async function known(): Promise<Map<string, Synced>> {
+    synced ??= await state.all()
+    return synced
+  }
+
+  const store: PathSyncStore<Synced, Hint> = {
+    known,
+    async remember(path, value) {
+      const records = await known()
+      if (value === null) {
+        records.delete(path)
+        await state.delete(path)
+      } else {
+        records.set(path, value)
+        await state.set(path, value)
+      }
+    },
+    queue(path, hint) {
+      pending.set(path, hint)
+    },
+  }
+  const kind = makeKind(store)
+
+  function emit(status: CloudSyncStatus): void {
+    if (!stopped) {
+      options.onStatus?.(status)
+    }
+  }
+
+  /** Run `task` after every earlier one; failures surface as status, never throw. */
+  function serial(task: () => Promise<void>): Promise<void> {
+    const run = tail.then(async () => {
+      if (stopped || (offUntil !== null && now() < offUntil)) {
+        return
+      }
+      emit({ state: 'syncing' })
+      try {
+        await task()
+        emit(paused ?? { state: 'idle', syncedAt: offUntil === null ? now() : null })
+      } catch (cause) {
+        emit({ state: 'offline', message: cause instanceof Error ? cause.message : String(cause) })
+      }
+    })
+    tail = run
+    return run
+  }
+
+  async function settle(out: Out, result: Result): Promise<Out | undefined> {
+    if (result.status === 'rejected') {
+      const path = kind.pathOf(out)
+      if (result.reason === MASS_DELETION_REASON) {
+        store.queue(path)
+      } else {
+        console.warn(`Kore Cloud refused ${path}: ${result.reason}`)
+      }
+      return undefined
+    }
+    return await kind.settle(out, result as Exclude<Result, { status: 'rejected' }>)
+  }
+
+  async function pushPending(): Promise<void> {
+    const taken = [...pending]
+    pending.clear()
+    try {
+      await pushEntries(taken)
+    } catch (cause) {
+      // Unreachable: keep everything queued. Re-sending a write that did land
+      // is a no-op, since it now matches the agreed state.
+      for (const [path, hint] of taken) {
+        if (!pending.has(path)) {
+          pending.set(path, hint)
+        }
+      }
+      throw cause
+    }
+  }
+
+  async function pushEntries(entries: readonly [string, Hint | undefined][]): Promise<void> {
+    let outs: Out[] = []
+    await eachParallel(entries, parallel, async ([path, hint]) => {
+      const out = await kind.outgoing(path, hint)
+      if (out !== undefined) {
+        outs.push(out)
+      }
+    })
+    if (!confirmed) {
+      const tracked = (await known()).size
+      const { send, held } = deletionHold.split(outs, (out) => kind.isDeletion(out), tracked)
+      if (held.length > 0) {
+        paused = {
+          state: 'paused',
+          direction: 'outgoing',
+          deleted: held.length,
+          tracked,
+          paths: held.map((out) => kind.pathOf(out)),
+        }
+        for (const out of held) {
+          store.queue(kind.pathOf(out))
+        }
+      }
+      outs = send
+    }
+    /** Deletions Kore Cloud held back in this push. */
+    const refused: string[] = []
+    for (let round = 0; round < MAX_PUSH_ROUNDS && outs.length > 0; round += 1) {
+      const retries: Out[] = []
+      for (let start = 0; start < outs.length; start += PUSH_BATCH) {
+        const batch = outs.slice(start, start + PUSH_BATCH)
+        const response = await kind.push(batch, confirmed)
+        refused.push(...heldPaths(response.results))
+        if (response.paused !== undefined) {
+          paused = { state: 'paused', direction: 'outgoing', ...response.paused, paths: refused }
+          deletionHold.hold()
+        }
+        for (const [index, result] of response.results.entries()) {
+          const retry = await settle(batch[index] as Out, result)
+          if (retry !== undefined) {
+            retries.push(retry)
+          }
+        }
+      }
+      outs = retries
+    }
+    for (const out of outs) {
+      store.queue(kind.pathOf(out))
+    }
+  }
+
+  /** Returns false while Kore Cloud has no feed for this kind. */
+  async function pullAll(): Promise<boolean> {
+    let cursor = await state.cursor()
+    for (;;) {
+      const page = await kind.changes(cursor, PAGE)
+      if (page === null) {
+        offUntil = now() + OFF_RECHECK_MS
+        return false
+      }
+      offUntil = null
+      const records = await known()
+      const removing = page.changes
+        .filter((change) => kind.isRemoval(change) && records.has(change.path))
+        .map((change) => change.path)
+      if (!confirmed && isMassDeletion(removing.length, records.size)) {
+        paused = {
+          state: 'paused',
+          direction: 'incoming',
+          deleted: removing.length,
+          tracked: records.size,
+          paths: removing,
+        }
+        return true
+      }
+      await kind.beforeApply?.(page.changes)
+      // A feed holds one entry per path, so its changes apply in any order.
+      await eachParallel(page.changes, parallel, (change) => kind.apply(change))
+      cursor = page.cursor
+      await state.setCursor(cursor)
+      if (!page.more) {
+        return true
+      }
+    }
+  }
+
+  async function scan(): Promise<void> {
+    const records = await known()
+    const onDisk = new Set<string>()
+    for (const file of await kind.list()) {
+      onDisk.add(file.path)
+      if (records.get(file.path)?.modifiedMs !== file.modifiedMs) {
+        store.queue(file.path)
+      }
+    }
+    for (const path of records.keys()) {
+      if (!onDisk.has(path)) {
+        store.queue(path)
+      }
+    }
+  }
+
+  async function sync(withScan: boolean): Promise<void> {
+    paused = null
+    if (!(await pullAll())) {
+      return
+    }
+    if (withScan || !scanned) {
+      await scan()
+      scanned = true
+    }
+    await pushPending()
+  }
+
+  return {
+    localChanged(paths) {
+      for (const path of paths) {
+        if (kind.accepts(path)) {
+          store.queue(path)
+        }
+      }
+    },
+    flush: () =>
+      serial(async () => {
+        if (offUntil === null) {
+          await pushPending()
+        }
+      }),
+    pull: () => serial(() => sync(false)),
+    reconcile: () => serial(() => sync(true)),
+    confirmDeletions: () =>
+      serial(async () => {
+        confirmed = true
+        deletionHold.release()
+        try {
+          await sync(false)
+        } finally {
+          confirmed = false
+        }
+      }),
+    stop() {
+      stopped = true
+    },
+  }
+}

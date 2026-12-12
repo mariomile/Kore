@@ -64,7 +64,8 @@ private struct KoreCloudSettings: View {
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textSecondary)
                     HStack {
-                        TextField("kore://pair?…", text: $link)
+                        TextField("", text: $link, prompt: Text("kore://pair?…"))
+                            .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 240)
                         Button(joining ? "Connecting…" : "Connect") { join() }

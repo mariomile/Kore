@@ -17,12 +17,16 @@ beforeEach(() => {
 const pane = page.getByTestId('pane')
 const title = page.locate('.kore-inline-title')
 
+/** A note of a few lines, and one of some fifty thousand characters. */
+const SHORT = 'Body first, with no title line.\n'
+const LONG = `${'A sentence of a book of highlights. '.repeat(1400)}\n`
+
 /** A pane as NotePane builds one: the editor inside the element that arrives whole. */
-function Pane({ open }: { open: boolean }): ReactElement {
+function Pane({ open, content = SHORT }: { open: boolean; content?: string }): ReactElement {
   return (
     <div data-testid="pane" {...arrivesWhole}>
       {open ? (
-        <NoteEditor initialContent={'Body first, with no title line.\n'}>
+        <NoteEditor initialContent={content}>
           <NoteInlineTitle title="Reading list" indexedName={null} rename={null} />
           <NoteArrival />
         </NoteEditor>
@@ -88,6 +92,17 @@ describe('NoteArrival', () => {
       ['title', 'shown'],
     ])
     expect(hasArrivingNote(document)).toBe(false)
+    expect(noteArrived).toHaveBeenCalledExactlyOnceWith(pane.element())
+  })
+
+  it('shows a long note as soon as it is drawn, and still says when it is whole', async () => {
+    const view = await render(<Pane open={false} />)
+    const tasks = watchArrival(pane.element())
+
+    await view.rerender(<Pane open content={LONG} />)
+    await expect.element(title).toHaveTextContent('Reading list')
+
+    expect(tasks).toEqual([['editor'], ['title']])
     expect(noteArrived).toHaveBeenCalledExactlyOnceWith(pane.element())
   })
 

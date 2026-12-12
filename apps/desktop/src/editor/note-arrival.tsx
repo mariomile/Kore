@@ -8,6 +8,15 @@ const PANE = 'data-note-pane'
 const ARRIVING = 'data-note-arriving'
 
 /**
+ * The longest document that is held back, in document positions (about one
+ * per character). The second drawing takes as long as the first, so the wait
+ * grows with the note: about a frame on a note of a few pages, most of a
+ * second on a book of highlights. Past this size the body shows as soon as it
+ * is drawn, and its name follows.
+ */
+const LONGEST_HELD_BACK = 20_000
+
+/**
  * Spread on the element a note is drawn in, title, fields and backlinks
  * included: the {@link NoteArrival} in its editor holds all of it back.
  */
@@ -28,6 +37,11 @@ function paneOf(editor: Editor): Element | null {
   return editor.mounted ? editor.view.dom.closest(`[${CSS.escape(PANE)}]`) : null
 }
 
+/** Whether `editor`'s note is short enough to wait for whole. */
+function isHeldBack(editor: Editor): boolean {
+  return editor.state.doc.content.size <= LONGEST_HELD_BACK
+}
+
 /**
  * Shows a note once its editor is whole. Mounted as a `NoteEditor` child,
  * under an element that carries {@link arrivesWhole}.
@@ -39,14 +53,15 @@ function paneOf(editor: Editor): Element | null {
  * down under the title. So the note stays unseen (`index.css`) from the
  * commit that mounts its editor until that batch is drawn, and arrives in
  * one piece: the moment the responsiveness log times a note's opening to.
+ * A note longer than {@link LONGEST_HELD_BACK} is not held back, only timed.
  */
 export function NoteArrival(): null {
   const editor = useEditor()
-  const held = useRef<Element | null>(null)
-  /** Stop holding the pane back, and say which one it was. */
+  const arriving = useRef<Element | null>(null)
+  /** The pane's note is whole, or gone: stop holding it back, and say which pane it was. */
   const release = useCallback((): Element | null => {
-    const pane = held.current
-    held.current = null
+    const pane = arriving.current
+    arriving.current = null
     pane?.removeAttribute(ARRIVING)
     return pane
   }, [])
@@ -57,8 +72,10 @@ export function NoteArrival(): null {
     }
   }, [release])
   useLayoutEffect(() => {
-    held.current = paneOf(editor)
-    held.current?.setAttribute(ARRIVING, '')
+    arriving.current = paneOf(editor)
+    if (isHeldBack(editor)) {
+      arriving.current?.setAttribute(ARRIVING, '')
+    }
     // An editor that leaves before it is whole has not arrived.
     return () => {
       release()

@@ -1,5 +1,10 @@
 # Kore working state
 
+## 2026-12-12 — 0.201.0
+
+- Shipped #966 Back restores scroll in a note left several pages ago.
+- Shipped #967 iPhone 44pt touch targets, task rows without white band, Pinned hint aligned.
+
 ## 2026-12-12 — 0.200.0
 
 - Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.

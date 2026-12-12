@@ -12,6 +12,7 @@ import { useRouter } from '@/routing/router'
 import { useSidebar, useTabsInSidebar } from '@/providers/sidebar-provider'
 import { AgentPresenceLayer } from '@/components/agent-presence/agent-presence-layer'
 import { PanelToggle } from '@/components/panel-toggle'
+import { FirstIndexStatus } from './first-index-status'
 import { NavigateArrows } from './navigate-arrows'
 import { GraphFooter } from './graph-footer'
 import { SidebarDayDrop } from './sidebar-day-drop'
@@ -108,6 +109,7 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
         </div>
       </div>
 
+      <FirstIndexStatus />
       <GraphFooter graph={graph} context={context} />
     </div>
   )

@@ -256,68 +256,64 @@ export async function getOpenTasksForNote(path: string): Promise<NoteTaskRef[]> 
   ]
 }
 
-/** IN() lists stay well under SQLite's bound-parameter limit. */
-const COUNT_CHUNK = 400
-
 /**
- * Open-task counts for many notes at once — the collection views' badge
+ * Open-task counts for every note in the vault: the collection views' badge
  * read ({@link getOpenTasksForNote} is the one-note detail read; membership
  * is the same rule: written in the note, or the task's own line wiki-links
  * it). Notes with zero open tasks are simply absent from the result.
+ *
+ * Vault-wide on purpose: two queries driven from the open tasks cost less
+ * than probing a page's notes in IN() chunks (a 3,900-row type page took 25
+ * queries and ~115 ms of native SQLite; this takes two and ~45 ms), and one
+ * cached answer serves every table, board and page the user walks through.
  */
-export async function countOpenTasksForNotes(
-  paths: readonly string[],
-): Promise<Record<string, number>> {
+export async function countOpenTasks(): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}
-  for (let start = 0; start < paths.length; start += COUNT_CHUNK) {
-    const chunk = paths.slice(start, start + COUNT_CHUNK)
-    const own = await db
-      .selectFrom('tasks')
-      .innerJoin('notes', 'notes.path', 'tasks.notePath')
-      .where('notes.kind', '!=', 'template')
-      .where('tasks.checked', '=', 0)
-      .where('tasks.notePath', 'in', chunk)
-      .select(['tasks.notePath'])
-      .execute()
-    for (const row of own) {
-      counts[row.notePath] = (counts[row.notePath] ?? 0) + 1
+  const own = await db
+    .selectFrom('tasks')
+    .innerJoin('notes', 'notes.path', 'tasks.notePath')
+    .where('notes.kind', '!=', 'template')
+    .where('tasks.checked', '=', 0)
+    .groupBy('tasks.notePath')
+    .select(['tasks.notePath', (eb) => eb.fn.countAll<number>().as('count')])
+    .execute()
+  for (const row of own) {
+    counts[row.notePath] = Number(row.count)
+  }
+  const linked = await db
+    .selectFrom('tasks')
+    .innerJoin('notes', 'notes.path', 'tasks.notePath')
+    .innerJoin('backlinks', 'backlinks.sourcePath', 'tasks.notePath')
+    .where('notes.kind', '!=', 'template')
+    .where('tasks.checked', '=', 0)
+    .where('backlinks.kind', '=', 'wiki')
+    .where('backlinks.targetPath', 'is not', null)
+    .whereRef('tasks.notePath', '!=', 'backlinks.targetPath')
+    .where(linkMayBeOnTaskLine)
+    .select([
+      'backlinks.targetPath',
+      'backlinks.posFrom',
+      'backlinks.targetRaw',
+      'tasks.notePath',
+      'tasks.markerOffset',
+      'tasks.raw',
+    ])
+    .execute()
+  // One count per (target, task), however many links the line carries.
+  const seen = new Set<string>()
+  for (const row of linked) {
+    if (
+      row.targetPath === null ||
+      !linkInsideTaskLine(row.posFrom, row.targetRaw, row.markerOffset, row.raw)
+    ) {
+      continue
     }
-    const linked = await db
-      .selectFrom('backlinks')
-      .innerJoin('tasks', 'tasks.notePath', 'backlinks.sourcePath')
-      .innerJoin('notes', 'notes.path', 'tasks.notePath')
-      .where('notes.kind', '!=', 'template')
-      .where('backlinks.kind', '=', 'wiki')
-      .where('backlinks.targetPath', 'in', chunk)
-      .where('tasks.checked', '=', 0)
-      .whereRef('tasks.notePath', '!=', 'backlinks.targetPath')
-      .where(linkMayBeOnTaskLine)
-      .select([
-        'backlinks.targetPath',
-        'backlinks.posFrom',
-        'backlinks.targetRaw',
-        'tasks.notePath',
-        'tasks.markerOffset',
-        'tasks.raw',
-      ])
-      .execute()
-    // Each chunk owns its targets, so per-chunk dedupe is complete: one
-    // count per (target, task), however many links the line carries.
-    const seen = new Set<string>()
-    for (const row of linked) {
-      if (
-        row.targetPath === null ||
-        !linkInsideTaskLine(row.posFrom, row.targetRaw, row.markerOffset, row.raw)
-      ) {
-        continue
-      }
-      const key = `${row.targetPath} ${row.notePath} ${row.markerOffset}`
-      if (seen.has(key)) {
-        continue
-      }
-      seen.add(key)
-      counts[row.targetPath] = (counts[row.targetPath] ?? 0) + 1
+    const key = `${row.targetPath} ${row.notePath} ${row.markerOffset}`
+    if (seen.has(key)) {
+      continue
     }
+    seen.add(key)
+    counts[row.targetPath] = (counts[row.targetPath] ?? 0) + 1
   }
   return counts
 }

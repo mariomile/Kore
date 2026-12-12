@@ -9,6 +9,8 @@ const GESTURE_END_MS = 140
 const COOLDOWN_MS = 450
 /** How long the page takes to finish sliding out, or back in. */
 const SETTLE_MS = 200
+/** The page on screen: the one child of the surface that slides. */
+const PAGE_SELECTOR = ':scope > .kore-swipe-page'
 
 export type SwipeBackPhase = 'idle' | 'dragging' | 'settling'
 
@@ -24,9 +26,14 @@ interface SwipeBackOptions {
  * to the right over the page Back lands on, and goes back when let go past
  * a third of the way (else it slides home). Trackpad swipes reach a webview
  * as horizontal wheel events with no phases, so a pause ends the gesture.
- * The offset lives in the surface's `--swipe-x` property, never in React
- * state, so a swipe re-renders nothing per frame; `phase` changes only at
- * its start and end.
+ *
+ * Every frame is a compositor-only move: the offset is written once per
+ * animation frame as the sliding page's own `transform`, never as state or
+ * as a custom property on the surface (custom properties inherit, so each
+ * write restyled every note the pane keeps warm: ~60 ms a wheel event at
+ * 4x CPU). The surface's `data-swipe` is set here too, so the page lifts
+ * on the first event instead of a React commit later; `phase` mirrors it
+ * for what React draws (the page Back lands on).
  */
 export function useSwipeBack(
   surface: RefObject<HTMLElement | null>,
@@ -46,17 +53,42 @@ export function useSwipeBack(
     let quietUntil = 0
     let endTimer: number | undefined
     let settleTimer: number | undefined
+    let frame: number | undefined
+    let sliding: HTMLElement | null = null
 
+    const enter = (next: SwipeBackPhase): void => {
+      node.setAttribute('data-swipe', next)
+      setPhase(next)
+    }
+    const paint = (): void => {
+      frame = undefined
+      if (sliding !== null) {
+        sliding.style.transform = `translate3d(${offset}px, 0, 0)`
+      }
+    }
     const place = (x: number): void => {
       offset = x
-      node.style.setProperty('--swipe-x', `${x}px`)
+      frame ??= requestAnimationFrame(paint)
+    }
+    const release = (): void => {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+        frame = undefined
+      }
+      sliding?.style.removeProperty('transform')
+      sliding?.style.removeProperty('transition')
+      sliding = null
+      offset = 0
     }
     const settle = (): void => {
       dragging = false
       quietUntil = performance.now() + COOLDOWN_MS
       const width = node.clientWidth
       const commit = offset > width * COMMIT_SHARE
-      setPhase('settling')
+      enter('settling')
+      if (sliding !== null) {
+        sliding.style.transition = 'transform var(--duration-base) var(--ease-swift)'
+      }
       place(commit ? width : 0)
       if (commit) {
         haptic('snap')
@@ -66,8 +98,8 @@ export function useSwipeBack(
         if (commit) {
           live.current.onCommit()
         }
-        place(0)
-        setPhase('idle')
+        release()
+        enter('idle')
       }, SETTLE_MS)
     }
     const onWheel = (event: WheelEvent): void => {
@@ -83,18 +115,24 @@ export function useSwipeBack(
         ) {
           return
         }
+        sliding = node.querySelector<HTMLElement>(PAGE_SELECTOR)
+        if (sliding === null) {
+          return
+        }
         dragging = true
-        setPhase('dragging')
+        enter('dragging')
       }
       place(Math.min(node.clientWidth, Math.max(0, offset - event.deltaX)))
       window.clearTimeout(endTimer)
       endTimer = window.setTimeout(settle, GESTURE_END_MS)
     }
+    node.setAttribute('data-swipe', 'idle')
     node.addEventListener('wheel', onWheel, { passive: true })
     return () => {
       node.removeEventListener('wheel', onWheel)
       window.clearTimeout(endTimer)
       window.clearTimeout(settleTimer)
+      release()
     }
   }, [surface])
 

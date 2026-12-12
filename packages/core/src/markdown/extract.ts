@@ -1,4 +1,4 @@
-import type { SyntaxNode } from '@meowdown/markdown'
+import type { SyntaxNode, Tree } from '@meowdown/markdown'
 import { dateFromDailyPath, hasPlaceholderFileName, isDaily } from '../graph/paths'
 import { getVaultLayout } from '../graph/vault-layout'
 import {
@@ -199,7 +199,13 @@ function readLink(body: string, from: number, to: number, offset: number): Markd
     return null // reference-style or otherwise non-inline link — skipped this wave
   }
   const { href, text } = parsed
-  return { href, text, from: from + offset, to: to + offset, domain: hostOf(href) }
+  return {
+    href,
+    text,
+    from: from + offset,
+    to: to + offset,
+    domain: hostOf(href),
+  }
 }
 
 function lineEndAfter(body: string, from: number): number {
@@ -306,6 +312,11 @@ export function frontmatterTagNames(frontmatter: Readonly<Record<string, unknown
  * case-insensitively, first-seen casing kept.
  */
 export function inlineTagNames(text: string): string[] {
+  // No `#`, no tag: most task lines skip the parse (the Tasks screen runs
+  // this over every open task to fill its tag filter).
+  if (!text.includes('#')) {
+    return []
+  }
   const tags = new Map<string, string>()
   collectTags(text, tagExcludedRanges(text), tags)
   return [...tags.values()]
@@ -463,6 +474,30 @@ export function fileNameNamesNote(
   return foldKey(displayNoteTitle(heading)) !== foldKey(basename(path))
 }
 
+/**
+ * What a note shown under its drawn name (no `#` title line, or one that is
+ * only a heading) is named by, so renaming that name edits the right thing:
+ * its frontmatter `title:`, its file name in a vault that names files after
+ * titles (Obsidian), or else nothing yet, and the new name becomes the note's
+ * `#` title line. Reads only the frontmatter (`source` may be the header).
+ */
+export type DrawnNameSource = 'frontmatter' | 'fileName' | 'titleLine'
+
+export function drawnNameSource(source: string, path: string): DrawnNameSource {
+  const fmTitle = stringField(parseFrontmatter(splitFrontmatter(source).raw).data, 'title')
+  if (fmTitle !== undefined && fmTitle.trim() !== '') {
+    return 'frontmatter'
+  }
+  if (
+    getVaultLayout().noteFileNames === 'title' &&
+    !isDaily(path) &&
+    !hasPlaceholderFileName(path)
+  ) {
+    return 'fileName'
+  }
+  return 'titleLine'
+}
+
 function deriveTitle(frontmatter: Frontmatter, headings: Heading[], path: string): string {
   const authored = authoredTitle(frontmatter, headings)
   if (authored !== null && !fileNameNamesNote(frontmatter, authored, path)) {
@@ -517,12 +552,16 @@ export function frontmatterKeyAt(header: string, index: number): string | undefi
   return undefined
 }
 
-/** Parse one note's full source into the stable {@link ParsedNote} contract. */
-export function parseNote(input: { path: string; source: string }): ParsedNote {
+/**
+ * Parse one note's full source into the stable {@link ParsedNote} contract.
+ * `bodyTree` is the body's parse when the caller already has it (the indexer
+ * parses long notes across tasks, see `parseBodyPaced`).
+ */
+export function parseNote(input: { path: string; source: string; bodyTree?: Tree }): ParsedNote {
   const { path, source } = input
   const { raw, body, bodyOffset } = splitFrontmatter(source)
   const { data: frontmatter, warning } = parseFrontmatter(raw)
-  const tree = parseBody(body)
+  const tree = input.bodyTree ?? parseBody(body)
 
   const wikiLinks: WikiLink[] = []
   const links: MarkdownLink[] = []
@@ -605,7 +644,10 @@ export function parseNote(input: { path: string; source: string }): ParsedNote {
       if (headingLevel !== null) {
         // The H1 is the title, shown next to every preview; a deeper heading
         // labels a section, and the preview shows the prose under it.
-        ;(headingLevel === 1 ? previewNoise : previewHeadings).push({ from, to })
+        ;(headingLevel === 1 ? previewNoise : previewHeadings).push({
+          from,
+          to,
+        })
         const text = cleanHeadingText(body.slice(from, to))
         // `isTop` is the `Document` node: a heading anywhere else is nested in a
         // blockquote or list item, so it never opens or ends a real section.
@@ -693,7 +735,10 @@ export function parseNote(input: { path: string; source: string }): ParsedNote {
   for (const taskNode of taskNodes) {
     const task = readTask(body, taskNode, bodyOffset, plainSpans, wikiLinks, tagExcluded)
     if (task) {
-      tasks.push({ ...task, section: taskSection(sections, task.markerOffset) })
+      tasks.push({
+        ...task,
+        section: taskSection(sections, task.markerOffset),
+      })
     }
   }
 

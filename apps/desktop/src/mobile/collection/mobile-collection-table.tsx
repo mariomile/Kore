@@ -5,10 +5,8 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from 'react'
 import { Virtualizer } from 'virtua'
 import {
@@ -30,7 +28,8 @@ import { cn } from '@/lib/utils'
 import { haptic } from '@/lib/haptics'
 import { usePrefersReducedMotion } from '@/mobile/use-reduced-motion'
 import { MobileCellEditorDrawer, type MobileCellTarget } from './mobile-cell-editor-drawer'
-import { mobileColumnWidth } from './mobile-type-view'
+import { NUMBER_WIDTH, TITLE_WIDTH, frozenColumnLayout } from './mobile-table-layout'
+import { useTableHorizontalPan } from './use-table-horizontal-pan'
 import './mobile-collection-table.css'
 
 /** One row's height: exact 44pt iOS touch target with crisp horizontal rule. */
@@ -39,41 +38,6 @@ export const MOBILE_TABLE_ROW_HEIGHT = 44
 const GROUP_HEIGHT = 36
 /** The column header band. */
 const HEADER_HEIGHT = 36
-/** The compact row-number rail. */
-const NUMBER_WIDTH = 32
-/** The title column: balanced for titles while showing columns beside it. */
-const TITLE_WIDTH = 166
-/** Horizontal travel (px) before a touch claims column panning over vertical scroll. */
-const PAN_THRESHOLD_PX = 8
-/** Velocity sampling window (ms) for post-release pan inertia. */
-const VELOCITY_WINDOW_MS = 30
-/** A velocity sample older than this at release means the finger stopped. */
-const VELOCITY_STALE_MS = 4 * VELOCITY_WINDOW_MS
-/** Minimum release speed (px/ms) to coast after finger lift. */
-const MIN_INERTIA_VELOCITY = 0.15
-/** Minimum horizontal viewport (px) kept open for scrollable columns when freezing on narrow screens. */
-const MIN_PAN_VIEWPORT_WIDTH = 72
-
-type PanGesture =
-  | {
-      phase: 'armed'
-      pointerId: number
-      startX: number
-      startY: number
-      startScrollX: number
-    }
-  | {
-      phase: 'dragging'
-      pointerId: number
-      startX: number
-      startScrollX: number
-      lastX: number
-      lastMoveTime: number
-      sampleX: number
-      sampleTime: number
-      velocity: number
-    }
-
 const READ_ONLY_TYPES: ReadonlySet<TagPropertyType> = new Set([
   'rollup',
   'reverse',
@@ -146,260 +110,25 @@ export function MobileCollectionTable({
     baseLeftWidth,
     frozenWidth,
     panTrackWidth,
-  } = useMemo(() => {
-    const widths = type.properties.map(mobileColumnWidth)
-    const baseWidth = NUMBER_WIDTH + TITLE_WIDTH
-    let count = Math.min(Math.max(0, frozenColumns), 1 + type.properties.length)
-    // On narrow phones, step down the effective frozen prefix whenever it would
-    // overflow the viewport or trap remaining columns in an unreachable track.
-    if (viewportWidth !== null && viewportWidth > 0) {
-      while (count > 0) {
-        const candidatePropWidths = widths.slice(0, count - 1)
-        const candidateFrozenWidth =
-          baseWidth + candidatePropWidths.reduce((sum, width) => sum + width, 0)
-        const hasMoreColumns = count < 1 + type.properties.length
-        const maxAllowed = hasMoreColumns ? viewportWidth - MIN_PAN_VIEWPORT_WIDTH : viewportWidth
-        if (candidateFrozenWidth <= maxAllowed) {
-          break
-        }
-        count -= 1
-      }
-    }
-    const propCount = Math.max(0, count - 1)
-    const leftProps = type.properties.slice(0, propCount)
-    const rightProps = type.properties.slice(propCount)
-    const leftWidths = widths.slice(0, propCount)
-    const rightWidths = widths.slice(propCount)
-    const pinnedWidth =
-      count === 0 ? 0 : baseWidth + leftWidths.reduce((sum, width) => sum + width, 0)
-    const rightWidth = rightWidths.reduce((sum, width) => sum + width, 0)
-    return {
-      frozenCount: count,
-      frozenPropCount: propCount,
-      frozenProps: leftProps,
-      scrollingProps: rightProps,
-      frozenPropWidths: leftWidths,
-      scrollingPropWidths: rightWidths,
-      baseLeftWidth: baseWidth,
-      frozenWidth: pinnedWidth,
-      panTrackWidth: count === 0 ? baseWidth + rightWidth : rightWidth,
-    }
-  }, [type.properties, frozenColumns, viewportWidth])
+  } = useMemo(
+    () => frozenColumnLayout(type.properties, frozenColumns, viewportWidth),
+    [type.properties, frozenColumns, viewportWidth],
+  )
   const aggregates = useMemo(
     () => (embedded ? [] : type.properties.map((property) => columnAggregate(property, entries))),
     [embedded, type.properties, entries],
   )
 
-  const scrollXRef = useRef(0)
-  const gestureRef = useRef<PanGesture | null>(null)
-  const suppressClickRef = useRef(false)
-  const inertiaFrameRef = useRef<number | null>(null)
-
-  const stopInertia = useCallback((): void => {
-    if (inertiaFrameRef.current !== null) {
-      cancelAnimationFrame(inertiaFrameRef.current)
-      inertiaFrameRef.current = null
-    }
+  const onViewportWidth = useCallback((width: number): void => {
+    setViewportWidth((current) => (current === width ? current : width))
   }, [])
-
-  const maxScrollX = useCallback((): number => {
-    const element = scrollRef.current
-    if (element === null) {
-      return 0
-    }
-    const availablePanWidth = Math.max(0, element.clientWidth - frozenWidth)
-    return availablePanWidth <= 0 ? 0 : Math.max(0, panTrackWidth - availablePanWidth)
-  }, [frozenWidth, panTrackWidth])
-
-  const applyScrollX = useCallback(
-    (next: number): number => {
-      const element = scrollRef.current
-      const clamped = Math.max(0, Math.min(maxScrollX(), next))
-      scrollXRef.current = clamped
-      if (element !== null) {
-        element.style.setProperty('--table-scroll-x', `${clamped}px`)
-        const scrolled = clamped > 0
-        if (element.hasAttribute('data-scrolled-x') !== scrolled) {
-          element.toggleAttribute('data-scrolled-x', scrolled)
-        }
-      }
-      return clamped
-    },
-    [maxScrollX],
-  )
-
-  // Track container width so over-wide frozen prefixes step down gracefully,
-  // and re-clamp horizontal offset whenever the container or column set resizes.
-  useEffect(() => {
-    const element = scrollRef.current
-    if (element === null) {
-      return
-    }
-    const syncWidth = (): void => {
-      const nextWidth = element.clientWidth
-      setViewportWidth((current) => (current === nextWidth ? current : nextWidth))
-    }
-    syncWidth()
-    applyScrollX(scrollXRef.current)
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(() => {
-      syncWidth()
-      applyScrollX(scrollXRef.current)
-    })
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      stopInertia()
-    }
-  }, [applyScrollX, stopInertia])
-
-  const startInertia = useCallback(
-    (initialVelocity: number): void => {
-      stopInertia()
-      if (reducedMotion || Math.abs(initialVelocity) < MIN_INERTIA_VELOCITY) {
-        return
-      }
-      let velocity = initialVelocity
-      let lastTime = performance.now()
-      const step = (now: number): void => {
-        const dt = Math.min(32, Math.max(1, now - lastTime))
-        lastTime = now
-        const previous = scrollXRef.current
-        const next = applyScrollX(previous + velocity * dt)
-        // Exponential friction tuned for ~16ms frames; hard-stop at either edge.
-        velocity *= Math.pow(0.92, dt / 16)
-        if (next === previous || Math.abs(velocity) < 0.03) {
-          inertiaFrameRef.current = null
-          return
-        }
-        inertiaFrameRef.current = requestAnimationFrame(step)
-      }
-      inertiaFrameRef.current = requestAnimationFrame(step)
-    },
-    [applyScrollX, reducedMotion, stopInertia],
-  )
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (event.pointerType !== 'touch' || !event.isPrimary) {
-      return
-    }
-    stopInertia()
-    suppressClickRef.current = false
-    gestureRef.current = {
-      phase: 'armed',
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startScrollX: scrollXRef.current,
-    }
-  }
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const gesture = gestureRef.current
-    if (gesture === null || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    const deltaX = event.clientX - gesture.startX
-    if (gesture.phase === 'armed') {
-      const absX = Math.abs(deltaX)
-      const absY = Math.abs(event.clientY - gesture.startY)
-      if (absY >= PAN_THRESHOLD_PX && absY >= absX) {
-        gestureRef.current = null
-        return
-      }
-      if (absX < PAN_THRESHOLD_PX || absX <= absY) {
-        return
-      }
-      const limit = maxScrollX()
-      // Already at the boundary in the drag direction: do not capture or bounce.
-      if (
-        limit <= 0 ||
-        (deltaX > 0 && gesture.startScrollX <= 0) ||
-        (deltaX < 0 && gesture.startScrollX >= limit)
-      ) {
-        gestureRef.current = null
-        return
-      }
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId)
-      } catch {
-        // Synthetic test events have no live pointer to capture.
-      }
-      suppressClickRef.current = true
-      const nextX = applyScrollX(gesture.startScrollX - deltaX)
-      const now = performance.now()
-      gestureRef.current = {
-        phase: 'dragging',
-        pointerId: gesture.pointerId,
-        startX: gesture.startX,
-        startScrollX: gesture.startScrollX,
-        lastX: nextX,
-        lastMoveTime: now,
-        sampleX: nextX,
-        sampleTime: now,
-        velocity: 0,
-      }
-      return
-    }
-
-    const nextX = applyScrollX(gesture.startScrollX - deltaX)
-    const now = performance.now()
-    const elapsed = now - gesture.sampleTime
-    gestureRef.current =
-      elapsed >= VELOCITY_WINDOW_MS
-        ? {
-            ...gesture,
-            lastX: nextX,
-            lastMoveTime: now,
-            velocity: (nextX - gesture.sampleX) / elapsed,
-            sampleX: nextX,
-            sampleTime: now,
-          }
-        : { ...gesture, lastX: nextX, lastMoveTime: now }
-  }
-
-  const releasePan = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean): void => {
-    const gesture = gestureRef.current
-    if (gesture === null || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    gestureRef.current = null
-    if (gesture.phase !== 'dragging') {
-      return
-    }
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId)
-      }
-    } catch {
-      // Synthetic test events have no live pointer capture.
-    }
-    if (!cancelled) {
-      const now = performance.now()
-      const idleMs = now - gesture.lastMoveTime
-      const sampleAge = now - gesture.sampleTime
-      let releaseVelocity = 0
-      if (idleMs <= VELOCITY_STALE_MS && sampleAge <= VELOCITY_STALE_MS) {
-        releaseVelocity =
-          gesture.velocity !== 0
-            ? gesture.velocity
-            : sampleAge > 0
-              ? (gesture.lastX - gesture.sampleX) / sampleAge
-              : 0
-      }
-      startInertia(releaseVelocity)
-    }
-  }
-
-  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>): void => {
-    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || maxScrollX() <= 0) {
-      return
-    }
-    stopInertia()
-    applyScrollX(scrollXRef.current + event.deltaX)
-  }
+  const panHandlers = useTableHorizontalPan({
+    scrollRef,
+    frozenWidth,
+    panTrackWidth,
+    reducedMotion,
+    onViewportWidth,
+  })
 
   const primary = sorts[0] ?? null
   const cycleSort = (key: string): void => {
@@ -619,18 +348,7 @@ export function MobileCollectionTable({
         ref={scrollRef}
         data-base-ui-swipe-ignore
         data-embedded={embedded ? '' : undefined}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={(event) => releasePan(event, false)}
-        onPointerCancel={(event) => releasePan(event, true)}
-        onWheel={handleWheel}
-        onClickCapture={(event) => {
-          if (suppressClickRef.current) {
-            suppressClickRef.current = false
-            event.preventDefault()
-            event.stopPropagation()
-          }
-        }}
+        {...panHandlers}
         className={cn(
           'mobile-collection-table',
           embedded

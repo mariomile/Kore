@@ -7,13 +7,6 @@ import type { PropertyEditorProps } from './property-editor-shared'
 import { RelationPropertyEditor } from './relation-property-editor'
 import { SelectPropertyEditor } from './select-property-editor'
 
-export {
-  editorSeedList,
-  editorSeedText,
-  typedValueForText,
-  type PropertyEditorProps,
-} from './property-editor-shared'
-
 /** The per-type dispatch: one editor component for any schema property. */
 export function PropertyValueEditor(props: PropertyEditorProps): ReactElement {
   switch (props.property.type) {

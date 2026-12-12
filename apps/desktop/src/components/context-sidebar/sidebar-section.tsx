@@ -70,6 +70,10 @@ const headerControlClass =
  * open/closed state persisted per section for the session so a collapsed
  * section stays collapsed while navigating between days and notes.
  *
+ * Two edges hold the rail together: the label sits on the rail header's
+ * edge (`px-4`), and every row inside the card insets its content by `px-3`,
+ * so text and icons line up from one section to the next.
+ *
  * Inside the Details panel the header is also the drag handle (a click still
  * toggles: the drag starts only once the pointer travels), and a "…" menu on
  * hover carries the section's own commands plus Move up, Move down and Hide,
@@ -95,7 +99,7 @@ export function SidebarSection({
   const hasMenu = arrangement !== null || menuItems.length > 0
   return (
     <section aria-label={title} className="space-y-2">
-      <div className="group flex items-center gap-1 px-3.5">
+      <div className="group flex items-center gap-1 px-4">
         <button
           type="button"
           ref={arrangement?.handle.ref}

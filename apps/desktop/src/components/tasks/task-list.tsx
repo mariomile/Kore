@@ -13,6 +13,7 @@ import { taskKey } from '@/lib/tasks/task-identity'
 import { taskListItemKey, type TaskListItem } from '@/lib/tasks/task-list-items'
 import type { TaskRowEditHandlers } from '@/lib/tasks/use-task-row-handlers'
 import type { TaskSelection } from '@/lib/tasks/use-task-selection'
+import { cn } from '@/lib/utils'
 import type { ModClickEvent } from '@/lib/windows/open-in-new-window'
 import { TaskBreadcrumbs } from './task-breadcrumbs'
 import { TaskGroupHeader } from './task-group-header'
@@ -20,6 +21,12 @@ import { TaskRow } from './task-row'
 
 /** How far each subtask level indents: one checkbox column. */
 const SUBTASK_INDENT_PX = 24
+
+/**
+ * The page gutter for a line that starts on the task text column: the
+ * rows' `pl-12`, then their 18px checkbox and its `gap-3`.
+ */
+const TEXT_COLUMN_GUTTER = 'pr-7 pl-[78px]'
 
 interface TaskListProps {
   /** The flattened rows, in render order — see {@link import('@/lib/tasks/task-list-items').flattenTaskGroups}. */
@@ -57,6 +64,9 @@ interface TaskListProps {
  * only the rows the viewport (plus buffer) actually shows ever mount. Rows are
  * variable height (the inline editor swaps a row for a taller one), so the
  * virtualizer measures them rather than assuming a fixed size.
+ *
+ * Every line keeps the page header's gutter (`pr-7 pl-12`) at any window
+ * width, so the title, the groups and the rows share both edges.
  *
  * A group header loses native `position: sticky` once virtualized — an
  * off-screen header isn't mounted, so it can't stick to the top on its own.
@@ -128,7 +138,7 @@ export function TaskList({
               return (
                 <div
                   key={taskListItemKey(item)}
-                  className="py-1.5 pl-[46px] pr-4 text-sm text-text-muted lg:pl-[78px] lg:pr-12"
+                  className={cn('py-1.5 text-sm text-text-muted', TEXT_COLUMN_GUTTER)}
                 >
                   No tasks
                 </div>
@@ -137,7 +147,10 @@ export function TaskList({
               return (
                 <div
                   key={taskListItemKey(item)}
-                  className="mt-3 pb-0.5 pl-[46px] pr-4 text-xs font-semibold leading-6 text-text-muted lg:pl-[78px] lg:pr-12"
+                  className={cn(
+                    'mt-3 pb-0.5 text-xs font-semibold leading-6 text-text-muted',
+                    TEXT_COLUMN_GUTTER,
+                  )}
                 >
                   {item.label}
                 </div>

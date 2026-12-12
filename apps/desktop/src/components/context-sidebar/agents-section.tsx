@@ -43,7 +43,7 @@ export function AgentsSection({ scope }: { scope: AgentsScope }): ReactElement |
     >
       <ul className="flex flex-col gap-1">
         {rows.slice(0, MAX_ROWS).map((row) => (
-          <li key={row.key} className="flex items-start gap-2.5 px-2 py-1">
+          <li key={row.key} className="flex items-start gap-2.5 px-3 py-1">
             <AgentAvatar agent={row.agent} size="sm" working={false} className="mt-0.5" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-[13px] leading-snug text-text-secondary">

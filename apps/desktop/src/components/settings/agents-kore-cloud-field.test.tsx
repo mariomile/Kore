@@ -234,7 +234,13 @@ describe('CloudSyncLine', () => {
     const confirm = vi.fn()
     const screen = await render(
       <CloudSyncLine
-        status={{ state: 'paused', direction: 'incoming', deleted: 312, tracked: 6133 }}
+        status={{
+          state: 'paused',
+          direction: 'incoming',
+          deleted: 312,
+          tracked: 6133,
+          paths: ['daily/2023-11-22.md'],
+        }}
         onConfirm={confirm}
       />,
     )

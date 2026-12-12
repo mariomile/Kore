@@ -1,6 +1,6 @@
 import type { CaretSelection } from '@/editor/arrival-caret'
 import { isMobileSurface } from '@/lib/platform-surface'
-import { onNoteMoved } from '@/lib/note-moves'
+import { onNoteMoved, withMovedPath } from '@/lib/note-moves'
 import { presentRoute } from './page-transition'
 import { normalizeRoute, routesEqual, type Route } from './route'
 
@@ -11,16 +11,19 @@ import { normalizeRoute, routesEqual, type Route } from './route'
  * active pane). Behaviour is unchanged from the previous provider: `navigate`
  * pushes and truncates forward entries, `back`/`forward` move the cursor,
  * history entries carry scroll offsets and the caret a note page left there,
- * long-lived surfaces keep a surface offset, and a note move rewrites every
- * entry pointing at the old path.
+ * long-lived surfaces remember where they were left, and a note move rewrites
+ * every entry and surface pointing at the old path.
  * Note-move following is not wired up at construction: call `connect()` from
  * a `useEffect` so it survives a StrictMode mount→cleanup→re-mount without
  * ending up unsubscribed or double-subscribed.
  */
 
 export interface NavigateOptions {
-  /** Seed the new entry with the target surface's last saved scroll offset. */
-  restoreSurfaceScroll?: boolean
+  /**
+   * Seed the new entry with where the target surface was left: its scroll
+   * offset and, for a note, its caret.
+   */
+  restoreSurface?: boolean
   /** Ask the destination to focus its primary input on arrival. */
   focusEditor?: boolean
 }
@@ -93,11 +96,27 @@ interface HistoryEntry {
   route: Route
 }
 
-function scrollSurfaceForRoute(route: Route): string | null {
+/**
+ * Where a surface was left, with a route that shows it: a moved note's
+ * memory follows the file through it.
+ */
+interface SurfaceMemory {
+  route: Route
+  offset?: number
+  caret?: SavedCaret
+}
+
+/**
+ * What a route shows, when where it was left outlives a history entry: the
+ * daily notes, and each note, whose tab comes back where it was left.
+ */
+function surfaceForRoute(route: Route): string | null {
   switch (route.kind) {
     case 'today':
     case 'daily':
       return 'daily'
+    case 'note':
+      return `note:${route.path}`
     default:
       return null
   }
@@ -113,13 +132,20 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   let nextId = 1
   let revision = 0
   const scrollById = new Map<number, number>()
-  const scrollBySurface = new Map<string, number>()
+  const memoryBySurface = new Map<string, SurfaceMemory>()
   const caretById = new Map<number, SavedCaret>()
   const listeners = new Set<() => void>()
   const viewBacks = new Map<object, () => void>()
 
   function current(): HistoryEntry {
     return stack[index]!
+  }
+
+  function rememberSurface(route: Route, left: Omit<SurfaceMemory, 'route'>): void {
+    const surface = surfaceForRoute(route)
+    if (surface !== null) {
+      memoryBySurface.set(surface, { ...memoryBySurface.get(surface), ...left, route })
+    }
   }
 
   function buildSnapshot(): RouterSnapshot {
@@ -165,21 +191,22 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   function navigate(route: Route, options?: NavigateOptions): void {
     revision += 1
     const target = normalizeRoute(route)
-    const surface = scrollSurfaceForRoute(target)
+    const surface = surfaceForRoute(target)
     // A surface restore only means something when coming from OFF the surface;
     // the Daily tab clicked while already on the stream is an explicit
     // re-anchor request, exactly like ⌘D.
     const returning =
-      options?.restoreSurfaceScroll === true &&
+      options?.restoreSurface === true &&
       surface !== null &&
-      scrollSurfaceForRoute(current().route) !== surface
-    const restored = returning ? scrollBySurface.get(surface) : undefined
-    if (surface !== null && restored === undefined) {
-      // An explicit arrival re-anchors the surface, making its saved offset
+      surfaceForRoute(current().route) !== surface
+    const left = returning ? memoryBySurface.get(surface) : undefined
+    const restored = left?.offset
+    if (surface !== null && left === undefined) {
+      // An explicit arrival re-anchors the surface, making what it remembered
       // stale — drop it so a later nav-tab return re-anchors too instead of
       // resurrecting the pre-arrival position. Scrolling after the arrival
       // repopulates it.
-      scrollBySurface.delete(surface)
+      memoryBySurface.delete(surface)
     }
     const entry = current()
     const from = entry.route
@@ -212,8 +239,12 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
         caretById.delete(dropped.id)
       }
       const id = nextId++
+      // Seed the fresh entry with where the surface was left.
       if (restored !== undefined) {
-        scrollById.set(id, restored) // seed the fresh entry with the surface offset
+        scrollById.set(id, restored)
+      }
+      if (left?.caret !== undefined) {
+        caretById.set(id, left.caret)
       }
       stack = [...stack.slice(0, index + 1), { id, route: target }]
       index = stack.length - 1
@@ -266,18 +297,27 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   }
 
   function followNoteMove(from: string, to: string): void {
-    const active = current()
-    if (active.route.kind === 'note' && active.route.path === from) {
+    if (withMovedPath(current().route, from, to) !== null) {
       revision += 1
     }
     let changed = false
     stack = stack.map((item) => {
-      if (item.route.kind === 'note' && item.route.path === from) {
-        changed = true
-        return { ...item, route: { kind: 'note' as const, path: to } }
+      const route = withMovedPath(item.route, from, to)
+      if (route === null) {
+        return item
       }
-      return item
+      changed = true
+      return { ...item, route }
     })
+    // A copy to walk: the loop re-keys the map it reads.
+    const surfaces = [...memoryBySurface]
+    for (const [surface, left] of surfaces) {
+      const route = withMovedPath(left.route, from, to)
+      if (route !== null) {
+        memoryBySurface.delete(surface)
+        rememberSurface(route, left)
+      }
+    }
     if (changed) {
       emit()
     }
@@ -311,17 +351,15 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
     setViewBack,
     navigationRevision: () => revision,
     saveScrollState(offset) {
-      scrollById.set(current().id, offset)
-      const surface = scrollSurfaceForRoute(current().route)
-      if (surface !== null) {
-        scrollBySurface.set(surface, offset)
-      }
+      const { id, route } = current()
+      scrollById.set(id, offset)
+      rememberSurface(route, { offset })
     },
     clearScrollState() {
       scrollById.delete(current().id)
-      const surface = scrollSurfaceForRoute(current().route)
+      const surface = surfaceForRoute(current().route)
       if (surface !== null) {
-        scrollBySurface.delete(surface)
+        memoryBySurface.delete(surface)
       }
     },
     savedScroll: () => scrollById.get(current().id) ?? null,
@@ -329,6 +367,8 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
       if (stack.some((entry) => entry.id === entryId)) {
         caretById.set(entryId, caret)
       }
+      // The note's tab brings it back too, whatever became of the entry.
+      rememberSurface({ kind: 'note', path: caret.path }, { caret })
     },
     savedCaret: (entryId) => caretById.get(entryId) ?? null,
     connect,

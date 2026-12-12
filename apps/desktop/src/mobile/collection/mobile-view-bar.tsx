@@ -34,7 +34,7 @@ export function MobileViewBar({
         onClick={onChooseView}
         aria-label={`View: ${viewName}`}
         aria-haspopup="dialog"
-        className="relative flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-surface-hover pr-2.5 pl-3 text-[14px] font-medium text-text before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] active:bg-surface-active"
+        className="touch-target flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-surface-hover pr-2.5 pl-3 text-[14px] font-medium text-text active:bg-surface-active"
       >
         <Glyph aria-hidden className="size-4 shrink-0 text-text-muted" />
         <span className="truncate">{viewName}</span>
@@ -51,7 +51,7 @@ export function MobileViewBar({
         }
         aria-haspopup="dialog"
         className={cn(
-          "relative flex h-9 shrink-0 items-center gap-1 rounded-full before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] transition-colors",
+          'touch-target flex h-9 shrink-0 items-center gap-1 rounded-full transition-colors',
           filterCount > 0 ? 'pr-3 pl-2.5' : 'w-9 justify-center',
           lensActive
             ? 'bg-accent-soft text-accent-soft-text'

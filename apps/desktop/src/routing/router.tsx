@@ -75,7 +75,7 @@ interface RouterValue {
    * Discard the current view's saved scroll offsets — the active history
    * entry's and, when the route belongs to a long-lived surface, the surface's
    * too — so the view re-anchors when revisited through **any** door (⌘[ back
-   * or a `restoreSurfaceScroll` nav-tab return alike).
+   * or a `restoreSurface` nav-tab return alike).
    */
   clearScrollState: () => void
   /** The current entry's recorded offset (present when revisited), or `null`. */

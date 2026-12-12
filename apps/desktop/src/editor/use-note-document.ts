@@ -33,6 +33,12 @@ export interface NoteDocument extends NoteSessionSnapshot {
   /** Resolve a conflict by keeping both versions of the clashing lines. */
   keepBoth: () => void
   /**
+   * Rename the note's file, links and all (see `RenameCoordinator.renameFile`).
+   * Resolves `false` when nothing moved, including a note that tracks no
+   * renames.
+   */
+  renameFile: (from: string, to: string) => Promise<boolean>
+  /**
    * Stable identity of the underlying session: increments when a session is
    * *created*, not when a rename retargets one (Plan 17). Key the editor on
    * this instead of the path, so a note following its title to a new filename
@@ -287,6 +293,12 @@ export function useNoteDocument(
     binding.session()?.keepBoth()
   }, [binding])
 
+  const renameFile = useCallback(
+    (from: string, to: string): Promise<boolean> =>
+      binding.coordinator()?.renameFile(from, to) ?? Promise.resolve(false),
+    [binding],
+  )
+
   return {
     ...snapshot,
     onEditorChange,
@@ -295,6 +307,7 @@ export function useNoteDocument(
     keepMine,
     loadTheirs,
     keepBoth,
+    renameFile,
     sessionEpoch: binding.epoch(),
   }
 }

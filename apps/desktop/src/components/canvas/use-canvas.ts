@@ -2,12 +2,14 @@ import { useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   applyCanvasEdits,
-  listCanvasFiles,
+  createCanvasFile,
+  listCanvasEntries,
   parseCanvasFile,
   readCanvasFile,
   writeCanvasFile,
   type CanvasDocument,
   type CanvasEdit,
+  type CanvasEntry,
 } from '@kore/core'
 import { toast } from '@/components/ui/toast'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
@@ -15,16 +17,45 @@ import { isMobileSurface } from '@/lib/platform-surface'
 import { INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { useGraph } from '@/providers/graph-provider'
 
-/** The `.canvas` files in the vault, sorted by path. */
-export function useCanvasFiles(): { paths: readonly string[] | undefined; failed: boolean } {
+function canvasEntriesKey(root: string | undefined): readonly unknown[] {
+  return [INDEX_QUERY_SCOPE, root, 'canvas-files']
+}
+
+/** The `.canvas` files in the vault, most recently edited first. */
+export function useCanvasEntries(): {
+  entries: readonly CanvasEntry[] | undefined
+  failed: boolean
+} {
   const { graph } = useGraph()
   const bridgeReady = useBridgeReady()
   const { data, isError } = useQuery({
-    queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'canvas-files'],
-    queryFn: () => listCanvasFiles(graph?.generation),
+    queryKey: canvasEntriesKey(graph?.root),
+    queryFn: () => listCanvasEntries(graph?.generation),
     enabled: bridgeReady && graph !== null,
   })
-  return { paths: data, failed: isError }
+  return { entries: data, failed: isError }
+}
+
+/**
+ * Create an empty canvas named `name` in `folder` (`''` = vault root) and
+ * resolve to its path; the list refreshes. Null while no vault is open.
+ */
+export function useCreateCanvas(): ((folder: string, name: string) => Promise<string>) | null {
+  const { graph } = useGraph()
+  const queryClient = useQueryClient()
+  const root = graph?.root
+  const generation = graph?.generation ?? null
+  return useMemo(
+    () =>
+      generation === null
+        ? null
+        : async (folder: string, name: string): Promise<string> => {
+            const path = await createCanvasFile(folder, name, generation)
+            await queryClient.invalidateQueries({ queryKey: canvasEntriesKey(root) })
+            return path
+          },
+    [generation, queryClient, root],
+  )
 }
 
 export type CanvasState =

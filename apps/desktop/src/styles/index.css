@@ -50,6 +50,37 @@ Cascade layer order, low to high priority.
   z-index: 40;
 }
 
+/* A page's own top-right chrome steps left of the pane's corner buttons
+   (close the split, open the context rail) by the width the pane's card
+   publishes; none, and nothing moves. See pane-corner-controls.tsx. */
+@utility clear-pane-corner {
+  margin-right: var(--pane-corner-clear, 0px);
+}
+
+/* A touch control keeps Apple's 44pt minimum hit size whatever it draws: an
+   invisible box centered on it, at least 44pt each way. For controls in the
+   normal flow (it makes them `relative`) whose neighbours leave that room. */
+@utility touch-target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
+  }
+}
+
+/* The top inset of an iPhone header bar: the safe area plus 4px. Every bar
+   that opens with a 44pt row takes it, so Back and the controls beside it
+   sit at one height from one screen of the stack to the next. */
+@utility mobile-bar-inset {
+  padding-top: calc(env(safe-area-inset-top) + 0.25rem);
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the
@@ -62,6 +93,10 @@ Cascade layer order, low to high priority.
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-surface-inverse: var(--surface-inverse);
+  --color-folder-back: var(--folder-back);
+  --color-folder-front: var(--folder-front);
+  --color-folder-front-on-page: var(--folder-front-on-page);
+  --color-folder-paper: var(--folder-paper);
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
 
@@ -1110,10 +1145,17 @@ html:root {
 }
 
 /* A note named only by its file or frontmatter shows that name as its title
-   (`editor/inline-title-plugin.ts`): it reads as the title, and a click on it
+   (`editor/inline-title-plugin.ts`): it reads as the title and is edited in
+   place like one (`editor/note-inline-title.tsx`); read-only, a click on it
    lands in the body like a click on the page. */
 .kore-editor .kore-inline-title {
   cursor: text;
+}
+.kore-editor .kore-inline-title-field {
+  display: block;
+  outline: none;
+}
+.kore-editor .kore-inline-title-field[contenteditable='false'] {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1572,16 +1614,16 @@ html:root {
 /* Editor image lightbox: zoom the clicked image into the full-window preview
    and back via the View Transition API (an instant swap where unsupported).
    The root snapshot is suppressed so only the image animates. */
-::view-transition-old(root),
-::view-transition-new(root) {
+html::view-transition-old(root),
+html::view-transition-new(root) {
   animation-duration: 0s;
 }
-::view-transition-group(kore-image-lightbox) {
+html::view-transition-group(kore-image-lightbox) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-::view-transition-old(kore-image-lightbox),
-::view-transition-new(kore-image-lightbox) {
+html::view-transition-old(kore-image-lightbox),
+html::view-transition-new(kore-image-lightbox) {
   height: 100%;
   object-fit: contain;
   overflow: clip;
@@ -2675,17 +2717,14 @@ html[data-sidebar-resizing] aside {
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */
 /* Mac two-finger swipe back (components/swipe-back.ts): the page on screen
-   follows --swipe-x over the page Back lands on, lifted by a shadow, and
-   slides the rest of the way out (or home) once let go. */
-:is([data-swipe='dragging'], [data-swipe='settling']) .kore-swipe-page {
-  transform: translateX(var(--swipe-x, 0px));
+   lifts over the page Back lands on, on a layer of its own, and the gesture
+   moves it with its own transform (written per frame by the hook). */
+:is([data-swipe='dragging'], [data-swipe='settling']) > .kore-swipe-page {
   position: relative;
   z-index: 1;
   background: var(--color-background);
   box-shadow: var(--shadow-md);
-}
-[data-swipe='settling'] .kore-swipe-page {
-  transition: transform var(--duration-base) var(--ease-swift);
+  will-change: transform;
 }
 .kore-warm-note {
   position: absolute;

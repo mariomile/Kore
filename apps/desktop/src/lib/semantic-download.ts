@@ -75,9 +75,3 @@ export async function ensureEmbeddingsWhenUnmetered(): Promise<void> {
   setWaiting(false)
   await ensureEmbeddingsVisibly()
 }
-
-/** Test-only: forget the session's consent and the waiting state. */
-export function resetModelDownloadGateForTests(): void {
-  meteredAllowed = false
-  setWaiting(false)
-}

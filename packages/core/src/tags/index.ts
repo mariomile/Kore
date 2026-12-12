@@ -112,6 +112,8 @@ export {
 export { evaluateFormula, type FormulaResult } from './formula'
 export {
   extractNoteProperties,
+  indexedPropertyValue,
+  isUnindexedPropertyKey,
   type IndexedProperty,
   type IndexedPropertyValueType,
 } from './properties'

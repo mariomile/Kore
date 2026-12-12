@@ -11,9 +11,10 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import type { PinnedPlace } from '@kore/core'
 import { ChevronRight, GripVertical, Note, PinOff, Plus } from '@/components/icons'
 import { PinnedPlaceIcon, routeForPinnedPlace } from '@/components/pins/pinned-place'
-import { useFolderTree } from '@/hooks/use-folder-tree'
+import { useNoteCount } from '@/hooks/use-note-count'
 import { useVaultPins, type VaultPins } from '@/hooks/use-vault-pins'
 import { haptic } from '@/lib/haptics'
+import { noteCountLabel } from '@/lib/note-count-label'
 import { sortableTranslateStyle } from '@/lib/sortable-translate'
 import { cn } from '@/lib/utils'
 import { FolderRow } from '@/mobile/folder-row'
@@ -25,23 +26,19 @@ import { useRouter } from '@/routing/router'
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted" />
 const CARD_CLASS = 'overflow-hidden rounded-xl border border-border bg-surface p-1'
 
-/** "1 note" / "212 notes". */
-function noteCountLabel(count: number): string {
-  return `${count.toLocaleString()} ${count === 1 ? 'note' : 'notes'}`
-}
-
 /**
  * The Notes tab's home on iPhone, the Mac sidebar's twin: the search field,
  * the folders and types pinned to the vault (the same `.kore.json` list the
- * Mac and Kore Native read), then one row into All notes. Edit reorders and
- * unpins, and adds a folder or type from a picker. The search field hands
- * off to All notes with its search focused: one search, one list.
+ * Mac and Kore Native read), then one row into All notes with the number of
+ * notes that page lists. Edit reorders and unpins, and adds a folder or type
+ * from a picker. The search field hands off to All notes with its search
+ * focused: one search, one list.
  */
 export function MobileNotesHome(): ReactElement {
   const { navigate } = useRouter()
   const { scopeRef, barRef } = useBarHeightVar('--mobile-header-height')
   const pins = useVaultPins()
-  const tree = useFolderTree()
+  const noteCount = useNoteCount()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const { places } = pins
@@ -51,8 +48,7 @@ export function MobileNotesHome(): ReactElement {
       <h1 className="sr-only">Notes</h1>
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 px-4 pb-2"
       >
         <SearchInput
           placeholder="Search anything…"
@@ -91,7 +87,7 @@ export function MobileNotesHome(): ReactElement {
           </div>
           <div className={CARD_CLASS}>
             {places.length === 0 ? (
-              <p className="px-3 pt-3 pb-1 text-[15px] text-text-muted">
+              <p className="px-2 pt-3 pb-1 text-[15px] text-text-muted">
                 Keep the folders and types you open most here.
               </p>
             ) : (
@@ -113,7 +109,7 @@ export function MobileNotesHome(): ReactElement {
             <FolderRow
               icon={<Note className="size-[18px]" />}
               name="All notes"
-              detail={tree === null ? undefined : noteCountLabel(tree.noteCount)}
+              detail={noteCount === undefined ? undefined : noteCountLabel(noteCount)}
               trailing={CHEVRON}
               onPress={() => navigate({ kind: 'allNotes', filter: { kind: 'all' } })}
             />

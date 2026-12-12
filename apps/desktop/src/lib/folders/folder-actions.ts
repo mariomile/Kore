@@ -91,6 +91,9 @@ export async function moveFolderCarryingSessions({
   for (const { from: oldPath, to: newPath } of movedNotes) {
     emitNoteMoved(oldPath, newPath)
   }
+  // Then the folder itself, so what is open there and isn't a note (a base,
+  // a canvas, a PDF) follows it too.
+  emitNoteMoved(from, to)
   invalidateIndexQueries()
 }
 

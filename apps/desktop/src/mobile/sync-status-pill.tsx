@@ -54,9 +54,7 @@ function SyncIndicator({ kind, label }: { kind: VisibleKind; label: string }): R
         type="button"
         onClick={() => navigate({ kind: 'settings' })}
         className={cn(
-          // 30px chip, 44px hit area (HIG) via the invisible inset ring.
-          'pointer-events-auto relative grid size-[30px] place-items-center rounded-full border border-border bg-surface shadow-sm',
-          "before:absolute before:-inset-[7px] before:content-['']",
+          'touch-target pointer-events-auto grid size-[30px] place-items-center rounded-full border border-border bg-surface shadow-sm',
           'active:scale-95 motion-safe:transition-transform',
         )}
       >

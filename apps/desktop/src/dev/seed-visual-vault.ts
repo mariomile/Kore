@@ -357,6 +357,7 @@ export function seedVisualVault(): VisualVaultSeed {
   }
   assets.set('Maps/Studio map.canvas', btoa(STUDIO_MAP))
   assets.set('Maps/Launch flow.canvas', btoa(LAUNCH_FLOW))
+  assets.set('Maps/archive/First studio map.canvas', btoa(STUDIO_MAP))
   assets.set('Projects/Application board.base', btoa(APPLICATION_BOARD))
   const files: Record<string, string> = {
     ...JOB_SEARCH_NOTES,

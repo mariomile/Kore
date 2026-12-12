@@ -67,6 +67,7 @@ import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
+import { useInlineTitleRename } from '@/editor/use-inline-title-rename'
 import { BlockIds } from '@/editor/block-ids'
 import { BlockZoom } from '@/editor/block-zoom'
 import { HeadingFolds } from '@/editor/heading-folds'
@@ -305,6 +306,12 @@ export function NotePaneComponent({
   const [titleDrawsIcon, setTitleDrawsIcon] = useState(false)
   // The tab strip's rule, so the tab and the drawn title never disagree.
   const inlineTitle = displayNoteTitle(openNoteTabTitle(path, noteRow?.title, null))
+  const renameInlineTitle = useInlineTitleRename(
+    path,
+    generation,
+    document.header,
+    document.renameFile,
+  )
   // A day's note is linked by its date, indexed yet or not (a day written a
   // moment ago still takes a moved block and its block links).
   const noteLinkTarget =
@@ -701,7 +708,10 @@ export function NotePaneComponent({
         onNoteLinkClick={onNoteLinkClick}
         {...(generation !== null && !isTouchEditorSurface()
           ? // The peek replaces the hover card while it is open.
-            { ...(peek === null ? { renderWikilinkHoverCard } : {}), onWikiLinkPeek: peekLink }
+            {
+              ...(peek === null ? { renderWikilinkHoverCard } : {}),
+              onWikiLinkPeek: peekLink,
+            }
           : {})}
         onTagClick={onTagClick}
         onWikilinkSearch={onWikilinkSearch}
@@ -753,9 +763,14 @@ export function NotePaneComponent({
         <IframeCards />
         <LinkLayoutMenu />
         {/* A note named only by its file or its frontmatter `title:` still
-            opens under its name. Periodic notes are titled by their date. */}
+            opens under its name, and renames there. Periodic notes are
+            titled by their date. */}
         {!periodicNote ? (
-          <NoteInlineTitle title={inlineTitle} indexedName={noteRow?.title ?? null} />
+          <NoteInlineTitle
+            title={inlineTitle}
+            indexedName={noteRow?.title ?? null}
+            rename={renameInlineTitle}
+          />
         ) : null}
         <NoteTitleIcon
           header={document.header}

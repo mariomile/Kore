@@ -646,6 +646,17 @@ describe('WorkspacePane', () => {
       expect(pane.element().querySelector('button[aria-label="Go back"]')).toBeNull()
     }
 
+    // Each card keeps a way to close its split in its corner.
+    for (const pane of panes) {
+      expect(pane.element().querySelector('button[aria-label="Close pane"]')).not.toBeNull()
+    }
+    await view.getByRole('button', { name: 'Close pane' }).nth(1).click()
+    await vi.waitFor(() => {
+      expect(view.getByTestId('workspace-pane').all()).toHaveLength(1)
+    })
+    // The last pane has nothing to close.
+    expect(view.container.querySelector('button[aria-label="Close pane"]')).toBeNull()
+
     await view.unmount()
   })
 

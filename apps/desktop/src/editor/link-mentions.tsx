@@ -6,7 +6,7 @@ import { brandMark, image } from './link-card-dom'
 import { createLinkMentionPlugin } from './link-mention-plugin'
 import { useOpenCardLink } from './use-open-card-link'
 import { strokeGlyph } from './widget-dom'
-import { seekPlayingVideo } from './youtube-preview'
+import { playMomentInNote } from './youtube-previews'
 
 interface LinkMentionsProps {
   /**
@@ -76,9 +76,9 @@ export function LinkMentions({ enabled }: LinkMentionsProps): null {
         definePlugin(
           createLinkMentionPlugin({
             icon: (url) => mentionIcon(url, enabled),
-            // A saved moment of the video playing in this note jumps to it.
+            // A saved moment of a video in this note plays it from there.
             open: (url, event) => {
-              if (!seekPlayingVideo(url)) open(url, event)
+              if (!playMomentInNote(event.target, url)) open(url, event)
             },
           }),
         ),

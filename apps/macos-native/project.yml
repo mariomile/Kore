@@ -1,0 +1,88 @@
+# Kore Native for Mac: a fully native SwiftUI + AppKit (TextKit 2) Kore for
+# macOS 27, the Mac sibling of apps/ios-native. The Tauri Mac app is the spec
+# (same vault, same features); only the UX is renewed where native does
+# better. Generate with `xcodegen` in this folder.
+#
+# The platform-free model (vault, index, search, tasks, types, sync) is the
+# iPhone app's own code, compiled here in place from ../ios-native: nothing
+# is copied. Those folders stay free of UIKit and SwiftUI (agreed with the
+# Native thread); anything with a UI is written for the Mac in KoreMac/.
+name: KoreMac
+options:
+  bundleIdPrefix: app.kore
+  deploymentTarget:
+    macOS: '27.0'
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: ZQG9377GFQ
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '202612121800'
+    # The iPhone sources gate their few platform bits on this.
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
+targets:
+  KoreMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: KoreMac
+      # The shared model, read in place from the iPhone app.
+      - path: ../ios-native/KoreNative/Vault
+        group: Shared
+      - path: ../ios-native/KoreNative/Search
+        group: Shared
+      - path: ../ios-native/KoreNative/Perf/Perf.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/Sync
+        group: Shared
+        excludes:
+          # UIKit until the Native thread's split lands.
+          - KoreCloudSync.swift
+      - path: ../ios-native/KoreNative/Intents/WidgetKinds.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/InlineFormat.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/LinkLooks.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/NoteFields.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/NoteSeed.swift
+        group: Shared
+      # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
+      - path: ../ios-native/KoreNative/Resources/Icons.xcassets
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Brand.xcassets
+        group: Shared
+        buildPhase: resources
+      - path: ../ios-native/KoreNative/Resources/Fonts
+        group: Shared
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kore.native.mac
+        PRODUCT_NAME: Kore Native
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kore Native
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: Kore
+        # Like the Tauri app: Developer ID, outside the App Store, so the vault
+        # is a plain folder on disk with no sandbox in between.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: KoreMac/Info.plist
+      properties:
+        ITSAppUsesNonExemptEncryption: false
+        NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.kore.native.mac
+            CFBundleURLSchemes: [korenativemac]

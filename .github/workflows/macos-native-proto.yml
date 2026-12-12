@@ -1,0 +1,77 @@
+# Compile check and screenshots for the native Mac prototype (apps/macos-native)
+# on its experiment branch only: unsigned, no secrets. Never merged to master.
+name: macOS native prototype build
+
+on:
+  push:
+    branches: [claude/project-thread-95ndvb]
+    paths: ['apps/macos-native/**', 'apps/ios-native/KoreNative/**', '.github/workflows/macos-native-proto.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: macos-native-proto-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pick the newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+          sw_vers
+      - name: Generate the project (macOS 26 SDK on the runner)
+        working-directory: apps/macos-native
+        run: |
+          brew install xcodegen
+          # The runner has no macOS 27 SDK yet: build for 26 here; the Mac builds for 27.
+          sed -i '' "s/macOS: '27.0'/macOS: '26.0'/" project.yml
+          xcodegen
+      - name: Build
+        working-directory: apps/macos-native
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning: .*KoreMac|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Screenshots (synthetic vault)
+        working-directory: apps/macos-native
+        run: |
+          python3 ../ios-native/ci/make-vault.py "$PWD/ci-vault"
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" \
+              -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
+          for i in $(seq 1 90); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          kill $(cat app.pid) 2>/dev/null || true
+          ls -la shots || true
+      - name: Screenshots into the log (small JPEGs, base64)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          mkdir -p small
+          for f in shots/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png)
+            sips -Z 1400 -s format jpeg -s formatOptions 60 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | tr -d '\n'; echo; echo "SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: shots
+          path: apps/macos-native/shots
+          if-no-files-found: ignore
+      - name: Errors
+        if: failure()
+        working-directory: apps/macos-native
+        run: grep -E "error:" build.log | sort -u | head -150

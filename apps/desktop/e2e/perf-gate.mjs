@@ -127,9 +127,12 @@ function installProbes(seedToday) {
       }
       check()
     })
+  // Opacity counts: a note held back until its editor is whole
+  // (editor/note-arrival) is drawn, but not on screen yet.
   probe.showing = (snippet) => () =>
     [...document.querySelectorAll('.ProseMirror')].some(
-      (editor) => editor.checkVisibility() && editor.textContent.includes(snippet),
+      (editor) =>
+        editor.checkVisibility({ opacityProperty: true }) && editor.textContent.includes(snippet),
     )
   window.__perf = probe
 }

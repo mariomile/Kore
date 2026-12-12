@@ -66,6 +66,7 @@ import { LinkPreviewCards } from '@/editor/link-preview-cards'
 import { VaultMedia } from '@/editor/vault-media'
 import { IframeCards } from '@/editor/iframe-cards'
 import { NoteTitleIcon } from '@/editor/note-title-icon'
+import { NoteArrival, arrivesWhole } from '@/editor/note-arrival'
 import { NoteInlineTitle } from '@/editor/note-inline-title'
 import { useInlineTitleRename } from '@/editor/use-inline-title-rename'
 import { BlockIds } from '@/editor/block-ids'
@@ -621,7 +622,11 @@ export function NotePaneComponent({
   )
 
   return (
-    <div className={cn('group/note relative', className)} aria-label={`Editing ${path}`}>
+    <div
+      {...arrivesWhole}
+      className={cn('group/note relative', className)}
+      aria-label={`Editing ${path}`}
+    >
       {weeklyWeek !== null ? (
         <div className={gutterClassName}>
           <WeekHeader week={weeklyWeek} />
@@ -804,6 +809,7 @@ export function NotePaneComponent({
             [[ / slash menu must not outlive it (pointer users dismiss it by
             clicking outside). */}
         {isTouchEditorSurface() ? <AutocompleteBlurDismiss /> : null}
+        <NoteArrival />
       </NoteEditor>
 
       <TagActionsMenu

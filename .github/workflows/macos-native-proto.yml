@@ -74,4 +74,8 @@ jobs:
       - name: Errors
         if: failure()
         working-directory: apps/macos-native
-        run: grep -E "error:" build.log | sort -u | head -150
+        run: |
+          grep -E "error:" build.log | sort -u | head -150
+          # A compiler crash prints no "error:" line: show its stack dump.
+          grep -nE "Stack dump|PLEASE submit|nonzero exit|signal|Assertion|fatal" build.log | head -40
+          grep -B2 -A25 -m2 "Stack dump" build.log | cut -c1-300 || true

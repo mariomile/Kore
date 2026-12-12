@@ -2,6 +2,7 @@
 
 ## 2026-12-12 — 0.200.0
 
+- Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.
 - Shipped #962 split pane close + right sidebar toggle in the page corner (tabs in sidebar). Internal: #959 shared cloud path-sync engine, #960 core barrels, #961 watcher/reconcile convergence.
 
 ## 2026-12-12 — 0.199.0

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-12 — 0.206.0
+
+- Shipped #931 type rename keeps fields, notes and saved views; binding can't overwrite another type.
+
 ## 2026-12-12 — 0.205.0
 
 - Shipped #980 callouts without left bar, rounded tinted blocks.

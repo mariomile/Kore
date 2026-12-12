@@ -2,6 +2,7 @@
 
 ## 2026-12-12 — 0.205.0
 
+- Shipped #980 callouts without left bar, rounded tinted blocks.
 - Shipped #981 tab keeps scroll after Back showed note from top.
 - Shipped #979 iPhone All notes count excludes daily notes (same in Settings).
 

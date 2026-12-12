@@ -83,7 +83,8 @@ struct NotesPage: View {
 
     private var scoped: [NoteSummary] {
         switch scope {
-        case .all: store.notes
+        // Tauri's All notes is every non-daily note.
+        case .all: store.notes.filter { store.daily.date(of: $0.path) == nil }
         case .folder(let folder): store.notes.filter { $0.folder == folder }
         case .type(let key): store.notes(ofType: key)
         case .tag: tagged
@@ -195,8 +196,10 @@ private struct GridRow<A: View, B: View, C: View, D: View>: View {
 
     var body: some View {
         HStack(spacing: NotesGrid.gap) {
-            subject.frame(width: grid.subject, alignment: .leading)
-            snippet.frame(width: grid.snippet, alignment: .leading).clipped()
+            // Subject and snippet may give way (a legacy scroller narrows
+            // the rows a little), so rows stay on the header's left edge.
+            subject.frame(minWidth: 0, maxWidth: grid.subject, alignment: .leading).layoutPriority(1)
+            snippet.frame(minWidth: 0, maxWidth: grid.snippet, alignment: .leading).clipped()
             types.frame(width: grid.types, alignment: .trailing)
             updated.frame(width: NotesGrid.updated, alignment: .trailing)
         }

@@ -32,6 +32,7 @@ import {
 import { NoteRowList } from '@/mobile/note-row-list'
 import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { SearchInput } from '@/mobile/search-input'
+import { NoMatches, SearchMessage } from '@/mobile/search-message'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
 import { AllNotesSortDrawer, allNotesSortSummary } from '@/mobile/all-notes-sort-drawer'
@@ -217,7 +218,7 @@ export function MobileAllNotes({
             <Spinner className="size-5 text-text-muted" />
           </div>
         ) : files.length === 0 ? (
-          <Empty icon={<SearchOff className="size-6" />} message="No matching files" />
+          <SearchMessage icon={<SearchOff className="size-6" />} text="No matching files" />
         ) : view === 'grid' ? (
           <NoteCardGrid
             rows={NO_ROWS}
@@ -256,9 +257,9 @@ export function MobileAllNotes({
         </div>
       ) : (hits ?? []).length === 0 && pages.length === 0 ? (
         pristine ? (
-          <Empty icon={<Note className="size-6" />} message="No notes yet" />
+          <SearchMessage icon={<Note className="size-6" />} text="No notes yet" />
         ) : (
-          <Empty icon={<SearchOff className="size-6" />} message="No matches" />
+          <NoMatches />
         )
       ) : view === 'grid' ? (
         <NoteCardGrid
@@ -347,18 +348,6 @@ function TagSuggestions({
           <span className="opacity-60">{facet.count}</span>
         </button>
       ))}
-    </div>
-  )
-}
-
-function Empty({ icon, message }: { icon: ReactElement; message: string }): ReactElement {
-  return (
-    <div
-      className="flex flex-1 flex-col items-center justify-center gap-2 text-text-muted"
-      style={{ paddingTop: 'var(--mobile-header-height, 0px)' }}
-    >
-      {icon}
-      <p className="text-sm">{message}</p>
     </div>
   )
 }

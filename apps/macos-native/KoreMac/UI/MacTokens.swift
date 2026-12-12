@@ -57,6 +57,21 @@ enum MacTokens {
     static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
     static let warning = Color(nsColor: dynamic(c(0x9A4A0A), c(0xFBBF24)))
     static let success = Color(nsColor: dynamic(c(0x15703A), c(0x4ADE80)))
+    /// A callout kind's colour (callouts.css `--callout-color`): note, info
+    /// and todo are the accent; the status kinds read the status inks; the
+    /// rest are category hues.
+    static func calloutNS(_ kind: String) -> NSColor {
+        switch kind {
+        case "abstract", "summary", "tldr", "tip", "hint", "important": c(0x06B6D4)
+        case "success", "check", "done": dynamic(c(0x15703A), c(0x4ADE80))
+        case "question", "help", "faq": c(0xF59E0B)
+        case "warning", "caution", "attention": dynamic(c(0x9A4A0A), c(0xFBBF24))
+        case "failure", "fail", "missing", "danger", "error", "bug": dynamic(c(0xC42020), c(0xF87171))
+        case "example": c(0xA855F7)
+        case "quote", "cite": c(0x9CA3AF)
+        default: ns(.accent)
+        }
+    }
     /// A chip's fill (`--text` at 7%).
     static let chipNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.07) }
     static let chip = Color(nsColor: chipNS)

@@ -8,7 +8,7 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
         if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
             let string = paragraph.attributedString
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
-            var chips = false
+            var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
             string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { chips = true; stop.pointee = true }
             }
@@ -32,7 +32,9 @@ final class MacMarkerFragment: NSTextLayoutFragment {
     static let box: CGFloat = 16
 
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
+        super.renderingSurfaceBounds
+            .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
+            .union(CGRect(origin: .zero, size: layoutFragmentFrame.size))
     }
 
     /// The marker's frame in this fragment's coordinates.
@@ -84,7 +86,55 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         }
     }
 
+    /// A callout line's slice of its tinted block, and the title's icon.
+    private func drawBlock(at point: CGPoint, in context: CGContext) {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString, string.length > 0,
+              let block = string.attribute(.macBlock, at: 0, effectiveRange: nil) as? MacBlock else { return }
+        var tint = NSColor.gray
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray
+        }
+        let frame = layoutFragmentFrame
+        let top = block.first ? MacBlock.outer : 0
+        let bottom = block.last ? MacBlock.outer : 0
+        let rect = CGRect(x: point.x, y: point.y + top, width: frame.width, height: frame.height - top - bottom)
+        context.saveGState()
+        context.setFillColor(tint.withAlphaComponent(0.09).cgColor)
+        let r = MacBlock.radius
+        let path = CGMutablePath()
+        let tl = block.first ? r : 0, bl = block.last ? r : 0
+        path.move(to: CGPoint(x: rect.minX + tl, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - tl, y: rect.minY))
+        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + tl), radius: tl) }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bl))
+        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - bl, y: rect.maxY), radius: bl) }
+        path.addLine(to: CGPoint(x: rect.minX + bl, y: rect.maxY))
+        if bl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - bl), radius: bl) }
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tl))
+        if tl > 0 { path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + tl, y: rect.minY), radius: tl) }
+        path.closeSubpath()
+        context.addPath(path)
+        context.fillPath()
+        context.restoreGState()
+        guard block.first, let line = textLineFragments.first, let image = NSImage(named: block.icon) else { return }
+        let size: CGFloat = 16
+        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
+        let centerY = line.typographicBounds.minY + line.glyphOrigin.y - cap / 2
+        let iconRect = CGRect(x: point.x + MacBlock.padding, y: point.y + centerY - size / 2, width: size, height: size)
+        let tinted = NSImage(size: iconRect.size, flipped: false) { r in
+            image.draw(in: r)
+            tint.set()
+            r.fill(using: .sourceAtop)
+            return true
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        tinted.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
+        drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }

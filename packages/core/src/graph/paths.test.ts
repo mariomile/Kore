@@ -109,7 +109,7 @@ describe('graph paths', () => {
   it("never takes an asset's description for a note", () => {
     expect(classifyGraphPath('assets/photo.png.kore.md')).toBeNull()
     expect(classifyGraphPath('assets/scans/lease.pdf.kore.md')).toBeNull()
-    expect(classifyGraphPath('Assets/photo.png.reflect.md')).toBeNull()
+    expect(classifyGraphPath('Assets/photo.png.kore.md')).toBeNull()
     // Only beside an asset: the same name elsewhere is an ordinary note.
     expect(isNotePath('notes/plan.kore.md')).toBe(true)
   })

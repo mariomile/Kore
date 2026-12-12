@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { chaseScrollOffset, type ScrollChase } from '@/lib/scroll-chase'
 import { cn } from '@/lib/utils'
 import { useRouter } from './router'
 
@@ -28,6 +29,10 @@ interface ScrollRestoredProps {
  * a history entry is revisited via back/forward. The daily stream does the same
  * through its virtualizer; this is for plain views (note, search).
  *
+ * A page built again from nothing (a note that left the pane's warm set) is
+ * shorter than its saved offset until its content has loaded, so the offset
+ * is chased as the children grow.
+ *
  * The container is positioned (`relative`) so absolutely-positioned
  * descendants — `sr-only` controls especially — resolve against it and scroll
  * with the content. Without it they escape to the workspace column at their
@@ -47,19 +52,28 @@ export function ScrollRestored({
   // for a daily page at 4x CPU), so it is written only when it would move.
   const topRef = useRef(0)
 
+  // The latest restore. While it is still chasing its offset, the clamped
+  // scrolls on the way there must not replace the offset the entry saved.
+  const restore = useRef<ScrollChase | null>(null)
+
   // Re-run whenever the history entry changes (back/forward, or note→note in
   // the same mounted container): restore the entry's offset, or reset to the
   // top for an entry that has none — never carry the previous view's position.
   useEffect(() => {
     const saved = savedScroll()
-    if (ref.current === null || (saved === null && keepUnsavedEntries)) {
+    const container = ref.current
+    if (container === null || (saved === null && keepUnsavedEntries)) {
       return
     }
     const target = saved ?? 0
-    if (target !== topRef.current) {
-      ref.current.scrollTop = target
-      topRef.current = target
+    if (target === topRef.current) {
+      return
     }
+    const chase = chaseScrollOffset(container, container.children, target)
+    restore.current = chase
+    // Where the first attempt landed, free to read right after its write.
+    topRef.current = container.scrollTop
+    return chase.stop
   }, [entryId, savedScroll, keepUnsavedEntries])
 
   // Memoized so the callback keeps its identity across renders — an inline
@@ -79,7 +93,9 @@ export function ScrollRestored({
       className={cn(className, 'relative')}
       onScroll={(event) => {
         topRef.current = event.currentTarget.scrollTop
-        saveScrollState(topRef.current)
+        if (restore.current?.active !== true) {
+          saveScrollState(topRef.current)
+        }
         onScroll?.(topRef.current)
       }}
     >

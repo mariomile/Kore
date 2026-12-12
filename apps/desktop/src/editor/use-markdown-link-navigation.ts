@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { errorMessage, noteLinkFragment, resolveExistingMarkdownTarget } from '@kore/core'
 import { reportAmbiguousNoteTitle } from '@/editor/ambiguous-note-feedback'
 import { revealNoteHeading } from '@/editor/editor-handle-registry'
+import { reportUnavailableNoteTitle } from '@/editor/unavailable-note-feedback'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { startOperation } from '@/lib/operations'
 import { useLinkIntentGuard } from '@/lib/windows/use-link-intent-guard'
@@ -48,9 +49,7 @@ export function useMarkdownLinkNavigation(
           } else if (resolution.kind === 'ambiguous') {
             reportAmbiguousNoteTitle('Opening link', href)
           } else if (resolution.kind === 'unavailable') {
-            startOperation('Opening link').fail(
-              `Couldn’t open “${href}” because a matching note is currently unavailable. Try again when it is available on this device.`,
-            )
+            reportUnavailableNoteTitle('open', href)
           }
         } catch (err) {
           console.error('markdown-link resolution failed:', err)

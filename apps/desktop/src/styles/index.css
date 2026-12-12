@@ -50,6 +50,30 @@ Cascade layer order, low to high priority.
   z-index: 40;
 }
 
+/* A page's own top-right chrome steps left of the pane's corner buttons
+   (close the split, open the context rail) by the width the pane's card
+   publishes; none, and nothing moves. See pane-corner-controls.tsx. */
+@utility clear-pane-corner {
+  margin-right: var(--pane-corner-clear, 0px);
+}
+
+/* A touch control keeps Apple's 44pt minimum hit size whatever it draws: an
+   invisible box centered on it, at least 44pt each way. For controls in the
+   normal flow (it makes them `relative`) whose neighbours leave that room. */
+@utility touch-target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
+  }
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the

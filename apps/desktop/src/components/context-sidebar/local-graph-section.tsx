@@ -138,7 +138,7 @@ export function LocalGraphBody({ path, layout }: LocalGraphBodyProps): ReactElem
   const view = useMemo(() => (data === undefined ? null : canvasView(data)), [data])
 
   if (isError) {
-    return <p className="px-2.5 py-2 text-xs text-text-muted">Couldn’t load the local graph.</p>
+    return <p className="px-3 py-2 text-xs text-text-muted">Couldn’t load the local graph.</p>
   }
 
   const lonely = view !== null && view.nodes.length <= 1
@@ -149,9 +149,7 @@ export function LocalGraphBody({ path, layout }: LocalGraphBodyProps): ReactElem
       {view === null ? (
         <div className={mapClass} />
       ) : lonely ? (
-        <p
-          className={cn('px-2.5 py-2 text-xs text-text-muted', page && 'flex-1 px-6 py-8 text-sm')}
-        >
+        <p className={cn('px-3 py-2 text-xs text-text-muted', page && 'flex-1 px-6 py-8 text-sm')}>
           No links yet.
         </p>
       ) : (
@@ -174,7 +172,7 @@ export function LocalGraphBody({ path, layout }: LocalGraphBodyProps): ReactElem
       )}
       <div
         className={cn(
-          'flex items-center gap-0.5 px-1 pt-1 text-text-secondary',
+          'flex items-center gap-0.5 px-1.5 pt-1 text-text-secondary',
           page && 'flex-none px-5 pb-3',
         )}
       >

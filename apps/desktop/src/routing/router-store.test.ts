@@ -81,6 +81,24 @@ describe('createRouterStore', () => {
     expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'notes/b.md' })
   })
 
+  it('follows a moved folder for every route that shows one of its files', () => {
+    const store = createRouterStore({ kind: 'base', path: 'Work/plan.base', view: null })
+    store.navigate({ kind: 'canvas', path: 'Work/map.canvas' })
+    store.navigate({ kind: 'note', path: 'Workshop/a.md' })
+    const disconnect = store.connect()
+    emitNoteMoved('Work', 'Archive/Work')
+    expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'Workshop/a.md' })
+    store.back()
+    expect(store.getSnapshot().route).toEqual({ kind: 'canvas', path: 'Archive/Work/map.canvas' })
+    store.back()
+    expect(store.getSnapshot().route).toEqual({
+      kind: 'base',
+      path: 'Archive/Work/plan.base',
+      view: null,
+    })
+    disconnect()
+  })
+
   it('keeps a note page caret per entry until an explicit arrival or truncation', () => {
     const store = createRouterStore({ kind: 'note', path: 'a.md' })
     const caret = { path: 'a.md', selection: { type: 'text', anchor: 4, head: 4 } }

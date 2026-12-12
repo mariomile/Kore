@@ -245,7 +245,12 @@ export function createGraphIndex(options: GraphIndexOptions = {}): GraphIndex {
         if (isSuspended()) {
           return
         }
-        pending = await subscribeIndexChanges(generation, onApplied, onMoved, isCurrent, passEnded)
+        pending = await subscribeIndexChanges(generation, {
+          onApplied,
+          onMoved,
+          canApply: isCurrent,
+          heldUntil: passEnded,
+        })
         await syncIndex({
           generation,
           signal: controller.signal,

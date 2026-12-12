@@ -243,8 +243,9 @@ export function MobileTasks({
           aria-label="Task views"
           // Inside the header's gutter like the Notes filter row: WebKit drops
           // a scroller's trailing padding, so a bleed-to-edge row left the
-          // last chip flush against the screen edge.
-          className="flex gap-1.5 overflow-x-auto"
+          // last chip flush against the screen edge. The vertical padding
+          // keeps the chips' 44pt touch targets inside the scroller's clip.
+          className="-my-1.5 flex gap-1.5 overflow-x-auto py-1.5"
         >
           {TASK_VIEWS.map((entry) => (
             <button
@@ -257,7 +258,7 @@ export function MobileTasks({
                 setView(entry)
               }}
               className={cn(
-                'flex h-8 flex-none items-center gap-1.5 rounded-full px-3 text-sm',
+                'touch-target flex h-8 flex-none items-center gap-1.5 rounded-full px-3 text-sm',
                 entry === view ? 'bg-accent-soft text-text' : 'bg-surface-hover text-text-muted',
               )}
             >

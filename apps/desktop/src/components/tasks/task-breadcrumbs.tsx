@@ -28,7 +28,7 @@ export function TaskBreadcrumbs({
   const label = breadcrumbs.join(' → ')
 
   return (
-    <div className={cn('min-w-0 px-4 pt-1.5 lg:px-12', className)}>
+    <div className={cn('min-w-0 pt-1.5 pr-7 pl-12', className)}>
       {onSelect === undefined ? (
         <span
           title={label}

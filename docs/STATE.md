@@ -1,5 +1,20 @@
 # Kore working state
 
+## 2026-12-12 — 0.202.0
+
+- Shipped #968 links during first vault read open the real note (no empty copies).
+- Shipped #970 Mac right sidebar shared edges + chat rail empty state.
+
+## 2026-12-12 — 0.201.0
+
+- Shipped #966 Back restores scroll in a note left several pages ago.
+- Shipped #967 iPhone 44pt touch targets, task rows without white band, Pinned hint aligned.
+
+## 2026-12-12 — 0.200.0
+
+- Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.
+- Shipped #962 split pane close + right sidebar toggle in the page corner (tabs in sidebar). Internal: #959 shared cloud path-sync engine, #960 core barrels, #961 watcher/reconcile convergence.
+
 ## 2026-12-12 — 0.199.0
 
 - Shipped #957 Canvases page previews + New canvas + Archived fold.

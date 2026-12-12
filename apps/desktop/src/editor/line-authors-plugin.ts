@@ -2,7 +2,7 @@ import { lineAuthorKey, type InkedSitting, type LineAuthor } from '@kore/core'
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@prosekit/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
-import { agentMarkElement } from './agent-live-plugin'
+import { agentMarkElement, agentMarkWidget } from './agent-mark'
 
 /**
  * Who wrote what (Plan 33, A3): each block of the note shaded by who last
@@ -191,12 +191,11 @@ export function lineAuthorDecorations(
       if (run === null) continue
       const { sitting, end, whys } = run
       decorations.push(
-        Decoration.widget(end, () => inkMark(sitting, whys, ink), {
-          side: 1,
-          ignoreSelection: true,
-          stopEvent: () => true,
-          key: `agent-ink-${sitting.id}-${end}-${whys.length}`,
-        }),
+        agentMarkWidget(
+          end,
+          () => inkMark(sitting, whys, ink),
+          `agent-ink-${sitting.id}-${end}-${whys.length}`,
+        ),
       )
     }
   }

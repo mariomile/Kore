@@ -51,16 +51,18 @@ struct VaultFile: Identifiable, Hashable, Sendable {
 }
 
 extension Vault {
-    /// Every file that is not a note, hidden folders and Kore's own
-    /// `*.kore.md` descriptions left out, newest first.
+    /// Every attachment in the vault (Kore's path rule: PDFs, pictures, web
+    /// pages, canvases…), hidden folders and asset descriptions left out,
+    /// newest first.
     func files() -> [VaultFile] {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
         var found: [VaultFile] = []
-        for case let url as URL in walker where url.pathExtension.lowercased() != "md" {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+        for case let url as URL in walker {
             let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            guard VaultPath.classify(path) == .attachment,
+                  let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             found.append(VaultFile(path: path, modified: values.contentModificationDate ?? .distantPast, bytes: values.fileSize ?? 0))
         }
         return found.sorted { $0.modified > $1.modified }

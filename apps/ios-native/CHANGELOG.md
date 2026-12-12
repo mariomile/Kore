@@ -14,6 +14,16 @@ words for the person using the app: what they can now do, what works better.
 - The folder page is the Mac's: path and count, list or grid beside the title, subfolders A to Z with what each holds.
 
 ### Fixed
+- Every button in the Daily header, the Tasks chips, the chat composer and the sync pill takes a full 44 pt tap.
+- Tasks rows sit on the page, with no band behind them, and Today, Upcoming and the other views show their empty message when they have nothing, instead of a blank page.
+- With nothing pinned yet, the Pinned hint lines up with the row below it.
+- A link tapped while Kore first reads a large vault opens the note it names, from any folder, and never makes an empty copy: a name it can't place yet says to try again in a moment.
+- While Kore first reads a large vault, a pill above the tab bar counts the notes ("Preparing notes… 12,345 of 100,002"), and a search that finds nothing yet says "No matches yet" with the count under it while you type. The app stays responsive during the read.
+- Vault note counts count notes only (no daily notes, templates or tag pages), and one note reads "1 note".
+- Back and the trailing round button stay in the same place across All notes, a folder, a type page, a note and Settings.
+- In search the tab bar hides with the keyboard instead of riding on top of it.
+- The assets and audio-memos folders show under Folders like any other folder, with their PDFs and other files on the folder page, and a note filed there is a note like anywhere else. Like Daily and Notes they can't be renamed, moved or trashed. Only an asset's own description (`photo.png.kore.md`) stays out of the notes.
+- Callouts are tinted blocks rounded on every corner, with no coloured bar down the side: the icon and the title carry the kind, and each callout keeps a little room above and below. A plain quote has a thin accent rule down its left, as on the Mac.
 - A canvas or base opened from search, a folder, recents or a link opens as its board or database, never as its file text.
 - The note menu fits on screen: Pin, Rename and Move share one row, and type, tags, properties, icon and cover sit in one submenu.
 - A base whose filters, formulas or names are written over several lines (YAML `|` or `>` blocks) opens and computes as on the Mac, instead of losing those parts.

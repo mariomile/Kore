@@ -37,6 +37,8 @@ struct NoteListScreen: View {
     @AppStorage("kore.allNotes.layout") private var layout = Layout.list
     @AppStorage("kore.allNotes.sort") private var sort = Sort.updatedDesc
     @State private var query = ""
+    /// The first read's count shows under a miss only while the keyboard hides its pill.
+    @State private var keyboard = KeyboardWatch()
     /// The home is on screen (search, Pinned, All notes).
     @State private var home = true
     @State private var segment = Segment.notes
@@ -488,8 +490,7 @@ struct NoteListScreen: View {
             .accessibilityLabel("Back")
             SearchPill(placeholder: "Search anything…", text: $query, focused: $searchFocused)
         }
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space2)
+        .pushedBar()
         .padding(.bottom, Tokens.space3)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("All notes")
@@ -650,10 +651,7 @@ struct NoteListScreen: View {
             typeSearchButton(type, ghost: true)
             typeSettingsMenu(type)
         }
-        .frame(minHeight: 44)
-        .padding(.leading, 10)
-        .padding(.trailing, Tokens.space2)
-        .padding(.top, Tokens.space2)
+        .pushedBar()
     }
 
     /// The type's gear: a new note of the type, its fields, its home folder,
@@ -758,9 +756,7 @@ struct NoteListScreen: View {
             Spacer(minLength: 0)
             trailing()
         }
-        .frame(minHeight: 44)
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space2)
+        .pushedBar()
     }
 
     private func largeTitle(_ text: String) -> some View {
@@ -802,9 +798,11 @@ struct NoteListScreen: View {
         }
     }
 
-    /// Kore's own folders (daily, templates…) can't be renamed, moved or trashed.
+    /// Kore's own folders (daily, templates, and since Tauri #984 the
+    /// `assets` and `audio-memos` Kore files into) can't be renamed, moved or
+    /// trashed.
     private func isProtected(_ folder: String) -> Bool {
-        let structural = [store.daily.folder, "weekly", "notes", "tags", "templates"].filter { !$0.isEmpty }.map { $0.lowercased() }
+        let structural = [store.daily.folder, "weekly", "notes", "tags", "templates", "assets", "audio-memos"].filter { !$0.isEmpty }.map { $0.lowercased() }
         let name = folder.lowercased()
         return structural.contains { $0 == name || $0.hasPrefix(name + "/") }
     }
@@ -947,7 +945,7 @@ struct NoteListScreen: View {
     /// as the Files app's (mobile/folder-row.tsx): a tile, the name over
     /// what it holds, a chevron.
     @ViewBuilder private func subfolders(of current: String) -> some View {
-        let children = FolderPeek.children(of: current, notes: store.notes)
+        let children = FolderPeek.children(of: current, notes: store.notes, fileFolders: files.map(\.folder))
         if layout == .grid, !children.isEmpty {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
                 ForEach(children, id: \.path) { card in
@@ -1131,14 +1129,21 @@ struct NoteListScreen: View {
         store.notes.filter { range.contains($0.modified) }.count
     }
 
-    /// The folders right under `current`, each with its notes below it counted.
+    /// The folders right under `current`, each with its notes below it
+    /// counted; one holding only attachments shows at zero (Tauri #984).
     private func childFolders(of current: String) -> [(path: String, count: Int)] {
         var counts: [String: Int] = [:]
         let prefix = current.isEmpty ? "" : current + "/"
+        let child = { (folder: String) -> String in
+            let rest = folder.dropFirst(prefix.count)
+            return prefix + (rest.split(separator: "/").first.map(String.init) ?? String(rest))
+        }
         for note in store.notes where !note.folder.isEmpty && note.folder.hasPrefix(prefix) && note.folder != current {
-            let rest = note.folder.dropFirst(prefix.count)
-            let child = prefix + (rest.split(separator: "/").first.map(String.init) ?? String(rest))
-            counts[child, default: 0] += 1
+            counts[child(note.folder), default: 0] += 1
+        }
+        for file in files where !file.folder.isEmpty && file.folder.hasPrefix(prefix) && file.folder != current {
+            let folder = child(file.folder)
+            if counts[folder] == nil { counts[folder] = 0 }
         }
         return counts.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { ($0, counts[$0] ?? 0) }
     }
@@ -1158,14 +1163,18 @@ struct NoteListScreen: View {
             return EmptyState(title: "Couldn't load your notes", icon: "SearchOff", message: "Check that the vault folder is still there.",
                               action: ("Try again", { Task { await store.load() } }))
         }
-        guard store.loaded, typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        // While a first read runs, a miss only means "not read yet" (Tauri #975).
+        let reading = store.firstReadShown
+        guard store.loaded || (reading != nil && !typed.isEmpty), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
         if let folder, store.type(homedIn: folder) != nil { return nil }
         guard notes.isEmpty || (show ?? defaultShow) == .files, files.isEmpty else { return nil }
-        let typed = query.trimmingCharacters(in: .whitespaces)
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
             guard store.searchResults != nil, related.isEmpty else { return nil }
-            return EmptyState(title: "No results", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
+            return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
+                              message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
+                                  + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
         }
         if (show ?? defaultShow) == .files {
             return EmptyState(title: "No files", icon: "Paperclip", message: "Files you add to the vault show here.")
@@ -1594,5 +1603,16 @@ private struct NotesDestinations: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+extension View {
+    /// The bar of a pushed list page (All notes, a folder, a type): Back and
+    /// the trailing round buttons on the same line and gutter as the system
+    /// bar of a note or Settings, so they never move between them (Tauri #976).
+    func pushedBar() -> some View {
+        // A taller neighbour (the 48 pt search pill) centres on the same line.
+        frame(height: 44)
+            .padding(.horizontal, Tokens.space4)
     }
 }

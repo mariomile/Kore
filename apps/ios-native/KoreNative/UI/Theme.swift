@@ -157,6 +157,7 @@ enum Tokens {
     /// The least a tappable row is tall.
     static let rowMinHeight: CGFloat = 44
     /// `--radius` (Settings, Appearance, Corners) and its ramp.
+    static var radiusMd: CGFloat { max(0, Appearance.corners.radius - 2) }
     static var radiusLg: CGFloat { Appearance.corners.radius }
     static var radiusXl: CGFloat { Appearance.corners.radius + 4 }
     static var radius2xl: CGFloat { Appearance.corners.radius + 8 }

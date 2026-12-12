@@ -74,4 +74,6 @@ final class IntentInbox {
     var tag: String?
     /// A day a note's date link or chip points at: that day in Daily.
     var day: Date?
+    /// A short notice at the bottom of the screen (a link that can't open yet).
+    var notice: String?
 }

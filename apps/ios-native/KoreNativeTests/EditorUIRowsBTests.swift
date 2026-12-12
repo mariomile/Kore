@@ -319,6 +319,33 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(h.file.hasPrefix("> [!note]- T"), "SYN-26: the fold sign survives a save")
     }
 
+    /// Tauri #980: a callout is a tinted block rounded on every corner, with
+    /// no bar of its ink down the left edge.
+    func testSYN26b_calloutIsATintedBlockWithNoSideBar() {
+        let h = opened("> [!warning] Mind\n> body line\nlast")
+        defer { h.tearDown() }
+        h.caret((h.text as NSString).length)
+        h.view.layoutIfNeeded()
+        let image = UIGraphicsImageRenderer(bounds: h.view.bounds).image { h.view.layer.render(in: $0.cgContext) }
+        let body = rect(h, at(h, "body"))
+        // The block's left edge: one space4 left of the body text.
+        let edge = body.minX - Tokens.space4
+        func pixel(_ x: CGFloat, _ y: CGFloat) -> [UInt8] {
+            let cg = image.cgImage!
+            let scale = image.scale
+            let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: -x * scale, y: -(CGFloat(cg.height) - y * scale - 1), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+            let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
+            return [p[0], p[1], p[2]]
+        }
+        let inside = pixel(edge + 1.5, body.midY)
+        let wash = pixel(edge + 8, body.midY)
+        let page = pixel(edge - 6, body.midY)
+        XCTAssertEqual(inside, wash, "SYN-26b: no bar down the left edge, the wash reaches it")
+        XCTAssertNotEqual(wash, page, "SYN-26b: the block is tinted")
+    }
+
     func testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine() {
         let h = opened("| a | bbb |\n|---|---|\n| 1111 | 2 |\nlast")
         defer { h.tearDown() }

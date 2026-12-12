@@ -39,20 +39,20 @@ struct GraphPage: View {
     }
 
     private var header: some View {
-        HStack(spacing: MacTokens.space3) {
+        HStack(spacing: MacTokens.space2) {
             Text("Graph")
                 .font(MacTokens.font(MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
                 .fixedSize()
             if let map {
-                Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.edges.count) link\(map.edges.count == 1 ? "" : "s")")
+                Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.links) link\(map.links == 1 ? "" : "s")")
                     .font(MacTokens.font(MacTokens.textXs))
                     .foregroundStyle(MacTokens.textSecondary)
                     .monospacedDigit()
                     .fixedSize()
             }
             Spacer(minLength: MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Highlight", width: 104)
+            FilterField(text: $highlight, placeholder: "Highlight", width: 92)
             Toggle(isOn: $daily) {
                 Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
             }
@@ -157,6 +157,8 @@ struct GraphMap: Sendable {
     }
     var nodes: [Node]
     var edges: [(Int, Int)]
+    /// Links counted one way each, as Tauri's header counts them.
+    var links = 0
 
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
     private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)"#)
@@ -173,6 +175,7 @@ struct GraphMap: Sendable {
         var nodes: [Node] = []
         var seen = Set<Int64>()
         var edges: [(Int, Int)] = []
+        var directed = Set<Int64>()
         for (i, note) in notes.enumerated() {
             let text = (try? vault.read(note.path)) ?? ""
             let ns = text as NSString
@@ -184,13 +187,14 @@ struct GraphMap: Sendable {
             for m in link.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 let target = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased()
                 guard let j = index[target], j != i else { continue }
+                directed.insert(Int64(i) << 32 | Int64(j))
                 let key = Int64(min(i, j)) << 32 | Int64(max(i, j))
                 if seen.insert(key).inserted { edges.append((min(i, j), max(i, j))) }
             }
         }
         for (a, b) in edges { nodes[a].degree += 1; nodes[b].degree += 1 }
         layout(&nodes, edges)
-        return GraphMap(nodes: nodes, edges: edges)
+        return GraphMap(nodes: nodes, edges: edges, links: directed.count)
     }
 
     /// Fruchterman–Reingold from a sunflower start, in the unit square; a
@@ -229,8 +233,9 @@ struct GraphMap: Sendable {
                 let dx = nodes[a].position.x - nodes[b].position.x
                 let dy = nodes[a].position.y - nodes[b].position.y
                 let d = max(1e-4, (dx * dx + dy * dy).squareRoot())
-                // Springs three times the repulsion's reach, as Tauri's map spaces linked notes.
-                let f = d * d / (k * 3)
+                // A spring with a rest length twice the repulsion's reach, so
+                // linked notes sit apart enough to read both names (Tauri's map).
+                let f = (d - 2 * k) * 0.5
                 move[a].x -= dx / d * f; move[a].y -= dy / d * f
                 move[b].x += dx / d * f; move[b].y += dy / d * f
             }

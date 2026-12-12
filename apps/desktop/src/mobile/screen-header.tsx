@@ -1,6 +1,5 @@
 import type { ReactElement, ReactNode, Ref } from 'react'
-import { ChevronLeft } from '@/components/icons'
-import { Button } from '@/components/ui/button'
+import { MobileBackButton } from '@/mobile/back-button'
 
 interface MobileScreenHeaderProps {
   title: string
@@ -31,6 +30,11 @@ interface MobileScreenHeaderProps {
  * the screen as a translucent glass bar (it owns the top safe-area inset);
  * the screen pads its scroller past `--mobile-header-height`, published by
  * the `ref` the screen passes from {@link useBarHeightVar}.
+ *
+ * Back and the trailing control sit where the list pages (All notes, a
+ * folder, a type) keep theirs: the same 16px gutter and top inset, Back
+ * pulled 6px out of it and the trailing control 8px, so neither moves from
+ * one screen to the next.
  */
 export function MobileScreenHeader({
   title,
@@ -42,21 +46,9 @@ export function MobileScreenHeader({
   ref,
 }: MobileScreenHeaderProps): ReactElement {
   return (
-    <header
-      ref={ref}
-      className="mobile-glass-bar absolute inset-x-0 top-0 z-30"
-      style={{ paddingTop: 'env(safe-area-inset-top)' }}
-    >
-      <div className="grid h-11 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center px-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 justify-self-center rounded-full bg-surface-hover"
-          aria-label="Back"
-          onClick={onBack}
-        >
-          <ChevronLeft />
-        </Button>
+    <header ref={ref} className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30">
+      <div className="grid h-11 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center px-4">
+        <MobileBackButton onBack={onBack} />
         {title === '' && location !== undefined ? (
           <div className="flex min-w-0 justify-center">
             <h1 className="sr-only">{accessibleTitle}</h1>
@@ -71,7 +63,7 @@ export function MobileScreenHeader({
             )}
           </h1>
         )}
-        <div className="flex size-11 items-center justify-center justify-self-center">
+        <div className="-mr-2 flex size-11 items-center justify-center justify-self-end">
           {trailing}
         </div>
       </div>

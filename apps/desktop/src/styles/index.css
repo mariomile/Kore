@@ -74,6 +74,13 @@ Cascade layer order, low to high priority.
   }
 }
 
+/* The top inset of an iPhone header bar: the safe area plus 4px. Every bar
+   that opens with a 44pt row takes it, so Back and the controls beside it
+   sit at one height from one screen of the stack to the next. */
+@utility mobile-bar-inset {
+  padding-top: calc(env(safe-area-inset-top) + 0.25rem);
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the

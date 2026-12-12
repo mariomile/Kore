@@ -204,8 +204,7 @@ export function MobileTasks({
       <h1 className="sr-only">Tasks</h1>
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
       >
         <div className="flex items-center gap-1">
           <SearchInput

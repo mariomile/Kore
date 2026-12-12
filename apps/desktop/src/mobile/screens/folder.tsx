@@ -9,7 +9,7 @@ import {
   sortNoteList,
   type NoteListEntry,
 } from '@kore/core'
-import { ChevronLeft, Folder, MoreHorizontal } from '@/components/icons'
+import { Folder, MoreHorizontal } from '@/components/icons'
 import { useFolderLooseFiles } from '@/components/all-notes/folder-files'
 import { FolderSubfolders } from '@/components/all-notes/folder-subfolders'
 import { MOBILE_CARD_SECTION_CLASS } from '@/components/all-notes/grid-card-classes'
@@ -26,6 +26,7 @@ import type { MoveTarget } from '@/lib/folders/use-folder-operations'
 import { allNotesQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
 import { useVaultPins } from '@/hooks/use-vault-pins'
+import { MobileBackButton } from '@/mobile/back-button'
 import { FolderActionsDrawer } from '@/mobile/folder-actions-drawer'
 import { FolderRows } from '@/mobile/folder-rows'
 import { LayoutToggle } from '@/mobile/layout-toggle'
@@ -150,19 +151,10 @@ export function MobileFolder({ folder }: MobileFolderProps): ReactElement {
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-1.5"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 px-4 pb-1.5"
       >
         <div className="flex h-11 items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
-            aria-label="Back"
-            onClick={() => (canBack ? back() : navigate({ kind: 'notes' }))}
-          >
-            <ChevronLeft />
-          </Button>
+          <MobileBackButton onBack={() => (canBack ? back() : navigate({ kind: 'notes' }))} />
           <FolderPathTitle
             folder={folder}
             name={name}

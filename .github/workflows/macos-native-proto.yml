@@ -54,6 +54,18 @@ jobs:
           # Mac-only: a callout in the note shot, to check the tinted block.
           printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
           g commit -qam "Launch plan callout"
+          # An icon and a cover on the note shot (a soft gradient PNG, no image tools needed).
+          python3 - "$PWD/ci-vault" <<'PY'
+          import sys, zlib, struct, pathlib
+          root = pathlib.Path(sys.argv[1]); w, h = 960, 320
+          rows = b"".join(b"\x00" + bytes(c for x in range(w) for c in (int(120 + 80 * x / w), int(140 + 60 * y / h), 230)) for y in range(h))
+          chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+          (root / "attachments").mkdir(exist_ok=True); (root / "attachments" / "atlas.png").write_bytes(png)
+          note = root / "Projects" / "Project Atlas.md"; text = note.read_text()
+          head = "icon: 🚀\ncover: attachments/atlas.png\n"
+          note.write_text("---\n" + head + text[4:] if text.startswith("---\n") else "---\n" + head + "---\n" + text)
+          PY
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 

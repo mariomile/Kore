@@ -274,6 +274,7 @@ private struct CanvasCard: View {
                 Self.line(line)
             }
         }
+        .textRenderer(ChipRenderer())
         .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space3)
     }
 
@@ -286,6 +287,16 @@ private struct CanvasCard: View {
                   (1...6).contains(level), trimmed.dropFirst(level).first == " " {
             inline(String(trimmed.dropFirst(level + 1))).font(.inter(level == 1 ? 20 : level == 2 ? 17 : 15, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
+        } else if let (done, rest) = task(trimmed) {
+            // A task as Tauri's canvas card draws it: a box, not `[ ]`.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                KoreIcon(name: done ? "CheckCircle" : "Circle", size: 14)
+                    .foregroundStyle(Color(token: done ? Tokens.accent : Tokens.textMuted))
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                inline(rest).strikethrough(done)
+                    .foregroundStyle(Color(token: done ? Tokens.textMuted : Tokens.text))
+            }
+            .font(.inter(14))
         } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").foregroundStyle(Color(token: Tokens.textMuted))
@@ -297,7 +308,29 @@ private struct CanvasCard: View {
         }
     }
 
+    /// `- [ ] x`, `* [x] x` or a bare `[ ] x`: whether it is done, and its words.
+    private static func task(_ line: String) -> (Bool, String)? {
+        var rest = Substring(line)
+        if rest.hasPrefix("- ") || rest.hasPrefix("* ") { rest = rest.dropFirst(2) }
+        for (box, done) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] where rest.hasPrefix(box) {
+            return (done, String(rest.dropFirst(box.count)))
+        }
+        return nil
+    }
+
+    /// Inline Markdown; a line with a `#tag` draws its tags as pills, as
+    /// the note cards do.
     private static func inline(_ text: String) -> Text {
+        if let tag = try? NSRegularExpression(pattern: #"(?<![\w#/])#[\p{L}\p{N}_/-]+"#),
+           case let ns = text as NSString, case let matches = tag.matches(in: text, range: NSRange(location: 0, length: ns.length)), !matches.isEmpty {
+            var result = Text(verbatim: "")
+            var at = 0
+            for match in matches {
+                result = Text("\(result)\(Text(verbatim: ns.substring(with: NSRange(location: at, length: match.range.location - at))))\(MetaText.chip(icon: nil, label: ns.substring(with: match.range), tone: .accent, size: 14))")
+                at = NSMaxRange(match.range)
+            }
+            return Text("\(result)\(Text(verbatim: ns.substring(from: at)))")
+        }
         let plain = text.replacingOccurrences(of: #"\[\[([^\]|]+)\|?([^\]]*)\]\]"#, with: "$1", options: .regularExpression)
         let parsed = (try? AttributedString(markdown: plain, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(plain)
         return Text(parsed)
@@ -351,6 +384,7 @@ private struct CanvasCard: View {
                             Self.line(line)
                         }
                     }
+                    .textRenderer(ChipRenderer())
                     .padding(.horizontal, Tokens.space4).padding(.vertical, Tokens.space3)
                 }
             }

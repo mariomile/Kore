@@ -33,6 +33,8 @@ struct ChoiceRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A 44 pt row, as Tauri's sheet rows: no extra inset above or below.
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space5, bottom: 0, trailing: Tokens.space5))
         .listRowSeparator(.hidden)
         .listRowBackground(Color(token: chosen ? Tokens.accentSoft : Tokens.surface))
     }

@@ -440,10 +440,11 @@ struct MonthPicker: View {
                         dismiss()
                     } label: {
                         Text(calendar.shortMonthSymbols[month - 1])
-                            .font(.inter(16, isSelected || isThisMonth ? .semibold : .regular))
+                            .font(.inter(14, isSelected || isThisMonth ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isThisMonth ? Tokens.accent : Tokens.text))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Capsule().fill(Color(token: isSelected ? Tokens.accentFill : Tokens.surfaceHover)))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Capsule().fill(isSelected ? Color(token: Tokens.accentFill) : .clear))
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(PressScaleStyle())
                     .accessibilityLabel(calendar.monthSymbols[month - 1] + " \(year)")

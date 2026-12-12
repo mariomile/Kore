@@ -989,6 +989,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttributes(Self.hidden, range: at(m.range))
                 s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
                 chips.append(chip)
+            } else {
+                // A path reads as the note's name, as core's pathLinkLabel:
+                // `[[Maps/Launch map.canvas]]` shows "Launch map.canvas", and a
+                // note's `.md` goes too. A heading suffix stays.
+                let t = m.range(at: 1)
+                let hash = (target as NSString).range(of: "#")
+                let path = hash.location == NSNotFound ? target : (target as NSString).substring(to: hash.location)
+                let slash = (path as NSString).range(of: "/", options: .backwards)
+                if slash.location != NSNotFound, NSMaxRange(slash) < (path as NSString).length {
+                    marker(s, at(NSRange(location: t.location, length: NSMaxRange(slash))), active: active)
+                }
+                if path.lowercased().hasSuffix(".md"), (path as NSString).length > 3 + (slash.location == NSNotFound ? 0 : NSMaxRange(slash)) {
+                    marker(s, at(NSRange(location: t.location + (path as NSString).length - 3, length: 3)), active: active)
+                }
             }
         }
         if !active { chips += metaChips(s, lineText, line, taken: taken) }

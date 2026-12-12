@@ -151,13 +151,14 @@ enum MetaText {
         return chipLike(piece) || chipLike(next)
     }
 
-    private static func chip(icon name: String?, label: String, tone: ChipMark.Tone, size: CGFloat) -> Text {
+    static func chip(icon name: String?, label: String, tone: ChipMark.Tone, size: CGFloat) -> Text {
         let ink = Color(token: tone.ink)
         let small = size - 2
-        let pad = Text(verbatim: "\u{2009}")
+        // A narrow no-break space: the pill's padding never wraps away from its words.
+        let pad = Text(verbatim: "\u{202F}")
         let body: Text
         if let name {
-            body = Text("\(pad)\(icon(name, size: small).foregroundStyle(ink))\u{2009}\(Text(verbatim: label).foregroundStyle(ink))\(pad)")
+            body = Text("\(pad)\(icon(name, size: small).foregroundStyle(ink))\u{202F}\(Text(verbatim: label).foregroundStyle(ink))\(pad)")
         } else {
             body = Text("\(pad)\(Text(verbatim: label).foregroundStyle(ink))\(pad)")
         }

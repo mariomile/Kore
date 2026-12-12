@@ -164,7 +164,7 @@ struct TypeTable: View {
     /// Fields left out.
     var hidden: Set<String> = []
     /// The columns that stay put (TypeViewState.frozen).
-    var frozen = TypeViewState.frozenTitle
+    var frozen = ""
     /// Rows from elsewhere (a base) in place of the type's notes.
     var source: TypeSource?
     let open: (NoteSummary) -> Void

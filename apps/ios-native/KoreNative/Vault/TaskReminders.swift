@@ -35,7 +35,12 @@ enum TaskReminders {
     static func reschedule(_ tasks: [TaskItem]) async {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
+        #if os(iOS)
         guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        #else
+        // macOS has no ephemeral (App Clip) authorization.
+        guard status == .authorized || status == .provisional else { return }
+        #endif
         let calendar = Calendar.current
         let now = Date()
         let due: [(fire: Date, task: TaskItem, time: String)] = tasks.compactMap { task in

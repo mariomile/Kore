@@ -134,6 +134,8 @@ struct GlobalSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [NoteSummary]?
+    /// The progress line shows under a miss only while the keyboard hides the pill.
+    @State private var keyboard = KeyboardWatch()
     @FocusState private var focused: Bool
     @Namespace private var zoom
 
@@ -164,8 +166,12 @@ struct GlobalSearchSheet: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .overlay {
-                if store.loaded, notes.isEmpty, !typed.isEmpty, results != nil {
-                    EmptyState(title: "No matches", icon: "SearchOff", message: "Nothing in your vault matches “\(typed)”.")
+                if store.loaded || store.firstReadShown != nil, notes.isEmpty, !typed.isEmpty, results != nil {
+                    // While a first read runs a miss only means "not read yet" (Tauri #975).
+                    let reading = store.firstReadShown
+                    EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
+                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
+                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
                 } else if store.loaded, notes.isEmpty, typed.isEmpty {
                     EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
                 }

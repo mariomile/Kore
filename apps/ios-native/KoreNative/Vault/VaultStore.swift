@@ -9,6 +9,10 @@ import WidgetKit
 final class VaultStore {
     private(set) var notes: [NoteSummary] = []
     private(set) var loaded = false
+    /// How far the first read of the vault is, while there is one (Tauri #975).
+    private(set) var firstRead: FirstReadProgress?
+    /// The first read's progress while it is worth showing, else nil.
+    var firstReadShown: FirstReadProgress? { loaded ? nil : firstRead.flatMap { $0.shown ? $0 : nil } }
     /// The vault folder could not be read (moved, offline, no permission):
     /// All notes says so and offers Try again, as Kore's does.
     private(set) var loadFailed = false
@@ -76,16 +80,26 @@ final class VaultStore {
             AgentInk.shared.seed(from: ProcessInfo.processInfo.arguments[i + 1], vault: vault)
         }
         #endif
-        let result = await Task.detached(priority: .userInitiated) { vault.listNotes() }.value
+        let result = await Task.detached(priority: .utility) { [weak self] in
+            vault.listNotes { progress in Task { @MainActor in self?.heard(progress) } }
+        }.value
         notes = result.notes
         source = result.source
         loadFailed = result.notes.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
+        firstRead = nil
         let listed = result.notes
         Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
         await loadOrganization()
+    }
+
+    /// A paced tick of the first read; a later read (the list is already
+    /// there) stays quiet, as Tauri's refresh pass does.
+    private func heard(_ progress: FirstReadProgress) {
+        guard !loaded else { return }
+        firstRead = progress
     }
 
     /// Full-text results for the current query; nil while there is no query.

@@ -149,3 +149,32 @@ struct AudioMemoPill: View {
         .animation(.snappy, value: memos.status)
     }
 }
+
+/// The first read of a big vault (Tauri #975's progress pill): what is
+/// happening and how far, so a list still filling never reads as frozen.
+/// The keyboard hides it; search then says the count under its message.
+struct FirstReadPill: View {
+    let progress: FirstReadProgress?
+
+    var body: some View {
+        ZStack {
+            if let progress {
+                HStack(spacing: Tokens.space2) {
+                    Circle().fill(Color(token: Tokens.accent)).frame(width: 6, height: 6)
+                    Text(progress.label)
+                        .font(.inter(13, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(token: Tokens.text))
+                }
+                .padding(.horizontal, Tokens.space3)
+                .padding(.vertical, Tokens.space2)
+                .frame(minHeight: 36)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("first-read-pill")
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: progress == nil)
+    }
+}

@@ -40,8 +40,9 @@ struct TasksScreen: View {
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let tasks = rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) }
+        let shown = groups(of: tasks)
         List {
-            ForEach(groups(of: tasks)) { group in
+            ForEach(shown) { group in
                 Section {
                     ForEach(group.tasks) { task in
                         TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked,
@@ -68,7 +69,7 @@ struct TasksScreen: View {
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                         .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: Tokens.surface))
+                        .listRowBackground(Color.clear)
                     }
                 } header: {
                     HStack(spacing: Tokens.space1) {
@@ -157,7 +158,7 @@ struct TasksScreen: View {
             .background(Color(token: Tokens.surfaceApp))
         }
         .overlay {
-            if (view == .done ? store.completedTasks : store.tasks) != nil, tasks.isEmpty {
+            if (view == .done ? store.completedTasks : store.tasks) != nil, shown.isEmpty {
                 if typed.isEmpty {
                     EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view),
                                action: view == .done ? nil : ("Add a task", { add(to: todayTarget) }))

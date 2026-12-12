@@ -1114,10 +1114,17 @@ html:root {
 }
 
 /* A note named only by its file or frontmatter shows that name as its title
-   (`editor/inline-title-plugin.ts`): it reads as the title, and a click on it
+   (`editor/inline-title-plugin.ts`): it reads as the title and is edited in
+   place like one (`editor/note-inline-title.tsx`); read-only, a click on it
    lands in the body like a click on the page. */
 .kore-editor .kore-inline-title {
   cursor: text;
+}
+.kore-editor .kore-inline-title-field {
+  display: block;
+  outline: none;
+}
+.kore-editor .kore-inline-title-field[contenteditable='false'] {
   user-select: none;
   -webkit-user-select: none;
 }

@@ -57,6 +57,7 @@ function fakeCoordinator() {
   const coordinator: RenameCoordinator = {
     content: () => {},
     retarget,
+    renameFile: async () => false,
     settle,
     settled: async () => {},
     dispose,

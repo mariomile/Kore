@@ -259,6 +259,8 @@ export {
   inlineTagNames,
   hasAuthoredTitle,
   authoredTitleOfSource,
+  drawnNameSource,
+  type DrawnNameSource,
   normalizeWikiTarget,
   slugForTitle,
   type ConflictResolution,

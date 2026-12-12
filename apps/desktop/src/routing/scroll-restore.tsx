@@ -45,7 +45,7 @@ export function ScrollRestored({
   keepUnsavedEntries = false,
   onScroll,
 }: ScrollRestoredProps): ReactElement {
-  const { entryId, saveScrollState, savedScroll } = useRouter()
+  const { entryId, saveScrollState, savedScroll, clearScrollState } = useRouter()
   const ref = useRef<HTMLDivElement | null>(null)
   // The offset as the last scroll event left it (a new container sits at 0).
   // Writing `scrollTop` forces a layout of the whole page mid-commit (100 ms
@@ -62,7 +62,16 @@ export function ScrollRestored({
   useEffect(() => {
     const saved = savedScroll()
     const container = ref.current
-    if (container === null || (saved === null && keepUnsavedEntries)) {
+    if (container === null) {
+      return
+    }
+    if (saved === null && keepUnsavedEntries) {
+      // The note stays where it stands. When that is its top (built again
+      // from nothing), an offset another visit left for its tab is stale:
+      // drop it, or the tab would bring the note back down to it.
+      if (topRef.current === 0) {
+        clearScrollState()
+      }
       return
     }
     const target = saved ?? 0
@@ -74,7 +83,7 @@ export function ScrollRestored({
     // Where the first attempt landed, free to read right after its write.
     topRef.current = container.scrollTop
     return chase.stop
-  }, [entryId, savedScroll, keepUnsavedEntries])
+  }, [entryId, savedScroll, clearScrollState, keepUnsavedEntries])
 
   // Memoized so the callback keeps its identity across renders — an inline
   // arrow would make React detach/re-attach it (null, then the element) on

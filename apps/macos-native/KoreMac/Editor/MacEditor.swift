@@ -1,0 +1,243 @@
+import AppKit
+import SwiftUI
+
+/// One note's editor: the Markdown file, live-styled in a TextKit 2 text view,
+/// saved as you type with Kore's compare-before-write rule (#437). A SwiftUI
+/// header (the title and properties) scrolls with the text.
+struct MacEditor<Header: View>: NSViewRepresentable {
+    let path: String
+    let vault: Vault
+    var focus = false
+    var placeholder = "Start writing…"
+    let header: Header
+    var onLink: (String) -> Void = { _ in }
+    var onSaved: (String) -> Void = { _ in }
+    var onText: (String) -> Void = { _ in }
+
+    func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let session = context.coordinator
+        let text = MacNoteTextView(usingTextLayoutManager: true)
+        session.textView = text
+        text.delegate = session
+        text.isRichText = false
+        text.importsGraphics = false
+        text.allowsUndo = true
+        text.isAutomaticQuoteSubstitutionEnabled = false
+        text.isAutomaticDashSubstitutionEnabled = false
+        text.isAutomaticTextReplacementEnabled = false
+        text.isAutomaticLinkDetectionEnabled = false
+        text.smartInsertDeleteEnabled = false
+        text.usesFindBar = true
+        text.isIncrementalSearchingEnabled = true
+        text.drawsBackground = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.lineFragmentPadding = 0
+        text.insertionPointColor = MacTokens.ns(.accent)
+        text.selectedTextAttributes = [.backgroundColor: MacTokens.ns(.accentSoft)]
+        text.textLayoutManager?.delegate = session.layout
+        session.layout.host = text
+        text.textStorage?.delegate = session.styler
+        text.typingAttributes = session.styler.baseAttributes
+        text.setAccessibilityLabel("Note text")
+        text.onLink = { target in session.onLink(target) }
+        text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+
+        let host = NSHostingView(rootView: header)
+        host.sizingOptions = [.intrinsicContentSize]
+        text.header = host
+        session.header = host
+
+        let scroll = NSScrollView()
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.scrollerStyle = .overlay
+        scroll.contentView.postsBoundsChangedNotifications = true
+
+        session.onLink = onLink
+        session.onSaved = onSaved
+        session.onText = onText
+        session.load()
+        if focus {
+            DispatchQueue.main.async {
+                text.window?.makeFirstResponder(text)
+                text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+            }
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let session = context.coordinator
+        session.onLink = onLink
+        session.onSaved = onSaved
+        session.onText = onText
+        if let host = session.header as? NSHostingView<Header> {
+            host.rootView = header
+            session.textView?.layoutColumn()
+        }
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
+        coordinator.flush()
+        coordinator.stopWatching()
+    }
+}
+
+/// The editor's state: what is on disk (`base`), what is typed, the debounced
+/// save and the watch for writes from elsewhere (sync, agents, Obsidian).
+final class EditorSession: NSObject, NSTextViewDelegate {
+    let path: String
+    let vault: Vault
+    let styler = MacMarkdownStyler()
+    let layout = MacEditorLayout()
+    weak var textView: MacNoteTextView?
+    var header: NSView?
+    var onLink: (String) -> Void = { _ in }
+    var onSaved: (String) -> Void = { _ in }
+    var onText: (String) -> Void = { _ in }
+
+    /// The text this editor last read from or wrote to disk.
+    private var base = ""
+    private var pending: DispatchWorkItem?
+    private var dirty = false
+    private var watch: Timer?
+    private var modified: Date?
+
+    init(path: String, vault: Vault) {
+        self.path = path
+        self.vault = vault
+    }
+
+    // MARK: Load
+
+    func load() {
+        Perf.shared.begin("note_open")
+        let text = (try? vault.read(path)) ?? ""
+        base = text
+        modified = mtime()
+        set(text)
+        Perf.shared.end("note_open")
+        startWatching()
+    }
+
+    private func set(_ text: String) {
+        guard let view = textView, let storage = view.textStorage else { return }
+        let selection = view.selectedRange()
+        storage.beginEditing()
+        // The styler restyles the whole note as the edit is processed.
+        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+        storage.endEditing()
+        let length = (text as NSString).length
+        view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
+        view.undoManager?.removeAllActions()
+        onText(text)
+    }
+
+    // MARK: Edit
+
+    func textDidChange(_ notification: Notification) {
+        dirty = true
+        scheduleSave()
+        if let text = textView?.string { onText(text) }
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard let view = textView, let storage = view.textStorage else { return }
+        let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
+        styler.moveCaret(to: caret, in: storage)
+        view.typingAttributes = styler.baseAttributes
+    }
+
+    func textDidEndEditing(_ notification: Notification) {
+        guard let storage = textView?.textStorage else { return }
+        styler.moveCaret(to: nil, in: storage)
+        flush()
+    }
+
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool { false }
+
+    /// Ticks or unticks the task whose line starts at `lineStart`.
+    func toggleTask(lineStart: Int) {
+        guard let view = textView, let storage = view.textStorage else { return }
+        let text = storage.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: lineStart, length: 0))
+        let raw = text.substring(with: line) as NSString
+        for (from, to) in [("[ ]", "[x]"), ("[x]", "[ ]"), ("[X]", "[ ]")] {
+            let r = raw.range(of: from)
+            guard r.location != NSNotFound else { continue }
+            let target = NSRange(location: line.location + r.location, length: 3)
+            if view.shouldChangeText(in: target, replacementString: to) {
+                storage.replaceCharacters(in: target, with: to)
+                view.didChangeText()
+            }
+            return
+        }
+    }
+
+    // MARK: Save
+
+    private func scheduleSave() {
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    /// Writes now if anything is unsaved.
+    func flush() {
+        pending?.cancel()
+        pending = nil
+        guard dirty, let text = textView?.string else { return }
+        dirty = false
+        // A daily note with nothing typed stays unwritten.
+        if base.isEmpty && text.isEmpty { return }
+        Perf.shared.begin("save")
+        do {
+            switch try vault.save(text, to: path, base: base) {
+            case .saved:
+                base = text
+                modified = mtime()
+                onSaved(text)
+            case .conflictCopy(let name):
+                print("[kore-mac] conflict_copy \(name)")
+                // Theirs stays in the note; ours is in the copy. Show theirs.
+                reloadFromDisk()
+            }
+        } catch {
+            print("[kore-mac] save_error \(error.localizedDescription)")
+            dirty = true
+        }
+        Perf.shared.end("save")
+    }
+
+    // MARK: Writes from elsewhere
+
+    private func mtime() -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: vault.url(for: path).path))?[.modificationDate] as? Date
+    }
+
+    private func startWatching() {
+        watch = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.checkDisk() }
+    }
+
+    func stopWatching() { watch?.invalidate(); watch = nil }
+
+    private func checkDisk() {
+        guard !dirty, pending == nil, let now = mtime(), now != modified else { return }
+        reloadFromDisk()
+    }
+
+    private func reloadFromDisk() {
+        modified = mtime()
+        guard let disk = try? vault.read(path), disk != base else { return }
+        base = disk
+        if disk != textView?.string { set(disk) }
+    }
+}

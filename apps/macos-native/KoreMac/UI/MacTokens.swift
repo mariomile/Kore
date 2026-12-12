@@ -1,0 +1,184 @@
+import AppKit
+import SwiftUI
+
+/// Kore's design tokens (design-system/tokens/*.css) for the Mac, one to one
+/// with the Tauri app's Mac sizes: chrome 12 to 14 pt, prose 16 pt at a 1.7
+/// line, note title 28 pt (`--text-subject`). Light values are `:root`, dark
+/// `.dark`. Nothing in the Mac UI uses a colour, size or radius not declared
+/// here (the iPhone's `Tokens` is UIKit; this is its AppKit twin).
+enum MacTokens {
+    // MARK: Colours
+
+    enum Ink { case surface, surfaceApp, surfaceHover, surfaceActive, text, textSecondary, textMuted, accent, accentFill, accentSoft, accentSoftText, textOnAccent }
+
+    private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    private static let light: [Ink: NSColor] = [
+        .surface: c(0xFFFFFF), .surfaceApp: c(0xF7F7F8),
+        .surfaceHover: c(0x121317, 0.045), .surfaceActive: c(0x121317, 0.06),
+        .text: c(0x17181C), .textSecondary: c(0x6B6F76), .textMuted: c(0x8A8E96),
+        .accent: c(0x4F46E5), .accentFill: c(0x4F46E5), .accentSoft: c(0xE0E7FF), .accentSoftText: c(0x4338CA),
+        .textOnAccent: c(0xFFFFFF),
+    ]
+    private static let dark: [Ink: NSColor] = [
+        .surface: c(0x17171B), .surfaceApp: c(0x101013),
+        .surfaceHover: c(0xFFFFFF, 0.045), .surfaceActive: c(0xFFFFFF, 0.07),
+        .text: c(0xEDEDF0), .textSecondary: c(0x9FA1A7), .textMuted: c(0x66686F),
+        .accent: c(0x7B7EF4), .accentFill: c(0x5E5CE6), .accentSoft: c(0x7B7EF4, 0.16), .accentSoftText: c(0xA5A8F8),
+        .textOnAccent: c(0xFFFFFF),
+    ]
+
+    /// A colour that follows the window's light or dark appearance.
+    static func ns(_ ink: Ink) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return (isDark ? dark : light)[ink]!
+        }
+    }
+
+    static func color(_ ink: Ink) -> Color { Color(nsColor: ns(ink)) }
+
+    static let surface = color(.surface)
+    static let surfaceApp = color(.surfaceApp)
+    static let surfaceHover = color(.surfaceHover)
+    static let surfaceActive = color(.surfaceActive)
+    static let text = color(.text)
+    static let textSecondary = color(.textSecondary)
+    static let textMuted = color(.textMuted)
+    static let accent = color(.accent)
+    static let accentFill = color(.accentFill)
+    static let accentSoft = color(.accentSoft)
+    static let accentSoftText = color(.accentSoftText)
+    static let textOnAccent = color(.textOnAccent)
+
+    /// `--destructive`, `--warning`, `--success`.
+    static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
+    static let warning = Color(nsColor: dynamic(c(0x9A4A0A), c(0xFBBF24)))
+    static let success = Color(nsColor: dynamic(c(0x15703A), c(0x4ADE80)))
+    /// A chip's fill (`--text` at 7%).
+    static let chipNS = NSColor(name: nil) { ($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)[.text]!.withAlphaComponent(0.07) }
+    static let chip = Color(nsColor: chipNS)
+    /// `--border`: only a table's gridlines draw it; lists separate with space.
+    static let border = Color(nsColor: NSColor(name: nil) { a in
+        let isDark = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return (isDark ? dark : light)[.text]!.withAlphaComponent(isDark ? 0.08 : 0.07)
+    })
+
+    private static func dynamic(_ l: NSColor, _ d: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? d : l }
+    }
+
+    // MARK: Type (Inter, the design system's only family)
+
+    enum Weight { case regular, medium, semibold, bold }
+
+    static func inter(_ size: CGFloat, _ weight: Weight = .regular) -> NSFont {
+        let name: String
+        switch weight {
+        case .regular: name = "InterVariable-Text"
+        case .medium: name = "InterVariable-TextMedium"
+        case .semibold: name = "InterVariable-TextSemiBold"
+        case .bold: name = "InterVariable-TextBold"
+        }
+        return NSFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight.system)
+    }
+
+    static func interItalic(_ size: CGFloat) -> NSFont {
+        NSFont(name: "InterVariableItalic-TextItalic", size: size)
+            ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
+    }
+
+    static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
+
+    /// SwiftUI's view of the same cuts.
+    static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font { Font(inter(size, weight)) }
+
+    /// `--text-2xs` … `--text-subject` (px = pt on the Mac).
+    static let text2xs: CGFloat = 12
+    static let textXs: CGFloat = 13
+    static let textSm: CGFloat = 14
+    static let textBase: CGFloat = 16
+    static let textLg: CGFloat = 18
+    static let textXl: CGFloat = 20
+    static let text2xl: CGFloat = 24
+    static let textSubject: CGFloat = 28
+    /// `--leading-relaxed` (editor prose) and `--tracking-snug`.
+    static let leadingRelaxed: CGFloat = 1.7
+    static let trackingSnug: CGFloat = -0.011
+
+    // MARK: Space and shape (4px grid, house radius 8)
+
+    static let space1: CGFloat = 4
+    static let space2: CGFloat = 8
+    static let space3: CGFloat = 12
+    static let space4: CGFloat = 16
+    static let space5: CGFloat = 20
+    static let space6: CGFloat = 24
+    static let space8: CGFloat = 32
+    static let space12: CGFloat = 48
+    static let radius: CGFloat = 8
+    static let radiusLg: CGFloat = 8
+    static let radiusXl: CGFloat = 12
+    static let radius2xl: CGFloat = 16
+
+    /// The note column's measure (Tauri's reading width, 42rem).
+    static let readingWidth: CGFloat = 672
+    /// A sidebar row's height (`h-7`) and its icon (`size-4`).
+    static let sidebarRow: CGFloat = 28
+    static let sidebarIcon: CGFloat = 16
+
+    // MARK: Motion
+
+    /// `--duration-base` with `--ease-swift`: cubic-bezier(0.22, 1, 0.36, 1).
+    static let swift = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.15)
+    static let fast = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.1)
+}
+
+extension MacTokens.Weight {
+    var system: NSFont.Weight {
+        switch self {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        }
+    }
+}
+
+/// One of Kore's own icons: the Solar linear glyphs the Tauri app draws
+/// (the iPhone's `Icons.xcassets`, written by its generate-icons.mjs), tinted
+/// by the foreground style. Never SF Symbols.
+struct KoreIcon: View {
+    let name: String
+    var size: CGFloat = MacTokens.sidebarIcon
+
+    var body: some View {
+        Image(Self.asset(name, size: size))
+            .renderingMode(.template)
+            .resizable()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    /// The variant whose grid stroke draws near 1.33 pt at `size` (the Mac's
+    /// stroke 2 on a 24 grid at 16 pt).
+    static func asset(_ name: String, size: CGFloat) -> String {
+        size < 20 ? "\(name)-s" : size > 30 ? "\(name)-l" : name
+    }
+}
+
+extension NSImage {
+    /// A Kore icon for AppKit drawing, `size` points square, tinted `color`.
+    static func kore(_ name: String, size: CGFloat, color: NSColor) -> NSImage? {
+        guard let vector = NSImage(named: KoreIcon.asset(name, size: size)) else { return nil }
+        let box = NSSize(width: size, height: size)
+        return NSImage(size: box, flipped: false) { rect in
+            vector.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+    }
+}

@@ -113,7 +113,9 @@ final class ChatController {
             streaming = false
             current.updated = Date()
             history.save(current)
+            #if canImport(UIKit)
             Haptics.impact(.soft)
+            #endif
         }
     }
 

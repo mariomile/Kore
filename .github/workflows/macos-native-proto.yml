@@ -48,8 +48,12 @@ jobs:
         working-directory: apps/macos-native
         run: |
           python3 ../ios-native/ci/make-vault.py "$PWD/ci-vault"
+          # A Git history, so the rail's History has versions to list.
+          g() { git -C "$PWD/ci-vault" -c user.name=Kore -c user.email=kore@example.invalid "$@"; }
+          g init -q && g add -A && g commit -qm "Kore sync"
           # Mac-only: a callout in the note shot, to check the tinted block.
           printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
+          g commit -qam "Launch plan callout"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 

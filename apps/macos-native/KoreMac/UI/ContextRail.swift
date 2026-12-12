@@ -103,6 +103,7 @@ private struct NoteRail: View {
                         }
                     }
                 }
+                NoteHistorySection(path: path)
                 if let note { NoteActions(note: note) }
             }
             .padding(.bottom, MacTokens.space4)
@@ -124,6 +125,7 @@ private struct DayRail: View {
                 WeekCard(week: IsoWeek(date: day))
                     .padding(.horizontal, MacTokens.space2)
                 if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
+                    NoteHistorySection(path: note.path)
                     NoteActions(note: note)
                 }
             }

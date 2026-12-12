@@ -62,7 +62,7 @@ export function TaskBoard({
   }
 
   return (
-    <div className="flex h-full items-stretch gap-4 overflow-x-auto px-4 pb-6 lg:px-12">
+    <div className="flex h-full items-stretch gap-4 overflow-x-auto px-12 pb-6">
       {columns.map((group) => {
         const label = taskGroupLabel(group, formatDay)
         const columnKey =

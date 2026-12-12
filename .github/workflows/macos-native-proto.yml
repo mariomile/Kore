@@ -48,6 +48,8 @@ jobs:
         working-directory: apps/macos-native
         run: |
           python3 ../ios-native/ci/make-vault.py "$PWD/ci-vault"
+          # Mac-only: a callout in the note shot, to check the tinted block.
+          printf '\n> [!tip] Launch plan\n> Ship to ten teams first, then widen.\n' >> "$PWD/ci-vault/Projects/Project Atlas.md"
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 

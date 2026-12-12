@@ -240,6 +240,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         // Quotes and callouts.
+        if raw.hasPrefix(">"), let callout = Self.callout(around: content.location, in: text) {
+            styleCallout(s, text, content, raw: raw, callout: callout, active: active)
+            return
+        }
         if raw.hasPrefix(">") {
             let markerEnd = raw.hasPrefix("> ") ? 2 : 1
             let marker = NSRange(location: content.location, length: markerEnd)
@@ -403,6 +407,60 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    // MARK: Callouts
+
+    /// The callout a quote line belongs to: its kind, and whether the line
+    /// is the block's first (its title) or last.
+    struct Callout { let kind: String; let first: Bool; let last: Bool }
+
+    private static let calloutHead = try! NSRegularExpression(pattern: #"^>[ \t]*\[!([A-Za-z-]+)\]([-+])?[ \t]*"#)
+
+    /// Walks up from the line at `location` to its quote block's first line;
+    /// a block that opens with `> [!kind]` is a callout.
+    static func callout(around location: Int, in text: NSString) -> Callout? {
+        var start = text.lineRange(for: NSRange(location: location, length: 0)).location
+        let line = text.lineRange(for: NSRange(location: location, length: 0))
+        while start > 0 {
+            let previous = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            guard text.substring(with: previous).hasPrefix(">") else { break }
+            start = previous.location
+        }
+        let head = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
+        guard let m = calloutHead.firstMatch(in: head, range: NSRange(location: 0, length: (head as NSString).length)) else { return nil }
+        let next = NSMaxRange(line)
+        let last = next >= text.length || !text.substring(with: text.lineRange(for: NSRange(location: next, length: 0))).hasPrefix(">")
+        return Callout(kind: (head as NSString).substring(with: m.range(at: 1)).lowercased(), first: start == line.location, last: last)
+    }
+
+    /// A tinted block, round on every corner, no stripe (PR #980): the kind's
+    /// colour at 9% behind it, its icon and title in that colour.
+    private func styleCallout(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, raw: String, callout: Callout, active: Bool) {
+        let inset = MacBlock.padding
+        let marker = NSRange(location: content.location, length: raw.hasPrefix("> ") ? 2 : 1)
+        let p = paragraph(head: inset, first: inset + (callout.first ? MacBlock.iconWidth : 0),
+                          before: callout.first ? MacBlock.outer + MacBlock.inner : 0,
+                          after: callout.last ? MacBlock.outer + MacBlock.inner : 0)
+        let style = (p.mutableCopy() as! NSMutableParagraphStyle)
+        style.tailIndent = -inset
+        s.addAttributes([.paragraphStyle: style,
+                         .macBlock: MacBlock(kind: callout.kind, first: callout.first, last: callout.last)], range: content)
+        if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
+        var body = NSRange(location: NSMaxRange(marker), length: content.length - marker.length)
+        if callout.first, let m = Self.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)) {
+            let token = NSRange(location: content.location + marker.length, length: m.range.length - marker.length)
+            if active { s.addAttributes(muted, range: token) } else { s.addAttributes(Self.hidden, range: token) }
+            body = NSRange(location: NSMaxRange(token), length: NSMaxRange(content) - NSMaxRange(token))
+            s.addAttributes([.foregroundColor: MacTokens.calloutNS(callout.kind), .font: MacTokens.inter(Self.bodySize, .semibold)], range: body)
+            if body.length == 0, !active {
+                // No title: the kind names it, as Obsidian and Tauri do.
+                let kind = NSRange(location: content.location + m.range(at: 1).location, length: m.range(at: 1).length)
+                s.addAttributes([.font: MacTokens.inter(Self.bodySize, .semibold), .foregroundColor: MacTokens.calloutNS(callout.kind),
+                                 .kern: MacTokens.trackingSnug * Self.bodySize], range: kind)
+            }
+        }
+        styleInline(s, text, body, active: active, base: self.body)
+    }
+
     private func dayChip(_ s: NSTextStorage, _ r: NSRange, label: String, target: String, base: NSFont) {
         s.addAttributes([.foregroundColor: NSColor.clear, .font: MacTokens.inter(base.pointSize * 0.875),
                          .macChip: MacChip.neutral.rawValue, .macChipLabel: label,
@@ -493,6 +551,8 @@ extension NSAttributedString.Key {
     static let macURL = NSAttributedString.Key("app.kore.mac.url")
     /// On a `#tag`: the tag without its `#`.
     static let macTag = NSAttributedString.Key("app.kore.mac.tag")
+    /// On a callout's lines: the tinted block `MacMarkerFragment` draws.
+    static let macBlock = NSAttributedString.Key("app.kore.mac.block")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.
@@ -506,4 +566,38 @@ enum MacChip: Int {
     case accent, neutral
     static let padding: CGFloat = 5
     static let radius: CGFloat = 6
+}
+
+/// A callout line's share of its tinted block.
+final class MacBlock: NSObject {
+    let kind: String
+    let first: Bool
+    let last: Bool
+    /// `padding: 0.6em 1em` at 16 pt, the block's gap to its neighbours, and
+    /// the room the title's icon takes.
+    static let padding: CGFloat = 16
+    static let inner: CGFloat = 10
+    static let outer: CGFloat = 6
+    static let iconWidth: CGFloat = 24
+    static let radius: CGFloat = 6
+    init(kind: String, first: Bool, last: Bool) { self.kind = kind; self.first = first; self.last = last }
+
+    /// The Solar glyph Tauri draws for the kind (callouts.css).
+    var icon: String {
+        switch kind {
+        case "abstract", "summary", "tldr": "Sym-clipboard-list"
+        case "info": "Info"
+        case "todo": "CheckCircle"
+        case "tip", "hint", "important": "Sym-fire"
+        case "success", "check", "done": "Check"
+        case "question", "help", "faq": "Sym-question"
+        case "warning", "caution", "attention": "AlertTriangle"
+        case "failure", "fail", "missing": "Close"
+        case "danger", "error": "Bolt"
+        case "bug": "Sym-bug"
+        case "example": "List"
+        case "quote", "cite": "Quote"
+        default: "Pencil"
+        }
+    }
 }

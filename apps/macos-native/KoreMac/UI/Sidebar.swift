@@ -298,10 +298,19 @@ struct SearchPill: View {
                 KoreIcon(name: "Search", size: 14)
                 Text("Search")
                     .font(MacTokens.font(MacTokens.textSm))
-                Spacer(minLength: MacTokens.space2)
-                Text("⌘K")
-                    .font(MacTokens.font(MacTokens.text2xs, .medium))
-                    .foregroundStyle(MacTokens.textMuted)
+                    .lineLimit(1)
+                    .fixedSize()
+                // A narrow sidebar drops the shortcut before the word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: MacTokens.space2)
+                        Text("⌘K")
+                            .font(MacTokens.font(MacTokens.text2xs, .medium))
+                            .foregroundStyle(MacTokens.textMuted)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                }
             }
             .foregroundStyle(MacTokens.textSecondary)
             .padding(.horizontal, MacTokens.space3)

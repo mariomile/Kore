@@ -42,7 +42,8 @@ export function WeekEyebrow({
 /**
  * The day's week in the daily Details panel, right under the calendar: the
  * week's note one click away from any day. Says when the week has no note
- * yet; opening it there starts one on the first keystroke.
+ * yet; opening it there starts one on the first keystroke. It shares the
+ * section cards' edges below it, and its glyph sits on their content edge.
  */
 export function WeekCard({ date, className }: { date: string; className?: string }): ReactElement {
   const openWeek = useOpenWeek()
@@ -50,12 +51,12 @@ export function WeekCard({ date, className }: { date: string; className?: string
   const { row, settled } = useNoteRowState(weeklyPath(week))
   const missing = settled && row === null
   return (
-    <div className={cn('px-4', className)}>
+    <div className={cn('px-2', className)}>
       <button
         type="button"
         title={`Open week ${week.week}`}
         onClick={(event) => openWeek(week, event)}
-        className="flex w-full cursor-default items-center gap-3 rounded-xl bg-surface-hover/60 px-3 py-2.5 text-left transition-colors duration-150 ease-swift hover:bg-surface-hover active:bg-surface-active"
+        className="flex w-full cursor-default items-center gap-3 rounded-xl bg-surface-hover/60 px-4 py-2.5 text-left transition-colors duration-150 ease-swift hover:bg-surface-hover active:bg-surface-active"
       >
         <Calendar aria-hidden className="size-4 shrink-0 text-text-muted" />
         <span className="min-w-0 flex-1">

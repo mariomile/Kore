@@ -40,4 +40,14 @@ describe('CalloutHighlighter', () => {
     await expect.poll(() => quotes[0]?.hasAttribute('data-callout-folded')).toBe(false)
     expect(handle.getMarkdown().trimEnd()).toBe(NOTE)
   })
+
+  it('draws a callout as a block rounded on every side, with no stripe down its left edge', async () => {
+    await renderNote()
+    const callout = getComputedStyle(
+      document.querySelector('.ProseMirror blockquote[data-callout]')!,
+    )
+    expect(callout.borderLeftWidth).toBe('0px')
+    expect(callout.borderTopLeftRadius).not.toBe('0px')
+    expect(callout.borderBottomLeftRadius).toBe(callout.borderBottomRightRadius)
+  })
 })

@@ -1,5 +1,10 @@
 # Kore working state
 
+## 2026-12-12 — 0.202.0
+
+- Shipped #968 links during first vault read open the real note (no empty copies).
+- Shipped #970 Mac right sidebar shared edges + chat rail empty state.
+
 ## 2026-12-12 — 0.201.0
 
 - Shipped #966 Back restores scroll in a note left several pages ago.

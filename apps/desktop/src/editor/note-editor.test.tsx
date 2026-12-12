@@ -397,13 +397,22 @@ describe('NoteEditor tag click', () => {
 
 describe('NoteEditor image lightbox', () => {
   it('opens a lightbox from an inline image and closes on Escape', async () => {
-    await renderEditor()
-
-    await pmRoot.getByAltText('Cat').click()
+    const original = 'kore-asset://localhost/1/assets/cat.jpg'
+    await render(
+      <NoteEditor
+        initialContent={'![Cat](assets/cat.jpg)<!-- {"width":800,"height":500} -->'}
+        resolveImageUrl={() => original}
+      />,
+    )
+    const image = pmRoot.getByAltText('Cat')
+    await expect.element(image).toHaveAttribute('src', original + '?kore-inline')
+    await expect.element(image).toHaveAttribute('loading', 'lazy')
+    expect(image.element().parentElement?.getAttribute('data-aspect-ratio')).toBe('1.6')
+    await image.click()
     const dialog = page.getByRole('dialog', { name: 'Image preview' })
     await expect.element(dialog).toBeVisible()
     const preview = dialog.locate('img')
-    expect(preview.element()).toHaveProperty('src', 'asset://cat.png')
+    expect(preview.element()).toHaveProperty('src', original)
 
     await userEvent.keyboard('{Escape}')
     await expectLocatorToHaveCount(page.getByRole('dialog'), 0)

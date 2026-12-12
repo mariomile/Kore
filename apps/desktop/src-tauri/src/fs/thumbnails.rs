@@ -8,6 +8,7 @@
 //! file's path, size and modification time, so an edited image gets a fresh
 //! thumbnail and a stale one is simply never asked for again.
 //!
+//! The note editor asks for `kore-inline` for larger JPEG previews.
 //! A PDF's page asked with `kore-pdf-page=N` is cached the same way, larger:
 //! its screen on iPhone reads the document as these pictures.
 
@@ -19,6 +20,9 @@ use super::asset_identity::sha256_hex;
 /// on a 2x screen, with room for a portrait crop.
 pub(super) const THUMBNAIL_LONG_EDGE: u32 = 960;
 
+/// A 42rem note column on a 2x display, with some room for zoom.
+const INLINE_LONG_EDGE: u32 = 1600;
+
 /// Long edge of a PDF page read on its own screen, in pixels: a phone's full
 /// width at 3x, so text stays crisp.
 pub(super) const PDF_PAGE_LONG_EDGE: u32 = 1800;
@@ -28,6 +32,8 @@ pub(super) const PDF_PAGE_LONG_EDGE: u32 = 1800;
 pub(super) enum Picture {
     /// A card's thumbnail: a raster image shrunk, a PDF's first page.
     Card,
+    /// A photo inside a note, with the original kept for the lightbox.
+    Inline,
     /// One page of a PDF (from 1), at reading size.
     PdfPage(usize),
 }
@@ -37,6 +43,7 @@ impl Picture {
     fn cache_variant(self) -> String {
         match self {
             Self::Card => THUMBNAIL_LONG_EDGE.to_string(),
+            Self::Inline => format!("inline {INLINE_LONG_EDGE}"),
             Self::PdfPage(number) => format!("page {number} {PDF_PAGE_LONG_EDGE}"),
         }
     }
@@ -83,6 +90,8 @@ pub(super) fn render(
         (Picture::Card, false) => {
             crate::raster::downscale_jpeg(original, THUMBNAIL_LONG_EDGE).ok()?
         }
+        (Picture::Inline, _) if mime == "image/jpeg" => inline_jpeg(original)?,
+        (Picture::Inline, _) => return None,
         (Picture::PdfPage(number), true) => pdf_page(number, PDF_PAGE_LONG_EDGE)?,
         (Picture::PdfPage(_), false) => return None,
     };
@@ -100,6 +109,38 @@ pub(super) fn render(
         }
     }
     Some(jpeg)
+}
+
+/// Read only the headers until we know a smaller JPEG is useful. Apply
+/// EXIF after shrinking so a phone photo rotates at preview size.
+fn inline_jpeg(original: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageDecoder;
+
+    let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(original)).ok()?;
+    let (width, height) = decoder.dimensions();
+    if width.max(height) <= INLINE_LONG_EDGE
+        || width.max(height) > crate::raster::MAX_DIMENSION
+        || decoder.total_bytes() > crate::raster::MAX_ALLOC
+    {
+        return None;
+    }
+    let orientation = decoder.orientation().ok()?;
+    // EXIF 5–8 swap the axes. Keep panoramas at their natural size if
+    // shrinking would put them below Meowdown's 500px display-height cap
+    // and change the layout of a full-width note.
+    let (w, h) = if orientation.to_exif() >= 5 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    if h * INLINE_LONG_EDGE < w * 500 {
+        return None;
+    }
+    let mut preview = image::DynamicImage::from_decoder(decoder)
+        .ok()?
+        .thumbnail(INLINE_LONG_EDGE, INLINE_LONG_EDGE);
+    preview.apply_orientation(orientation);
+    crate::raster::encode_jpeg(&preview).ok()
 }
 
 /// A process-unique suffix for a staging file.
@@ -141,6 +182,30 @@ mod tests {
         let decoded = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (960, 640));
         assert_eq!(std::fs::read(&cache_file).unwrap(), jpeg);
+    }
+
+    #[test]
+    fn inline_photos_keep_their_orientation_and_only_large_jpegs_are_reencoded() {
+        use image::ImageEncoder;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut bytes = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
+        // Little-endian TIFF with a single orientation tag (6 = rotate 90°).
+        encoder
+            .set_exif_metadata(
+                b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec(),
+            )
+            .unwrap();
+        image::RgbImage::new(2000, 1000)
+            .write_with_encoder(encoder)
+            .unwrap();
+        let file = dir.path().join("inline.jpg");
+        let jpeg = render(&file, "image/jpeg", &bytes, Picture::Inline).unwrap();
+        let preview = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!((preview.width(), preview.height()), (800, 1600));
+        assert!(render(&file, "image/jpeg", &jpeg, Picture::Inline).is_none());
+        assert!(render(&file, "image/png", &png(2000, 800), Picture::Inline).is_none());
     }
 
     #[test]
@@ -239,6 +304,10 @@ mod tests {
         let image = dir.path().join("deck.pdf");
         std::fs::write(&image, letter_pdf()).unwrap();
         let card = cache_path(dir.path(), &image, Picture::Card).unwrap();
+        assert_ne!(
+            card,
+            cache_path(dir.path(), &image, Picture::Inline).unwrap()
+        );
         let first = cache_path(dir.path(), &image, Picture::PdfPage(1)).unwrap();
         let second = cache_path(dir.path(), &image, Picture::PdfPage(2)).unwrap();
         assert_ne!(card, first);

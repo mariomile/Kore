@@ -7,9 +7,9 @@ use std::io::Cursor;
 use crate::error::{AppError, AppResult};
 
 // Maximum decoded image width or height, in pixels.
-const MAX_DIMENSION: u32 = 8192;
+pub(crate) const MAX_DIMENSION: u32 = 8192;
 // Maximum memory the image decoder may allocate, in bytes.
-const MAX_ALLOC: u64 = 128 * 1024 * 1024;
+pub(crate) const MAX_ALLOC: u64 = 128 * 1024 * 1024;
 
 /// Decode, downscale to `max_dim` on the long edge, re-encode as JPEG. Pure —
 /// the unit tests exercise this without Tauri state.

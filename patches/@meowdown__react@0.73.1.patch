@@ -95,7 +95,7 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..b829b45ff386189154810198a90e91c5
 +export { type CodeBlockRenderOptions, type CodeBlockRenderer, type EditorHandle, type EditorMode, type EditorProps, type EditorStateSnapshot, type LightboxCloseOptions, type LightboxController, type LightboxFrameItem, type LightboxFrameProps, type LightboxImageItem, type LightboxImageProps, type LightboxItem, type LightboxRootProps, type LightboxVideoItem, type LightboxVideoProps, type LinkPreview, type LinkPreviewResolver, type MarkdownViewProps, type PendingReplacementResolveHandler, type ReactNodeViewComponent, type SelectionHint, type SelectionJSON, type SelectionMenuContext, type SelectionMenuItem, type SelectionMenuSearchHandler, type SlashMenuItem, type SlashMenuSearchHandler, type TagItem, type TagSearchHandler, type TaskClickHandler, type TaskClickPayload, type TimeFormat, type WikilinkHoverCardProps, type WikilinkItem, type WikilinkSearchHandler, type XPostResolver, type YouTubeVideoResolver, useEditor, useExtension, useKeymap };
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..a03d8926e6ca62b3d620609a707b20261dbc87b0 100644
+index dda0d22..9196e9d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -7,8 +7,9 @@ import { Selection, TextSelection } from "@prosekit/pm/state";
@@ -368,6 +368,63 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..a03d8926e6ca62b3d620609a707b2026
  			url: src,
  			resolver: resolveXPost ?? defaultResolveXPost,
  			mediaUrlProtocols: mediaUrlProtocols ?? null
+@@ -2411,8 +2482,9 @@ function PostEmbed(props) {
+ 		})
+ 	});
+ }
++import { pendingImageSize, rememberImageSize } from "@meowdown/core";
+ function ImagePreview(props) {
+-	const { src, alt, width, snapshot, resolveImageUrl, resolveXPost, mediaUrlProtocols, resolveYouTubeVideo, onImageClick, interactive } = props;
++	const { src, alt, width, height, snapshot, resolveImageUrl, resolveXPost, mediaUrlProtocols, resolveYouTubeVideo, onImageClick, interactive } = props;
+ 	const kind = matchEmbed(src);
+ 	if (kind) {
+ 		if (!interactive) return null;
+@@ -2428,11 +2500,15 @@ function ImagePreview(props) {
+ 	}
+ 	const url = (resolveImageUrl ?? defaultResolveImageUrl)(src);
+ 	if (!url) return null;
++	const pending = pendingImageSize(url, width, height);
+ 	return /* @__PURE__ */ jsx("span", {
+ 		className: "md-image-view-preview md-atom-view-preview",
+ 		"data-testid": "image-preview",
+ 		contentEditable: false,
+ 		children: /* @__PURE__ */ jsx("img", {
++			loading: "lazy",
++			decoding: "async",
++			onLoad: (event) => rememberImageSize(event.currentTarget),
+ 			src: url,
+ 			alt,
+ 			draggable: false,
+@@ -2445,18 +2521,19 @@ function ImagePreview(props) {
+ 					mod: isModEvent(event)
+ 				});
+ 			} : void 0,
+-			style: width == null ? void 0 : { width: `${width}px` }
++			style: pending ? { width: width ?? void 0, aspectRatio: "auto " + pending.ratio, "--md-image-pending-width": pending.width + "px" } : width == null ? void 0 : { width: `${width}px` }
+ 		})
+ 	});
+ }
+ function ImageView(props) {
+-	const { src, alt, width, snapshot, context, children } = props;
++	const { src, alt, width, height, snapshot, context, children } = props;
+ 	return /* @__PURE__ */ jsxs("span", {
+ 		className: "md-image-view md-atom-view",
+ 		children: [/* @__PURE__ */ jsx(ImagePreview, {
+ 			src,
+ 			alt,
+ 			width,
++			height,
+ 			snapshot,
+ 			resolveImageUrl: context.resolveImageUrl,
+ 			resolveXPost: context.resolveXPost,
+@@ -2657,6 +2734,7 @@ function wrapMark(mark, children, context) {
+ 				src: attrs.src,
+ 				alt: attrs.alt,
+ 				width: attrs.width,
++				height: attrs.height,
+ 				snapshot: attrs.snapshot,
+ 				context,
+ 				children
 diff --git a/dist/style.css b/dist/style.css
 index 7d739a383bc446d9a5305a906e21d5f30fd59b71..4b811f0bc1203592f52476fd96c8aae62cbbe555 100644
 --- a/dist/style.css

@@ -1562,6 +1562,13 @@ html:root {
      to iOS, which is where saving and sharing live. */
   -webkit-touch-callout: none;
 }
+/* Once the resize box knows its proportions it owns the layout. Leaving
+   the image in flow makes WebKit lay out the long note as each lazy image
+   arrives, even when the box stays the same size. */
+.kore-editor .md-image-resizable[data-aspect-ratio][data-width] > img {
+  position: absolute;
+  inset: 0;
+}
 /* A picture written on the same line as text (`- caption ![](a.png)`, the
    shape the iPhone's paste leaves) would sit inline on the text's baseline: a
    screenshot-tall line with the bullet stranded at its top and the words at its
@@ -2059,6 +2066,9 @@ html[data-sidebar-resizing] aside {
 /* A static picture takes the box of the editor's resizable image, which never
    outgrows its line and keeps a 2.5rem square while it has nothing to draw. */
 [data-static-day] .md-image-view-preview img {
+  /* A cached width is just a placeholder. Only a deliberate resize sets
+     inline width before load, so a replacement photo gets measured anew. */
+  width: var(--md-image-pending-width, auto);
   max-width: 100%;
   height: auto;
   object-fit: contain;

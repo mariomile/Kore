@@ -25,9 +25,8 @@ import { withDateLinks } from './static-day-dates'
  * - sync conflict markers and notes the editor opens read-only,
  * - a plain date in brackets (see `withDateLinks`),
  * - note and base embeds under the editor,
- * - embedded files, images with a stored size, code fences (collections,
- *   diagrams, link embeds), math, tables, callouts, raw HTML and attached
- *   files.
+ * - embedded files, code fences (collections, diagrams, link embeds), math,
+ *   tables, callouts, raw HTML and attached files.
  *
  * Returns the body to draw, or null when the day needs its editor.
  */
@@ -122,10 +121,11 @@ const UNSAFE = new RegExp(
 /**
  * `![alt](src "title")`, capturing the source: either `<in angle brackets>`
  * (spaces allowed) or bare, with one level of balanced parentheses, as in
- * `image (2).jpeg` written `image%20(2).jpeg`.
+ * `image (2).jpeg` written `image%20(2).jpeg`. Consume only the exact size
+ * comment Meowdown writes on resize. Any other HTML still trips UNSAFE.
  */
 const MARKDOWN_IMAGE =
-  /!\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g
+  /!\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)(?:<!-- \{"width":[1-9]\d*,"height":[1-9]\d*\} -->)?/g
 /** `![[target|size]]`, capturing what is inside. */
 const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g
 const REMOTE = /^https?:\/\//i

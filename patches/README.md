@@ -61,6 +61,11 @@ Kore patches the exact installed `@meowdown/core@0.74.1` and
 - `@meowdown/react`: Adds the host `renderCodeBlock` callback, atomic `updateCode`,
   and the custom code-block presentation styles.
 
+- Both image renderers request lazy loading and asynchronous decoding before
+  assigning the source. They reserve the aspect ratio from a resize comment
+  or a bounded in-memory cache of natural sizes. A plugin runs too late to
+  defer a request once the mark view has assigned the image source. Keep
+  the two hunks together until upstream handles this in both views.
 - Both: X post embeds render from a saved snapshot when the image comment
   holds one whose id matches the link, and the editor persists the first
   resolved X post into that comment (Meowdown did both only for YouTube).

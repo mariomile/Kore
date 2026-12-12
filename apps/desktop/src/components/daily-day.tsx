@@ -18,6 +18,7 @@ import { linkCardElement } from '@/editor/link-card-dom'
 import { MarkdownPreview } from '@/editor/markdown-preview'
 import type { NoteEditorHandle } from '@/editor/note-editor'
 import { cacheNoteContent, getCachedNoteContent } from '@/editor/note-content-cache'
+import { inlineImageUrl } from '@/editor/preview-image-url'
 import { editorImageSize, staticDayBody } from '@/editor/static-day'
 import { useAssetPersistence } from '@/editor/use-asset-persistence'
 import { usePostEmbedResolvers } from '@/editor/use-post-embed-resolvers'
@@ -323,7 +324,7 @@ function StaticDay({
     <div ref={hostRef} data-static-day="ready" className="relative">
       <MarkdownPreview
         content={body}
-        resolveImageUrl={resolveImageUrl}
+        resolveImageUrl={(src) => inlineImageUrl(resolveImageUrl(src))}
         interactive={false}
         postEmbeds={postEmbeds}
         dateFormat={dateFormat}

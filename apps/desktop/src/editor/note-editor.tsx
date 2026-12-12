@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { resourceUrl, errorMessage, type DateFormat, type TimeFormat } from '@kore/core'
 import { docToMarkdown } from '@meowdown/core'
+import { inlineImageUrl } from './preview-image-url'
 import { DateChips } from './date-chips'
 import { togglePageAtCaret } from './page-block-commands'
 import { replaceKeepingSelection } from './keep-selection'
@@ -573,7 +574,7 @@ export function NoteEditor({
   )
   const postEmbeds = usePostEmbedResolvers(embedsAllowed)
   const handleResolveImageUrl = useCallback(
-    (src: string) => latestRef.current.resolveImageUrl?.(src) ?? undefined,
+    (src: string) => inlineImageUrl(latestRef.current.resolveImageUrl?.(src)) ?? undefined,
     [],
   )
   const handleFilePaste = useCallback(

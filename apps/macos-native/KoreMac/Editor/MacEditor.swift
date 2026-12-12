@@ -15,6 +15,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
+    /// Lets the page change the text as a typed edit (undoable, saved the usual way).
+    var handle: EditorHandle? = nil
 
     func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
 
@@ -72,6 +74,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
+        handle?.session = session
         session.load()
         if focus {
             DispatchQueue.main.async {
@@ -230,6 +233,19 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         Perf.shared.end("save")
     }
 
+    /// Replaces the whole text with `change(text)` as one undoable edit.
+    func rewrite(_ change: (String) -> String) {
+        guard let view = textView, let storage = view.textStorage else { return }
+        let old = storage.string
+        let new = change(old)
+        guard new != old else { return }
+        let all = NSRange(location: 0, length: (old as NSString).length)
+        guard view.shouldChangeText(in: all, replacementString: new) else { return }
+        storage.replaceCharacters(in: all, with: new)
+        view.didChangeText()
+        flush()
+    }
+
     // MARK: Writes from elsewhere
 
     private func mtime() -> Date? {
@@ -253,4 +269,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         base = disk
         if disk != textView?.string { set(disk) }
     }
+}
+
+/// The page's way into its editor: set by the editor when it is made.
+final class EditorHandle {
+    weak var session: EditorSession?
+    func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
 }

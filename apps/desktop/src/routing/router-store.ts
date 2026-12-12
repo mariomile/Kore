@@ -1,6 +1,6 @@
 import type { CaretSelection } from '@/editor/arrival-caret'
 import { isMobileSurface } from '@/lib/platform-surface'
-import { onNoteMoved } from '@/lib/note-moves'
+import { onNoteMoved, withMovedPath } from '@/lib/note-moves'
 import { presentRoute } from './page-transition'
 import { normalizeRoute, routesEqual, type Route } from './route'
 
@@ -266,17 +266,17 @@ export function createRouterStore(initialRoute: Route = { kind: 'today' }): Rout
   }
 
   function followNoteMove(from: string, to: string): void {
-    const active = current()
-    if (active.route.kind === 'note' && active.route.path === from) {
+    if (withMovedPath(current().route, from, to) !== null) {
       revision += 1
     }
     let changed = false
     stack = stack.map((item) => {
-      if (item.route.kind === 'note' && item.route.path === from) {
-        changed = true
-        return { ...item, route: { kind: 'note' as const, path: to } }
+      const route = withMovedPath(item.route, from, to)
+      if (route === null) {
+        return item
       }
-      return item
+      changed = true
+      return { ...item, route }
     })
     if (changed) {
       emit()

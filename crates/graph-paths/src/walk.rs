@@ -17,8 +17,8 @@ use std::time::UNIX_EPOCH;
 use ignore::WalkBuilder;
 
 use crate::{
-    classify, evicted_logical_path, icloud_placeholder_target, is_dataless, may_contain_notes,
-    wire_path, GraphPathKind, ObsidianExclusions,
+    classify, evicted_logical_path, icloud_placeholder_target, is_dataless, wire_path,
+    GraphPathKind, ObsidianExclusions,
 };
 
 /// Per-directory ignore file for user-configured exclusions, same syntax and
@@ -61,7 +61,7 @@ pub struct FileEntry {
 pub struct FileCatalog {
     pub notes: Vec<FileEntry>,
     pub attachments: Vec<FileEntry>,
-    /// Visible graph-relative folder paths (excluding `assets/` and Obsidian-ignored folders).
+    /// Visible graph-relative folder paths (excluding Obsidian-ignored folders).
     pub dirs: Vec<String>,
     /// Entries the walk refused or failed to list: unreadable directories,
     /// unreadable metadata, symlinks, and default-pruned trees. Surfaced so
@@ -126,7 +126,7 @@ pub fn walk_catalog(root: &Path) -> FileCatalog {
             if entry.depth() > 0 {
                 if let Ok(rel) = entry.path().strip_prefix(root) {
                     if let Some(wire) = wire_path(rel) {
-                        if may_contain_notes(&wire) && !exclusions.excludes(&wire) {
+                        if !exclusions.excludes(&wire) {
                             catalog.dirs.push(wire);
                         }
                     }
@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_markdown_anywhere_and_prunes_reserved_and_hidden_trees() {
+    fn finds_markdown_anywhere_and_prunes_hidden_trees() {
         let dir = tempdir().unwrap();
         let root = dir.path();
         write(root, "README.md", "root");
@@ -275,7 +275,8 @@ mod tests {
         write(root, "daily/2026-06-09.md", "b");
         write(root, "templates/journal.md", "t");
         write(root, "Projects/deep/plan.md", "nested");
-        write(root, "assets/caption.md", "asset");
+        write(root, "assets/caption.md", "a note filed with attachments");
+        write(root, "assets/photo.png.kore.md", "the photo's description");
         write(root, "audio-memos/transcript.md", "audio");
         write(root, ".obsidian/plugin.md", "hidden");
         write(root, "Projects/.private/secret.md", "hidden");
@@ -292,9 +293,24 @@ mod tests {
             vec![
                 "Projects/deep/plan.md",
                 "README.md",
+                "assets/caption.md",
+                "audio-memos/transcript.md",
                 "daily/2026-06-09.md",
                 "notes/a.md",
                 "templates/journal.md",
+            ]
+        );
+        assert_eq!(
+            catalog.dirs,
+            vec![
+                "Media",
+                "Projects",
+                "Projects/deep",
+                "assets",
+                "audio-memos",
+                "daily",
+                "notes",
+                "templates",
             ]
         );
         let attachments: Vec<&str> = catalog

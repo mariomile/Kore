@@ -1,7 +1,7 @@
 //! Vault folder primitives: list, create, rename/move, trash, and reveal.
 //!
-//! Capability-only: every path is validated as a safe visible folder that can
-//! hold notes (`kore_graph_paths::may_contain_notes`), traversal-guarded via
+//! Capability-only: every path is validated as a safe visible folder
+//! (`kore_graph_paths::is_safe_visible`), traversal-guarded via
 //! [`super::resolve`], and pinned to the issuing graph `generation`. Policy
 //! (protected roots, session retargeting, index updates, link rewriting) lives
 //! in TypeScript.
@@ -24,7 +24,7 @@ use super::{
 };
 
 fn ensure_visible_folder_path(path: &str) -> AppResult<()> {
-    if kore_graph_paths::may_contain_notes(path) {
+    if kore_graph_paths::is_safe_visible(path) {
         return Ok(());
     }
     Err(AppError::traversal(format!("invalid folder path: {path}")))
@@ -189,7 +189,10 @@ mod tests {
         assert!(create_folder_at(root, "Active/Goals").is_err());
         assert!(create_folder_at(root, "../escape").is_err());
         assert!(create_folder_at(root, ".hidden").is_err());
-        assert!(create_folder_at(root, "assets/sub").is_err());
+        assert!(create_folder_at(root, "Active/.hidden").is_err());
+        // The attachments folder is a folder like any other.
+        create_folder_at(root, "assets/Scans").unwrap();
+        assert!(root.join("assets/Scans").is_dir());
 
         fs::write(root.join("Active/Goals/plan.md"), "# Plan\n").unwrap();
         assert!(move_folder_at(root, "Active/Goals", "Active/Goals/Nested").is_err());

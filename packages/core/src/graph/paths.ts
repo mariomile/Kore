@@ -29,9 +29,6 @@ export const ASSETS_DIR = 'assets'
 /** Audio-memo recordings live apart from pasted/dropped `assets/` files. */
 export const AUDIO_MEMOS_DIR = 'audio-memos'
 
-/** Root trees whose Markdown files are attachment metadata, never notes. */
-const RESERVED_NOTE_TREES = new Set([ASSETS_DIR, AUDIO_MEMOS_DIR])
-
 /**
  * Local attachment formats Kore can render or open: Obsidian-compatible
  * media plus common document, text, data, and archive formats. Never
@@ -264,6 +261,11 @@ export function descriptionPathFor(assetPath: string): string {
   return `${assetPath}${DESCRIPTION_SUFFIX}`
 }
 
+/** Does this path end the way a description file does, current or legacy? */
+function hasDescriptionSuffix(path: string): boolean {
+  return path.endsWith(DESCRIPTION_SUFFIX) || path.endsWith(LEGACY_DESCRIPTION_SUFFIX)
+}
+
 /**
  * Is this graph-relative path an asset under `assets/` (and not a managed
  * description file)? A coarse predicate — it does not check the file
@@ -271,11 +273,7 @@ export function descriptionPathFor(assetPath: string): string {
  * asset-description pass; precise eligibility is `isEligibleAssetPath`.
  */
 export function isAssetPath(path: string): boolean {
-  return (
-    path.startsWith(`${ASSETS_DIR}/`) &&
-    !path.endsWith(DESCRIPTION_SUFFIX) &&
-    !path.endsWith(LEGACY_DESCRIPTION_SUFFIX)
-  )
+  return path.startsWith(`${ASSETS_DIR}/`) && !hasDescriptionSuffix(path)
 }
 
 /**
@@ -302,9 +300,10 @@ export function isSafeVisibleGraphPath(path: string): boolean {
 /**
  * Classify a graph-relative wire path using the cross-platform discovery
  * policy (mirrored by `crates/graph-paths` and pinned by the shared fixture
- * corpus). Notes require an exactly lowercase `.md` suffix. Attachments match
- * their extension case-insensitively. Hidden, absolute, and traversal paths
- * fail closed, while Markdown may otherwise live at the root or any depth.
+ * corpus). Notes require an exactly lowercase `.md` suffix, and Markdown is a
+ * note wherever it lives except an asset's description (`assets/…/x.png.kore.md`,
+ * Plan 20), which is the asset's metadata. Attachments match their extension
+ * case-insensitively. Hidden, absolute, and traversal paths fail closed.
  */
 export function classifyGraphPath(path: string): GraphPathKind | null {
   if (!isSafeVisibleGraphPath(path)) {
@@ -321,8 +320,9 @@ export function classifyGraphPath(path: string): GraphPathKind | null {
     return null
   }
   const extension = filename.slice(extensionSeparator + 1)
-  if (extension === 'md' && !RESERVED_NOTE_TREES.has(asciiLowerCase(first))) {
-    return 'note'
+  if (extension === 'md') {
+    const description = asciiLowerCase(first) === ASSETS_DIR && hasDescriptionSuffix(filename)
+    return description ? null : 'note'
   }
   return ATTACHMENT_EXTENSIONS.has(asciiLowerCase(extension)) ? 'attachment' : null
 }
@@ -342,18 +342,6 @@ export function isNotePath(path: string): boolean {
 /** Is this graph-relative path a supported local attachment? */
 export function isAttachmentPath(path: string): boolean {
   return classifyGraphPath(path) === 'attachment'
-}
-
-/**
- * Can an eligible note exist below this graph-relative directory? Walkers use
- * this to prune hidden and reserved root trees before descending.
- */
-export function mayContainNotes(path: string): boolean {
-  if (!isSafeVisibleGraphPath(path)) {
-    return false
-  }
-  const first = path.split('/')[0]
-  return first !== undefined && !RESERVED_NOTE_TREES.has(asciiLowerCase(first))
 }
 
 /** Is this graph-relative path a note template (`.md` under the layout's templates folder)? */

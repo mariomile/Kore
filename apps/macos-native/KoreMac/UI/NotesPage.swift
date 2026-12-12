@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// All notes, a folder, a type or a tag: Tauri's notes page (all-notes/,
-/// folders/) on the Mac. A one-line title, then the notes as rows or cards,
-/// newest first; a folder shows its subfolders first.
+/// All notes, a folder, a type or a tag: Tauri's notes table
+/// (all-notes/all-notes-table.tsx). A toolbar, then Subject, Snippet, Types
+/// and Updated as columns under a hairline, newest first; a click picks a
+/// row for the rail's preview, a click on its subject or a double click
+/// opens it. Cards are the other layout.
 struct NotesPage: View {
     enum Scope: Hashable {
         case all
@@ -15,67 +17,65 @@ struct NotesPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @AppStorage("kore.mac.notesLayout") private var layout = "list"
+    @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary] = []
     @State private var filter = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: MacTokens.space6) {
-                header
-                if case .folder(let folder) = scope { subfolders(of: folder) }
-                if notes.isEmpty && store.loaded {
-                    EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
-                } else if layout == "cards" {
+        VStack(spacing: 0) {
+            toolbar
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .frame(height: 56)
+            if notes.isEmpty && store.loaded {
+                EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
+                Spacer()
+            } else if layout == "cards" {
+                ScrollView {
+                    if case .folder(let folder) = scope { subfolders(of: folder).padding(.bottom, MacTokens.space4) }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
                         ForEach(notes) { NoteCard(note: $0) }
                     }
-                } else {
-                    LazyVStack(spacing: 2) {
-                        ForEach(notes) { NoteRow(note: $0, showsFolder: showsFolder) }
-                    }
+                    .padding(.horizontal, NotesTable.inset)
+                    .padding(.vertical, MacTokens.space4)
                 }
+            } else {
+                NotesTable(notes: notes, folders: subfolderList)
             }
-            .padding(.horizontal, MacTokens.space8)
-            .padding(.vertical, MacTokens.space6)
-            .frame(maxWidth: 960)
-            .frame(maxWidth: .infinity)
         }
         .task(id: scope) {
             if case .tag(let tag) = scope { tagged = await store.notes(tagged: tag) }
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
-            HStack(spacing: MacTokens.space2) {
-                ForEach(Array(titleParts.enumerated()), id: \.offset) { i, part in
-                    if i > 0 { KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(MacTokens.textMuted) }
-                    Text(part)
-                        .font(MacTokens.font(MacTokens.textSubject, .semibold))
-                        .foregroundStyle(i == titleParts.count - 1 ? MacTokens.text : MacTokens.textMuted)
-                        .lineLimit(1)
-                }
+    @ViewBuilder private var toolbar: some View {
+        HStack(spacing: MacTokens.space2) {
+            if case .folder = scope {
+                FilterField(text: $filter)
+            } else {
+                Text(title)
+                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(1)
+                    .padding(.trailing, MacTokens.space2)
             }
-            Text("\(notes.count)")
-                .font(MacTokens.font(MacTokens.textSm))
-                .foregroundStyle(MacTokens.textMuted)
-                .monospacedDigit()
-            Spacer()
-            FilterField(text: $filter)
+            SortMenu(sort: $sort)
+            Spacer(minLength: MacTokens.space2)
             LayoutToggle(layout: $layout)
+            StripButton(icon: "Plus", help: "New note  ⌘N") {
+                if case .folder(let folder) = scope, let note = store.newNote(in: folder) { session.go(.note(note.path)) } else { session.newNote() }
+            }
         }
     }
 
-    private var titleParts: [String] {
+    private var title: String {
         switch scope {
-        case .all: ["All notes"]
-        case .folder(let f): f.split(separator: "/").map(String.init)
-        case .type(let key): [store.type(key)?.name ?? key]
-        case .tag(let tag): ["#" + tag]
+        case .all: "Notes"
+        case .folder(let f): (f as NSString).lastPathComponent
+        case .type(let key): store.type(key)?.name ?? key
+        case .tag(let tag): "#" + tag
         }
     }
-
-    private var showsFolder: Bool { if case .folder = scope { false } else { true } }
 
     private var scoped: [NoteSummary] {
         switch scope {
@@ -89,7 +89,13 @@ struct NotesPage: View {
     private var notes: [NoteSummary] {
         let q = filter.trimmingCharacters(in: .whitespaces)
         let list = q.isEmpty ? scoped : scoped.filter { $0.matches(q) }
+        if sort == "title" { return list.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending } }
         return list.sorted { $0.modified > $1.modified }
+    }
+
+    private var subfolderList: [String] {
+        if case .folder(let folder) = scope { return FolderTree.index(store.notes)[folder] ?? [] }
+        return []
     }
 
     @ViewBuilder private func subfolders(of folder: String) -> some View {
@@ -100,55 +106,177 @@ struct NotesPage: View {
                     FolderTile(folder: child, count: store.notes.filter { $0.folder == child || $0.folder.hasPrefix(child + "/") }.count)
                 }
             }
+            .padding(.horizontal, NotesTable.inset)
         }
     }
 }
 
-/// A note as a rounded row: title, one line of preview, folder and date.
-struct NoteRow: View {
+/// The notes as Tauri's table: a sticky header over hairline-free rows.
+struct NotesTable: View {
+    let notes: [NoteSummary]
+    var folders: [String] = []
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    /// The table's gutter (`pl-12`), where a row's select dot sits.
+    static let inset: CGFloat = 48
+    static let trailing: CGFloat = 28
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Types"), updated: Text("Updated"))
+                .font(MacTokens.font(MacTokens.textXs, .medium))
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.vertical, MacTokens.space3)
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(folders, id: \.self) { folder in
+                        FolderTableRow(folder: folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
+                    }
+                    ForEach(notes) { note in
+                        NoteTableRow(note: note)
+                    }
+                }
+                .padding(.bottom, MacTokens.space6)
+            }
+            .scrollIndicators(.automatic)
+        }
+    }
+
+    /// The grid every row follows (`ALL_NOTES_GRID`): subject up to 15rem,
+    /// snippet the rest, types 11rem and updated 6rem, both right-aligned.
+    static func columns<A: View, B: View, C: View, D: View>(subject: A, snippet: B, types: C, updated: D) -> some View {
+        HStack(spacing: MacTokens.space4) {
+            subject.frame(maxWidth: 240, alignment: .leading).layoutPriority(1)
+            snippet.frame(maxWidth: .infinity, alignment: .leading)
+            types.frame(width: 176, alignment: .trailing)
+            updated.frame(width: 96, alignment: .trailing)
+        }
+        .padding(.leading, inset)
+        .padding(.trailing, trailing)
+    }
+}
+
+/// One note in the table (all-notes-row.tsx).
+private struct NoteTableRow: View {
     let note: NoteSummary
-    var showsFolder = true
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
 
     var body: some View {
-        Button { session.go(.note(note.path)) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(note.displayTitle)
-                        .font(MacTokens.font(MacTokens.textSm, .medium))
-                        .foregroundStyle(MacTokens.text)
-                        .lineLimit(1)
-                    if !note.preview.isEmpty {
-                        Text(note.preview)
-                            .font(MacTokens.font(MacTokens.textXs))
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: MacTokens.space4)
-                if showsFolder && !note.folder.isEmpty {
-                    Text((note.folder as NSString).lastPathComponent)
-                        .font(MacTokens.font(MacTokens.text2xs))
-                        .foregroundStyle(MacTokens.textMuted)
-                        .lineLimit(1)
-                }
-                Text(RelativeDay.label(note.modified))
-                    .font(MacTokens.font(MacTokens.text2xs))
-                    .foregroundStyle(MacTokens.textMuted)
-                    .monospacedDigit()
-                    .frame(minWidth: 56, alignment: .trailing)
-            }
-            .padding(.horizontal, MacTokens.space3)
-            .padding(.vertical, MacTokens.space2)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
-            .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+        let selected = session.previewPath == note.path
+        NotesTable.columns(
+            subject: Text(note.displayTitle)
+                .font(MacTokens.font(MacTokens.textXs, .medium))
+                .foregroundStyle(selected ? MacTokens.accent : MacTokens.text)
+                .lineLimit(1)
+                .onTapGesture { session.go(.note(note.path)) },
+            snippet: Text(note.preview)
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
+                .lineLimit(1),
+            types: TagChips(tags: store.noteTags[note.path] ?? []),
+            updated: Text(RelativeDay.recency(note.modified))
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(MacTokens.textSecondary)
+                .monospacedDigit()
+        )
+        .frame(height: 48)
+        .background(selected ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : .clear)
+        .overlay(alignment: .leading) {
+            Circle()
+                .strokeBorder(MacTokens.accent, lineWidth: selected ? 0 : 1)
+                .background(Circle().fill(selected ? MacTokens.accent : .clear))
+                .frame(width: 8, height: 8)
+                .frame(width: NotesTable.inset)
+                .opacity(selected || hovering ? 1 : 0)
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { session.go(.note(note.path)) }
+        .onTapGesture { session.previewPath = selected ? nil : note.path }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
-        .draggable(note.path)
+    }
+}
+
+/// A subfolder, first in its folder's table.
+private struct FolderTableRow: View {
+    let folder: String
+    let count: Int
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        NotesTable.columns(
+            subject: HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: "Folder", size: 16).foregroundStyle(MacTokens.textSecondary)
+                Text((folder as NSString).lastPathComponent).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+            },
+            snippet: Text("\(count) note\(count == 1 ? "" : "s")").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted),
+            types: EmptyView(),
+            updated: EmptyView()
+        )
+        .frame(height: 48)
+        .background(hovering ? MacTokens.surfaceHover : .clear)
+        .contentShape(Rectangle())
+        .onTapGesture { session.go(.folder(folder)) }
+        .onHover { hovering = $0 }
+    }
+}
+
+/// A note's tags as Kore's option chips (tags/tag-chips.tsx): two at most,
+/// the rest folded into a count, each in its hashed colour.
+struct TagChips: View {
+    let tags: [String]
+    var max = 2
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(Array(tags.prefix(max)), id: \.self) { tag in
+                let color = OptionColor.hashed(tag)
+                Text(tag.split(separator: "/").last.map(String.init) ?? tag)
+                    .font(MacTokens.font(MacTokens.text2xs, .medium))
+                    .foregroundStyle(MacTokens.optionInk(color))
+                    .lineLimit(1)
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(MacTokens.optionWash(color)))
+            }
+            if tags.count > max {
+                Text("+\(tags.count - max)").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+            }
+        }
+    }
+}
+
+/// The table's sort (Last updated, Title), as a quiet pill menu.
+struct SortMenu: View {
+    @Binding var sort: String
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sort) {
+                Text("Last updated").tag("updated")
+                Text("Title").tag("title")
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: MacTokens.space1) {
+                Text(sort == "title" ? "Title" : "Last updated")
+                KoreIcon(name: "ChevronDown", size: 12)
+            }
+            .font(MacTokens.font(MacTokens.textXs, .medium))
+            .foregroundStyle(MacTokens.textSecondary)
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: 28)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 
@@ -243,12 +371,12 @@ struct FilterField: View {
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
-            TextField("Filter", text: $text)
+            TextField("Filter notes", text: $text)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacTokens.textXs))
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(width: 180, height: 28)
+        .frame(width: 176, height: 28)
         .background(Capsule().fill(MacTokens.surfaceHover))
     }
 }
@@ -298,6 +426,21 @@ struct EmptyState: View {
 
 /// "Today", "Yesterday", a weekday this week, else a short date.
 enum RelativeDay {
+    /// Kore's recency label (`formatRecencyLabel`): `6:21pm` today,
+    /// Yesterday, `Dec 9` this year, `Dec 9, 2025` before.
+    static func recency(_ date: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "h:mma"
+            return f.string(from: date).lowercased()
+        }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        if cal.component(.year, from: date) == cal.component(.year, from: now) { return date.formatted(.dateTime.month(.abbreviated).day()) }
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
     static func label(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }

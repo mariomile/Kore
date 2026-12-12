@@ -384,7 +384,7 @@ struct AskSubject {
     let note: NoteSummary?
     let folder: String?
 
-    init?(route: MacRoute, store: VaultStore) {
+    @MainActor init?(route: MacRoute, store: VaultStore) {
         switch route {
         case .note(let path):
             key = "note:" + path; noun = "note"; folder = nil

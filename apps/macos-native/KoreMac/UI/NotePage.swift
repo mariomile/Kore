@@ -36,6 +36,13 @@ struct NotePage: View {
                   handle: handle)
             .navigationTitle(summary.displayTitle)
             .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
+            // The editor's first text lands while the view is being made, when
+            // SwiftUI drops state changes: read the head once here as well.
+            .onAppear {
+                guard let text = try? store.vault.read(path) else { return }
+                appearance = NoteAppearance(text)
+                opensWithTitle = NotePage.opensWithHeading(text)
+            }
     }
 
     private var summary: NoteSummary {

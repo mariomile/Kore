@@ -91,7 +91,7 @@ export function MobileNotesHome(): ReactElement {
           </div>
           <div className={CARD_CLASS}>
             {places.length === 0 ? (
-              <p className="px-3 pt-3 pb-1 text-[15px] text-text-muted">
+              <p className="px-2 pt-3 pb-1 text-[15px] text-text-muted">
                 Keep the folders and types you open most here.
               </p>
             ) : (

@@ -43,15 +43,16 @@ struct GraphPage: View {
             Text("Graph")
                 .font(MacTokens.font(MacTokens.textBase, .semibold))
                 .foregroundStyle(MacTokens.text)
+                .fixedSize()
             if let map {
                 Text("\(map.nodes.count) note\(map.nodes.count == 1 ? "" : "s") · \(map.edges.count) link\(map.edges.count == 1 ? "" : "s")")
                     .font(MacTokens.font(MacTokens.textXs))
                     .foregroundStyle(MacTokens.textSecondary)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .fixedSize()
             }
             Spacer(minLength: MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Highlight", width: 120)
+            FilterField(text: $highlight, placeholder: "Highlight", width: 104)
             Toggle(isOn: $daily) {
                 Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)
             }
@@ -123,8 +124,8 @@ struct GraphPage: View {
     private struct Fit { let scale: CGFloat; let origin: CGPoint }
 
     private func fitting(_ map: GraphMap, in size: CGSize) -> Fit {
-        let pad: CGFloat = 56
-        let side = max(1, min(size.width, size.height) - 2 * pad)
+        // Room for the widest labels on the sides, a dot and a line on top and bottom.
+        let side = max(1, min(size.width - 200, size.height - 96))
         let scale = side * zoom
         return Fit(scale: scale, origin: CGPoint(x: size.width / 2 + offset.width, y: size.height / 2 + offset.height))
     }
@@ -228,7 +229,8 @@ struct GraphMap: Sendable {
                 let dx = nodes[a].position.x - nodes[b].position.x
                 let dy = nodes[a].position.y - nodes[b].position.y
                 let d = max(1e-4, (dx * dx + dy * dy).squareRoot())
-                let f = d * d / k
+                // Springs three times the repulsion's reach, as Tauri's map spaces linked notes.
+                let f = d * d / (k * 3)
                 move[a].x -= dx / d * f; move[a].y -= dy / d * f
                 move[b].x += dx / d * f; move[b].y += dy / d * f
             }

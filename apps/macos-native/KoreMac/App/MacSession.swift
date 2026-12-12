@@ -21,6 +21,16 @@ enum MacRoute: Hashable {
         default: false
         }
     }
+
+    /// A page the details column describes: a note or a day. Lists have
+    /// nothing to add there, so they keep the full width (Tauri's
+    /// page-aware right sidebar, #917).
+    var hasDetails: Bool {
+        switch self {
+        case .today, .day, .note: true
+        default: false
+        }
+    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its

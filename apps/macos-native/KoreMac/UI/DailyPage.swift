@@ -50,6 +50,8 @@ struct DayHeader: View {
             .padding(2)
             .background(Capsule().fill(MacTokens.surfaceHover))
         }
+        // The day's first heading sits a block below the date, not on it.
+        .padding(.bottom, MacTokens.space5)
     }
 
     private func step(_ icon: String, _ help: String, by days: Int) -> some View {

@@ -243,10 +243,13 @@ struct SettingsSheet: View {
 
     var body: some View {
         if let pushed {
-            // On the Daily stack: the system back button, as Tauri. The pages
-            // under it follow a theme change once it is popped (TodayScreen).
+            // On the Daily stack, as Tauri. The pages under it follow a theme
+            // change once it is popped (TodayScreen).
+            // The note's own Back (Tauri #976: one back button everywhere).
             list
                 .toolbar(.visible, for: .navigationBar)
+                .navigationBarBackButtonHidden(true)
+                .toolbar { ToolbarItem(placement: .topBarLeading) { BackHistoryButton() } }
                 .environment(\.closeSettings, pushed)
         } else {
             NavigationStack(path: $path) {
@@ -343,7 +346,7 @@ struct SettingsSheet: View {
 
     /// Notes, then where they live (mobile/screens/settings.tsx).
     private var vaultDetail: String {
-        [("\(store.notes.count) notes"), session.entry?.storageLabel].compactMap { $0 }.joined(separator: " · ")
+        [noteCountLabel(store.notes.count), session.entry?.storageLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
     @ViewBuilder private var found: some View {

@@ -122,8 +122,11 @@ struct KoreNativeApp: App {
                 // A voice memo in progress: a pill above the tab bar.
                 .overlay(alignment: .bottom) {
                     if !keyboard.visible, !blocks.active {
-                        AudioMemoPill()
-                            .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
+                        VStack(spacing: Tokens.space2) {
+                            FirstReadPill(progress: store.firstReadShown)
+                            AudioMemoPill()
+                        }
+                        .padding(.bottom, (bar.hidden ? 0 : KoreTabBar.clearance) + Tokens.space2)
                     }
                 }
                 .id(appearance.revision)
@@ -172,6 +175,19 @@ struct KoreNativeApp: App {
                     }
                 }
                 .animation(.snappy, value: announcement)
+                // A link that can't open yet says why (Tauri #968).
+                .overlay(alignment: .bottom) {
+                    if let notice = inbox.notice {
+                        GlassToast(text: notice, icon: "Info")
+                            .environment(\.tabBarClearance, keyboard.visible ? 0 : KoreTabBar.clearance)
+                            .id(notice)
+                            .task(id: notice) {
+                                try? await Task.sleep(for: .seconds(4))
+                                if inbox.notice == notice { withAnimation(.snappy) { inbox.notice = nil } }
+                            }
+                    }
+                }
+                .animation(.snappy, value: inbox.notice)
                 .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
                 .fullScreenCover(isPresented: $showSearch) {
                     GlobalSearchSheet { note in

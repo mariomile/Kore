@@ -438,6 +438,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     // MARK: Callouts and tables
 
     static let calloutIconSize: CGFloat = 18
+    /// Tauri's `0.6em` around a quote or callout (and a callout's padding).
+    static var blockMargin: CGFloat { (Tokens.bodySize * 0.6).rounded() }
 
     /// The kind's ink.
     static func calloutTone(_ kind: String) -> UIColor {
@@ -473,8 +475,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         p.tailIndent = -Tokens.space4
         p.lineHeightMultiple = 1.15
         p.paragraphSpacing = 2
-        if callout.first { p.paragraphSpacingBefore = Tokens.space3 }
-        if callout.last { p.paragraphSpacing = Tokens.space3 }
+        // Tauri's 0.6em padding inside and 0.6em margin outside, 1em
+        // (space4) at the sides.
+        if callout.first { p.paragraphSpacingBefore = Self.blockMargin * 2 }
+        if callout.last { p.paragraphSpacing = Self.blockMargin * 2 }
         s.addAttribute(.paragraphStyle, value: p, range: line)
         let lineText = text.substring(with: content)
         let local = NSRange(location: 0, length: content.length)
@@ -713,14 +717,21 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
 
         if let m = Self.quote.firstMatch(in: lineText, range: local) {
-            // Quotes read as quieter, indented prose: no side bar (house rule).
+            // Tauri's quote: muted prose 1em in, a 2pt accent-soft rule down
+            // the left, 0.6em above and below the whole quote.
+            let isQuote = { (r: NSRange) in Self.quote.firstMatch(in: text.substring(with: r), range: NSRange(location: 0, length: r.length)) != nil }
+            let first = line.location == 0 || !isQuote(text.paragraphRange(for: NSRange(location: line.location - 1, length: 0)))
+            let end = NSMaxRange(text.paragraphRange(for: line))
+            let last = end >= text.length || !isQuote(text.paragraphRange(for: NSRange(location: end, length: 0)))
             let p = NSMutableParagraphStyle()
             p.firstLineHeadIndent = Tokens.space4
             p.headIndent = Tokens.space4
             p.lineHeightMultiple = lineMultiple
-            p.paragraphSpacing = blockGap
+            if first { p.paragraphSpacingBefore = Self.blockMargin }
+            p.paragraphSpacing = last ? Self.blockMargin : 0
             s.addAttributes([.foregroundColor: Tokens.textSecondary, .font: body], range: line)
             s.addAttribute(.paragraphStyle, value: p, range: line)
+            s.addAttribute(.koreCard, value: CardPart(first: first, last: last, rule: true), range: line)
             marker(s, at(m.range), active: active)
             styleInline(s, lineText, line, active: active)
             return
@@ -1532,8 +1543,10 @@ final class CardPart: NSObject {
     /// A table row's column edges inside the grid, from the text column's
     /// left edge (empty while the row shows its raw pipes).
     let columns: [CGFloat]
+    /// A plain quote's line: Tauri's 2pt accent-soft rule down the left.
+    let rule: Bool
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = []) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], rule: Bool = false) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -1541,6 +1554,7 @@ final class CardPart: NSObject {
         self.label = label
         self.grid = grid
         self.columns = columns
+        self.rule = rule
     }
 }
 
@@ -1885,10 +1899,22 @@ final class MarkerFragment: NSTextLayoutFragment {
         let traits = host?.traitCollection ?? UITraitCollection.current
         // From the text column's left edge, whatever this fragment's own indent.
         var height = layoutFragmentFrame.height
+        if card.rule {
+            // A quote's rule runs the height of its lines, joined across them.
+            // On whole pixels, so one line's rule meets the next one's.
+            let scale = host?.window?.screen.scale ?? traits.displayScale
+            let snap = { (y: CGFloat) in ((self.layoutFragmentFrame.minY + y) * scale).rounded() / scale - self.layoutFragmentFrame.minY }
+            let top = snap(card.first ? (textLineFragments.first?.typographicBounds.minY ?? 0) : 0)
+            let bottom = snap(card.last ? (textLineFragments.last?.typographicBounds.maxY ?? height) : height) + (card.last ? 0 : 1)
+            // Opaque, so the pixel two lines share draws once.
+            Self.over(Tokens.accentSoft.resolvedColor(with: traits), Tokens.surfaceApp.resolvedColor(with: traits)).setFill()
+            UIRectFill(CGRect(x: point.x + columnLeft, y: point.y + top, width: 2, height: bottom - top))
+            return
+        }
         // The note's last paragraph carries the page's empty end in its
         // frame: a card that ends the note stops under its last line.
         if card.last, let line = textLineFragments.last {
-            let padded = line.typographicBounds.maxY + Tokens.space4
+            let padded = line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
             // A snippet's last paragraph has no spacing in its frame: the
             // card keeps its padding all the same.
             height = (host as? NoteTextView)?.solidCards == true ? padded : min(height, padded)
@@ -1900,7 +1926,11 @@ final class MarkerFragment: NSTextLayoutFragment {
         let top = snap(layoutFragmentFrame.minY) - layoutFragmentFrame.minY
         let bottom = snap(layoutFragmentFrame.minY + height) - layoutFragmentFrame.minY
         let solid = (host as? NoteTextView)?.solidCards == true
-        let rect = CGRect(x: point.x + columnLeft, y: point.y + top, width: textWidth, height: bottom - top + (solid && !card.last ? 1 : 0))
+        // A callout keeps its 0.6em margin above, outside the tint.
+        let margin = card.tone != nil && card.first ? MarkdownStyler.blockMargin : 0
+        // A callout's slices are opaque and overlap a pixel: no seam between lines.
+        let overlap = (solid || card.tone != nil) && !card.last ? 1 : 0
+        let rect = CGRect(x: point.x + columnLeft, y: point.y + top + margin, width: textWidth, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {
             // Tauri's table grid: the outline, a rule under every row, and
             // the column edges.
@@ -1919,19 +1949,16 @@ final class MarkerFragment: NSTextLayoutFragment {
             return
         }
         let tone = card.tone?.resolvedColor(with: traits)
-        // A callout is Tauri's: a 3pt bar of its ink down the left, a 9%
-        // wash of it, rounded only on the right. Other cards round all four.
+        // A callout is Tauri's (#980): a 9% wash of its ink, radius-md on
+        // every corner and no bar; its icon and title carry the kind. Other
+        // cards are one surface step up, rounded at radius-xl.
         var corners: UIRectCorner = []
-        if card.first { corners.formUnion(tone == nil ? [.topLeft, .topRight] : [.topRight]) }
-        if card.last { corners.formUnion(tone == nil ? [.bottomLeft, .bottomRight] : [.bottomRight]) }
-        let radius = tone == nil ? Tokens.radiusXl : Tokens.radiusLg
+        if card.first { corners.formUnion([.topLeft, .topRight]) }
+        if card.last { corners.formUnion([.bottomLeft, .bottomRight]) }
+        let radius = tone == nil ? Tokens.radiusXl : Tokens.radiusMd
         let wash = tone?.withAlphaComponent(0.09) ?? Tokens.surfaceHover.resolvedColor(with: traits)
-        (solid ? Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)) : wash).setFill()
+        (solid || tone != nil ? Self.over(wash, Tokens.surfaceApp.resolvedColor(with: traits)) : wash).setFill()
         UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius)).fill()
-        if let tone {
-            tone.setFill()
-            UIRectFill(CGRect(x: rect.minX, y: rect.minY, width: 3, height: rect.height))
-        }
         guard let tone, card.icon != nil || card.label != nil, let line = textLineFragments.first else { return }
         let bounds = line.typographicBounds
         let baseline = point.y + bounds.minY + line.glyphOrigin.y

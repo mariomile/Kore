@@ -383,7 +383,12 @@ final class KeyboardWatch {
                 self.visible = false
             })
         }
-        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardUp = true })
+        // A field that posts no editing notification (the search pill) still
+        // raises the keyboard.
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keyboardUp = true
+            self?.visible = true
+        })
         tokens.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
             self?.keyboardUp = false
             self?.visible = false

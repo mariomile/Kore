@@ -239,9 +239,11 @@ extension Vault {
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
         var paths: [(path: String, modified: Date)] = []
-        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+        for case let url as URL in walker {
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            guard VaultPath.isNote(path) else { continue }
             let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
-            paths.append((String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1)), modified))
+            paths.append((path, modified))
         }
         return paths
     }

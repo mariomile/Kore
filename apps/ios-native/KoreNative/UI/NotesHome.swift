@@ -184,7 +184,7 @@ private struct PlaceRow: View {
 }
 
 /// "1 note" / "212 notes", as Tauri's rows.
-private func noteCountLabel(_ count: Int) -> String {
+func noteCountLabel(_ count: Int) -> String {
     "\(count.formatted()) \(count == 1 ? "note" : "notes")"
 }
 
@@ -227,12 +227,12 @@ struct NotesHomeList: View {
             .padding(.bottom, Tokens.space1)
             Card {
                 if empty {
-                    // On the text edge of the row it explains (Add folder or type).
+                    // On the left edge of the row tile below it (Tauri #967).
                     Text("Keep the folders and types you open most here.")
                         .font(.inter(15))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, Tokens.textLeading - Tokens.cardInset)
+                        .padding(.leading, Tokens.rowPadding)
                         .padding(.trailing, Tokens.rowPadding)
                         .padding(.top, Tokens.space3)
                 }
@@ -472,6 +472,9 @@ struct FolderTreeView: View {
     @Binding var expanded: Set<String>
     let open: (String) -> Void
     @Environment(VaultStore.self) private var store
+    /// Folders that hold attachments, so one with only PDFs (`assets`)
+    /// shows too (Tauri #984).
+    @State private var fileFolders: [String] = []
 
     private struct Node: Identifiable {
         let path: String
@@ -481,6 +484,13 @@ struct FolderTreeView: View {
     }
 
     var body: some View {
+        content.task {
+            let vault = store.vault
+            fileFolders = await Task.detached(priority: .utility) { Array(Set(vault.files().map(\.folder).filter { !$0.isEmpty })) }.value
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let nodes = tree
         let roots = (nodes[""]?.children ?? []).sorted(by: order)
         if roots.isEmpty {
@@ -500,21 +510,23 @@ struct FolderTreeView: View {
         (a as NSString).lastPathComponent.localizedStandardCompare((b as NSString).lastPathComponent) == .orderedAscending
     }
 
-    /// Folders from the note paths, each counting the notes below it.
+    /// Folders from the note and attachment paths, each counting the notes below it.
     private var tree: [String: Node] {
         var nodes: [String: Node] = ["": Node(path: "")]
-        for note in store.notes where !note.folder.isEmpty {
+        func add(_ folder: String, counts: Bool) {
             var path = ""
-            for segment in note.folder.split(separator: "/") {
+            for segment in folder.split(separator: "/") {
                 let parent = path
                 path = path.isEmpty ? String(segment) : path + "/" + segment
                 if nodes[path] == nil {
                     nodes[path] = Node(path: path)
                     nodes[parent]?.children.append(path)
                 }
-                nodes[path]?.count += 1
+                if counts { nodes[path]?.count += 1 }
             }
         }
+        for note in store.notes where !note.folder.isEmpty { add(note.folder, counts: true) }
+        for folder in fileFolders { add(folder, counts: false) }
         return nodes
     }
 

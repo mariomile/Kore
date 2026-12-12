@@ -19,16 +19,18 @@ struct FolderPeek: Equatable {
     }
 
     /// The direct subfolders of `parent` ("" for the vault's top), sorted by
-    /// name, each with its peek.
-    static func children(of parent: String, notes: [NoteSummary], peek: Int = 3) -> [FolderPeek] {
+    /// name, each with its peek. `fileFolders`, the folders that hold
+    /// attachments, adds one with only PDFs at zero notes (Tauri #984).
+    static func children(of parent: String, notes: [NoteSummary], fileFolders: [String] = [], peek: Int = 3) -> [FolderPeek] {
         let prefix = parent.isEmpty ? "" : parent + "/"
         var members: [String: [NoteSummary]] = [:]
         var subfolders: [String: Set<String>] = [:]
-        for note in notes where !note.folder.isEmpty && note.folder.hasPrefix(prefix) && note.folder != parent {
-            let parts = note.folder.dropFirst(prefix.count).split(separator: "/")
+        let folders = notes.map { ($0.folder, Optional($0)) } + fileFolders.map { ($0, nil as NoteSummary?) }
+        for (folder, note) in folders where !folder.isEmpty && folder.hasPrefix(prefix) && folder != parent {
+            let parts = folder.dropFirst(prefix.count).split(separator: "/")
             guard let first = parts.first else { continue }
             let child = prefix + first
-            members[child, default: []].append(note)
+            members[child, default: []].append(contentsOf: note.map { [$0] } ?? [])
             if parts.count > 1 { subfolders[child, default: []].insert(String(parts[1])) }
         }
         return members.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { child in

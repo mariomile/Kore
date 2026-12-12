@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import type { AllNotesSort, OpenedAtByPath } from '@kore/core'
-import { onNoteMoved } from '@/lib/note-moves'
+import { movedPath, onNoteMoved } from '@/lib/note-moves'
 import type { Route } from '@/routing/route'
 import { useGraph } from '@/providers/graph-provider'
 
@@ -75,18 +75,20 @@ export function recordNoteOpen(vault: string, path: string, now: number = Date.n
   commit(vault, next)
 }
 
-/** Carry `from`'s open time over to `to` after a rename or move. */
+/** Carry open times over after `from` (a file or a folder) moved to `to`. */
 export function moveNoteOpen(vault: string, from: string, to: string): void {
   const current = load().get(vault)
-  const openedAt = current?.get(from)
-  if (current === undefined || openedAt === undefined) {
+  if (
+    current === undefined ||
+    ![...current.keys()].some((path) => movedPath(path, from, to) !== null)
+  ) {
     return
   }
-  // Rebuilt in order so the moved entry keeps its place among the opens.
+  // Rebuilt in order so a moved entry keeps its place among the opens.
   commit(
     vault,
     new Map(
-      [...current].map(([path, at]): [string, number] => (path === from ? [to, at] : [path, at])),
+      [...current].map(([path, at]): [string, number] => [movedPath(path, from, to) ?? path, at]),
     ),
   )
 }

@@ -48,7 +48,7 @@ jobs:
       # the master this branch contains, so the two differ by this change only.
       - name: Build the bench bundle of master
         env:
-          BEFORE: ce4d3ca081a24f96d008facb5d7667c3eef3c7b2
+          BEFORE: da6d64302d18724a4f0826e09b1ced6dfdd0de87
         run: |
           git fetch --depth 1 origin "$BEFORE"
           git worktree add "$RUNNER_TEMP/before" FETCH_HEAD

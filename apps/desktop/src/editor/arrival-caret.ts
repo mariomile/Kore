@@ -40,8 +40,9 @@ export function resolveArrivalCaret(doc: ProseMirrorNode, caret: ArrivalCaret): 
  * Put the caret at `caret`. The title end never scrolls: a page Back returns
  * to without a saved caret keeps whatever offset it restored. A saved caret
  * scrolls into view only when it is off screen, so a page whose offset came
- * back shows it where it was, and one whose offset did not (a note remounted
- * cold) does not leave the caret out of sight.
+ * back shows it where it was, and one whose offset is gone (the note is
+ * shorter than it was) does not leave the caret out of sight. A note built
+ * again from nothing has its offset put back after this, by `ScrollRestored`.
  */
 export function placeArrivalCaret(view: EditorView, caret: ArrivalCaret): void {
   const tr = view.state.tr

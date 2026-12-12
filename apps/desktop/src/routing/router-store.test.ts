@@ -121,4 +121,25 @@ describe('createRouterStore', () => {
     store.saveCaret(second, { path: 'b.md', selection: caret.selection })
     expect(store.savedCaret(second)).toBeNull()
   })
+
+  it("brings a note's caret back with its tab, whatever became of its entry", () => {
+    const store = createRouterStore()
+    const caret = { path: 'a.md', selection: { type: 'text', anchor: 4, head: 4 } }
+    store.navigate({ kind: 'note', path: 'a.md' })
+    const left = store.getSnapshot().entryId
+    store.back()
+    store.navigate({ kind: 'search', query: 'x' }) // truncates a.md's entry
+    store.saveCaret(left, caret) // its page goes away later, as it leaves the warm set
+
+    store.navigate({ kind: 'note', path: 'a.md' }, { restoreSurface: true })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toEqual(caret)
+
+    // Arriving any other way starts the note fresh, and its tab stays fresh.
+    store.navigate({ kind: 'search', query: 'x' })
+    store.navigate({ kind: 'note', path: 'a.md' })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toBeNull()
+    store.navigate({ kind: 'search', query: 'x' })
+    store.navigate({ kind: 'note', path: 'a.md' }, { restoreSurface: true })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toBeNull()
+  })
 })

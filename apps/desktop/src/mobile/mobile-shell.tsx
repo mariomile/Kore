@@ -134,7 +134,7 @@ export function MobileShell(): ReactElement {
     if (currentDailyRoute !== null) {
       return
     }
-    navigate(lastDailyRoute, { restoreSurfaceScroll: true })
+    navigate(lastDailyRoute, { restoreSurface: true })
   }
 
   return (

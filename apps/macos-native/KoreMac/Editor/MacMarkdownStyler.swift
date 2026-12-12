@@ -315,6 +315,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             if r.location > range.location { s.addAttribute(.kern, value: side, range: NSRange(location: r.location - 1, length: 1)) }
             s.addAttribute(.kern, value: side, range: NSRange(location: NSMaxRange(r) - 1, length: 1))
         }
+        // A chip that shows a label in place of its text: the text turns
+        // clear and its last character's kern makes the run as wide as the
+        // label, which `MacMarkerFragment` draws in the pill.
+        func fitLabel(_ s: NSTextStorage, _ r: NSRange) {
+            guard let label = s.attribute(.macChipLabel, at: r.location, effectiveRange: nil) as? String,
+                  let font = s.attribute(.font, at: r.location, effectiveRange: nil) as? NSFont else { return }
+            let raw = (s.attributedSubstring(from: NSRange(location: r.location, length: r.length - 1)).string as NSString).size(withAttributes: [.font: font]).width
+                + (s.attributedSubstring(from: NSRange(location: NSMaxRange(r) - 1, length: 1)).string as NSString).size(withAttributes: [.font: font]).width
+            let wanted = (label as NSString).size(withAttributes: [.font: font]).width
+            s.addAttribute(.kern, value: MacChip.padding + wanted - raw, range: NSRange(location: NSMaxRange(r) - 1, length: 1))
+            if r.length > 1 { s.addAttribute(.kern, value: 0, range: NSRange(location: r.location, length: r.length - 1)) }
+        }
         for (regex, kind) in Self.rules {
             for m in regex.matches(in: string, range: range) {
                 let r = m.range
@@ -331,9 +343,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     let target = (text.substring(with: inner).split(separator: "|", maxSplits: 1).first).map(String.init) ?? ""
                     let pipe = (text.substring(with: inner) as NSString).range(of: "|")
                     let shown = pipe.location == NSNotFound ? inner : NSRange(location: inner.location + pipe.location + 1, length: inner.length - pipe.location - 1)
-                    s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macLink: target, .cursor: NSCursor.pointingHand], range: shown)
                     hide(NSRange(location: r.location, length: shown.location - r.location))
                     hide(NSRange(location: NSMaxRange(shown), length: NSMaxRange(r) - NSMaxRange(shown)))
+                    if !active, pipe.location == NSNotFound, let day = Self.isoDay(target) {
+                        // A linked day reads as Tauri's date chip, `Sun, Dec 13`.
+                        dayChip(s, shown, label: Self.chipLabel(day), target: target, base: base)
+                        pad(shown)
+                        fitLabel(s, shown)
+                        continue
+                    }
+                    s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macLink: target, .cursor: NSCursor.pointingHand], range: shown)
                 case .link:
                     guard free(r) else { continue }
                     taken.append(r)
@@ -363,6 +382,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macChip: MacChip.accent.rawValue,
+                                     .font: MacTokens.inter(base.pointSize * 0.875),
                                      .macTag: text.substring(with: NSRange(location: r.location + 1, length: r.length - 1))], range: r)
                     pad(r)
                 case .date:
@@ -381,6 +401,32 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 }
             }
         }
+    }
+
+    private func dayChip(_ s: NSTextStorage, _ r: NSRange, label: String, target: String, base: NSFont) {
+        s.addAttributes([.foregroundColor: NSColor.clear, .font: MacTokens.inter(base.pointSize * 0.875),
+                         .macChip: MacChip.neutral.rawValue, .macChipLabel: label,
+                         .macLink: target, .cursor: NSCursor.pointingHand], range: r)
+    }
+
+    private static let iso: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    static func isoDay(_ s: String) -> Date? {
+        s.count == 10 ? iso.date(from: s) : nil
+    }
+
+    /// Tauri's date chip label: `Sun, Dec 13`, with the year when it is not this one.
+    static func chipLabel(_ day: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        let sameYear = Calendar.current.isDate(day, equalTo: Date(), toGranularity: .year)
+        f.dateFormat = sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+        return f.string(from: day)
     }
 
     // MARK: Line kinds
@@ -449,6 +495,8 @@ extension NSAttributedString.Key {
     static let macTag = NSAttributedString.Key("app.kore.mac.tag")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
+    /// On a chip that reads as another text (a linked day): the label drawn in it.
+    static let macChipLabel = NSAttributedString.Key("app.kore.mac.chipLabel")
     /// On a task's marker: the line's start, for a click on the box.
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
 }

@@ -50,9 +50,11 @@ final class MacMarkerFragment: NSTextLayoutFragment {
     private func drawChips(at point: CGPoint, in context: CGContext) {
         guard let string = (textElement as? NSTextParagraph)?.attributedString else { return }
         var fills: [MacChip: CGColor] = [:]
+        var ink = NSColor.labelColor
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             fills[.accent] = MacTokens.ns(.accentSoft).cgColor
             fills[.neutral] = MacTokens.chipNS.cgColor
+            ink = MacTokens.ns(.text)
         }
         let font = MacTokens.inter(MacMarkdownStyler.bodySize)
         string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
@@ -69,6 +71,15 @@ final class MacMarkerFragment: NSTextLayoutFragment {
                 context.setFillColor(fill)
                 context.addPath(CGPath(roundedRect: rect, cornerWidth: MacChip.radius, cornerHeight: MacChip.radius, transform: nil))
                 context.fillPath()
+                if let label = string.attribute(.macChipLabel, at: range.location, effectiveRange: nil) as? String,
+                   let chipFont = string.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont {
+                    let attributed = NSAttributedString(string: label, attributes: [.font: chipFont, .foregroundColor: ink])
+                    let origin = CGPoint(x: point.x + x0 + MacChip.padding, y: point.y + baseline - chipFont.ascender)
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+                    attributed.draw(at: origin)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
             }
         }
     }

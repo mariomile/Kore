@@ -36,7 +36,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Sync
         group: Shared
-      - path: ../ios-native/KoreNative/Chat/Keychain.swift
+      # Chat: the providers, the vault tools and the conversation model.
+      - path: ../ios-native/KoreNative/Chat
         group: Shared
       - path: ../ios-native/KoreNative/Connectors
         group: Shared
@@ -68,6 +69,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Kore Native
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Kore listens while you dictate to the chat or record a memo.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Kore turns what you say into text in the note or the chat.
         INFOPLIST_KEY_NSHumanReadableCopyright: Kore
         # Like the Tauri app: Developer ID, outside the App Store, so the vault
         # is a plain folder on disk with no sandbox in between.

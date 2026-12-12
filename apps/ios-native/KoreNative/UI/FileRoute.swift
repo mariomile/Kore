@@ -6,6 +6,8 @@ enum FileRoute: Hashable {
     case canvas(String)
     /// A `.base` file and the view a `#View` link named, if any.
     case base(String, view: String?)
+    /// Every canvas in the vault as a card (Tauri's Canvases page).
+    case canvases
 
     /// The kind of screen a link target opens as: nil for a note.
     static func opens(_ target: String) -> Bool {
@@ -25,6 +27,7 @@ enum FileRoute: Hashable {
         switch self {
         case .canvas(let path): CanvasScreen(path: path)
         case .base(let path, let view): BaseScreen(path: path, view: view)
+        case .canvases: CanvasesScreen()
         }
     }
 }

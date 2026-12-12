@@ -249,6 +249,7 @@ private func noteCountLabel(_ count: Int) -> String {
 struct NotesHomeList: View {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
+    let canvases: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @State private var editing = false
@@ -306,6 +307,7 @@ struct NotesHomeList: View {
             .padding(.bottom, Tokens.space6)
             Card {
                 PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), muted: true, action: allNotes)
+                PlaceRow(icon: "BoardView", title: "Canvases", muted: true, action: canvases)
             }
         }
         .onChange(of: empty) { _, now in if now { editing = false } }

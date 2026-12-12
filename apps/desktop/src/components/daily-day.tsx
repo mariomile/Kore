@@ -16,6 +16,7 @@ import { NotePane, type NotePaneProps } from '@/components/note-pane'
 import { editorBodyWithDefaultBullet } from '@/editor/default-bullet'
 import { linkCardElement } from '@/editor/link-card-dom'
 import { MarkdownPreview } from '@/editor/markdown-preview'
+import { hasArrivingNote } from '@/editor/note-arrival'
 import type { NoteEditorHandle } from '@/editor/note-editor'
 import { cacheNoteContent, getCachedNoteContent } from '@/editor/note-content-cache'
 import { editorImageSize, staticDayBody } from '@/editor/static-day'
@@ -177,8 +178,11 @@ export const DailyDay = memo(function DailyDay({
     const deadline = performance.now() + HANDOVER_LIMIT_MS
     const check = (): void => {
       const drawn = staticRef.current?.offsetHeight
-      const mounted = paneRef.current?.offsetHeight
-      if (drawn === mounted || performance.now() > deadline) {
+      const pane = paneRef.current
+      // As tall as the drawing, and whole: an editor still adding its node
+      // views is unseen, and the day would blink if it took over now.
+      const whole = pane === null || !hasArrivingNote(pane)
+      if ((drawn === pane?.offsetHeight && whole) || performance.now() > deadline) {
         setSettled(true)
         return
       }

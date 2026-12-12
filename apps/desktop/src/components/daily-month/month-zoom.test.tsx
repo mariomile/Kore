@@ -7,6 +7,7 @@ import type { DayDigest } from '@kore/core'
 import { addDaysIso, todayIso } from '@/lib/dates'
 import { RouterProvider, useRouter } from '@/routing/router'
 import '@/test-utils/locator'
+import { pinch } from '@/test-utils/pinch'
 import { MonthZoom } from './month-zoom'
 
 /** The daily page zoomed out to its month: tiles, opening a day, leaving. */
@@ -87,16 +88,10 @@ describe('MonthZoom', () => {
     const { onClose } = renderZoom()
     await expect.element(page.getByText('Shipped the importer')).toBeVisible()
     const box = tile(otherDay).getBoundingClientRect()
-    const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
-    tile(otherDay).dispatchEvent(
-      new WheelEvent('wheel', {
-        ...at,
-        deltaY: -60,
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-      }),
-    )
+    pinch(tile(otherDay), 'out', {
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+    })
     await expect.element(page.getByTestId('route')).toHaveTextContent(otherDay)
     expect(onClose).toHaveBeenCalledOnce()
   })

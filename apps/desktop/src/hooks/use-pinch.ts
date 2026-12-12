@@ -27,12 +27,20 @@ interface GestureEvent extends UIEvent {
   clientY: number
 }
 
+/** Whether this engine reports a pinch as `gesture*` events (WebKit on Apple platforms). */
+export function hasGestureEvents(): boolean {
+  return 'GestureEvent' in window
+}
+
 /**
  * A trackpad pinch on `element`, read as one discrete step: each gesture
- * fires `onPinchIn` or `onPinchOut` at most once. Chromium reports a pinch
- * as ctrlKey wheel events and WebKit (the Tauri webview) as `gesture*`
- * events, sometimes both; one latch covers the two. Both are cancelled so
- * the page never zooms.
+ * fires `onPinchIn` or `onPinchOut` at most once, and is cancelled so the
+ * page never zooms. WebKit (the Tauri webview on Mac and iPhone) reports a
+ * pinch as `gesture*` events; an engine without them (Chromium, on Windows)
+ * reports it as ctrlKey wheel events. Only the engine's own kind is listened
+ * for: a wheel listener that may cancel makes WebKit ask the page before it
+ * scrolls the element, so every scroll of the daily page waited for the main
+ * thread to answer first.
  */
 export function usePinch(element: HTMLElement | null, handlers: PinchHandlers): void {
   const handlersRef = useRef(handlers)
@@ -80,9 +88,12 @@ export function usePinch(element: HTMLElement | null, handlers: PinchHandlers): 
       else if (scale > 1 / SCALE_THRESHOLD) fire('out', point)
     }
 
-    element.addEventListener('wheel', handleWheel, { passive: false })
-    element.addEventListener('gesturestart', handleGesture)
-    element.addEventListener('gesturechange', handleGesture)
+    if (hasGestureEvents()) {
+      element.addEventListener('gesturestart', handleGesture)
+      element.addEventListener('gesturechange', handleGesture)
+    } else {
+      element.addEventListener('wheel', handleWheel, { passive: false })
+    }
     return () => {
       clearTimeout(idle)
       element.removeEventListener('wheel', handleWheel)

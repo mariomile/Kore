@@ -1,9 +1,10 @@
 /**
  * The policy behind Kore's responsiveness log: which moments count as lag,
  * how they read in the local log, and the periodic summary of how fast input
- * reached the screen. Pure bookkeeping over timestamps the host measures (the
- * desktop app's `responsiveness-log.ts` wires it to the DOM), so the rules
- * can be tested without a browser.
+ * reached the screen, how long notes took to open and how smoothly the page
+ * scrolled. Pure bookkeeping over timestamps the host measures (the desktop
+ * app's `responsiveness-log.ts` wires it to the DOM), so the rules can be
+ * tested without a browser.
  *
  * Lines never carry note text or titles, only the kind of input, where it
  * happened, and the size of the note being edited.
@@ -11,6 +12,16 @@
 
 /** A freeze or input delay at least this long gets its own log line. */
 export const LAG_THRESHOLD_MS = 50
+
+/** A note that takes at least this long to open gets its own log line. */
+export const SLOW_OPEN_MS = 100
+
+/**
+ * A frame this long while scrolling is counted as slow in the summary: two
+ * frames lost at 120 Hz, one at 60 Hz. Under {@link LAG_THRESHOLD_MS} it
+ * gets no line of its own, yet a scroll full of them is not smooth.
+ */
+export const SLOW_SCROLL_FRAME_MS = 20
 
 /** Lag lines allowed per minute; a burst past it is counted in the summary. */
 export const LAG_LINES_PER_MINUTE = 20
@@ -49,6 +60,35 @@ function percentile(sorted: readonly number[], fraction: number): number {
   return sorted[Math.max(0, index)] ?? 0
 }
 
+/** `7 keys median 12 ms, p95 30 ms, worst 41 ms`, or nothing for none. */
+function describeLatencies(label: string, latencies: readonly number[]): string[] {
+  if (latencies.length === 0) {
+    return []
+  }
+  const sorted = [...latencies].sort((a, b) => a - b)
+  const median = Math.round(percentile(sorted, 0.5))
+  const p95 = Math.round(percentile(sorted, 0.95))
+  const worst = Math.round(sorted[sorted.length - 1] ?? 0)
+  return [`${sorted.length} ${label} median ${median} ms, p95 ${p95} ms, worst ${worst} ms`]
+}
+
+/** How smoothly the page scrolled; frames over seconds is the frame rate. */
+function describeScroll(scroll: {
+  ms: number
+  frames: number
+  slow: number
+  worstMs: number
+}): string[] {
+  if (scroll.frames === 0) {
+    return []
+  }
+  const seconds = Math.max(1, Math.round(scroll.ms / 1000))
+  return [
+    `scrolled ${seconds} s in ${scroll.frames.toLocaleString('en-US')} frames, ` +
+      `${scroll.slow} over ${SLOW_SCROLL_FRAME_MS} ms, worst ${Math.round(scroll.worstMs)} ms`,
+  ]
+}
+
 /**
  * Collects input latencies and frame gaps and decides which become log lines.
  * Every method takes `now` (milliseconds on the host's monotonic clock) and
@@ -58,6 +98,8 @@ function percentile(sorted: readonly number[], fraction: number): number {
  */
 export class ResponsivenessTracker {
   private latencies: Record<'key' | 'tap', number[]> = { key: [], tap: [] }
+  private opens: number[] = []
+  private scroll = { ms: 0, frames: 0, slow: 0, worstMs: 0 }
   private freezes = 0
   private longestFreezeMs = 0
   private suppressed = 0
@@ -90,6 +132,40 @@ export class ResponsivenessTracker {
   }
 
   /**
+   * One note's opening, from the click or key that asked for it (`start`) to
+   * the frame that showed the whole note. `chars` is the note's size, read
+   * only for a line about to be written.
+   */
+  recordNoteOpen(start: number, now: number, chars: () => number): string | null {
+    const durationMs = now - start
+    this.opens.push(durationMs)
+    if (durationMs < SLOW_OPEN_MS) {
+      return null
+    }
+    return this.lagLine(
+      now,
+      () =>
+        `lag: a note took ${Math.round(durationMs)} ms to open ` +
+        `(${chars().toLocaleString('en-US')} chars)`,
+    )
+  }
+
+  /**
+   * One frame drawn while the page was scrolling, for the summary. `start`
+   * is the previous frame's time. A long one is also a freeze: the host
+   * reports the same gap to {@link recordFrameGap}.
+   */
+  recordScrollFrame(start: number, now: number): void {
+    const durationMs = now - start
+    this.scroll.ms += durationMs
+    this.scroll.frames += 1
+    this.scroll.worstMs = Math.max(this.scroll.worstMs, durationMs)
+    if (durationMs >= SLOW_SCROLL_FRAME_MS) {
+      this.scroll.slow += 1
+    }
+  }
+
+  /**
    * A gap between two animation frames while the user was active. `start` is
    * the previous frame's time; gaps under the threshold are ordinary frames.
    */
@@ -116,17 +192,12 @@ export class ResponsivenessTracker {
       return null
     }
     const minutes = Math.max(1, Math.round((now - this.windowStart) / 60_000))
-    const parts = (['key', 'tap'] as const).flatMap((kind) => {
-      const sorted = [...this.latencies[kind]].sort((a, b) => a - b)
-      if (sorted.length === 0) {
-        return []
-      }
-      const label = kind === 'key' ? 'keys' : 'clicks'
-      const median = Math.round(percentile(sorted, 0.5))
-      const p95 = Math.round(percentile(sorted, 0.95))
-      const worst = Math.round(sorted[sorted.length - 1] ?? 0)
-      return [`${sorted.length} ${label} median ${median} ms, p95 ${p95} ms, worst ${worst} ms`]
-    })
+    const parts = [
+      ...describeLatencies('keys', this.latencies.key),
+      ...describeLatencies('clicks', this.latencies.tap),
+      ...describeLatencies('note opens', this.opens),
+      ...describeScroll(this.scroll),
+    ]
     const hadInput = parts.length > 0 || this.freezes > 0
     const freezes =
       this.freezes === 0
@@ -134,6 +205,8 @@ export class ResponsivenessTracker {
         : `${this.freezes} freezes over ${LAG_THRESHOLD_MS} ms, longest ${Math.round(this.longestFreezeMs)} ms` +
           (this.suppressed > 0 ? ` (${this.suppressed} not logged)` : '')
     this.latencies = { key: [], tap: [] }
+    this.opens = []
+    this.scroll = { ms: 0, frames: 0, slow: 0, worstMs: 0 }
     this.freezes = 0
     this.longestFreezeMs = 0
     this.suppressed = 0

@@ -43,6 +43,7 @@ import {
 } from '@meowdown/react'
 import { EditorInputTraits } from '@/editor/editor-input-traits'
 import { FocusedEditorTracker } from './focused-editor'
+import { RestingPointerGuard } from './pointer-hover'
 import { SelectionShape } from './selection-shape'
 import { BlockActionToolbar } from '@/editor/block-action-toolbar'
 import { LinkPicker } from '@/editor/link-picker'
@@ -747,6 +748,7 @@ export function NoteEditor({
           <EditorInputTraits />
           <DateChips dateFormat={dateFormat} />
           <FocusedEditorTracker />
+          {isTouchEditorSurface() ? null : <RestingPointerGuard />}
           <SelectionShape />
           {/* Only a pane that persists files gets the toolbar's attach button;
             `handleFilePaste` is the same handler meowdown pastes through. */}

@@ -14,9 +14,9 @@ extension MacSession {
         try? await Task.sleep(for: .seconds(2))
         NSApp.activate()
         let window = NSApp.windows.first { $0.isVisible && $0.contentView != nil }
-        window?.setContentSize(NSSize(width: 1280, height: 820))
-        window?.center()
-        print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0)")
+        let visible = window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
+        print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
@@ -29,7 +29,7 @@ extension MacSession {
             }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
-            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-search.png")) }
+            if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
         }
@@ -38,15 +38,12 @@ extension MacSession {
     }
 
     /// The window as the screen shows it, Liquid Glass and sheets included:
-    /// `screencapture` of its frame. An offscreen `cacheDisplay` cannot draw
+    /// `screencapture` of the window by its number. An offscreen `cacheDisplay` cannot draw
     /// glass (it comes out as a flat placeholder), so it is only the fallback.
     static func capture(_ window: NSWindow, to url: URL) {
-        let frame = window.frame
-        let screenHeight = (window.screen ?? NSScreen.main)?.frame.height ?? frame.maxY
-        let rect = "\(Int(frame.minX)),\(Int(screenHeight - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"
         let shot = Process()
         shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        shot.arguments = ["-x", "-R", rect, url.path]
+        shot.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
         try? shot.run()
         shot.waitUntilExit()
         if !FileManager.default.fileExists(atPath: url.path), let view = window.contentView?.superview ?? window.contentView,

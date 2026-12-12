@@ -12,6 +12,9 @@ struct TasksPage: View {
     @State private var ticking: Set<String> = []
     @State private var searching = false
     @State private var filter = ""
+    @State private var adding = false
+    @State private var draft = ""
+    @AppStorage("kore.mac.tasksLayout") private var layout = "list"
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
 
@@ -25,26 +28,55 @@ struct TasksPage: View {
                     .padding(.bottom, MacTokens.space2)
                 ScrollView(.horizontal) { views }
                     .scrollIndicators(.never)
+                    .background(Capsule().fill(MacTokens.surfaceHover))
+                    .clipShape(Capsule())
                 HStack(spacing: MacTokens.space1) {
                     if searching {
                         FilterField(text: $filter)
                     }
                     Spacer()
                     StripButton(icon: "Search", help: "Search tasks") { searching.toggle(); if !searching { filter = "" } }
+                    LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
+                        .padding(.horizontal, MacTokens.space1)
+                    StripButton(icon: "Plus", help: "New task") { adding = true }
                 }
                 .frame(height: 40)
+                if adding {
+                    NewTaskField(text: $draft, commit: addTask, cancel: { adding = false; draft = "" })
+                }
                 let groups = self.groups
                 if groups.isEmpty && store.tasks != nil {
                     EmptyState(icon: "Checklist", title: view == .done ? "Nothing done yet" : "All clear",
                                detail: "Type [] in any note to add a task.")
                 }
-                ForEach(groups) { group in
-                    GroupHeader(group: group)
-                        .padding(.top, MacTokens.space3)
-                    ForEach(group.tasks) { task in
-                        TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                if layout == "board" {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: MacTokens.space3) {
+                            ForEach(groups) { group in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    GroupHeader(group: group) { adding = true }
+                                    ForEach(group.tasks) { task in
+                                        TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                                    }
+                                }
+                                .padding(.horizontal, MacTokens.space3)
+                                .padding(.bottom, MacTokens.space2)
+                                .frame(width: 280, alignment: .topLeading)
+                                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl).fill(MacTokens.surfaceApp))
+                            }
+                        }
+                        .padding(.top, MacTokens.space2)
                     }
-                    .padding(.bottom, 2)
+                    .scrollIndicators(.never)
+                } else {
+                    ForEach(groups) { group in
+                        GroupHeader(group: group) { adding = true }
+                            .padding(.top, MacTokens.space3)
+                        ForEach(group.tasks) { task in
+                            TaskRow(task: task, done: task.checked || ticking.contains(task.id)) { toggle(task) }
+                        }
+                        .padding(.bottom, 2)
+                    }
                 }
             }
             .padding(.leading, NotesTable.inset)
@@ -83,7 +115,19 @@ struct TasksPage: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(MacTokens.surfaceHover))
+    }
+
+    /// A new task lands at the end of today's daily note, as Tauri's quick add.
+    private func addTask() {
+        let words = draft.trimmingCharacters(in: .whitespaces)
+        adding = false
+        draft = ""
+        guard !words.isEmpty else { return }
+        let path = store.daily.path(for: Date())
+        Task {
+            _ = await store.addTask(words: words, due: nil, time: nil, priority: 0, to: path)
+            await store.loadTasks()
+        }
     }
 
     private var groups: [TaskGroup] {
@@ -116,6 +160,8 @@ struct TasksPage: View {
 /// A group's head: its icon and name; Overdue reads red, Today accent.
 private struct GroupHeader: View {
     let group: TaskGroup
+    var add: () -> Void = {}
+    @State private var hovering = false
     @Environment(MacSession.self) private var session
 
     var body: some View {
@@ -125,7 +171,19 @@ private struct GroupHeader: View {
             HStack(spacing: MacTokens.space3) {
                 KoreIcon(name: icon, size: 16)
                 Text(group.title).font(MacTokens.font(MacTokens.textSm, .medium))
+                    .foregroundStyle(group.title == "Today" ? MacTokens.text : tint)
                 Spacer()
+                if group.title == "Today" {
+                    Button(action: add) {
+                        HStack(spacing: MacTokens.space1) {
+                            KoreIcon(name: "Plus", size: 12)
+                            Text("Add")
+                        }
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .foregroundStyle(tint)
             .frame(height: 36)
@@ -146,7 +204,7 @@ private struct GroupHeader: View {
     private var tint: Color {
         switch group.title {
         case "Overdue": MacTokens.destructive
-        case "Today": MacTokens.text
+        case "Today": MacTokens.accent
         default: MacTokens.text
         }
     }
@@ -207,10 +265,33 @@ struct TaskRow: View {
     /// A due date written in the task reads in the accent, as a date link does.
     static func styled(_ words: String, due: Date?) -> AttributedString {
         var out = AttributedString(words)
-        if let range = words.range(of: #"\d{4}-\d{2}-\d{2}"#, options: .regularExpression),
-           let r = Range(range, in: out) {
-            out[r].foregroundColor = MacTokens.accent
+        if let due {
+            var stamp = AttributedString(" " + MacSession.dayFormatter.string(from: due))
+            stamp.foregroundColor = MacTokens.accent
+            out += stamp
         }
         return out
+    }
+}
+
+/// The quick-add line: Return writes the task, Escape drops it.
+private struct NewTaskField: View {
+    @Binding var text: String
+    let commit: () -> Void
+    let cancel: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: MacTokens.space3) {
+            Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1.25).frame(width: 16, height: 16)
+            TextField("New task", text: $text)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(MacTokens.textSm))
+                .focused($focused)
+                .onSubmit(commit)
+                .onExitCommand(perform: cancel)
+        }
+        .padding(.vertical, 9)
+        .onAppear { focused = true }
     }
 }

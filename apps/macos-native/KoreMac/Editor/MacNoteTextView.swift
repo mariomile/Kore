@@ -5,8 +5,14 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
     weak var host: NSTextView?
 
     func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
-        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0,
-           let marker = paragraph.attributedString.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker {
+        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0 {
+            let string = paragraph.attributedString
+            let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
+            var chips = false
+            string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+                if value != nil { chips = true; stop.pointee = true }
+            }
+            guard marker != nil || chips else { return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange) }
             let fragment = MacMarkerFragment(textElement: textElement, range: textElement.elementRange)
             fragment.marker = marker
             fragment.padding = host?.textContainer?.lineFragmentPadding ?? 0
@@ -40,13 +46,41 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
     }
 
+    /// Tags' and dates' pills, behind their text, one per line they sit on.
+    private func drawChips(at point: CGPoint, in context: CGContext) {
+        guard let string = (textElement as? NSTextParagraph)?.attributedString else { return }
+        var fills: [MacChip: CGColor] = [:]
+        (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+            fills[.accent] = MacTokens.ns(.accentSoft).cgColor
+            fills[.neutral] = MacTokens.chipNS.cgColor
+        }
+        let font = MacTokens.inter(MacMarkdownStyler.bodySize)
+        string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+            guard let raw = value as? Int, let chip = MacChip(rawValue: raw), let fill = fills[chip] else { return }
+            for line in textLineFragments {
+                let span = NSIntersectionRange(line.characterRange, range)
+                guard span.length > 0 else { continue }
+                let left = line.typographicBounds.minX
+                let x0 = left + line.locationForCharacter(at: span.location).x - MacChip.padding
+                let x1 = left + line.locationForCharacter(at: NSMaxRange(span)).x
+                let baseline = line.typographicBounds.minY + line.glyphOrigin.y
+                let rect = CGRect(x: point.x + x0, y: point.y + baseline - font.ascender - 1,
+                                  width: x1 - x0, height: font.ascender - font.descender + 2)
+                context.setFillColor(fill)
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: MacChip.radius, cornerHeight: MacChip.radius, transform: nil))
+                context.fillPath()
+            }
+        }
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
+        drawChips(at: point, in: context)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         var ink = NSColor.gray.cgColor, accent = ink, onAccent = ink, muted = ink
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             ink = MacTokens.ns(.textSecondary).cgColor
-            accent = MacTokens.ns(.accentFill).cgColor
+            accent = MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor
             onAccent = MacTokens.ns(.textOnAccent).cgColor
             muted = MacTokens.ns(.textMuted).cgColor
         }
@@ -87,21 +121,38 @@ final class MacNoteTextView: NSTextView {
     var header: NSView? {
         didSet { oldValue?.removeFromSuperview(); if let header { addSubview(header) }; layoutColumn() }
     }
+    /// The footer (incoming backlinks) drawn under the text, inside the scroll.
+    var footer: NSView? {
+        didSet { oldValue?.removeFromSuperview(); if let footer { addSubview(footer) }; layoutColumn() }
+    }
+    private var headerHeight: CGFloat = MacTokens.space6
+    private var footerHeight: CGFloat = MacTokens.space6
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         layoutColumn()
     }
 
+    /// The text starts under the header; the inset's height is split so the
+    /// view's height (text + 2 × inset) leaves room for header and footer.
+    override var textContainerOrigin: NSPoint {
+        NSPoint(x: textContainerInset.width, y: headerHeight)
+    }
+
     /// Centres a `readingWidth` column, with at least `space8` either side.
     func layoutColumn() {
         let side = max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
-        let headerHeight = header.map { h -> CGFloat in
-            let width = bounds.width - 2 * side
-            h.frame = NSRect(x: side, y: MacTokens.space6, width: max(0, width), height: h.fittingSize.height)
+        let width = max(0, bounds.width - 2 * side)
+        headerHeight = header.map { h -> CGFloat in
+            h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
-        let inset = NSSize(width: side, height: headerHeight)
+        footerHeight = footer.map { f -> CGFloat in
+            let height = f.fittingSize.height
+            f.frame = NSRect(x: side, y: max(headerHeight, bounds.height - height - MacTokens.space6), width: width, height: height)
+            return height + 2 * MacTokens.space6
+        } ?? MacTokens.space6
+        let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)
         if textContainerInset != inset { textContainerInset = inset }
     }
 

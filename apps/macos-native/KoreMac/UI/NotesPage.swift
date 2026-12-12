@@ -123,6 +123,12 @@ struct NotesTable: View {
     static let trailing: CGFloat = 28
 
     var body: some View {
+        GeometryReader { geo in
+            table.environment(\.notesGrid, NotesGrid(width: geo.size.width))
+        }
+    }
+
+    private var table: some View {
         VStack(spacing: 0) {
             NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Types"), updated: Text("Updated"))
                 .font(MacTokens.font(MacTokens.textXs, .medium))
@@ -144,17 +150,56 @@ struct NotesTable: View {
         }
     }
 
-    /// The grid every row follows (`ALL_NOTES_GRID`): subject up to 15rem,
-    /// snippet the rest, types 11rem and updated 6rem, both right-aligned.
+    /// The grid every row follows (`ALL_NOTES_GRID`).
     static func columns<A: View, B: View, C: View, D: View>(subject: A, snippet: B, types: C, updated: D) -> some View {
-        HStack(spacing: MacTokens.space4) {
-            subject.frame(maxWidth: 240, alignment: .leading).layoutPriority(1)
-            snippet.frame(maxWidth: .infinity, alignment: .leading)
-            types.frame(width: 176, alignment: .trailing)
-            updated.frame(width: 96, alignment: .trailing)
+        GridRow(subject: subject, snippet: snippet, types: types, updated: updated)
+    }
+}
+
+/// Tauri's `grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,11rem)_6rem]`
+/// with `gap-4 pl-12 pr-7`: the free width goes to subject and types in
+/// equal shares up to their caps, and the snippet takes what is left, so a
+/// narrow page keeps titles readable and drops the snippet first.
+struct NotesGrid {
+    var subject: CGFloat = 240
+    var snippet: CGFloat = 0
+    var types: CGFloat = 176
+    static let updated: CGFloat = 96
+    static let gap: CGFloat = 16
+
+    init() {}
+    init(width: CGFloat) {
+        let free = max(0, width - NotesTable.inset - NotesTable.trailing - NotesGrid.updated - 3 * NotesGrid.gap)
+        let share = free / 2
+        types = min(share, 176)
+        subject = min(free - types, 240)
+        snippet = max(0, free - types - subject)
+    }
+}
+
+private struct NotesGridKey: EnvironmentKey { static let defaultValue = NotesGrid() }
+extension EnvironmentValues {
+    var notesGrid: NotesGrid {
+        get { self[NotesGridKey.self] }
+        set { self[NotesGridKey.self] = newValue }
+    }
+}
+
+private struct GridRow<A: View, B: View, C: View, D: View>: View {
+    let subject: A, snippet: B, types: C, updated: D
+    @Environment(\.notesGrid) private var grid
+
+    var body: some View {
+        HStack(spacing: NotesGrid.gap) {
+            subject.frame(width: grid.subject, alignment: .leading)
+            snippet.frame(width: grid.snippet, alignment: .leading).clipped()
+            types.frame(width: grid.types, alignment: .trailing)
+            updated.frame(width: NotesGrid.updated, alignment: .trailing)
         }
-        .padding(.leading, inset)
-        .padding(.trailing, trailing)
+        .lineLimit(1)
+        .padding(.leading, NotesTable.inset)
+        .padding(.trailing, NotesTable.trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -384,11 +429,13 @@ struct FilterField: View {
 /// List or cards (`mobile/layout-toggle.tsx`'s Mac twin): two round icons in a pill.
 struct LayoutToggle: View {
     @Binding var layout: String
+    var icons: (String, String) = ("List", "LayoutGrid")
+    var values: (String, String) = ("list", "cards")
 
     var body: some View {
         HStack(spacing: 2) {
-            option("list", icon: "List", help: "List")
-            option("cards", icon: "LayoutGrid", help: "Cards")
+            option(values.0, icon: icons.0, help: values.0.capitalized)
+            option(values.1, icon: icons.1, help: values.1.capitalized)
         }
         .padding(2)
         .background(Capsule().fill(MacTokens.surfaceHover))

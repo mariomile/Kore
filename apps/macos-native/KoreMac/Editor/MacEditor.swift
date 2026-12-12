@@ -10,6 +10,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var focus = false
     var placeholder = "Start writing…"
     let header: Header
+    /// Drawn under the text (a note's incoming backlinks).
+    var footer: AnyView? = nil
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
@@ -28,6 +30,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticDashSubstitutionEnabled = false
         text.isAutomaticTextReplacementEnabled = false
         text.isAutomaticLinkDetectionEnabled = false
+        text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
         text.usesFindBar = true
         text.isIncrementalSearchingEnabled = true
@@ -51,6 +54,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         host.sizingOptions = [.intrinsicContentSize]
         text.header = host
         session.header = host
+        if let footer {
+            let foot = NSHostingView(rootView: footer)
+            foot.sizingOptions = [.intrinsicContentSize]
+            text.footer = foot
+            session.footer = foot
+        }
 
         let scroll = NSScrollView()
         scroll.documentView = text
@@ -80,8 +89,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onText = onText
         if let host = session.header as? NSHostingView<Header> {
             host.rootView = header
-            session.textView?.layoutColumn()
         }
+        if let footer, let foot = session.footer as? NSHostingView<AnyView> {
+            foot.rootView = footer
+        }
+        session.textView?.layoutColumn()
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
@@ -99,6 +111,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let layout = MacEditorLayout()
     weak var textView: MacNoteTextView?
     var header: NSView?
+    var footer: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }

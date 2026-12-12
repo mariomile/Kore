@@ -9,49 +9,18 @@ import SwiftUI
 struct ChatPage: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var draft = ""
     @State private var showsChats = false
-    @State private var picking = false
-    @FocusState private var focused: Bool
 
     var body: some View {
         let chat = session.chat
         VStack(spacing: 0) {
             header(chat)
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
-                        ForEach(chat.current.messages) { message in
-                            ChatMessageView(
-                                message: message,
-                                streaming: chat.streaming && message.id == chat.current.messages.last?.id,
-                                retry: { chat.retry(vault: store.vault, onWrite: wrote) }
-                            )
-                            .id(message.id)
-                        }
-                        Color.clear.frame(height: 1).id("end")
-                    }
-                    .frame(maxWidth: MacTokens.readingWidth)
-                    .padding(.horizontal, NotesTable.inset)
-                    .padding(.top, MacTokens.space4)
-                    .padding(.bottom, MacTokens.space6)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.automatic)
-                .onChange(of: chat.current.messages.last?.text) { reader.scrollTo("end", anchor: .bottom) }
-                .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.swift) { reader.scrollTo("end", anchor: .bottom) } }
-            }
-            composer(chat)
+            ChatMessages(chat: chat, inset: NotesTable.inset)
+            ChatComposer(chat: chat)
                 .frame(maxWidth: MacTokens.readingWidth + 32)
                 .padding(.horizontal, MacTokens.space6)
                 .padding(.bottom, MacTokens.space3)
         }
-        .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "kore-note" else { return .systemAction }
-            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
-            return .handled
-        })
-        .onAppear { focused = true }
     }
 
     // MARK: Header (☰ title … sliders)
@@ -72,7 +41,7 @@ struct ChatPage: View {
                 .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
             Menu {
-                Button("New chat") { newChat() }
+                Button("New chat") { chat.newChat() }
                 Button("Save chat as note") {
                     if let path = chat.saveAsNote(vault: store.vault) {
                         store.noteChangedOnDisk(path)
@@ -95,30 +64,63 @@ struct ChatPage: View {
         .padding(.trailing, MacTokens.space4)
         .frame(height: 44)
     }
+}
 
-    // MARK: Composer
+/// The conversation, scrolled to its newest line; `[[links]]` open notes.
+struct ChatMessages: View {
+    let chat: ChatController
+    var inset: CGFloat
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
 
-    private func composer(_ chat: ChatController) -> some View {
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: MacTokens.space6) {
+                    ForEach(chat.current.messages) { message in
+                        ChatMessageView(
+                            message: message,
+                            streaming: chat.streaming && message.id == chat.current.messages.last?.id,
+                            retry: { chat.retry(vault: store.vault) { store.noteChangedOnDisk($0) } }
+                        )
+                        .id(message.id)
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .frame(maxWidth: MacTokens.readingWidth)
+                .padding(.horizontal, inset)
+                .padding(.top, MacTokens.space4)
+                .padding(.bottom, MacTokens.space6)
+                .frame(maxWidth: .infinity)
+            }
+            .onChange(of: chat.current.messages.last?.text) { reader.scrollTo("end", anchor: .bottom) }
+            .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.swift) { reader.scrollTo("end", anchor: .bottom) } }
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "kore-note" else { return .systemAction }
+            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            return .handled
+        })
+    }
+}
+
+/// The composer pill (chat-composer.tsx): "+" adds a note, Return sends,
+/// the round accent button sends or stops; the model sits under it.
+struct ChatComposer: View {
+    let chat: ChatController
+    var placeholder = "Ask Kore anything, @ for context"
+    /// Said before every question (a folder's "Ask about" names itself here).
+    var preface = ""
+    @Environment(VaultStore.self) private var store
+    @State private var draft = ""
+    @State private var picking = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
         VStack(alignment: .trailing, spacing: MacTokens.space2) {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 if !chat.attached.isEmpty {
-                    HStack(spacing: MacTokens.space1) {
-                        ForEach(chat.attached) { note in
-                            HStack(spacing: MacTokens.space1) {
-                                KoreIcon(name: "Note", size: 14)
-                                Text(note.displayTitle).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
-                                Button { chat.attached.removeAll { $0.path == note.path } } label: {
-                                    KoreIcon(name: "Close", size: 12)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .padding(.horizontal, MacTokens.space2)
-                            .frame(height: 24)
-                            .background(Capsule().fill(MacTokens.surfaceHover))
-                        }
-                    }
-                    .padding(.leading, 40)
+                    attachedChips.padding(.leading, 40)
                 }
                 HStack(alignment: .bottom, spacing: MacTokens.space2) {
                     Button { picking.toggle() } label: {
@@ -137,7 +139,7 @@ struct ChatPage: View {
                             focused = true
                         }
                     }
-                    TextField("", text: $draft, prompt: Text("Ask Kore anything, @ for context").foregroundStyle(MacTokens.textMuted), axis: .vertical)
+                    TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
                         .textFieldStyle(.plain)
                         .font(MacTokens.font(MacTokens.textSm))
                         .foregroundStyle(MacTokens.text)
@@ -149,7 +151,7 @@ struct ChatPage: View {
                             // "@" opens the note picker, as Tauri's mention menu does.
                             if new.hasSuffix("@") { draft.removeLast(); picking = true }
                         }
-                    sendButton(chat)
+                    sendButton
                 }
             }
             .padding(MacTokens.space2)
@@ -162,9 +164,29 @@ struct ChatPage: View {
             ModelMenu(chat: chat)
                 .padding(.trailing, MacTokens.space3)
         }
+        .onAppear { focused = true }
     }
 
-    private func sendButton(_ chat: ChatController) -> some View {
+    private var attachedChips: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(chat.attached) { note in
+                HStack(spacing: MacTokens.space1) {
+                    KoreIcon(name: "Note", size: 14)
+                    Text(note.displayTitle).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
+                    Button { chat.attached.removeAll { $0.path == note.path } } label: {
+                        KoreIcon(name: "Close", size: 12)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 24)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            }
+        }
+    }
+
+    private var sendButton: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty
         return Button {
             if chat.streaming { chat.stop() } else { send() }
@@ -182,20 +204,12 @@ struct ChatPage: View {
     }
 
     private func send() {
-        let chat = session.chat
         guard !chat.streaming else { return }
-        let text = draft
+        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty || !chat.attached.isEmpty else { return }
         draft = ""
-        chat.send(text, vault: store.vault, onWrite: wrote)
+        chat.send(preface.isEmpty || words.isEmpty ? words : preface + words, vault: store.vault) { store.noteChangedOnDisk($0) }
     }
-
-    private func newChat() {
-        session.chat.newChat()
-        draft = ""
-        focused = true
-    }
-
-    private func wrote(_ path: String) { store.noteChangedOnDisk(path) }
 }
 
 // MARK: Messages

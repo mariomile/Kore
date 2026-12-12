@@ -21,6 +21,7 @@ struct MacSettings: View {
             if let cloud = session.cloud {
                 KoreCloudSettings(cloud: cloud)
             }
+            AISettings()
             LabeledContent("Version") {
                 Text("Kore Native for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(MacTokens.font(MacTokens.textXs))
@@ -105,6 +106,86 @@ private struct KoreCloudSettings: View {
                 problem = "That link did not work. Make a new one in Kore and paste it here."
             }
             joining = false
+        }
+    }
+}
+
+/// AI (Settings, AI in the Kore app): Claude Code on this Mac's
+/// subscription, the providers added with a key, and the chat's own
+/// instructions. Keys go to the Keychain through the shared AIStore.
+private struct AISettings: View {
+    @State private var store = AIStore.shared
+    @State private var claudeCode: Bool?
+    @State private var provider: AIProviderID = .anthropic
+    @State private var key = ""
+    @State private var model = ""
+    @State private var baseURL = AICatalog.defaultCompatibleBaseURL
+    @State private var instructions = ChatSettings.customInstructions
+
+    /// ChatGPT sign-in is the iPhone's own flow; the Mac adds keys.
+    private static let addable = AICatalog.providers.filter { $0.id != .chatgpt }
+
+    var body: some View {
+        Section("AI") {
+            LabeledContent {
+                Text(claudeCode == nil ? "Checking…" : claudeCode == true ? "Installed: chat answers on your Claude subscription." : "Not installed. Get it at claude.com/claude-code, then run `claude` once in Terminal to sign in.")
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                HStack(spacing: MacTokens.space2) {
+                    Image("Logo-claude").resizable().scaledToFit().frame(width: 14, height: 14)
+                    Text("Claude Code")
+                }
+            }
+            ForEach(store.providers) { config in
+                LabeledContent {
+                    HStack {
+                        Text(AICatalog.modelLabel(config.provider, config.model) + (config.keyHint.isEmpty ? "" : "  ·  …" + config.keyHint))
+                            .font(MacTokens.font(MacTokens.textXs))
+                            .foregroundStyle(MacTokens.textSecondary)
+                        Spacer()
+                        Button("Remove") { store.remove(config.id) }
+                    }
+                } label: {
+                    HStack(spacing: MacTokens.space2) {
+                        if let logo = config.info.logo {
+                            Image(logo).resizable().scaledToFit().frame(width: 14, height: 14)
+                        }
+                        Text(config.label)
+                    }
+                }
+            }
+            Picker("Add a provider", selection: $provider) {
+                ForEach(Self.addable, id: \.id) { Text($0.label).tag($0.id) }
+            }
+            .onChange(of: provider) { model = AICatalog.info(provider).models.first?.id ?? "" }
+            Picker("Model", selection: $model) {
+                ForEach(AICatalog.info(provider).models, id: \.id) { Text($0.label).tag($0.id) }
+            }
+            if provider == .openAICompatible {
+                TextField("Base URL", text: $baseURL)
+            }
+            SecureField("API key", text: $key, prompt: Text(AICatalog.info(provider).keyPlaceholder))
+            HStack {
+                Spacer()
+                Button("Add") {
+                    _ = store.add(provider: provider, model: model.isEmpty ? (AICatalog.info(provider).models.first?.id ?? "") : model,
+                                  baseURL: provider == .openAICompatible ? baseURL : nil, apiKey: key, makeDefault: store.providers.isEmpty)
+                    key = ""
+                }
+                .disabled(AICatalog.requiresKey(provider) && key.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            LabeledContent("Instructions") {
+                TextEditor(text: $instructions)
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .frame(height: 64)
+                    .onChange(of: instructions) { ChatSettings.customInstructions = instructions }
+            }
+        }
+        .task {
+            if model.isEmpty { model = AICatalog.info(provider).models.first?.id ?? "" }
+            claudeCode = await Task.detached { ClaudeCodeEngine.installed }.value
         }
     }
 }

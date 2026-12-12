@@ -52,6 +52,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
         group: Shared
+      - path: ../ios-native/KoreNative/UI/NoteSeed.swift
+        group: Shared
       # Kore's own Solar icons and the Inter cuts, the same files the iPhone draws.
       - path: ../ios-native/KoreNative/Resources/Icons.xcassets
         group: Shared

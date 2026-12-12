@@ -47,10 +47,10 @@ export function NoteOutlineSection(): ReactElement | null {
               type="button"
               onClick={() => reveal(entry.index)}
               style={{
-                paddingLeft: `${0.5 + Math.min(entry.level - shallowest, MAX_INDENT_STEPS) * 0.75}rem`,
+                paddingLeft: `${0.75 + Math.min(entry.level - shallowest, MAX_INDENT_STEPS) * 0.75}rem`,
               }}
               className={cn(
-                'block w-full truncate rounded-md py-1 pr-2 text-left text-[13px] transition-colors duration-100',
+                'block w-full truncate rounded-md py-1 pr-3 text-left text-[13px] transition-colors duration-100',
                 'hover:bg-surface-hover',
                 entry.level === shallowest ? 'font-medium text-text' : 'text-text-secondary',
               )}

@@ -139,6 +139,8 @@ export {
   inlineTagNames,
   hasAuthoredTitle,
   fileNameNamesNote,
+  drawnNameSource,
+  type DrawnNameSource,
   firstHeadingTitle,
   authoredTitleOfSource,
   frontmatterTagNames,

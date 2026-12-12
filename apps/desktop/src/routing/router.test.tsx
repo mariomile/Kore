@@ -148,7 +148,7 @@ describe('router', () => {
     const { result, act } = await routerHook()
     await act(() => result.current.saveScrollState(500)) // user scrolled the daily stream
     await act(() => result.current.navigate({ kind: 'note', path: 'notes/a.md' }))
-    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurfaceScroll: true }))
+    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurface: true }))
 
     expect(result.current.route).toEqual({ kind: 'today' })
     expect(result.current.savedScroll()).toBe(500)
@@ -166,11 +166,11 @@ describe('router', () => {
   it('a surface-scroll return from within the surface re-anchors instead', async () => {
     const { result, act } = await routerHook({ kind: 'daily', date: '2026-06-08' })
     await act(() => result.current.saveScrollState(500)) // scrolled the stream on a dated day
-    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurfaceScroll: true }))
+    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurface: true }))
     expect(result.current.savedScroll()).toBeNull() // Daily tab on-stream = ⌘D re-anchor
 
     await act(() => result.current.saveScrollState(300))
-    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurfaceScroll: true }))
+    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurface: true }))
     expect(result.current.savedScroll()).toBeNull() // same while already on today
   })
 
@@ -179,9 +179,35 @@ describe('router', () => {
     await act(() => result.current.saveScrollState(500)) // user scrolled away on today
     await act(() => result.current.navigate({ kind: 'today' })) // ⌘D re-anchors the stream
     await act(() => result.current.navigate({ kind: 'note', path: 'notes/a.md' }))
-    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurfaceScroll: true }))
+    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurface: true }))
 
     expect(result.current.savedScroll()).toBeNull() // the tab can't resurrect pre-⌘D scroll
+  })
+
+  it('restores a note where it was left when its tab is switched back to', async () => {
+    const { result, act } = await routerHook({ kind: 'note', path: 'notes/a.md' })
+    await act(() => result.current.saveScrollState(640)) // read the note down
+    await act(() => result.current.navigate({ kind: 'note', path: 'notes/b.md' }))
+    await act(() =>
+      result.current.navigate({ kind: 'note', path: 'notes/a.md' }, { restoreSurface: true }),
+    )
+
+    expect(result.current.savedScroll()).toBe(640)
+  })
+
+  it('opens a note fresh when it is arrived at any other way', async () => {
+    const { result, act } = await routerHook({ kind: 'note', path: 'notes/a.md' })
+    await act(() => result.current.saveScrollState(640))
+    await act(() => result.current.navigate({ kind: 'note', path: 'notes/b.md' }))
+    await act(() => result.current.navigate({ kind: 'note', path: 'notes/a.md' })) // a link to it
+    expect(result.current.savedScroll()).toBeNull()
+
+    // And its tab cannot bring the offset from before that arrival back.
+    await act(() => result.current.navigate({ kind: 'note', path: 'notes/b.md' }))
+    await act(() =>
+      result.current.navigate({ kind: 'note', path: 'notes/a.md' }, { restoreSurface: true }),
+    )
+    expect(result.current.savedScroll()).toBeNull()
   })
 
   it('clearScrollState drops the daily surface offset too (new-note interaction)', async () => {
@@ -195,7 +221,7 @@ describe('router', () => {
 
     await act(() => result.current.saveScrollState(120)) // post-clear scrolling
     await act(() => result.current.forward())
-    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurfaceScroll: true }))
+    await act(() => result.current.navigate({ kind: 'today' }, { restoreSurface: true }))
     expect(result.current.savedScroll()).toBe(120) // the tab restores only the new offset
   })
 
@@ -358,6 +384,21 @@ describe('router', () => {
       await act(() => emitNoteMoved('notes/01abc.md', 'notes/meeting-notes.md'))
 
       expect(result.current.route).toEqual({ kind: 'note', path: 'notes/other.md' })
+    })
+
+    it("a moved note's tab still comes back where the note was left", async () => {
+      const { result, act } = await routerHook({ kind: 'note', path: 'notes/01abc.md' })
+      await act(() => result.current.saveScrollState(640)) // read the note down
+      await act(() => emitNoteMoved('notes/01abc.md', 'notes/meeting-notes.md'))
+      await act(() => result.current.navigate({ kind: 'note', path: 'notes/other.md' }))
+      await act(() =>
+        result.current.navigate(
+          { kind: 'note', path: 'notes/meeting-notes.md' },
+          { restoreSurface: true },
+        ),
+      )
+
+      expect(result.current.savedScroll()).toBe(640)
     })
 
     it('a move settling after the workspace unmounts is harmless', async () => {

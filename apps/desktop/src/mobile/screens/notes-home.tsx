@@ -51,8 +51,7 @@ export function MobileNotesHome(): ReactElement {
       <h1 className="sr-only">Notes</h1>
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 px-4 pb-2"
       >
         <SearchInput
           placeholder="Search anything…"

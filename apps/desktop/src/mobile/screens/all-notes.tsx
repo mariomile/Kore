@@ -1,6 +1,6 @@
 import { useDeferredValue, useId, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Note, SearchOff, SortVertical } from '@/components/icons'
+import { Note, SearchOff, SortVertical } from '@/components/icons'
 import {
   fileKindShowsNotes,
   foldTag,
@@ -19,6 +19,7 @@ import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { allNotesTagsQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
+import { MobileBackButton } from '@/mobile/back-button'
 import { LayoutToggle, type NotesLayout } from '@/mobile/layout-toggle'
 import { NoteCardGrid } from '@/mobile/note-card-grid'
 import { FilterBar } from '@/mobile/search-filters/filter-bar'
@@ -32,6 +33,7 @@ import {
 import { NoteRowList } from '@/mobile/note-row-list'
 import type { NoteRowModel } from '@/mobile/swipeable-note-row'
 import { SearchInput } from '@/mobile/search-input'
+import { NoMatches, SearchMessage } from '@/mobile/search-message'
 import { rowForHit, useNoteSearchFeed } from '@/mobile/note-search-feed'
 import { useArrivalFocus } from '@/mobile/use-arrival-focus'
 import { AllNotesSortDrawer, allNotesSortSummary } from '@/mobile/all-notes-sort-drawer'
@@ -168,19 +170,10 @@ export function MobileAllNotes({
       <h1 className="sr-only">All notes</h1>
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
       >
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
-            aria-label="Back"
-            onClick={() => (canBack ? back() : navigate({ kind: 'notes' }))}
-          >
-            <ChevronLeft />
-          </Button>
+        <div className="flex h-11 items-center gap-1">
+          <MobileBackButton onBack={() => (canBack ? back() : navigate({ kind: 'notes' }))} />
           <SearchInput
             ref={searchInputRef}
             placeholder="Search anything…"
@@ -217,7 +210,7 @@ export function MobileAllNotes({
             <Spinner className="size-5 text-text-muted" />
           </div>
         ) : files.length === 0 ? (
-          <Empty icon={<SearchOff className="size-6" />} message="No matching files" />
+          <SearchMessage icon={<SearchOff className="size-6" />} text="No matching files" />
         ) : view === 'grid' ? (
           <NoteCardGrid
             rows={NO_ROWS}
@@ -256,9 +249,9 @@ export function MobileAllNotes({
         </div>
       ) : (hits ?? []).length === 0 && pages.length === 0 ? (
         pristine ? (
-          <Empty icon={<Note className="size-6" />} message="No notes yet" />
+          <SearchMessage icon={<Note className="size-6" />} text="No notes yet" />
         ) : (
-          <Empty icon={<SearchOff className="size-6" />} message="No matches" />
+          <NoMatches />
         )
       ) : view === 'grid' ? (
         <NoteCardGrid
@@ -347,18 +340,6 @@ function TagSuggestions({
           <span className="opacity-60">{facet.count}</span>
         </button>
       ))}
-    </div>
-  )
-}
-
-function Empty({ icon, message }: { icon: ReactElement; message: string }): ReactElement {
-  return (
-    <div
-      className="flex flex-1 flex-col items-center justify-center gap-2 text-text-muted"
-      style={{ paddingTop: 'var(--mobile-header-height, 0px)' }}
-    >
-      {icon}
-      <p className="text-sm">{message}</p>
     </div>
   )
 }

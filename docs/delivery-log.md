@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.203.0 (2026-12-12): #973 tab keeps place, #972 Tasks edges.
 - 0.202.0 (2026-12-12): #968 links during first read, #970 right sidebar edges.
 - 0.201.0 (2026-12-12): #967 iPhone 44pt targets + task rows, #966 Back keeps note scroll.
 - 0.200.0 (2026-12-12): #962 split pane close in corner, #963 open views follow moved folder (+ internal #959 #960 #961).

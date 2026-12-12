@@ -268,8 +268,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 s.addAttribute(.macMarker, value: MacListMarker(kind: item.kind, center: depth * listStep + listStep / 2), range: NSRange(location: content.location, length: 1))
             }
             if item.kind == .done {
-                s.addAttributes([.foregroundColor: MacTokens.ns(.textMuted), .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                                 .strikethroughColor: MacTokens.ns(.textMuted)], range: textRange)
+                // Tauri reads a done task muted, without a strike.
+                s.addAttribute(.foregroundColor, value: MacTokens.ns(.textMuted), range: textRange)
             }
             if item.kind == .todo || item.kind == .done {
                 s.addAttribute(.macTask, value: content.location, range: marker)
@@ -293,10 +293,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         (try! NSRegularExpression(pattern: #"~~(?=\S)(.+?)(?<=\S)~~"#), .strike),
         (try! NSRegularExpression(pattern: #"==(?=\S)(.+?)(?<=\S)=="#), .highlight),
         (try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#), .tag),
+        (try! NSRegularExpression(pattern: #"(?<![\w/-])\d{4}-\d{2}-\d{2}(?:@\d{1,2}:\d{2})?(?![\w-])"#), .date),
         (EditorSyntax.bareURL, .url),
     ]
 
-    private enum Inline { case code, wiki, link, bold, italic, boldItalic, strike, highlight, tag, url }
+    private enum Inline { case code, wiki, link, bold, italic, boldItalic, strike, highlight, tag, date, url }
 
     private func styleInline(_ s: NSTextStorage, _ text: NSString, _ range: NSRange, active: Bool, base: NSFont) {
         guard range.length > 0 else { return }
@@ -306,6 +307,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         func hide(_ r: NSRange) {
             guard r.length > 0 else { return }
             if active { s.addAttributes(muted, range: r) } else { s.addAttributes(Self.hidden, range: r) }
+        }
+        // A chip's side padding: kern on the character before it and on its
+        // last character, so the drawn pill never touches its neighbours.
+        func pad(_ r: NSRange) {
+            let side = MacChip.padding
+            if r.location > range.location { s.addAttribute(.kern, value: side, range: NSRange(location: r.location - 1, length: 1)) }
+            s.addAttribute(.kern, value: side, range: NSRange(location: NSMaxRange(r) - 1, length: 1))
         }
         for (regex, kind) in Self.rules {
             for m in regex.matches(in: string, range: range) {
@@ -354,8 +362,17 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 case .tag:
                     guard free(r) else { continue }
                     taken.append(r)
-                    s.addAttributes([.foregroundColor: MacTokens.ns(.accentSoftText), .backgroundColor: MacTokens.ns(.accentSoft),
+                    s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macChip: MacChip.accent.rawValue,
                                      .macTag: text.substring(with: NSRange(location: r.location + 1, length: r.length - 1))], range: r)
+                    pad(r)
+                case .date:
+                    // A date in the text reads as Tauri's date chip, on the
+                    // neutral surface step; the Markdown stays the ISO date.
+                    guard free(r) else { continue }
+                    taken.append(r)
+                    s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.neutral.rawValue,
+                                     .font: MacTokens.inter(base.pointSize * 0.875)], range: r)
+                    pad(r)
                 case .url:
                     guard free(r) else { continue }
                     taken.append(r)
@@ -430,6 +447,15 @@ extension NSAttributedString.Key {
     static let macURL = NSAttributedString.Key("app.kore.mac.url")
     /// On a `#tag`: the tag without its `#`.
     static let macTag = NSAttributedString.Key("app.kore.mac.tag")
+    /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
+    static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a task's marker: the line's start, for a click on the box.
     static let macTask = NSAttributedString.Key("app.kore.mac.task")
+}
+
+/// The pill drawn behind a tag or a date (Tauri's tag and date chips).
+enum MacChip: Int {
+    case accent, neutral
+    static let padding: CGFloat = 5
+    static let radius: CGFloat = 6
 }

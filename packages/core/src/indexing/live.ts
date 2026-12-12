@@ -3,15 +3,10 @@ import { isAssetPath, isNotePath } from '../graph/paths'
 import { readNote } from '../graph/commands'
 import { moveIndexedRows, removeFromIndexBatch } from './commands'
 import { subscribeFileChanges, type FileChange } from './file-changes'
-import { hashContent, matchesTrustedMtime } from './hash'
+import { createNoteConvergence } from './converge'
+import { matchesTrustedMtime } from './hash'
 import { emitIndexApplied } from './index-applied'
-import {
-  buildNoteProjection,
-  createIndexApplyBatch,
-  createMtimeTouchBatch,
-  INDEX_PATH_BATCH_SIZE,
-  indexNote,
-} from './indexer'
+import { INDEX_PATH_BATCH_SIZE, indexNote } from './indexer'
 import { detectExternalMoves } from './move-healing'
 import { createPassPacer } from './pacing'
 import { getIndexedFileFactsByPath, getNoteIdsByPath, type IndexedFileFacts } from './queries'
@@ -182,13 +177,20 @@ const NOTHING_APPLIED: IndexApplyResult = { mutations: 0, tagsChanged: false }
  * suspends the lifecycle can therefore abandon the remaining batch; its next
  * full reconcile is responsible for convergence.
  */
+export interface ApplyIndexChangesOptions {
+  /** A change that failed to apply; the batch continues past it. Default: `console.error`. */
+  onError?: ApplyErrorHandler | undefined
+  onMoved?: MovedHandler | undefined
+  /** Checked immediately before each write; false abandons the rest of the batch. */
+  canApply?: (() => boolean) | undefined
+}
+
 export async function applyIndexChanges(
   changes: FileChange[],
   generation: number,
-  onError: ApplyErrorHandler = logApplyError,
-  onMoved?: MovedHandler,
-  canApply: () => boolean = () => true,
+  options: ApplyIndexChangesOptions = {},
 ): Promise<IndexApplyResult> {
+  const { onError = logApplyError, onMoved, canApply = () => true } = options
   if (!canApply()) {
     return NOTHING_APPLIED
   }
@@ -223,18 +225,22 @@ export async function applyIndexChanges(
     storedTagSignatures === null ||
     mutations > 0 ||
     notes.some((change) => change.kind === 'remove' && !handled.has(change.path))
-  const result = (count: number): IndexApplyResult => ({ mutations: count, tagsChanged })
   const now = Date.now()
   const changeByPath = new Map(notes.map((change) => [change.path, change]))
   // A write refused even alone (after the batcher's halving retry) reports
   // through the batch's own error channel, mapped back to its change.
-  const batch = createIndexApplyBatch(generation, (skipped) => {
+  const convergence = createNoteConvergence(generation, canApply, (skipped) => {
     onError(
       new Error(skipped.message),
       changeByPath.get(skipped.path) ?? { path: skipped.path, kind: 'upsert' },
     )
   })
-  const touches = createMtimeTouchBatch(generation)
+  // Re-stamps count as mutations: `updated_at` moved, so recency-ordered
+  // queries may return different rows and the caller must invalidate.
+  const result = (): IndexApplyResult => ({
+    mutations: mutations + convergence.applied(),
+    tagsChanged,
+  })
   const pendingRemoves: string[] = []
 
   async function flushPendingRemoves(): Promise<void> {
@@ -255,11 +261,11 @@ export async function applyIndexChanges(
   const pacer = createPassPacer()
   for (const change of notes) {
     if (!canApply()) {
-      return result(mutations)
+      return result()
     }
     await pacer.pause()
     if (!canApply()) {
-      return result(mutations)
+      return result()
     }
     if (handled.has(change.path)) {
       continue
@@ -268,71 +274,48 @@ export async function applyIndexChanges(
       if (change.kind === 'remove') {
         // Flush upserts first: a same-batch upsert(x) … remove(x) sequence
         // must not have the batched upsert land *after* the remove.
+        await convergence.flushProjections()
         if (!canApply()) {
-          return result(mutations)
-        }
-        await batch.flush()
-        if (!canApply()) {
-          return result(mutations)
+          return result()
         }
         pendingRemoves.push(change.path)
         continue
       }
       await flushPendingRemoves()
       if (!canApply()) {
-        return result(mutations)
+        return result()
       }
       const facts = stored.get(change.path)
       if (matchesTrustedMtime(facts?.mtime, change.modifiedMs, now)) {
         continue // already indexed at this mtime — e.g. the watch's initial gather
       }
       const content = await readNote(change.path)
-      const fileHash = await hashContent(content)
-      if (!canApply()) {
-        return result(mutations)
+      const converged = await convergence.converge(change.path, content, facts, change.modifiedMs)
+      if (converged.kind === 'stopped') {
+        return result()
       }
-      if (facts?.fileHash === fileHash) {
-        // Content unchanged; only the mtime moved. Re-stamp the row so the
-        // next pass skips the read — a stored echo-time stamp never matches
-        // and would cost this read on every reconcile and every batch.
-        if (change.modifiedMs !== undefined && facts.mtime !== change.modifiedMs) {
-          if (!canApply()) {
-            return result(mutations)
-          }
-          await touches.add({ path: change.path, mtime: change.modifiedMs })
-        }
-        continue
+      if (converged.kind === 'projected') {
+        tagsChanged ||=
+          tagTreeSignature(converged.projection.isPrivate, converged.projection.tags) !==
+          (storedTagSignatures?.get(change.path) ?? '')
       }
-      const projection = await buildNoteProjection(change.path, content, {
-        fileHash,
-        mtime: change.modifiedMs ?? Date.now(),
-      })
-      if (!canApply()) {
-        return result(mutations)
-      }
-      tagsChanged ||=
-        tagTreeSignature(projection.isPrivate, projection.tags) !==
-        (storedTagSignatures?.get(change.path) ?? '')
-      await batch.add(projection)
     } catch (error) {
       onError(error, change)
     }
   }
   if (!canApply()) {
-    return result(mutations)
+    return result()
   }
-  await batch.flush()
+  await convergence.flushProjections()
   if (!canApply()) {
-    return result(mutations + batch.applied())
+    return result()
   }
   await flushPendingRemoves()
   if (!canApply()) {
-    return result(mutations + batch.applied())
+    return result()
   }
-  await touches.flush()
-  // Re-stamps count as mutations: `updated_at` moved, so recency-ordered
-  // queries may return different rows and the caller must invalidate.
-  return result(mutations + batch.applied() + touches.applied())
+  await convergence.flush()
+  return result()
 }
 
 /**
@@ -368,13 +351,20 @@ export async function applyIndexChanges(
  * file listing and the subscription — a gap that left new notes missing from
  * the index, or indexed under the placeholder path they had already left.
  */
+export interface SubscribeIndexChangesOptions {
+  onApplied?: ((changes: FileChange[], result: IndexApplyResult) => void) | undefined
+  onMoved?: MovedHandler | undefined
+  /** Gates admission and execution; false drops what is queued (reconcile recovers it). */
+  canApply?: (() => boolean) | undefined
+  /** Admit changes without applying them until this settles (the open pass). */
+  heldUntil?: Promise<unknown> | undefined
+}
+
 export function subscribeIndexChanges(
   generation: number,
-  onApplied?: (changes: FileChange[], result: IndexApplyResult) => void,
-  onMoved?: MovedHandler,
-  canApply: () => boolean = () => true,
-  heldUntil?: Promise<unknown>,
+  options: SubscribeIndexChangesOptions = {},
 ): Promise<Unlisten> {
+  const { onApplied, onMoved, canApply = () => true, heldUntil } = options
   const pendingChanges = new Map<string, FileChange>()
   let isApplying = false
   let held = heldUntil !== undefined
@@ -403,7 +393,7 @@ export function subscribeIndexChanges(
         try {
           const result =
             notes.length > 0
-              ? await applyIndexChanges(notes, generation, undefined, onMoved, canApply)
+              ? await applyIndexChanges(notes, generation, { onMoved, canApply })
               : null
           if (!canApply()) {
             pendingChanges.clear()

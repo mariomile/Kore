@@ -35,8 +35,15 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
     let mutationObserver: MutationObserver | null = null
     let root: HTMLElement | null = null
     let host: HTMLElement | null = null
+    /**
+     * Where the editor last made room for the fields: under `title`, or above
+     * the body of a note with no title line (`title: null`). `null` while the
+     * note shows no fields.
+     */
+    let arrangement: { title: HTMLElement | null } | null = null
 
     function clearPlacement(): void {
+      arrangement = null
       clearMembershipParagraphCss(host)
       clearNoteTitleCss(host)
       // Forced toggles, not `remove`: this runs per keystroke on a note
@@ -52,11 +59,15 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
       }
     }
 
-    function measure(): void {
+    /**
+     * Make room for the fields: under the title, or above the body of a note
+     * with no title line. It reads no layout, so it runs as soon as the
+     * document changes: a name drawn a task after the note opened takes the
+     * body to its place at once, and whatever measures the editor next (the
+     * caret, in that same task) finds the body where it stays.
+     */
+    function arrange(): void {
       if (root === null || host === null) return
-      // A hidden tab's editor has no boxes: measuring it would write zeros
-      // that the next show then has to lay out and correct.
-      if (slotElement.getClientRects().length === 0) return
       // The title may sit behind blank lines (a blank line after the
       // frontmatter, the way Obsidian writes notes, parses as an empty
       // paragraph), and a note may have no H1 at all (its name is the file
@@ -74,13 +85,10 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
         return
       }
 
-      // The layout first, the reads after: a title that has just appeared
-      // (the name drawn a task after the note opened) still sits below the
-      // top padding of a note without one, and the fields placed from there
-      // would cover the body for a frame. `toggle` with a force leaves the
-      // attribute alone when the class is already right; `add` rewrites it
-      // and queues a mutation record for every observer of the editor. This
-      // runs on every keystroke.
+      arrangement = { title }
+      // `toggle` with a force leaves the attribute alone when the class is
+      // already right; `add` rewrites it and queues a mutation record for
+      // every observer of the editor. This runs on every keystroke.
       root.classList.toggle('kore-editor-properties-top', title === null)
       if (title === null) {
         clearNoteTitleCss(host)
@@ -90,7 +98,16 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
       host.classList.toggle('kore-note-properties-host', true)
       root.classList.toggle('kore-editor-has-properties', true)
       applyMembershipParagraphCss(host, root, title)
+    }
 
+    /** Put the fields in the room {@link arrange} made, sized to them. */
+    function place(): void {
+      if (root === null || host === null || arrangement === null) return
+      // A hidden tab's editor has no boxes: measuring it would write zeros
+      // that the next show then has to lay out and correct.
+      if (slotElement.getClientRects().length === 0) return
+
+      const { title } = arrangement
       const hostRect = host.getBoundingClientRect()
       const space = slotElement.getBoundingClientRect().height
       let top: number
@@ -117,15 +134,15 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
     }
 
     // Edits mutate the document many times per frame (a keystroke, a paste,
-    // a collaborator's batch). Measuring once per frame, in the frame's
+    // a collaborator's batch). Placing once per frame, in the frame's
     // animation callback, reads a layout the frame needs anyway instead of
     // forcing one per mutation record.
-    let measureFrame: number | null = null
-    function scheduleMeasure(): void {
-      if (measureFrame !== null) return
-      measureFrame = requestAnimationFrame(() => {
-        measureFrame = null
-        measure()
+    let placeFrame: number | null = null
+    function schedulePlace(): void {
+      if (placeFrame !== null) return
+      placeFrame = requestAnimationFrame(() => {
+        placeFrame = null
+        place()
       })
     }
 
@@ -134,36 +151,43 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
       host = slotElement.closest<HTMLElement>('.meowdown')
       if (host === null) return
 
-      // Resizes measure in the next frame, like mutations: measuring inside
-      // the observer callback moves the title it observes, and the browser
-      // then lays the whole editor out again in the same frame (the
+      // Resizes place in the next frame, like mutations: placing inside the
+      // observer callback moves the title it observes, and the browser then
+      // lays the whole editor out again in the same frame (the
       // "ResizeObserver loop" error on every window, sidebar or panel resize).
-      resizeObserver = new ResizeObserver(scheduleMeasure)
+      resizeObserver = new ResizeObserver(schedulePlace)
       resizeObserver.observe(slotElement)
 
       // Watch the title element for size changes, re-pointing the watch only
       // when an edit replaced it: a fresh `observe` always reports once, so
-      // re-observing on every mutation measured twice per keystroke.
+      // re-observing on every mutation placed twice per keystroke.
       let observedTitle = findNoteTitle(root)
       if (observedTitle !== null) resizeObserver.observe(observedTitle)
 
       mutationObserver = new MutationObserver(() => {
+        arrange()
         const title = root === null ? null : findNoteTitle(root)
         if (title !== observedTitle) {
           if (observedTitle !== null) resizeObserver?.unobserve(observedTitle)
           if (title !== null) resizeObserver?.observe(title)
           observedTitle = title
         }
-        scheduleMeasure()
+        schedulePlace()
       })
       mutationObserver.observe(root, { childList: true, subtree: true })
-      mutationObserver.observe(slotElement, { childList: true, subtree: true })
-      measure()
+      // A header that turns bare, or back, changes where the fields go.
+      mutationObserver.observe(slotElement, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ['data-bare-properties'],
+      })
+      arrange()
+      place()
     })
 
     return () => {
       cancelMount()
-      if (measureFrame !== null) cancelAnimationFrame(measureFrame)
+      if (placeFrame !== null) cancelAnimationFrame(placeFrame)
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()
       clearPlacement()

@@ -5,6 +5,7 @@ import {
   resolveExistingMarkdownTarget,
   resolveExistingWikiTarget,
 } from './resolve-existing-wiki-target'
+import { DEFAULT_VAULT_LAYOUT, setVaultLayout } from './vault-layout'
 
 interface BridgeBehavior {
   readonly files?: Record<string, string>
@@ -72,6 +73,7 @@ function expectNoWrites(invoke: ReturnType<typeof vi.fn>): void {
 
 afterEach(() => {
   setBridge(null)
+  setVaultLayout(DEFAULT_VAULT_LAYOUT)
 })
 
 describe('resolveExistingWikiTarget', () => {
@@ -334,6 +336,88 @@ describe('resolveExistingWikiTarget', () => {
       1,
     )
     expect(invoke).toHaveBeenCalledWith('list_files', { generation: 7 })
+    expectNoWrites(invoke)
+  })
+})
+
+// The first open of an existing vault, or a rebuild: the files are all there
+// and the index has read none of them yet.
+describe('resolveExistingWikiTarget: notes the index has not read yet', () => {
+  it('opens the file named after the target, in any folder, without reading it', async () => {
+    // How Obsidian names every note, and the only thing it links by.
+    setVaultLayout({ ...DEFAULT_VAULT_LAYOUT, noteFileNames: 'title' })
+    const invoke = bindBridge({
+      files: {
+        'Knowledge/Growth Retention.md': 'No heading in here.\n',
+        'Knowledge/Growth.md': '# Growth\n',
+      },
+    })
+
+    await expect(resolveExistingWikiTarget('growth retention', 7)).resolves.toEqual({
+      kind: 'resolved',
+      path: 'Knowledge/Growth Retention.md',
+    })
+    expect(invoke.mock.calls.some(([command]) => command === 'note_read')).toBe(false)
+    expectNoWrites(invoke)
+  })
+
+  it('refuses to pick between several files with that name', async () => {
+    const invoke = bindBridge({
+      files: { 'Projects/Plan.md': '# Q3\n', 'Archive/Plan.md': '# Q2\n' },
+    })
+
+    await expect(resolveExistingWikiTarget('Plan', 7)).resolves.toEqual({
+      kind: 'ambiguous',
+      paths: ['Archive/Plan.md', 'Projects/Plan.md'],
+    })
+    expectNoWrites(invoke)
+  })
+
+  it('keeps an evicted file with that name unavailable instead of missing', async () => {
+    const invoke = bindBridge({
+      files: { 'Projects/Plan.md': '# Q3\n' },
+      placeholders: ['Archive/Plan.md'],
+    })
+
+    await expect(resolveExistingWikiTarget('Plan', 7)).resolves.toEqual({
+      kind: 'unavailable',
+      paths: ['Archive/Plan.md'],
+    })
+    expectNoWrites(invoke)
+  })
+
+  it('reads a slug-named note that lives outside the new-note folder', async () => {
+    const invoke = bindBridge({
+      files: {
+        'Projects/business-ideas.md': '# Business ideas\n',
+        'Projects/business-plan.md': '# Business plan\n',
+      },
+    })
+
+    await expect(resolveExistingWikiTarget('Business ideas', 7)).resolves.toEqual({
+      kind: 'resolved',
+      path: 'Projects/business-ideas.md',
+    })
+    expect(invoke).not.toHaveBeenCalledWith('note_read', {
+      path: 'Projects/business-plan.md',
+      generation: 7,
+    })
+    expectNoWrites(invoke)
+  })
+
+  it('never answers with a template, by its file name or by its title', async () => {
+    const invoke = bindBridge({
+      files: {
+        'templates/Meeting.md': '# Meeting\n',
+        'templates/business-ideas.md': '# Business ideas\n',
+      },
+    })
+
+    await expect(resolveExistingWikiTarget('Meeting', 7)).resolves.toEqual({ kind: 'missing' })
+    await expect(resolveExistingWikiTarget('Business ideas', 7)).resolves.toEqual({
+      kind: 'missing',
+    })
+    expect(invoke.mock.calls.some(([command]) => command === 'note_read')).toBe(false)
     expectNoWrites(invoke)
   })
 })

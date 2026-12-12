@@ -111,6 +111,7 @@ private struct NavRow: View {
             button("Pencil", "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
             button("Note", "All notes  ⌘⇧A", active: session.route == .allNotes || isNote) { session.go(.allNotes) }
             button("Checklist", "Tasks  ⌘⇧T", active: session.route == .tasks) { session.go(.tasks) }
+            button("Graph", "Graph  ⌘⇧G", active: session.route == .graph) { session.go(.graph) }
             Spacer()
         }
     }

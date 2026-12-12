@@ -9,6 +9,7 @@ enum MacRoute: Hashable {
     case day(Date)
     case allNotes
     case tasks
+    case graph
     case note(String)
     case folder(String)
     case type(String)
@@ -133,6 +134,7 @@ final class MacSession {
         case .day(let day): day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         case .allNotes: "All notes"
         case .tasks: "Tasks"
+        case .graph: "Graph"
         case .note(let path): store?.notes.first(where: { $0.path == path })?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         case .folder(let folder): (folder as NSString).lastPathComponent
@@ -191,6 +193,7 @@ final class MacSession {
         case "today": go(.today)
         case "all": go(.allNotes)
         case "tasks": go(.tasks)
+        case "graph": go(.graph)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

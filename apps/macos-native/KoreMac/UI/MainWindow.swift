@@ -1,89 +1,106 @@
+import AppKit
 import SwiftUI
 
-/// The vault window: sidebar, page, inspector. The sidebar and inspector are
-/// the system's own split panes (Liquid Glass on macOS 27), the page sits on
-/// Kore's surface.
+/// The vault window, laid out as Tauri's workspace (workspace-content.tsx):
+/// the sidebar and the context rail sit on the sunken app ground, the page
+/// is a rounded card between them, and the tab strip runs above the page on
+/// the title bar's 44 pt line, the traffic lights centred on it.
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        @Bindable var session = session
-        NavigationSplitView(columnVisibility: $session.sidebarVisibility) {
-            Sidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 248, max: 360)
-        } detail: {
-            PageView(route: session.route)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(MacTokens.surface)
-                .inspector(isPresented: Binding(get: { session.showsInspector && session.route.hasDetails },
-                                                 set: { if session.route.hasDetails { session.showsInspector = $0 } })) {
-                    Inspector(route: session.route)
-                        .inspectorColumnWidth(min: 240, ideal: 288, max: 380)
-                }
-                .toolbar { PageToolbar() }
+        HStack(spacing: 0) {
+            if session.showsSidebar {
+                Sidebar()
+                    .frame(width: MacTokens.sidebarWidth)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            VStack(spacing: 0) {
+                TabStrip()
+                    .frame(height: MacTokens.titleBar)
+                PageView(route: session.route)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(MacTokens.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                    .padding(.leading, MacTokens.space2)
+                    .padding(.bottom, MacTokens.space2)
+            }
+            .frame(minWidth: 360)
+            if session.showsInspector {
+                ContextRail(route: session.route)
+                    .frame(width: MacTokens.railWidth)
+                    .background(MacTokens.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                    .padding(.leading, MacTokens.space2)
+                    .padding(.top, MacTokens.titleBar)
+                    .padding(.bottom, MacTokens.space2)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        .sheet(isPresented: $session.showsQuickOpen) {
-            QuickOpen()
-                .environment(store)
-                .environment(session)
+        .padding(.trailing, MacTokens.space2)
+        .background(MacTokens.surfaceApp)
+        .ignoresSafeArea(.container, edges: .top)
+        .background(TrafficLights(lineHeight: MacTokens.titleBar))
+        .overlay {
+            if session.showsQuickOpen {
+                QuickOpen()
+                    .transition(.opacity)
+            }
         }
+        .animation(MacTokens.swift, value: session.showsSidebar)
+        .animation(MacTokens.swift, value: session.showsInspector)
+        .animation(MacTokens.swift, value: session.showsQuickOpen)
         .navigationTitle(session.vaultName)
     }
 }
 
-/// Back, forward, search and new note: the Tauri title bar's controls.
-struct PageToolbar: ToolbarContent {
-    @Environment(MacSession.self) private var session
+/// Puts the traffic lights on the title bar's 44 pt line, as Tauri's
+/// `trafficLightPosition` { x: 15, y: 22 } does: centred on it, 23 pt apart.
+/// AppKit lays them out again on every resize, so they are moved back each time.
+struct TrafficLights: NSViewRepresentable {
+    let lineHeight: CGFloat
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button { session.goBack() } label: { KoreIcon(name: "ChevronLeft") }
-                .help("Back  ⌘[")
-                .disabled(!session.canGoBack)
-            Button { session.goForward() } label: { KoreIcon(name: "ChevronRight") }
-                .help("Forward  ⌘]")
-                .disabled(!session.canGoForward)
-        }
-        ToolbarItem(placement: .principal) {
-            SearchPill { session.showsQuickOpen = true }
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { session.newNote() } label: { KoreIcon(name: "NotePlus") }
-                .help("New note  ⌘N")
-            Button { withAnimation(MacTokens.swift) { session.showsInspector.toggle() } } label: { KoreIcon(name: "PanelLeft").scaleEffect(x: -1) }
-                .help("Details  ⌥⌘I")
-                .disabled(!session.route.hasDetails)
-        }
-    }
-}
+    func makeNSView(context: Context) -> NSView { Placer(lineHeight: lineHeight) }
+    func updateNSView(_ view: NSView, context: Context) {}
 
-/// The Mac search pill (`ui/search-pill.tsx`): a round field that opens the
-/// quick switcher, its shortcut shown on the right.
-struct SearchPill: View {
-    let action: () -> Void
-    @State private var hovering = false
+    final class Placer: NSView {
+        let lineHeight: CGFloat
+        private var observers: [NSObjectProtocol] = []
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: MacTokens.space2) {
-                KoreIcon(name: "Search", size: 14)
-                Text("Search notes")
-                    .font(MacTokens.font(MacTokens.textSm))
-                Spacer(minLength: MacTokens.space4)
-                Text("⌘K")
-                    .font(MacTokens.font(MacTokens.text2xs, .medium))
-                    .foregroundStyle(MacTokens.textMuted)
+        init(lineHeight: CGFloat) {
+            self.lineHeight = lineHeight
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.place() }
+                })
             }
-            .foregroundStyle(MacTokens.textSecondary)
-            .padding(.horizontal, MacTokens.space3)
-            .frame(width: 320, height: 30)
-            .background(Capsule().fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
-            .contentShape(Capsule())
+            DispatchQueue.main.async { self.place() }
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help("Search  ⌘K")
+
+        func place() {
+            guard let window, let close = window.standardWindowButton(.closeButton),
+                  let bar = close.superview?.superview else { return }
+            var frame = bar.frame
+            frame.size.height = lineHeight
+            frame.origin.y = window.frame.height - lineHeight
+            bar.frame = frame
+            for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+                guard let button = window.standardWindowButton(kind) else { continue }
+                button.setFrameOrigin(NSPoint(x: 15 + CGFloat(i) * 23 - (button.frame.width - 14) / 2,
+                                              y: (lineHeight - button.frame.height) / 2))
+            }
+        }
     }
 }
 

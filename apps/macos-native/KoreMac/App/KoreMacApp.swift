@@ -2,8 +2,8 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// Kore Native for Mac. One window per vault, a sidebar, the page, and the
-/// page's inspector, as the Tauri Mac app lays them out; the menu bar carries
+/// Kore Native for Mac. One window per vault, a sidebar, the page in tabs,
+/// and the context rail, as the Tauri Mac app lays them out; the menu bar carries
 /// every command with the Tauri shortcuts.
 @main
 struct KoreMacApp: App {
@@ -18,7 +18,8 @@ struct KoreMacApp: App {
                 .onOpenURL { session.handle($0) }
         }
         .windowStyle(.hiddenTitleBar)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // The sunken ground drags the window, as Tauri's drag regions do.
+        .windowBackgroundDragBehavior(.enabled)
         .defaultSize(width: 1280, height: 820)
         .commands { KoreCommands(session: session) }
 

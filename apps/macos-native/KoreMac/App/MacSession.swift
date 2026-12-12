@@ -21,16 +21,6 @@ enum MacRoute: Hashable {
         default: false
         }
     }
-
-    /// A page the details column describes: a note or a day. Lists have
-    /// nothing to add there, so they keep the full width (Tauri's
-    /// page-aware right sidebar, #917).
-    var hasDetails: Bool {
-        switch self {
-        case .today, .day, .note: true
-        default: false
-        }
-    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -39,9 +29,11 @@ enum MacRoute: Hashable {
 @Observable
 final class MacSession {
     private(set) var store: VaultStore?
-    private(set) var route: MacRoute = .today
-    private var back: [MacRoute] = []
-    private var forward: [MacRoute] = []
+    /// The open tabs, each a page with its own back and forward (Tauri's
+    /// tab strip); `active` is the one in front.
+    private(set) var tabs: [MacTab] = [MacTab(route: .today)]
+    private(set) var active = 0
+    var route: MacRoute { tabs[active].route }
 
     var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
@@ -50,7 +42,9 @@ final class MacSession {
     /// The open page's text as typed, for the inspector (outline, words).
     var liveText = ""
     var livePath = ""
-    var sidebarVisibility: NavigationSplitViewVisibility = .all
+    var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar") }
+    }
 
     static let vaultKey = "kore.mac.vaultPath"
 
@@ -71,8 +65,8 @@ final class MacSession {
     func open(_ root: URL, remember: Bool = true) {
         let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
         self.store = store
-        route = .today
-        back = []; forward = []
+        tabs = [MacTab(route: .today)]
+        active = 0
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         Vault.shared?.set(root.path, forKey: VaultLibrary.pathKey)
         Task { await store.load() }
@@ -97,26 +91,52 @@ final class MacSession {
 
     func go(_ next: MacRoute) {
         guard next != route else { return }
-        back.append(route)
-        if back.count > 100 { back.removeFirst() }
-        forward = []
-        route = next
+        tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
     }
 
-    var canGoBack: Bool { !back.isEmpty }
-    var canGoForward: Bool { !forward.isEmpty }
+    var canGoBack: Bool { !tabs[active].back.isEmpty }
+    var canGoForward: Bool { !tabs[active].forward.isEmpty }
 
-    func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(route)
-        route = previous
+    func goBack() { tabs[active].goBack() }
+    func goForward() { tabs[active].goForward() }
+
+    // MARK: Tabs
+
+    /// ⌘T: a new tab on Today, after the one in front.
+    func newTab(_ route: MacRoute = .today) {
+        tabs.insert(MacTab(route: route), at: active + 1)
+        active += 1
     }
 
-    func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(route)
-        route = next
+    func select(_ tab: MacTab.ID) {
+        if let i = tabs.firstIndex(where: { $0.id == tab }) { active = i }
+    }
+
+    /// ⌘W: the last tab never closes, it goes back to Today.
+    func close(_ tab: MacTab.ID) {
+        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
+        guard tabs.count > 1 else { tabs[0] = MacTab(route: .today); return }
+        tabs.remove(at: i)
+        if active >= tabs.count || i < active { active = max(0, active - 1) }
+    }
+
+    func closeActiveTab() { close(tabs[active].id) }
+
+    /// The label a tab shows: Tauri's titles (Daily notes, All notes, the
+    /// note's title, the folder's name).
+    func title(of route: MacRoute) -> String {
+        switch route {
+        case .today: "Daily notes"
+        case .day(let day): day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        case .allNotes: "All notes"
+        case .tasks: "Tasks"
+        case .note(let path): store?.notes.first(where: { $0.path == path })?.displayTitle
+            ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        case .folder(let folder): (folder as NSString).lastPathComponent
+        case .type(let key): store?.type(key)?.name ?? key
+        case .tag(let tag): "#\(tag)"
+        }
     }
 
     /// Opens a `[[link]]` target: a note by title, path or alias; a date
@@ -173,5 +193,34 @@ final class MacSession {
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break
         }
+    }
+}
+
+/// One tab: the page it shows and the pages behind and ahead of it.
+struct MacTab: Identifiable, Equatable {
+    let id = UUID()
+    private(set) var route: MacRoute
+    private(set) var back: [MacRoute] = []
+    private(set) var forward: [MacRoute] = []
+
+    init(route: MacRoute) { self.route = route }
+
+    mutating func visit(_ next: MacRoute) {
+        back.append(route)
+        if back.count > 100 { back.removeFirst() }
+        forward = []
+        route = next
+    }
+
+    mutating func goBack() {
+        guard let previous = back.popLast() else { return }
+        forward.append(route)
+        route = previous
+    }
+
+    mutating func goForward() {
+        guard let next = forward.popLast() else { return }
+        back.append(route)
+        route = next
     }
 }

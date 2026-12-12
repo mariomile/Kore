@@ -439,7 +439,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let marker = NSRange(location: content.location, length: raw.hasPrefix("> ") ? 2 : 1)
         let p = paragraph(head: inset, first: inset + (callout.first ? MacBlock.iconWidth : 0),
                           before: callout.first ? MacBlock.outer + MacBlock.inner : 0,
-                          after: callout.last ? MacBlock.outer + MacBlock.inner : 0)
+                          after: callout.last ? MacBlock.outer + max(0, MacBlock.inner - lineSpacing) : 0)
         let style = (p.mutableCopy() as! NSMutableParagraphStyle)
         style.tailIndent = -inset
         s.addAttributes([.paragraphStyle: style,

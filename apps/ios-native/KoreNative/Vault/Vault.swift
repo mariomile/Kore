@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SQLite3
 
 /// One row of the note list.
@@ -63,11 +64,12 @@ struct Vault: Sendable {
 
     enum ListSource: String, Sendable { case index, walk }
 
-    func listNotes() -> (notes: [NoteSummary], source: ListSource) {
+    /// `progress` hears how far a walk is, paced (`ProgressPacer`); an index answers at once.
+    func listNotes(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) -> (notes: [NoteSummary], source: ListSource) {
         if let indexed = listFromIndex(), !indexed.isEmpty {
             return (indexed, .index)
         }
-        return (listByWalking(), .walk)
+        return (listByWalking(progress: progress), .walk)
     }
 
     /// Reads the note list projection the Rust indexer keeps
@@ -99,7 +101,7 @@ struct Vault: Sendable {
         var notes: [NoteSummary] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let path = String(cString: sqlite3_column_text(stmt, 0))
-            guard path.hasSuffix(".md") else { continue }
+            guard VaultPath.isNote(path) else { continue }
             let title = String(cString: sqlite3_column_text(stmt, 1))
             let preview = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
             let raw = Double(sqlite3_column_int64(stmt, 3))
@@ -119,7 +121,7 @@ struct Vault: Sendable {
 
     /// Without an index: walk the folder, title from the file name, then refine
     /// titles and previews from the first 4 KB of each file, in parallel.
-    private func listByWalking() -> [NoteSummary] {
+    private func listByWalking(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) -> [NoteSummary] {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         guard let walker = FileManager.default.enumerator(
             at: root,
@@ -127,7 +129,9 @@ struct Vault: Sendable {
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return [] }
         var files: [(URL, Date)] = []
-        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+        let walkRoot = root.standardizedFileURL.path
+        // Kore's path rule: any `.md`, in any folder, but an asset's description.
+        for case let url as URL in walker where VaultPath.isNote(String(url.standardizedFileURL.path.dropFirst(walkRoot.count + 1))) {
             let values = try? url.resourceValues(forKeys: Set(keys))
             guard values?.isRegularFile == true else { continue }
             files.append((url, values?.contentModificationDate ?? .distantPast))
@@ -135,12 +139,28 @@ struct Vault: Sendable {
         var notes = [NoteSummary?](repeating: nil, count: files.count)
         let rootPath = root.standardizedFileURL.path
         let naming = naming
+        let kinds = NoteKinds(daily: DailyLayout.load(root: root), templates: NoteTemplates.Layout.load(root: root).folder)
+        let total = files.count
+        let read = OSAllocatedUnfairLock(initialState: (done: 0, pacer: ProgressPacer()))
+        func report(_ step: Int) {
+            guard let progress else { return }
+            let next = read.withLock { state -> FirstReadProgress? in
+                state.done += step
+                let next = FirstReadProgress(done: state.done, total: total, worked: state.done, fromEmpty: true)
+                return state.pacer.admit(next, now: .now) ? next : nil
+            }
+            if let next { progress(next) }
+        }
+        report(0)
         notes.withUnsafeMutableBufferPointer { out in
             let buffer = out
             DispatchQueue.concurrentPerform(iterations: files.count) { i in
                 let (url, modified) = files[i]
                 let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
                 let head = Self.readHead(url)
+                defer { report(1) }
+                // As the index's `kind = 'note'`: no daily notes, templates or tag definitions.
+                guard kinds.isNote(path, head: head) else { return }
                 let parsed = NoteText.summarize(head, fileName: url.deletingPathExtension().lastPathComponent, path: path, naming: naming)
                 buffer[i] = NoteSummary(path: path, title: parsed.title, preview: parsed.preview, modified: modified, folder: Self.folder(of: path), pinned: parsed.pinned, aliases: parsed.aliases)
             }
@@ -351,5 +371,31 @@ struct Vault: Sendable {
         for (name, text) in Self.starterNotes {
             try? text.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
+    }
+}
+
+/// Tauri's note kinds (crates/index-schema 0014): the list, its counts and
+/// All notes hold `note` only, never `daily`, `template` or `tag`.
+struct NoteKinds: Sendable {
+    let daily: DailyLayout
+    let templates: String
+
+    func isNote(_ path: String, head: String) -> Bool {
+        if daily.date(of: path) != nil { return false }
+        let folder = templates.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !folder.isEmpty, path.hasPrefix(folder + "/") { return false }
+        return !Self.isTagDefinition(path, head: head)
+    }
+
+    /// `tags/<name>.md` marked `kore: tag` (or the old `lore: tag`) in its frontmatter.
+    static func isTagDefinition(_ path: String, head: String) -> Bool {
+        guard path.hasPrefix("tags/"), !path.dropFirst(5).contains("/"), head.hasPrefix("---") else { return false }
+        let lines = head.split(separator: "\n", omittingEmptySubsequences: false).dropFirst()
+        for line in lines {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text == "---" { return false }
+            if text == "kore: tag" || text == "lore: tag" { return true }
+        }
+        return false
     }
 }

@@ -22,17 +22,41 @@ struct OpenNoteAction {
             if let path = store.filePath(target) { route(FileRoute.of(path, view: view)) } else { Haptics.notify(.warning) }
             return
         }
-        if let note = store.resolve(link) {
+        guard !target.isEmpty else { Haptics.notify(.warning); return }
+        let listed = store.resolve(link)
+        // The list has no claim: the files on disk answer before anything is
+        // created, so the first read of a vault never makes an empty copy (Tauri #968).
+        let onDisk: LinkLookup = listed == nil
+            ? store.vault.lookupNoteFile(named: (target as NSString).lastPathComponent, templates: NoteTemplates.Layout.load(root: store.vault.root).folder)
+            : .missing
+        switch LinkOpening.plan(listed: listed?.path, onDisk: onDisk, firstReadDone: store.loaded) {
+        case .open(let path):
             Perf.shared.begin("note_open")
-            push(note)
-            return
-        }
-        guard !target.isEmpty, let note = store.createLinkedNote(target) else {
+            push(listed ?? store.summary(at: path))
+        case .download(let path):
+            IntentInbox.shared.notice = "Downloading “\(target)” from iCloud…"
+            let url = store.vault.url(for: path)
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            Task { @MainActor in
+                for _ in 0..<60 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
+                    if FileManager.default.fileExists(atPath: url.path), status == nil || status == .current || status == .downloaded {
+                        IntentInbox.shared.notice = nil
+                        push(store.summary(at: path))
+                        return
+                    }
+                }
+                IntentInbox.shared.notice = "“\(target)” isn’t on this iPhone yet. Try again in a moment."
+            }
+        case .notYet:
             Haptics.notify(.warning)
-            return
+            IntentInbox.shared.notice = LinkOpening.notYet(target)
+        case .create:
+            guard let note = store.createLinkedNote(target) else { Haptics.notify(.warning); return }
+            Haptics.impact(.light)
+            push(note)
         }
-        Haptics.impact(.light)
-        push(note)
     }
 }
 
@@ -61,6 +85,12 @@ extension VaultStore {
             return NoteSummary(path: path, title: target, preview: "", modified: Date(), folder: folder)
         }
         return nil
+    }
+
+    /// A note at `path`: the list's entry, else one read from its file name.
+    func summary(at path: String) -> NoteSummary {
+        notes.first { $0.path == path } ?? vault.summary(of: path)
+            ?? NoteSummary(path: path, title: ((path as NSString).lastPathComponent as NSString).deletingPathExtension, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
     }
 
     /// The `.canvas` or `.base` file a link names: by vault path, else by file name.

@@ -31,4 +31,12 @@ final class FolderPeekTests: XCTestCase {
         XCTAssertEqual(FolderPeek.children(of: "", notes: notes).map(\.path), ["Active", "Inbox"])
         XCTAssertEqual(FolderPeek.children(of: "", notes: notes)[0].countLabel, "2 folders · 8 notes")
     }
+
+    /// Tauri #984: a folder holding only attachments (`assets/scans`) shows too.
+    func testAFolderWithOnlyFilesShowsAtZeroNotes() {
+        let cards = FolderPeek.children(of: "assets", notes: [note("assets/Caption.md", 1)], fileFolders: ["assets", "assets/scans", "assets/scans/2026"])
+        XCTAssertEqual(cards.map(\.path), ["assets/scans"])
+        XCTAssertEqual(cards[0].countLabel, "1 folder · 0 notes")
+        XCTAssertTrue(cards[0].newest.isEmpty)
+    }
 }

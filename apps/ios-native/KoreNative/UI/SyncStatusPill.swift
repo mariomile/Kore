@@ -34,6 +34,7 @@ struct SyncStatusPill: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(line.label)
                 .accessibilityHint("Opens sync settings")
+                .accessibilityIdentifier("sync-status-pill")
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }

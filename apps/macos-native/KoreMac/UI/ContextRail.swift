@@ -10,6 +10,18 @@ struct ContextRail: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
+        let subject = AskSubject(route: route, store: store)
+        if let subject, session.askingOn == subject.key {
+            AskPanel(subject: subject)
+        } else {
+            VStack(spacing: 0) {
+                details.frame(maxHeight: .infinity)
+                if let subject { AskButton(subject: subject) }
+            }
+        }
+    }
+
+    @ViewBuilder private var details: some View {
         switch route {
         case .note(let path):
             NoteRail(path: path)
@@ -359,5 +371,123 @@ private struct ChatRail: View {
             for note in named where seen.insert(note.path).inserted { out.append(note) }
         }
         return out
+    }
+}
+
+// MARK: Ask about this page
+
+/// What the rail's "Ask about this …" talks about (page-ask.tsx): a note or
+/// a day rides along with the question; a folder names itself before it.
+struct AskSubject {
+    let key: String
+    let noun: String
+    let note: NoteSummary?
+    let folder: String?
+
+    init?(route: MacRoute, store: VaultStore) {
+        switch route {
+        case .note(let path):
+            key = "note:" + path; noun = "note"; folder = nil
+            note = store.notes.first { $0.path == path }
+        case .today, .day:
+            let day = if case .day(let d) = route { d } else { Date() }
+            let path = store.daily.path(for: day)
+            key = "day:" + path; noun = "day"; folder = nil
+            note = store.notes.first { $0.path == path }
+        case .folder(let name):
+            key = "folder:" + name; noun = "folder"; folder = name; note = nil
+        default:
+            return nil
+        }
+    }
+
+    var preface: String {
+        folder.map { "About my folder \"\($0)\" (search and read the notes under \($0)/ first, and keep the answer about it): " } ?? ""
+    }
+}
+
+/// The quiet field at the foot of the rail: pressing it turns the rail into
+/// a conversation about this page.
+private struct AskButton: View {
+    let subject: AskSubject
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            let chat = session.chat
+            if session.askingOn != subject.key {
+                chat.newChat()
+                if let note = subject.note { chat.attached = [note] }
+            }
+            withAnimation(MacTokens.swift) { session.askingOn = subject.key }
+        } label: {
+            HStack(spacing: 10) {
+                KoreIcon(name: "Sparkles", size: 16).foregroundStyle(MacTokens.accent)
+                Text("Ask about this \(subject.noun)")
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .foregroundStyle(hovering ? MacTokens.textSecondary : MacTokens.textMuted)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, MacTokens.space3)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+                .fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceApp))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .padding(MacTokens.space2)
+    }
+}
+
+/// The rail while asking: back to the details, the chat, a way to the Chat page.
+private struct AskPanel: View {
+    let subject: AskSubject
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: MacTokens.space2) {
+                roundButton("ChevronLeft", "Back to details") {
+                    withAnimation(MacTokens.swift) { session.askingOn = nil }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Ask about this \(subject.noun)")
+                        .font(MacTokens.font(MacTokens.textSm, .semibold))
+                        .foregroundStyle(MacTokens.text)
+                        .lineLimit(1)
+                    if let note = subject.note {
+                        Text("Focused on \(note.displayTitle)")
+                            .font(MacTokens.font(MacTokens.text2xs))
+                            .foregroundStyle(MacTokens.textMuted)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                roundButton("Chat", "Open in Chat") {
+                    session.askingOn = nil
+                    session.go(.chat)
+                }
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .padding(.top, 10)
+            ChatMessages(chat: session.chat, inset: MacTokens.space4)
+            ChatComposer(chat: session.chat, placeholder: "Ask about this \(subject.noun)", preface: subject.preface)
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+        }
+    }
+
+    private func roundButton(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 16)
+                .foregroundStyle(MacTokens.textMuted)
+                .frame(width: 32, height: 32)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }

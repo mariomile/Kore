@@ -132,7 +132,7 @@ export function DailyPage({ target }: DailyStreamProps): ReactElement {
         </section>
       </ScrollRestored>
       <ScrollVeil scrollElement={scrollElement} />
-      <div className="pointer-events-none absolute right-5 top-3 z-10">
+      <div className="clear-pane-corner pointer-events-none absolute right-5 top-3 z-10">
         <DailyDatePill />
       </div>
     </div>

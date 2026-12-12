@@ -2,6 +2,7 @@ import { memo, useCallback, type ReactElement } from 'react'
 import { AppShell } from '@/components/app-shell'
 import { NoteFindBar } from '@/components/note-find-bar'
 import { WorkspaceTabsStrip } from '@/components/note-tabs-strip'
+import { PaneCornerControls, usePaneCorner } from '@/components/pane-corner-controls'
 import { PaneDropZones } from '@/components/pane-drop-zones'
 import { RouteContent } from '@/components/route-content'
 import { BeneathSettings } from '@/components/settings-modal'
@@ -40,6 +41,7 @@ export const WorkspacePane = memo(function WorkspacePane({
   // With the tabs in the sidebar there is no strip: the card rises to the
   // window's top, leaving the overlaid title-bar strip only its 8px gutter.
   const stripless = useTabsInSidebar()
+  const corner = usePaneCorner(showContextToggle)
   const activate = useCallback(() => {
     if (!active) {
       setActivePane(pane.id)
@@ -80,13 +82,17 @@ export const WorkspacePane = memo(function WorkspacePane({
                   >
                     <div
                       className={cn(
-                        'app-glass-card h-full overflow-hidden rounded-xl bg-surface',
+                        'app-glass-card relative h-full overflow-hidden rounded-xl bg-surface',
                         !active && 'opacity-95',
                         // The card now reaches into the overlaid title-bar strip:
                         // it lifts above it so its top stays clickable.
                         stripless && 'window-drag-control',
+                        corner.clearClass,
                       )}
                     >
+                      {/* No strip, so the pane's own controls (close the
+                      split, open the rail) take the card's corner. */}
+                      <PaneCornerControls paneId={pane.id} corner={corner} />
                       <AppShell className="bg-transparent">
                         <div className="relative flex h-full flex-col">
                           <div className="min-h-0 flex-1">

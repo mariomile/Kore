@@ -211,6 +211,7 @@ export {
   type TaskPriority,
 } from './task-priority'
 export {
+  countNotes,
   listNotes,
   recentNotesByFolder,
   listNoteTags,

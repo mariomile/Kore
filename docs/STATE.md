@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-12 — 0.207.0
+
+- Shipped #984 assets folder under Folders (PDFs on its page), assets/audio-memos protected like daily/notes.
+
 ## 2026-12-12 — 0.206.0
 
 - Shipped #907 per-site pasted link look + YouTube moment chips.

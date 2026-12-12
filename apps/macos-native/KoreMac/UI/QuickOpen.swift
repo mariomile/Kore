@@ -156,13 +156,19 @@ private struct QuickRow: View {
     let row: QuickOpen.Row
     let selected: Bool
 
+    /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
+    static func title(_ note: NoteSummary) -> String {
+        guard let day = MacSession.dayFormatter.date(from: note.title) else { return note.displayTitle }
+        return DayHeader.label(day)
+    }
+
     var body: some View {
         HStack(spacing: MacTokens.space3) {
             switch row {
             case .note(let note):
                 KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
                     .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
-                Text(note.displayTitle).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Text(Self.title(note)).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
             case .create(let title):
                 KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
@@ -171,7 +177,7 @@ private struct QuickRow: View {
             }
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(height: 34)
+        .frame(height: 32)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(selected ? MacTokens.accentSoft : .clear))
         .contentShape(Rectangle())
     }

@@ -23,10 +23,14 @@ struct NotesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Tauri lets a narrow page clip the toolbar's right end rather
+            // than widen the page: the window's columns never move for it.
             toolbar
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, MacTokens.space6)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
+                .clipped()
             if notes.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()

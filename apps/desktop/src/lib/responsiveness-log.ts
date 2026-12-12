@@ -155,10 +155,12 @@ function timeNoteOpens(tracker: ResponsivenessTracker, write: Write): NoteOpenTi
         const now = performance.now()
         // One action opens one note, the first to be seen: a tab kept warm in
         // the background, or a day still behind its static drawing, was not
-        // asked for.
+        // asked for. An engine that cannot tell which is seen (WebKit before
+        // Safari 17.4, on systems Kore still runs on) times none.
         if (
           start !== askedAt ||
           now - start > OPEN_AFTER_ACTION_MS ||
+          !('checkVisibility' in pane) ||
           !pane.checkVisibility({ opacityProperty: true, visibilityProperty: true })
         ) {
           return

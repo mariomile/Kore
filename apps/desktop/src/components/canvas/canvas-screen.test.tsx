@@ -7,7 +7,9 @@ import { RouterProvider, useRouter } from '@/routing/router'
 
 const mocks = vi.hoisted(() => ({
   readCanvasFile: vi.fn<(path: string) => Promise<string>>(),
-  listCanvasFiles: vi.fn<() => Promise<string[]>>(),
+  listCanvasEntries:
+    vi.fn<() => Promise<{ path: string; modifiedMs: number; archived: boolean }[]>>(),
+  createCanvasFile: vi.fn<(folder: string, name: string) => Promise<string>>(),
   readExistingNoteSource: vi.fn<(path: string) => Promise<string>>(),
   navigateNoteLink: vi.fn(),
   writeCanvasFile: vi.fn<(path: string, source: string) => Promise<void>>(),
@@ -16,7 +18,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@kore/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@kore/core')>()),
   readCanvasFile: mocks.readCanvasFile,
-  listCanvasFiles: mocks.listCanvasFiles,
+  listCanvasEntries: mocks.listCanvasEntries,
+  createCanvasFile: mocks.createCanvasFile,
   writeCanvasFile: mocks.writeCanvasFile,
   suggestWikiTargets: () =>
     Promise.resolve([
@@ -30,6 +33,10 @@ vi.mock('@/lib/platform-surface', async (importOriginal) => ({
 vi.mock('@/lib/read-existing-note-source', () => ({
   readExistingNoteSource: mocks.readExistingNoteSource,
 }))
+vi.mock('@/providers/settings-provider', () => ({
+  useSettings: () => ({ settings: { timeFormat: '24h', dateFormat: 'iso' } }),
+}))
+vi.mock('@/hooks/use-folder-tree', () => ({ useFolderTree: () => null }))
 vi.mock('@/hooks/use-bridge-ready', () => ({ useBridgeReady: () => true }))
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
@@ -89,7 +96,13 @@ function Screen(): ReactNode {
 
 beforeEach(() => {
   mocks.readCanvasFile.mockReset().mockResolvedValue(CANVAS)
-  mocks.listCanvasFiles.mockReset().mockResolvedValue(['Captoo/Captoo.io Canvas.canvas'])
+  mocks.listCanvasEntries.mockReset().mockResolvedValue([
+    { path: 'Captoo/Captoo.io Canvas.canvas', modifiedMs: Date.now(), archived: false },
+    { path: 'System/archive/Vault Map.canvas', modifiedMs: 1, archived: true },
+  ])
+  mocks.createCanvasFile
+    .mockReset()
+    .mockImplementation((folder, name) => Promise.resolve(`${folder}/${name}.canvas`))
   mocks.readExistingNoteSource.mockReset().mockResolvedValue('# Kore\n\nNote body')
   mocks.navigateNoteLink.mockReset()
   // A write lands on disk: the next read sees it, as the real file would.
@@ -167,12 +180,51 @@ describe('CanvasScreen', () => {
       .toHaveTextContent('{"kind":"canvas","path":"_system/Vault Map.canvas"}')
   })
 
-  it('lists every canvas when no file is open', async () => {
+  it('lists every canvas as a card, with archived ones folded away', async () => {
     const index = await renderScreen({ kind: 'canvas', path: null })
-    await index.getByText('Captoo.io Canvas', { exact: true }).click()
+    await expect.element(index.getByText('1 board')).toBeInTheDocument()
+    // The card draws the board itself: its group and its cards' first lines.
+    await expect
+      .poll(() => [...index.container.querySelectorAll('svg text')].map((text) => text.textContent))
+      .toEqual(expect.arrayContaining(['Captoo', expect.stringMatching(/^Claim/)]))
+    expect(index.container.textContent).not.toContain('Captoo/Captoo.io Canvas.canvas')
+    expect(index.getByRole('button', { name: 'Vault Map' }).query()).toBeNull()
+    await index.getByRole('button', { name: /Archived/ }).click()
+    await index.getByRole('button', { name: 'Vault Map' }).click()
+    await expect
+      .element(index.getByTestId('route'))
+      .toHaveTextContent('"path":"System/archive/Vault Map.canvas"')
+  })
+
+  it('opens a canvas from its card', async () => {
+    const index = await renderScreen({ kind: 'canvas', path: null })
+    await index.getByRole('button', { name: 'Captoo.io Canvas' }).click()
     await expect
       .element(index.getByTestId('route'))
       .toHaveTextContent('"path":"Captoo/Captoo.io Canvas.canvas"')
+  })
+
+  it('makes a new canvas in the newest canvas’s folder and opens it', async () => {
+    const index = await renderScreen({ kind: 'canvas', path: null })
+    await index.getByRole('button', { name: 'New canvas' }).click()
+    await expect
+      .element(index.getByRole('button', { name: 'Folder to save in' }))
+      .toHaveTextContent('Captoo')
+    await index.getByRole('textbox', { name: 'Canvas name' }).fill('Roadmap')
+    await index.getByRole('button', { name: 'Create' }).click()
+    expect(mocks.createCanvasFile).toHaveBeenCalledWith('Captoo', 'Roadmap', 1)
+    await expect
+      .element(index.getByTestId('route'))
+      .toHaveTextContent('"path":"Captoo/Roadmap.canvas"')
+  })
+
+  it('makes no canvas on the iPhone, where boards are views', async () => {
+    mocks.mobile = true
+    const index = await renderScreen({ kind: 'canvas', path: null })
+    await expect
+      .element(index.getByRole('button', { name: 'Captoo.io Canvas' }))
+      .toBeInTheDocument()
+    expect(index.getByRole('button', { name: 'New canvas' }).query()).toBeNull()
   })
 
   it('reports a file that is not JSON', async () => {

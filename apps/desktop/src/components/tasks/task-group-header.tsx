@@ -48,7 +48,7 @@ export function TaskGroupHeader({
   const isToday = group.kind === 'current' || group.kind === 'today'
 
   return (
-    <div className="group/header flex items-center gap-2 bg-surface px-4 py-1.5 lg:px-12">
+    <div className="group/header flex items-center gap-2 bg-surface py-1.5 pr-7 pl-12">
       <h2 className={cn('flex min-w-0 items-center gap-3 text-sm font-medium', labelClass)}>
         {/* An 18px slot, like a row's checkbox, so icons and labels share its columns. */}
         <span className={cn('flex w-[18px] flex-none justify-center', iconClass)}>{icon}</span>

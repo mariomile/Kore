@@ -40,6 +40,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Intents/WidgetKinds.swift
         group: Shared
+      - path: ../ios-native/KoreNative/Chat/Keychain.swift
+        group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EmbedSyntax.swift

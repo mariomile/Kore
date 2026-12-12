@@ -11,17 +11,51 @@ const MAX_DIMENSION: u32 = 8192;
 // Maximum memory the image decoder may allocate, in bytes.
 const MAX_ALLOC: u64 = 128 * 1024 * 1024;
 
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits.max_alloc = Some(MAX_ALLOC);
+    limits
+}
+
+/// Read only the headers until we know a smaller JPEG is useful. Apply
+/// EXIF after shrinking so a phone photo rotates at preview size.
+pub(crate) fn inline_jpeg(original: &[u8], max_dim: u32) -> Option<Vec<u8>> {
+    use image::ImageDecoder;
+
+    let mut decoder = image::codecs::jpeg::JpegDecoder::new(Cursor::new(original)).ok()?;
+    decoder.set_limits(decode_limits()).ok()?;
+    let (width, height) = decoder.dimensions();
+    if width.max(height) <= max_dim || decoder.total_bytes() > MAX_ALLOC {
+        return None;
+    }
+    let orientation = decoder.orientation().ok()?;
+    // EXIF 5–8 swap the axes. Keep panoramas at their natural size if
+    // shrinking would put them below Meowdown's 500px display-height cap
+    // and change the layout of a full-width note.
+    let (w, h) = if orientation.to_exif() >= 5 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    if h * max_dim < w * 500 {
+        return None;
+    }
+    let mut preview = image::DynamicImage::from_decoder(decoder)
+        .ok()?
+        .thumbnail(max_dim, max_dim);
+    preview.apply_orientation(orientation);
+    encode_jpeg(&preview).ok()
+}
+
 /// Decode, downscale to `max_dim` on the long edge, re-encode as JPEG. Pure —
 /// the unit tests exercise this without Tauri state.
 pub(crate) fn downscale_jpeg(bytes: &[u8], max_dim: u32) -> AppResult<Vec<u8>> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|err| AppError::parse(format!("image format is invalid: {err}")))?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_DIMENSION);
-    limits.max_image_height = Some(MAX_DIMENSION);
-    limits.max_alloc = Some(MAX_ALLOC);
-    reader.limits(limits);
+    reader.limits(decode_limits());
     let decoded = reader
         .decode()
         .map_err(|err| AppError::parse(format!("image does not decode: {err}")))?;

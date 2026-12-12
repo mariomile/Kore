@@ -26,6 +26,15 @@ function withAssetQueryFlag(url: string, flag: string): string {
   return `${url}${separator}${flag}`
 }
 
+/** Only the local asset protocol understands the inline photo cache.
+ * Keep remote signatures, data URLs and the lightbox's original intact. */
+export function inlineImageUrl(url: string | null | undefined): string | null {
+  if (url == null || !/^(?:kore-asset:\/\/|https?:\/\/kore-asset\.localhost\/)/i.test(url)) {
+    return url ?? null
+  }
+  return /\.jpe?g(?:\?|$)/i.test(url) ? withAssetQueryFlag(url, 'kore-inline') : url
+}
+
 interface PassivePreviewImageSource {
   /** Graph-asset URL resolution (remote URLs pass through, unsafe → null). */
   resolveImageUrl: (src: string) => string | null

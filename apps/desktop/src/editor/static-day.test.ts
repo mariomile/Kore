@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorImageSize, staticDayBody } from './static-day'
+import { staticDayBody } from './static-day'
 
 describe('staticDayBody', () => {
   it('draws plain writing as static text', () => {
@@ -19,6 +19,7 @@ describe('staticDayBody', () => {
       '![photo](<Resources/_attachments/image (2).jpeg> "title")\n',
     ],
     ['a remote image', '![chart](https://example.com/chart.png)\n'],
+    ['an image with a stored size', '![a](a.png)<!-- {"width":320,"height":240} -->\n'],
     ['an embedded image file', '![[photo.jpeg]]\n'],
     ['a sized embedded image', '![[photo.png|300]]\n'],
     ['an X post', '![](https://x.com/someone/status/1900000000000)\n'],
@@ -52,7 +53,10 @@ describe('staticDayBody', () => {
     ['a note embed', 'see ![[Other note]]\n'],
     ['an embedded file', '![[report.pdf]]\n'],
     ['a malformed image', 'look ![alt](\n'],
-    ['an image with a stored size', '![a](a.png)<!-- {"width":320,"height":240} -->\n'],
+    [
+      'an image with unrelated metadata',
+      '![a](a.png)<!-- {"width":320,"height":240,"other":true} -->\n',
+    ],
     ['a file in image syntax', '![](assets/report.pdf)\n'],
     ['an attached file beside an image', '![](a.png) [report.pdf](assets/report.pdf)\n'],
     ['a code fence', '```collection\nview: table\n```\n'],
@@ -66,23 +70,5 @@ describe('staticDayBody', () => {
     ['conflict markers', '<<<<<<< this device\na\n=======\nb\n>>>>>>> other device\n'],
   ])('keeps the editor for %s', (_, source) => {
     expect(staticDayBody(source)).toBeNull()
-  })
-})
-
-describe('editorImageSize', () => {
-  it('keeps a picture shorter than the cap at its natural size', () => {
-    expect(editorImageSize(350, 388, null)).toEqual({ width: 350, ratio: 350 / 388 })
-  })
-
-  it('scales a tall picture down to the cap, rounding the width up', () => {
-    expect(editorImageSize(321, 505, null)).toEqual({ width: 318, ratio: 321 / 505 })
-  })
-
-  it('uses the width the markdown sets', () => {
-    expect(editorImageSize(1000, 2000, 300)).toEqual({ width: 300, ratio: 0.5 })
-  })
-
-  it('has no box for a picture without a size', () => {
-    expect(editorImageSize(0, 0, null)).toBeNull()
   })
 })

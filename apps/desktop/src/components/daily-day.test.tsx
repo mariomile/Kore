@@ -163,21 +163,24 @@ describe('DailyDay', () => {
     expect(probe().query()).toBeNull()
   })
 
-  it('draws a picture in the box the editor gives it', async () => {
+  it('draws natural and resized pictures in the boxes the editor gives them', async () => {
     // 400 x 1000: the editor caps the height at 500, so the width halves.
     images.url = `data:image/svg+xml,${encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000"><rect width="100%" height="100%"/></svg>',
     )}`
-    serveNote('a photo\n\n![](assets/photo.png)\n')
+    serveNote('![](assets/photo.png)\n\n![](assets/small.png)<!-- {"width":120,"height":300} -->\n')
     await renderDay(<Day live={false} />)
 
     await expect.element(staticDay()).toBeInTheDocument()
     expect(probe().query()).toBeNull()
     await vi.waitFor(() => {
-      const box = staticDay().element().querySelector('img')?.getBoundingClientRect()
+      const [natural, resized] = staticDay().element().querySelectorAll('img')
+      const box = natural?.getBoundingClientRect()
       // WebKit lays out in 1/64 px steps, so the height can land a hair short.
       expect(box?.width).toBe(200)
       expect(box?.height).toBeCloseTo(500, 1)
+      expect(resized?.getBoundingClientRect().width).toBe(120)
+      expect(resized?.getBoundingClientRect().height).toBeCloseTo(300, 1)
     })
   })
 

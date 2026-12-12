@@ -1,5 +1,6 @@
 import Foundation
-import UIKit
+import ImageIO
+import UniformTypeIdentifiers
 
 /// A photo waiting in the composer: already scaled down and JPEG-encoded,
 /// the way it will be sent.
@@ -7,30 +8,27 @@ struct ChatImage: Identifiable, Hashable, Sendable {
     let id = UUID()
     let jpeg: Data
 
-    /// Scales `image` so its long edge is at most 1568 px (what Claude reads
-    /// without resizing) and encodes it. Nil when it can't be encoded.
-    init?(_ image: UIImage) {
-        let longEdge = max(image.size.width, image.size.height) * image.scale
-        let factor = min(1, 1568 / max(longEdge, 1))
-        let size = CGSize(width: (image.size.width * image.scale * factor).rounded(),
-                          height: (image.size.height * image.scale * factor).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        guard let data = scaled.jpegData(compressionQuality: 0.8) else { return nil }
-        jpeg = data
-    }
+    /// The long edge a photo is sent at, at most: what Claude reads without resizing.
+    static let longEdge = 1568
 
+    /// An already encoded JPEG (the UI layer scales a picked UIImage).
+    init(jpeg: Data) { self.jpeg = jpeg }
+
+    /// Scales image data so its long edge is at most 1568 px, upright, and
+    /// encodes it as JPEG. Nil when it can't be read or encoded.
     init?(data: Data) {
-        guard let image = UIImage(data: data) else { return nil }
-        self.init(image)
-    }
-
-    /// The scaling and encoding above, off the main thread.
-    static func make(_ image: UIImage) async -> ChatImage? {
-        await Task.detached(priority: .userInitiated) { ChatImage(image) }.value
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Self.longEdge,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        jpeg = out as Data
     }
 
     static func make(data: Data) async -> ChatImage? {

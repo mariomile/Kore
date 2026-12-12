@@ -1,6 +1,8 @@
 import Foundation
 import Observation
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Kore Cloud on this iPhone: pairing with the Mac's QR code, and the vault
 /// kept in two-way sync while the app is open (vault-sync.ts). A save goes up
@@ -241,7 +243,7 @@ final class KoreCloudSync {
     /// Joins the Kore Cloud in a pairing link from the Mac, then syncs.
     func connect(link: String) async throws {
         guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
-        let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: UIDevice.current.name)
+        let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: Self.deviceName)
         CloudAccess.saved = access
         UserDefaults.standard.set(store.vaultID, forKey: Self.pairedKey)
         // The list must drop them too, or it keeps showing notes that are gone.
@@ -358,5 +360,16 @@ final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
                 }
             }
         }
+    }
+}
+
+extension KoreCloudSync {
+    /// The name this device shows in Kore Cloud's device list.
+    static var deviceName: String {
+        #if canImport(UIKit)
+        UIDevice.current.name
+        #else
+        Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        #endif
     }
 }

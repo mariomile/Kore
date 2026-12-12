@@ -16,6 +16,7 @@ import {
 import { assetReferencingNotePaths } from './asset-refs'
 import { buildNoteProjection, createNoteConvergence } from './converge'
 import { emitIndexApplied } from './index-applied'
+import { whileIndexFills } from './index-fill'
 import { hashContent } from './hash'
 import { PROJECTION_VERSION_KEY, projectionStamp, type IndexedNote } from './indexed-note'
 import { detectExternalMoves } from './move-healing'
@@ -223,6 +224,14 @@ interface ReprojectPlan {
  * vault iOS keeps suspending still finishes instead of starting over.
  */
 async function reprojectAllNotes(options: IndexPassOptions, plan: ReprojectPlan): Promise<void> {
+  const pass = (): Promise<void> => reprojectListedNotes(options, plan)
+  // From empty, the index cannot yet say that no note has a given name, so
+  // whoever would create one on a miss has to know the pass is still running.
+  return plan.fromEmpty ? await whileIndexFills(pass) : await pass()
+}
+
+/** The walk itself: {@link reprojectAllNotes} over the file listing. */
+async function reprojectListedNotes(options: IndexPassOptions, plan: ReprojectPlan): Promise<void> {
   const { generation, onSkippedNote, onStalePlaceholders } = options
   const { mode, fromEmpty, resume } = plan
   const onFileProgress = options.onFileProgress

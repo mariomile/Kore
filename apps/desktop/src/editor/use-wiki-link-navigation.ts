@@ -13,18 +13,13 @@ import {
 } from '@kore/core'
 import { reportAmbiguousNoteTitle } from '@/editor/ambiguous-note-feedback'
 import { revealNoteHeading } from '@/editor/editor-handle-registry'
+import { reportUnavailableNoteTitle } from '@/editor/unavailable-note-feedback'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { startOperation } from '@/lib/operations'
 import { useLinkIntentGuard } from '@/lib/windows/use-link-intent-guard'
 import { fileScreenRoute } from '@/routing/file-screen-route'
 import { routeForPath, type NoteRoute } from '@/routing/route'
 import { useRouter } from '@/routing/router'
-
-function reportUnavailableNoteTitle(title: string): void {
-  startOperation('Opening link').fail(
-    `Couldn’t open “${title}” because a matching note is currently unavailable. Try again when it is available on this device.`,
-  )
-}
 
 /**
  * Navigation for a clicked `[[wiki link]]`. Calendar-valid ISO dates preserve
@@ -146,7 +141,7 @@ export function useWikiLinkNavigation(
             } else if (resolution.kind === 'ambiguous') {
               reportAmbiguousNoteTitle('Opening link', normalized.raw)
             } else {
-              reportUnavailableNoteTitle(normalized.raw)
+              reportUnavailableNoteTitle('open', normalized.raw)
             }
             return
           }
@@ -158,7 +153,7 @@ export function useWikiLinkNavigation(
             if (outcome.kind === 'ambiguous') {
               reportAmbiguousNoteTitle('Opening link', normalized.raw)
             } else if (outcome.kind === 'unavailable') {
-              reportUnavailableNoteTitle(normalized.raw)
+              reportUnavailableNoteTitle('open', normalized.raw, outcome.reason)
             } else {
               open(routeForPath(outcome.path), outcome.path)
             }

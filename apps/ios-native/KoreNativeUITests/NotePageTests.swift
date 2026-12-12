@@ -63,6 +63,11 @@ final class NotePageTests: XCTestCase {
     private func menu(_ item: String) {
         app.buttons["Note actions"].firstMatch.tap()
         p(0.6)
+        // The note's shape (type, tags, properties, icon, cover) is one level down.
+        if !app.buttons[item].firstMatch.exists, app.buttons["Type, tags and look"].firstMatch.exists {
+            app.buttons["Type, tags and look"].firstMatch.tap()
+            p(0.6)
+        }
         app.buttons[item].firstMatch.tap()
         p(0.8)
     }

@@ -118,18 +118,27 @@ struct NoteEditorScreen: View {
                         Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
                     }
                     Divider()
-                    Button {
-                        Task { await store.setPinned(!pinned, note: note) }
-                    } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
-                    Button {
-                        newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-                        renaming = true
-                    } label: { Label("Rename", image: "Pencil") }
-                    Button { moving = true } label: { Label("Move to…", image: "FolderMove") }
-                    Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
-                    Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
-                    Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
-                    NoteChromeMenuItems(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
+                    // Pin, Rename and Move share one row, and the note's
+                    // shape (type, tag, properties, icon, cover) sits one
+                    // level down, so every action fits on screen at once.
+                    ControlGroup {
+                        Button {
+                            Task { await store.setPinned(!pinned, note: note) }
+                        } label: { Label(pinned ? "Unpin" : "Pin", image: pinned ? "PinOff" : "Pin") }
+                        Button {
+                            newName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                            renaming = true
+                        } label: { Label("Rename", image: "Pencil") }
+                        Button { moving = true } label: { Label("Move", image: "FolderMove") }
+                    }
+                    .controlGroupStyle(.compactMenu)
+                    Menu {
+                        Button { chrome.present(.types) } label: { Label(chrome.types.isEmpty ? "Add a type" : "Add another type", image: "Sym-widget") }
+                        Button { addingTag = true } label: { Label("Add tag", image: "Hash") }
+                        Button { chrome.present(.properties(nil)) } label: { Label("Properties", image: "Sliders") }
+                        NoteChromeMenuItems.Appearance(model: chrome, periodic: store.dailyDate(of: note.path) != nil || chrome.week != nil)
+                    } label: { Label("Type, tags and look", image: "Sliders") }
+                    NoteChromeMenuItems.Lock(model: chrome)
                     NoteActions(note: note)
                     Divider()
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", image: "Trash") }

@@ -55,6 +55,28 @@ enum Tokens {
         Palette.color(.text, traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.08 : 0.07)
     }
 
+    /// A folder card's layers (`--folder-back`, `--folder-front`,
+    /// `--folder-paper`, Tauri #938): mixed from the theme's surface and
+    /// ink. Light brightens toward the front; dark lifts instead.
+    static let folderBack = UIColor { mixInk($0, light: 0.10, dark: 0.05) }
+    static let folderFront = UIColor { mixInk($0, light: 0, dark: 0.09) }
+    static let folderPaper = UIColor { mixInk($0, light: 0, dark: 0.13) }
+    /// The pocket's top highlight (`--folder-pocket-shadow`'s inset line).
+    static let folderPocketEdge = UIColor { isDark($0) ? UIColor.white.withAlphaComponent(0.06) : UIColor.white.withAlphaComponent(0.9) }
+
+    private static func isDark(_ traits: UITraitCollection) -> Bool {
+        (Appearance.theme.family ?? (traits.userInterfaceStyle == .dark ? .dark : .light)) == .dark
+    }
+
+    /// `color-mix(in srgb, var(--surface), var(--text) <ink>)`.
+    private static func mixInk(_ traits: UITraitCollection, light: CGFloat, dark: CGFloat) -> UIColor {
+        let ink = isDark(traits) ? dark : light
+        var a = (r: CGFloat(0), g: CGFloat(0), b: CGFloat(0), o: CGFloat(0)), b = a
+        Palette.color(.surface, traits).getRed(&a.r, green: &a.g, blue: &a.b, alpha: &a.o)
+        Palette.color(.text, traits).getRed(&b.r, green: &b.g, blue: &b.b, alpha: &b.o)
+        return UIColor(red: a.r + (b.r - a.r) * ink, green: a.g + (b.g - a.g) * ink, blue: a.b + (b.b - a.b) * ink, alpha: 1)
+    }
+
     // MARK: Type (Inter, the design system's only family)
 
     enum Weight { case regular, medium, semibold, bold }

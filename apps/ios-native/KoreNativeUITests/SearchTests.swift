@@ -281,7 +281,7 @@ final class SearchTests: XCTestCase {
         shot("folder-renamed")
 
         folderActions()
-        app.buttons["Move to…"].firstMatch.tap()
+        app.buttons["Move"].firstMatch.tap()
         p(1.2)
         shot("folder-move")
         let find = app.textFields["Find a folder"].firstMatch

@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.205.0 (2026-12-12): #979 iPhone All notes count.
 - 0.204.0 (2026-12-12): #975 first-read progress, #976 iPhone Back position.
 - 0.203.0 (2026-12-12): #973 tab keeps place, #972 Tasks edges.
 - 0.202.0 (2026-12-12): #968 links during first read, #970 right sidebar edges.

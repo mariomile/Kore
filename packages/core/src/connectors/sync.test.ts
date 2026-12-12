@@ -212,10 +212,11 @@ describe('syncConnector window', () => {
 })
 
 describe('normalizeConnectorFolder', () => {
-  it('accepts nested folders and rejects hidden or reserved ones', () => {
+  it('accepts nested folders and rejects hidden ones', () => {
     expect(normalizeConnectorFolder(' /Library//Readwise/ ')).toBe('Library/Readwise')
     expect(normalizeConnectorFolder('')).toBe('')
+    expect(normalizeConnectorFolder('assets/Readwise')).toBe('assets/Readwise')
     expect(() => normalizeConnectorFolder('.hidden')).toThrow()
-    expect(() => normalizeConnectorFolder('assets')).toThrow()
+    expect(() => normalizeConnectorFolder('Library/.cache')).toThrow()
   })
 })

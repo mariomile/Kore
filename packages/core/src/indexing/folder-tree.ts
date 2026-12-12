@@ -1,5 +1,13 @@
 import { listFolders } from '../graph/commands'
-import { DAILY_DIR, foldGraphPath, NOTES_DIR, TAGS_DIR, TEMPLATES_DIR } from '../graph/paths'
+import {
+  ASSETS_DIR,
+  AUDIO_MEMOS_DIR,
+  DAILY_DIR,
+  foldGraphPath,
+  NOTES_DIR,
+  TAGS_DIR,
+  TEMPLATES_DIR,
+} from '../graph/paths'
 import { getVaultLayout } from '../graph/vault-layout'
 import { foldKey } from '../markdown/keys'
 import { db } from './db'
@@ -34,11 +42,19 @@ export interface FolderTreeFolder {
 }
 
 /**
- * Kore's own fixed folders. A vault whose notes live only in these is a
- * Kore-shaped vault — association over hierarchy — and the Folders shelf
- * stays out of its way.
+ * Kore's own fixed folders, where Kore itself files notes, attachments and
+ * recordings, so they stay where Kore looks ({@link isProtectedFolder}). A
+ * vault whose notes live only in these is a Kore-shaped vault — association
+ * over hierarchy — and the Folders shelf stays out of its way.
  */
-const KORE_FOLDERS = new Set([DAILY_DIR, NOTES_DIR, TEMPLATES_DIR, TAGS_DIR])
+const KORE_FOLDERS = new Set([
+  DAILY_DIR,
+  NOTES_DIR,
+  TEMPLATES_DIR,
+  TAGS_DIR,
+  ASSETS_DIR,
+  AUDIO_MEMOS_DIR,
+])
 
 const collator = new Intl.Collator(undefined, {
   numeric: true,
@@ -104,22 +120,16 @@ export function buildFolderTree(
 
 /**
  * Whether `path` is a structural vault folder (`daily`, `weekly`, `tags`,
- * `templates`, `notes`, or the configured Obsidian daily/templates folder)
- * — or an ancestor containing one — matched case-insensitively so APFS
- * casing variants (e.g. `Daily`) stay protected from rename, move, or trash.
+ * `templates`, `notes`, the `assets` and `audio-memos` folders Kore files
+ * attachments and recordings in, or the configured Obsidian daily/templates
+ * folder) — or an ancestor containing one — matched case-insensitively so
+ * APFS casing variants (e.g. `Daily`) stay protected from rename, move, or
+ * trash.
  */
 export function isProtectedFolder(path: string): boolean {
   const folded = foldGraphPath(path)
   const layout = getVaultLayout()
-  const protectedPaths = [
-    DAILY_DIR,
-    'weekly',
-    NOTES_DIR,
-    TAGS_DIR,
-    TEMPLATES_DIR,
-    layout.dailyFolder,
-    layout.templatesFolder,
-  ]
+  const protectedPaths = [...KORE_FOLDERS, 'weekly', layout.dailyFolder, layout.templatesFolder]
     .filter((entry) => entry !== '')
     .map(foldGraphPath)
   const prefix = `${folded}/`

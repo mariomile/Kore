@@ -320,7 +320,7 @@ export function createDevBridge(backend: DevBridgeBackend): IpcBridge {
       case 'list_files':
         return files.list()
       case 'list_folders':
-        return files.listFolders()
+        return files.listFolders(assets.keys())
       case 'folder_create': {
         const { path } = pathArgsSchema.parse(args)
         if (!files.createFolder(path)) {

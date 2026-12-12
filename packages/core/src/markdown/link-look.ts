@@ -86,3 +86,27 @@ export function youtubeMomentMarkdown(videoId: string, seconds: number): string 
   const at = Math.max(0, Math.floor(seconds))
   return `- [${clockLabel(at)}](https://youtu.be/${videoId}?t=${at}) `
 }
+
+/** A moment saved under a YouTube video by "Save moment". */
+export interface YouTubeMoment {
+  readonly videoId: string
+  readonly seconds: number
+  /** The words written after the time, trimmed; empty when none yet. */
+  readonly words: string
+}
+
+const MOMENT_LINE = /^\s*(?:[-*+] )?\[[\d:]+\]\(https:\/\/youtu\.be\/([\w-]+)\?t=(\d+)\)[ \t]*(.*)$/
+
+/**
+ * The moment a line holds, read back from the shape
+ * {@link youtubeMomentMarkdown} writes (with or without its list marker), or
+ * null for any other line. Kore Native reads the same shape.
+ */
+export function youtubeMomentOf(line: string): YouTubeMoment | null {
+  const match = MOMENT_LINE.exec(line)
+  if (match === null) {
+    return null
+  }
+  const [, videoId = '', seconds = '0', words = ''] = match
+  return { videoId, seconds: Number(seconds), words: words.trim() }
+}

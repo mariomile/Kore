@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-12 — 0.198.0
+
+- Shipped #941 no freeze on long notes (index/backlinks), vault-wide task counts reused, no double layout on resize.
+
 ## 2026-12-11 — 0.197.0
 
 - Shipped #952 view-transition CSS scoped to html (faster style recalcs).

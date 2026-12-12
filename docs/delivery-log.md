@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.198.0 (2026-12-12): #941 no freeze after opening notes/pages.
 - 0.197.0 (2026-12-11): #952 small note-open speedup.
 - 0.196.0 (2026-12-11): #940 no freeze on search/Graph.
 - 0.195.0 (2026-12-11): #938 folder cards, #946 mass deletion held as one set, #948 paused deletion lists notes.

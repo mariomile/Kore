@@ -1,51 +1,116 @@
 import SwiftUI
 
-/// ⌘K: Kore's command palette for notes. Type to search the vault (the
-/// index's full text when there is one), arrows to move, Return to open,
-/// or make a note of that name.
+/// ⌘K: Kore's command palette (components/command-palette): a wide panel
+/// over a soft wash, the results on the left, the selected note read on the
+/// right, the keys along the foot. Type to search the vault (the index's
+/// full text when there is one); Return opens, or makes a note of that name.
 struct QuickOpen: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: MacTokens.space3) {
-                KoreIcon(name: "Search", size: 18).foregroundStyle(MacTokens.textMuted)
-                TextField("Search or create a note", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(MacTokens.font(MacTokens.textLg))
-                    .focused($focused)
-                    .onSubmit(open)
-            }
-            .padding(.horizontal, MacTokens.space4)
-            .frame(height: 52)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                            QuickRow(row: row, selected: i == selected)
-                                .id(i)
-                                .onTapGesture { selected = i; open() }
-                        }
-                    }
-                    .padding(MacTokens.space1)
-                }
-                .frame(height: 360)
-                .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                MacTokens.surfaceApp.opacity(0.72)
+                    .ignoresSafeArea()
+                    .onTapGesture { close() }
+                panel
+                    .frame(width: min(896, geo.size.width - 128), height: min(500, geo.size.height - 120))
+                    .padding(.top, 82)
             }
         }
-        .frame(width: 620)
-        .background(MacTokens.surface)
         .onAppear { focused = true; refresh() }
         .onChange(of: query) { _, _ in selected = 0; refresh() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
-        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onKeyPress(.escape) { close(); return .handled }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            TextField("Search notes, or > for commands…", text: $query)
+                .textFieldStyle(.plain)
+                .font(MacTokens.font(MacTokens.textBase))
+                .focused($focused)
+                .onSubmit(open)
+                .padding(.horizontal, MacTokens.space4)
+                .frame(height: 52)
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            HStack(spacing: 0) {
+                list
+                    .frame(width: 360)
+                Rectangle().fill(MacTokens.border).frame(width: 1)
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            Rectangle().fill(MacTokens.border).frame(height: 1)
+            footer
+        }
+        .background(MacTokens.surface)
+        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    Text(query.isEmpty ? "RECENT" : "NOTES")
+                        .font(MacTokens.font(MacTokens.text2xs, .medium))
+                        .foregroundStyle(MacTokens.textMuted)
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.top, MacTokens.space3)
+                        .padding(.bottom, MacTokens.space1)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                        QuickRow(row: row, selected: i == selected)
+                            .id(i)
+                            .onTapGesture { selected = i; open() }
+                    }
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .padding(.bottom, MacTokens.space2)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if rows.indices.contains(selected), case .note(let note) = rows[selected] {
+            NotePreview(note: note).id(note.path)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: MacTokens.space4) {
+            hint(["↑", "↓"], "Navigate")
+            hint(["↩"], "Open")
+            hint(["esc"], "Close")
+            Spacer()
+            Text("\"phrase\" -word tag: path: file: [prop:value]")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(MacTokens.textMuted)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .frame(height: 38)
+    }
+
+    private func hint(_ keys: [String], _ label: String) -> some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(keys, id: \.self) { key in
+                Text(key)
+                    .font(MacTokens.font(MacTokens.text2xs, .medium))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .padding(.horizontal, 2)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(MacTokens.border))
+            }
+            Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+        }
     }
 
     enum Row: Hashable {
@@ -81,8 +146,10 @@ struct QuickOpen: View {
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
         }
-        dismiss()
+        close()
     }
+
+    private func close() { session.showsQuickOpen = false }
 }
 
 private struct QuickRow: View {
@@ -93,26 +160,77 @@ private struct QuickRow: View {
         HStack(spacing: MacTokens.space3) {
             switch row {
             case .note(let note):
-                KoreIcon(name: "Note").foregroundStyle(MacTokens.textSecondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(note.displayTitle).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
-                    if !note.preview.isEmpty {
-                        Text(note.preview).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: MacTokens.space3)
-                if !note.folder.isEmpty {
-                    Text((note.folder as NSString).lastPathComponent).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-                }
+                KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
+                    .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
+                Text(note.displayTitle).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
             case .create(let title):
-                KoreIcon(name: "NotePlus").foregroundStyle(MacTokens.accent)
-                Text("Create “\(title)”").font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
-                Spacer()
+                KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
+                Text("Create “\(title)”").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(height: 44)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(selected ? MacTokens.surfaceActive : .clear))
+        .frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(selected ? MacTokens.accentSoft : .clear))
         .contentShape(Rectangle())
+    }
+}
+
+/// The palette's right side: the note's title and its first lines, read.
+private struct NotePreview: View {
+    let note: NoteSummary
+    @Environment(VaultStore.self) private var store
+    @State private var lines: [String] = []
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
+                Text(note.displayTitle)
+                    .font(MacTokens.font(MacTokens.text2xl, .bold))
+                    .foregroundStyle(MacTokens.text)
+                    .padding(.bottom, MacTokens.space2)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    if line.hasPrefix("• ") {
+                        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                            Circle().fill(MacTokens.textMuted).frame(width: 5, height: 5)
+                            Text(ContextRail.readable(String(line.dropFirst(2))))
+                        }
+                    } else {
+                        Text(ContextRail.readable(line))
+                    }
+                }
+                .font(MacTokens.font(MacTokens.textSm))
+                .foregroundStyle(MacTokens.text)
+            }
+            .padding(.horizontal, MacTokens.space5)
+            .padding(.vertical, MacTokens.space6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.never)
+        .task {
+            let vault = store.vault, path = note.path
+            let text = await Task.detached { (try? vault.read(path)) ?? "" }.value
+            lines = Self.readable(text, title: note.title)
+        }
+    }
+
+    /// The body's lines without frontmatter, its title heading or Markdown marks.
+    static func readable(_ text: String, title: String) -> [String] {
+        var body = Substring(text)
+        if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
+        var out: [String] = []
+        for raw in body.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line == "# " + title { continue }
+            while line.hasPrefix("#") { line.removeFirst() }
+            line = line.trimmingCharacters(in: .whitespaces)
+            for marker in ["- [ ] ", "- [x] ", "* [ ] ", "- ", "* "] where line.hasPrefix(marker) {
+                line = "• " + line.dropFirst(marker.count)
+                break
+            }
+            if !line.isEmpty { out.append(line) }
+        }
+        return out
     }
 }

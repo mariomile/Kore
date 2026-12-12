@@ -7,7 +7,11 @@ struct KoreCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Note") { session.newNote() }.keyboardShortcut("n")
+            Button("New Tab") { session.newTab() }.keyboardShortcut("t")
             Button("Open Vault…") { session.chooseVault() }.keyboardShortcut("o", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Close Tab") { session.closeActiveTab() }.keyboardShortcut("w")
         }
         CommandMenu("Go") {
             Button("Search…") { session.showsQuickOpen = true }.keyboardShortcut("k")
@@ -24,7 +28,8 @@ struct KoreCommands: Commands {
             Button("Next Day") { session.stepDay(1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
         }
         CommandGroup(after: .sidebar) {
-            Button("Show Details") { session.showsInspector.toggle() }.keyboardShortcut("i", modifiers: [.command, .option])
+            Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
+            Button("Toggle Context Panel") { session.showsInspector.toggle() }.keyboardShortcut("i", modifiers: [.command, .option])
         }
     }
 }

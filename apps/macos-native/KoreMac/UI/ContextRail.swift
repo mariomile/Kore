@@ -1,0 +1,318 @@
+import SwiftUI
+
+/// The right rail (components/context-sidebar): it describes the page in
+/// front. A note shows its tasks, outline and properties; a day its calendar
+/// and week; a folder what lives in it; All notes a preview; Tasks the
+/// details of nothing yet. Always available, as in Tauri (Mario 2026-11-17).
+struct ContextRail: View {
+    let route: MacRoute
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        switch route {
+        case .note(let path):
+            NoteRail(path: path)
+        case .today:
+            DayRail(day: Date())
+        case .day(let day):
+            DayRail(day: day)
+        case .folder(let folder):
+            FolderRail(folder: folder)
+        case .allNotes, .type, .tag:
+            RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
+        case .tasks:
+            RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
+        }
+    }
+}
+
+// MARK: Pages
+
+private struct NoteRail: View {
+    let path: String
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let note = store.notes.first { $0.path == path }
+        let text = session.livePath == path ? session.liveText : ""
+        ScrollView {
+            VStack(alignment: .leading, spacing: MacTokens.space4) {
+                RailHeader(icon: "Note", title: note?.displayTitle ?? (path as NSString).lastPathComponent,
+                           subtitle: note.map { RailHeader.edited($0.modified) })
+                let tasks = (store.tasks ?? []).filter { $0.notePath == path }
+                if !tasks.isEmpty {
+                    RailSection(title: "Tasks") {
+                        ForEach(tasks) { task in
+                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                                Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1).frame(width: 12, height: 12)
+                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                                Text(task.words.isEmpty ? task.text : task.words)
+                                    .font(MacTokens.font(MacTokens.textXs))
+                                    .foregroundStyle(MacTokens.textSecondary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+                let headings = ContextRail.headings(text).filter { !($0.level == 1 && $0.title == note?.title) }
+                if !headings.isEmpty {
+                    RailSection(title: "Outline") {
+                        ForEach(Array(headings.enumerated()), id: \.offset) { _, h in
+                            Text(h.title)
+                                .font(MacTokens.font(MacTokens.textXs))
+                                .foregroundStyle(MacTokens.text)
+                                .lineLimit(1)
+                                .padding(.leading, CGFloat(max(0, h.level - 2)) * MacTokens.space3)
+                                .padding(.vertical, 3)
+                        }
+                    }
+                }
+                let values = NoteText.frontmatterValues(text)
+                if !values.isEmpty {
+                    RailSection(title: "Properties") {
+                        ForEach(values, id: \.key) { item in
+                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
+                                Text(item.key).foregroundStyle(MacTokens.textMuted).frame(width: 88, alignment: .leading).lineLimit(1)
+                                Text(item.value.text).foregroundStyle(MacTokens.text).lineLimit(3).textSelection(.enabled)
+                                Spacer(minLength: 0)
+                            }
+                            .font(MacTokens.font(MacTokens.textXs))
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+                if let note { NoteActions(note: note) }
+            }
+            .padding(.bottom, MacTokens.space4)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+private struct DayRail: View {
+    let day: Date
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MacTokens.space3) {
+                RailHeader(icon: "CalendarDays", title: day.formatted(.dateTime.weekday(.wide).month(.wide).day()), subtitle: "Daily note")
+                DayCalendar(day: day)
+                WeekCard(week: IsoWeek(date: day))
+                    .padding(.horizontal, MacTokens.space2)
+                if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
+                    NoteActions(note: note)
+                }
+            }
+            .padding(.bottom, MacTokens.space4)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+private struct FolderRail: View {
+    let folder: String
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let inside = store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }
+        let weekAgo = Date().addingTimeInterval(-7 * 86_400)
+        let edited = inside.filter { $0.modified > weekAgo }.count
+        let count = "\(inside.count) note\(inside.count == 1 ? "" : "s")"
+        ScrollView {
+            VStack(alignment: .leading, spacing: MacTokens.space4) {
+                RailHeader(icon: "Folder", title: (folder as NSString).lastPathComponent,
+                           subtitle: edited > 0 ? "\(count) · \(edited) edited this week" : count)
+                let recent = inside.sorted { $0.modified > $1.modified }.prefix(8)
+                if !recent.isEmpty {
+                    RailSection(title: "Recently edited") {
+                        ForEach(Array(recent)) { note in
+                            RailRow(title: note.displayTitle, trailing: RelativeDay.label(note.modified)) { session.go(.note(note.path)) }
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, MacTokens.space4)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+// MARK: Pieces
+
+/// The rail's head (rail-header.tsx): an icon tile, the title, a muted line.
+struct RailHeader: View {
+    let icon: String
+    let title: String
+    let subtitle: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            KoreIcon(name: icon, size: 16)
+                .foregroundStyle(MacTokens.textSecondary)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(MacTokens.font(MacTokens.textSm, .semibold))
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(MacTokens.font(MacTokens.text2xs))
+                        .foregroundStyle(MacTokens.textMuted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, MacTokens.space4)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+
+    /// "edited at 6:13pm" today, "edited yesterday", "edited Dec 9" before.
+    static func edited(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return "edited at " + date.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
+        }
+        if calendar.isDateInYesterday(date) { return "edited yesterday" }
+        return "edited " + date.formatted(.dateTime.month(.abbreviated).day())
+    }
+}
+
+/// A rail section (sidebar-section.tsx): a muted title over a quiet card.
+struct RailSection<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            Text(title)
+                .font(MacTokens.font(MacTokens.textXs))
+                .foregroundStyle(MacTokens.textMuted)
+                .padding(.horizontal, MacTokens.space4)
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.horizontal, MacTokens.space4)
+                .padding(.vertical, MacTokens.space2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
+                .padding(.horizontal, MacTokens.space2)
+        }
+    }
+}
+
+/// A row in a rail card: a title and a muted trailing label.
+struct RailRow: View {
+    let title: String
+    var trailing: String? = nil
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                if let trailing { Text(trailing).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted) }
+            }
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(hovering ? 0.8 : 1)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Note actions (note-actions-section.tsx): pin, show in Finder, copy link.
+private struct NoteActions: View {
+    let note: NoteSummary
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        RailSection(title: "Note actions") {
+            action(note.pinned ? "PinOff" : "Pin", note.pinned ? "Unpin this note" : "Pin this note") {
+                Task { await store.setPinned(!note.pinned, note: note) }
+            }
+            action("FolderOpen", "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) }
+            action("Link", "Copy link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            }
+        }
+    }
+
+    private func action(_ icon: String, _ label: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: MacTokens.space3) {
+                KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary)
+                Text(label).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The empty rail of a page with nothing selected (Preview, Details).
+private struct RailEmpty: View {
+    let icon: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: MacTokens.space2) {
+            KoreIcon(name: icon, size: 18)
+                .foregroundStyle(MacTokens.textSecondary)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(MacTokens.surfaceHover))
+                .padding(.bottom, MacTokens.space2)
+            Text(title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+            Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).multilineTextAlignment(.center)
+        }
+        .padding(MacTokens.space6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension ContextRail {
+    /// The note's headings, fences skipped.
+    static func headings(_ text: String) -> [(level: Int, title: String)] {
+        var inFence = false
+        var out: [(level: Int, title: String)] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            if line.hasPrefix("```") { inFence.toggle(); continue }
+            guard !inFence, let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
+            out.append((level: level, title: String(line.dropFirst(level + 1))))
+        }
+        return out
+    }
+
+    /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
+    /// its words in the link colour, never with its brackets.
+    static func readable(_ context: String) -> AttributedString {
+        var out = AttributedString()
+        var rest = Substring(context)
+        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
+            out += AttributedString(String(rest[..<open.lowerBound]))
+            let inner = rest[open.upperBound..<close.lowerBound]
+            let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
+            var link = AttributedString(shown)
+            link.foregroundColor = MacTokens.accent
+            out += link
+            rest = rest[close.upperBound...]
+        }
+        out += AttributedString(String(rest))
+        return out
+    }
+}

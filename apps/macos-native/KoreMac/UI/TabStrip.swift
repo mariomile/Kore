@@ -1,0 +1,95 @@
+import SwiftUI
+
+/// The strip on the title bar's line above the page (workspace-tabs-strip):
+/// sidebar toggle, back and forward, the tabs, a new tab, and the context
+/// rail's toggle at the far end.
+struct TabStrip: View {
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            StripButton(icon: "PanelLeft", help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+                .disabled(!session.canGoBack)
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+                .disabled(!session.canGoForward)
+            ScrollView(.horizontal) {
+                HStack(spacing: MacTokens.space1) {
+                    ForEach(session.tabs) { tab in
+                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id)
+                    }
+                    StripButton(icon: "Plus", help: "New tab  ⌘T") { session.newTab() }
+                }
+                .padding(.horizontal, MacTokens.space1)
+            }
+            .scrollIndicators(.never)
+            Spacer(minLength: 0)
+            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⌥⌘I") { session.showsInspector.toggle() }
+        }
+        .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance)
+    }
+}
+
+/// A round 28 pt icon button on the strip.
+struct StripButton: View {
+    let icon: String
+    var mirrored = false
+    let help: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 16)
+                .scaleEffect(x: mirrored ? -1 : 1)
+                .foregroundStyle(enabled ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.6))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+    }
+}
+
+/// One tab: the page's title, its close button while it is in front or hovered.
+private struct TabPill: View {
+    let tab: MacTab
+    let active: Bool
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: MacTokens.space1) {
+            Text(session.title(of: tab.route))
+                .font(MacTokens.font(MacTokens.textXs, active ? .medium : .regular))
+                .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Button { session.close(tab.id) } label: {
+                KoreIcon(name: "Close", size: 12)
+                    .foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(active || hovering ? 1 : 0)
+            .help("Close tab  ⌘W")
+        }
+        .padding(.leading, MacTokens.space3)
+        .padding(.trailing, MacTokens.space2)
+        .frame(width: 128, height: 28)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+            .fill(active ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
+        .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+        .onTapGesture { session.select(tab.id) }
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Close tab") { session.close(tab.id) }
+            Button("New tab") { session.newTab() }
+        }
+    }
+}

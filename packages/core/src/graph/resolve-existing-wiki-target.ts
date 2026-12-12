@@ -5,14 +5,21 @@ import { parseNote } from '../markdown/extract'
 import { foldFallbackTitleKey, foldKey } from '../markdown/keys'
 import { normalizeWikiTarget } from '../markdown/resolve'
 import { listFiles, readNote } from './commands'
-import { markdownNoteReference, wikiNoteReference, type NoteReference } from './note-reference'
+import {
+  markdownNoteReference,
+  noteBasenameKey,
+  wikiNoteReference,
+  type NoteReference,
+} from './note-reference'
 import {
   dailyPath,
   foldGraphPath,
   isCollisionStemOf,
-  newNoteFolderPrefix,
+  isTemplatePath,
+  noteFileStem,
   noteFileStemForTitle,
 } from './paths'
+import type { FileMeta } from './schemas'
 
 /** The side-effect-free outcome of resolving one existing note-link target. */
 export type ExistingWikiTargetResolution =
@@ -31,7 +38,8 @@ interface DiskTitleMatch {
   readonly unavailablePaths: readonly string[]
 }
 
-type ListNoteFiles = () => ReturnType<typeof listFiles>
+/** The vault's notes that a name can reach: every listed file but the templates. */
+type ListNoteFiles = () => Promise<readonly FileMeta[]>
 
 function resolutionForPaths(paths: readonly string[]): ExistingMatchResolution | null {
   if (paths.length === 1) {
@@ -44,23 +52,11 @@ function resolutionForPaths(paths: readonly string[]): ExistingMatchResolution |
 }
 
 /**
- * Does `path` belong to `slug.md`, `slug-2.md`, ... (or `Title.md`,
- * `Title 2.md`, ...) directly in the new-note folder (`notes/`)?
- */
-function isSlugFamilyPath(path: string, slug: string): boolean {
-  const prefix = newNoteFolderPrefix()
-  const suffix = '.md'
-  if (!path.startsWith(prefix) || !path.endsWith(suffix)) {
-    return false
-  }
-  const stem = path.slice(prefix.length, -suffix.length)
-  return !stem.includes('/') && isCollisionStemOf(stem, slug)
-}
-
-/**
- * Inspect only the target's title-derived filename family. This deliberately
- * is not a graph-wide alias scan: link resolution must remain bounded even
- * when the index is rebuilding.
+ * Inspect only the target's title-derived filename family: `slug.md`,
+ * `slug-2.md`, ... (or `Title.md`, `Title 2.md`, ...) in whichever folder
+ * each lives, since a note keeps its file name when it moves out of the
+ * new-note folder. This deliberately is not a graph-wide alias scan: link
+ * resolution must remain bounded even when the index is rebuilding.
  */
 async function matchTitleOnDisk(
   title: string,
@@ -69,7 +65,7 @@ async function matchTitleOnDisk(
 ): Promise<DiskTitleMatch> {
   const slug = noteFileStemForTitle(title)
   const candidates = (await listNoteFiles())
-    .filter((file) => isSlugFamilyPath(file.path, slug))
+    .filter((file) => isCollisionStemOf(noteFileStem(file.path), slug))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
   const targetKey = foldKey(title)
   const fallbackKey = foldFallbackTitleKey(title)
@@ -147,6 +143,25 @@ function diskTitleResolution(disk: DiskTitleMatch): ExistingMatchResolution | nu
   return null
 }
 
+/**
+ * The notes whose file is named after `key`, read off the listing alone: the
+ * index's weakest claim (`CLAIM_TIER.basename`), and how Obsidian names every
+ * note. It answers for the files the index has not read yet, which on the
+ * first open of an existing vault is most of them: without it a link clicked
+ * while that index fills finds nothing and creates an empty second note.
+ */
+function fileNameResolution(
+  key: string,
+  files: readonly FileMeta[],
+): ExistingMatchResolution | null {
+  const named = files.filter((file) => noteBasenameKey(file.path) === key)
+  const unavailable = named.filter((file) => file.placeholder === true)
+  if (unavailable.length > 0) {
+    return { kind: 'unavailable', paths: unavailable.map((file) => file.path).sort() }
+  }
+  return resolutionForPaths(named.map((file) => file.path))
+}
+
 async function dailyFileResolution(
   date: string,
   generation: number,
@@ -196,8 +211,9 @@ async function indexedResolution(
  * The bare-name pipeline: index tiers (daily date, title, alias, filename
  * stem via `note_claims`), the daily file probe, the bounded slug-family disk
  * scan, then the index again to close the race where indexing completes
- * during the disk scan. An alias stored outside its title's slug family
- * therefore remains missing until the index sees it.
+ * during the disk scan, and last the listing for a file named after the
+ * target. An alias stored outside its title's slug family therefore remains
+ * missing until the index sees it.
  */
 async function resolveBareKey(
   key: string,
@@ -207,9 +223,12 @@ async function resolveBareKey(
   if (normalized.key === '') {
     return { kind: 'missing' }
   }
-  let listedFiles: ReturnType<typeof listFiles> | null = null
-  function listNoteFiles(): ReturnType<typeof listFiles> {
-    listedFiles ??= listFiles(generation)
+  // Templates answer to no name, on disk as in the index (`projectNoteClaims`).
+  let listedFiles: ReturnType<ListNoteFiles> | null = null
+  const listNoteFiles: ListNoteFiles = () => {
+    listedFiles ??= listFiles(generation).then((files) =>
+      files.filter((file) => !isTemplatePath(file.path)),
+    )
     return listedFiles
   }
 
@@ -236,7 +255,9 @@ async function resolveBareKey(
     generation,
     listNoteFiles,
   )
-  return reResolved ?? { kind: 'missing' }
+  return (
+    reResolved ?? fileNameResolution(normalized.key, await listNoteFiles()) ?? { kind: 'missing' }
+  )
 }
 
 /**

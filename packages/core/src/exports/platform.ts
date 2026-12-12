@@ -177,7 +177,6 @@ export {
   isAttachmentPath,
   isSafeVisibleGraphPath,
   classifyGraphPath,
-  mayContainNotes,
   isTemplatePath,
   dateFromDailyPath,
   noteFileStem,

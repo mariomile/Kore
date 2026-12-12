@@ -9,7 +9,13 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.13 (2026-12-11)
 
+### New
+- A folder's subfolders in the grid look like folders, with their newest notes peeking out, as on the Mac.
+- The folder page is the Mac's: path and count, list or grid beside the title, subfolders A to Z with what each holds.
+
 ### Fixed
+- A canvas or base opened from search, a folder, recents or a link opens as its board or database, never as its file text.
+- The note menu fits on screen: Pin, Rename and Move share one row, and type, tags, properties, icon and cover sit in one submenu.
 - A base whose filters, formulas or names are written over several lines (YAML `|` or `>` blocks) opens and computes as on the Mac, instead of losing those parts.
 - Quoted text with escapes like `\n` or `\"` in a base or a type note reads as the Mac reads it.
 

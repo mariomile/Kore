@@ -1128,6 +1128,27 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(h.text, "- a **b**\n- cde", "LIF-07: typing carries on")
     }
 
+    func testLIF09_aShareWrittenWhileBackgroundedMergesOnForeground() {
+        let h = EditorHarness("Inbox|")
+        defer { h.tearDown() }
+        h.type(" today")
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        EditorHarness.spin(0.2)
+        XCTAssertEqual(h.file, "Inbox today", "LIF-09: backgrounding saved the typing first")
+        // The share extension, another process: it appends to the file and
+        // queues the path in the App Group, as ShareViewController does.
+        try? (h.file + "\n- https://example.com shared").write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
+        VaultChangeSignal.post(h.path)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        KoreNativeApp.applyOutsideChanges()
+        EditorHarness.spin(0.1)
+        XCTAssertEqual(h.text, "Inbox today\n- https://example.com shared", "LIF-09: the shared line is in the open note")
+        XCTAssertTrue(VaultChangeSignal.drain().isEmpty, "LIF-09: the queue is drained once")
+        h.type("!")
+        h.save()
+        XCTAssertTrue(h.file.contains("shared"), "LIF-09: typing after the merge keeps the shared line")
+    }
+
     func testLIF08_lockingTheScreenWithTheKeyboardUpRestoresCaretAndText() {
         let h = EditorHarness("one\ntwo|\nthree")
         defer { h.tearDown() }

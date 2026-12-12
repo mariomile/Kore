@@ -561,34 +561,20 @@ struct NoteListScreen: View {
     // MARK: Folder page
 
     @ViewBuilder private func folderScreen(_ current: String, notes: [NoteSummary], files: [VaultFile]) -> some View {
+        // Tauri's folder page (mobile/screens/folder.tsx): back, the path
+        // and its count, list or grid, •••. No search, sort or filter row;
+        // the subfolders lead, A to Z, then the folder's own notes.
         topBar(back: true, title: folderTitle(current, count: notes.count)) {
+            LayoutToggle(layout: $layout)
             pinMenu(VaultPin(kind: .folder, target: current), extra: true)
         }
-        .padding(.bottom, Tokens.space4)
-        if let type = store.type(homedIn: current) {
-            // Tauri's folder page: list or grid and the sort, no search or +
-            // (New note is in •••).
-            HStack(spacing: Tokens.space2) {
-                layoutAndSort
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Tokens.space4)
-            .padding(.bottom, Tokens.space4)
-            TypeNotesView(type: type, zoom: zoomID, sort: sort, grid: layout == .grid, open: { path.append($0) }, openFolder: { go(folder: $0) })
-            if !files.isEmpty { fileList(files) }
-        } else {
-            SearchPill(placeholder: "Search in \(current.isEmpty ? "the vault" : (current as NSString).lastPathComponent)", text: $query, focused: $searchFocused)
-                .padding(.horizontal, Tokens.space4)
-            controlRow
-                .padding(.top, Tokens.space3)
-                .padding(.bottom, Tokens.space4)
-            subfolders(of: current)
-            if (show ?? defaultShow) != .files {
-                noteList(notes)
-                if !related.isEmpty { relatedList }
-            }
-            if !files.isEmpty { fileList(files) }
+        .padding(.bottom, Tokens.space3)
+        subfolders(of: current)
+        if (show ?? defaultShow) != .files {
+            noteList(notes)
+            if !related.isEmpty { relatedList }
         }
+        if !files.isEmpty { fileList(files) }
     }
 
     /// The folder's place on one line, as Tauri's bar: the folders above it
@@ -956,36 +942,56 @@ struct NoteListScreen: View {
         .transition(.opacity)
     }
 
-    /// The folder page's subfolders, each with how many notes it holds.
+    /// The folder page's subfolders, A to Z: in the grid, folder cards
+    /// with their newest notes peeking out (Tauri #938); in the list, rows
+    /// as the Files app's (mobile/folder-row.tsx): a tile, the name over
+    /// what it holds, a chevron.
     @ViewBuilder private func subfolders(of current: String) -> some View {
-        let children = childFolders(of: current)
-        if !children.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(children, id: \.path) { child in
-                    Button { go(folder: child.path) } label: {
-                        HStack(spacing: Tokens.iconGap) {
-                            KoreIcon(name: store.folderIcon(child.path), size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                                .frame(width: Tokens.iconColumn)
-                            Text((child.path as NSString).lastPathComponent)
-                                .font(.inter(16, .medium))
-                                .foregroundStyle(Color(token: Tokens.text))
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(child.count)")
-                                .font(.inter(13))
-                                .foregroundStyle(Color(token: Tokens.textMuted))
-                                .monospacedDigit()
-                            KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
-                        }
-                        .padding(.horizontal, Tokens.cardPadding)
-                        .frame(minHeight: 52)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowPressStyle())
-                    .contextMenu { FolderPinMenu(path: child.path) }
+        let children = FolderPeek.children(of: current, notes: store.notes)
+        if layout == .grid, !children.isEmpty {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)], spacing: Tokens.space3) {
+                ForEach(children, id: \.path) { card in
+                    FolderCard(folder: card) { go(folder: card.path) }
+                        .contextMenu { FolderPinMenu(path: card.path) }
                 }
             }
             .padding(.horizontal, Tokens.screenMargin)
+            .padding(.bottom, Tokens.space3)
+        } else if !children.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(children, id: \.path) { child in
+                    Button { go(folder: child.path) } label: {
+                        HStack(spacing: Tokens.space3) {
+                            KoreIcon(name: store.folderIcon(child.path), size: 18)
+                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .frame(width: 36, height: 36)
+                                .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text((child.path as NSString).lastPathComponent)
+                                    .font(.inter(16))
+                                    .foregroundStyle(Color(token: Tokens.text))
+                                    .lineLimit(1)
+                                Text(child.countLabel)
+                                    .font(.inter(13))
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                        }
+                        .padding(.horizontal, Tokens.space2)
+                        .frame(minHeight: 56)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowPressStyle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\((child.path as NSString).lastPathComponent), \(child.countLabel)")
+                    .accessibilityAddTraits(.isButton)
+                    .contextMenu { FolderPinMenu(path: child.path) }
+                }
+            }
+            .padding(.horizontal, Tokens.space2)
             .padding(.bottom, Tokens.space3)
         }
     }
@@ -1577,7 +1583,7 @@ private struct NotesDestinations: ViewModifier {
                 .navigationDestination(for: NoteSummary.self) { note in
                     // A new note replacing the open one (New Note shortcut) must get a
                     // fresh editor, not the old one's text under a new path.
-                    NoteEditorScreen(note: note)
+                    NoteDestination(note: note)
                         .id(note.path)
                         // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
                         .navigationTransition(.zoom(sourceID: note.id, in: zoom))

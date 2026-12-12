@@ -257,7 +257,7 @@ final class TourTests: XCTestCase {
         p(1)
         app.buttons["Note actions"].firstMatch.tap()
         p(1)
-        tapIfThere(app.buttons["Move to…"])
+        tapIfThere(app.buttons["Move"])
         p(2.2)
         shot("02-move")
         drag(200, 300, 200, 860, velocity: .fast)

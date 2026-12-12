@@ -28,3 +28,18 @@ enum FileRoute: Hashable {
         }
     }
 }
+
+/// What a pushed note opens as: a canvas or a base is its own screen
+/// whichever way it was reached (search, a folder, recents, a deep link),
+/// never its file text in the editor.
+struct NoteDestination: View {
+    let note: NoteSummary
+
+    var body: some View {
+        if FileRoute.opens(note.path) {
+            FileRoute.of(note.path).screen
+        } else {
+            NoteEditorScreen(note: note)
+        }
+    }
+}

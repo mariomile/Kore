@@ -1,6 +1,6 @@
 # Kore Native editor: use-case and edge-case matrix
 
-Rows: 476 · covered: 354 · fixed: 104 · manual: 13 · decision: 5 · untested: 0
+Rows: 476 · covered: 355 · fixed: 104 · manual: 12 · decision: 5 · untested: 0
 
 Per area: CAR 53, SEL 26, RET 45, BSP 26, TAB 16, LST 17, TYP 13, MD 21, SYN 29, PST 29, UND 26, PCK 38, IME 20, KBD 27, BLK 21, CON 17, SHP 19, TXT 14, LIF 11, AGT 8
 
@@ -657,7 +657,7 @@ The note must be on disk after any exit. flush() runs on blur/disappear; the 400
 | LIF-06 | Rename while editing | Retire then flush, then write at the new path | unit | `EditorContentTests.testLIF06_aRenameFlushesThenStopsWritingToTheOldPath` | covered |
 | LIF-07 | Phone call interruption mid-edit | State intact on return | ui | `EditorUIRowsBTests.testLIF07_aPhoneCallInterruptionKeepsTheEditAsItWas` | covered |
 | LIF-08 | Lock the screen with the keyboard up | Caret and text restored on unlock | ui | `EditorUIRowsBTests.testLIF08_lockingTheScreenWithTheKeyboardUpRestoresCaretAndText` | covered |
-| LIF-09 | Share extension writes while the app is backgrounded | Change merged on foreground | ui | needs a real share extension writing from another process | manual |
+| LIF-09 | Share extension writes while the app is backgrounded | Change merged on foreground | ui | `EditorUIRowsBTests.testLIF09_aShareWrittenWhileBackgroundedMergesOnForeground` (the extension's write and App Group signal, drained on foreground) | covered |
 | LIF-10 | Disk full during save | Save fails safely; text stays in the editor; retried on the next edit (Tauri retains the edit, NS 'keeps newer typing when a body transform write fails') | unit | `EditorContentTests.testLIF10_aFailedSaveKeepsTheTextAndTheNextEditWritesAll` | fixed |
 | LIF-11 | Crash recovery: temp file left by an atomic write | Never opened as a note; cleaned | unit | `EditorContentTests.testLIF11_anAtomicWriteLeavesNoTempFileAndATempFileIsNotANote` | covered |
 

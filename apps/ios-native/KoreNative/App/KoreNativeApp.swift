@@ -72,7 +72,7 @@ struct KoreNativeApp: App {
 
     /// An intent wrote notes, maybe in the widget's process: tell the open
     /// editor and the lists, as for a write made here.
-    private static func applyOutsideChanges() {
+    static func applyOutsideChanges() {
         for path in VaultChangeSignal.drain() {
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         }

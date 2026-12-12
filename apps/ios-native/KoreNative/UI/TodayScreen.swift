@@ -95,7 +95,7 @@ struct TodayScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         // Unseen: names the day in a note's back history.
         .navigationTitle((heading ?? day).formatted(.dateTime.weekday(.wide).day().month(.wide)))
-        .navigationDestination(for: NoteSummary.self) { NoteEditorScreen(note: $0).id($0.path) }
+        .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path) }
         .koreFeedback(.selection, trigger: day)
         .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen() }
         // Back from Settings: the pages repaint with any theme change.

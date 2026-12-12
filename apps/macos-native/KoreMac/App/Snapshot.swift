@@ -49,6 +49,13 @@ extension MacSession {
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
+            // Settings (⌘,), its own window.
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            try? await Task.sleep(for: .milliseconds(1500))
+            if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window && $0.contentView != nil && $0.frame.width > 200 }) {
+                Self.capture(settings, to: dir.appendingPathComponent("\(mode)-settings.png"))
+                settings.close()
+            }
         }
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         NSApp.terminate(nil)

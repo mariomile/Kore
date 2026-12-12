@@ -34,7 +34,12 @@ final class MacMarkerFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         super.renderingSurfaceBounds
             .union(CGRect(x: -40, y: -2, width: 80, height: layoutFragmentFrame.height + 4))
-            .union(CGRect(origin: .zero, size: layoutFragmentFrame.size))
+            .union(CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+    }
+
+    /// The text column's width (the container's), for blocks that span it.
+    private var columnWidth: CGFloat {
+        (host as? NSTextView)?.textContainer?.size.width ?? layoutFragmentFrame.width
     }
 
     /// The marker's frame in this fragment's coordinates.
@@ -94,10 +99,13 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             tint = MacTokens.calloutNS(block.kind).usingColorSpace(.sRGB) ?? .gray
         }
+        // A fragment's frame starts at its text's indent: the block spans
+        // the whole text column, from the container's left edge.
         let frame = layoutFragmentFrame
+        let left = point.x - frame.minX
         let top = block.first ? MacBlock.outer : 0
         let bottom = block.last ? MacBlock.outer : 0
-        let rect = CGRect(x: point.x, y: point.y + top, width: frame.width, height: frame.height - top - bottom)
+        let rect = CGRect(x: left, y: point.y + top, width: columnWidth, height: frame.height - top - bottom)
         context.saveGState()
         context.setFillColor(tint.withAlphaComponent(0.09).cgColor)
         let r = MacBlock.radius
@@ -120,17 +128,17 @@ final class MacMarkerFragment: NSTextLayoutFragment {
         let size: CGFloat = 16
         let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
         let centerY = line.typographicBounds.minY + line.glyphOrigin.y - cap / 2
-        let iconRect = CGRect(x: point.x + MacBlock.padding, y: point.y + centerY - size / 2, width: size, height: size)
-        let tinted = NSImage(size: iconRect.size, flipped: false) { r in
-            image.draw(in: r)
-            tint.set()
-            r.fill(using: .sourceAtop)
-            return true
-        }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        tinted.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        NSGraphicsContext.restoreGraphicsState()
+        let iconRect = CGRect(x: left + MacBlock.padding, y: point.y + centerY - size / 2, width: size, height: size)
+        guard let mask = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        context.saveGState()
+        // The view is flipped; a CGImage mask draws upright only unflipped.
+        context.translateBy(x: iconRect.minX, y: iconRect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        let local = CGRect(origin: .zero, size: iconRect.size)
+        context.clip(to: local, mask: mask)
+        context.setFillColor(tint.cgColor)
+        context.fill(local)
+        context.restoreGState()
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {

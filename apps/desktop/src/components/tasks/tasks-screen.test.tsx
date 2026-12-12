@@ -2270,9 +2270,10 @@ describe('TasksScreen Todoist views', () => {
     const columns = await waitFor(() => {
       const regions = view.container.querySelectorAll('section[aria-label]')
       expect(regions.length).toBe(7)
+      // A column's cards are virtualized: they arrive after its header.
+      expect(regions[0]?.textContent).toContain('ship it')
       return regions
     })
-    expect(columns[0]?.textContent).toContain('ship it')
     expect(columns[1]?.textContent).not.toContain('ship it')
     await view.unmount()
   })

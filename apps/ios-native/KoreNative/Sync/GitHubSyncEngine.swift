@@ -397,7 +397,9 @@ actor GitHubSyncEngine {
     private func push(_ plan: Plan, remote: Remote, head: String, tree: String) async throws -> Bool {
         // What goes up is what the file holds now; its mtime is read first, so a
         // later edit shows as a change.
-        var sent: [String: (blob: String, modifiedMs: Int64, size: Int, mode: String)] = [:]
+        // A named type, not a labeled tuple: the macOS 26 compiler crashes
+        // (ClosureLifetimeFixup) on a tuple dictionary captured below.
+        var sent: [String: GitHubSyncState.Entry] = [:]
         var edits: [GitHubAPI.TreeEdit] = []
         let known = Set(remote.files.values.map(\.blob))
         let uploads = plan.uploads.filter { FileManager.default.fileExists(atPath: vault.url(for: $0.path).path) }
@@ -412,7 +414,7 @@ actor GitHubSyncEngine {
             if !known.contains(sha) { _ = try await api.createBlob(link, data) }
             return (item, (sha, mtime, data.count))
         } each: { item, result in
-            sent[item.path] = (result.0, result.1, result.2, item.mode)
+            sent[item.path] = .init(blob: result.0, modifiedMs: result.1, size: result.2, mode: item.mode)
             edits.append(.init(path: item.path, mode: item.mode, sha: result.0))
         }
         for path in deletes { edits.append(.init(path: path, mode: "100644", sha: nil)) }
@@ -423,7 +425,7 @@ actor GitHubSyncEngine {
         }
         let commit = try await api.createCommit(link, message: "Update notes", tree: base, parent: head)
         guard try await api.moveBranch(link, to: commit) == .moved else { return false }
-        for (path, item) in sent { state.set(path, .init(blob: item.blob, modifiedMs: item.modifiedMs, size: item.size, mode: item.mode)) }
+        for (path, entry) in sent { state.set(path, entry) }
         for path in deletes { state.forget(path) }
         state.arrived(head: commit, tree: base)
         return true

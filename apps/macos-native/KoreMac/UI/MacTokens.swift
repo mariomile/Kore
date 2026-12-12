@@ -108,6 +108,32 @@ enum MacTokens {
     static let leadingRelaxed: CGFloat = 1.7
     static let trackingSnug: CGFloat = -0.011
 
+    // MARK: Option colours (select-colors.ts)
+
+    private static let optionHues: [OptionColor: (dot: UInt32, light: UInt32, dark: UInt32)] = [
+        .gray: (0x737373, 0x404040, 0xD4D4D4),
+        .brown: (0x78716C, 0x44403C, 0xD6D3D1),
+        .red: (0xEF4444, 0xB91C1C, 0xFCA5A5),
+        .orange: (0xF97316, 0xC2410C, 0xFDBA74),
+        .amber: (0xF59E0B, 0xB45309, 0xFCD34D),
+        .green: (0x22C55E, 0x15803D, 0x86EFAC),
+        .teal: (0x14B8A6, 0x0F766E, 0x5EEAD4),
+        .blue: (0x3B82F6, 0x1D4ED8, 0x93C5FD),
+        .violet: (0x8B5CF6, 0x6D28D9, 0xC4B5FD),
+        .pink: (0xEC4899, 0xBE185D, 0xF9A8D4),
+    ]
+
+    /// An option badge's wash: the 500 hue at 15% (20% for brown).
+    static func optionWash(_ color: OptionColor) -> Color {
+        Color(nsColor: c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15))
+    }
+
+    /// An option badge's text: the 700 hue, 300 in dark.
+    static func optionInk(_ color: OptionColor) -> Color {
+        let hue = optionHues[color]!
+        return Color(nsColor: dynamic(c(hue.light), c(hue.dark)))
+    }
+
     // MARK: Space and shape (4px grid, house radius 8)
 
     static let space1: CGFloat = 4

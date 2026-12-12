@@ -178,7 +178,7 @@ private struct QuickRow: View {
 }
 
 /// The palette's right side: the note's title and its first lines, read.
-private struct NotePreview: View {
+struct NotePreview: View {
     let note: NoteSummary
     @Environment(VaultStore.self) private var store
     @State private var lines: [String] = []

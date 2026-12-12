@@ -20,7 +20,11 @@ struct ContextRail: View {
         case .folder(let folder):
             FolderRail(folder: folder)
         case .allNotes, .type, .tag:
-            RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
+            if let path = session.previewPath, let note = store.notes.first(where: { $0.path == path }) {
+                NotePreview(note: note).id(path)
+            } else {
+                RailEmpty(icon: "Note", title: "Preview", detail: "Select a note to preview it here.")
+            }
         case .tasks:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }

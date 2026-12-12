@@ -39,6 +39,8 @@ final class MacSession {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
     }
     var showsQuickOpen = false
+    /// The row picked on a notes table, read in the rail's preview.
+    var previewPath: String?
     /// The open page's text as typed, for the inspector (outline, words).
     var liveText = ""
     var livePath = ""

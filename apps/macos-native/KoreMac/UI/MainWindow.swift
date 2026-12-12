@@ -16,7 +16,8 @@ struct MainWindow: View {
             PageView(route: session.route)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(MacTokens.surface)
-                .inspector(isPresented: $session.showsInspector) {
+                .inspector(isPresented: Binding(get: { session.showsInspector && session.route.hasDetails },
+                                                 set: { if session.route.hasDetails { session.showsInspector = $0 } })) {
                     Inspector(route: session.route)
                         .inspectorColumnWidth(min: 240, ideal: 288, max: 380)
                 }
@@ -52,6 +53,7 @@ struct PageToolbar: ToolbarContent {
                 .help("New note  ⌘N")
             Button { withAnimation(MacTokens.swift) { session.showsInspector.toggle() } } label: { KoreIcon(name: "PanelLeft").scaleEffect(x: -1) }
                 .help("Details  ⌥⌘I")
+                .disabled(!session.route.hasDetails)
         }
     }
 }

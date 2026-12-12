@@ -80,6 +80,7 @@ struct TaskRow: View {
     let done: Bool
     let toggle: () -> Void
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @State private var hovering = false
 
     var body: some View {
@@ -110,7 +111,7 @@ struct TaskRow: View {
                     .padding(.vertical, 2)
                     .background(Capsule().fill(MacTokens.accentSoft))
             }
-            Button(task.noteTitle) { session.go(.note(task.notePath)) }
+            Button(store.note(for: task).displayTitle) { session.go(.note(task.notePath)) }
                 .buttonStyle(.plain)
                 .font(MacTokens.font(MacTokens.text2xs))
                 .foregroundStyle(MacTokens.textMuted)

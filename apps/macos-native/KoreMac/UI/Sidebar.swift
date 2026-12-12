@@ -20,6 +20,9 @@ struct Sidebar: View {
             }
             .padding(.horizontal, MacTokens.space3)
             .padding(.vertical, MacTokens.space2)
+            // Rows take the column's width and truncate, so a narrow column
+            // never clips them from the leading edge.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.never)
         .task(id: store.revision) { tags = await store.tags() ?? [] }

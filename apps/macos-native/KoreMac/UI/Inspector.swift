@@ -107,7 +107,7 @@ struct Inspector: View {
                             .foregroundStyle(MacTokens.text)
                             .lineLimit(1)
                         if !link.context.isEmpty {
-                            Text(link.context)
+                            Text(Self.readable(link.context))
                                 .font(MacTokens.font(MacTokens.text2xs))
                                 .foregroundStyle(MacTokens.textSecondary)
                                 .lineLimit(3)
@@ -123,13 +123,31 @@ struct Inspector: View {
         }
     }
 
+    /// A backlink's line as the editor shows it: `[[Target|alias]]` reads as
+    /// its words in the link colour, never with its brackets.
+    static func readable(_ context: String) -> AttributedString {
+        var out = AttributedString()
+        var rest = Substring(context)
+        while let open = rest.range(of: "[["), let close = rest[open.upperBound...].range(of: "]]") {
+            out += AttributedString(String(rest[..<open.lowerBound]))
+            let inner = rest[open.upperBound..<close.lowerBound]
+            let shown = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? String(inner)
+            var link = AttributedString(shown)
+            link.foregroundColor = MacTokens.accent
+            out += link
+            rest = rest[close.upperBound...]
+        }
+        out += AttributedString(String(rest))
+        return out
+    }
+
     private func details(_ path: String) -> some View {
         InspectorSection(title: "Details") {
             let words = text.split { $0.isWhitespace || $0.isNewline }.count
             row("Words", "\(words)")
             row("Folder", (path as NSString).deletingLastPathComponent.isEmpty ? "Vault" : (path as NSString).deletingLastPathComponent)
             if let note = store.notes.first(where: { $0.path == path }) {
-                row("Edited", note.modified.formatted(date: .abbreviated, time: .shortened))
+                row("Edited", note.modified.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
             }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: path)]) }
                 .buttonStyle(.plain)

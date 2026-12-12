@@ -49,3 +49,23 @@ Pairs (Tauri left, Native right, light and dark): `pairs/` here, sources in `app
 Matches (no action): Daily header, week strip and day title; month picker; Tasks groups and counts (Native's chips and cards are kept decisions); Settings home rows; dark theme tokens; typed note backlinks; X post card (Native's initials avatar is a kept decision); keyboard toolbar order.
 
 Not a bug: on the sim Native did not follow simctl's dark switch because `appearance.theme` was stored as Light by earlier tests; the default is System, as on Tauri.
+
+## Batch 3: re-check of Native 0.3.12 (f338a0ff) against Tauri master 40fd6c15, 2026-12-12
+
+Method as before: Tauri in the cloud (`?platform=ios&seed=audit`, 402x874), Native on sim 9C39DD6E with vault2. Pairs (Tauri left, Native right, light and dark) in `pairs-0.3.12/`; Native PNGs on 8mb9ds at a0e4d46f, `apps/ios-native/bench/parity-2026-12-11/native2/`.
+Batches 1 and 2 hold except B10 (properties collapsed, waiting on Mario) and B12 (menu shape, kept on purpose).
+
+| # | Gap | Tauri (spec) | Native 0.3.12 | Shot | Impact |
+|---|---|---|---|---|---|
+| C1 | Canvas cards | Note cards render checkboxes and tag pills | Raw markdown (`[ ] task`, plain `#launch`); by path (deep link) the whole file opens as JSON in the editor | `23-canvas` | High |
+| C2 | Link cards in lists | Every link in the bullet list is a card inside its bullet: image, description, site line, display-mode + open buttons; lnkd.in card with LinkedIn badge | First card loses its bullet and indents, lnkd.in stays a plain link, third card sits outside the list | `05-links` | Medium |
+| C3 | Collection embed | Header: title, count, › to open the type, filter, trash. Shape switcher icon-only with only the views that exist (Person: Table, Grid). Table has #, column icons, grid, New row. Board lanes are grey columns | All four shapes with labels, ••• and collapse chevron; table without #, icons, New row; no lane columns | `06-collection-embed` | Medium |
+| C4 | Folder page | A to Z; list/grid toggle in the header next to the title; no sort button, no "Folders · 4" label. Grid = folder-shaped cards with notes peeking (#938) | Z to A, toggle + sort on a second row, section label, plain grid cards | `17-folder`, `17b-folder-grid` | Medium |
+| C5 | Focus mode | "Focus ×" pill, nothing dimmed, keyboard stays closed | "15 words ×", other blocks dimmed, keyboard opens | `25-focus` | Medium |
+| C6 | Freeze columns default | None | Title (divider after Title) | `12`, `12d` | Low |
+| C7 | Sheet rows | ~45 pt rows, footnotes under View options groups | ~73 pt rows, last row clipped (Sort by number of mentions, Freeze columns), no footnotes | `12d`, `18`, `21` | Low |
+| C8 | Small text | Embed link shows file name only; scrolled note shows its title in the nav bar | Full path "Maps/Launch map.canvas"; nav bar keeps the folder | `06b` | Low |
+| C9 | Month picker | Months as plain text, only the current one filled | Every month a grey pill | `19` | Low |
+
+Also seen on the sim, already being fixed by the Native thread: ••• note menu cut at "Add cover", empty band under the week strip on a short daily.
+Not comparable this pass: Tasks (pass crossed midnight), X posts (dev renders blank), .base (dev bridge can't open it), Notes home pins (dev ignores .kore.json), All notes chips (Native follows the approved vault v2 layout).

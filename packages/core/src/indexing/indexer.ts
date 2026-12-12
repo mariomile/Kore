@@ -1,6 +1,6 @@
 import { errorMessage, isAppError } from '../errors'
 import { listFiles, readNote } from '../graph/commands'
-import { parseNote } from '../markdown'
+import { parseNote, splitFrontmatter } from '../markdown'
 import {
   createIndexApplyBatch,
   createMtimeTouchBatch,
@@ -26,7 +26,7 @@ import {
   type IndexedNote,
 } from './indexed-note'
 import { detectExternalMoves } from './move-healing'
-import { createPassPacer, INDEX_PASS_YIELD_EVERY } from './pacing'
+import { createPassPacer, INDEX_PASS_YIELD_EVERY, parseBodyPaced } from './pacing'
 import { getIndexedFileFacts, getIndexMeta, isProjectionCurrent } from './queries'
 import {
   clearReprojectCheckpoint,
@@ -93,7 +93,11 @@ export async function buildNoteProjection(
   content: string,
   facts: { fileHash: string; mtime: number },
 ): Promise<IndexedNote> {
-  const parsed = parseNote({ path, source: content })
+  // Paced: a long note (a meeting transcript, a big import) parses across
+  // short tasks, so an index pass after an update or a bulk rename never
+  // freezes the screen for one file's whole parse.
+  const bodyTree = await parseBodyPaced(splitFrontmatter(content).body)
+  const parsed = parseNote({ path, source: content, bodyTree })
   const assetText = await gatherAssetDescriptionText(parsed.assets.map((asset) => asset.path))
   return buildIndexedNote(parsed, {
     fileHash: facts.fileHash,

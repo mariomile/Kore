@@ -1,4 +1,4 @@
-import type { SyntaxNode } from '@meowdown/markdown'
+import type { SyntaxNode, Tree } from '@meowdown/markdown'
 import { dateFromDailyPath, hasPlaceholderFileName, isDaily } from '../graph/paths'
 import { getVaultLayout } from '../graph/vault-layout'
 import {
@@ -306,6 +306,11 @@ export function frontmatterTagNames(frontmatter: Readonly<Record<string, unknown
  * case-insensitively, first-seen casing kept.
  */
 export function inlineTagNames(text: string): string[] {
+  // No `#`, no tag: most task lines skip the parse (the Tasks screen runs
+  // this over every open task to fill its tag filter).
+  if (!text.includes('#')) {
+    return []
+  }
   const tags = new Map<string, string>()
   collectTags(text, tagExcludedRanges(text), tags)
   return [...tags.values()]
@@ -517,12 +522,16 @@ export function frontmatterKeyAt(header: string, index: number): string | undefi
   return undefined
 }
 
-/** Parse one note's full source into the stable {@link ParsedNote} contract. */
-export function parseNote(input: { path: string; source: string }): ParsedNote {
+/**
+ * Parse one note's full source into the stable {@link ParsedNote} contract.
+ * `bodyTree` is the body's parse when the caller already has it (the indexer
+ * parses long notes across tasks, see `parseBodyPaced`).
+ */
+export function parseNote(input: { path: string; source: string; bodyTree?: Tree }): ParsedNote {
   const { path, source } = input
   const { raw, body, bodyOffset } = splitFrontmatter(source)
   const { data: frontmatter, warning } = parseFrontmatter(raw)
-  const tree = parseBody(body)
+  const tree = input.bodyTree ?? parseBody(body)
 
   const wikiLinks: WikiLink[] = []
   const links: MarkdownLink[] = []

@@ -519,7 +519,7 @@ export {
   type CollectionDiagnostic,
   type CollectionReferenceResolution,
   type ReusableCollectionResult,
-  countOpenTasksForNotes,
+  countOpenTasks,
   getOpenTasks,
   getOpenTasksForNote,
   getTasksForTag,

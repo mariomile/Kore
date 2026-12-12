@@ -222,9 +222,8 @@ export function CollectionTable({
     () => type.properties.map((property) => columnAggregate(property, entries ?? [])),
     [type.properties, entries],
   )
-  // The rows' open-task badges (the project pulse) — one batched read.
-  const entryPaths = useMemo(() => (entries ?? []).map((entry) => entry.path), [entries])
-  const taskCounts = useOpenTaskCounts(entryPaths)
+  // The rows' open-task badges (the project pulse) — one vault-wide read.
+  const taskCounts = useOpenTaskCounts()
   // Grouped, the virtualizer renders shelf headers between the rows; the
   // index map turns the selection's flat row index back into an item index
   // so keyboard navigation still pulls off-screen rows into view.

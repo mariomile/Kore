@@ -347,6 +347,14 @@ final class LinkCard: NSObject {
         case (.video, .large):
             height += inner * 9 / 16 + Tokens.space3 + Self.measure(Self.title(preview), inner) + Tokens.space3
                 + (Self.chipRows(self.moments, inner).map(\.rect.maxY).max() ?? Self.chipHeight)
+        case (.page, .card), (.video, .card):
+            // Tauri's card on a phone (link-cards.css, max-width 40rem): the
+            // picture across the top, then title, description and the site
+            // line with its appearance and open buttons.
+            let body = width - Self.side * 2
+            height = Self.picture(preview, width) + Self.bodyTop + Self.lines(Self.cardTitle(preview), body, 2)
+            if let d = Self.cardDescription(preview) { height += Self.gap + Self.lines(d, body, 2) }
+            height += Self.gap + Self.footer + Self.bodyBottom
         default:
             let text = Self.rowText(preview, width)
             height += Self.measure(Self.title(preview), text) + Tokens.space1 + Self.measure(Self.site(preview), text)
@@ -354,6 +362,61 @@ final class LinkCard: NSObject {
             if Self.rowPicture(preview) != nil { height = max(height, Self.thumb + Self.pad * 2) }
         }
         size = CGSize(width: width, height: ceil(height))
+    }
+
+    private static let bodyTop: CGFloat = 15
+    private static let bodyBottom: CGFloat = 13
+    private static let side: CGFloat = 17
+    private static let gap: CGFloat = 5
+    /// The site line: as tall as its 28 pt buttons.
+    private static let footer: CGFloat = 28
+    private static let button: CGFloat = 28
+
+    /// The stacked card's picture height: the OpenGraph ratio, at most 192 pt.
+    private static func picture(_ p: LinkPreview, _ width: CGFloat) -> CGFloat {
+        p.imageURL == nil ? 0 : min(ceil(width / 1.91), 192)
+    }
+
+    private static func cardTitle(_ p: LinkPreview) -> NSAttributedString {
+        NSAttributedString(string: limited(p.title, lines: 2, chars: 110), attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])
+    }
+
+    private static func cardDescription(_ p: LinkPreview) -> NSAttributedString? {
+        guard let d = p.description, !d.isEmpty, d != p.title else { return nil }
+        return NSAttributedString(string: limited(d, lines: 2, chars: 140), attributes: [.font: Tokens.inter(15), .foregroundColor: Tokens.textSecondary])
+    }
+
+    /// The host a card names beside its site: `lnkd.in`, `github.com`.
+    private static func host(_ url: String) -> String {
+        let h = URL(string: url)?.host?.lowercased() ?? url
+        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+
+    /// The site line's words: the site, then its host when that is another name.
+    private func siteWords() -> NSAttributedString {
+        let host = Self.host(url)
+        let site = preview.kind == .video ? ["YouTube", preview.handle].compactMap { $0 }.joined(separator: " · ") : preview.site
+        let words = site.lowercased() == host || site.isEmpty ? host : "\(site) · \(host)"
+        return NSAttributedString(string: words, attributes: [.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted])
+    }
+
+    /// `text` measured to at most `count` lines.
+    private static func lines(_ text: NSAttributedString, _ width: CGFloat, _ count: Int) -> CGFloat {
+        let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont ?? Tokens.inter(15)
+        return min(measure(text, width), ceil(font.lineHeight * CGFloat(count)))
+    }
+
+    /// Whether this card draws Tauri's stacked phone layout.
+    var stacked: Bool { layout == .card && (preview.kind == .page || preview.kind == .video) }
+
+    /// The appearance and open buttons, from the card's top-left (a 44 pt
+    /// hit area each, as Tauri's footer buttons).
+    var buttons: (appearance: CGRect, open: CGRect)? {
+        guard stacked else { return nil }
+        let y = size.height - Self.bodyBottom - Self.footer
+        let open = CGRect(x: size.width - Self.side - Self.button, y: y, width: Self.button, height: Self.button)
+        let look = open.offsetBy(dx: -Self.button - Tokens.space2, dy: 0)
+        return (look.insetBy(dx: -8, dy: -8), open.insetBy(dx: -8, dy: -8))
     }
 
     /// The picture a row shows on its left: the page's image, the post's
@@ -541,6 +604,57 @@ final class LinkCard: NSObject {
             }
             let open = NSAttributedString(string: "Open in X", attributes: [.font: Tokens.inter(13, .medium), .foregroundColor: Tokens.accent])
             open.draw(at: CGPoint(x: inner.maxX - open.size().width, y: foot))
+        case (.page, .card), (.video, .card):
+            let top = Self.picture(preview, rect.width)
+            if top > 0 {
+                let frame = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: top)
+                UIGraphicsGetCurrentContext()?.saveGState()
+                UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).addClip()
+                picture(preview.imageURL, in: frame, round: false)
+                UIGraphicsGetCurrentContext()?.restoreGState()
+                if preview.kind == .video { play(in: frame, size: 56) }
+            }
+            let body = CGRect(x: rect.minX + Self.side, y: rect.minY + top + Self.bodyTop, width: rect.width - Self.side * 2, height: 0)
+            let title = Self.cardTitle(preview)
+            var y = body.minY
+            title.draw(with: CGRect(x: body.minX, y: y, width: body.width, height: Self.lines(title, body.width, 2)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            y += Self.lines(title, body.width, 2)
+            if let d = Self.cardDescription(preview) {
+                y += Self.gap
+                d.draw(with: CGRect(x: body.minX, y: y, width: body.width, height: Self.lines(d, body.width, 2)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+                y += Self.lines(d, body.width, 2)
+            }
+            // The site line: its mark, its name and host, then the buttons.
+            let foot = rect.maxY - Self.bodyBottom - Self.footer
+            var x = body.minX
+            let mark: CGFloat = 17
+            let markRect = CGRect(x: x, y: foot + (Self.footer - mark) / 2, width: mark, height: mark)
+            if URL(string: url).map(LinkPreviews.isLinkedIn) == true, let logo = UIImage(named: "Brand-linkedin") {
+                logo.draw(in: markRect)
+                x += mark + 7
+            } else if let icon = preview.iconURL, let image = images?.image(icon, width: mark) {
+                UIGraphicsGetCurrentContext()?.saveGState()
+                UIBezierPath(roundedRect: markRect, cornerRadius: 3).addClip()
+                image.draw(in: markRect)
+                UIGraphicsGetCurrentContext()?.restoreGState()
+                x += mark + 7
+            }
+            let ink = Tokens.textSecondary.resolvedColor(with: traits)
+            let room = body.maxX - Self.button * 2 - Tokens.space2 - Tokens.space2 - x
+            let words = siteWords()
+            let line = NSMutableParagraphStyle()
+            line.lineBreakMode = .byTruncatingTail
+            let site = NSMutableAttributedString(attributedString: words)
+            site.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: site.length))
+            let h = ceil(words.size().height)
+            site.draw(with: CGRect(x: x, y: foot + (Self.footer - h) / 2, width: max(0, room), height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            if let buttons {
+                for (frame, name) in [(buttons.appearance, "Sym-card"), (buttons.open, "ExternalLink")] {
+                    let r = frame.insetBy(dx: 8, dy: 8).offsetBy(dx: rect.minX, dy: rect.minY)
+                    UIImage.kore(name, size: 16)?.withTintColor(ink, renderingMode: .alwaysOriginal)
+                        .draw(in: CGRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16))
+                }
+            }
         default:
             // A row: the picture on the left, the words beside it.
             var x = inner.minX

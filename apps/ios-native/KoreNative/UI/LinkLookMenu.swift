@@ -46,7 +46,7 @@ final class LinkLookMenu: NSObject, UIContextMenuInteractionDelegate {
         return UITargetedPreview(view: picture, parameters: parameters, target: UIPreviewTarget(container: view, center: CGPoint(x: held.rect.midX, y: held.rect.midY)))
     }
 
-    private func menu(for spot: LinkSpot) -> UIMenu {
+    func menu(for spot: LinkSpot) -> UIMenu {
         let looks = LinkLook.allCases.map { look in
             let action = UIAction(title: look.title, image: Self.icon(look), state: look == spot.look ? .on : .off) { [weak self] _ in
                 guard look != spot.look else { return }

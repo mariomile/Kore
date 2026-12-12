@@ -397,6 +397,11 @@ struct NoteEditor: UIViewRepresentable {
         }
         looks.open = { [weak c] url in c?.openExternally(url) }
         c.linkLooks = looks
+        (view as? NoteTextView)?.cardMenu = { [weak c, weak view, weak looks] point in
+            guard let c, let view, let looks, let found = c.cardButton(at: point, in: view), found.appearance,
+                  let spot = c.linkSpot(at: point, in: view)?.spot else { return nil }
+            return (looks.menu(for: spot), found.rect)
+        }
         let holdLink = HoldLink(view: view)
         holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
@@ -1384,6 +1389,22 @@ struct NoteEditor: UIViewRepresentable {
         /// The picture drawn under `point`, by its source as written.
         private func image(at point: CGPoint, in view: UITextView) -> String? {
             fragment(at: point, in: view).flatMap { $0.fragment.imageSource(at: $0.point) }
+        }
+
+        /// A stacked link card's appearance or open button under `point`,
+        /// and where it draws in the text view.
+        func cardButton(at point: CGPoint, in view: UITextView) -> (appearance: Bool, rect: CGRect, url: String)? {
+            guard let hit = fragment(at: point, in: view), let card = hit.fragment.linkCard,
+                  let frame = hit.fragment.linkCardFrame, let buttons = card.buttons else { return nil }
+            let origin = hit.fragment.layoutFragmentFrame.origin
+            let shift = CGPoint(x: frame.minX, y: frame.minY)
+            for (rect, appearance) in [(buttons.appearance, true), (buttons.open, false)] {
+                let local = rect.offsetBy(dx: shift.x, dy: shift.y)
+                if local.contains(hit.point) {
+                    return (appearance, local.offsetBy(dx: origin.x + view.textContainerInset.left, dy: origin.y + view.textContainerInset.top), card.url)
+                }
+            }
+            return nil
         }
 
         /// The page of the link card drawn under `point`.
@@ -2619,6 +2640,23 @@ struct NoteEditor: UIViewRepresentable {
                previewLine(of: moment.id, in: view.textStorage.string as NSString) != nil {
                 // A saved moment plays in the note's own video.
                 play(moment.id, from: moment.seconds, in: view)
+                return
+            }
+            if let button = cardButton(at: point, in: view), !button.appearance {
+                openExternally(button.url)
+                return
+            }
+            // As Tauri's card: a press on a card with an Open button puts the
+            // caret on its link, to edit or delete it.
+            if let hit = fragment(at: point, in: view), let card = hit.fragment.linkCard, card.buttons != nil,
+               let frame = hit.fragment.linkCardFrame, frame.contains(hit.point),
+               let element = hit.fragment.textElement?.elementRange, let content = view.textLayoutManager?.textContentManager {
+                let start = content.offset(from: content.documentRange.location, to: element.location)
+                let end = content.offset(from: content.documentRange.location, to: element.endLocation)
+                let text = view.textStorage.string as NSString
+                let lineEnd = max(start, end > start && end <= text.length && text.character(at: end - 1) == 10 ? end - 1 : end)
+                if !view.isFirstResponder { view.becomeFirstResponder() }
+                view.selectedRange = NSRange(location: min(lineEnd, text.length), length: 0)
                 return
             }
             if let address = linkCard(at: point, in: view) ?? link(at: point, in: view, key: .koreURL) {

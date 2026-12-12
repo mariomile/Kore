@@ -693,12 +693,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             s.addAttribute(.koreMarker, value: ListMarker(kind: .bullet, hiddenLength: m.range.length), range: line)
             styleInline(s, lineText, line, active: active)
             // A bullet that is nothing but a web link draws as its card too,
-            // inset with the list; the dot gives way to the card.
+            // inset with the list; its dot stays, beside the card's top (Tauri).
             let indent = listStep + CGFloat(Self.depth(lineText, m.range(at: 1))) * listStep
             let rest = (lineText as NSString).substring(from: m.range.length)
-            if styleLinkCard(s, rest, line, active: active, indent: indent), !active {
-                s.removeAttribute(.koreMarker, range: line)
-            }
+            styleLinkCard(s, rest, line, active: active, indent: indent)
             return
         }
 
@@ -1831,7 +1829,9 @@ final class MarkerFragment: NSTextLayoutFragment {
         let traits = host?.traitCollection ?? UITraitCollection.current
         let bounds = line.typographicBounds
         let baseline = point.y + bounds.minY + line.glyphOrigin.y
-        let centerY = baseline - Tokens.prose(Tokens.bodySize).xHeight / 2
+        // A bullet whose link draws as a card: its dot beside the card's first line.
+        let centerY = linkCardFrame.map { point.y + $0.minY + (Tokens.leadingRelaxed * Tokens.bodySize) / 2 }
+            ?? baseline - Tokens.prose(Tokens.bodySize).xHeight / 2
         // From the paragraph's indent, not the glyphs: an empty item's
         // collapsed marker would otherwise shift its dot off the column.
         let indent = (textElement as? NSTextParagraph)?.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle

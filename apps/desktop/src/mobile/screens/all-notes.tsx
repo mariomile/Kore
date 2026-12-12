@@ -1,6 +1,6 @@
 import { useDeferredValue, useId, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Note, SearchOff, SortVertical } from '@/components/icons'
+import { Note, SearchOff, SortVertical } from '@/components/icons'
 import {
   fileKindShowsNotes,
   foldTag,
@@ -19,6 +19,7 @@ import { useAssetOpener } from '@/hooks/use-asset-opener'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { allNotesTagsQueryKey } from '@/lib/notes/all-notes-query'
 import { haptic } from '@/lib/haptics'
+import { MobileBackButton } from '@/mobile/back-button'
 import { LayoutToggle, type NotesLayout } from '@/mobile/layout-toggle'
 import { NoteCardGrid } from '@/mobile/note-card-grid'
 import { FilterBar } from '@/mobile/search-filters/filter-bar'
@@ -169,19 +170,10 @@ export function MobileAllNotes({
       <h1 className="sr-only">All notes</h1>
       <header
         ref={barRef}
-        className="mobile-glass-bar absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.25rem)' }}
+        className="mobile-glass-bar mobile-bar-inset absolute inset-x-0 top-0 z-30 space-y-2 px-4 pb-2"
       >
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-ml-1.5 size-11 shrink-0 rounded-full bg-surface-hover"
-            aria-label="Back"
-            onClick={() => (canBack ? back() : navigate({ kind: 'notes' }))}
-          >
-            <ChevronLeft />
-          </Button>
+        <div className="flex h-11 items-center gap-1">
+          <MobileBackButton onBack={() => (canBack ? back() : navigate({ kind: 'notes' }))} />
           <SearchInput
             ref={searchInputRef}
             placeholder="Search anything…"

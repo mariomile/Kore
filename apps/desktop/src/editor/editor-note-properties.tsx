@@ -74,10 +74,29 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
         return
       }
 
+      // The layout first, the reads after: a title that has just appeared
+      // (the name drawn a task after the note opened) still sits below the
+      // top padding of a note without one, and the fields placed from there
+      // would cover the body for a frame. `toggle` with a force leaves the
+      // attribute alone when the class is already right; `add` rewrites it
+      // and queues a mutation record for every observer of the editor. This
+      // runs on every keystroke.
+      root.classList.toggle('kore-editor-properties-top', title === null)
+      if (title === null) {
+        clearNoteTitleCss(host)
+      } else {
+        applyNoteTitleCss(host, root, title)
+      }
+      host.classList.toggle('kore-note-properties-host', true)
+      root.classList.toggle('kore-editor-has-properties', true)
+      applyMembershipParagraphCss(host, root, title)
+
       const hostRect = host.getBoundingClientRect()
       const space = slotElement.getBoundingClientRect().height
       let top: number
-      if (title !== null) {
+      if (title === null) {
+        top = root.getBoundingClientRect().top - hostRect.top
+      } else {
         const titleRect = title.getBoundingClientRect()
         const appliedSpace =
           Number.parseFloat(root.style.getPropertyValue('--kore-note-properties-space')) || 0
@@ -86,20 +105,8 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
           (Number.parseFloat(getComputedStyle(title).marginBottom) || 0) - appliedSpace,
         )
         top = titleRect.bottom - hostRect.top + titleMargin
-        root.classList.toggle('kore-editor-properties-top', false)
-        applyNoteTitleCss(host, root, title)
-      } else {
-        top = root.getBoundingClientRect().top - hostRect.top
-        root.classList.toggle('kore-editor-properties-top', true)
-        clearNoteTitleCss(host)
       }
 
-      // `toggle` with a force leaves the attribute alone when the class is
-      // already right; `add` rewrites it and queues a mutation record for
-      // every observer of the editor. This runs on every keystroke.
-      host.classList.toggle('kore-note-properties-host', true)
-      root.classList.toggle('kore-editor-has-properties', true)
-      applyMembershipParagraphCss(host, root, title)
       // Write only what moved: each inline-style write restyles the editor,
       // and this runs after every structural edit.
       setStyleIfChanged(root, '--kore-note-properties-space', `${space}px`)

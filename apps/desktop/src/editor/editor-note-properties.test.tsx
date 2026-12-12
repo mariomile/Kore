@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import '@/styles/index.css'
 import { NoteEditor } from './note-editor'
+import { NoteInlineTitle } from './note-inline-title'
 
 vi.mock('@/components/notes/note-properties-header', () => ({
   NotePropertiesHeader: () => (
@@ -12,6 +13,41 @@ vi.mock('@/components/notes/note-properties-header', () => ({
 }))
 
 const { EditorNoteProperties } = await import('./editor-note-properties')
+
+interface Placement {
+  title: DOMRect
+  fields: DOMRect
+  body: DOMRect
+}
+
+/**
+ * Where the name, the fields and the body are in the first frame painted
+ * with the name `NoteInlineTitle` draws, which comes a task after the note
+ * opened. A fresh `observe` reports once, after the frame's animation
+ * callbacks (where the fields are placed) and before its paint: the layout
+ * read there is the one on screen.
+ */
+function firstFrameWithName(): Promise<Placement> {
+  return new Promise((resolve) => {
+    const painted = new ResizeObserver(() => {
+      painted.disconnect()
+      const rect = (selector: string): DOMRect =>
+        document.querySelector(selector)!.getBoundingClientRect()
+      resolve({
+        title: rect('.kore-inline-title'),
+        fields: rect('.kore-note-properties-slot'),
+        body: rect('.ProseMirror > p'),
+      })
+    })
+    const drawn = new MutationObserver(() => {
+      const name = document.querySelector('.kore-inline-title')
+      if (name === null) return
+      drawn.disconnect()
+      painted.observe(name)
+    })
+    drawn.observe(document.body, { childList: true, subtree: true })
+  })
+}
 
 describe('EditorNoteProperties', () => {
   it('places typed fields between the editable title and body', async () => {
@@ -87,6 +123,29 @@ describe('EditorNoteProperties', () => {
           body!.getBoundingClientRect().top >= properties!.getBoundingClientRect().bottom,
       )
       .toBe(true)
+  })
+
+  it('places fields under a name drawn after the note opened, from its first frame', async () => {
+    // The test browser pins reduced motion, whose 0.01 ms transitions show
+    // every change a frame late; the frame checked is the one drawn without.
+    const instant = document.createElement('style')
+    instant.textContent = '* { transition-duration: 0s !important; }'
+    document.head.append(instant)
+    onTestFinished(() => {
+      instant.remove()
+    })
+    const frame = firstFrameWithName()
+    await render(
+      <NoteEditor initialContent={'Body without a title line'}>
+        <NoteInlineTitle title="Project" indexedName={null} rename={null} />
+        <EditorNoteProperties path="notes/project.md" className="kore-content-gutter" />
+      </NoteEditor>,
+    )
+
+    const { title, fields, body } = await frame
+    expect(fields.top).toBeGreaterThanOrEqual(title.bottom)
+    // Half a pixel: the body's margin and the fields' height round apart.
+    expect(body.top).toBeGreaterThanOrEqual(fields.bottom - 0.5)
   })
 
   it('shows fields above the body of a note with no title line', async () => {

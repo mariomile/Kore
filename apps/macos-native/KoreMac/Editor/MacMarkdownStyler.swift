@@ -68,7 +68,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Entry points
 
-    func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
+    func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         let text = textStorage.string as NSString
         let lines = text.paragraphRange(for: editedRange)

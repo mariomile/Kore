@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import SwiftUI
 
 /// Kore Native for Mac. One window per vault, a sidebar, the page, and the

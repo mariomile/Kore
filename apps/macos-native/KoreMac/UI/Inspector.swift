@@ -158,11 +158,11 @@ struct Inspector: View {
 
     static func headings(_ text: String) -> [(level: Int, title: String)] {
         var inFence = false
-        var out: [(Int, String)] = []
+        var out: [(level: Int, title: String)] = []
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             if line.hasPrefix("```") { inFence.toggle(); continue }
             guard !inFence, let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
-            out.append((level, String(line.dropFirst(level + 1))))
+            out.append((level: level, title: String(line.dropFirst(level + 1))))
         }
         return out
     }

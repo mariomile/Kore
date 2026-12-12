@@ -7,6 +7,7 @@ import { NoteDeleteDialog } from '@/mobile/note-delete-dialog'
 import type { MoveTarget } from '@/lib/folders/use-folder-operations'
 import { MoveToDrawer } from '@/mobile/move-to-drawer'
 import { FileRow } from '@/mobile/file-row'
+import { NotePeek, type NotePeekTarget } from '@/mobile/note-peek'
 import {
   NOTE_ROW_HEIGHT,
   noteRowTitle,
@@ -66,6 +67,7 @@ export function NoteRowList({
   const [revealedPath, setRevealedPath] = useState<string | null>(null)
   const [deletePath, setDeletePath] = useState<string | null>(null)
   const [moving, setMoving] = useState<MoveTarget | null>(null)
+  const [peek, setPeek] = useState<NotePeekTarget | null>(null)
 
   const togglePin = (row: NoteRowModel): void => {
     if (graph !== null) {
@@ -123,6 +125,7 @@ export function NoteRowList({
                   setRevealedPath(null)
                   setDeletePath(row.path)
                 }}
+                onPeek={(anchorTop) => setPeek({ row, anchorTop })}
               />
             )
           }}
@@ -142,6 +145,15 @@ export function NoteRowList({
         />
       ) : null}
       {moving !== null ? <MoveToDrawer target={moving} onClose={() => setMoving(null)} /> : null}
+      {peek !== null ? (
+        <NotePeek
+          key={peek.row.path}
+          target={peek}
+          onOpen={onOpen}
+          onDismissed={() => setPeek(null)}
+          onDeleted={onDeleted}
+        />
+      ) : null}
     </>
   )
 }

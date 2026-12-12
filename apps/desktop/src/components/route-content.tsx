@@ -1,15 +1,23 @@
-import { lazy, Suspense, useEffect, type ReactElement } from 'react'
+import {
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactElement,
+} from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
 import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
-import { WarmNoteViews } from '@/components/warm-note-views'
-import { useRouter } from '@/routing/router'
+import { useSwipeBack } from '@/components/swipe-back'
+import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-views'
+import { RouterAt, useRouter } from '@/routing/router'
 import { ScrollRestored } from '@/routing/scroll-restore'
 
-// The routes below are reached deliberately, never on boot, and one of them
-// (`terminal`) pulls xterm, 345 KB already minified. Statically imported they
+// The routes below are reached deliberately, never on boot. Statically imported they
 // all landed in `desktop-root`, which `warmPlatformRoot` fetches during
 // startup. The four eager ones above are the routes the app opens into (the
 // daily stream, a note, a search hand-off) and the chat the right rail shows,
@@ -73,11 +81,6 @@ const ActivityScreen = lazy(() =>
 const SettingsScreen = lazy(() =>
   import('@/components/settings-screen').then((module) => ({ default: module.SettingsScreen })),
 )
-const TerminalScreen = lazy(() =>
-  import('@/components/terminal/terminal-screen').then((module) => ({
-    default: module.TerminalScreen,
-  })),
-)
 
 /**
  * The route → view mapping (Plan 06): the single place a {@link Route} kind
@@ -91,25 +94,64 @@ const TerminalScreen = lazy(() =>
  * crash in one note or view stays in its pane instead of blanking the app.
  */
 export function RouteContent(): ReactElement {
-  const { route } = useRouter()
+  const { route, backRoute, canBack, viewBack, back } = useRouter()
   useEffect(() => prefetchKeystrokeRoutes(), [])
+  const surface = useRef<HTMLDivElement>(null)
+  // A zoomed block steps out on Back instead of leaving the page, so the
+  // swipe, which shows the page leaving, waits until it has.
+  const swipe = useSwipeBack(surface, {
+    enabled: canBack && !viewBack && backRoute !== null,
+    onCommit: back,
+  })
   const notePath = route.kind === 'note' ? route.path : null
+  const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
+  const swiping = swipe !== 'idle'
+  // Any page Back lands on that is not a warm note is built only once a
+  // swipe shows it: deferred, so building it (the daily stream is heavy)
+  // yields to the frames of the slide instead of freezing its start.
+  const drawBack = useDeferredValue(swiping)
+  // The page on screen and the warm notes do not change while a swipe
+  // starts and ends, so they are not re-rendered when it does.
+  const warmNotes = useMemo(
+    () => <WarmNoteViews activePath={notePath} backPath={backNotePath} />,
+    [notePath, backNotePath],
+  )
+  const page = useMemo(
+    () =>
+      notePath === null ? (
+        <div className="kore-swipe-page h-full">
+          <PaneErrorBoundary
+            resetKey={JSON.stringify(route)}
+            surface={route.kind}
+            path={'path' in route ? route.path : null}
+          >
+            <Suspense fallback={<PageLoading className="h-full" />}>
+              <RouteView />
+            </Suspense>
+          </PaneErrorBoundary>
+        </div>
+      ) : null,
+    [notePath, route],
+  )
   return (
-    <div className="relative h-full">
+    // `data-swipe` is the swipe's own, set by useSwipeBack.
+    // `data-page-surface`: what a page change fades through (index.css).
+    <div ref={surface} data-page-surface="" className="relative h-full overflow-hidden">
       {/* Note routes render through the pane's warm notes, so a tab shown
           again is not rebuilt; every other route renders here. */}
-      <WarmNoteViews activePath={notePath} />
-      {notePath === null && (
-        <PaneErrorBoundary
-          resetKey={JSON.stringify(route)}
-          surface={route.kind}
-          path={'path' in route ? route.path : null}
-        >
-          <Suspense fallback={<PageLoading className="h-full" />}>
-            <RouteView />
-          </Suspense>
-        </PaneErrorBoundary>
-      )}
+      <RevealedWarmNoteContext value={swiping ? backNotePath : null}>
+        {warmNotes}
+      </RevealedWarmNoteContext>
+      {swiping && drawBack && backRoute !== null && backRoute.kind !== 'note' ? (
+        <div aria-hidden inert className="absolute inset-0">
+          <RouterAt route={backRoute}>
+            <Suspense fallback={null}>
+              <RouteView />
+            </Suspense>
+          </RouterAt>
+        </div>
+      ) : null}
+      {page}
     </div>
   )
 }
@@ -188,8 +230,6 @@ function RouteView(): ReactElement | null {
       // Keyed by the focus so a new hand-off starts from that note's
       // neighborhood instead of whatever the screen was showing.
       return <GraphMapScreen key={route.focus ?? ''} focus={route.focus ?? null} />
-    case 'terminal':
-      return <TerminalScreen />
     case 'browser':
       // Owns no scroll container — the embedded webview covers its host.
       return <BrowserPane />

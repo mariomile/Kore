@@ -3,6 +3,8 @@ import { foldTag } from '../markdown'
 import {
   COLLECTION_DEFINITION_MARKER_KEY,
   decodeStoredList,
+  indexedPropertyValue,
+  isUnindexedPropertyKey,
   tagAncestors,
   type TagType,
 } from '../tags'
@@ -342,37 +344,98 @@ export async function listNoteTagTypes(path: string): Promise<TagTypeEntry[]> {
  * tolerance {@link listNoteTagTypes} applies.
  */
 export async function listTagsOnNote(path: string): Promise<NoteTagEntry[]> {
-  const rows = await db
-    .selectFrom('tags')
-    .leftJoin('tagTypes', 'tagTypes.tagKey', 'tags.tagKey')
-    .where('tags.notePath', '=', path)
-    .where('tags.member', '=', 1)
-    .select(['tags.tag', 'tags.tagKey', 'tagTypes.notePath', ...TAG_TYPE_COLUMNS])
-    .orderBy('tags.tagKey')
-    .execute()
+  return (await listTagsOnNotes([path])).get(path) ?? []
+}
+
+/**
+ * {@link listTagsOnNote} for many notes in one query: each path's member
+ * tags in key order. Paths that carry no tag are absent from the map.
+ */
+export async function listTagsOnNotes(
+  paths: readonly string[],
+): Promise<ReadonlyMap<string, NoteTagEntry[]>> {
+  const rows = await queryMemberTagRows(paths)
   const missingSubtags = rows
     .filter((row) => row.notePath === null && row.tagKey.includes('/'))
     .map((row) => row.tagKey)
   const ancestorRows = await loadAncestorTagTypeRows(missingSubtags)
 
-  return rows.map((row) => {
+  const byPath = new Map<string, NoteTagEntry[]>()
+  for (const row of rows) {
+    const entries = byPath.get(row.memberPath) ?? []
+    byPath.set(row.memberPath, entries)
     if (row.notePath !== null) {
       const type = decodeStoredTagType(row)
-      return {
+      entries.push({
         tag: row.tag,
         tagKey: row.tagKey,
         type,
         definitionPath: type === null ? null : row.notePath,
-      }
+      })
+      continue
     }
     const inherited = pickAncestorTagType(row.tagKey, ancestorRows)
-    return {
+    entries.push({
       tag: row.tag,
       tagKey: row.tagKey,
       type: inherited?.type ?? null,
       definitionPath: inherited?.notePath ?? null,
+    })
+  }
+  return byPath
+}
+
+/** Each path's member tags left-joined to their own definition, path then key order. */
+async function queryMemberTagRows(paths: readonly string[]) {
+  const unique = [...new Set(paths)]
+  if (unique.length === 0) {
+    return []
+  }
+  return await db
+    .selectFrom('tags')
+    .leftJoin('tagTypes', 'tagTypes.tagKey', 'tags.tagKey')
+    .where('tags.notePath', 'in', unique)
+    .where('tags.member', '=', 1)
+    .select([
+      'tags.notePath as memberPath',
+      'tags.tag',
+      'tags.tagKey',
+      'tagTypes.notePath',
+      ...TAG_TYPE_COLUMNS,
+    ])
+    .orderBy('tags.notePath')
+    .orderBy('tags.tagKey')
+    .execute()
+}
+
+/** What kind of note a row is: the type it carries, for pickers and lists. */
+export interface NoteTypeBadge {
+  /** Display casing of the type's tag (`type/person`). */
+  readonly tag: string
+  /** The type's icon (emoji or `icon:<name>`), when its definition sets one. */
+  readonly icon: string | undefined
+}
+
+/**
+ * Each note's type, for the rows of a note picker: the first tag it is a
+ * member of that has a definition of its own (key order). Types are flat, so
+ * a sub-tag inheriting from a defined parent is a tag, not a type. Untyped
+ * notes are absent, so a row only names a type it has.
+ */
+export async function listNoteTypeBadges(
+  paths: readonly string[],
+): Promise<ReadonlyMap<string, NoteTypeBadge>> {
+  const badges = new Map<string, NoteTypeBadge>()
+  for (const row of await queryMemberTagRows(paths)) {
+    if (row.notePath === null || badges.has(row.memberPath)) {
+      continue
     }
-  })
+    const type = decodeStoredTagType(row)
+    if (type !== null) {
+      badges.set(row.memberPath, { tag: row.tag, icon: type.icon })
+    }
+  }
+  return badges
 }
 
 /**
@@ -412,6 +475,52 @@ export async function listNotesWithProperty(
     notePath: row.notePath,
     value: collectionValue(row),
   }))
+}
+
+/**
+ * `properties` with a frontmatter write laid over it, each value stored the
+ * way the indexer will store it once the write lands ({@link
+ * indexedPropertyValue}): a value the index skips (`undefined`, `null`, an
+ * empty list) removes the key, and a reserved key is ignored, as the write
+ * drops it. Lets a view show a just-picked cell value
+ * before the watcher's re-index catches up. Returns `properties` itself when
+ * nothing changes.
+ */
+export function withWrittenProperties(
+  properties: Record<string, CollectionValue>,
+  values: Record<string, unknown>,
+): Record<string, CollectionValue> {
+  let next: Record<string, CollectionValue> | null = null
+  for (const [key, value] of Object.entries(values)) {
+    if (isUnindexedPropertyKey(key)) {
+      continue
+    }
+    const indexed = indexedPropertyValue(key, value)
+    const current = properties[key]
+    if (indexed === null ? current === undefined : sameValue(current, indexed)) {
+      continue
+    }
+    next ??= { ...properties }
+    if (indexed === null) {
+      delete next[key]
+    } else {
+      next[key] = {
+        value: indexed.value,
+        valueType: indexed.valueType,
+        valueNumber: indexed.valueNumber,
+      }
+    }
+  }
+  return next ?? properties
+}
+
+function sameValue(current: CollectionValue | undefined, indexed: CollectionValue): boolean {
+  return (
+    current !== undefined &&
+    current.value === indexed.value &&
+    current.valueType === indexed.valueType &&
+    current.valueNumber === indexed.valueNumber
+  )
 }
 
 /** The typed YAML value a stored property row round-trips to. */

@@ -7,6 +7,28 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.205.0 (2026-12-12): #979 iPhone All notes count, #981 tab scroll after Back, #980 callouts without bar.
+- 0.204.0 (2026-12-12): #975 first-read progress, #976 iPhone Back position.
+- 0.203.0 (2026-12-12): #973 tab keeps place, #972 Tasks edges.
+- 0.202.0 (2026-12-12): #968 links during first read, #970 right sidebar edges.
+- 0.201.0 (2026-12-12): #967 iPhone 44pt targets + task rows, #966 Back keeps note scroll.
+- 0.200.0 (2026-12-12): #962 split pane close in corner, #963 open views follow moved folder (+ internal #959 #960 #961).
+- 0.199.0 (2026-12-12): #956 rename note from its title, #957 Canvases page previews.
+- 0.198.0 (2026-12-12): #941 no freeze after opening notes/pages.
+- 0.197.0 (2026-12-11): #952 small note-open speedup.
+- 0.196.0 (2026-12-11): #940 no freeze on search/Graph.
+- 0.195.0 (2026-12-11): #938 folder cards, #946 mass deletion held as one set, #948 paused deletion lists notes.
+- 0.194.0 (2026-12-11): #928 sidebar search height fix, #930 relation Target + dropdowns, #929 picker search alignment, #903 #925 #933 #934 #935 #937.
+- 0.193.0 (2026-12-11): #924 no strip when right sidebar closed, #926 tabs in sidebar full height.
+- 0.192.0 (2026-12-11): #916 smoother page changes + 120 Hz.
+- 0.191.0 (2026-12-11): #921 Terminal removed.
+- 0.190.0 (2026-12-11): #917 page-aware right sidebar.
+- 0.189.0 (2026-12-10): #918 in-app What's new.
+- 0.188.0 (2026-12-10): #914 headings stop nudging text.
+- 0.187.0 (2026-12-10): #911 agents say why, agent attribution, iPhone day drop (Worker 0.8.3).
+- 0.186.0 (2026-12-10): #909 Mac force click, swipe back, peek, pinch, agent ink.
+- 0.185.0 (2026-12-10): #906 drag a block onto a day.
+- 0.184.0 (2026-12-10): #904 link display modes, YouTube in the note; #887 pickers + link selection.
 - 0.183.0 (2026-12-09): #900 Kore Cloud D1 reads fix 2 (Worker 0.8.2).
 - 0.182.0 (2026-12-09): #896 Kore Cloud D1 reads fix (Worker 0.8.1).
 - 0.181.0 (2026-12-09): #891 sidebar section search.

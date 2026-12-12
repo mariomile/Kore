@@ -29,6 +29,7 @@ export {
 } from './frontmatter'
 export { parseBody } from './grammar'
 export { withUndrawnDiagramsAsCode } from './preview-diagrams'
+export { clipToPreviewSource } from './preview-source'
 export {
   CALLOUT_ALIASES,
   CALLOUT_KINDS,
@@ -111,6 +112,7 @@ export {
   pagePreview,
   pageTitle,
 } from './sub-page'
+export { latestDecision } from './latest-decision'
 export {
   extractHeadingSection,
   formatNoteTransclusion,
@@ -139,6 +141,8 @@ export {
   inlineTagNames,
   hasAuthoredTitle,
   fileNameNamesNote,
+  drawnNameSource,
+  type DrawnNameSource,
   firstHeadingTitle,
   authoredTitleOfSource,
   frontmatterTagNames,

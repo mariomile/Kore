@@ -193,24 +193,18 @@
   grid-template-columns: 1fr;
 }
 
-/* A 16px avatar is a fine mark but a poor target: on touch the mark answers
-   a finger-sized area around it (44pt), without growing on screen. */
-@media (pointer: coarse) {
-  .kore-agent-mark[data-writing='false']::after {
-    content: '';
-    position: absolute;
-    inset: -14px;
-  }
-}
-
 .kore-agent-mark-name {
+  /* Room for a short reason; a longer one ends in an ellipsis, whole in its tooltip. */
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding-inline: 6px 4px;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
 }
 
-.kore-agent-mark-undo {
+.kore-agent-mark-action {
   border-radius: 9999px;
   padding: 0 8px;
   font-size: 12px;
@@ -226,8 +220,12 @@
     transform var(--duration-fast) var(--ease-standard);
 }
 
-.kore-agent-mark-undo:active {
+.kore-agent-mark-action:active {
   transform: scale(0.96);
+}
+
+.kore-agent-mark-action[aria-pressed='true'] {
+  background: var(--surface-active);
 }
 
 /* ── Capsule ──────────────────────────────────────────────────────────── */
@@ -268,16 +266,6 @@
   }
   .kore-agent-mark-drawer {
     transition: none;
-  }
-}
-
-/* A 16px avatar is a fine mark but a poor target: on touch the mark answers
-   a finger-sized area around it (44pt), without growing on screen. */
-@media (pointer: coarse) {
-  .kore-agent-mark[data-writing='false']::after {
-    content: '';
-    position: absolute;
-    inset: -14px;
   }
 }
 

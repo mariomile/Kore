@@ -1,5 +1,105 @@
 # Kore working state
 
+## 2026-12-12 — 0.205.0
+
+- Shipped #980 callouts without left bar, rounded tinted blocks.
+- Shipped #981 tab keeps scroll after Back showed note from top.
+- Shipped #979 iPhone All notes count excludes daily notes (same in Settings).
+
+## 2026-12-12 — 0.204.0
+
+- Shipped #976 iPhone Back/••• fixed position across pages.
+- Shipped #975 first vault read progress (Mac sidebar + search, iPhone search).
+
+## 2026-12-12 — 0.203.0
+
+- Shipped #973 note tab restores reading position and caret.
+- Shipped #972 Mac Tasks rows keep header edges at every width.
+
+## 2026-12-12 — 0.202.0
+
+- Shipped #968 links during first vault read open the real note (no empty copies).
+- Shipped #970 Mac right sidebar shared edges + chat rail empty state.
+
+## 2026-12-12 — 0.201.0
+
+- Shipped #966 Back restores scroll in a note left several pages ago.
+- Shipped #967 iPhone 44pt touch targets, task rows without white band, Pinned hint aligned.
+
+## 2026-12-12 — 0.200.0
+
+- Shipped #963 open bases/canvases/PDFs follow a moved or renamed folder.
+- Shipped #962 split pane close + right sidebar toggle in the page corner (tabs in sidebar). Internal: #959 shared cloud path-sync engine, #960 core barrels, #961 watcher/reconcile convergence.
+
+## 2026-12-12 — 0.199.0
+
+- Shipped #957 Canvases page previews + New canvas + Archived fold.
+- Shipped #956 rename a note from its title even when named by file or frontmatter title.
+
+## 2026-12-12 — 0.198.0
+
+- Shipped #941 no freeze on long notes (index/backlinks), vault-wide task counts reused, no double layout on resize.
+
+## 2026-12-11 — 0.197.0
+
+- Shipped #952 view-transition CSS scoped to html (faster style recalcs).
+
+## 2026-12-11 — 0.196.0
+
+- Shipped #940 search palette / Graph freeze fixes, faster list pages.
+
+## 2026-12-11 — 0.195.0
+
+- Shipped #938 folder-shaped subfolder cards (code already in 0.194.0 build), #946 Kore Cloud holds mass deletion as one set, #948 Settings > Sync lists the notes of a paused deletion.
+
+## 2026-12-11 — 0.194.0
+
+- Shipped #928 sidebar search keeps full height with Tabs in sidebar (Mac).
+- Shipped #930 relation Target lists only types with icons; dropdowns stay in window (Mac + iPhone).
+- Shipped #929 picker search fields aligned with results (Mac).
+- Shipped #903 iPhone hold gestures, #925 smooth swipe back, #933 sidebar split/reopen, #934 type pages w/o Mentioned in, #935 instant picked values, #937 calmer chat + note links.
+
+## 2026-12-11 — 0.193.0
+
+- Shipped #924 closed right sidebar leaves no empty strip (Mac).
+- Shipped #926 Tabs in sidebar: tab bar removed, full-height pages, toggles moved (Mac).
+
+## 2026-12-11 — 0.192.0
+
+- Shipped #916 no blank flash on page change (hold + fade), fields render with text, 120 Hz ProMotion drawing on Mac.
+
+## 2026-12-11 — 0.191.0
+
+- Shipped #921 built-in Terminal removed; open Terminal tabs close on load.
+
+## 2026-12-11 — 0.190.0
+
+- Shipped #917 right sidebar describes the open page (tasks, decision, agents, Ask about this note); iPhone under About this note. Calendar/Terminal/Browser panels removed.
+
+## 2026-12-10 — 0.189.0
+
+- Shipped #918 What's new: in-app changelog in Settings > About + post-update toast (Mac + iPhone).
+
+## 2026-12-10 — 0.188.0
+
+- Shipped #914 heading fold chevron keeps line height (Mac + iPhone).
+
+## 2026-12-10 — 0.187.0
+
+- Shipped #911 agent `why` + Why button, remote-agent attribution, iPhone drop block on a day (#913 keeps it in sight). Kore Cloud Worker 0.8.3 (nullable notes.why).
+
+## 2026-12-10 — 0.186.0
+
+- Shipped #909 Mac interactions (force click link, swipe back trail, link peek, pinch to month, agent ink).
+
+## 2026-12-10 — 0.185.0
+
+- Shipped #906 drag a block onto a day to move it (Mac).
+
+## 2026-12-10 — 0.184.0
+
+- Shipped #904 link display modes (Mention/Card/Preview/Plain) and in-note YouTube with mini player + Save moment (Mac + iPhone). #887 note pickers with type/folder and link-on-selection.
+
 ## 2026-12-09 — 0.183.0
 
 - Shipped #900 Kore Cloud Worker 0.8.2 (mass-deletion guard no longer full-counts the vault; stays under D1 free reads).

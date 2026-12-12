@@ -43,6 +43,24 @@ describe('createRouterStore', () => {
     expect(store.getSnapshot().canBack).toBe(false)
   })
 
+  it('exposes the history and jumps several entries in one move', () => {
+    const store = createRouterStore()
+    store.navigate({ kind: 'note', path: 'notes/a.md' })
+    store.navigate({ kind: 'note', path: 'notes/b.md' })
+    store.navigate({ kind: 'tasks' })
+    expect(store.getSnapshot().history).toHaveLength(4)
+    expect(store.getSnapshot().historyIndex).toBe(3)
+    const revision = store.navigationRevision()
+    store.go(1)
+    expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'notes/a.md' })
+    expect(store.getSnapshot().historyIndex).toBe(1)
+    expect(store.getSnapshot().canForward).toBe(true)
+    expect(store.navigationRevision()).toBe(revision + 1)
+    store.go(1)
+    store.go(9)
+    expect(store.navigationRevision()).toBe(revision + 1)
+  })
+
   it('returns the same snapshot object until something changes', () => {
     const store = createRouterStore()
     const before = store.getSnapshot()
@@ -61,6 +79,24 @@ describe('createRouterStore', () => {
     disconnect()
     emitNoteMoved('notes/b.md', 'notes/c.md')
     expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'notes/b.md' })
+  })
+
+  it('follows a moved folder for every route that shows one of its files', () => {
+    const store = createRouterStore({ kind: 'base', path: 'Work/plan.base', view: null })
+    store.navigate({ kind: 'canvas', path: 'Work/map.canvas' })
+    store.navigate({ kind: 'note', path: 'Workshop/a.md' })
+    const disconnect = store.connect()
+    emitNoteMoved('Work', 'Archive/Work')
+    expect(store.getSnapshot().route).toEqual({ kind: 'note', path: 'Workshop/a.md' })
+    store.back()
+    expect(store.getSnapshot().route).toEqual({ kind: 'canvas', path: 'Archive/Work/map.canvas' })
+    store.back()
+    expect(store.getSnapshot().route).toEqual({
+      kind: 'base',
+      path: 'Archive/Work/plan.base',
+      view: null,
+    })
+    disconnect()
   })
 
   it('keeps a note page caret per entry until an explicit arrival or truncation', () => {
@@ -84,5 +120,26 @@ describe('createRouterStore', () => {
     // A late save onto a dropped entry is ignored.
     store.saveCaret(second, { path: 'b.md', selection: caret.selection })
     expect(store.savedCaret(second)).toBeNull()
+  })
+
+  it("brings a note's caret back with its tab, whatever became of its entry", () => {
+    const store = createRouterStore()
+    const caret = { path: 'a.md', selection: { type: 'text', anchor: 4, head: 4 } }
+    store.navigate({ kind: 'note', path: 'a.md' })
+    const left = store.getSnapshot().entryId
+    store.back()
+    store.navigate({ kind: 'search', query: 'x' }) // truncates a.md's entry
+    store.saveCaret(left, caret) // its page goes away later, as it leaves the warm set
+
+    store.navigate({ kind: 'note', path: 'a.md' }, { restoreSurface: true })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toEqual(caret)
+
+    // Arriving any other way starts the note fresh, and its tab stays fresh.
+    store.navigate({ kind: 'search', query: 'x' })
+    store.navigate({ kind: 'note', path: 'a.md' })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toBeNull()
+    store.navigate({ kind: 'search', query: 'x' })
+    store.navigate({ kind: 'note', path: 'a.md' }, { restoreSurface: true })
+    expect(store.savedCaret(store.getSnapshot().entryId)).toBeNull()
   })
 })

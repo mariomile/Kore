@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setBridge } from '../ipc/bridge'
-import { listNotes, listNoteTags, listRecentNotes } from './note-list'
+import { countNotes, listNotes, listNoteTags, listRecentNotes } from './note-list'
 
 // A fake bridge resolves `db_query` so the tests exercise the real compiled
 // SQL (snake_case columns, parameters) — the same harness queries.test uses.
@@ -145,6 +145,26 @@ describe('listNotes', () => {
     mockInvoke.mockResolvedValue([])
     await expect(listNotes({ tag: 'nothing' })).resolves.toEqual([])
     expect(mockInvoke).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('countNotes', () => {
+  it('counts the notes of the unfiltered list in the index, daily notes left out', async () => {
+    mockInvoke.mockResolvedValueOnce([{ count: 16 }])
+
+    await expect(countNotes()).resolves.toBe(16)
+
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+    const [, args] = mockInvoke.mock.calls[0]!
+    expect(String(args['sql'])).toContain('count(*)')
+    // The same kind the unfiltered list keeps, so the number and the list agree.
+    expect(args['params']).toEqual(['note'])
+  })
+
+  it('is zero before anything is indexed', async () => {
+    mockInvoke.mockResolvedValueOnce([])
+
+    await expect(countNotes()).resolves.toBe(0)
   })
 })
 

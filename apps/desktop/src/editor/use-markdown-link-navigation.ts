@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { errorMessage, noteLinkFragment, resolveExistingMarkdownTarget } from '@kore/core'
 import { reportAmbiguousNoteTitle } from '@/editor/ambiguous-note-feedback'
 import { revealNoteHeading } from '@/editor/editor-handle-registry'
+import { reportUnavailableNoteTitle } from '@/editor/unavailable-note-feedback'
 import { useNoteLinkNavigation } from '@/hooks/use-note-link-navigation'
 import { startOperation } from '@/lib/operations'
 import { useLinkIntentGuard } from '@/lib/windows/use-link-intent-guard'
@@ -14,11 +15,13 @@ import { routeForPath } from '@/routing/route'
  * with the same branch shape as wiki links except that `missing` is a no-op:
  * an unqualified href has two candidate physical locations, so creation would
  * have to guess where the file belongs. A `#heading` fragment scrolls the
- * opened note to that heading, as it does for wiki links.
+ * opened note to that heading, as it does for wiki links. A host that has a
+ * better guess for a miss passes `onMissing`.
  */
 export function useMarkdownLinkNavigation(
   generation: number | null,
   sourcePath: string,
+  onMissing?: (options: { href: string; openInSplit: boolean }) => void,
 ): (options: { href: string; openInSplit: boolean }) => void {
   const navigateNoteLink = useNoteLinkNavigation()
   const beginLinkIntent = useLinkIntentGuard()
@@ -41,12 +44,12 @@ export function useMarkdownLinkNavigation(
             if (fragment !== null) {
               revealNoteHeading(resolution.path, fragment)
             }
+          } else if (resolution.kind === 'missing') {
+            onMissing?.({ href, openInSplit })
           } else if (resolution.kind === 'ambiguous') {
             reportAmbiguousNoteTitle('Opening link', href)
           } else if (resolution.kind === 'unavailable') {
-            startOperation('Opening link').fail(
-              `Couldn’t open “${href}” because a matching note is currently unavailable. Try again when it is available on this device.`,
-            )
+            reportUnavailableNoteTitle('open', href)
           }
         } catch (err) {
           console.error('markdown-link resolution failed:', err)
@@ -54,6 +57,6 @@ export function useMarkdownLinkNavigation(
         }
       })()
     },
-    [beginLinkIntent, generation, navigateNoteLink, sourcePath],
+    [beginLinkIntent, generation, navigateNoteLink, onMissing, sourcePath],
   )
 }

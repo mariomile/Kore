@@ -203,6 +203,7 @@ export {
 export {
   wikiNoteReference,
   markdownNoteReference,
+  vaultNoteHref,
   noteLinkHeading,
   noteLinkFragment,
   noteBasenameKey,
@@ -541,18 +542,6 @@ export {
   type PersonContactResolution,
   type PersonResolution,
 } from '../contacts/person'
-export {
-  ptyOpen,
-  ptyWrite,
-  ptyAck,
-  ptyResize,
-  ptyClose,
-  subscribePtyData,
-  subscribePtyExit,
-  type PtyOpenResult,
-  type PtyDataEvent,
-  type PtyExitEvent,
-} from '../pty/commands'
 export {
   browserEmbedShow,
   browserEmbedBounds,

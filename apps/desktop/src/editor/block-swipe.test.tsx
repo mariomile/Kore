@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMemo } from 'react'
+import { definePlugin } from '@prosekit/core'
+import { Plugin } from '@prosekit/pm/state'
+import { useExtension } from '@meowdown/react'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import { setPlatformSurface } from '@/lib/platform-surface'
@@ -9,6 +13,8 @@ import { currentBlockSelection } from './block-selection-store'
 import { PageBlocks } from './page-blocks'
 import { BlockZoom } from './block-zoom'
 import { haptic } from '@/lib/haptics'
+import { DROP_TARGET_ATTRIBUTE, trackBranchDragOut } from './branch-drag-out'
+import type { MoveDestination } from './move-branch'
 
 vi.mock('@/lib/haptics', () => ({ haptic: vi.fn() }))
 
@@ -71,9 +77,31 @@ function swipe(
   target.dispatchEvent(touchEventOn(target, 'touchend', startX + deltaX, startY + deltaY))
 }
 
-async function renderList(onChange: (markdown: string) => void, content = BASE_LIST, zoom = false) {
+/** Offers every block to the targets outside the note, as the app's mover does. */
+function DragOut({ move }: { move: (destination: MoveDestination) => Promise<boolean> }): null {
+  useExtension(
+    useMemo(
+      () =>
+        definePlugin(
+          new Plugin({
+            view: (view) => ({ destroy: trackBranchDragOut(view, () => move) }),
+          }),
+        ),
+      [],
+    ),
+  )
+  return null
+}
+
+async function renderList(
+  onChange: (markdown: string) => void,
+  content = BASE_LIST,
+  zoom = false,
+  move?: (destination: MoveDestination) => Promise<boolean>,
+) {
   const view = await render(
     <NoteEditor initialContent={content} onChange={onChange}>
+      {move === undefined ? null : <DragOut move={move} />}
       {zoom ? <BlockZoom /> : null}
       <BlockSwipeGestures />
       <PageBlocks />
@@ -288,6 +316,39 @@ describe.skipIf(!CAN_SYNTHESIZE_TOUCH)('BlockSwipeGestures', () => {
     expect(currentBlockSelection()?.state.count).toBe(1)
     expect(document.querySelector('.kore-block-selected')?.textContent).toBe('intro')
     currentBlockSelection()?.commands.clear()
+  })
+
+  it('keeps a held block in sight over its place while it hovers a day, and moves it there', async () => {
+    const onChange = vi.fn<(markdown: string) => void>()
+    const move = vi.fn(async (_destination: MoveDestination) => true)
+    const { view, editable } = await renderList(
+      onChange,
+      'intro\n\n- first\n- second\n',
+      false,
+      move,
+    )
+    onChange.mockClear()
+    const cell = document.createElement('div')
+    cell.setAttribute(DROP_TARGET_ATTRIBUTE, '2026-12-11')
+    cell.style.cssText = 'position:fixed;left:0;top:400px;width:60px;height:60px'
+    document.body.append(cell)
+    const intro = view.getByText('intro').element()
+    const second = view.getByText('second').element().getBoundingClientRect()
+    const box = intro.getBoundingClientRect()
+    const x = box.left + 20
+    const y = box.top + box.height / 2
+    editable.dispatchEvent(touchEventOn(editable, 'touchstart', x, y))
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    editable.dispatchEvent(touchEventOn(editable, 'touchmove', x, second.bottom - 2))
+    // Over the day: the block waits over its own place, not under the finger.
+    editable.dispatchEvent(touchEventOn(editable, 'touchmove', 30, 430))
+    expect(intro.getBoundingClientRect().top).toBeLessThan(box.top + 20)
+    editable.dispatchEvent(touchEventOn(editable, 'touchend', 30, 430))
+    await vi.waitFor(() => {
+      expect(move).toHaveBeenCalledWith(expect.objectContaining({ target: '2026-12-11' }))
+    })
+    expect(onChange).not.toHaveBeenCalled()
+    cell.remove()
   })
 
   it('settles a held block back when it is let go where it was', async () => {

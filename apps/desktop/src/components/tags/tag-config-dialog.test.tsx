@@ -58,7 +58,7 @@ const templates = vi.hoisted(() => ({
 }))
 const commitNoteFrontmatter = vi.hoisted(() => vi.fn(async () => {}))
 const tagTypesRows = vi.hoisted(() => ({
-  current: [] as { tagKey: string; notePath: string }[],
+  current: [] as { tagKey: string; notePath: string; type: { properties: [] } }[],
 }))
 const parentCandidates = vi.hoisted(() => ({ current: [] as string[] }))
 const noteTagsRows = vi.hoisted(() => ({
@@ -276,20 +276,20 @@ describe('TagConfigDialog', () => {
       parents: [],
     }
     tagTypesRows.current = [
-      { tagKey: 'person', notePath: 'tags/person.md' },
-      { tagKey: 'company', notePath: 'tags/company.md' },
+      { tagKey: 'person', notePath: 'tags/person.md', type: { properties: [] } },
+      { tagKey: 'company', notePath: 'tags/company.md', type: { properties: [] } },
     ]
     const view = await render(<Dialog tag="Book" onClose={() => {}} />)
     await view.getByRole('button', { name: 'Author', exact: true }).click()
 
-    // Author becomes a relation; the Target selector appears with the typed
-    // tags, defaulting to "Any note".
+    // Author becomes a relation; the Target selector appears with the types,
+    // defaulting to "Any note".
     await view.getByRole('combobox', { name: 'Property type' }).click()
     await view.getByRole('option', { name: 'Relation', exact: true }).click()
     const target = view.getByRole('combobox', { name: 'Relation target' })
     await expect.element(target).toBeVisible()
     await target.click()
-    await view.getByRole('option', { name: '#person' }).click()
+    await view.getByRole('option', { name: 'Person' }).click()
 
     await view.getByRole('button', { name: 'Save' }).click()
 
@@ -301,7 +301,7 @@ describe('TagConfigDialog', () => {
     )
   })
 
-  it('offers a tag that exists on notes even without a type definition', async () => {
+  it('offers only types as targets, never plain tags', async () => {
     definition.current = {
       path: 'tags/skills.md',
       exists: true,
@@ -312,14 +312,20 @@ describe('TagConfigDialog', () => {
       icon: null,
       parents: [],
     }
-    tagTypesRows.current = [{ tagKey: 'person', notePath: 'tags/person.md' }]
-    noteTagsRows.current = [{ tag: 'topic', count: 3 }]
+    tagTypesRows.current = [
+      { tagKey: 'person', notePath: 'tags/person.md', type: { properties: [] } },
+    ]
+    noteTagsRows.current = [
+      { tag: 'topic', count: 3 },
+      { tag: 'Person', count: 9 },
+    ]
     const view = await render(<Dialog tag="skills" onClose={() => {}} />)
     await view.getByRole('button', { name: 'Topic', exact: true }).click()
 
     await view.getByRole('combobox', { name: 'Relation target' }).click()
-    await expect.element(view.getByRole('option', { name: '#topic' })).toBeInTheDocument()
-    await expect.element(view.getByRole('option', { name: '#person' })).toBeInTheDocument()
+    await expect.element(view.getByRole('option', { name: 'Person' })).toBeInTheDocument()
+    await expect.element(view.getByRole('option', { name: 'Any note' })).toBeInTheDocument()
+    expect(view.getByRole('option', { name: 'Topic' }).elements()).toHaveLength(0)
     await view.unmount()
   })
 
@@ -698,7 +704,9 @@ describe('TagConfigDialog', () => {
       { tag: 'type/project', count: 165 },
       { tag: 'domain/ai', count: 40 },
     ]
-    tagTypesRows.current = [{ tagKey: 'project', notePath: 'tags/project.md' }]
+    tagTypesRows.current = [
+      { tagKey: 'project', notePath: 'tags/project.md', type: { properties: [] } },
+    ]
     const view = await render(<Dialog tag="project" onClose={() => {}} />)
 
     await expect.element(view.getByText('165 notes use #type/project.')).toBeInTheDocument()

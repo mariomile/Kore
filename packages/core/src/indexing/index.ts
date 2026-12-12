@@ -85,7 +85,7 @@ export {
   getNoteIdsByPath,
   getNotePreview,
   getNotesByTag,
-  countOpenTasksForNotes,
+  countOpenTasks,
   getOpenTasks,
   getOpenTasksForNote,
   getTasksForTag,
@@ -185,6 +185,7 @@ export {
   type GraphInsightsOptions,
   type LinkedNoteRank,
 } from './insights'
+export { loadDayDigests, type DayDigest } from './day-digests'
 export {
   loadOnThisDay,
   type DayNote,
@@ -210,6 +211,7 @@ export {
   type TaskPriority,
 } from './task-priority'
 export {
+  countNotes,
   listNotes,
   recentNotesByFolder,
   listNoteTags,
@@ -241,7 +243,6 @@ export {
   type BacklinkSortDirection,
   type BacklinkSortField,
 } from './backlink-sort'
-export { listTagMentions, type TagMention } from './tag-mentions'
 export {
   buildTagTree,
   getTagTree,
@@ -317,11 +318,15 @@ export {
   UPDATED_SORT_KEY,
   listNoteTagTypes,
   listTagsOnNote,
+  listTagsOnNotes,
+  listNoteTypeBadges,
   getNoteProperties,
   listNotesWithProperty,
   propertyRowValue,
+  withWrittenProperties,
   type TagTypeEntry,
   type NoteTagEntry,
+  type NoteTypeBadge,
   type CollectionEntry,
   type CollectionSort,
   type ListCollectionOptions,

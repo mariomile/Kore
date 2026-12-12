@@ -67,12 +67,43 @@ describe('NoteStore', () => {
         seq: 2,
         updatedAt: expect.any(String),
         author: null,
+        why: null,
       },
     ])
     expect(await store.write({ path: 'n.md', source: '# Back\n', baseVersion: 0 })).toMatchObject({
       status: 'ok',
       version: 3,
     })
+  })
+
+  it("carries an agent's reason with its write into the change feed, and clears it on the next", async () => {
+    await store.write({
+      path: 'n.md',
+      source: '# A\n',
+      baseVersion: 0,
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    expect((await store.changes(0, 10)).changes[0]).toMatchObject({
+      author: 'Claude',
+      why: 'Logged the call',
+    })
+    await store.write({ path: 'n.md', source: '# B\n', baseVersion: 1 })
+    expect((await store.changes(1, 10)).changes[0]).toMatchObject({ author: null, why: null })
+  })
+
+  it('adds the reason column to a vault created before it', async () => {
+    const d1 = fakeD1()
+    d1.sqlite.exec(`CREATE TABLE notes (
+      id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL,
+      tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
+      seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
+    )`)
+    const old = new NoteStore(d1.binding)
+    await old.ensureSchema()
+    await old.ensureSchema()
+    await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
+    expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
   })
 
   it('treats deleting a note that is already gone as done', async () => {

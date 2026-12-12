@@ -12,6 +12,8 @@ import { ChatTurnList } from './chat-turn-list'
 interface ChatScreenProps {
   /** Whether the composer takes focus on mount — see {@link ChatInput}. */
   autoFocus?: boolean
+  /** Whether to show the conversation header; a host with its own header (the Details "Ask") hides it. */
+  header?: boolean
 }
 
 /**
@@ -25,7 +27,10 @@ interface ChatScreenProps {
  * The whole view accepts dropped files (images, PDFs, text files) — aiming for the composer exactly
  * shouldn't be required — and queues them as the next message's attachments.
  */
-export function ChatScreen({ autoFocus = true }: ChatScreenProps = {}): ReactElement {
+export function ChatScreen({
+  autoFocus = true,
+  header = true,
+}: ChatScreenProps = {}): ReactElement {
   const { providers, attachFiles } = useChatSession()
   const { navigate } = useRouter()
 
@@ -68,7 +73,7 @@ export function ChatScreen({ autoFocus = true }: ChatScreenProps = {}): ReactEle
         }
       }}
     >
-      <ChatHeader />
+      {header ? <ChatHeader /> : null}
       <ChatTurnList />
       <ChatInput autoFocus={autoFocus} />
     </div>

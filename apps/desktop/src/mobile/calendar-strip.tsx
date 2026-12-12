@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { isoWeekOfCalendarRow, weekStartDow } from '@kore/core'
 import { ChevronDown, Settings } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { addDaysIso } from '@/lib/dates'
+import { useDayDrop } from '@/hooks/use-day-drop'
+import { addDaysIso, formatWeekdayShortDate, parseIsoDate } from '@/lib/dates'
 import { monthOf } from '@/lib/month-grid'
 import { cn } from '@/lib/utils'
 import { monthPickTarget, weekAtIndex, weekStartOf } from '@/mobile/calendar'
@@ -55,6 +56,8 @@ export function CalendarStrip({
 }: CalendarStripProps): ReactElement {
   const { settings } = useSettings()
   const { navigate } = useRouter()
+  // A block held and dragged in the note below can be let go on a day.
+  const dayDrop = useDayDrop()
   const { emblaRef, weekWindow, displayedWeekStart, showWeekOf } = useWeekStrip(
     date,
     settings.weekStartDay,
@@ -70,6 +73,12 @@ export function CalendarStrip({
   const headerDate =
     displayedWeekStart === selectionWeekStart ? date : addDaysIso(displayedWeekStart, 3)
   const showToday = date !== today
+  // While a block is dragged the title names the day under the finger: the
+  // controls around it step back so the longer line has the bar to itself.
+  const flank = cn(
+    'transition-opacity duration-150 motion-reduce:transition-none',
+    dayDrop.active && 'pointer-events-none opacity-0',
+  )
 
   const jumpToToday = (): void => {
     haptic('selection')
@@ -120,11 +129,11 @@ export function CalendarStrip({
       {/* Three equal-flanked columns so the month sits at the screen's center
           regardless of the gear (left) and the fading Today button (right). */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 px-1 py-1">
-        <div className="justify-self-start">
+        <div className={cn('justify-self-start', flank)} inert={dayDrop.active}>
           <Button
             variant="ghost"
             size="icon"
-            className="size-9 rounded-full bg-surface-hover"
+            className="touch-target size-9 rounded-full bg-surface-hover"
             aria-label="Settings"
             onClick={openSettings}
           >
@@ -132,24 +141,35 @@ export function CalendarStrip({
           </Button>
         </div>
         <h1 className="min-w-0 text-center text-base font-semibold">
-          <button
-            type="button"
-            aria-label="Change month"
-            className="flex min-w-0 items-center gap-1"
-            onClick={openMonthPicker}
-          >
-            <MonthTitle month={monthOf(headerDate)} />
-            <ChevronDown aria-hidden className="size-4 shrink-0 text-text-muted" />
-          </button>
+          {dayDrop.active ? (
+            <span aria-live="polite" className="block truncate">
+              {dayDrop.hotDate === null
+                ? 'Drop on a day'
+                : `Move to ${formatWeekdayShortDate(parseIsoDate(dayDrop.hotDate), settings.dateFormat)}`}
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-label="Change month"
+              className="touch-target flex min-w-0 items-center gap-1"
+              onClick={openMonthPicker}
+            >
+              <MonthTitle month={monthOf(headerDate)} />
+              <ChevronDown aria-hidden className="size-4 shrink-0 text-text-muted" />
+            </button>
+          )}
         </h1>
-        <div className="flex items-center gap-1.5 justify-self-end">
+        <div
+          className={cn('flex items-center gap-1.5 justify-self-end', flank)}
+          inert={dayDrop.active}
+        >
           <Button
             variant="ghost"
             size="sm"
             aria-hidden={!showToday || undefined}
             inert={!showToday}
             className={cn(
-              'rounded-full bg-surface-hover transition-opacity duration-150 motion-reduce:transition-none',
+              'touch-target rounded-full bg-surface-hover transition-opacity duration-150 motion-reduce:transition-none',
               showToday ? 'opacity-100' : 'pointer-events-none opacity-0',
             )}
             onClick={jumpToToday}
@@ -162,7 +182,7 @@ export function CalendarStrip({
             variant="ghost"
             size="sm"
             aria-label={`Open week ${visibleWeek.week}`}
-            className="rounded-full bg-surface-hover tabular-nums"
+            className="touch-target rounded-full bg-surface-hover tabular-nums"
             onClick={openWeek}
           >
             W{visibleWeek.week}
@@ -185,6 +205,10 @@ export function CalendarStrip({
                 todayDay={contains(today) ? today : null}
                 dailyNoteDates={dailyNoteDates}
                 onSelect={onSelect}
+                dropTarget={dayDrop.active ? dayDrop.targetProps : undefined}
+                hotDay={
+                  dayDrop.hotDate !== null && contains(dayDrop.hotDate) ? dayDrop.hotDate : null
+                }
               />
             )
           })}

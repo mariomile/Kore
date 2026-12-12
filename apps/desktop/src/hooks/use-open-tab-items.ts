@@ -31,47 +31,15 @@ export interface OpenTabItem {
   title: string
 }
 
-/**
- * Join persisted tab identities with the titles rendered by the strip and the
- * sidebar. Notes resolve through the index, conversations through chat
- * history, and singleton workspace pages use their stable product labels.
- */
-export function useOpenTabItems(): OpenTabItem[] {
-  const { tabs, activePath, pruneTab } = useOpenTabs()
-  const { graph, indexing } = useGraph()
+/** The index rows of the notes `tabs` are titled by (note and local-graph tabs). */
+function useTabNoteRows(tabs: readonly OpenTab[]) {
+  const { graph } = useGraph()
   const bridgeReady = useBridgeReady()
-  const drafts = useDraftTitles()
-  const notePaths = useMemo(
-    () => tabs.flatMap((tab) => (tab.kind === 'note' ? [tab.path] : [])),
-    [tabs],
-  )
-  // Note tabs and local-graph tabs are both titled by their note.
   const titlePaths = useMemo(
     () =>
       tabs.flatMap((tab) => (tab.kind === 'note' || tab.kind === 'localGraph' ? [tab.path] : [])),
     [tabs],
   )
-  const hasChatTabs = tabs.some((tab) => tab.kind === 'chat')
-  const htmlPaths = useMemo(
-    () => tabs.flatMap((tab) => (tab.kind === 'file' && isHtmlPath(tab.path) ? [tab.path] : [])),
-    [tabs],
-  )
-  const generation = graph?.generation ?? null
-  // Read with the page screen's own query, so an open page names its tab
-  // without a second read.
-  const combineHtmlTitles = useCallback(
-    (results: { data?: string | null | undefined }[]) =>
-      new Map(htmlPaths.map((path, index) => [path, results[index]?.data])),
-    [htmlPaths],
-  )
-  const htmlTitles = useQueries({
-    queries: htmlPaths.map((path) => {
-      const url = generation === null ? null : htmlPageUrl(generation, path)
-      return { ...htmlTitleQuery(url ?? ''), enabled: bridgeReady && url !== null }
-    }),
-    combine: combineHtmlTitles,
-  })
-
   const { data: noteRows, isSuccess: notesResolved } = useQuery({
     queryKey: [INDEX_QUERY_SCOPE, graph?.root, 'open-tab-notes', titlePaths],
     queryFn: async () => {
@@ -80,13 +48,22 @@ export function useOpenTabItems(): OpenTabItem[] {
     },
     enabled: bridgeReady && graph !== null && titlePaths.length > 0,
   })
+  return { noteRows, notesResolved }
+}
 
-  const { data: conversations } = useQuery({
-    queryKey: [CHAT_QUERY_SCOPE, 'conversations', graph?.root],
-    queryFn: () => listChatConversations(),
-    enabled: bridgeReady && graph !== null && hasChatTabs,
-  })
-
+/**
+ * Join persisted tab identities with the titles rendered by the strip and the
+ * sidebar, healing tabs whose note is gone.
+ */
+export function useOpenTabItems(): OpenTabItem[] {
+  const { tabs, activePath, pruneTab } = useOpenTabs()
+  const { indexing } = useGraph()
+  const items = useTabTitles(tabs)
+  const { noteRows, notesResolved } = useTabNoteRows(tabs)
+  const notePaths = useMemo(
+    () => tabs.flatMap((tab) => (tab.kind === 'note' ? [tab.path] : [])),
+    [tabs],
+  )
   // Healing: a tab whose note the index no longer knows is dropped — but
   // only once the file is gone too. The index trails the disk (watcher
   // batches), so a note born and renamed inside one batch resolves to
@@ -111,6 +88,46 @@ export function useOpenTabItems(): OpenTabItem[] {
       cancelled = true
     }
   }, [notesResolved, noteRows, indexing, notePaths, activePath, pruneTab])
+
+  return items
+}
+
+/**
+ * How each of `tabs` is titled: notes through the index, conversations
+ * through chat history, singleton workspace pages by their product labels.
+ * The tab strip, the sidebar and the history trail all read titles here.
+ */
+export function useTabTitles(tabs: readonly OpenTab[]): OpenTabItem[] {
+  const { graph } = useGraph()
+  const bridgeReady = useBridgeReady()
+  const drafts = useDraftTitles()
+  const { noteRows } = useTabNoteRows(tabs)
+  const hasChatTabs = tabs.some((tab) => tab.kind === 'chat')
+  const htmlPaths = useMemo(
+    () => tabs.flatMap((tab) => (tab.kind === 'file' && isHtmlPath(tab.path) ? [tab.path] : [])),
+    [tabs],
+  )
+  const generation = graph?.generation ?? null
+  // Read with the page screen's own query, so an open page names its tab
+  // without a second read.
+  const combineHtmlTitles = useCallback(
+    (results: { data?: string | null | undefined }[]) =>
+      new Map(htmlPaths.map((path, index) => [path, results[index]?.data])),
+    [htmlPaths],
+  )
+  const htmlTitles = useQueries({
+    queries: htmlPaths.map((path) => {
+      const url = generation === null ? null : htmlPageUrl(generation, path)
+      return { ...htmlTitleQuery(url ?? ''), enabled: bridgeReady && url !== null }
+    }),
+    combine: combineHtmlTitles,
+  })
+
+  const { data: conversations } = useQuery({
+    queryKey: [CHAT_QUERY_SCOPE, 'conversations', graph?.root],
+    queryFn: () => listChatConversations(),
+    enabled: bridgeReady && graph !== null && hasChatTabs,
+  })
 
   return useMemo(() => {
     const chatTitles = new Map(

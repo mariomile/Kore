@@ -555,17 +555,26 @@ describe('AllNotesScreen', () => {
         ]
       }
       if (sql.includes('row_number()')) {
-        return [{ folder: 'CRM/People/Team', path: 'CRM/People/Team/ada.md', title: 'Ada' }]
+        return [
+          {
+            folder: 'CRM/People/Team',
+            path: 'CRM/People/Team/ada.md',
+            title: 'Ada',
+            preview: 'Met at the Tokyo offsite.',
+            mtime: 1_700_000_000_000,
+          },
+        ]
       }
       return []
     })
     const view = await renderScreen(undefined, { kind: 'folder', folder: 'CRM/People' })
 
-    // Each subfolder is a card peeking at its newest notes, with its counts.
+    // Each subfolder is a folder with its newest note in front, and its counts.
     const subfolders = view
       .getByTestId('all-notes-scroll')
       .getByRole('list', { name: 'Subfolders' })
     await expect.element(subfolders.getByText('Ada')).toBeInTheDocument()
+    await expect.element(subfolders.getByText('Met at the Tokyo offsite.')).toBeInTheDocument()
     await expect.element(subfolders.getByText('1 note')).toBeInTheDocument()
     await view.unmount()
   })

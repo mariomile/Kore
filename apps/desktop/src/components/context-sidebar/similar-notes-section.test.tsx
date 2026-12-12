@@ -18,6 +18,11 @@ vi.mock('@kore/core', async (importOriginal) => ({
 vi.mock('@/providers/graph-provider', () => ({
   useGraph: () => ({ graph: { root: '/g', name: 'g', generation: 1 } }),
 }))
+vi.mock('@/components/link-peek', () => ({
+  LinkPeek: ({ request }: { request: { target: string; side?: string } }) => (
+    <div data-testid="peek">{`${request.target}|${request.side ?? ''}`}</div>
+  ),
+}))
 const semanticSetting = vi.hoisted(() => ({ enabled: true }))
 vi.mock('@/providers/settings-provider', () => ({
   useSettings: () => ({
@@ -134,7 +139,7 @@ describe('SimilarNotesSection', () => {
     await view.unmount()
   })
 
-  it('navigates to the clicked neighbor', async () => {
+  it('peeks a clicked neighbor beside the rail and leaves the page in place', async () => {
     relatedNotes.mockResolvedValue([
       {
         path: 'notes/gardening.md',
@@ -147,12 +152,12 @@ describe('SimilarNotesSection', () => {
     ])
     const view = await renderSimilar('daily/2026-06-09.md')
     await userEvent.click(view.getByText('Gardening'))
-    await expect.element(view.getByTestId('route')).toHaveTextContent('"kind":"note"')
-    await expect.element(view.getByTestId('route')).toHaveTextContent('notes/gardening.md')
+    await expect.element(view.getByTestId('peek')).toHaveTextContent('notes/gardening|left')
+    expect(view.getByTestId('route').element().textContent).not.toContain('notes/gardening.md')
     await view.unmount()
   })
 
-  it('navigates a ⌘-clicked neighbor in place (no panes mounted)', async () => {
+  it('opens a ⌘-clicked neighbor', async () => {
     relatedNotes.mockResolvedValue([
       {
         path: 'notes/gardening.md',

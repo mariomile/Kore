@@ -44,7 +44,6 @@ export function deepLinkForRoute(route: Route): string | null {
     case 'graphMap':
     case 'settings':
     case 'graphs':
-    case 'terminal':
     case 'browser':
     case 'base':
     case 'canvas':

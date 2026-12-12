@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index c2b882b2f29a0fcd0b87127eb964172cb741d807..5e9f38f03e4d9ffa9d74d20435bf8633f7b4d5f7 100644
+index c2b882b2f29a0fcd0b87127eb964172cb741d807..b829b45ff386189154810198a90e91c5b723fd51 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -1,10 +1,33 @@
@@ -52,7 +52,18 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..5e9f38f03e4d9ffa9d74d20435bf8633
    /**
     * Returns the current Markdown and selection.
     */
-@@ -277,6 +301,13 @@ interface EditorProps {
+@@ -198,6 +222,10 @@ interface WikilinkItem {
+    * Secondary text shown beside the label.
+    */
+   detail?: string;
++  /**
++   * Leading glyph drawn before the label (Kore: the note's type icon).
++   */
++  icon?: ReactNode;
+   /**
+    * Side effect run after the link is inserted (e.g. create the note).
+    */
+@@ -277,6 +305,13 @@ interface EditorProps {
     * `setState` on the handle do not fire it.
     */
    onDocChange?: VoidFunction;
@@ -66,7 +77,7 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..5e9f38f03e4d9ffa9d74d20435bf8633
    /**
     * Searches host items for the slash menu, which opens when typing `/`.
     * Receives the query (lowercased, punctuation stripped, may be empty) and
-@@ -563,7 +594,7 @@ interface EditorProps {
+@@ -563,7 +598,7 @@ interface EditorProps {
   *
   * Callbacks and resolvers should be stable; pass them via `useCallback`.
   */
@@ -75,7 +86,7 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..5e9f38f03e4d9ffa9d74d20435bf8633
  //#endregion
  //#region src/components/markdown-view.d.ts
  /**
-@@ -900,4 +931,4 @@ interface WikilinkHoverCardProps {
+@@ -900,4 +935,4 @@ interface WikilinkHoverCardProps {
   */
  export declare function WikilinkHoverCard({ children, className }: WikilinkHoverCardProps): ReactNode;
  //#endregion
@@ -84,7 +95,7 @@ index c2b882b2f29a0fcd0b87127eb964172cb741d807..5e9f38f03e4d9ffa9d74d20435bf8633
 +export { type CodeBlockRenderOptions, type CodeBlockRenderer, type EditorHandle, type EditorMode, type EditorProps, type EditorStateSnapshot, type LightboxCloseOptions, type LightboxController, type LightboxFrameItem, type LightboxFrameProps, type LightboxImageItem, type LightboxImageProps, type LightboxItem, type LightboxRootProps, type LightboxVideoItem, type LightboxVideoProps, type LinkPreview, type LinkPreviewResolver, type MarkdownViewProps, type PendingReplacementResolveHandler, type ReactNodeViewComponent, type SelectionHint, type SelectionJSON, type SelectionMenuContext, type SelectionMenuItem, type SelectionMenuSearchHandler, type SlashMenuItem, type SlashMenuSearchHandler, type TagItem, type TagSearchHandler, type TaskClickHandler, type TaskClickPayload, type TimeFormat, type WikilinkHoverCardProps, type WikilinkItem, type WikilinkSearchHandler, type XPostResolver, type YouTubeVideoResolver, useEditor, useExtension, useKeymap };
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087dece32c03b 100644
+index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..a03d8926e6ca62b3d620609a707b20261dbc87b0 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -7,8 +7,9 @@ import { Selection, TextSelection } from "@prosekit/pm/state";
@@ -274,7 +285,20 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  								/* @__PURE__ */ jsx(ColumnAlignMenuItem, {
  									align: "left",
  									columnAlign: state.columnAlign,
-@@ -1848,7 +1912,7 @@ function findHeadingPosition(doc, fragment) {
+@@ -1787,7 +1851,11 @@ function WikilinkMenu({ onWikilinkSearch }) {
+ 						editor.commands.insertText({ text: `[[${item.target}]]` });
+ 						item.onSelect?.();
+ 					},
+-					children: [/* @__PURE__ */ jsx("span", {
++					children: [item.icon ? /* @__PURE__ */ jsx("span", {
++						"data-wikilink-icon": "",
++						"aria-hidden": true,
++						children: item.icon
++					}) : null, /* @__PURE__ */ jsx("span", {
+ 						className: autocomplete_menu_module_default.Label,
+ 						children: item.label ?? item.target
+ 					}), item.detail ? /* @__PURE__ */ jsx("span", {
+@@ -1848,7 +1916,7 @@ function findHeadingPosition(doc, fragment) {
  	});
  	return match;
  }
@@ -283,7 +307,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  	const suppressDocChangeRef = useRef(false);
  	const handleDocChange = useMemo(() => {
  		if (!onDocChange) return;
-@@ -1917,9 +1981,11 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
+@@ -1917,9 +1985,11 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
  		editorClassName,
  		wikilinkEnabled
  	]);
@@ -296,7 +320,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  		const editor = createEditor({ extension });
  		if (initialMarkdown) editor.setContent(markdownToDoc(initialMarkdown, {
  			nodes: editor.nodes,
-@@ -1984,8 +2050,8 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
+@@ -1984,8 +2054,8 @@ function ProseKitEditor({ markMode = "focus", initialMarkdown, onDocChange, onSl
  			const [markdown, selection] = getState();
  			replaceState(markdown, selection, false, true);
  		}
@@ -307,7 +331,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  		}
  		function setSelection(selection) {
  			setState(void 0, selection);
-@@ -2109,7 +2175,7 @@ const CARET_GLIDE_OFF = { "--meowdown-caret-glide": "0ms" };
+@@ -2109,7 +2179,7 @@ const CARET_GLIDE_OFF = { "--meowdown-caret-glide": "0ms" };
  *
  * Callbacks and resolvers should be stable; pass them via `useCallback`.
  */
@@ -316,7 +340,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  	const childRef = useRef(null);
  	useImperativeHandle(handleRef, () => {
  		function getMarkdown() {
-@@ -2118,8 +2184,8 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
+@@ -2118,8 +2188,8 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
  		function setMarkdown(markdown) {
  			childRef.current?.setMarkdown(markdown);
  		}
@@ -327,7 +351,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  		}
  		function getState() {
  			return childRef.current?.getState() ?? ["", {
-@@ -2210,6 +2276,7 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
+@@ -2210,6 +2280,7 @@ function MeowdownEditor({ mode = "focus", initialMarkdown, onDocChange, onSlashM
  			markMode: mode,
  			initialMarkdown,
  			onDocChange,
@@ -335,7 +359,7 @@ index dda0d22efe8dd1b4483f042bd6af7739cea24a3a..c55e75b64d90f28ab4dc1bc998b087de
  			onSlashMenuSearch,
  			onTagSearch,
  			onWikilinkSearch,
-@@ -2395,7 +2462,7 @@ function PostEmbed(props) {
+@@ -2395,7 +2466,7 @@ function PostEmbed(props) {
  		"data-testid": `${kind}-embed`,
  		"data-post-embed": kind,
  		children: kind === "x-post" ? createElement("meowdown-embed-x", {

@@ -7,8 +7,10 @@ const ensurePersonNote = vi.hoisted(() => vi.fn())
 const contactLinkSuggestions = vi.hoisted(() => vi.fn())
 const resolvePersonContact = vi.hoisted(() => vi.fn())
 const suggestWikiLinkTargets = vi.hoisted(() => vi.fn())
+const listNoteTypeBadges = vi.hoisted(() => vi.fn())
 const operationFail = vi.hoisted(() => vi.fn())
-const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail })))
+const operationWarn = vi.hoisted(() => vi.fn())
+const startOperation = vi.hoisted(() => vi.fn(() => ({ fail: operationFail, warn: operationWarn })))
 const settingsState = vi.hoisted(() => ({ contactsEnabled: false }))
 
 vi.mock('@kore/core', async (importOriginal) => ({
@@ -16,6 +18,7 @@ vi.mock('@kore/core', async (importOriginal) => ({
   hasBridge: () => true,
   suggestWikiTargets: async () => [],
   suggestWikiLinkTargets,
+  listNoteTypeBadges,
   suggestTags: async () => [],
   contactLinkSuggestions,
   ensurePersonNote,
@@ -51,11 +54,52 @@ beforeEach(() => {
     claimedTargetKeys: [],
     queryReadsAsDate: false,
   })
+  listNoteTypeBadges.mockReset().mockResolvedValue(new Map())
   operationFail.mockReset()
+  operationWarn.mockReset()
   startOperation.mockClear()
 })
 
 describe('useEditorAutocomplete', () => {
+  it('tells same-name notes apart by their type and folder', async () => {
+    const note = (path: string, insertText: string) => ({
+      target: 'Captoo',
+      path,
+      title: 'Captoo',
+      alias: null,
+      date: null,
+      insertText,
+    })
+    suggestWikiLinkTargets.mockResolvedValue({
+      suggestions: [
+        note('Active/Projects/Captoo/Captoo.md', 'Active/Projects/Captoo/Captoo|Captoo'),
+        note('Inbox/Captoo.md', 'Inbox/Captoo|Captoo'),
+        note('Captoo.md', 'Captoo'),
+      ],
+      claimedTargetKeys: ['captoo'],
+      queryReadsAsDate: false,
+    })
+    listNoteTypeBadges.mockResolvedValue(
+      new Map([['Active/Projects/Captoo/Captoo.md', { tag: 'project', icon: '🚀' }]]),
+    )
+    const { result } = await renderHook(() => useEditorAutocomplete())
+    const rows = await result.current.onWikilinkSearch('Captoo')
+    expect(rows.map(({ target, label, detail }) => ({ target, label, detail }))).toEqual([
+      {
+        target: 'Active/Projects/Captoo/Captoo|Captoo',
+        label: 'Captoo',
+        detail: 'Project · Active › Projects › Captoo',
+      },
+      { target: 'Inbox/Captoo|Captoo', label: 'Captoo', detail: 'Inbox' },
+      { target: 'Captoo', label: 'Captoo', detail: undefined },
+    ])
+    expect(listNoteTypeBadges).toHaveBeenCalledWith([
+      'Active/Projects/Captoo/Captoo.md',
+      'Inbox/Captoo.md',
+      'Captoo.md',
+    ])
+  })
+
   it('does not offer create when the exact query has an unaddressable claim', async () => {
     suggestWikiLinkTargets.mockResolvedValue({
       suggestions: [],
@@ -107,6 +151,28 @@ describe('useEditorAutocomplete', () => {
     expect(operationFail).toHaveBeenCalledWith(
       'Couldn’t create “Business ideas” while a potentially matching note is unavailable. Try again when it is available on this device.',
     )
+  })
+
+  it('asks to try the create again while the vault is read for the first time', async () => {
+    resolveOrCreateNoteWithTitle.mockResolvedValue({
+      kind: 'unavailable',
+      paths: [],
+      reason: 'indexing',
+    })
+    const { result, act } = await renderHook(() => useEditorAutocomplete())
+    const items = await result.current.onWikilinkSearch('Business ideas')
+
+    await act(() => {
+      items[0]!.onSelect?.()
+    })
+
+    await vi.waitFor(() =>
+      expect(operationWarn).toHaveBeenCalledWith(
+        'Kore is still preparing your notes. Try “Business ideas” again in a moment.',
+      ),
+    )
+    expect(startOperation).toHaveBeenCalledWith('Creating note')
+    expect(operationFail).not.toHaveBeenCalled()
   })
 
   it('surfaces a failed background create instead of silently doing nothing', async () => {

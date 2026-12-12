@@ -5,7 +5,8 @@ import { blockZoomKey, setZoom, withZoomMeta, zoomTarget } from './block-zoom-st
 
 /** The View Transition name for the page around the block that slides. */
 export const ZOOM_PAGE_TRANSITION = 'view-transition-name: kore-zoom-page'
-const ZOOM_TRANSITION_CLASS = 'kore-zoom-transition'
+/** On the root while a block zoom runs its View Transition. */
+export const ZOOM_TRANSITION_CLASS = 'kore-zoom-transition'
 /** On the editor root while zoomed, so the note's chrome (properties) can step aside. */
 export const ZOOMED_CLASS = 'kore-zoomed'
 

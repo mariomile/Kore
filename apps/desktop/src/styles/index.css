@@ -50,6 +50,13 @@ Cascade layer order, low to high priority.
   z-index: 40;
 }
 
+/* A page's own top-right chrome steps left of the pane's corner buttons
+   (close the split, open the context rail) by the width the pane's card
+   publishes; none, and nothing moves. See pane-corner-controls.tsx. */
+@utility clear-pane-corner {
+  margin-right: var(--pane-corner-clear, 0px);
+}
+
 /* Design-system tokens exposed as Tailwind theme keys, 1:1 by name, so
    product code writes `text-text-muted` / `bg-surface-hover` instead of
    arbitrary `text-[color:var(--text-muted)]` escapes. `inline` makes the

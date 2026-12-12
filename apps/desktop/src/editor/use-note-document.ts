@@ -1,26 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  noteFileStem,
-  readNote,
-  saveConflictCopy,
-  writeNote,
-  type FileChange,
-} from "@kore/core";
-import { startOperation } from "@/lib/operations";
-import { useFileChanges } from "@/lib/use-file-changes";
-import {
-  createDocumentBinding,
-  type DocumentBinding,
-} from "./document-binding";
-import { cacheNoteContent, getCachedNoteContent } from "./note-content-cache";
-import type { NoteEditorHandle } from "./note-editor";
-import { createRenameCoordinator } from "./rename-coordinator";
-import {
-  createNoteSession,
-  INITIAL_NOTE_SNAPSHOT,
-  type NoteSessionSnapshot,
-} from "./note-session";
-import { checkRoundTrip } from "./roundtrip";
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { noteFileStem, readNote, saveConflictCopy, writeNote, type FileChange } from '@kore/core'
+import { startOperation } from '@/lib/operations'
+import { useFileChanges } from '@/lib/use-file-changes'
+import { createDocumentBinding, type DocumentBinding } from './document-binding'
+import { cacheNoteContent, getCachedNoteContent } from './note-content-cache'
+import type { NoteEditorHandle } from './note-editor'
+import { createRenameCoordinator } from './rename-coordinator'
+import { createNoteSession, INITIAL_NOTE_SNAPSHOT, type NoteSessionSnapshot } from './note-session'
+import { checkRoundTrip } from './roundtrip'
 
 /**
  * React adapter over the {@link createNoteSession} document state machine: one
@@ -34,30 +21,30 @@ import { checkRoundTrip } from "./roundtrip";
 
 export interface NoteDocument extends NoteSessionSnapshot {
   /** Wire to the editor: every document change enters the pipeline here. */
-  onEditorChange: (markdown: string) => void;
+  onEditorChange: (markdown: string) => void
   /** The lazy form of {@link NoteDocument.onEditorChange}, for `NoteEditor`'s `onDocChanged`. */
-  onEditorDirtied: (read: () => string | null) => void;
+  onEditorDirtied: (read: () => string | null) => void
   /** Wire to the editor's imperative handle (reload/conflict application). */
-  bindEditor: (handle: NoteEditorHandle | null) => void;
+  bindEditor: (handle: NoteEditorHandle | null) => void
   /** Resolve a conflict by keeping the buffer (rewrites the file). */
-  keepMine: () => void;
+  keepMine: () => void
   /** Resolve a conflict by loading the external content (discards the buffer). */
-  loadTheirs: () => void;
+  loadTheirs: () => void
   /** Resolve a conflict by keeping both versions of the clashing lines. */
-  keepBoth: () => void;
+  keepBoth: () => void
   /**
    * Rename the note's file, links and all (see `RenameCoordinator.renameFile`).
    * Resolves `false` when nothing moved, including a note that tracks no
    * renames.
    */
-  renameFile: (from: string, to: string) => Promise<boolean>;
+  renameFile: (from: string, to: string) => Promise<boolean>
   /**
    * Stable identity of the underlying session: increments when a session is
    * *created*, not when a rename retargets one (Plan 17). Key the editor on
    * this instead of the path, so a note following its title to a new filename
    * keeps its live editor — cursor, selection, undo history and all.
    */
-  sessionEpoch: number;
+  sessionEpoch: number
 }
 
 export interface NoteDocumentOptions {
@@ -66,20 +53,20 @@ export interface NoteDocumentOptions {
    * created by the first save — Plan 06's lazy daily-note contract: opening a
    * day never litters the graph; writing does.
    */
-  createIfMissing?: boolean;
+  createIfMissing?: boolean
   /**
    * Maintain inbound `[[links]]` when this note's settled title changes. The
    * coordinator separately requires a direct `notes/*.md` path with valid
    * Kore ULID frontmatter before moving a file onto its title's slug, so
    * adopted and stable-path notes keep their filenames.
    */
-  trackRenames?: boolean;
+  trackRenames?: boolean
   /**
    * Markdown to seed a missing note's buffer with (the new-note title
    * template). Requires `createIfMissing`; see `NoteSessionOptions.missingSeed`
    * for the lazy-contract semantics.
    */
-  missingSeed?: string | undefined;
+  missingSeed?: string | undefined
 }
 
 /**
@@ -93,17 +80,15 @@ export function useNoteDocument(
   generation: number | null,
   options?: NoteDocumentOptions,
 ): NoteDocument {
-  const createIfMissing = options?.createIfMissing ?? false;
-  const trackRenames = options?.trackRenames ?? false;
-  const missingSeed = options?.missingSeed;
-  const [snapshot, setSnapshot] = useState<NoteSessionSnapshot>(
-    INITIAL_NOTE_SNAPSHOT,
-  );
-  const editorRef = useRef<NoteEditorHandle | null>(null);
+  const createIfMissing = options?.createIfMissing ?? false
+  const trackRenames = options?.trackRenames ?? false
+  const missingSeed = options?.missingSeed
+  const [snapshot, setSnapshot] = useState<NoteSessionSnapshot>(INITIAL_NOTE_SNAPSHOT)
+  const editorRef = useRef<NoteEditorHandle | null>(null)
   /** Mirrors the snapshot's conflict for non-reactive checks (rename gating). */
-  const conflictRef = useRef<string | null>(null);
+  const conflictRef = useRef<string | null>(null)
   /** The pane's lifecycle policy object — one per hook instance. */
-  const [binding] = useState<DocumentBinding>(() => createDocumentBinding());
+  const [binding] = useState<DocumentBinding>(() => createDocumentBinding())
 
   // Writes read the generation at write time, not at session creation, so the
   // session must NOT be keyed on `generation`: reopening the *same* graph bumps
@@ -113,40 +98,40 @@ export function useNoteDocument(
   // because a real graph switch remounts the whole workspace (keyed by root):
   // the unmounted pane never re-renders, its ref keeps the old generation, and
   // Rust rejects its final flush instead of landing it in the new graph.
-  const generationRef = useRef(generation);
+  const generationRef = useRef(generation)
   // Written during render, not in an effect: a debounced save or rename reads
   // this at write time, and reopening the *same* graph bumps the generation
   // without remounting the pane — an effect-based update would lag and let a
   // write land with the previous generation, which Rust rejects.
   // eslint-disable-next-line react-hooks/refs
-  generationRef.current = generation;
-  const canWrite = generation !== null;
+  generationRef.current = generation
+  const canWrite = generation !== null
 
   useEffect(() => {
     if (!path) {
-      return;
+      return
     }
     // Warm open: the session's *first* read may be served from the in-memory
     // content cache, so reopening a note renders without waiting on IPC (or,
     // for an iCloud-evicted file, on the blocking on-demand download inside
     // `note_read`). Every later read — reconciliation included — goes to
     // disk, and refills the cache on the way back.
-    let firstRead = true;
-    let servedWarm = false;
+    let firstRead = true
+    let servedWarm = false
     const read = (forPath: string): Promise<string> => {
       if (firstRead) {
-        firstRead = false;
-        const warm = getCachedNoteContent(forPath);
+        firstRead = false
+        const warm = getCachedNoteContent(forPath)
         if (warm !== undefined) {
-          servedWarm = true;
-          return Promise.resolve(warm);
+          servedWarm = true
+          return Promise.resolve(warm)
         }
       }
       return readNote(forPath).then((content) => {
-        cacheNoteContent(forPath, content);
-        return content;
-      });
-    };
+        cacheNoteContent(forPath, content)
+        return content
+      })
+    }
     const { session, created } = binding.bind(path, {
       // The auto-rename lifecycle (Plan 07b/17) is owned by the coordinator —
       // the tracker, the rewrite chain, alias placement, and the file move.
@@ -165,43 +150,35 @@ export function useNoteDocument(
             read,
             write: canWrite
               ? (forPath, contents) => {
-                  const current = generationRef.current;
+                  const current = generationRef.current
                   if (current === null) {
-                    return Promise.reject(
-                      new Error("no graph generation available for save"),
-                    );
+                    return Promise.reject(new Error('no graph generation available for save'))
                   }
                   return writeNote(forPath, contents, current).then(() => {
                     // The landed save is the freshest content for this path;
                     // recording it here keeps a just-edited note warm past
                     // the watcher echo of our own write.
-                    cacheNoteContent(forPath, contents);
-                  });
+                    cacheNoteContent(forPath, contents)
+                  })
                 }
               : null,
             writeConflictCopy: canWrite
               ? async (forPath, contents) => {
-                  const current = generationRef.current;
+                  const current = generationRef.current
                   if (current === null) {
-                    throw new Error(
-                      "no graph generation available for the conflict copy",
-                    );
+                    throw new Error('no graph generation available for the conflict copy')
                   }
-                  const copy = await saveConflictCopy(
-                    forPath,
-                    contents,
-                    current,
-                  );
-                  startOperation("Saved your edits as a copy").warn(
+                  const copy = await saveConflictCopy(forPath, contents, current)
+                  startOperation('Saved your edits as a copy').warn(
                     `"${noteFileStem(forPath)}" changed elsewhere while you were writing. It keeps that version; your text is in "${noteFileStem(copy)}".`,
-                  );
+                  )
                 }
               : undefined,
           },
           classify: checkRoundTrip,
           onSnapshot: (next) => {
-            conflictRef.current = next.conflict;
-            setSnapshot(next);
+            conflictRef.current = next.conflict
+            setSnapshot(next)
           },
           applyContent: (markdown) => editorRef.current?.setMarkdown(markdown),
           reconcilePendingEditorInput: () => {
@@ -209,15 +186,15 @@ export function useNoteDocument(
             // reconciliation changes the document. Discarding the always-
             // returned snapshot avoids dirtying files whose serialization is
             // merely normalized relative to their on-disk Markdown.
-            editorRef.current?.getMarkdown();
+            editorRef.current?.getMarkdown()
           },
           onContent: coordinator ? coordinator.content : undefined,
           createIfMissing,
           missingSeed,
         }),
-    });
+    })
     if (created) {
-      session.load();
+      session.load()
       if (servedWarm) {
         // A warm serve is optimistic: verify against disk through the
         // ordinary external-change path. `load()` defers this until its
@@ -225,11 +202,11 @@ export function useNoteDocument(
         // file — a matching read is a no-op, a newer one is adopted into a
         // clean buffer or parked as a conflict under a dirty one, exactly
         // like any external edit.
-        session.externalChanged();
+        session.externalChanged()
       }
     }
-    return () => binding.unbind(path);
-  }, [binding, path, canWrite, createIfMissing, trackRenames, missingSeed]);
+    return () => binding.unbind(path)
+  }, [binding, path, canWrite, createIfMissing, trackRenames, missingSeed])
 
   // External-change reconciliation via the watcher (Plan 04b events). The
   // comparison reads the session's CURRENT path, not the route prop: a rename
@@ -238,21 +215,17 @@ export function useNoteDocument(
   // reconcile — matching the prop would leave the editor stale against disk.
   const onFileChanges = useCallback(
     (changes: FileChange[]) => {
-      const session = binding.session();
+      const session = binding.session()
       if (session === null) {
-        return;
+        return
       }
-      if (
-        changes.some(
-          (change) => change.path === session.path && change.kind === "upsert",
-        )
-      ) {
-        session.externalChanged();
+      if (changes.some((change) => change.path === session.path && change.kind === 'upsert')) {
+        session.externalChanged()
       }
     },
     [binding],
-  );
-  useFileChanges(path ? onFileChanges : null);
+  )
+  useFileChanges(path ? onFileChanges : null)
 
   // Flush pending edits when the window loses focus, and register with the
   // app-global registry so quit-time teardown (window close, ⌘Q — paths where
@@ -260,39 +233,39 @@ export function useNoteDocument(
   // resolves once the write has landed, which is what makes quit wait.
   useEffect(() => {
     if (!path) {
-      return;
+      return
     }
     const flush = (): void => {
       // Capture the pair at event time: reading the binding again after the
       // flush promise resolves could observe a *different* note's session/
       // coordinator if navigation switched panes mid-flush — settling that
       // one early would fire its renames without quiet period or blur.
-      const session = binding.session();
-      const coordinator = binding.coordinator();
+      const session = binding.session()
+      const coordinator = binding.coordinator()
       // Blur is a settle point for title renames — but only after the flushed
       // save lands, so the tracker has seen the final title. (Quit-time flush
       // + settle is the open-documents service's job, not this listener's.)
-      void session?.flush().then(() => coordinator?.settle());
-    };
-    window.addEventListener("blur", flush);
+      void session?.flush().then(() => coordinator?.settle())
+    }
+    window.addEventListener('blur', flush)
     return () => {
-      window.removeEventListener("blur", flush);
-    };
-  }, [binding, path]);
+      window.removeEventListener('blur', flush)
+    }
+  }, [binding, path])
 
   const onEditorChange = useCallback(
     (markdown: string) => {
-      binding.session()?.editorChanged(markdown);
+      binding.session()?.editorChanged(markdown)
     },
     [binding],
-  );
+  )
 
   const onEditorDirtied = useCallback(
     (read: () => string | null) => {
-      binding.session()?.editorDirtied(read);
+      binding.session()?.editorDirtied(read)
     },
     [binding],
-  );
+  )
 
   const bindEditor = useCallback(
     (handle: NoteEditorHandle | null) => {
@@ -300,31 +273,31 @@ export function useNoteDocument(
         // React detaches this consumer ref while the child editor handle is
         // still live. Reconcile before dropping it, then read any change the
         // session left pending: once the editor is gone it can't be read.
-        editorRef.current?.getMarkdown();
-        binding.session()?.settleEditor();
+        editorRef.current?.getMarkdown()
+        binding.session()?.settleEditor()
       }
-      editorRef.current = handle;
+      editorRef.current = handle
     },
     [binding],
-  );
+  )
 
   const keepMine = useCallback(() => {
-    binding.session()?.keepMine();
-  }, [binding]);
+    binding.session()?.keepMine()
+  }, [binding])
 
   const loadTheirs = useCallback(() => {
-    binding.session()?.loadTheirs();
-  }, [binding]);
+    binding.session()?.loadTheirs()
+  }, [binding])
 
   const keepBoth = useCallback(() => {
-    binding.session()?.keepBoth();
-  }, [binding]);
+    binding.session()?.keepBoth()
+  }, [binding])
 
   const renameFile = useCallback(
     (from: string, to: string): Promise<boolean> =>
       binding.coordinator()?.renameFile(from, to) ?? Promise.resolve(false),
     [binding],
-  );
+  )
 
   return {
     ...snapshot,
@@ -336,5 +309,5 @@ export function useNoteDocument(
     keepBoth,
     renameFile,
     sessionEpoch: binding.epoch(),
-  };
+  }
 }

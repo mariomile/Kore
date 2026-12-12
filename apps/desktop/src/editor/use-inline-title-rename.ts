@@ -1,7 +1,7 @@
-import { useCallback } from "react";
-import { drawnNameSource, errorMessage, noteFileStem } from "@kore/core";
-import { commitNoteFrontmatter } from "@/lib/note-frontmatter";
-import { startOperation } from "@/lib/operations";
+import { useCallback } from 'react'
+import { drawnNameSource, errorMessage, noteFileStem } from '@kore/core'
+import { commitNoteFrontmatter } from '@/lib/note-frontmatter'
+import { startOperation } from '@/lib/operations'
 
 /**
  * What typing a new name into a note's drawn title does
@@ -16,28 +16,28 @@ export function useInlineTitleRename(
   generation: number | null,
   header: string,
   renameFile: (from: string, to: string) => Promise<boolean>,
-): ((to: string) => Promise<boolean>) | "titleLine" | null {
-  const source = drawnNameSource(header, path);
+): ((to: string) => Promise<boolean>) | 'titleLine' | null {
+  const source = drawnNameSource(header, path)
   const rename = useCallback(
     async (to: string): Promise<boolean> => {
-      if (source === "fileName") {
-        return await renameFile(noteFileStem(path), to);
+      if (source === 'fileName') {
+        return await renameFile(noteFileStem(path), to)
       }
       if (generation === null) {
-        return false;
+        return false
       }
       try {
-        await commitNoteFrontmatter(path, { title: to }, generation);
-        return true;
+        await commitNoteFrontmatter(path, { title: to }, generation)
+        return true
       } catch (cause) {
-        startOperation(`Renaming "${to}"`).fail(errorMessage(cause));
-        return false;
+        startOperation(`Renaming "${to}"`).fail(errorMessage(cause))
+        return false
       }
     },
     [generation, path, renameFile, source],
-  );
+  )
   if (generation === null) {
-    return null;
+    return null
   }
-  return source === "titleLine" ? "titleLine" : rename;
+  return source === 'titleLine' ? 'titleLine' : rename
 }

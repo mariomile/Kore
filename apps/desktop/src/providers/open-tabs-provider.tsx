@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { OpenPane, OpenTab } from '@kore/core'
 import { onChatConversationDeleted } from '@/lib/chat-events'
-import { onNoteMoved } from '@/lib/note-moves'
+import { onNoteMoved, withMovedPath } from '@/lib/note-moves'
 import { useOptionalChatSession } from '@/providers/chat-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { findPane, MAIN_COLUMN_ID } from '@/providers/pane-layout'
@@ -295,18 +295,24 @@ export function OpenTabsProvider({
     return onNoteMoved((from, to) => {
       updateTabs((paneTabs) => {
         const moved = paneTabs.find((tab) => tab.kind === 'note' && tab.path === from)
-        if (moved === undefined) {
-          return paneTabs
-        }
         const target = paneTabs.find((tab) => tab.kind === 'note' && tab.path === to)
-        if (target !== undefined) {
+        if (moved !== undefined && target !== undefined) {
           return paneTabs
             .filter((tab) => tab !== moved)
             .map((tab) =>
               tab === target && moved.pinned && !target.pinned ? { ...target, pinned: true } : tab,
             )
         }
-        return paneTabs.map((tab) => (tab === moved ? { ...moved, path: to } : tab))
+        let changed = false
+        const next = paneTabs.map((tab) => {
+          const followed = withMovedPath(tab, from, to)
+          if (followed === null) {
+            return tab
+          }
+          changed = true
+          return followed
+        })
+        return changed ? next : paneTabs
       })
     })
   }, [mirrorsActivePane, updateTabs])

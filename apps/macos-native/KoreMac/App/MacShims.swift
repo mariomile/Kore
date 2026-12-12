@@ -8,3 +8,29 @@ enum NoteSearchIndex {
     static func update(_ note: NoteSummary) async {}
     static func remove(_ path: String) async {}
 }
+
+// TEMPORARY until the Native thread moves these into Vault/ (asked
+// 2026-12-12): the shared store calls them, the iPhone defines them in UI
+// files the Mac does not compile. Delete this block when that move merges.
+extension Notification.Name {
+    static let koreNoteChangedOnDisk = Notification.Name("koreNoteChangedOnDisk")
+    static let koreFilesChangedOnDisk = Notification.Name("koreFilesChangedOnDisk")
+    static let koreRetireEditor = Notification.Name("koreRetireEditor")
+    static let koreAddTag = Notification.Name("koreAddTag")
+}
+
+extension Vault {
+    func frontmatter(of paths: [String]) -> [String: [String: FrontmatterValue]] {
+        var out: [String: [String: FrontmatterValue]] = [:]
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            guard let handle = try? FileHandle(forReadingFrom: url(for: paths[i])) else { return }
+            defer { try? handle.close() }
+            let head = String(decoding: (try? handle.read(upToCount: 4096)) ?? Data(), as: UTF8.self)
+            guard head.hasPrefix("---") else { return }
+            let values = Dictionary(NoteText.frontmatterValues(head).map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+            lock.lock(); out[paths[i]] = values; lock.unlock()
+        }
+        return out
+    }
+}

@@ -84,9 +84,9 @@ struct NoteEditorScreen: View {
             // Where the note lives, centred in the bar (Tauri's two nearest
             // folders, #863).
             ToolbarItem(placement: .principal) {
-                // As on Tauri the folder stays put while the page scrolls; a
-                // note at the vault's root shows its title once scrolled.
-                if note.folder.isEmpty {
+                // As on Tauri (screens/note.tsx): the folder until the note's
+                // own title scrolls away, then the title in its place.
+                if note.folder.isEmpty || chrome.pastTitle {
                     Text(note.displayTitle)
                         .font(.inter(16, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
@@ -110,9 +110,10 @@ struct NoteEditorScreen: View {
                         Button { chrome.present(.outline) } label: { Label("Outline", image: "List") }
                     }
                     Button { chrome.find() } label: { Label("Find in Note", image: "Search") }
+                    // As Tauri's iPhone: the page goes quiet, the keyboard
+                    // stays down, and the pill reads "Focus" until you type.
                     Button {
                         withAnimation(.snappy) { FocusMode.shared.set(true) }
-                        chrome.focusEditor()
                     } label: { Label("Focus mode", image: "Locate") }
                     Button { showBacklinks = true } label: {
                         Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
@@ -382,23 +383,6 @@ struct NoteEditor: UIViewRepresentable {
         NotificationCenter.default.addObserver(forName: FocusMode.changed, object: nil, queue: .main) { [weak view] _ in
             guard let view else { return }
             MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
-        }
-        c.chrome.focusEditor = { [weak view, weak c] in
-            guard let view else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                if !view.isFirstResponder { _ = view.becomeFirstResponder() }
-                // A caret still at the top sits in the hidden frontmatter,
-                // whose `---` would show: start writing at the note's end.
-                let ns = view.text as NSString
-                if ns.hasPrefix("---\n") {
-                    let close = ns.range(of: "\n---", options: [], range: NSRange(location: 3, length: ns.length - 3))
-                    if close.location != NSNotFound, view.selectedRange.location <= NSMaxRange(close) {
-                        view.selectedRange = NSRange(location: ns.length, length: 0)
-                    }
-                }
-                FocusMode.light(view, active: true)
-                c?.focusCount(view)
-            }
         }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
         let looks = LinkLookMenu(view: view)

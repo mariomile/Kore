@@ -44,7 +44,7 @@ final class TypeViewState {
                          tableGroup: defaults.string(forKey: k("tableGroup")))
         activeID = defaults.string(forKey: k("activeView")) ?? SavedView.liveID
         hidden = defaults.stringArray(forKey: k("hidden")) ?? []
-        frozen = defaults.string(forKey: k("freeze")) ?? Self.frozenTitle
+        frozen = defaults.string(forKey: k("freeze")) ?? ""
     }
 
     private func key(_ name: String) -> String { "kore.type.\(name).\(typeKey)" }

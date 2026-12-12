@@ -18,6 +18,12 @@ words for the person using the app: what they can now do, what works better.
 - The note menu fits on screen: Pin, Rename and Move share one row, and type, tags, properties, icon and cover sit in one submenu.
 - A base whose filters, formulas or names are written over several lines (YAML `|` or `>` blocks) opens and computes as on the Mac, instead of losing those parts.
 - Quoted text with escapes like `\n` or `\"` in a base or a type note reads as the Mac reads it.
+- Canvas cards show tasks as checkboxes and tags as pills, not `[ ]` and plain text.
+- Focus mode quiets the page without opening the keyboard: the pill reads "Focus" until you type, and nothing dims until you write.
+- A table's frozen columns start at None, as on the Mac.
+- View options, Sort and other sheet rows are a compact 44 pt, the last row is never cut, and View options explains where its settings are kept.
+- A link to a file in a folder shows just its name (`Launch map.canvas`), and a note scrolled past its title shows the title in the bar.
+- The month picker shows months as plain text, with only the chosen month filled.
 
 ## 0.3.12 (2026-12-11)
 

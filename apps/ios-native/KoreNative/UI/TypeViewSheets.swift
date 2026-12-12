@@ -25,6 +25,8 @@ private struct PageRow: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        // A 44 pt row, as Tauri's sheet rows: no extra inset above or below.
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space5, bottom: 0, trailing: Tokens.space5))
         .listRowSeparator(.hidden)
         .listRowBackground(Color(token: Tokens.surface))
         .accessibilityValue(detail)
@@ -300,7 +302,7 @@ struct TypeViewOptionsSheet: View {
                 } footer: {
                     if embedded {
                         Footer("Saved in this note\u{2019}s view block, on your Mac too.")
-                    } else if view.id != SavedView.liveID {
+                    } else {
                         Footer("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
                     }
                 }

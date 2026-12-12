@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-12 — 0.208.0
+
+- Shipped #986 Mac scroll without stalls, instant page change (no fade), atomic note open, lag log click→visible.
+
 ## 2026-12-12 — 0.207.0
 
 - Shipped #984 assets folder under Folders (PDFs on its page), assets/audio-memos protected like daily/notes.

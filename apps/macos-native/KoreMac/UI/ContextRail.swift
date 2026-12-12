@@ -137,7 +137,7 @@ private struct FolderRail: View {
                 if !recent.isEmpty {
                     RailSection(title: "Recently edited") {
                         ForEach(Array(recent)) { note in
-                            RailRow(title: note.displayTitle, trailing: RelativeDay.label(note.modified)) { session.go(.note(note.path)) }
+                            RailRow(title: note.displayTitle, trailing: RelativeDay.recency(note.modified)) { session.go(.note(note.path)) }
                         }
                     }
                 }
@@ -185,7 +185,7 @@ struct RailHeader: View {
     static func edited(_ date: Date) -> String {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) {
-            return "edited at " + date.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
+            return "edited at " + RelativeDay.recency(date)
         }
         if calendar.isDateInYesterday(date) { return "edited yesterday" }
         return "edited " + date.formatted(.dateTime.month(.abbreviated).day())

@@ -38,9 +38,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/Sync
         group: Shared
-        excludes:
-          # UIKit until the Native thread's split lands.
-          - KoreCloudSync.swift
       - path: ../ios-native/KoreNative/Intents/WidgetKinds.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/EditorSyntax.swift
@@ -50,8 +47,6 @@ targets:
       - path: ../ios-native/KoreNative/UI/InlineFormat.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/LinkLooks.swift
-        group: Shared
-      - path: ../ios-native/KoreNative/UI/NoteFields.swift
         group: Shared
       - path: ../ios-native/KoreNative/UI/NoteSeed.swift
         group: Shared

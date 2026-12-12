@@ -29,7 +29,7 @@ extension MacSession {
             }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
-            if let sheet = window?.attachedSheet ?? window { Self.capture(window ?? sheet, to: dir.appendingPathComponent("\(mode)-search.png")) }
+            if let sheet = window?.attachedSheet ?? window { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
         }

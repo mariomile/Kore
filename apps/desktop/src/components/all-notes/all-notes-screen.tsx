@@ -595,7 +595,7 @@ export function AllNotesScreen({ filter }: AllNotesScreenProps): ReactElement {
           <TagPageTitle tag={tag} icon={tagType?.icon} />
         )}
         {tag === null ? (
-          <div className="flex flex-none items-center gap-2">
+          <div className="clear-pane-corner flex flex-none items-center gap-2">
             {folderPath !== null ? (
               <SearchPill label="Filter notes" value={titleQuery} onValueChange={setTitleQuery} />
             ) : (

@@ -290,13 +290,9 @@ export function createIcloudController(options: IcloudControllerOptions): Icloud
     }
     const indexable = changes.filter((change) => isNotePath(change.path))
     if (indexGeneration !== null && indexable.length > 0) {
-      void applyIndexChanges(
-        indexable,
-        indexGeneration,
-        undefined,
-        undefined,
-        () => !emitFileChangesFromWatch || document.visibilityState !== 'hidden',
-      ).then(({ mutations }) => {
+      void applyIndexChanges(indexable, indexGeneration, {
+        canApply: () => !emitFileChangesFromWatch || document.visibilityState !== 'hidden',
+      }).then(({ mutations }) => {
         if (mutations > 0) {
           throttledInvalidateIndexQueries()
         }

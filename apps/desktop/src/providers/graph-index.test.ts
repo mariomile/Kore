@@ -67,13 +67,12 @@ describe('createGraphIndex', () => {
       onFileProgress: expect.any(Function),
       onSkippedNote: expect.any(Function),
     })
-    expect(mockSubscribe).toHaveBeenCalledWith(
-      5,
+    expect(mockSubscribe).toHaveBeenCalledWith(5, {
       onApplied,
       onMoved,
-      expect.any(Function),
-      expect.any(Promise),
-    )
+      canApply: expect.any(Function),
+      heldUntil: expect.any(Promise),
+    })
     // The initial reconcile is itself an index change: invalidate once there.
     expect(onApplied).toHaveBeenCalledTimes(1)
     expect(mockWatchStart).toHaveBeenCalledTimes(1)
@@ -144,8 +143,8 @@ describe('createGraphIndex', () => {
 
   it('holds live changes during the pass and releases them when it ends', async () => {
     let held: Promise<unknown> | undefined
-    mockSubscribe.mockImplementation(async (_generation, _onApplied, _onMoved, _canApply, hold) => {
-      held = hold
+    mockSubscribe.mockImplementation(async (_generation, options) => {
+      held = options?.heldUntil
       return () => {}
     })
     let released = false
@@ -300,8 +299,8 @@ describe('createGraphIndex', () => {
   it('suspend() aborts bulk work, drops live work, and resume coalesces catch-up triggers', async () => {
     const unlisten = vi.fn()
     let canApply: (() => boolean) | undefined
-    mockSubscribe.mockImplementation(async (_generation, _onApplied, _onMoved, guard) => {
-      canApply = guard
+    mockSubscribe.mockImplementation(async (_generation, options) => {
+      canApply = options?.canApply
       return unlisten
     })
     const index = createGraphIndex()

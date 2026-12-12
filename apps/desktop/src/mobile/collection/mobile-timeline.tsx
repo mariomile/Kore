@@ -121,7 +121,7 @@ export function MobileTimeline({
                 aria-checked={option === zoom}
                 onClick={() => pickZoom(option)}
                 className={cn(
-                  "relative h-8 rounded-full px-3.5 text-[13px] transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
+                  'touch-target h-8 rounded-full px-3.5 text-[13px] transition-colors',
                   option === zoom
                     ? 'bg-surface font-semibold text-text shadow-sm'
                     : 'font-medium text-text-muted',

@@ -24,12 +24,6 @@ import { useChatSession } from '@/providers/chat-provider'
 import { useRouter } from '@/routing/router'
 
 /**
- * Grows a 36pt control's touch target to 44pt without growing what it draws:
- * an invisible ring of 4pt past each edge (Apple's minimum hit size).
- */
-const HIT_AREA = "relative after:absolute after:-inset-1 after:content-['']"
-
-/**
  * The mobile chat composer (Plan 23): a plain textarea bound to the
  * session's draft — provider state, so a half-typed message survives tab
  * switches — with a photo/file attach button, the model trigger (a bottom
@@ -176,7 +170,7 @@ export function MobileChatComposer({
                 <Button
                   variant="ghost"
                   size="icon-lg"
-                  className={`rounded-full border border-border text-text-secondary ${HIT_AREA}`}
+                  className="touch-target rounded-full border border-border text-text-secondary"
                   aria-label="Add to the chat"
                 >
                   <Plus aria-hidden />
@@ -208,7 +202,7 @@ export function MobileChatComposer({
           <button
             type="button"
             aria-label="Model"
-            className={`flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm text-text-secondary active:bg-surface-hover ${HIT_AREA}`}
+            className="touch-target flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm text-text-secondary active:bg-surface-hover"
             onClick={() => setModelOpen(true)}
           >
             <span className="min-w-0 truncate">
@@ -224,7 +218,7 @@ export function MobileChatComposer({
               {steering ? (
                 <Button
                   size="icon-lg"
-                  className={`rounded-full ${HIT_AREA}`}
+                  className="touch-target rounded-full"
                   aria-label="Steer"
                   onClick={submit}
                 >
@@ -234,7 +228,7 @@ export function MobileChatComposer({
               <Button
                 size="icon-lg"
                 variant={steering ? 'ghost' : 'default'}
-                className={`rounded-full ${HIT_AREA}`}
+                className="touch-target rounded-full"
                 aria-label="Stop"
                 onClick={stop}
               >
@@ -244,7 +238,7 @@ export function MobileChatComposer({
           ) : (
             <Button
               size="icon-lg"
-              className={`rounded-full ${HIT_AREA}`}
+              className="touch-target rounded-full"
               aria-label="Send"
               disabled={empty || activeModel === null}
               onClick={submit}

@@ -564,7 +564,7 @@ describe('Sidebar', () => {
     const { view, navigate } = await renderSidebar(undefined, { kind: 'settings' })
 
     // The Daily row shares the ⌘D capture command: omitting
-    // `restoreSurfaceScroll` makes even an off-surface return discard the
+    // `restoreSurface` makes even an off-surface return discard the
     // stream's saved position and re-anchor on today.
     await view.getByRole('button', { name: /daily notes/i }).click()
     await vi.waitFor(() =>

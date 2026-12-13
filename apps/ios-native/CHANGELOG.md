@@ -28,6 +28,7 @@ words for the person using the app: what they can now do, what works better.
 - Saying yes to a held deletion deletes only the notes it listed; any that went missing since are held again.
 - A change that arrives while a note can't be read is applied once it can, instead of being skipped.
 - Leaving the app right after typing sends the change to Kore Cloud straight away, not at the next launch.
+- Holding the back button lists the screens behind it again: on a note just opened the list came up empty and nothing opened.
 - Moving a folder of notes, here or on another device, no longer pauses Kore Cloud as if they were deleted. Deleting many notes still asks first.
 
 ## 0.3.14 (2026-12-13)

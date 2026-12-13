@@ -76,19 +76,7 @@ private struct NoteRail: View {
                         }
                     }
                 }
-                let headings = ContextRail.headings(text).filter { !($0.level == 1 && $0.title == note?.title) }
-                if !headings.isEmpty {
-                    RailSection(title: "Outline") {
-                        ForEach(Array(headings.enumerated()), id: \.offset) { _, h in
-                            Text(h.title)
-                                .font(MacTokens.font(MacTokens.textXs))
-                                .foregroundStyle(MacTokens.text)
-                                .lineLimit(1)
-                                .padding(.leading, CGFloat(max(0, h.level - 2)) * MacTokens.space3)
-                                .padding(.vertical, 3)
-                        }
-                    }
-                }
+                NoteOutline(path: path, text: text, title: note?.title)
                 // icon, cover and cover_y are the page's chrome (the note header), not properties.
                 let values = NoteText.frontmatterValues(text).filter { !["icon", "cover", "cover_y"].contains($0.key) }
                 if !values.isEmpty {
@@ -110,6 +98,66 @@ private struct NoteRail: View {
             .padding(.bottom, MacTokens.space4)
         }
         .scrollIndicators(.never)
+    }
+}
+
+/// The open note's headings as a jump list (Tauri note-outline-section):
+/// read off the main thread so a long note opens at once, indented from
+/// its shallowest heading (at most three steps), a click scrolls to it.
+private struct NoteOutline: View {
+    let path: String
+    let text: String
+    let title: String?
+    @State private var headings: [ContextRail.Heading] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !headings.isEmpty {
+                let shallowest = headings.map(\.level).min() ?? 1
+                RailSection(title: "Outline") {
+                    ForEach(headings, id: \.offset) { heading in
+                        OutlineRow(heading: heading, depth: min(heading.level - shallowest, 3), top: heading.level == shallowest) {
+                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.offset])
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: text) {
+            let text = text
+            let title = title
+            let found = await Task.detached(priority: .userInitiated) {
+                ContextRail.headings(text).filter { !($0.level == 1 && $0.title == title) }
+            }.value
+            if found != headings { headings = found }
+        }
+    }
+}
+
+private struct OutlineRow: View {
+    let heading: ContextRail.Heading
+    let depth: Int
+    let top: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(heading.title.isEmpty ? "Untitled heading" : heading.title)
+                .font(MacTokens.font(MacTokens.textXs, top ? .medium : .regular))
+                .foregroundStyle(top ? MacTokens.text : MacTokens.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, MacTokens.space2 + CGFloat(depth) * MacTokens.space3)
+                .padding(.trailing, MacTokens.space2)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+                    .fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -398,14 +446,23 @@ private struct RailEmpty: View {
 }
 
 extension ContextRail {
+    struct Heading: Hashable, Sendable {
+        let level: Int
+        let title: String
+        /// Where its line starts, in UTF-16 (the editor's units).
+        let offset: Int
+    }
+
     /// The note's headings, fences skipped.
-    static func headings(_ text: String) -> [(level: Int, title: String)] {
+    nonisolated static func headings(_ text: String) -> [Heading] {
         var inFence = false
-        var out: [(level: Int, title: String)] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+        var out: [Heading] = []
+        var offset = 0
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            defer { offset += line.utf16.count + 1 }
             if line.hasPrefix("```") { inFence.toggle(); continue }
-            guard !inFence, let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
-            out.append((level: level, title: String(line.dropFirst(level + 1))))
+            guard !inFence, line.hasPrefix("#"), let level = MacMarkdownStyler.headingLevel(String(line)) else { continue }
+            out.append(Heading(level: level, title: String(line.dropFirst(level + 1)), offset: offset))
         }
         return out
     }

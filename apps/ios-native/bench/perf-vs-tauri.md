@@ -163,3 +163,25 @@ logs, Tauri typing and open log lines, `cpu_*.txt`, `memory_*.txt`,
 `memwatch_*.txt`, scroll and search JSON, the Tauri app log
 (`tauri_log_after_note_open.txt`), `chg.py` (frame-change lister used for
 search). Screen recordings (14 to 25 MB each) stay out of the repo.
+
+## After the fixes (2026-12-13, same bench, same simulator)
+
+Native rebuilt from this branch (Release), same vault, same probes. Raw files in
+`raw/2026-12-13-after/`.
+
+| Metric | Tauri (0.212.0) | Native before | Native after | Verdict now |
+|---|---|---|---|---|
+| Note open, 20 KB | 95 ms | 210 ms | 106 to 118 ms warm, about 182 first | close to a tie |
+| Note open, 300 KB | about 700 ms | 923 ms | 298 to 365 ms | Native 2x faster |
+| Search "design", first character to results | about 80 ms | about 280 ms | about 48 ms warm, about 137 cold | Native faster warm |
+| CPU, 25 s window with typing (300 KB) | 1.37 CPU-seconds, peak 72% | 1.92, peak 140% | 1.22, peak 101% | Native uses less |
+| Typing, next-frame timer under burst | p50 16, p95 24 | p50 12, p95 472 | p50 10, p95 585 | Native faster median, burst p95 still higher |
+| Typing, main-thread work per key | n/a | p50 1.31 ms | p50 1.6 ms, p95 1.9 | fine |
+
+What changed: type counts and daily-note dates cached; note opens kept in their
+own defaults so a write wakes no view; the Notes home and Tasks screen no longer
+redraw with their parents; the title-line check is linear (it was quadratic on
+long notes); search lost its debounce and the semantic half runs alongside;
+the fence and properties scan no longer copies every line of the note on each
+key. The burst p95 is the simulator injecting keys faster than a person types
+(per-key work stays under 2 ms); it needs a real-device check, not a fix.

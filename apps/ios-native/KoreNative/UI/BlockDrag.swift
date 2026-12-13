@@ -223,6 +223,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// The frontmatter and the code fences, as the styler finds them.
+    private static let notBlank = CharacterSet.whitespacesAndNewlines.inverted
+
     static func protectedRanges(_ text: NSString) -> (frontmatter: NSRange?, fences: [NSRange]) {
         var frontmatter: NSRange?
         var fences: [NSRange] = []
@@ -231,7 +233,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         var first = true
         while location < text.length {
             let line = text.lineRange(for: NSRange(location: location, length: 0))
-            let trimmed = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            // Only a line that can be a fence is copied: most are prose, and
+            // copying every line of a long note cost a frame per key.
+            let lead = text.rangeOfCharacter(from: Self.notBlank, options: [], range: line)
+            let mark = lead.location == NSNotFound ? unichar(0) : text.character(at: lead.location)
+            let trimmed = mark == 0x60 || mark == 0x2D ? text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines) : ""
             if first, trimmed == "---" {
                 // Up to the closing `---`.
                 var next = NSMaxRange(line)

@@ -258,10 +258,19 @@ enum NoteVersions {
         return groups
     }
 
-    /// "Today 7:05", "Yesterday 18:47", "Dec 9 10:05".
+    /// "Today 7:05pm", "Yesterday 6:47pm", "Dec 9 10:05am".
     static func moment(_ entry: NoteVersionEntry, now: Date = Date()) -> String {
-        "\(dayLabel(entry.date, now: now)) \(entry.date.formatted(date: .omitted, time: .shortened))"
+        "\(dayLabel(entry.date, now: now)) \(clock(entry.date))"
     }
+
+    /// Kore's time of day: `6:21pm`, as every list in the app writes it.
+    static func clock(_ date: Date) -> String { clockFormat.string(from: date).lowercased() }
+    private static let clockFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "h:mma"
+        return f
+    }()
 
     /// What the list's foot promises.
     static let promise = "Kore Cloud keeps every version for 12 months. Restoring makes a new version, so nothing is ever lost."

@@ -15,6 +15,8 @@ enum MacRoute: Hashable {
     case folder(String)
     case type(String)
     case tag(String)
+    case canvases
+    case canvas(String)
 
     /// Today is a day like any other once it is not today any more.
     var isDaily: Bool {
@@ -193,6 +195,8 @@ final class MacSession {
         case .folder(let folder): (folder as NSString).lastPathComponent
         case .type(let key): store?.type(key)?.name ?? key
         case .tag(let tag): "#\(tag)"
+        case .canvases: "Canvases"
+        case .canvas(let path): CanvasDocument.displayName(path)
         }
     }
 
@@ -248,6 +252,7 @@ final class MacSession {
         case "tasks": go(.tasks)
         case "graph": go(.graph)
         case "chat": go(.chat)
+        case "canvases": go(.canvases)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

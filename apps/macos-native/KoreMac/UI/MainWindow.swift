@@ -124,6 +124,8 @@ struct PageView: View {
         case .folder(let folder): FolderPage(folder: folder)
         case .type(let key): TypePage(key: key)
         case .tag(let tag): NotesPage(scope: .tag(tag))
+        case .canvases: CanvasesPage()
+        case .canvas(let path): CanvasPage(path: path).id(path)
         }
     }
 }

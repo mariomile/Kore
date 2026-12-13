@@ -187,6 +187,8 @@ jobs:
           cat appcast.xml
           feed=native-mac-updates
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
+          # A 404 prints its JSON body: only a number is a release id.
+          [[ "$id" =~ ^[0-9]+$ ]] || id=""
           if [ -z "$id" ]; then
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$feed" -f target_commitish="$GITHUB_SHA" \
               -f name="Kore Native for Mac updates" \

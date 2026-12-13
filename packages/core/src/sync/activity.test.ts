@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupSittings, type ActivityCommit } from './activity'
+import { activityAuthor, groupSittings, type ActivityCommit } from './activity'
 
 const MINUTE = 60 * 1000
 
@@ -20,6 +20,32 @@ function commit(
     files,
   }
 }
+
+describe('activityAuthor', () => {
+  it('names an agent by its own address when its commit carries no trailer', () => {
+    const dream = {
+      authorName: 'Claude (dream)',
+      authorEmail: 'noreply@anthropic.com',
+      trailers: [],
+    }
+    expect(activityAuthor(dream)).toEqual({
+      kind: 'agent',
+      name: 'Claude (dream)',
+    })
+    const bot = {
+      authorName: 'Grok Bot',
+      authorEmail: 'grok-bot@agents.kore',
+      trailers: [],
+    }
+    expect(activityAuthor(bot)).toEqual({ kind: 'agent', name: 'Grok Bot' })
+    const mario = {
+      authorName: 'Mario',
+      authorEmail: 'mario@example.com',
+      trailers: [],
+    }
+    expect(activityAuthor(mario)).toEqual({ kind: 'owner', name: 'Mario' })
+  })
+})
 
 describe('groupSittings', () => {
   it('groups one author’s close commits and names agents, the host and the owner', () => {

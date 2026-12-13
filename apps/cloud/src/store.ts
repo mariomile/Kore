@@ -33,6 +33,8 @@ export interface Change {
   author: string | null
   /** The reason the agent gave for the write, when it gave one. */
   why: string | null
+  /** A deletion that is half of a move: the path the note went to. */
+  movedTo?: string
 }
 
 /** A search hit: where it is, what it is called, and the matching passage. */
@@ -79,6 +81,8 @@ export interface WriteRequest {
    * that became private, whose text must leave Kore Cloud entirely.
    */
   purge?: boolean | undefined
+  /** With a deletion: half of a move, the path the note went to (see `applyPush`). */
+  movedTo?: string | undefined
 }
 
 /** One kept earlier version of a note, without its text. */
@@ -174,6 +178,7 @@ interface NoteRow {
   deleted: number
   author: string | null
   why: string | null
+  moved_to: string | null
 }
 
 /**
@@ -198,14 +203,14 @@ const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, versio
     source = excluded.source, title = excluded.title, tags = excluded.tags, text = excluded.text,
     daily = excluded.daily, version = notes.version + 1, seq = excluded.seq,
     updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why,
-    device = excluded.device
+    device = excluded.device, moved_to = NULL
   WHERE notes.version = ?8 OR (notes.deleted = 1 AND ?8 = 0)
   RETURNING version, seq`
 
 /** Tombstone guarded the same way; a note already gone is left alone. */
 const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '', daily = NULL,
     deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6,
-    device = ?7
+    device = ?7, moved_to = ?8
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
@@ -227,7 +232,8 @@ function toStored(row: NoteRow): StoredNote {
   }
 }
 
-const ROW_COLUMNS = 'path, source, title, daily, version, seq, updated_at, deleted, author, why'
+const ROW_COLUMNS =
+  'path, source, title, daily, version, seq, updated_at, deleted, author, why, moved_to'
 
 /**
  * The vault in D1: reads, full-text search, the change feed, and the only
@@ -404,6 +410,7 @@ export class NoteStore {
       updatedAt: row.updated_at,
       author: row.author,
       why: row.why,
+      ...(row.moved_to === null ? {} : { movedTo: row.moved_to }),
     }))
     const last = changes.at(-1)?.seq
     if (changes.length === limit || last === undefined) {
@@ -452,6 +459,7 @@ export class NoteStore {
               request.author ?? null,
               request.why ?? null,
               request.device ?? null,
+              request.movedTo ?? null,
             ),
         )
       } else {
@@ -593,7 +601,7 @@ export class NoteStore {
       .prepare(
         `SELECT ${VERSION_COLUMNS} FROM note_versions WHERE id IN (
            SELECT max(v.id) FROM note_versions v JOIN notes n ON n.path = v.path
-           WHERE n.deleted = 1 AND v.deleted = 1 GROUP BY v.path
+           WHERE n.deleted = 1 AND n.moved_to IS NULL AND v.deleted = 1 GROUP BY v.path
          )
          ORDER BY replaced_at DESC LIMIT ?1`,
       )

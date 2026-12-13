@@ -169,6 +169,26 @@ describe('cloud sync', () => {
     expect(statuses.at(-1)).toEqual({ state: 'idle', syncedAt: 42 })
   })
 
+  it('sends a restore with its reason once, so Kore Cloud keeps the text it replaces', async () => {
+    const reasons = new Map<string, string>()
+    sync = createCloudSync({
+      cloud,
+      files: disk,
+      state: memoryCloudSyncState(),
+      role: 'owner',
+      reasons,
+    })
+    await edit('n.md', '# N\n\nnow\n')
+    reasons.set('n.md', 'Restored the version of 2026-12-13T10:00:00Z')
+    await edit('n.md', '# N\n\nthen\n')
+    await edit('n.md', '# N\n\nlater\n')
+    expect(cloud.pushed.map((write) => write.why)).toEqual([
+      undefined,
+      'Restored the version of 2026-12-13T10:00:00Z',
+      undefined,
+    ])
+  })
+
   it('brings an agent edit onto disk', async () => {
     await edit('n.md', '# N\n\none\n')
     cloud.write('n.md', '# N\n\none\n\nfrom Grok\n', 'Grok')
@@ -447,6 +467,27 @@ describe('cloud sync', () => {
     expect(onDisk).toContain('from Grok')
     expect(cloud.source('p.md')).toBeNull()
     expect(cloud.pushed.some((write) => write.source?.includes('secret') === true)).toBe(false)
+  })
+
+  it('leaves alone a note from elsewhere at the path of a private note never shared', async () => {
+    const secret = '---\nprivate: true\n---\n# P\n\nsecret\n'
+    disk.put('p.md', secret)
+    cloud.write('p.md', '# P\n\nfrom the iPhone\n')
+    await sync.pull()
+    await sync.flush()
+    expect(disk.notes.get('p.md')?.source).toBe(secret)
+    expect(cloud.source('p.md')).toBe('# P\n\nfrom the iPhone\n')
+    expect(cloud.pushed.some((write) => write.path === 'p.md')).toBe(false)
+  })
+
+  it('keeps a private note never shared when Kore Cloud deletes a note at its path', async () => {
+    const secret = '---\nprivate: true\n---\n# P\n\nsecret\n'
+    cloud.write('p.md', '# P\n')
+    cloud.write('p.md', null)
+    disk.put('p.md', secret)
+    sync = start('device')
+    await sync.reconcile()
+    expect(disk.notes.get('p.md')?.source).toBe(secret)
   })
 
   it('pauses a joining device before Kore Cloud’s deletions take its own notes', async () => {

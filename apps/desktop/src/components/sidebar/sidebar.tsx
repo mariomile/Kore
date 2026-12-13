@@ -15,6 +15,7 @@ import { PanelToggle } from '@/components/panel-toggle'
 import { FirstIndexStatus } from './first-index-status'
 import { NavigateArrows } from './navigate-arrows'
 import { GraphFooter } from './graph-footer'
+import { SidebarTrashRow } from './sidebar-trash-row'
 import { SidebarDayDrop } from './sidebar-day-drop'
 import { SidebarNav } from './sidebar-nav'
 import { SidebarSearch } from './sidebar-search'
@@ -109,6 +110,7 @@ export const Sidebar = memo(function Sidebar({ graph, context }: SidebarProps): 
         </div>
       </div>
 
+      <SidebarTrashRow />
       <FirstIndexStatus />
       <GraphFooter graph={graph} context={context} />
     </div>

@@ -95,6 +95,8 @@ import { useMarkdownLinkNavigation } from '@/editor/use-markdown-link-navigation
 import { useWikiLinkNavigation } from '@/editor/use-wiki-link-navigation'
 import { useWikiLinkHoverPreview } from '@/editor/use-wiki-link-hover-preview'
 import { isTouchEditorSurface } from '@/lib/platform-surface'
+import { NoteVersionView } from '@/components/versions/note-version-view'
+import { useVersionPreview } from '@/lib/cloud/version-preview-store'
 import { CollectionFenceRemoval } from '@/editor/collection-fence-removal'
 import { cn } from '@/lib/utils'
 import { useGraph } from '@/providers/graph-provider'
@@ -246,6 +248,9 @@ export function NotePaneComponent({
   const { graph } = useGraph()
   const { settings } = useSettings()
   const generation = graph?.generation ?? null
+  // An earlier version picked in Versions shows in place of the page; the
+  // editor stays mounted (hidden) so nothing typed meanwhile is lost.
+  const versionPreview = useVersionPreview(path)
   // The document session plus the lazy-create/seed policy around it — see
   // use-note-pane-document.
   // A weekly note's subject is its week (`Week 47`), drawn by WeekHeader.
@@ -624,9 +629,20 @@ export function NotePaneComponent({
   return (
     <div
       {...arrivesWhole}
-      className={cn('group/note relative', className)}
+      className={cn(
+        'group/note relative',
+        versionPreview !== null && '[&>*:not(.kore-version-view)]:hidden',
+        className,
+      )}
       aria-label={`Editing ${path}`}
     >
+      {versionPreview === null ? null : (
+        <NoteVersionView
+          preview={versionPreview}
+          touch={isTouchEditorSurface()}
+          gutterClassName={gutterClassName}
+        />
+      )}
       {weeklyWeek !== null ? (
         <div className={gutterClassName}>
           <WeekHeader week={weeklyWeek} />

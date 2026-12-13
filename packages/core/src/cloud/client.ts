@@ -80,6 +80,51 @@ export interface CloudWrite {
    * kept versions too (Worker 0.8.5; older Workers ignore it).
    */
   purge?: true
+  /**
+   * Why this app made the write (a restore): Kore Cloud then always keeps the
+   * text it replaces (Worker 0.8.6; older Workers ignore it).
+   */
+  why?: string
+}
+
+/**
+ * One earlier text of a note that Kore Cloud keeps (`note_versions`), with
+ * the text itself. `device` names the app that wrote it (`owner`,
+ * `owner:<app>`, `device:<id>`), null for agents and before Worker 0.8.6.
+ */
+export interface CloudKeptVersion {
+  id: number
+  path: string
+  version: number
+  /** The agent that wrote it; null for the owner's apps and paired devices. */
+  author: string | null
+  device?: string | null
+  /** The reason its writer gave (an agent's why, a restore). */
+  why?: string | null
+  /** When it was written, and when the next write replaced or deleted it (ISO). */
+  writtenAt: string
+  replacedAt: string
+  replacedBy: string | null
+  /** The device whose write replaced or deleted it. */
+  replacedByDevice?: string | null
+  deleted: boolean
+  /** Absent from the trash listing, and from history before Worker 0.8.6. */
+  source?: string
+}
+
+/** Who wrote a note's current text in Kore Cloud, and when. */
+export interface CloudLiveVersion {
+  version: number
+  author: string | null
+  device: string | null
+  why: string | null
+  writtenAt: string
+}
+
+/** A note's history: who wrote its current text (null once deleted, or from an old Worker), then its kept texts, newest first. */
+export interface CloudNoteHistory {
+  live: CloudLiveVersion | null
+  versions: CloudKeptVersion[]
 }
 
 /** What Kore Cloud did with one write. */
@@ -242,6 +287,28 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
   /** Writes after `since`, oldest first. */
   async changes(since: number, limit = 200): Promise<CloudChangePage> {
     return await this.#request<CloudChangePage>(`/sync/changes?since=${since}&limit=${limit}`)
+  }
+
+  /** A note's kept texts, newest first, each with its text, and who wrote the current one. */
+  async history(path: string, limit = 50): Promise<CloudNoteHistory> {
+    const found = await this.#request<{
+      live?: CloudLiveVersion | null
+      versions: CloudKeptVersion[]
+    }>(`/sync/history?path=${encodeURIComponent(path)}&limit=${limit}&source=1`)
+    return { live: found.live ?? null, versions: found.versions }
+  }
+
+  /** One kept text, by its id (a trash entry's, to restore it). */
+  async keptVersion(id: number): Promise<CloudKeptVersion & { source: string }> {
+    return await this.#request<CloudKeptVersion & { source: string }>(`/sync/version?id=${id}`)
+  }
+
+  /** Notes deleted on any device that Kore Cloud still keeps, most recently deleted first. */
+  async trash(limit = 100): Promise<CloudKeptVersion[]> {
+    const { notes } = await this.#request<{ notes: CloudKeptVersion[] }>(
+      `/sync/trash?limit=${limit}`,
+    )
+    return notes
   }
 
   /** Every note in Kore Cloud with its version, from the change feed. */

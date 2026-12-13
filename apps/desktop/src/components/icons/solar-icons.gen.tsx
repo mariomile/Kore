@@ -485,6 +485,16 @@ export const Keyboard: Icon = createIcon(
   </>,
 )
 
+/** Solar `laptop-minimalistic-linear`. */
+export const Laptop: Icon = createIcon(
+  'Laptop',
+  <>
+    <path d="M3 9C3 6.17157 3 4.75736 3.87868 3.87868C4.75736 3 6.17157 3 9 3H15C17.8284 3 19.2426 3 20.1213 3.87868C21 4.75736 21 6.17157 21 9V14C21 15.8856 21 16.8284 20.4142 17.4142C19.8284 18 18.8856 18 17 18H7C5.11438 18 4.17157 18 3.58579 17.4142C3 16.8284 3 15.8856 3 14V9Z" />
+    <path strokeLinecap="round" d="M22 21H2" />
+    <path strokeLinecap="round" d="M15 15H9" />
+  </>,
+)
+
 /** Solar `layers-minimalistic-linear`. */
 export const Layers: Icon = createIcon(
   'Layers',
@@ -834,6 +844,15 @@ export const Sliders: Icon = createIcon(
   </>,
 )
 
+/** Solar `smartphone-linear`. */
+export const Smartphone: Icon = createIcon(
+  'Smartphone',
+  <>
+    <path d="M4 10C4 6.22876 4 4.34315 5.17157 3.17157C6.34315 2 8.22876 2 12 2C15.7712 2 17.6569 2 18.8284 3.17157C20 4.34315 20 6.22876 20 10V14C20 17.7712 20 19.6569 18.8284 20.8284C17.6569 22 15.7712 22 12 22C8.22876 22 6.34315 22 5.17157 20.8284C4 19.6569 4 17.7712 4 14V10Z" />
+    <path strokeLinecap="round" d="M15 19H9" />
+  </>,
+)
+
 /** Solar `smile-circle-linear`. */
 export const Smile: Icon = createIcon(
   'Smile',
@@ -898,6 +917,15 @@ export const SunDim: Icon = createIcon(
     <path strokeLinecap="round" d="M4.22217 4.22266L6.44418 6.25424" />
     <path strokeLinecap="round" d="M6.44434 17.5557L4.22211 19.7779" />
     <path strokeLinecap="round" d="M19.7778 19.7773L17.5558 17.5551" />
+  </>,
+)
+
+/** Solar `tablet-linear`. */
+export const Tablet: Icon = createIcon(
+  'Tablet',
+  <>
+    <path d="M10 20C6.22876 20 4.34315 20 3.17157 18.8284C2 17.6569 2 15.7712 2 12C2 8.22876 2 6.34315 3.17157 5.17157C4.34315 4 6.22876 4 10 4L14 4C17.7712 4 19.6569 4 20.8284 5.17157C22 6.34315 22 8.22876 22 12C22 15.7712 22 17.6569 20.8284 18.8284C19.6569 20 17.7712 20 14 20H10Z" />
+    <path strokeLinecap="round" d="M15 17H9" />
   </>,
 )
 

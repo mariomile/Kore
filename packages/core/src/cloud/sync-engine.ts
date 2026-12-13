@@ -62,6 +62,11 @@ export interface CloudSyncOptions {
    * throw.
    */
   onAgentWrites?: (writes: CloudAgentWrite[]) => Promise<void>
+  /**
+   * Why this app wrote a note (a restore), by path: sent with the note's next
+   * push, so Kore Cloud keeps the text it replaces, and forgotten once it lands.
+   */
+  reasons?: Map<string, string>
   now?: () => number
 }
 
@@ -74,6 +79,13 @@ const LISTING_REUSE_MS = 10_000
 export function createCloudSync(options: CloudSyncOptions): CloudSync {
   const { cloud, files } = options
   const now = options.now ?? Date.now
+  const reasons = options.reasons ?? new Map<string, string>()
+  /** A note's write, with the reason this app gave for it, if any. */
+  const textWrite = (path: string, source: string, baseVersion: number): CloudWrite => {
+    const why = reasons.get(path)
+    const write = noteWrite(path, source, baseVersion)
+    return why === undefined ? write : { ...write, why }
+  }
   return createPathSync<SyncedNote, CloudWrite, CloudWriteResult, CloudChange, string>(
     { state: options.state, onStatus: options.onStatus, now: options.now },
     ({ known, remember, queue }) => {
@@ -166,16 +178,21 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
               : { path, source: null, baseVersion: base.version, purge: true }
           }
           if (base?.source === local.source) {
+            // Nothing to send, so no reason to carry to a later write.
+            reasons.delete(path)
             if ('modifiedMs' in local && local.modifiedMs !== base.modifiedMs) {
               // An echo of a write that already agrees: remember its mtime so launch scans skip it.
               await remember(path, { ...base, modifiedMs: local.modifiedMs })
             }
             return
           }
-          return noteWrite(path, local.source, base?.version ?? 0)
+          return textWrite(path, local.source, base?.version ?? 0)
         },
 
         async settle(write, result) {
+          if (result.status !== 'conflict') {
+            reasons.delete(write.path)
+          }
           if (result.status === 'ok') {
             if (write.source === null) {
               await remember(write.path, null)
@@ -230,7 +247,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           if (merged !== write.source) {
             await writeLocal(write.path, merged)
           }
-          return noteWrite(write.path, merged, result.version)
+          return textWrite(write.path, merged, result.version)
         },
 
         /** Tell the host which changes are agents' writes this device has not seen. */
@@ -252,6 +269,12 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             return // this device's own write coming back
           }
           const local = await files.read(change.path)
+          if (base === undefined && local !== null && isPrivateSource(local.source)) {
+            // A private note this device never shared, and another device's
+            // note at the same path: neither touches the other (a join would
+            // make the push that follows delete theirs from Kore Cloud).
+            return
+          }
           const untouched = local !== null && base !== undefined && local.source === base.source
           if (change.source === null) {
             if (local === null || untouched || (base === undefined && options.role === 'device')) {

@@ -7,6 +7,7 @@
  */
 export * from './activate'
 export * from './client'
+export * from './note-versions'
 export * from './cloudflare'
 export * from './file-sync-engine'
 export { FILES_FREE_LIMIT_BYTES, MAX_FILE_BYTES } from './file-rules'

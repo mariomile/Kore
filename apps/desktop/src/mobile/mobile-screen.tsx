@@ -11,6 +11,7 @@ import { MobileDaily } from '@/mobile/screens/daily'
 import { MobileFolder } from '@/mobile/screens/folder'
 import { MobileGraphs } from '@/mobile/screens/graphs'
 import { MobileMemory } from '@/mobile/screens/memory'
+import { MobileTrash } from '@/mobile/screens/trash'
 import { MobileNote } from '@/mobile/screens/note'
 import { MobileNotesHome } from '@/mobile/screens/notes-home'
 import { MobileSettings } from '@/mobile/screens/settings'
@@ -124,6 +125,8 @@ export function MobileScreen({
       return <MobileGraphs key="graphs" />
     case 'memory':
       return <MobileMemory key="memory" />
+    case 'trash':
+      return <MobileTrash key="trash" />
     default:
       return <MobileDaily key="daily" date={today} />
   }

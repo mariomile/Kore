@@ -78,7 +78,11 @@ final class MacSlashController {
 
     private func show(in view: NSTextView) {
         guard let current, let window = view.window else { return }
-        let caret = view.firstRect(forCharacterRange: NSRange(location: current.range.location, length: 0), actualRange: nil)
+        let length = (view.string as NSString).length
+        let slash = NSRange(location: min(current.range.location, max(0, length - 1)), length: length > 0 ? 1 : 0)
+        let local = (view as? MacNoteTextView)?.glyphRect(for: slash)
+        let caret = local.map { window.convertToScreen(view.convert($0, to: nil)) }
+            ?? view.firstRect(forCharacterRange: NSRange(location: current.range.location, length: 0), actualRange: nil)
         let rows = CGFloat(min(model.commands.count, SlashList.maxRows))
         let size = CGSize(width: SlashList.width, height: rows * SlashList.rowHeight + 2 * SlashList.inset)
         let screen = window.screen?.visibleFrame ?? window.frame

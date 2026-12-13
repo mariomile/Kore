@@ -141,12 +141,11 @@ extension MacSession {
                     var found: (String, NSRect)?
                     storage.enumerateAttribute(.macLink, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
                         guard let target = value as? String, linkedNote(target) != nil else { return }
-                        let rect = text.firstRect(forCharacterRange: range, actualRange: nil)
-                        if rect.height > 4 { found = (target, rect); stop.pointee = true }
+                        if let rect = text.glyphRect(for: range), rect.height > 4 { found = (target, rect); stop.pointee = true }
                     }
-                    if let (target, screen) = found {
+                    if let (target, rect) = found {
                         LinkPeek.shared.holdOpen = true
-                        LinkPeek.shared.show(target, at: text.convert(window.convertFromScreen(screen), from: nil), in: text)
+                        LinkPeek.shared.show(target, at: rect, in: text)
                         try? await Task.sleep(for: .milliseconds(900))
                         Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
                         LinkPeek.shared.holdOpen = false

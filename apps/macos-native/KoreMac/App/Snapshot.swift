@@ -75,11 +75,15 @@ extension MacSession {
             showsQuickOpen = false
             try? await Task.sleep(for: .milliseconds(600))
             // Settings (⌘,), its own window.
-            NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
-            try? await Task.sleep(for: .milliseconds(1500))
-            if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window && $0.contentView != nil && $0.frame.width > 200 }) {
-                Self.capture(settings, to: dir.appendingPathComponent("\(mode)-settings.png"))
-                settings.close()
+            for page in ["sync", "ai", "agents"] {
+                UserDefaults.standard.set(page, forKey: "kore.mac.settingsPage")
+                NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window && $0.contentView != nil && $0.frame.width > 200 }) {
+                    Self.capture(settings, to: dir.appendingPathComponent("\(mode)-settings\(page == "sync" ? "" : "-" + page).png"))
+                    settings.close()
+                }
+                try? await Task.sleep(for: .milliseconds(400))
             }
         }
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }

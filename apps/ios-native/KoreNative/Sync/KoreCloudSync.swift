@@ -120,6 +120,18 @@ final class KoreCloudSync {
 
     var connected: Bool { access != nil }
 
+    /// Kore Cloud's API with this device's key (Versions, Recently deleted).
+    var client: CloudClient? { access.map { CloudClient(access: $0) } }
+
+    /// Says why this app is about to write a note (a restore), before it
+    /// writes it: the push that follows carries it, so Kore Cloud keeps the
+    /// text it replaces.
+    func noteReason(_ path: String, why: String) async {
+        guard let access, status != .needsDeviceVault else { return }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        await engine?.noteReason(path, why: why)
+    }
+
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         inBackground = false

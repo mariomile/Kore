@@ -40,6 +40,8 @@ struct CloudChange: Codable, Sendable {
     /// The reason the agent gave (Worker 0.8.3+), and when it wrote.
     var why: String? = nil
     var updatedAt: String? = nil
+    /// A deletion that is half of a move: where the note went (Worker 0.8.7).
+    var movedTo: String? = nil
 }
 
 struct CloudChangePage: Decodable, Sendable {
@@ -59,6 +61,9 @@ struct CloudWrite: Encodable, Sendable {
     /// With a deletion: the note became private, so Kore Cloud forgets its
     /// kept versions too (Worker 0.8.5; older Workers ignore it).
     var purge = false
+    /// Why this app wrote it (a restore): Kore Cloud then always keeps the
+    /// text it replaces (Worker 0.8.6; older Workers ignore it).
+    var why: String? = nil
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -66,9 +71,10 @@ struct CloudWrite: Encodable, Sendable {
         try c.encode(source, forKey: .source) // a deletion must send `null`, not leave it out
         try c.encode(baseVersion, forKey: .baseVersion)
         if purge { try c.encode(true, forKey: .purge) }
+        if let why { try c.encode(String(why.prefix(200)), forKey: .why) }
     }
 
-    private enum CodingKeys: String, CodingKey { case path, source, baseVersion, purge }
+    private enum CodingKeys: String, CodingKey { case path, source, baseVersion, purge, why }
 }
 
 /// What Kore Cloud did with one write.
@@ -240,7 +246,7 @@ struct CloudClient: Sendable {
         return (info.version, info.files == true)
     }
 
-    private func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
+    func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
         var request = URLRequest(url: URL(string: access.url + path)!)
         request.httpMethod = method
         request.httpBody = body

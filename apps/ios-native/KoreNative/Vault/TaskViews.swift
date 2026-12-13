@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Kore's Tasks views (packages/core/src/indexing/task-views.ts), on the
@@ -115,6 +116,21 @@ enum TaskDates {
     /// The date a daily note stands for, from its file name.
     static func daily(_ path: String, layout: DailyLayout) -> Date? {
         guard layout.folder.isEmpty || path.hasPrefix(layout.folder + "/") else { return nil }
+        // Parsing a date is the costly part of grouping the Tasks screen,
+        // which redraws often: each path is read once per layout.
+        let key = layout.folder + "\u{1}" + layout.format + "\u{1}" + path
+        if let known = dailyCache.withLock({ $0[key] }) { return known }
+        let date = parseDaily(path, layout: layout)
+        dailyCache.withLock { cache in
+            if cache.count > 20_000 { cache.removeAll() }
+            cache[key] = date
+        }
+        return date
+    }
+
+    private static let dailyCache = OSAllocatedUnfairLock(initialState: [String: Date?]())
+
+    private static func parseDaily(_ path: String, layout: DailyLayout) -> Date? {
         let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         guard let m = day.firstMatch(in: name, range: NSRange(location: 0, length: (name as NSString).length)),
               let date = iso.date(from: (name as NSString).substring(with: m.range(at: 1))),

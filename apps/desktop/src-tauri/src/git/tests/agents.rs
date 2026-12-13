@@ -145,6 +145,27 @@ fn activity_pages_through_commits_with_authors_trailers_and_files() {
 }
 
 #[test]
+fn activity_names_the_identity_the_owner_commits_as() {
+    use super::super::activity::{activity, GitIdentity};
+
+    let fixture = fixture();
+    let root = &fixture.graph_a;
+    let mut config = Repository::open(root).unwrap().config().unwrap();
+    config.set_str("user.name", "Ada").unwrap();
+    config.set_str("user.email", "ada@example.com").unwrap();
+    write(root, "notes/a.md", "# A\n");
+    commit_all(root, "Update notes", MAX_FILE_BYTES).unwrap();
+
+    assert_eq!(
+        activity(root, None, 10).unwrap().owner,
+        Some(GitIdentity {
+            name: "Ada".into(),
+            email: "ada@example.com".into(),
+        }),
+    );
+}
+
+#[test]
 fn undo_preview_takes_back_a_runs_lines_and_keeps_later_edits() {
     use super::super::activity::activity;
     use super::super::undo::{undo_preview, UndoConflictReason, UndoFile};

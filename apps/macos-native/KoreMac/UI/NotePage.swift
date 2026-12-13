@@ -352,15 +352,16 @@ private struct NoteIconPicker: View {
 struct IncomingBacklinks: View {
     let links: [Backlink]
     @Environment(MacSession.self) private var session
-    // Closed until opened (Mario 2026-12-13, as on Tauri); the choice is kept.
-    @AppStorage("kore.mac.backlinksShown") private var open = false
+    /// Folded at the start of each session (Tauri #1007, Mario 2026-12-13):
+    /// titles only. Once opened it stays open across notes until Kore quits.
+    private var open: Bool { session.backlinksOpen }
 
     var body: some View {
         if links.isEmpty {
             Color.clear.frame(height: 1)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
-                Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
+                Button { withAnimation(MacTokens.swift) { session.backlinksOpen.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))
@@ -371,20 +372,22 @@ struct IncomingBacklinks: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if open {
-                    ForEach(links) { link in
-                        VStack(alignment: .leading, spacing: MacTokens.space1) {
-                            Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                                .buttonStyle(.plain)
-                                .font(MacTokens.font(MacTokens.textSm))
-                                .foregroundStyle(MacTokens.accent)
+                // Folded: the source titles alone; open: each with its line.
+                ForEach(links) { link in
+                    VStack(alignment: .leading, spacing: MacTokens.space1) {
+                        Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
+                            .buttonStyle(.plain)
+                            .font(MacTokens.font(MacTokens.textSm))
+                            .foregroundStyle(MacTokens.accent)
+                        if open {
                             Text(ContextRail.readable(link.context))
                                 .font(MacTokens.font(MacTokens.textSm))
                                 .foregroundStyle(MacTokens.text)
                                 .lineLimit(3)
+                                .transition(.opacity)
                         }
-                        .padding(.leading, MacTokens.space5)
                     }
+                    .padding(.leading, MacTokens.space5)
                 }
             }
             .padding(.top, MacTokens.space8)

@@ -73,6 +73,11 @@ final class MacSession {
     var livePath = ""
     /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
     var versionPreview: VersionPreview?
+    /// Incoming backlinks and On this day start folded each session; opened
+    /// once, they stay open across notes and days until Kore quits (Tauri #1007).
+    var backlinksOpen = false
+    var onThisDayOpen = false
+
     /// The sidebar's and the rail's widths, dragged at their edges (Tauri's
     /// sidebar-resize-handle: 200 to 800, the rail from 240; double-click resets).
     var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {

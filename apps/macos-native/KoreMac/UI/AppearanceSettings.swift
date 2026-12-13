@@ -82,28 +82,3 @@ private struct AccentGrid: View {
         }
     }
 }
-
-/// Settings > Writing (Tauri's editor-section.tsx): the editor's width and
-/// spell check.
-struct WritingSettings: View {
-    @AppStorage(MacAppearance.fullWidthKey) private var fullWidth = false
-    @AppStorage(MacAppearance.spellKey) private var spellCheck = true
-
-    var body: some View {
-        Section("Editor") {
-            Toggle("Full width", isOn: $fullWidth)
-                .toggleStyle(.switch)
-                .onChange(of: fullWidth) { _, _ in MacAppearance.changed() }
-            muted("Stretch note text across the window with a small edge margin.")
-            Toggle("Check spelling", isOn: $spellCheck)
-                .toggleStyle(.switch)
-                .onChange(of: spellCheck) { _, _ in MacAppearance.changed() }
-            muted("Underline misspelled words while you type.")
-        }
-    }
-
-    private func muted(_ text: String) -> some View {
-        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}

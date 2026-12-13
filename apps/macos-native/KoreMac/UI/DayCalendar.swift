@@ -9,11 +9,18 @@ struct DayCalendar: View {
     @Environment(VaultStore.self) private var store
     @State private var month: Date?
 
-    private static let calendar: Calendar = {
+    /// ISO weeks, starting on the day Settings > Writing names.
+    private static var calendar: Calendar {
         var calendar = Calendar(identifier: .iso8601)
         calendar.timeZone = .current
+        calendar.firstWeekday = MacAppearance.weekStart.weekday
         return calendar
-    }()
+    }
+
+    private static var weekdayNames: [String] {
+        let names = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+        return (0..<7).map { names[($0 + calendar.firstWeekday - 1) % 7] }
+    }
 
     var body: some View {
         let shown = month ?? Self.startOfMonth(day)
@@ -32,7 +39,7 @@ struct DayCalendar: View {
             Grid(horizontalSpacing: 0, verticalSpacing: 2) {
                 GridRow {
                     Color.clear.frame(width: 24, height: 1)
-                    ForEach(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], id: \.self) { name in
+                    ForEach(Self.weekdayNames, id: \.self) { name in
                         Text(name)
                             .font(MacTokens.font(MacTokens.textXs, .medium))
                             .foregroundStyle(MacTokens.text)
@@ -65,7 +72,7 @@ struct DayCalendar: View {
         calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
     }
 
-    /// The Mondays of every week that touches the month.
+    /// The first day of every week that touches the month.
     static func weeks(of month: Date) -> [Date] {
         guard let range = calendar.range(of: .day, in: .month, for: month),
               let last = calendar.date(byAdding: .day, value: range.count - 1, to: month),

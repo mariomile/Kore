@@ -135,7 +135,7 @@ struct InsightsPage: View {
     /// One column per week (the person's week start), one cell per day,
     /// filled by how many notes changed that day; days after today stay blank.
     private var heatmap: some View {
-        let calendar = Calendar.current
+        let calendar = DateDisplay.calendar
         let today = calendar.startOfDay(for: .now)
         let sinceWeekStart = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
         let start = calendar.date(byAdding: .day, value: -(sinceWeekStart + (Self.weeks - 1) * 7), to: today) ?? today

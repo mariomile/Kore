@@ -25,9 +25,11 @@ final class LinkPeek {
             self?.close()
             session.go(.note(note.path))
         }
-        let popover = self.popover ?? NSPopover()
+        // A fresh card each time: a shown popover asked to show again stays put.
+        self.popover?.close()
+        let popover = NSPopover()
         popover.behavior = .semitransient
-        popover.animates = true
+        popover.animates = !holdOpen
         popover.contentViewController = NSHostingController(rootView: card)
         self.popover = popover
         // Anchored to a stand-in over the link in the window's own (unflipped)
@@ -41,11 +43,6 @@ final class LinkPeek {
         self.anchor = anchor
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         linkOnScreen = window.convertToScreen(inWindow)
-        if holdOpen {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak popover] in
-                print("[kore-mac] linkpeek link \(self.linkOnScreen) card \(popover?.contentViewController?.view.window?.frame ?? .zero) screen \(window.screen?.visibleFrame ?? .zero)")
-            }
-        }
         watch?.invalidate()
         watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.closeIfAway() }

@@ -16,13 +16,31 @@ final class QuickEntry {
     /// Registers ⇧⌘/ system-wide. Carbon hot keys need no Accessibility
     /// permission; when the Kore app already holds the key, Kore's own
     /// Quick Entry answers it, which writes to the same note.
+    /// Settings > Writing > Quick Entry (Tauri's quickCaptureEnabled, on by default).
+    static let enabledKey = "kore.mac.quickEntry"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    private var handlerInstalled = false
+
+    /// Turns the ⇧⌘/ shortcut on or off at once.
+    func setEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.enabledKey)
+        if on { registerHotKey() } else if let hotKey {
+            UnregisterEventHotKey(hotKey)
+            self.hotKey = nil
+            close()
+        }
+    }
+
     func registerHotKey() {
-        guard hotKey == nil else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            Task { @MainActor in QuickEntry.shared.toggle() }
-            return noErr
-        }, 1, &spec, nil, nil)
+        guard hotKey == nil, Self.enabled else { return }
+        if !handlerInstalled {
+            handlerInstalled = true
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+                Task { @MainActor in QuickEntry.shared.toggle() }
+                return noErr
+            }, 1, &spec, nil, nil)
+        }
         let id = EventHotKeyID(signature: OSType(0x4B4F5245), id: 1) // "KORE"
         let status = RegisterEventHotKey(UInt32(kVK_ANSI_Slash), UInt32(cmdKey | shiftKey), id,
                                          GetApplicationEventTarget(), 0, &hotKey)

@@ -575,14 +575,43 @@ final class VaultStore {
         didSave(path: path, text: text)
     }
 
+    /// The last saved shape of each note this session saved (see `shape`).
+    @ObservationIgnored private var savedShapes: [String: Int] = [:]
+
+    /// What the rest of the app reads from a note besides its words: its
+    /// row (title, preview, pin, aliases), its properties, task lines, links and tags.
+    private static func shape(_ summary: NoteText.Summary, _ text: String) -> Int {
+        var hasher = Hasher()
+        hasher.combine(summary.title)
+        hasher.combine(summary.preview)
+        hasher.combine(summary.pinned)
+        hasher.combine(summary.aliases)
+        hasher.combine(NoteText.splitFrontmatter(text).0)
+        for line in text.split(separator: "\n") where line.contains("[ ]") || line.contains("[x]") || line.contains("[X]") || line.contains("[-]") {
+            hasher.combine(line)
+        }
+        hasher.combine(Vault.linkTargets(text))
+        hasher.combine(Vault.memberTags(of: text))
+        return hasher.finalize()
+    }
+
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     /// A note born outside the list (a new daily) joins it.
     func didSave(path: String, text: String) {
         onLocalChange?()
-        revision += 1
         written.insert(path)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let summary = NoteText.summarize(String(text.prefix(4096)), fileName: fileName, path: path, naming: NoteNaming(byFileName: NoteNaming.namesFilesByTitle(root: vault.root), daily: daily))
+        // Typing in the note already at the top of the list, with nothing
+        // other pages show changed (its row, tasks, links, tags): the list,
+        // the task and graph pages and every kept tab stay as they are. Its
+        // time moves at most once a minute, the list's own precision.
+        let shape = Self.shape(summary, text)
+        if savedShapes[path] == shape, let top = notes.first, top.path == path, Date().timeIntervalSince(top.modified) < 60 {
+            return
+        }
+        savedShapes[path] = shape
+        revision += 1
         var note = notes.firstIndex(where: { $0.path == path }).map { notes.remove(at: $0) }
             ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         note.title = summary.title

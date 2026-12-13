@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.209.0
+
+- Shipped #988 iPhone Notes home lists every unpinned type.
+
 ## 2026-12-12 — 0.208.0
 
 - Shipped #986 Mac scroll without stalls, instant page change (no fade), atomic note open, lag log click→visible.

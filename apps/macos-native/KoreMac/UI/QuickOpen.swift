@@ -59,7 +59,7 @@ struct QuickOpen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    Text(query.isEmpty ? "RECENT" : "NOTES")
+                    Text(commandMode ? "COMMANDS" : query.isEmpty ? "RECENT" : "NOTES")
                         .font(MacTokens.font(MacTokens.text2xs, .medium))
                         .foregroundStyle(MacTokens.textMuted)
                         .padding(.horizontal, MacTokens.space3)
@@ -116,19 +116,29 @@ struct QuickOpen: View {
     enum Row: Hashable {
         case note(NoteSummary)
         case create(String)
+        case command(PaletteCommand)
     }
+
+    /// `>` lists Kore's commands (Tauri's app-commands), filtered by the rest.
+    private var commandMode: Bool { query.hasPrefix(">") }
 
     private var rows: [Row] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        if commandMode {
+            let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+            return PaletteCommand.all.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
+        }
         var list = results.map(Row.note)
         if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
             list.append(.create(q))
         }
+        if !q.isEmpty { list += PaletteCommand.all.filter { $0.matches(q.lowercased()) }.map(Row.command) }
         return list
     }
 
     private func refresh() {
         let q = query.trimmingCharacters(in: .whitespaces)
+        if commandMode { results = []; return }
         if q.isEmpty {
             results = Array(store.notes.sorted { (store.opens[$0.path] ?? $0.modified) > (store.opens[$1.path] ?? $1.modified) }.prefix(30))
             return
@@ -145,6 +155,7 @@ struct QuickOpen: View {
         case .note(let note): session.go(.note(note.path))
         case .create(let title):
             if let note = store.createLinkedNote(title) { session.go(.note(note.path)) }
+        case .command(let command): command.run(session, store)
         }
         close()
     }
@@ -174,12 +185,80 @@ private struct QuickRow: View {
                 KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
                 Text("Create “\(title)”").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
+            case .command(let command):
+                KoreIcon(name: command.icon, size: 16)
+                    .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
+                Text(command.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(height: 32)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(selected ? MacTokens.accentSoft : .clear))
         .contentShape(Rectangle())
+    }
+}
+
+/// One palette command (Tauri lib/commands/app-commands.ts): a title, its
+/// search words, an icon, and what it does.
+enum PaletteCommand: String, CaseIterable, Hashable {
+    case today, allNotes, tasks, graph, chat, canvases, newNote, newCanvas
+
+    static let all = allCases
+
+    var title: String {
+        switch self {
+        case .today: "Daily notes"
+        case .allNotes: "All notes"
+        case .tasks: "Tasks"
+        case .graph: "Graph"
+        case .chat: "Chat"
+        case .canvases: "Canvases"
+        case .newNote: "New note"
+        case .newCanvas: "New canvas"
+        }
+    }
+
+    var keywords: [String] {
+        switch self {
+        case .today: ["today", "journal", "day"]
+        case .allNotes: ["notes", "list"]
+        case .tasks: ["todo", "board"]
+        case .graph: ["map", "links", "network", "connections", "visual"]
+        case .chat: ["ask", "ai", "assistant"]
+        case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
+        case .newNote: ["create", "note"]
+        case .newCanvas: ["create", "canvas", "whiteboard"]
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .today: "CalendarDays"
+        case .allNotes: "Note"
+        case .tasks: "Checklist"
+        case .graph: "Graph"
+        case .chat: "Chat"
+        case .canvases, .newCanvas: "BoardView"
+        case .newNote: "NotePlus"
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        title.lowercased().contains(query) || keywords.contains { $0.hasPrefix(query) }
+    }
+
+    @MainActor func run(_ session: MacSession, _ store: VaultStore) {
+        switch self {
+        case .today: session.go(.today)
+        case .allNotes: session.go(.allNotes)
+        case .tasks: session.go(.tasks)
+        case .graph: session.go(.graph)
+        case .chat: session.go(.chat)
+        case .canvases: session.go(.canvases)
+        case .newNote: session.newNote()
+        case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
+        }
     }
 }
 

@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.214.0
+
+- Shipped #998 Kore Cloud never loses a note (Worker 0.8.5).
+
 ## 2026-12-13 — 0.213.0
 
 - Shipped #955 fewer scroll/typing stalls in long notes and photo-heavy pages.

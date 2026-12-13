@@ -122,6 +122,7 @@ final class KoreCloudSync {
 
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
+        inBackground = false
         guard let access, status != .needsDeviceVault else { return }
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
@@ -134,17 +135,47 @@ final class KoreCloudSync {
     }
 
     /// The app went to the background: no sockets or timers while suspended.
+    /// An edit not sent yet, or a sync under way, still finishes first: iOS
+    /// gives the app a little time for it, so the note reaches Kore Cloud
+    /// now rather than at the next launch.
     func suspend() {
         live?.close()
         live = nil
         liveUp = false
         pollTimer?.cancel()
         pushTimer?.cancel()
+        inBackground = true
+        if unsent || running != nil { finishInBackground() }
+    }
+
+    /// An edit since the last cycle started, not sent yet.
+    @ObservationIgnored private var unsent = false
+    @ObservationIgnored private var inBackground = false
+
+    /// One last cycle with the time iOS grants a backgrounded app.
+    private func finishInBackground() {
+        guard engine != nil else { return }
+        #if os(iOS)
+        var id = UIBackgroundTaskIdentifier.invalid
+        let end = { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask(withName: "kore.cloud.flush") { end() }
+        Task { @MainActor in
+            await running?.value
+            if unsent {
+                syncSoon(force: true)
+                await running?.value
+            }
+            end()
+        }
+        #endif
     }
 
     /// A note changed on this iPhone: push it moments after the last keystroke.
     func localChanged() {
         guard connected, !applying else { return }
+        unsent = true
+        // Saved as the app left the screen: send it now, while iOS still lets it run.
+        if inBackground { return finishInBackground() }
         pushTimer?.cancel()
         pushTimer = Task { [weak self] in
             try? await Task.sleep(for: Self.pushDelay)
@@ -199,6 +230,7 @@ final class KoreCloudSync {
 
     private func runOnce() async {
         guard let engine else { return }
+        unsent = false
         let confirm = confirmNext
         confirmNext = false
         if case .paused = status {} else { status = .syncing }

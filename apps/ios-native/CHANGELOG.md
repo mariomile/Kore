@@ -12,6 +12,14 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - The Notes home lists every type you haven't pinned, with its note count, under Pinned: a type made on the Mac shows up here on its own. Tap one to open it, or hold it to pin it.
 
+### Fixed
+- Kore Cloud never writes over a private note: a private note keeps its text, nothing of it is sent, and a change from another device to the same note is kept beside it as "Note (conflict date).md".
+- Two edits Kore Cloud can't merge keep both: yours stays in the note, the other device's lands beside it as a conflict copy.
+- Reconnecting Kore Cloud, or a sync record that was lost, asks before moving many notes on this iPhone to the trash, and sends nothing until you answer.
+- Saying yes to a held deletion deletes only the notes it listed; any that went missing since are held again.
+- A change that arrives while a note can't be read is applied once it can, instead of being skipped.
+- Leaving the app right after typing sends the change to Kore Cloud straight away, not at the next launch.
+
 ## 0.3.14 (2026-12-13)
 
 ### Fixed

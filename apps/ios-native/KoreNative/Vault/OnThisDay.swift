@@ -86,7 +86,8 @@ extension VaultStore {
         for back in 1...50 {
             guard let earlier = calendar.date(byAdding: .year, value: -back, to: date) else { break }
             let path = daily.path(for: earlier)
-            if let note = byPath[path], !note.preview.isEmpty {
+            // The note list leaves daily notes out: read the file itself.
+            if let note = byPath[path] ?? vault.summary(of: path), !note.preview.isEmpty {
                 years[year - back, default: (nil, [])].daily = note
             } else {
                 // That year's daily still in iCloud: asked for, and the

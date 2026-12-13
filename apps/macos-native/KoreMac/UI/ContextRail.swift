@@ -6,6 +6,23 @@ import SwiftUI
 /// details of nothing yet. Always available, as in Tauri (Mario 2026-11-17).
 struct ContextRail: View {
     let route: MacRoute
+    /// The route the rail describes: it follows the page a frame later, so a
+    /// page or tab change draws the page first and the rail's rebuild (tasks,
+    /// outline, versions) never holds that frame back.
+    @State private var shown: MacRoute?
+
+    var body: some View {
+        RailContent(route: shown ?? route)
+            .task(id: route) {
+                guard shown != nil else { shown = route; return }
+                try? await Task.sleep(for: .milliseconds(10))
+                if !Task.isCancelled { shown = route }
+            }
+    }
+}
+
+private struct RailContent: View {
+    let route: MacRoute
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 

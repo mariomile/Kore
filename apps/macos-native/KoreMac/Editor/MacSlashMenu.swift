@@ -24,7 +24,7 @@ final class MacSlashController {
     private let model = SlashModel()
     private var running = false
 
-    init(vault: Vault) { self.vault = vault }
+    nonisolated init(vault: Vault) { self.vault = vault }
 
     // MARK: Following the caret
 
@@ -270,7 +270,6 @@ final class MacSlashController {
 }
 
 /// What the card lists and which row is lit.
-@MainActor
 @Observable
 final class SlashModel {
     var commands: [SlashCommand] = []

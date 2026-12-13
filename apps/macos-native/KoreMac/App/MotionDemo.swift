@@ -12,25 +12,30 @@ extension Notification.Name {
 /// a task ticked. Never on in normal use.
 @MainActor
 enum MotionDemo {
-    static func runIfAsked(_ session: MacSession) async {
-        guard ProcessInfo.processInfo.arguments.contains("-KoreMotionDemo") else { return }
-        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Kore motion demo")
-        defer { ProcessInfo.processInfo.endActivity(activity) }
+    /// `-KoreMotionDemo <file.mov>` with `-KoreSnapshot`: after the shots, the
+    /// demo plays in the same window while `screencapture -v` records it.
+    static func runIfAsked(_ session: MacSession, window: NSWindow?) async {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-KoreMotionDemo"), i + 1 < args.count, let window else { return }
         setvbuf(stdout, nil, _IOLBF, 0)
-        print("[kore-demo] launched")
-        try? await Task.sleep(for: .seconds(1))
-        NSApp.activate()
-        var waited = 0
-        while session.store?.loaded != true, waited < 30_000 { try? await Task.sleep(for: .milliseconds(50)); waited += 50 }
-        guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }) else {
-            print("[kore-demo] no window: \(NSApp.windows.map { "\($0.className) \($0.frame) visible=\($0.isVisible)" })")
-            exit(1)
-        }
-        window.makeKeyAndOrderFront(nil)
-        window.setFrame(window.screen?.visibleFrame ?? window.frame, display: true)
-        let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
         print("[kore-demo] start")
-        await pause(2)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        session.go(.today)
+        try? await Task.sleep(for: .seconds(1))
+        let recorder = Process()
+        recorder.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        recorder.arguments = ["-v", "-V", "48", "-x", args[i + 1]]
+        try? recorder.run()
+        await play(session, window: window)
+        print("[kore-demo] done")
+        recorder.interrupt()
+        recorder.waitUntilExit()
+    }
+
+    private static func play(_ session: MacSession, window: NSWindow) async {
+        let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
+        await pause(1)
 
         // The sidebar's nav row: the selected disc glides button to button.
         for route in [MacRoute.allNotes, .tasks, .chat, .graph, .today] {
@@ -86,8 +91,6 @@ enum MotionDemo {
         }
         session.go(.today)
         await pause(1.5)
-        print("[kore-demo] done")
-        exit(0)
     }
 
     private static func pause(_ seconds: Double) async {

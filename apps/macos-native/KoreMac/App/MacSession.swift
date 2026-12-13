@@ -19,6 +19,8 @@ enum MacRoute: Hashable {
     case canvas(String)
     case memory
     case insights
+    /// Notes deleted anywhere that Kore Cloud still keeps.
+    case trash
     /// An Obsidian base (`.base`) and the view a link named.
     case base(String, String?)
     /// A PDF, web page or picture in the vault, read as a page.
@@ -69,6 +71,8 @@ final class MacSession {
     /// The open page's text as typed, for the inspector (outline, words).
     var liveText = ""
     var livePath = ""
+    /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
+    var versionPreview: VersionPreview?
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar") }
     }
@@ -221,6 +225,7 @@ final class MacSession {
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
         case .insights: "Insights"
+        case .trash: "Recently deleted"
         case .base(let path, _): BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)

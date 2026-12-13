@@ -68,9 +68,10 @@ jobs:
           note.write_text("---\n" + head + text[4:] if text.startswith("---\n") else "---\n" + head + "---\n" + text)
           PY
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES \
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES \
+              -KoreMotionDemo "$PWD/shots/motion.mov" \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
-          for i in $(seq 1 180); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          for i in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
       - name: Motion demo (screen recording)
@@ -80,13 +81,6 @@ jobs:
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           [ -n "$app" ] || exit 0
           mkdir -p shots
-          screencapture -v -V 45 -x shots/motion.mov & rec=$!
-          sleep 2
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreMotionDemo -KoreDemoChat YES \
-              -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > demo.pid )
-          for i in $(seq 1 60); do sleep 1; kill -0 $(cat demo.pid) 2>/dev/null || break; done
-          kill $(cat demo.pid) 2>/dev/null || true
-          wait $rec || true
           ls -la shots/motion.mov || exit 0
           avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
           f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov

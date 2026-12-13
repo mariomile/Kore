@@ -57,9 +57,24 @@ enum NoteGit {
     }
 }
 
-/// "History" in the rail: the five newest versions; a click opens the
-/// versions window on that one.
+/// "History" in the rail: with Kore Cloud on, its Versions (every device,
+/// every agent); otherwise the vault's Git history.
 struct NoteHistorySection: View {
+    let path: String
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        if session.cloud?.connected == true || VersionsDemo.on {
+            CloudVersionsSection(path: path)
+        } else {
+            GitHistorySection(path: path)
+        }
+    }
+}
+
+/// The note's Git history: the five newest versions; a click opens the
+/// versions window on that one.
+private struct GitHistorySection: View {
     let path: String
     @Environment(VaultStore.self) private var store
     @State private var versions: [NoteVersion] = []

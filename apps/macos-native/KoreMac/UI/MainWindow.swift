@@ -226,6 +226,7 @@ struct PageView: View {
         case .canvas(let path): CanvasPage(path: path).id(path)
         case .memory: MemoryPage()
         case .insights: InsightsPage()
+        case .trash: TrashPage()
         case .base(let path, let view): BaseDatabasePage(path: path, view: view).id(path)
         case .file(let path): FilePage(path: path).id(path)
         case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)

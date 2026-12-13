@@ -8,6 +8,7 @@ struct DailyPage: View {
     let day: Date
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @State private var handle = EditorHandle()
 
     var body: some View {
         let path = store.daily.path(for: day)
@@ -17,6 +18,7 @@ struct DailyPage: View {
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
                   onText: { text in session.livePath = path; session.liveText = text },
+                  handle: handle,
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
@@ -34,6 +36,11 @@ struct DailyPage: View {
                 }
             }
             .animation(MacTokens.swift, value: session.showsMonth)
+            .overlay {
+                if let preview = session.versionPreview, preview.path == path {
+                    NoteVersionView(preview: preview) { text in handle.rewrite { _ in text } }
+                }
+            }
     }
 }
 

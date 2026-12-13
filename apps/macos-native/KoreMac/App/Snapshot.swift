@@ -65,6 +65,23 @@ extension MacSession {
             try? await Task.sleep(for: .milliseconds(1800))
             if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-month.png")) }
             showsMonth = false
+            if VersionsDemo.on, let note, let store {
+                // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1200))
+                let current = (try? store.vault.read(note)) ?? ""
+                let entries = NoteVersions.timeline(history: VersionsDemo.history(path: note, current: current), current: current,
+                                                    devices: VersionsDemo.devices, me: VersionsDemo.me)
+                if entries.count > 2 {
+                    versionPreview = VersionPreview(path: note, entry: entries[2], previous: entries[3].source)
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-versions.png")) }
+                    versionPreview = nil
+                }
+                go(.trash)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
+            }
             if let note, let summary = store?.notes.first(where: { $0.path == note }) {
                 // The rail's "Ask about this note", as a press leaves it.
                 go(.note(note))
@@ -134,6 +151,10 @@ extension MacSession {
         UserDefaults.standard.set(false, forKey: MacGlass.key)
         backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
+        // The motion demo last, recorded from here: a second launch on the
+        // runner never got a window, and its ticks would change the shots.
+        NSApp.appearance = nil
+        await MotionDemo.runIfAsked(self, window: window)
         NSApp.terminate(nil)
     }
 

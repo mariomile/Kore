@@ -37,6 +37,8 @@ struct Sidebar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
+            SidebarTrashRow()
+                .padding(.horizontal, MacTokens.space2)
             if let reading = store.firstReadShown {
                 // The first read of a big vault: lists still filling never read as frozen.
                 HStack(spacing: MacTokens.space2) {

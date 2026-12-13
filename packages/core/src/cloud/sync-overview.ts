@@ -90,6 +90,11 @@ export interface SyncControls {
   setPrimary(primary: SyncPrimary): Promise<void>
   confirmDeletions(): Promise<void>
   startPairing(): Promise<PairingCode>
+  /**
+   * Take another device off Kore Cloud (its key stops working); null when
+   * this app can't (only the owner's Mac removes devices).
+   */
+  removeDevice: ((id: string) => Promise<void>) | null
   /** Ask Kore Cloud for the device list again (it also refreshes by itself). */
   refreshDevices(): void
   connectLink(app: AgentApp): Promise<ConnectLink>

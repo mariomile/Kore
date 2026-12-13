@@ -64,6 +64,8 @@ final class MacSession {
     init() {
         // Claude Code joins the models before the chat reads its saved choice.
         HostEngines.all = [ClaudeCodeEngine.host, CodexEngine.host]
+        // Kore Cloud never deletes a note from this Mac's side without the user's yes.
+        DeletionHold.always = true
         chat = ChatController()
         defer { watchKoreApp() }
         let args = ProcessInfo.processInfo.arguments

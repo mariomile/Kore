@@ -8,7 +8,8 @@ import Foundation
 ///
 /// Kept in Application Support, never in the vault: a small index file,
 /// rewritten once per sync, and one file per agreed text, written only when
-/// that note changes. Losing it is safe: the next sync starts from the feed.
+/// that note changes. Losing it is safe: the next sync starts from the feed,
+/// infers no deletion, and asks before trashing many notes here.
 final class CloudSyncState {
     struct Entry: Codable {
         var version: Int
@@ -26,6 +27,10 @@ final class CloudSyncState {
     private struct Index: Codable {
         var cursor = 0
         var notes: [String: Entry] = [:]
+        /// Changes that arrived while their file could not be read (not
+        /// downloaded, not UTF-8): applied again on the next sync, never lost
+        /// behind the cursor. Optional: older indexes have none.
+        var deferred: [String: CloudChange]?
     }
 
     private let folder: URL
@@ -54,7 +59,19 @@ final class CloudSyncState {
     init(folder: URL) {
         self.folder = folder
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("base"), withIntermediateDirectories: true)
-        index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: folder.appendingPathComponent("index.json")))) ?? Index()
+        let file = folder.appendingPathComponent("index.json")
+        if let data = try? Data(contentsOf: file) {
+            if let decoded = try? JSONDecoder().decode(Index.self, from: data) {
+                index = decoded
+            } else {
+                // Unreadable: kept aside to look at, and sync starts fresh (safe, see above).
+                try? FileManager.default.moveItem(at: file, to: folder.appendingPathComponent("index.unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+                print("[kore-native] Kore Cloud sync record unreadable, starting fresh")
+                index = Index()
+            }
+        } else {
+            index = Index()
+        }
     }
 
     var cursor: Int { index.cursor }
@@ -63,9 +80,10 @@ final class CloudSyncState {
 
     func entry(_ path: String) -> Entry? { index.notes[path] }
 
+    /// Nil when the agreed text is gone too: an empty base would make every
+    /// line look new on both sides.
     func synced(_ path: String) -> Synced? {
-        guard let entry = index.notes[path] else { return nil }
-        let source = (try? String(contentsOf: baseFile(path), encoding: .utf8)) ?? ""
+        guard let entry = index.notes[path], let source = try? String(contentsOf: baseFile(path), encoding: .utf8) else { return nil }
         return Synced(version: entry.version, modifiedMs: entry.modifiedMs, source: source)
     }
 
@@ -74,10 +92,29 @@ final class CloudSyncState {
         dirty = true
     }
 
-    func remember(_ path: String, version: Int, source: String, modifiedMs: Int64) {
+    /// Throws when the agreed text can't be kept: the sync stops and runs
+    /// again, rather than go on with a base that isn't there.
+    func remember(_ path: String, version: Int, source: String, modifiedMs: Int64) throws {
+        try source.write(to: baseFile(path), atomically: true, encoding: .utf8)
         index.notes[path] = Entry(version: version, modifiedMs: modifiedMs)
-        try? source.write(to: baseFile(path), atomically: true, encoding: .utf8)
         dirty = true
+    }
+
+    /// Keeps a change to apply once its file can be read (a newer one for the same note replaces it).
+    func deferChange(_ change: CloudChange) {
+        var deferred = index.deferred ?? [:]
+        if let kept = deferred[change.path], kept.seq > change.seq { return }
+        deferred[change.path] = change
+        index.deferred = deferred
+        dirty = true
+    }
+
+    /// The deferred changes, oldest first, removed: each is applied or deferred again.
+    func takeDeferred() -> [CloudChange] {
+        guard let deferred = index.deferred, !deferred.isEmpty else { return [] }
+        index.deferred = nil
+        dirty = true
+        return deferred.values.sorted { $0.seq < $1.seq }
     }
 
     /// The same agreed text, now at this mtime: launch scans skip the file.
@@ -99,6 +136,16 @@ final class CloudSyncState {
         set {
             let flag = folder.appendingPathComponent("holding-deletions")
             if newValue { try? Data().write(to: flag, options: .atomic) } else { try? FileManager.default.removeItem(at: flag) }
+        }
+    }
+
+    /// The pause the last sync ended on, which the user's yes answers: kept
+    /// on disk so a yes after a relaunch confirms what was shown, no more.
+    var lastPause: CloudSyncEngine.Paused? {
+        get { (try? Data(contentsOf: folder.appendingPathComponent("last-pause.json"))).flatMap { try? JSONDecoder().decode(CloudSyncEngine.Paused.self, from: $0) } }
+        set {
+            let file = folder.appendingPathComponent("last-pause.json")
+            if let newValue, let data = try? JSONEncoder().encode(newValue) { try? data.write(to: file, options: .atomic) } else { try? FileManager.default.removeItem(at: file) }
         }
     }
 

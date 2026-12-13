@@ -22,9 +22,17 @@ const SHORT = 'Body first, with no title line.\n'
 const LONG = `${'A sentence of a book of highlights. '.repeat(1400)}\n`
 
 /** A pane as NotePane builds one: the editor inside the element that arrives whole. */
-function Pane({ open, content = SHORT }: { open: boolean; content?: string }): ReactElement {
+function Pane({
+  open,
+  content = SHORT,
+  className,
+}: {
+  open: boolean
+  content?: string
+  className?: string
+}): ReactElement {
   return (
-    <div data-testid="pane" {...arrivesWhole}>
+    <div data-testid="pane" className={className} {...arrivesWhole}>
       {open ? (
         <NoteEditor initialContent={content}>
           <NoteInlineTitle title="Reading list" indexedName={null} rename={null} />
@@ -104,6 +112,20 @@ describe('NoteArrival', () => {
 
     expect(tasks).toEqual([['editor'], ['title']])
     expect(noteArrived).toHaveBeenCalledExactlyOnceWith(pane.element())
+  })
+
+  it('settles a note page in as it shows, never while it is held back', async () => {
+    const view = await render(<Pane open={false} className="kore-note-entrance" />)
+    const element = pane.element()
+    const entrances: string[] = []
+    new MutationObserver(() => {
+      entrances.push(getComputedStyle(element).animationName)
+    }).observe(element, { attributeFilter: ['data-note-arriving'] })
+
+    await view.rerender(<Pane open className="kore-note-entrance" />)
+    await expect.element(title).toHaveTextContent('Reading list')
+
+    expect(entrances).toEqual(['none', 'kore-page-enter-a'])
   })
 
   it('lets go of a pane whose editor left before it arrived', async () => {

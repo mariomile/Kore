@@ -118,7 +118,11 @@ export function SingleNoteView({
           against it (Plan 28). */}
       <ScrollVeil scrollElement={scrollElement} />
       {/* Below `md` the margin the rail floats in doesn't exist. */}
-      <NoteOutlineRail scope={rootRef} className="right-1.5 hidden md:block" />
+      <NoteOutlineRail
+        scope={rootRef}
+        trackCurrent={shown !== false}
+        className="right-1.5 hidden md:block"
+      />
     </div>
   )
 }

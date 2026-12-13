@@ -22,6 +22,9 @@ struct CollectionPage: View {
             }
             Spacer(minLength: 0)
         }
+        // The page never widens the window's columns: wide views scroll inside it.
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
         .onAppear {
             guard state == nil else { return }
             let vault = store.vault, type = type
@@ -44,16 +47,32 @@ struct CollectionPage: View {
                     .font(MacTokens.font(MacTokens.textBase, .semibold))
                     .foregroundStyle(MacTokens.text)
             }
-            HStack(spacing: MacTokens.space2) {
-                ViewTabs(state: state, type: type)
-                Spacer(minLength: MacTokens.space2)
-                CollectionTools(state: state, type: type, query: $query, searching: $searching) { create(state, values: [:]) }
+            // Tabs and tools on one line when they fit, the tools below the
+            // tabs when the page is narrow (as Kore wraps them).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: MacTokens.space2) {
+                    tabs(state)
+                    Spacer(minLength: MacTokens.space4)
+                    tools(state)
+                }
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    tabs(state)
+                    tools(state)
+                }
             }
         }
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, MacTokens.space6)
         .padding(.top, MacTokens.space5)
         .padding(.bottom, MacTokens.space3)
+    }
+
+    private func tabs(_ state: TypeViewState) -> some View {
+        ViewTabs(state: state, type: type).fixedSize()
+    }
+
+    private func tools(_ state: TypeViewState) -> some View {
+        CollectionTools(state: state, type: type, query: $query, searching: $searching) { create(state, values: [:]) }.fixedSize()
     }
 
     // MARK: The view
@@ -180,7 +199,7 @@ private struct ViewTab: View {
     var body: some View {
         HStack(spacing: MacTokens.space2) {
             KoreIcon(name: view.view.icon, size: 14)
-            Text(view.name).font(MacTokens.font(MacTokens.textSm, selected ? .medium : .regular)).lineLimit(1)
+            Text(view.name).font(MacTokens.font(MacTokens.textSm, selected ? .medium : .regular)).lineLimit(1).fixedSize()
             if selected && closable {
                 Button(action: close) {
                     KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
@@ -508,6 +527,7 @@ private struct CollectionTable: View {
     static let rowHeight: CGFloat = 38
 
     var body: some View {
+        GeometryReader { frame in
         ScrollView([.horizontal, .vertical]) {
             VStack(alignment: .leading, spacing: 0) {
                 line {
@@ -558,6 +578,9 @@ private struct CollectionTable: View {
                 .frame(height: Self.rowHeight)
             }
             .padding(.bottom, MacTokens.space6)
+            // A 2-D scroll view centres what is smaller than it: pin the table top-left.
+            .frame(minWidth: frame.size.width, minHeight: frame.size.height, alignment: .topLeading)
+        }
         }
     }
 

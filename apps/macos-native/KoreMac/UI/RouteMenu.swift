@@ -28,6 +28,7 @@ struct RouteFileItems: View {
     var body: some View {
         if let url {
             Divider()
+            ShareLink(item: url) { Text("Share…") }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()

@@ -85,7 +85,7 @@ final class MacSession {
         // Kore Cloud never deletes a note from this Mac's side without the user's yes.
         DeletionHold.always = true
         chat = ChatController()
-        defer { watchKoreApp() }
+        defer { watchKoreApp(); MacSession.current = self }
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-KoreVaultPath"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1], isDirectory: true), remember: false)
@@ -94,6 +94,10 @@ final class MacSession {
             open(URL(fileURLWithPath: path, isDirectory: true), remember: false)
         }
     }
+
+    /// The app's one session, for the system's ways in (Spotlight, Services,
+    /// Quick Entry, App Intents) that arrive outside the SwiftUI tree.
+    @MainActor static weak var current: MacSession?
 
     var vaultName: String { store?.vault.root.lastPathComponent ?? "Kore" }
 

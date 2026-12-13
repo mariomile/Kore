@@ -115,8 +115,13 @@ extension MacSession {
             if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
             showsWhatsNew = false
             try? await Task.sleep(for: .milliseconds(600))
+            QuickEntry.shared.show()
+            try? await Task.sleep(for: .milliseconds(1000))
+            if let panel = QuickEntry.shared.window { Self.capture(panel, to: dir.appendingPathComponent("\(mode)-quickentry.png")) }
+            QuickEntry.shared.close()
+            try? await Task.sleep(for: .milliseconds(400))
             // Settings (⌘,), its own window.
-            for page in ["sync", "ai", "agents"] {
+            for page in ["sync", "ai", "agents", "about"] {
                 UserDefaults.standard.set(page, forKey: "kore.mac.settingsPage")
                 NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
                 try? await Task.sleep(for: .milliseconds(1500))

@@ -62,6 +62,8 @@ final class MacSession {
     var showsQuickOpen = false
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
+    /// Settings, a card over the window as in Tauri (⌘,).
+    var showsSettings = false
     /// Daily zoomed out to its month.
     var showsMonth = false
     /// The row picked on a notes table, read in the rail's preview.
@@ -129,6 +131,10 @@ final class MacSession {
         Task {
             await store.load()
             resumeCloud()
+            // Granola and Readwise, the shared runner; the Kore app writes
+            // them itself while it is open.
+            ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false { ConnectorSync.shared.attach(store) }
         }
     }
 

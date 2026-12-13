@@ -34,7 +34,7 @@ enum MacTokens {
     static func ns(_ ink: Ink) -> NSColor {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return KoreAccent.ink(ink, accent: MacAppearance.accent, dark: isDark) ?? (isDark ? dark : light)[ink]!
+            return KoreAccent.ink(ink, accent: MacAppearance.accent, dark: isDark) ?? MacAppearance.schemeInks?[ink] ?? (isDark ? dark : light)[ink]!
         }
     }
 

@@ -1,45 +1,84 @@
 import SwiftUI
 
-/// Settings > Appearance (Tauri's appearance-section.tsx): theme, accent,
-/// note text size. Every change shows at once, in every open window.
+/// Settings > Appearance (Tauri's appearance-section.tsx): the theme style,
+/// the colour scheme, the accent and the text size, in one section. Every
+/// change shows at once, in every open window.
 struct AppearanceSettings: View {
     @AppStorage(MacAppearance.themeKey) private var theme = KoreTheme.system.rawValue
     @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
     @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
+    @AppStorage(MacGlass.key) private var glass = false
 
     var body: some View {
-        Section("Theme") {
-            LabeledContent("Appearance") {
-                let all = KoreTheme.allCases
-                PillToggle(options: all.map(\.label), selected: all.firstIndex { $0.rawValue == theme } ?? 0) {
-                    theme = all[$0].rawValue
+        SettingsSection("Appearance") {
+            SettingsField("Theme", "Changes Kore’s surfaces and materials as one coherent style.") {
+                StyleCards(glass: $glass)
+            }
+            SettingsField("Color scheme", "System follows your Mac’s appearance.") {
+                OptionCards(KoreTheme.allCases, selected: Binding(get: { theme }, set: {
+                    theme = $0
                     MacAppearance.applyTheme()
-                }
+                }), columns: 4, label: \.label, icon: { $0.icon })
             }
-            muted("System follows your Mac’s appearance.")
-        }
-        Section("Accent") {
-            AccentGrid(selected: accent) {
-                accent = $0.rawValue
-                MacAppearance.changed()
-            }
-            muted("The highlight colour for buttons, selection, links and today.")
-        }
-        Section("Text size") {
-            LabeledContent("Notes") {
-                let all = NoteTextSize.allCases
-                PillToggle(options: all.map(\.label), selected: all.firstIndex { $0.rawValue == textSize } ?? 1) {
-                    textSize = all[$0].rawValue
+            SettingsField("Accent color", "The highlight color for buttons, selection, and today’s date.") {
+                AccentGrid(selected: accent) {
+                    accent = $0.rawValue
                     MacAppearance.changed()
                 }
             }
-            muted("The reading size of the note editor.")
+            SettingsField("Text size", "The reading size of your notes.") {
+                OptionCards(NoteTextSize.allCases, selected: Binding(get: { textSize }, set: {
+                    textSize = $0
+                    MacAppearance.changed()
+                }), columns: 3, label: \.label)
+            }
+        }
+    }
+}
+
+/// Default or Liquid Glass, each card with a small picture of its shape.
+private struct StyleCards: View {
+    @Binding var glass: Bool
+
+    var body: some View {
+        HStack(spacing: MacTokens.space2) {
+            card(lit: !glass, label: "Default") {
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 2).fill(.primary.opacity(0.3)).frame(width: 12)
+                    RoundedRectangle(cornerRadius: 2).fill(.primary.opacity(0.15))
+                }
+                .padding(4)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary, lineWidth: 1))
+            } action: { glass = false }
+            card(lit: glass, label: "Liquid Glass") {
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 6).fill(.primary.opacity(0.25)).frame(width: 12)
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.4), lineWidth: 1)
+                }
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [.primary.opacity(0.25), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary, lineWidth: 1))
+            } action: { glass = true }
         }
     }
 
-    private func muted(_ text: String) -> some View {
-        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
+    private func card<Preview: View>(lit: Bool, label: String, @ViewBuilder preview: () -> Preview, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                preview().frame(width: 56, height: 32)
+                Text(label).font(MacTokens.font(MacTokens.textXs, .medium))
+            }
+            .foregroundStyle(lit ? MacTokens.accentSoftText : MacTokens.textSecondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(lit ? MacTokens.accentSoft : MacTokens.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(lit ? MacTokens.accent.opacity(0.7) : MacTokens.textMuted.opacity(0.18), lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(lit ? .isSelected : [])
+        .animation(MacTokens.swift, value: lit)
     }
 }
 
@@ -49,7 +88,7 @@ private struct AccentGrid: View {
     let pick: (KoreAccent) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 10), count: 8), alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 12), count: 16), alignment: .leading, spacing: 10) {
             ForEach(KoreAccent.allCases) { accent in
                 Swatch(accent: accent, lit: accent.rawValue == selected) { pick(accent) }
             }

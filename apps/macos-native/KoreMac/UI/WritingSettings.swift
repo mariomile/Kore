@@ -16,7 +16,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.weekStartKey) private var weekStart = WeekStart.monday.rawValue
 
     var body: some View {
-        Section("Editor") {
+        SettingsSection("Editor") {
             SettingsField("Markdown syntax", "How literal markdown characters (**, `, etc.) are displayed while editing.") {
                 OptionCards(MarkdownMarks.allCases, selected: $marks, label: \.label, detail: \.detail)
             }
@@ -39,17 +39,15 @@ struct WritingSettings: View {
         .onChange(of: spellCheck) { _, _ in MacAppearance.changed() }
         .onChange(of: quickEntry) { _, on in QuickEntry.shared.setEnabled(on) }
 
-        Section("Date & time") {
+        SettingsSection("Date & time") {
             SettingsField("Date format", "The style for dates shown throughout Kore, including daily note titles.") {
-                OptionCards(DateStyle.allCases, selected: $dateStyle, label: { DateDisplay.full(.now, $0) }, detail: { _ in nil })
+                SettingsMenu(selection: $dateStyle, options: DateStyle.allCases.map { ($0.rawValue, DateDisplay.full(.now, $0)) })
             }
-            LabeledRow("Start week on", "The first day shown in calendars.") {
-                let all = WeekStart.allCases
-                PillToggle(options: all.map(\.label), selected: all.firstIndex { $0.rawValue == weekStart } ?? 1) { weekStart = all[$0].rawValue }
+            SettingsField("Start week on", "The first day shown in calendars.") {
+                SettingsMenu(selection: $weekStart, options: WeekStart.allCases.map { ($0.rawValue, $0.label) })
             }
-            LabeledRow("Time format", "How times are shown throughout Kore: 8:22pm or 20:22.") {
-                let all = TimeStyle.allCases
-                PillToggle(options: all.map(\.label), selected: all.firstIndex { $0.rawValue == timeStyle } ?? 0) { timeStyle = all[$0].rawValue }
+            SettingsField("Time format", "How times are shown throughout Kore: 8:22pm or 20:22.") {
+                SettingsMenu(selection: $timeStyle, options: TimeStyle.allCases.map { ($0.rawValue, $0.label) })
             }
         }
         .onChange(of: dateStyle) { _, _ in MacAppearance.changed() }
@@ -74,27 +72,39 @@ private struct DailyNotesSettings: View {
     @State private var loaded = false
 
     var body: some View {
-        Section("Daily notes") {
+        SettingsSection("Daily notes") {
             if let store = session.store {
                 let problem = DailyLayout.problem(folder: folder, format: format)
-                LabeledRow("Folder", "Where daily notes live. Empty means the vault root.") {
-                    TextField("Vault root", text: $folder).textFieldStyle(.roundedBorder).frame(width: 220)
+                let changed = folder != store.daily.folder || format != store.daily.format
+                HStack(spacing: 6) {
+                    KoreIcon(name: "CalendarDays", size: 14)
+                    Text(store.daily.source.label).font(MacTokens.font(MacTokens.textXs))
                 }
-                LabeledRow("File name", "YYYY, MM, DD, MMMM, dddd and the rest of Obsidian’s date tokens. A / makes a subfolder.") {
-                    TextField("YYYY-MM-DD", text: $format).textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced)).frame(width: 220)
+                .foregroundStyle(MacTokens.textMuted)
+                .padding(.horizontal, MacTokens.space4).padding(.top, 14)
+                LabeledRow("Folder", "Where daily notes live. Empty means the vault root.") {
+                    SettingsTextField(placeholder: "Vault root", text: $folder)
+                }
+                LabeledRow("File name", "YYYY, MM, DD, MMMM, dddd and the rest of Obsidian’s date tokens.") {
+                    SettingsTextField(placeholder: "YYYY-MM-DD", text: $format, mono: true)
                 }
                 HStack(spacing: MacTokens.space2) {
-                    Text(problem ?? failure ?? "\(store.daily.source.label). Today: \(store.daily.path(for: .now))")
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle((problem ?? failure) == nil ? MacTokens.textMuted : MacTokens.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    if store.daily.source == .custom {
-                        Button("Use what Kore finds") { apply(nil, store) }
+                    if let message = problem ?? failure {
+                        Text(message).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.warning)
+                    } else {
+                        Text("Today → \(store.daily.path(for: .now))")
+                            .font(.system(size: 11, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
                     }
-                    Button("Save") { apply(folder, store) }
-                        .disabled(problem != nil || (folder == store.daily.folder && format == store.daily.format))
+                    Spacer()
+                    if changed {
+                        SettingsButton(title: "Save", kind: .primary, disabled: problem != nil) { apply(folder, store) }
+                    } else if store.daily.source == .custom {
+                        SettingsButton(title: "Use what Kore finds") { apply(nil, store) }
+                    } else {
+                        Text("/ makes a subfolder").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                    }
                 }
+                .padding(.horizontal, MacTokens.space4).padding(.bottom, 14).padding(.top, 2)
             } else {
                 SettingsNote("Open a vault to set where its daily notes live.")
             }
@@ -130,30 +140,16 @@ private struct TemplatesSettings: View {
     @State private var name = ""
 
     var body: some View {
-        Section("Note templates") {
+        SettingsSection("Note templates") {
             if let store = session.store {
-                if templates.isEmpty {
-                    SettingsNote("No templates yet. A template is a note in your templates folder; type / in a note to use one.")
-                } else {
-                    ForEach(templates) { template in
-                        HStack(spacing: MacTokens.space2) {
-                            KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textMuted)
-                            Text(template.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
-                            Spacer()
-                            Button("Rename") { name = template.title; renaming = template }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Rename \(template.title)")
-                            Button("Delete") { deleting = template }
-                                .buttonStyle(.borderless)
-                                .foregroundStyle(MacTokens.destructive)
-                                .accessibilityLabel("Delete \(template.title)")
+                SettingsField("Note templates", "Markdown files in your vault’s templates/ folder, inserted from the / menu in a note.") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(templates) { template in
+                            TemplateRow(template: template, rename: { name = template.title; renaming = template }, delete: { deleting = template })
                         }
+                        SettingsButton(title: "New template", icon: "Plus") { name = ""; renaming = NoteTemplates.Entry(path: "", title: "") }
+                            .padding(.top, templates.isEmpty ? 0 : MacTokens.space2)
                     }
-                }
-                HStack {
-                    SettingsNote("Markdown files in your vault’s templates folder. Type / in a note to insert one.")
-                    Spacer()
-                    Button("New template") { name = ""; renaming = NoteTemplates.Entry(path: "", title: "") }
                 }
                 .task(id: store.revision) { templates = NoteTemplates.list(in: store.vault) }
             } else {
@@ -170,6 +166,27 @@ private struct TemplatesSettings: View {
             Button("Delete", role: .destructive) { if let deleting { Task { await remove(deleting) } } }
         } message: {
             Text("“\(deleting?.title ?? "")” moves to the Trash. Notes made from it keep their text.")
+        }
+    }
+
+    private struct TemplateRow: View {
+        let template: NoteTemplates.Entry
+        let rename: () -> Void
+        let delete: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textMuted)
+                Text(template.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                Spacer()
+                StripButton(icon: "Pencil", help: "Rename \(template.title)", action: rename)
+                StripButton(icon: "Close", help: "Delete \(template.title)", action: delete)
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .onHover { hovering = $0 }
         }
     }
 
@@ -195,136 +212,59 @@ private struct TemplatesSettings: View {
     }
 }
 
-// MARK: Settings building blocks
-
-/// A setting with its title and one line on what it does, the control under them.
-struct SettingsField<Control: View>: View {
-    let title: String
-    let detail: String
-    @ViewBuilder let control: Control
-
-    init(_ title: String, _ detail: String, @ViewBuilder control: () -> Control) {
-        self.title = title
-        self.detail = detail
-        self.control = control()
-    }
+/// Tauri's settings select: a bordered menu button showing the chosen value.
+struct SettingsMenu: View {
+    @Binding var selection: String
+    let options: [(String, String)]
+    var width: CGFloat = 176
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
-                SettingsNote(detail)
+        Menu {
+            ForEach(options, id: \.0) { value, label in
+                Button(label) { selection = value }
             }
-            control
+        } label: {
+            HStack {
+                Text(options.first { $0.0 == selection }?.1 ?? selection)
+                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: 4)
+                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+            }
+            .padding(.horizontal, 10)
+            .frame(width: width, height: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 
-/// A setting with its control on the right.
-struct LabeledRow<Control: View>: View {
-    let title: String
-    let detail: String?
-    @ViewBuilder let control: Control
-
-    init(_ title: String, _ detail: String? = nil, @ViewBuilder control: () -> Control) {
-        self.title = title
-        self.detail = detail
-        self.control = control()
-    }
+/// Tauri's settings input: a bordered field on the page surface.
+struct SettingsTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    var mono = false
+    var width: CGFloat = 240
+    var secure = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: MacTokens.space4) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
-                if let detail { SettingsNote(detail) }
-            }
-            Spacer(minLength: MacTokens.space4)
-            control
-        }
-    }
-}
-
-/// An on/off setting (Tauri's SettingsSwitchField).
-struct SettingsSwitch: View {
-    let title: String
-    let detail: String
-    @Binding var isOn: Bool
-
-    init(_ title: String, _ detail: String, isOn: Binding<Bool>) {
-        self.title = title
-        self.detail = detail
-        self._isOn = isOn
-    }
-
-    var body: some View {
-        LabeledRow(title, detail) {
-            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
-        }
-    }
-}
-
-struct SettingsNote: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Tauri's option cards: one rounded card per choice, its name and a line on
-/// what it does; the chosen one is lit in the accent.
-struct OptionCards<Option: Identifiable & RawRepresentable>: View where Option.RawValue == String {
-    let options: [Option]
-    @Binding var selected: String
-    let label: (Option) -> String
-    let detail: (Option) -> String?
-
-    init(_ options: [Option], selected: Binding<String>, label: @escaping (Option) -> String, detail: @escaping (Option) -> String?) {
-        self.options = options
-        self._selected = selected
-        self.label = label
-        self.detail = detail
-    }
-
-    var body: some View {
-        HStack(spacing: MacTokens.space2) {
-            ForEach(options) { option in
-                Card(label: label(option), detail: detail(option), lit: option.rawValue == selected) { selected = option.rawValue }
+        Group {
+            if secure {
+                SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted))
+            } else {
+                TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted))
             }
         }
-    }
-
-    private struct Card: View {
-        let label: String
-        let detail: String?
-        let lit: Bool
-        let action: () -> Void
-        @State private var hovering = false
-
-        var body: some View {
-            Button(action: action) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(lit ? MacTokens.accent : MacTokens.text)
-                        .lineLimit(1).minimumScaleFactor(0.85)
-                    if let detail {
-                        Text(detail).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, MacTokens.space3)
-                .padding(.vertical, MacTokens.space2)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                    .fill(lit ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : MacTokens.surfaceApp))
-                .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                    .strokeBorder(lit ? MacTokens.accent.opacity(0.55) : .clear, lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .accessibilityAddTraits(lit ? .isSelected : [])
-            .animation(MacTokens.swift, value: lit)
-        }
+            .textFieldStyle(.plain)
+            .font(mono ? .system(size: 13, design: .monospaced) : MacTokens.font(MacTokens.textSm))
+            .foregroundStyle(MacTokens.text)
+            .padding(.horizontal, 10)
+            .frame(width: width, height: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.22), lineWidth: 1))
     }
 }

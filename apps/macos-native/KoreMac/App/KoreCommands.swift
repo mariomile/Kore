@@ -5,6 +5,10 @@ struct KoreCommands: Commands {
     let session: MacSession
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { withAnimation(MacTokens.swift) { session.showsSettings = true } }
+                .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Updates.shared.check() }
                 .disabled(!Updates.shared.available)

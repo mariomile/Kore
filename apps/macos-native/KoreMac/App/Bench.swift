@@ -12,6 +12,11 @@ struct Bench {
     let store: VaultStore
     let window: NSWindow
     private var samples: [String: [Double]] = [:]
+    /// The last timeToShow's part before the frame: the app's own work
+    /// (main thread, the page built and the text in), apart from drawing,
+    /// which on the runner's GPU-less VM is software and slow for everyone.
+    final class Split { var ready = 0.0 }
+    private let split = Split()
 
     static func runIfAsked(_ session: MacSession) async {
         let args = ProcessInfo.processInfo.arguments
@@ -77,6 +82,7 @@ struct Bench {
             let snippet = snippet(of: path)
             let ms = await timeToShow(snippet) { session.newTab(.note(path)) }
             record("noteOpen", ms)
+            record("noteOpenReady", split.ready)
             tabs.append((session.tabs[session.active].id, path))
             await settle()
         }
@@ -84,12 +90,14 @@ struct Bench {
         for (id, path) in tabs.reversed() {
             let ms = await timeToShow(snippet(of: path)) { session.select(id) }
             record("tabSwitch", ms)
+            record("tabSwitchReady", split.ready)
             await settle()
         }
         // Huge note open: away and back, so each sample builds it anew.
         let hugeSnippet = snippet(of: huge)
         for path in plain.prefix(3) {
             record("hugeNoteOpen", await timeToShow(hugeSnippet) { session.go(.note(huge)) })
+            record("hugeNoteOpenReady", split.ready)
             await settle()
             _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
             await settle()
@@ -238,6 +246,7 @@ struct Bench {
             }
             try? await Task.sleep(for: .milliseconds(1))
         }
+        split.ready = (CACurrentMediaTime() - t0) * 1000
         await nextFrame()
         return (CACurrentMediaTime() - t0) * 1000
     }

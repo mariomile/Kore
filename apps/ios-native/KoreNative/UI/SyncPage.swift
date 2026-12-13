@@ -12,6 +12,8 @@ struct SyncPage: View {
 
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
+    @Environment(VaultSession.self) private var session
+    @State private var moving = false
 
     @State private var fleet: CloudDevices?
     @State private var typed = ""
@@ -151,6 +153,20 @@ struct SyncPage: View {
                         }
                         .padding(.top, Tokens.space1)
                         .accessibilityIdentifier("sync-held-paths")
+                    }
+                    if cloud.status == .needsDeviceVault {
+                        Button {
+                            moving = true
+                            do { try session.moveCloudToDevice() } catch { self.error = error.localizedDescription }
+                            moving = false
+                        } label: {
+                            Text("Move notes to this iPhone").font(.inter(14, .semibold)).frame(minHeight: 44).padding(.horizontal, Tokens.space2)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(Color(token: Tokens.accent))
+                        .disabled(moving)
+                        .padding(.top, Tokens.space2)
+                        .accessibilityIdentifier("sync-move-to-device")
                     }
                     if overview?.pausedDeletion != nil {
                         Button(role: .destructive) { confirmCloudDeletions = true } label: {
@@ -326,7 +342,7 @@ struct SyncPage: View {
         connecting = true
         defer { connecting = false }
         do {
-            try await cloud.connect(link: link)
+            try await session.connectCloud(link: link)
             typed = ""
         } catch {
             self.error = error.localizedDescription
@@ -478,6 +494,8 @@ private struct SyncOverview {
         case .synced(let date): self.init(tone: .inSync, lastChangeAt: date)
         case .offline(let message): self.init(tone: .offline, message: message)
         case .failed(let message): self.init(tone: .error, message: message)
+        case .needsDeviceVault:
+            self.init(tone: .paused, message: "This vault is in iCloud Drive, which Kore Cloud doesn’t sync: iOS can take notes off this iPhone at any time. Move your notes to this iPhone and Kore Cloud fills them in. The iCloud folder stays as it is.")
         case .paused(let held):
             switch held {
             case .incoming(let deleted, let tracked):

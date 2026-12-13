@@ -10,6 +10,8 @@ struct VaultsScreen: View {
     @State private var pending: String?
     @State private var error: String?
     @State private var creating: VaultEntry.Storage?
+    /// With Kore Cloud on, iCloud vaults are listed but closed (VaultSession refuses them too).
+    @State private var cloudOn = KoreCloudSync.isOn
 
     private var storage: VaultSession.Storage { session.storage }
     private var busy: Bool { pending != nil }
@@ -29,14 +31,14 @@ struct VaultsScreen: View {
                     }
                     .frame(minHeight: 44)
                 } else {
-                    ForEach(storage.icloud) { row($0) }
-                    if storage.documents != nil {
+                    ForEach(storage.icloud) { row($0, closed: cloudOn) }
+                    if storage.documents != nil, !cloudOn {
                         newRow(.icloud)
                     }
                 }
             } header: { SectionTitle(text: "iCloud Drive") } footer: {
                 if !storage.resolving {
-                    Text(storage.documents == nil ? "iCloud Drive isn’t available on this device." : "Syncs with Kore on your other devices.")
+                    Text(cloudOn ? "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud." : storage.documents == nil ? "iCloud Drive isn’t available on this device." : "Syncs with Kore on your other devices.")
                         .font(.inter(13))
                 }
             }
@@ -67,7 +69,7 @@ struct VaultsScreen: View {
         .accessibilityIdentifier("vaults")
     }
 
-    private func row(_ vault: VaultEntry) -> some View {
+    private func row(_ vault: VaultEntry, closed: Bool = false) -> some View {
         let selected = session.entry?.id == vault.id
         return Button {
             guard !busy, !selected else { return }
@@ -79,8 +81,8 @@ struct VaultsScreen: View {
             }
         } label: {
             HStack(spacing: Tokens.space3) {
-                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                Text(vault.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: closed ? Tokens.textMuted : Tokens.textSecondary))
+                Text(vault.name).foregroundStyle(Color(token: closed ? Tokens.textMuted : Tokens.text)).lineLimit(1)
                 Spacer(minLength: 0)
                 if pending == vault.id {
                     ProgressView()
@@ -91,7 +93,7 @@ struct VaultsScreen: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .disabled(busy && pending != vault.id)
+        .disabled((busy && pending != vault.id) || (closed && !selected))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -123,8 +125,10 @@ struct NewVaultSheet: View {
     @State private var pending = false
     @State private var error: String?
 
+    private let cloudOn = KoreCloudSync.isOn
+
     init(storage: VaultEntry.Storage) {
-        _kind = State(initialValue: storage)
+        _kind = State(initialValue: KoreCloudSync.isOn ? .device : storage)
     }
 
     private var existing: [VaultEntry] { kind == .icloud ? session.storage.icloud : session.storage.device }
@@ -150,8 +154,8 @@ struct NewVaultSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .disabled(pending)
-                        Text(kind == .icloud
+                        .disabled(pending || cloudOn)
+                        Text(cloudOn ? "Kore Cloud is on, so new vaults stay on this iPhone." : kind == .icloud
                              ? (icloudAvailable ? "Syncs with Kore on your other devices." : "iCloud Drive isn’t available on this device.")
                              : "Notes stay on this device.")
                             .font(.inter(13))

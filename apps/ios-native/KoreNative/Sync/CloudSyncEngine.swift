@@ -55,7 +55,7 @@ actor CloudSyncEngine {
     private var agentWrites: [AgentWrite] = []
 
     init(access: CloudAccess, vault: Vault) {
-        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access))
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access, vault: vault.root))
     }
 
     init(cloud: CloudNotesAPI, vault: Vault, state: CloudSyncState) {

@@ -45,6 +45,8 @@ struct SyncStatusLine: Equatable {
             self.init(.synced, "Synced", "Updated \(date.formatted(.relative(presentation: .named)))")
         case .paused:
             self.init(.review, "Needs review", "Nothing has been deleted.")
+        case .needsDeviceVault:
+            self.init(.review, "Needs review", "Move your notes to this iPhone to sync them.")
         case .failed(let message):
             self.init(.error, "Needs attention", message)
         case .offline(let message):
@@ -97,7 +99,7 @@ enum SyncRow {
     static func need(_ status: KoreCloudSync.Status) -> Need? {
         switch status {
         case .offline: .offline
-        case .paused: .paused
+        case .paused, .needsDeviceVault: .paused
         case .failed: .error
         case .off, .syncing, .synced: nil
         }

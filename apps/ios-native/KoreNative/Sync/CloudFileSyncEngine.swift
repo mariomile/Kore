@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// What file sync remembers: the file feed's cursor and, per attachment, the
@@ -22,10 +21,9 @@ final class CloudFileState {
     private var index: Index
     private var dirty = false
 
-    init(for access: CloudAccess) {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KoreCloud", isDirectory: true)
-            .appendingPathComponent(SHA256.hash(data: Data((access.url + "|" + access.deviceId).utf8)).map { String(format: "%02x", $0) }.joined(), isDirectory: true)
+    /// Beside the notes' state of the same vault (CloudSyncState.folder).
+    init(for access: CloudAccess, vault: URL) {
+        let folder = CloudSyncState.folder(for: access, vault: vault)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("files.json")
         index = (try? JSONDecoder().decode(Index.self, from: Data(contentsOf: file))) ?? Index()
@@ -107,7 +105,7 @@ actor CloudFileSyncEngine {
     }
 
     init(access: CloudAccess, vault: Vault) {
-        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudFileState(for: access))
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudFileState(for: access, vault: vault.root))
     }
 
     /// Pull Kore Cloud's file changes, find what changed here, push it.

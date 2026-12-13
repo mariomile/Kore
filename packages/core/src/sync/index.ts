@@ -92,6 +92,7 @@ export {
   AGENT_INK_WINDOW_MS,
   agentInkFrom,
   agentInkSummary,
+  awayRuns,
   agentTouches,
   type AgentTouch,
   loadRecentActivity,
@@ -110,6 +111,7 @@ export {
 export {
   gitUndoPreview,
   undoSitting,
+  undoSittings,
   type UndoConflictReason,
   type UndoPreview,
   type UndoSittingOptions,

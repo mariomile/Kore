@@ -1,13 +1,21 @@
-import { useState, type ReactElement } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { format } from 'date-fns'
-import { agentInkSummary, type InkedSitting } from '@kore/core'
+import { agentInkSummary, awayRuns, type InkedSitting } from '@kore/core'
 import { UndoSittingDialog } from '@/components/activity/undo-sitting-dialog'
 import { AgentAvatar } from '@/components/agent-presence/agent-avatar'
 import { CheckCircle, Eye, Undo } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useAgentInk } from '@/hooks/use-agent-ink'
+import { useMemoryKitFolder } from '@/hooks/use-memory-kit'
 import { keepAgentRuns } from '@/lib/agent-ink-kept'
 import { formatTimeOfDay } from '@/lib/dates'
+import { ownerLastWrote } from '@/lib/owner-last-wrote'
 import { useToday } from '@/lib/use-today'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -15,13 +23,28 @@ import { useRouter } from '@/routing/router'
 
 /**
  * Agent ink's digest over today's daily note: what agents did since you
- * last worked, one sentence per agent, with the way to look (Activity), to
- * keep it all (the marks on its lines go too) or, for a single run, to undo
- * it. Shows nothing when no agent worked since.
+ * last wrote in Kore, one sentence per agent, with the way to look
+ * (Activity), to keep it all (the marks on its lines go too) or to undo one
+ * agent's work. Shows nothing when no agent worked since.
  */
 export function AwayCard({ className }: { className?: string }): ReactElement | null {
-  const { away } = useAgentInk()
+  const { sittings, ownerCommitMs } = useAgentInk()
+  const lastWrote = useSyncExternalStore(ownerLastWrote.subscribe, ownerLastWrote.get)
+  const kit = useMemoryKitFolder()
+  const away = useMemo(
+    () => awayRuns(sittings, lastWrote ?? ownerCommitMs, kit),
+    [sittings, lastWrote, ownerCommitMs, kit],
+  )
   return away.length === 0 ? null : <Card away={away} className={className} />
+}
+
+/** The away runs per agent, in the order agents last worked. */
+function byAgent(away: readonly InkedSitting[]): [string, InkedSitting[]][] {
+  const agents = new Map<string, InkedSitting[]>()
+  for (const sitting of away) {
+    agents.set(sitting.author.name, [...(agents.get(sitting.author.name) ?? []), sitting])
+  }
+  return [...agents]
 }
 
 function Card({
@@ -35,12 +58,11 @@ function Card({
   const { graph } = useGraph()
   const { settings } = useSettings()
   const today = useToday()
-  const [undoing, setUndoing] = useState(false)
-  const agents = [...new Set(away.map((sitting) => sitting.author.name))]
+  const [undoing, setUndoing] = useState<[string, InkedSitting[]] | null>(null)
+  const agents = byAgent(away)
   const startMs = Math.min(...away.map((sitting) => sitting.startMs))
   const time = formatTimeOfDay(new Date(startMs), settings.timeFormat)
   const since = format(startMs, 'yyyy-MM-dd') === today ? time : `yesterday ${time}`
-  const single = away.length === 1 ? away[0]! : null
 
   return (
     <div className={className}>
@@ -50,7 +72,7 @@ function Card({
       >
         <header className="flex items-center gap-2 text-xs text-text-muted">
           <span className="flex -space-x-1">
-            {agents.map((agent) => (
+            {agents.map(([agent]) => (
               <AgentAvatar key={agent} agent={agent} size="xs" working={false} />
             ))}
           </span>
@@ -70,20 +92,39 @@ function Card({
             <CheckCircle aria-hidden />
             Keep
           </Button>
-          {single !== null && graph !== null ? (
-            <Button variant="outline" size="sm" onClick={() => setUndoing(true)}>
+          {graph === null ? null : agents.length === 1 ? (
+            <Button variant="outline" size="sm" onClick={() => setUndoing(agents[0]!)}>
               <Undo aria-hidden />
               Undo
             </Button>
-          ) : null}
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="sm">
+                    <Undo aria-hidden />
+                    Undo
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start" sideOffset={6} className="min-w-40">
+                {agents.map((entry) => (
+                  <DropdownMenuItem key={entry[0]} onClick={() => setUndoing(entry)}>
+                    <AgentAvatar agent={entry[0]} size="xs" working={false} />
+                    {entry[0]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </section>
-      {undoing && single !== null && graph !== null ? (
+      {undoing !== null && graph !== null ? (
         <UndoSittingDialog
-          sitting={single}
-          authorName={single.author.name}
+          sittings={undoing[1]}
+          authorName={undoing[0]}
           generation={graph.generation}
-          onClose={() => setUndoing(false)}
+          onClose={() => setUndoing(null)}
         />
       ) : null}
     </div>

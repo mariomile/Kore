@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.210.0
+
+- Shipped #989 Kore Cloud paused mass deletion stays paused until confirmed (Worker 0.8.4).
+
 ## 2026-12-13 — 0.209.0
 
 - Shipped #988 iPhone Notes home lists every unpinned type.

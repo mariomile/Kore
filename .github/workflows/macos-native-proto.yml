@@ -73,6 +73,25 @@ jobs:
           for i in $(seq 1 180); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
+      - name: Motion demo (screen recording)
+        if: always()
+        working-directory: apps/macos-native
+        run: |
+          app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+          [ -n "$app" ] || exit 0
+          mkdir -p shots
+          screencapture -v -V 45 -x shots/motion.mov & rec=$!
+          sleep 2
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreMotionDemo -KoreDemoChat YES \
+              -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > demo.pid )
+          for i in $(seq 1 60); do sleep 1; kill -0 $(cat demo.pid) 2>/dev/null || break; done
+          kill $(cat demo.pid) 2>/dev/null || true
+          wait $rec || true
+          ls -la shots/motion.mov || exit 0
+          avconvert --source shots/motion.mov --preset Preset960x540 --output shots/motion.mp4 --replace || true
+          f=shots/motion.mp4; [ -s "$f" ] || f=shots/motion.mov
+          ls -la "$f"
+          echo "VIDEO-BEGIN $(basename "$f")"; base64 -i "$f" | tr -d '\n'; echo; echo "VIDEO-END"
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
         working-directory: apps/macos-native

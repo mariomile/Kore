@@ -21,6 +21,10 @@ import { PUSH_BATCH } from './upload'
  *   and does nothing else.
  * - **The first sync compares the whole disk**, whether it is a pull or a
  *   reconcile, so nothing changed while the engine was away is missed.
+ * - **A file the OS took off the disk is still there.** A listing entry
+ *   marked `placeholder` (iCloud Drive keeps only its name until it is
+ *   opened) counts as present and is never pushed, so eviction can never read
+ *   as a deletion; only the watcher reporting the file itself can.
  *
  * What a path's write looks like, how a lost race settles and how a remote
  * change lands are the kind's own: it supplies them as a {@link PathSyncKind}.
@@ -92,8 +96,11 @@ export interface PathSyncKind<
 > {
   /** Whether a watcher-reported path belongs to this kind. */
   accepts(path: string): boolean
-  /** Every local path that may sync, with its mtime (for scans). */
-  list(): Promise<readonly { path: string; modifiedMs: number }[]>
+  /**
+   * Every local path that may sync, with its mtime (for scans);
+   * `placeholder` when only its name is on this disk (iCloud eviction).
+   */
+  list(): Promise<readonly { path: string; modifiedMs: number; placeholder?: boolean }[]>
   /** What this device would send for `path` now, or undefined when nothing. */
   outgoing(path: string, hint: Hint | undefined): Promise<Out | undefined>
   pathOf(out: Out): string
@@ -108,6 +115,12 @@ export interface PathSyncKind<
   changes(cursor: number, limit: number): Promise<PathFeedPage<Change> | null>
   /** Whether `change` removes the path from this device. */
   isRemoval(change: Change): boolean
+  /**
+   * Whether a removal of a path this device never agreed on would still take
+   * a file off this disk (a device joining trashes what Kore Cloud deleted),
+   * so the mass-deletion guard counts it too. Absent: never.
+   */
+  removesUntracked?(change: Change): Promise<boolean>
   /** Heard once per page, before any of it lands. Must not throw. */
   beforeApply?(changes: readonly Change[]): Promise<void>
   /** Apply one remote change to disk and memory. */
@@ -167,13 +180,20 @@ export function createPathSync<
   const pending = new Map<string, Hint | undefined>()
   let tail: Promise<void> = Promise.resolve()
   let stopped = false
-  let confirmed = false
+  /** The direction of the pause the user said yes to, while that yes is being carried out. */
+  let confirmed: Paused['direction'] | null = null
   let paused: Paused | null = null
   const deletionHold = createDeletionHold()
   /** Set while Kore Cloud has no feed for this kind: when to ask again. */
   let offUntil: number | null = null
   /** Whether the disk was compared with Kore Cloud since the feed answered. */
   let scanned = false
+  /**
+   * Paths the last listing found evicted (name only, bytes in iCloud): never
+   * pushed, since reading one may find nothing, until the watcher reports
+   * the path itself (it came back, or the user really deleted it).
+   */
+  const evicted = new Set<string>()
 
   async function known(): Promise<Map<string, Synced>> {
     synced ??= await state.all()
@@ -236,6 +256,9 @@ export function createPathSync<
   }
 
   async function pushPending(): Promise<void> {
+    if (paused?.direction === 'incoming') {
+      return // nothing goes up while an incoming wipe waits: this disk is not settled yet
+    }
     const taken = [...pending]
     pending.clear()
     try {
@@ -254,13 +277,14 @@ export function createPathSync<
 
   async function pushEntries(entries: readonly [string, Hint | undefined][]): Promise<void> {
     let outs: Out[] = []
-    await eachParallel(entries, parallel, async ([path, hint]) => {
+    const present = entries.filter(([path]) => !evicted.has(path))
+    await eachParallel(present, parallel, async ([path, hint]) => {
       const out = await kind.outgoing(path, hint)
       if (out !== undefined) {
         outs.push(out)
       }
     })
-    if (!confirmed) {
+    if (confirmed !== 'outgoing') {
       const tracked = (await known()).size
       const { send, held } = deletionHold.split(outs, (out) => kind.isDeletion(out), tracked)
       if (held.length > 0) {
@@ -283,7 +307,7 @@ export function createPathSync<
       const retries: Out[] = []
       for (let start = 0; start < outs.length; start += PUSH_BATCH) {
         const batch = outs.slice(start, start + PUSH_BATCH)
-        const response = await kind.push(batch, confirmed)
+        const response = await kind.push(batch, confirmed === 'outgoing')
         refused.push(...heldPaths(response.results))
         if (response.paused !== undefined) {
           paused = { state: 'paused', direction: 'outgoing', ...response.paused, paths: refused }
@@ -306,6 +330,10 @@ export function createPathSync<
   /** Returns false while Kore Cloud has no feed for this kind. */
   async function pullAll(): Promise<boolean> {
     let cursor = await state.cursor()
+    // A wipe split over many pages is still one wipe: removals add up over
+    // the whole pull, against what this device tracked when it began.
+    let removed = 0
+    let trackedAtStart: number | null = null
     for (;;) {
       const page = await kind.changes(cursor, PAGE)
       if (page === null) {
@@ -314,19 +342,33 @@ export function createPathSync<
       }
       offUntil = null
       const records = await known()
-      const removing = page.changes
-        .filter((change) => kind.isRemoval(change) && records.has(change.path))
-        .map((change) => change.path)
-      if (!confirmed && isMassDeletion(removing.length, records.size)) {
+      const removing: string[] = []
+      let untracked = 0
+      for (const change of page.changes) {
+        if (!kind.isRemoval(change)) {
+          continue
+        }
+        if (records.has(change.path)) {
+          removing.push(change.path)
+        } else if ((await kind.removesUntracked?.(change)) === true) {
+          removing.push(change.path)
+          untracked += 1
+        }
+      }
+      // Files this disk holds but never agreed on count as tracked too.
+      trackedAtStart ??= records.size
+      trackedAtStart += untracked
+      if (confirmed !== 'incoming' && isMassDeletion(removed + removing.length, trackedAtStart)) {
         paused = {
           state: 'paused',
           direction: 'incoming',
-          deleted: removing.length,
-          tracked: records.size,
+          deleted: removed + removing.length,
+          tracked: trackedAtStart,
           paths: removing,
         }
         return true
       }
+      removed += removing.length
       await kind.beforeApply?.(page.changes)
       // A feed holds one entry per path, so its changes apply in any order.
       await eachParallel(page.changes, parallel, (change) => kind.apply(change))
@@ -341,8 +383,13 @@ export function createPathSync<
   async function scan(): Promise<void> {
     const records = await known()
     const onDisk = new Set<string>()
+    evicted.clear()
     for (const file of await kind.list()) {
       onDisk.add(file.path)
+      if (file.placeholder === true) {
+        evicted.add(file.path)
+        continue
+      }
       if (records.get(file.path)?.modifiedMs !== file.modifiedMs) {
         store.queue(file.path)
       }
@@ -370,6 +417,7 @@ export function createPathSync<
     localChanged(paths) {
       for (const path of paths) {
         if (kind.accepts(path)) {
+          evicted.delete(path)
           store.queue(path)
         }
       }
@@ -382,14 +430,25 @@ export function createPathSync<
       }),
     pull: () => serial(() => sync(false)),
     reconcile: () => serial(() => sync(true)),
+    // The yes covers the pause the user saw, in that direction only.
     confirmDeletions: () =>
       serial(async () => {
-        confirmed = true
-        deletionHold.release()
+        const shown = paused?.direction ?? null
+        if (shown === null) {
+          return
+        }
+        confirmed = shown
         try {
+          if (shown === 'outgoing') {
+            // The approved deletions go first, so a pause that the pull may
+            // raise next (the other direction) cannot hold them back again.
+            deletionHold.release()
+            paused = null
+            await pushPending()
+          }
           await sync(false)
         } finally {
-          confirmed = false
+          confirmed = null
         }
       }),
     stop() {

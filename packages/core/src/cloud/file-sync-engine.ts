@@ -42,8 +42,11 @@ export type CloudFileState = CloudPathState<SyncedFile>
 
 /** The disk side, scoped by the host to the open vault. */
 export interface CloudFileDisk {
-  /** Every attachment that may sync, with its mtime and size. */
-  list(): Promise<{ path: string; modifiedMs: number; size: number }[]>
+  /**
+   * Every attachment that may sync, with its mtime and size; `placeholder`
+   * when only its name is on this disk (evicted to iCloud).
+   */
+  list(): Promise<{ path: string; modifiedMs: number; size: number; placeholder?: boolean }[]>
   /** Mtime and size as last seen (listing, watcher), or null when it does not exist. */
   stat(path: string): { modifiedMs: number; size: number } | null
   read(path: string): Promise<Uint8Array<ArrayBuffer> | null>
@@ -120,6 +123,9 @@ export function createFileSync(options: FileSyncOptions): FileSync {
           ),
         changes: (cursor, limit) => cloud.fileChanges(cursor, limit),
         isRemoval: (change) => change.hash === null,
+        // A joining device trashes a file Kore Cloud deleted even with no agreed bytes.
+        removesUntracked: async (change) =>
+          options.role === 'device' && disk.stat(change.path) !== null,
 
         /** What this device would send for `path` now (its blob already uploaded). */
         async outgoing(path) {

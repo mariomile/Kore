@@ -1,0 +1,260 @@
+import AppKit
+import SwiftUI
+
+/// Speed against Tauri: `-KoreBench <file.json>` runs the scenarios of
+/// Tauri's performance gate (apps/desktop/e2e/perf-gate.mjs) on the same
+/// `?seed=obsidian` vault, written to disk, and writes the medians. Each
+/// time runs from the action to the frame after the change is on screen
+/// (the window drawn), as the gate's `paintedWhen`. Never on in normal use.
+@MainActor
+struct Bench {
+    let session: MacSession
+    let store: VaultStore
+    let window: NSWindow
+    private var samples: [String: [Double]] = [:]
+
+    static func runIfAsked(_ session: MacSession) async {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-KoreBench"), i + 1 < args.count else { return }
+        let out = URL(fileURLWithPath: args[i + 1])
+        // The list read: launch → every note listed.
+        var waited = 0
+        while session.store?.loaded != true, waited < 600_000 {
+            try? await Task.sleep(for: .milliseconds(10)); waited += 10
+        }
+        let listed = Self.sinceLaunch()
+        guard let store = session.store,
+              let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else {
+            print("[kore-bench] no vault or window"); exit(1)
+        }
+        NSApp.activate()
+        let visible = window.screen?.visibleFrame ?? .zero
+        window.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1440, visible.width), height: min(900, visible.height)), display: true)
+        try? await Task.sleep(for: .seconds(3))
+        var bench = Bench(session: session, store: store, window: window)
+        bench.record("startupList", listed)
+        await bench.run()
+        let result: [String: Any] = [
+            "notes": store.notes.count,
+            "metrics": bench.samples.mapValues { values in ["median": Self.median(values), "p95": Self.percentile(values, 0.95), "values": values] },
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: out)
+            print("[kore-bench] " + (String(data: data, encoding: .utf8) ?? ""))
+        }
+        exit(0)
+    }
+
+    private mutating func record(_ metric: String, _ ms: Double) {
+        samples[metric, default: []].append(ms)
+        print("[kore-bench] \(metric) \(String(format: "%.1f", ms))")
+    }
+
+    // MARK: Scenarios (perf-gate.mjs, in its order)
+
+    private mutating func run() async {
+        let files = Self.markdown(in: store.vault.root)
+        let plain = files.filter { $0.path.hasPrefix("Knowledge/") }.map(\.path).sorted().prefix(5)
+        let bySize = files.sorted { $0.size > $1.size }
+        guard bySize.count >= 2 else { return }
+        let huge = bySize[0].path, long = bySize[1].path
+        print("[kore-bench] huge \(huge) (\(bySize[0].size) B), long \(long) (\(bySize[1].size) B)")
+
+        // Note open: a fresh note in a new tab each sample, as the gate's links do.
+        var tabs: [(MacTab.ID, String)] = []
+        for path in plain {
+            let snippet = snippet(of: path)
+            let ms = await timeToShow(snippet) { session.newTab(.note(path)) }
+            record("noteOpen", ms)
+            tabs.append((session.tabs[session.active].id, path))
+            await settle()
+        }
+        // Tab switch: back through those tabs.
+        for (id, path) in tabs.reversed() {
+            let ms = await timeToShow(snippet(of: path)) { session.select(id) }
+            record("tabSwitch", ms)
+            await settle()
+        }
+        // Huge note open: away and back, so each sample builds it anew.
+        let hugeSnippet = snippet(of: huge)
+        for path in plain.prefix(3) {
+            record("hugeNoteOpen", await timeToShow(hugeSnippet) { session.go(.note(huge)) })
+            await settle()
+            _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+            await settle()
+        }
+        await typing(long, keystroke: "keystroke", save: "saveBlock")
+        await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
+        await noteScroll(huge)
+        await listScroll()
+    }
+
+    /// Typing at human speed, three bursts: each key's time to the drawn
+    /// frame; then the longest main-thread block in the quiet after.
+    private mutating func typing(_ path: String, keystroke: String, save: String?) async {
+        let snippet = snippet(of: path)
+        _ = await timeToShow(snippet) { session.go(.note(path)) }
+        await settle()
+        guard let text = visibleTextViews().first(where: { $0.string.contains(snippet) }) else { return }
+        let start = (text.string as NSString).range(of: snippet).location
+        window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: start, length: 0))
+        let typed = "the quick brown fox "
+        for _ in 0..<3 {
+            var keys: [Double] = []
+            for character in typed {
+                guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, characters: String(character),
+                                                   charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: 0) else { continue }
+                let t0 = CACurrentMediaTime()
+                window.sendEvent(event)
+                await nextFrame()
+                keys.append((CACurrentMediaTime() - t0) * 1000)
+                try? await Task.sleep(for: .milliseconds(90))
+            }
+            record(keystroke, Self.median(keys))
+            let block = await longestBlock(for: 3)
+            if let save { record(save, block) }
+        }
+        let saved = (try? String(contentsOf: store.vault.url(for: path), encoding: .utf8))?.contains(typed.trimmingCharacters(in: .whitespaces)) == true
+        print("[kore-bench] typed into \(path) saved=\(saved)")
+    }
+
+    /// Long note scroll with the caret in it: three passes of 30 steps of
+    /// 120 pt, down then up; each pass's 95th percentile frame.
+    private mutating func noteScroll(_ path: String) async {
+        let snippet = snippet(of: path)
+        _ = await timeToShow(snippet) { session.go(.note(path)) }
+        await settle()
+        guard let text = visibleTextViews().first(where: { $0.string.contains(snippet) }), let scroll = text.enclosingScrollView else { return }
+        window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: (text.string as NSString).range(of: snippet).location, length: 0))
+        await scrollPasses(scroll, metric: "noteScrollFrame", step: 120, turn: true)
+    }
+
+    /// All notes, the 5,000-row list: Kore Native's heaviest scroll (Tauri's
+    /// daily stream has no twin here yet).
+    private mutating func listScroll() async {
+        session.go(.allNotes)
+        try? await Task.sleep(for: .seconds(2))
+        let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !($0.documentView is NSTextView) && !$0.isHiddenOrHasHiddenAncestor }
+        guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
+        await scrollPasses(scroll, metric: "listScrollFrame", step: 400, turn: false)
+    }
+
+    private mutating func scrollPasses(_ scroll: NSScrollView, metric: String, step: CGFloat, turn: Bool) async {
+        let clip = scroll.contentView
+        for pass in 0..<3 {
+            var frames: [Double] = []
+            let delta = turn && pass % 2 == 1 ? -step : step
+            for _ in 0..<30 {
+                let t0 = CACurrentMediaTime()
+                let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(maxY, max(0, clip.bounds.minY + delta))))
+                scroll.reflectScrolledClipView(clip)
+                await nextFrame()
+                frames.append((CACurrentMediaTime() - t0) * 1000)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            record(metric, Self.percentile(frames, 0.95))
+            try? await Task.sleep(for: .milliseconds(1500))
+        }
+    }
+
+    // MARK: Probes
+
+    /// From `action` to the drawn frame that shows `snippet` in a visible editor.
+    private func timeToShow(_ snippet: String, _ action: () -> Void) async -> Double {
+        let t0 = CACurrentMediaTime()
+        action()
+        let deadline = t0 + 20
+        while CACurrentMediaTime() < deadline {
+            await Task.yield()
+            window.contentView?.layoutSubtreeIfNeeded()
+            if visibleTextViews().contains(where: { $0.string.contains(snippet) }) { break }
+            try? await Task.sleep(for: .microseconds(500))
+        }
+        await nextFrame()
+        return (CACurrentMediaTime() - t0) * 1000
+    }
+
+    /// Lets pending SwiftUI and AppKit work land, then draws the window and
+    /// commits it: the frame the user sees.
+    private func nextFrame() async {
+        await Task.yield()
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        CATransaction.flush()
+    }
+
+    /// The longest time the main thread was busy in the next `seconds`.
+    private func longestBlock(for seconds: Double) async -> Double {
+        let tick = 0.004
+        var last = CACurrentMediaTime(), worst = 0.0
+        let end = last + seconds
+        while CACurrentMediaTime() < end {
+            try? await Task.sleep(for: .milliseconds(4))
+            let now = CACurrentMediaTime()
+            worst = max(worst, now - last - tick)
+            last = now
+        }
+        return max(0, worst * 1000)
+    }
+
+    private func settle() async { try? await Task.sleep(for: .milliseconds(1500)) }
+
+    private func visibleTextViews() -> [NSTextView] {
+        Self.all(NSTextView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor && $0.window != nil }
+    }
+
+    /// The gate's `snippetOf`: the first plain words of the body.
+    private func snippet(of path: String) -> String {
+        let text = (try? String(contentsOf: store.vault.url(for: path), encoding: .utf8)) ?? ""
+        let body = text.replacingOccurrences(of: #"^---\n[\s\S]*?\n---\n"#, with: "", options: .regularExpression)
+        let pattern = try! NSRegularExpression(pattern: #"^(?:- )?([A-Z][a-z]+(?: [a-z]+){3})"#, options: .anchorsMatchLines)
+        let ns = body as NSString
+        guard let match = pattern.firstMatch(in: body, range: NSRange(location: 0, length: ns.length)) else { return String(body.prefix(20)) }
+        return ns.substring(with: match.range(at: 1))
+    }
+
+    // MARK: Helpers
+
+    private static func all<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
+        guard let view else { return [] }
+        return ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { all(type, in: $0) }
+    }
+
+    private static func markdown(in root: URL) -> [(path: String, size: Int)] {
+        let keys: [URLResourceKey] = [.fileSizeKey]
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        let prefix = root.standardizedFileURL.path + "/"
+        var found: [(String, Int)] = []
+        for case let url as URL in walker where url.pathExtension == "md" {
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(prefix) else { continue }
+            found.append((String(path.dropFirst(prefix.count)), (try? url.resourceValues(forKeys: Set(keys)).fileSize) ?? 0))
+        }
+        return found
+    }
+
+    /// Milliseconds since this process started.
+    private static func sinceLaunch() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.size
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&mib, 4, &info, &size, nil, 0)
+        let start = info.kp_proc.p_un.__p_starttime
+        let began = Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+        return (Date().timeIntervalSince1970 - began) * 1000
+    }
+
+    static func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted.isEmpty ? 0 : sorted[(sorted.count - 1) / 2]
+    }
+
+    static func percentile(_ values: [Double], _ fraction: Double) -> Double {
+        let sorted = values.sorted()
+        return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * fraction))]
+    }
+}

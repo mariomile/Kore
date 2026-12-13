@@ -45,6 +45,7 @@ struct KoreMacApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Fonts.register()
+        MacAppearance.applyTheme()
     }
 
     private let services = KoreServices()
@@ -79,13 +80,16 @@ enum Fonts {
 /// What the window shows: the vault, or the first-run chooser.
 struct RootView: View {
     @Environment(MacSession.self) private var session
+    /// Bumped when the accent, note size or width changes, so every page
+    /// draws again with it.
+    @State private var look = 0
 
     var body: some View {
         Group {
             if let store = session.store {
                 MainWindow()
                     .environment(store)
-                    .id(store.vaultID)
+                    .id("\(store.vaultID)#\(look)")
             } else {
                 VaultChooser()
             }
@@ -93,5 +97,6 @@ struct RootView: View {
         .background(MacTokens.surface)
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
+        .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in look += 1 }
     }
 }

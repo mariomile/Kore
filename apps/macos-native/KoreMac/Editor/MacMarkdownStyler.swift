@@ -21,8 +21,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
 
-    static let bodySize = MacTokens.textBase
-    let body = MacTokens.inter(MacTokens.textBase)
+    /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
+    static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
+    let body = MacTokens.inter(MacMarkdownStyler.bodySize)
     private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacTokens.leadingRelaxed).rounded() - ceil(body.ascender - body.descender + body.leading))
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
@@ -288,7 +289,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let level = Self.headingLevel(raw) {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && line.location == (frontmatter.map(NSMaxRange) ?? 0) && level == 1
-            let size: CGFloat = isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]
+            let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
             let font = MacTokens.inter(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 : 4, spacing: 4)], range: content)

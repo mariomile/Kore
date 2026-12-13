@@ -121,7 +121,7 @@ extension MacSession {
             QuickEntry.shared.close()
             try? await Task.sleep(for: .milliseconds(400))
             // Settings (⌘,), its own window.
-            for page in ["sync", "ai", "agents", "about"] {
+            for page in ["sync", "ai", "agents", "appearance", "about"] {
                 UserDefaults.standard.set(page, forKey: "kore.mac.settingsPage")
                 NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -131,6 +131,38 @@ extension MacSession {
                 }
                 try? await Task.sleep(for: .milliseconds(400))
             }
+            // The link card: the note page, the card over its first [[link]].
+            if let note, let window {
+                go(.note(note))
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let text = Self.find(MacNoteTextView.self, in: window.contentView),
+                   let storage = text.textStorage, storage.length > 0 {
+                    var found: (String, NSRange)?
+                    storage.enumerateAttribute(.macLink, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                        if let target = value as? String, linkedNote(target) != nil { found = (target, range); stop.pointee = true }
+                    }
+                    if let (target, range) = found {
+                        let screen = text.firstRect(forCharacterRange: range, actualRange: nil)
+                        LinkPeek.shared.show(target, at: text.convert(window.convertFromScreen(screen), from: nil), in: text)
+                        try? await Task.sleep(for: .milliseconds(900))
+                        Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
+                        LinkPeek.shared.close()
+                    }
+                }
+            }
+            // Settings > Appearance at work: a teal accent and large note text.
+            UserDefaults.standard.set("teal", forKey: MacAppearance.accentKey)
+            UserDefaults.standard.set("large", forKey: MacAppearance.textSizeKey)
+            MacAppearance.changed()
+            go(.today)
+            try? await Task.sleep(for: .milliseconds(1500))
+            if let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 700 }) {
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-accent.png"))
+            }
+            UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey)
+            UserDefaults.standard.removeObject(forKey: MacAppearance.textSizeKey)
+            MacAppearance.changed()
+            try? await Task.sleep(for: .milliseconds(800))
         }
         // The Liquid Glass mock: the same pages with glass on, shot from the
         // screen (the desktop behind the window is part of the look).
@@ -171,6 +203,14 @@ extension MacSession {
     }
 
     /// A rectangle of the screen (AppKit coordinates), child windows included.
+    /// The first view of `type` under `view`.
+    static func find<T: NSView>(_ type: T.Type, in view: NSView?) -> T? {
+        guard let view, !view.isHidden else { return nil }
+        if let hit = view as? T { return hit }
+        for child in view.subviews { if let hit = find(type, in: child) { return hit } }
+        return nil
+    }
+
     static func capture(region: NSRect, to url: URL) {
         let height = NSScreen.screens.first?.frame.height ?? region.maxY
         let shot = Process()

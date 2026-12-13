@@ -21,7 +21,7 @@ struct TabStrip: View {
                         TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
-                    StripButton(icon: "Plus", help: "New tab  ⌘T") { session.newTab() }
+                    StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                 }
                 .padding(.horizontal, MacTokens.space1)
                 .animation(MacTokens.swift, value: session.active)
@@ -29,7 +29,7 @@ struct TabStrip: View {
             }
             .scrollIndicators(.never)
             Spacer(minLength: 0)
-            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⌥⌘I") { session.showsInspector.toggle() }
+            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.showsInspector.toggle() }
         }
         .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance)
     }
@@ -104,8 +104,13 @@ private struct TabPill: View {
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Close tab") { session.close(tab.id) }
-            Button("New tab") { session.newTab() }
+            Button("Close Tab") { session.close(tab.id) }
+            Button("Close Other Tabs") { session.closeOthers(tab.id) }
+                .disabled(session.tabs.count < 2)
+            Button("Duplicate Tab") { session.newTab(tab.route) }
+            Divider()
+            Button("New Tab") { session.newTab() }
+            RouteFileItems(route: tab.route)
         }
     }
 }

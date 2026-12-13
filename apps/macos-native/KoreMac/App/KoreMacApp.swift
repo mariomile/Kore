@@ -35,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = Updates.shared
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 

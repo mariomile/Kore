@@ -70,14 +70,17 @@ struct Sidebar: View {
                     case .folder:
                         SidebarRow(icon: "Folder", label: pin.label ?? (pin.target as NSString).lastPathComponent,
                                    active: session.route == .folder(pin.target)) { session.go(.folder(pin.target)) }
+                            .routeMenu(.folder(pin.target))
                     case .type:
                         let type = store.type(pin.target)
                         SidebarRow(icon: type?.symbol ?? "Layers", glyph: type?.glyph, label: pin.label ?? type?.name ?? pin.target,
                                    active: session.route == .type(pin.target)) { session.go(.type(pin.target)) }
+                            .routeMenu(.type(pin.target))
                     }
                 }
                 ForEach(pinnedNotes) { note in
                     SidebarRow(icon: "Note", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                        .routeMenu(.note(note.path))
                 }
             }
         }
@@ -89,6 +92,7 @@ struct Sidebar: View {
                 ForEach(store.types) { type in
                     SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
                                active: session.route == .type(type.key)) { session.go(.type(type.key)) }
+                        .routeMenu(.type(type.key))
                 }
             }
         }
@@ -101,6 +105,7 @@ struct Sidebar: View {
             FolderTree(parent: "", depth: 0, children: FolderTree.index(store.notes))
             ForEach(store.notes.filter { $0.folder.isEmpty }.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }) { note in
                 SidebarRow(icon: "", label: note.displayTitle, active: session.route == .note(note.path)) { session.go(.note(note.path)) }
+                    .routeMenu(.note(note.path))
             }
         }
     }
@@ -111,6 +116,7 @@ struct Sidebar: View {
             Shelf(title: "Tags") {
                 ForEach(Array(shown)) { tag in
                     SidebarRow(icon: "Hash", label: tag.tag, count: tag.count, active: session.route == .tag(tag.tag)) { session.go(.tag(tag.tag)) }
+                        .routeMenu(.tag(tag.tag))
                 }
             }
         }
@@ -127,9 +133,9 @@ private struct NavRow: View {
         HStack(spacing: MacTokens.space1) {
             button("Pencil", "Daily notes  ⌘D", active: session.route.isDaily) { session.go(.today) }
             button("Note", "All notes  ⌘⇧A", active: session.route == .allNotes || isNote) { session.go(.allNotes) }
-            button("Checklist", "Tasks  ⌘⇧T", active: session.route == .tasks) { session.go(.tasks) }
-            button("Chat", "Chat  ⌘⇧C", active: session.route == .chat) { session.go(.chat) }
-            button("Graph", "Graph  ⌘⇧G", active: session.route == .graph) { session.go(.graph) }
+            button("Checklist", "Tasks  ⌘T", active: session.route == .tasks) { session.go(.tasks) }
+            button("Chat", "Chat  ⌘J", active: session.route == .chat) { session.go(.chat) }
+            button("Graph", "Graph", active: session.route == .graph) { session.go(.graph) }
             Spacer()
         }
         .animation(MacTokens.swift, value: session.route)
@@ -298,7 +304,9 @@ private struct FolderBranch: View {
             if hasChildren { withAnimation(MacTokens.swift) { open = true } }
         }
         .contextMenu {
+            Button("Open in New Tab") { session.newTab(.folder(folder)) }
             if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+            RouteFileItems(route: .folder(folder))
         }
         if open && hasChildren {
             FolderTree(parent: folder, depth: depth + 1, children: children)
@@ -373,7 +381,7 @@ private struct VaultFooter: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help("Open another vault  ⌘⇧O")
+            .help("Open another vault")
             StripButton(icon: "Settings", help: "Settings  ⌘,") { openSettings() }
         }
     }

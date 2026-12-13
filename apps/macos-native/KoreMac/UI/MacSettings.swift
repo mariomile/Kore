@@ -45,6 +45,7 @@ struct MacSettings: View {
     @Environment(MacSession.self) private var session
     @AppStorage("kore.mac.settingsPage") private var page = Page.sync
     @AppStorage(MacGlass.key) private var glass = false
+    @State private var autoUpdate = Updates.shared.installsAutomatically
 
     var body: some View {
         HStack(spacing: 0) {
@@ -116,6 +117,18 @@ struct MacSettings: View {
                     }
                 }
                 muted("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
+            }
+            Section("Updates") {
+                Toggle("Install updates automatically", isOn: $autoUpdate)
+                    .toggleStyle(.switch)
+                    .disabled(!Updates.shared.available)
+                    .onChange(of: autoUpdate) { _, on in Updates.shared.installsAutomatically = on }
+                LabeledContent("New version") {
+                    Button("Check now") { Updates.shared.check() }.disabled(!Updates.shared.available)
+                }
+                muted(Updates.shared.available
+                    ? "Kore downloads new versions in the background and opens the new one the next time you start it."
+                    : "This build doesn’t update itself. Install the signed DMG from the Kore releases page.")
             }
             Section("Look") {
                 Toggle("Liquid Glass (preview)", isOn: $glass).toggleStyle(.switch)

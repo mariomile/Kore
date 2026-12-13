@@ -186,10 +186,16 @@ final class MacSession {
 
     // MARK: Tabs
 
-    /// ⌘T: a new tab on Today, after the one in front.
+    /// ⇧⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
         tabs.insert(MacTab(route: route), at: active + 1)
         active += 1
+    }
+
+    /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
+    func stepTab(_ by: Int) {
+        guard !tabs.isEmpty else { return }
+        active = (active + by + tabs.count) % tabs.count
     }
 
     func select(_ tab: MacTab.ID) {
@@ -205,6 +211,13 @@ final class MacSession {
     }
 
     func closeActiveTab() { close(tabs[active].id) }
+
+    /// Keeps one tab and closes the rest.
+    func closeOthers(_ tab: MacTab.ID) {
+        guard let kept = tabs.first(where: { $0.id == tab }) else { return }
+        tabs = [kept]
+        active = 0
+    }
 
     /// The label a tab shows: Tauri's titles (Daily notes, All notes, the
     /// note's title, the folder's name).

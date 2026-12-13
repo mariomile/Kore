@@ -16,6 +16,7 @@ const seams = vi.hoisted(() => ({
   flushOpenDocuments: vi.fn<() => Promise<void>>(async () => {}),
   flushSettings: vi.fn<() => Promise<void>>(async () => {}),
   flushBackup: vi.fn<() => Promise<void>>(async () => {}),
+  flushCloud: vi.fn<() => Promise<void>>(async () => {}),
 }))
 vi.mock('@kore/core', () => ({
   beginBackgroundTask: seams.beginBackgroundTask,
@@ -24,6 +25,7 @@ vi.mock('@kore/core', () => ({
 vi.mock('@/editor/open-documents', () => ({ flushOpenDocuments: seams.flushOpenDocuments }))
 vi.mock('@/lib/settings-flush', () => ({ flushSettings: seams.flushSettings }))
 vi.mock('@/lib/backup-flush', () => ({ flushBackup: seams.flushBackup }))
+vi.mock('@/lib/cloud-flush', () => ({ flushCloud: seams.flushCloud }))
 
 let visibility: DocumentVisibilityState
 let dispose: (() => void) | null = null
@@ -46,6 +48,7 @@ beforeEach(() => {
   seams.flushOpenDocuments.mockClear().mockImplementation(async () => {})
   seams.flushSettings.mockClear().mockImplementation(async () => {})
   seams.flushBackup.mockClear().mockImplementation(async () => {})
+  seams.flushCloud.mockClear().mockImplementation(async () => {})
 })
 
 afterEach(() => {
@@ -64,6 +67,21 @@ function goVisible(): void {
 }
 
 describe('installBackgroundFlush', () => {
+  it('sends the saved notes to Kore Cloud inside the protected window', async () => {
+    dispose = installBackgroundFlush()
+
+    goHidden()
+    await settleMicrotasks()
+
+    expect(seams.flushCloud).toHaveBeenCalledTimes(1)
+    expect(seams.flushOpenDocuments.mock.invocationCallOrder[0]).toBeLessThan(
+      seams.flushCloud.mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(seams.flushCloud.mock.invocationCallOrder[0]).toBeLessThan(
+      seams.endBackgroundTask.mock.invocationCallOrder[0] ?? 0,
+    )
+  })
+
   it('protects documents, settings, and the commit with one balanced assertion', async () => {
     dispose = installBackgroundFlush()
 

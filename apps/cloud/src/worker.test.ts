@@ -116,6 +116,25 @@ describe('Kore Cloud Worker', () => {
     expect(ok.status).toBe(200)
   })
 
+  it('keeps the text one app wrote when another app on the owner key replaces it', async () => {
+    const push = (source: string, baseVersion: number, client: string) =>
+      fetchWorker('/sync/push', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${KEY}`, 'x-kore-client': client },
+        body: JSON.stringify({ writes: [{ path: 'notes/two-apps.md', source, baseVersion }] }),
+      })
+    expect((await push('# One\n', 0, 'kore')).status).toBe(200)
+    expect((await push('# One more\n', 1, 'kore')).status).toBe(200)
+    expect((await push('# Two\n', 2, 'kore-native-mac')).status).toBe(200)
+    const history = (await (
+      await fetchWorker('/sync/history?path=notes/two-apps.md', {
+        headers: { authorization: `Bearer ${KEY}` },
+      })
+    ).json()) as { versions: { version: number }[] }
+    // Version 2 is kept although the writer (the owner) did not change.
+    expect(history.versions.map((entry) => entry.version)).toEqual([2, 1])
+  })
+
   it('answers MCP for the raw access key', async () => {
     const response = await rpc(
       {

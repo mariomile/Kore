@@ -92,18 +92,30 @@ describe('NoteStore', () => {
     expect((await store.changes(1, 10)).changes[0]).toMatchObject({ author: null, why: null })
   })
 
-  it('adds the reason column to a vault created before it', async () => {
+  it('adds the reason and device columns to a vault created before them', async () => {
     const d1 = fakeD1()
     d1.sqlite.exec(`CREATE TABLE notes (
       id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, title TEXT NOT NULL,
       tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
       seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
     )`)
+    d1.sqlite.exec(
+      `CREATE TRIGGER notes_snapshot BEFORE UPDATE OF version ON notes BEGIN SELECT 1; END`,
+    )
     const old = new NoteStore(d1.binding)
     await old.ensureSchema()
     await old.ensureSchema()
     await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
     expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
+    // The snapshot trigger that ignored the device is replaced by the one that doesn't.
+    const triggers = d1.sqlite
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'notes_snapshot%'`,
+      )
+      .all()
+    expect(triggers).toEqual([{ name: 'notes_snapshot_device' }])
+    await old.write({ path: 'n.md', source: '# B\n', baseVersion: 1, author: 'Grok', device: 'x' })
+    expect(await old.history('n.md', 10)).toHaveLength(1)
   })
 
   it('treats deleting a note that is already gone as done', async () => {
@@ -282,6 +294,43 @@ describe('NoteStore history', () => {
       [2, 'Grok', null],
       [1, null, 'Grok'],
     ])
+  })
+
+  it('always keeps the text another device replaces, even from the same writer', async () => {
+    await timed.write({
+      path: 'n.md',
+      source: '# From the Mac\n',
+      baseVersion: 0,
+      device: 'owner:kore',
+    })
+    await timed.write({
+      path: 'n.md',
+      source: '# Mac again\n',
+      baseVersion: 1,
+      device: 'owner:kore',
+    })
+    await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 2, device: 'device:phone' })
+    const versions = await timed.history('n.md', 50)
+    expect(versions.map((entry) => entry.version)).toEqual([2, 1])
+    expect((await timed.version(versions[0]?.id ?? 0))?.source).toBe('# Mac again\n')
+  })
+
+  it('forgets every kept version of a note deleted because it became private', async () => {
+    await timed.write({ path: 'n.md', source: '# Draft\n', baseVersion: 0 })
+    await timed.write({ path: 'n.md', source: '# Draft\n\nmore\n', baseVersion: 1, author: 'Grok' })
+    await timed.write({ path: 'keep.md', source: '# Keep\n', baseVersion: 0 })
+    await timed.write({ path: 'keep.md', source: null, baseVersion: 1 })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    // A stale purge loses the race: the note and its history stay.
+    expect(
+      await timed.write({ path: 'n.md', source: null, baseVersion: 1, purge: true }),
+    ).toMatchObject({
+      status: 'conflict',
+    })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    await timed.write({ path: 'n.md', source: null, baseVersion: 2, purge: true })
+    expect(await timed.history('n.md', 10)).toEqual([])
+    expect(await timed.trash(10)).toMatchObject([{ path: 'keep.md' }])
   })
 
   it('keeps a deleted note in the trash with the text it had, until it is restored', async () => {

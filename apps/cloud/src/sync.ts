@@ -11,7 +11,7 @@ import type { NoteStore, WriteRequest } from './store'
  * - `GET /sync/changes?since=<seq>&limit=<n>`: every write after `since`,
  *   oldest first, deletions as `source: null`. The client stores the last
  *   `seq` it applied and asks again while `more` is true.
- * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta? }] }`:
+ * - `POST /sync/push` with `{ writes: [{ path, source | null, baseVersion, meta?, purge? }] }`:
  *   compare-and-swap writes. `meta` is the note's title, tags and text as the
  *   app's own parser read them, which spares the Worker's CPU budget. Each comes back `ok` with its new version, or
  *   `conflict` with the note as it is now so the client keeps both sides,
@@ -19,7 +19,8 @@ import type { NoteStore, WriteRequest } from './store'
  *   Deletions that would make a mass deletion (the same rule as git sync,
  *   counted over the last hour so a wipe split across pushes is caught too)
  *   come back `rejected` and the response carries `paused`; the client asks
- *   the user and pushes again with `confirmDeletions: true`.
+ *   the user and pushes again with `confirmDeletions: true`. A deletion with
+ *   `purge: true` (the note became private) also forgets its kept versions.
  * - `GET /sync/history?path=<p>&limit=<n>`: a note's kept versions, newest first.
  * - `GET /sync/version?id=<id>`: one kept version with its text.
  * - `GET /sync/trash?limit=<n>`: deleted notes still kept, newest first. A
@@ -130,6 +131,8 @@ const writeSchema = z.object({
   source: z.string().nullable(),
   baseVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   meta: metaSchema.nullish(),
+  /** With a deletion: the note became private, so its history leaves too. */
+  purge: z.boolean().optional(),
 })
 
 const pushSchema = z.object({
@@ -142,7 +145,7 @@ interface ParsedPush {
   confirmDeletions: boolean
 }
 
-function parsePush(body: unknown): ParsedPush | string {
+function parsePush(body: unknown, device: string | null): ParsedPush | string {
   const parsed = pushSchema.safeParse(body)
   if (!parsed.success) {
     return z.prettifyError(parsed.error)
@@ -150,7 +153,7 @@ function parsePush(body: unknown): ParsedPush | string {
   const seen = new Set<string>()
   let unparsed = 0
   const writes: WriteRequest[] = []
-  for (const { path, source, baseVersion, meta } of parsed.data.writes) {
+  for (const { path, source, baseVersion, meta, purge } of parsed.data.writes) {
     if (seen.has(path)) {
       return `${path} appears twice in one push`
     }
@@ -158,7 +161,14 @@ function parsePush(body: unknown): ParsedPush | string {
     if (source !== null && (meta === undefined || meta === null)) {
       unparsed += 1
     }
-    writes.push({ path, source, baseVersion, meta: meta ?? undefined })
+    writes.push({
+      path,
+      source,
+      baseVersion,
+      meta: meta ?? undefined,
+      device,
+      purge: source === null && purge === true,
+    })
   }
   if (unparsed > MAX_UNPARSED_PUSH_WRITES) {
     return `at most ${MAX_UNPARSED_PUSH_WRITES} writes without meta per push`
@@ -231,14 +241,14 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
   }
 }
 
-async function push(request: Request, store: NoteStore): Promise<Response> {
+async function push(request: Request, store: NoteStore, device: string | null): Promise<Response> {
   let body: unknown
   try {
     body = await request.json()
   } catch {
     return badRequest('body is not JSON')
   }
-  const parsed = parsePush(body)
+  const parsed = parsePush(body, device)
   if (typeof parsed === 'string') {
     return badRequest(parsed)
   }
@@ -289,8 +299,15 @@ async function trash(url: URL, store: NoteStore): Promise<Response> {
   return json({ notes: await store.trash(limit) })
 }
 
-/** Handle `/sync/*` (already authenticated with the owner key). */
-export async function handleSync(request: Request, store: NoteStore): Promise<Response> {
+/**
+ * Handle `/sync/*` (already authenticated with the owner key or a device
+ * key). `device` names the device making the writes, for the history.
+ */
+export async function handleSync(
+  request: Request,
+  store: NoteStore,
+  device: string | null = null,
+): Promise<Response> {
   const url = new URL(request.url)
   if (request.method === 'GET') {
     switch (url.pathname) {
@@ -305,7 +322,7 @@ export async function handleSync(request: Request, store: NoteStore): Promise<Re
     }
   }
   if (url.pathname === '/sync/push' && request.method === 'POST') {
-    return await push(request, store)
+    return await push(request, store, device)
   }
   return json({ error: 'not found' }, 404)
 }

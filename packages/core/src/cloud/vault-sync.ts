@@ -70,20 +70,35 @@ export interface VaultCloudSyncOptions {
 
 export interface VaultCloudSync {
   confirmDeletions(): Promise<void>
+  /**
+   * Push every note saved so far, now: for the moments before the app may be
+   * suspended or quit (iPhone backgrounding, ⌘Q). Waits for the watcher to
+   * report the last saves first. Never throws.
+   */
+  flushNow(): Promise<void>
   stop(): void
 }
+
+/** How long the watcher takes to report a save (its debounce, 400 ms, plus margin). */
+export const WATCHER_SETTLE_MS = 600
 
 /** The engine's disk side for one vault session; mtimes come from listings and the watcher. */
 function vaultFiles(generation: number, mtimes: Map<string, number>): CloudSyncFiles {
   return {
     async list() {
-      const files = (await listFiles(generation)).filter(
-        (file) => file.placeholder !== true && isNotePath(file.path),
-      )
+      // Evicted notes stay in the listing, marked: the engine counts them as
+      // present (`path-sync.ts`), so iCloud taking bytes off the disk is never a deletion.
+      const files = (await listFiles(generation)).filter((file) => isNotePath(file.path))
       for (const file of files) {
-        mtimes.set(file.path, file.modifiedMs)
+        if (file.placeholder !== true) {
+          mtimes.set(file.path, file.modifiedMs)
+        }
       }
-      return files.map((file) => ({ path: file.path, modifiedMs: file.modifiedMs }))
+      return files.map((file) => ({
+        path: file.path,
+        modifiedMs: file.modifiedMs,
+        placeholder: file.placeholder === true,
+      }))
     },
     async read(path) {
       try {
@@ -113,13 +128,20 @@ function vaultAttachments(
 ): CloudFileDisk {
   return {
     async list() {
-      const files = (await listAttachments(generation)).filter(
-        (file) => file.placeholder !== true && isSyncedFilePath(file.path),
+      const files = (await listAttachments(generation)).filter((file) =>
+        isSyncedFilePath(file.path),
       )
       for (const file of files) {
-        stats.set(file.path, { modifiedMs: file.modifiedMs, size: file.size })
+        if (file.placeholder !== true) {
+          stats.set(file.path, { modifiedMs: file.modifiedMs, size: file.size })
+        }
       }
-      return files.map(({ path, modifiedMs, size }) => ({ path, modifiedMs, size }))
+      return files.map(({ path, modifiedMs, size, placeholder }) => ({
+        path,
+        modifiedMs,
+        size,
+        placeholder: placeholder === true,
+      }))
     },
     stat: (path) => stats.get(path) ?? null,
     async read(path) {
@@ -286,6 +308,11 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   return {
     confirmDeletions: async () => {
       await Promise.all([engine.confirmDeletions(), fileEngine.confirmDeletions()])
+    },
+    async flushNow() {
+      await new Promise((resolve) => setTimeout(resolve, WATCHER_SETTLE_MS))
+      // Notes only: an attachment upload can outlast the time iOS grants.
+      await engine.flush()
     },
     stop() {
       stopped = true

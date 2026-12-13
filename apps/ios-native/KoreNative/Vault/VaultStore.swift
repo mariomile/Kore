@@ -45,6 +45,9 @@ final class VaultStore {
     @ObservationIgnored private var tagMap: [String: Set<String>]?
     @ObservationIgnored private var tagMapRead = false
     @ObservationIgnored private var savedLinks: [String: Set<String>] = [:]
+    /// Without an index: link target -> notes linking to it, read once.
+    @ObservationIgnored private var linkMap: [String: Set<String>]?
+    @ObservationIgnored private var linkMapRead = false
     /// Called after every change to the vault made in this app (Kore Cloud
     /// pushes it).
     @ObservationIgnored var onLocalChange: (@MainActor () -> Void)?
@@ -286,7 +289,15 @@ final class VaultStore {
     func backlinks(to note: NoteSummary) async -> [Backlink] {
         Perf.shared.begin("backlinks_load")
         let vault = self.vault
-        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title) }.value
+        if !linkMapRead {
+            linkMapRead = true
+            linkMap = await Task.detached(priority: .userInitiated) { vault.linkMapWithoutIndex() }.value
+        }
+        let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let among = linkMap.map { map in
+            (map[stem.lowercased()] ?? []).union(map[note.title.lowercased()] ?? []).subtracting([note.path])
+        }
+        let found = await Task.detached(priority: .userInitiated) { vault.backlinks(to: note.path, title: note.title, among: among) }.value
         Perf.shared.end("backlinks_load")
         return found
     }
@@ -311,6 +322,9 @@ final class VaultStore {
     private func forgetTagsAndLinks() {
         tagMap = nil
         tagMapRead = false
+        linkMap = nil
+        linkMapRead = false
+        savedLinks = [:]
         tagsRevision += 1
         linksRevision += 1
     }
@@ -330,19 +344,19 @@ final class VaultStore {
         } else {
             tagsRevision += 1
         }
-        let links = Self.linkTargets(text)
-        if savedLinks[path] != links {
+        let links = Vault.linkTargets(text)
+        let was = savedLinks[path] ?? Set(linkMap?.compactMap { $0.value.contains(path) ? $0.key : nil } ?? [])
+        if was != links {
             savedLinks[path] = links
+            if var map = linkMap {
+                for target in was.subtracting(links) { map[target]?.remove(path) }
+                for target in links.subtracting(was) { map[target, default: []].insert(path) }
+                linkMap = map
+            }
             linksRevision += 1
         }
     }
 
-    private static let wikiLink = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
-    private static func linkTargets(_ text: String) -> Set<String> {
-        let ns = text as NSString
-        return Set(wikiLink.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            .map { ns.substring(with: $0.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased() })
-    }
 
     /// Every tag, most used first, for `#query` suggestions: loaded once,
     /// then grown by the tags typed or added in this app.

@@ -100,10 +100,14 @@ extension Vault {
     }()
 
     /// Every other note with a `[[link]]` that resolves to `path`, newest first.
-    func backlinks(to path: String, title: String) -> [Backlink] {
+    /// `among`: the only notes that can link here (from a link map), so
+    /// the rest of the vault is not read.
+    func backlinks(to path: String, title: String, among: Set<String>? = nil) -> [Backlink] {
         let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         var hits: [Source]
-        if let indexed = backlinkSources(to: path, stem: stem, title: title) {
+        if let among {
+            hits = scanBacklinkSources(stem: stem, title: title, excluding: path, only: among)
+        } else if let indexed = backlinkSources(to: path, stem: stem, title: title) {
             // Notes the index has not caught up with (born or edited after
             // it was built, synced from elsewhere) are read from disk.
             let fresh = staleForIndex()
@@ -197,12 +201,20 @@ extension Vault {
     private func scanBacklinkSources(stem: String, title: String, excluding path: String, only: Set<String>? = nil) -> [Source] {
         if let only, only.isEmpty { return [] }
         let names = Set([stem, title].map { NSRegularExpression.escapedPattern(for: $0) })
-        guard let pattern = try? NSRegularExpression(pattern: #"\[\[(?:"# + names.joined(separator: "|") + #")(?:[#|][^\]]*)?\]\]"#, options: [.caseInsensitive]),
-              let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        guard let pattern = try? NSRegularExpression(pattern: #"\[\[(?:"# + names.joined(separator: "|") + #")(?:[#|][^\]]*)?\]\]"#, options: [.caseInsensitive]) else { return [] }
+        // A few known notes are opened by name; otherwise the vault is walked.
+        let urls: AnySequence<URL>
+        if let only, only.count < 200 {
+            urls = AnySequence(only.sorted().map { root.appendingPathComponent($0) })
+        } else if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+            urls = AnySequence(walker.lazy.compactMap { $0 as? URL })
+        } else {
+            return []
+        }
         let rootPath = root.standardizedFileURL.path
         let naming = naming
         var sources: [Source] = []
-        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+        for url in urls where url.pathExtension.lowercased() == "md" {
             let relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
             guard relative != path, only.map({ $0.contains(relative) }) ?? true,
                   let text = try? String(contentsOf: url, encoding: .utf8),
@@ -347,6 +359,30 @@ extension Vault {
     func memberTagMapWithoutIndex() -> [String: Set<String>]? {
         if let db = openIndex() { sqlite3_close(db); return nil }
         return scanTags(members: true)
+    }
+
+    /// Link target (as written, lowercased, before any `|` or `#`) -> the
+    /// notes that link to it; nil when an index answers link questions.
+    func linkMapWithoutIndex() -> [String: Set<String>]? {
+        if let db = openIndex() { sqlite3_close(db); return nil }
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [:] }
+        let rootPath = root.standardizedFileURL.path
+        var map: [String: Set<String>] = [:]
+        for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8), text.contains("[[") else { continue }
+            let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            for target in Self.linkTargets(text) { map[target, default: []].insert(path) }
+        }
+        return map
+    }
+
+    private static let wikiLink = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
+
+    /// The `[[targets]]` a note links to, lowercased.
+    static func linkTargets(_ text: String) -> Set<String> {
+        let ns = text as NSString
+        return Set(wikiLink.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased() })
     }
 
     private func scanTags() -> [String: Set<String>] {

@@ -6,34 +6,9 @@ import SwiftUI
 /// added from the Mac, which holds Kore Cloud's owner key, so the rows carry
 /// no Add button here.
 struct AgentsPage: View {
-    /// One row of the "Add Kore to" list (`CLOUD_AGENTS`, `MAC_AGENTS`).
-    private struct Destination: Identifiable {
-        let name: String
-        let detail: String
-        /// A brand mark; nil wears the generic plug.
-        let mark: String?
-        /// The sites it signs in from, and the name pattern for older grants.
-        var hosts: [String] = []
-        var matches: String?
-        var id: String { name }
-
-        func serves(_ agent: CloudAgent) -> Bool {
-            if let host = agent.host { return hosts.contains { host == $0 || host.hasSuffix(".\($0)") } }
-            return matches.map { agent.name.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } ?? false
-        }
-    }
-
-    private static let cloudAgents = [
-        Destination(name: "Claude", detail: "Web, desktop and iPhone", mark: "MarkClaude", hosts: ["claude.ai", "claude.com"], matches: "claude"),
-        Destination(name: "ChatGPT", detail: "Web and app", mark: "MarkOpenAI", hosts: ["chatgpt.com", "openai.com"], matches: "chatgpt|openai"),
-        Destination(name: "Grok", detail: "Web and app", mark: "MarkGrok", hosts: ["grok.com", "x.ai"], matches: "grok|xai"),
-        Destination(name: "Instinct", detail: "WhatsApp and iMessage", mark: nil, hosts: ["instinct.com", "instinct.co"], matches: "instinct"),
-    ]
-    private static let macAgents = [
-        Destination(name: "Claude Code", detail: "On your Mac", mark: "MarkClaude"),
-        Destination(name: "Cursor", detail: "On your Mac", mark: "MarkCursor"),
-        Destination(name: "Codex", detail: "On your Mac", mark: "MarkOpenAI"),
-    ]
+    private typealias Destination = AgentDestination
+    private static let cloudAgents = AgentDestination.cloud
+    private static let macAgents = AgentDestination.mac
 
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(VaultStore.self) private var store

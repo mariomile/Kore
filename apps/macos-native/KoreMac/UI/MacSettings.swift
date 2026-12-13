@@ -1,13 +1,96 @@
 import SwiftUI
 
-/// Settings (⌘,): the vault, and what this build is.
+/// Settings (⌘,), as the Kore app's (components/settings/sections.ts): the
+/// pages down the left, each with its glyph, one plain sentence under its
+/// title, then its sections. Pages with nothing to set on this Mac yet stay out.
 struct MacSettings: View {
+    enum Page: String, CaseIterable, Identifiable {
+        case sync, ai, agents, vault, about
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .sync: "Sync"
+            case .ai: "AI in Kore"
+            case .agents: "Other AIs"
+            case .vault: "Vault"
+            case .about: "About Kore"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .sync: "Refresh"
+            case .ai: "Sparkles"
+            case .agents: "Bot"
+            case .vault: "Folder"
+            case .about: "Info"
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .sync: "Keep your notes the same on every device, and get them back if something goes wrong."
+            case .ai: "The AI that answers you inside Kore. It changes your notes for you, always one Undo away."
+            case .agents: "Give your other AIs your Kore memory. Notes marked private never leave your devices."
+            case .vault: "The folder your notes live in, and how Kore reads it."
+            case .about: "Version, updates and privacy."
+            }
+        }
+
+        /// A new cluster starts here (SETTINGS_GROUP_BREAKS).
+        var breaks: Bool { self == .vault }
+    }
+
     @Environment(MacSession.self) private var session
+    @AppStorage("kore.mac.settingsPage") private var page = Page.sync
 
     var body: some View {
-        Form {
-            LabeledContent("Vault") {
-                VStack(alignment: .leading, spacing: MacTokens.space1) {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Page.allCases) { entry in
+                    if entry.breaks { Color.clear.frame(height: MacTokens.space3) }
+                    PageRow(page: entry, lit: entry == page) { page = entry }
+                }
+                Spacer()
+            }
+            .padding(MacTokens.space2)
+            .padding(.top, MacTokens.space2)
+            .frame(width: 200)
+            .background(MacTokens.surfaceApp)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(page.title).font(MacTokens.font(MacTokens.textXl, .semibold)).foregroundStyle(MacTokens.text)
+                    Text(page.detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 30)
+                .padding(.top, MacTokens.space6)
+                Form { content }
+                    .formStyle(.grouped)
+                    .scrollContentBackground(.hidden)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(MacTokens.surface)
+        }
+        .frame(width: 760, height: 560)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .sync:
+            if let cloud = session.cloud {
+                KoreCloudSettings(cloud: cloud)
+            } else {
+                Section("Kore Cloud") { muted("Open a vault to sync it.") }
+            }
+        case .ai:
+            AISettings()
+        case .agents:
+            OtherAIsSettings()
+        case .vault:
+            Section("Folder") {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
                     Text(session.store?.vault.root.path ?? "None open")
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textSecondary)
@@ -18,19 +101,45 @@ struct MacSettings: View {
                     }
                 }
             }
-            if let cloud = session.cloud {
-                KoreCloudSettings(cloud: cloud)
-            }
-            AISettings()
-            LabeledContent("Version") {
-                Text("Kore Native for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                    .font(MacTokens.font(MacTokens.textXs))
-                    .foregroundStyle(MacTokens.textSecondary)
+        case .about:
+            Section("About") {
+                LabeledContent("Version") {
+                    Text("Kore Native for Mac \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                        .font(MacTokens.font(MacTokens.textXs))
+                        .foregroundStyle(MacTokens.textSecondary)
+                }
+                muted("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 520)
-        .padding(MacTokens.space4)
+    }
+
+    private func muted(_ text: String) -> some View {
+        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private struct PageRow: View {
+        let page: Page
+        let lit: Bool
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: MacTokens.space2) {
+                    KoreIcon(name: page.icon, size: 16).foregroundStyle(lit ? MacTokens.accent : MacTokens.textSecondary)
+                    Text(page.title).font(MacTokens.font(MacTokens.textSm, lit ? .medium : .regular)).foregroundStyle(MacTokens.text)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+                    .fill(lit ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+        }
     }
 }
 
@@ -45,7 +154,7 @@ private struct KoreCloudSettings: View {
     @State private var problem: String?
 
     var body: some View {
-        LabeledContent("Kore Cloud") {
+        Section("Kore Cloud") {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 if cloud.connected {
                     Text(status)
@@ -128,7 +237,7 @@ private struct AISettings: View {
     private static let addable = AICatalog.providers.filter { $0.id != .chatgpt }
 
     var body: some View {
-        Section("AI") {
+        Section("Who answers") {
             CLIRow(name: "Claude Code", logo: "Logo-claude", installed: claudeCode,
                    ready: "Installed: chat answers on your Claude subscription.",
                    missing: "Not installed. Get it at claude.com/claude-code, then run `claude` once in Terminal to sign in.")
@@ -173,6 +282,8 @@ private struct AISettings: View {
                 }
                 .disabled(AICatalog.requiresKey(provider) && key.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+        }
+        Section("How it works") {
             LabeledContent("Instructions") {
                 TextEditor(text: $instructions)
                     .font(MacTokens.font(MacTokens.textXs))
@@ -208,5 +319,154 @@ private struct CLIRow: View {
                 Text(name)
             }
         }
+    }
+}
+
+/// Other AIs (settings/agents-section.tsx): the Kore link every agent adds,
+/// the agents that reach Kore through Kore Cloud with whether each is in,
+/// the coding agents on this Mac added in one click (Codex: one command to
+/// paste), then what they know about you.
+private struct OtherAIsSettings: View {
+    @Environment(MacSession.self) private var session
+    @State private var cloudAgents: [CloudAgent]?
+    @State private var local: [MCPClients.Client: Bool] = [:]
+    @State private var busy: MCPClients.Client?
+    @State private var problem: (MCPClients.Client, String)?
+    @State private var copied: String?
+
+    var body: some View {
+        Section("Your Kore link") {
+            if let url = session.cloud?.connectorURL {
+                HStack(spacing: MacTokens.space2) {
+                    Text(url).font(.system(size: 12, design: .monospaced)).foregroundStyle(MacTokens.textSecondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: MacTokens.space2)
+                    copyButton(url, label: "Copy link")
+                }
+                muted("Paste the link in any app that supports MCP. It works even when this Mac is off.")
+            } else {
+                muted("Comes with Kore Cloud: connect it under Sync, then every AI on the web can add your notes.")
+            }
+        }
+        Section("Add Kore to") {
+            ForEach(AgentDestination.cloud) { agent in
+                row(agent.name, agent.detail, mark: agent.mark) {
+                    if cloudAgents?.contains(where: agent.serves) == true { connectedPill } else {
+                        muted(session.cloud?.connected == true ? "Add it from \(agent.name) with your link" : "Needs Kore Cloud")
+                    }
+                }
+            }
+            ForEach(MCPClients.Client.allCases, id: \.self) { client in
+                let mark = AgentDestination.mac.first { $0.name == client.rawValue }?.mark
+                row(client.rawValue, client == .codex ? "On this Mac: paste the command in Terminal once" : "On this Mac", mark: mark) {
+                    if client == .codex {
+                        if let cli = MCPClients.cliPath { copyButton(MCPClients.codexCommand(cli), label: "Copy command") }
+                    } else if local[client] == true && busy != client {
+                        connectedPill
+                    } else {
+                        Button(busy == client ? "Adding…" : "Add") { add(client) }
+                            .disabled(busy != nil || MCPClients.cliPath == nil)
+                    }
+                }
+                if let problem, problem.0 == client {
+                    Text(problem.1).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                }
+            }
+            if MCPClients.cliPath == nil {
+                muted("The agents on this Mac run the `kore` command, which comes with the Kore app. Install Kore to add them.")
+            }
+        }
+        Section("What they know about you") {
+            Button { openAboutYou() } label: { knowledge("User", "About you", "Who you are and how you work. Your AIs keep it current.") }
+                .buttonStyle(.plain)
+            Button { session.go(.memory) } label: { knowledge("Book", "Memory", "Facts, open loops and sessions your AIs save on their own.") }
+                .buttonStyle(.plain)
+        }
+        .task {
+            refreshLocal()
+            if let cloud = session.cloud, cloud.connected { cloudAgents = try? await cloud.agents() }
+        }
+    }
+
+    private var connectedPill: some View {
+        HStack(spacing: 4) {
+            KoreIcon(name: "Check", size: 12)
+            Text("Connected").font(MacTokens.font(MacTokens.text2xs, .medium))
+        }
+        .foregroundStyle(MacTokens.success)
+        .padding(.horizontal, 8).frame(height: 22)
+        .background(Capsule().fill(MacTokens.success.opacity(0.1)))
+    }
+
+    private func row<Action: View>(_ name: String, _ detail: String, mark: String?, @ViewBuilder action: () -> Action) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            ZStack {
+                Circle().fill(MacTokens.surfaceHover)
+                if let mark { Image(mark).resizable().scaledToFit().frame(width: 14, height: 14) } else {
+                    KoreIcon(name: "Plug", size: 14).foregroundStyle(MacTokens.textSecondary)
+                }
+            }
+            .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            }
+            Spacer(minLength: MacTokens.space2)
+            action()
+        }
+    }
+
+    private func knowledge(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            KoreIcon(name: icon, size: 16).foregroundStyle(MacTokens.textSecondary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            }
+            Spacer(minLength: 0)
+            KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(MacTokens.textMuted)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func copyButton(_ text: String, label: String) -> some View {
+        Button(copied == text ? "Copied" : label) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = text
+            Task { try? await Task.sleep(for: .seconds(1.5)); if copied == text { copied = nil } }
+        }
+    }
+
+    private func muted(_ text: String) -> some View {
+        Text(text).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func refreshLocal() {
+        for client in MCPClients.Client.allCases where client != .codex { local[client] = MCPClients.connected(client) }
+    }
+
+    private func add(_ client: MCPClients.Client) {
+        busy = client
+        problem = nil
+        Task {
+            let result = await Task.detached { () -> String? in
+                do { try MCPClients.connect(client); return nil } catch { return error.localizedDescription }
+            }.value
+            if let result { problem = (client, result) }
+            refreshLocal()
+            busy = nil
+        }
+    }
+
+    /// `agents/user.md`, made the first time it is opened (the iPhone's row).
+    private func openAboutYou() {
+        guard let store = session.store else { return }
+        let path = "agents/user.md"
+        if !store.exists(path) {
+            try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
+        }
+        session.go(.note(path))
     }
 }

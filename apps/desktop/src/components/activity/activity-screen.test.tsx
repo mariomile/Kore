@@ -48,6 +48,7 @@ function commit(
     timeMs: NOW - minutesAgo * MINUTE,
     authorName: author,
     authorEmail: '',
+    byOwner: agent === undefined,
     summary: 'Update notes',
     trailers: agent === undefined ? [] : [{ key: 'Kore-Agent', value: agent }],
     files: [{ path, kind: 'modified' }],

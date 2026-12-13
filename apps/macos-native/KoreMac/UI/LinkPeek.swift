@@ -8,6 +8,7 @@ import SwiftUI
 final class LinkPeek {
     static let shared = LinkPeek()
     private var popover: NSPopover?
+    private var anchor: NSView?
     private var watch: Timer?
     private var linkOnScreen: NSRect = .zero
     /// CI screenshots keep the card up with no pointer on it.
@@ -29,8 +30,17 @@ final class LinkPeek {
         popover.animates = true
         popover.contentViewController = NSHostingController(rootView: card)
         self.popover = popover
-        popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
-        if let window = view.window { linkOnScreen = window.convertToScreen(view.convert(rect, to: nil)) }
+        // Anchored to a stand-in over the link in the window's own (unflipped)
+        // content view: anchored to the scrolled, flipped text view, the card
+        // landed well above the link.
+        guard let window = view.window, let content = window.contentView else { return }
+        let inWindow = view.convert(rect, to: nil)
+        let anchor = self.anchor ?? NSView()
+        if anchor.superview !== content { anchor.removeFromSuperview(); content.addSubview(anchor) }
+        anchor.frame = content.convert(inWindow, from: nil)
+        self.anchor = anchor
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        linkOnScreen = window.convertToScreen(inWindow)
         watch?.invalidate()
         watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.closeIfAway() }

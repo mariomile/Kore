@@ -31,6 +31,7 @@ final class KoreCloudSync {
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
+    @ObservationIgnored private var listing: ICloudListing?
     /// PDFs, images and other attachments, beside the notes (Kore #868).
     @ObservationIgnored private var fileEngine: CloudFileSyncEngine?
     /// Whether the Worker syncs attachments (`/info` says `files: true`), and
@@ -89,8 +90,11 @@ final class KoreCloudSync {
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
         guard let access else { return }
-        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
-        if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
+        // An iCloud vault waits for iCloud to finish listing it on this
+        // device: a note not landed yet is not a deleted one.
+        if listing == nil, store.vaultID.hasPrefix(VaultEntry.Storage.icloud.rawValue + ":") { listing = ICloudListing(root: store.vault.root) }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault, listing: listing) }
+        if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault, listing: listing) }
         if live == nil {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
                                onConnected: { [weak self] up in self?.liveUp = up })
@@ -174,6 +178,10 @@ final class KoreCloudSync {
                 Task { @MainActor in self?.step = step }
             }
             outcome = paused.map(Status.paused) ?? .synced(Date())
+        } catch is CloudSyncEngine.WaitingForICloud {
+            // Not a failure: the next poll asks again, nothing was sent.
+            step = .waitingForICloud
+            return
         } catch let error as CloudError {
             if case .unreachable = error { outcome = .offline(error.localizedDescription) } else { outcome = .failed(error.localizedDescription) }
         } catch {
@@ -261,6 +269,7 @@ final class KoreCloudSync {
         running = nil
         engine = nil
         fileEngine = nil
+        listing = nil
         filesOn = nil
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)

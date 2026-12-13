@@ -21,7 +21,7 @@ final class LocalWorkerTests: XCTestCase {
         let access = CloudAccess(url: url, key: key, deviceId: "test-\(UUID().uuidString.prefix(8))", deviceName: "Native test")
 
         // Notes: a clean pass, whatever the Worker's version or bindings.
-        let notes = CloudSyncEngine(access: access, vault: vault)
+        let notes = CloudSyncEngine(access: access, vault: vault, listing: nil)
         let paused = try await notes.sync()
         XCTAssertNil(paused)
         let tracked = await notes.trackedCount
@@ -32,7 +32,7 @@ final class LocalWorkerTests: XCTestCase {
         XCTAssertNotNil(info)
         XCTAssertEqual(info?.files, expected == "true")
         if info?.files == true {
-            let files = CloudFileSyncEngine(access: access, vault: vault)
+            let files = CloudFileSyncEngine(access: access, vault: vault, listing: nil)
             _ = try await files.sync()
             let page = try await CloudClient(access: access).fileChanges(since: 0)
             XCTAssertTrue(page?.changes.contains { $0.path == "assets/picture.png" } == true)

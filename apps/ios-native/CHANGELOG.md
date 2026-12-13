@@ -7,6 +7,12 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.14 (2026-12-13)
+
+### Fixed
+- Kore Cloud keeps its sync record per vault: opening another vault, or the iCloud vault Kore on the Mac also uses, starts that vault's own first sync, which never deletes anything in Kore Cloud. Before, the old vault's record made the notes the new one lacked look deleted, and the safety pause stopped it.
+- In an iCloud vault, Kore Cloud waits until iCloud has listed the whole folder on this iPhone, and sends no deletion while notes are still downloading: a note on its way is never taken for a deleted one.
+
 ## 0.3.13 (2026-12-11)
 
 ### New

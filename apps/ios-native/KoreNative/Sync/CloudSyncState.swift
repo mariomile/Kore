@@ -32,9 +32,22 @@ final class CloudSyncState {
     private var index: Index
     private var dirty = false
 
-    /// State for one Worker; a different Kore Cloud starts fresh.
-    convenience init(for access: CloudAccess) {
-        self.init(folder: Self.root.appendingPathComponent(Self.digest(access.url + "|" + access.deviceId), isDirectory: true))
+    /// State for one Worker and one vault folder: a different Kore Cloud, or
+    /// another vault on this device (switched to, or opened from iCloud),
+    /// starts fresh, as a first sync that only pulls and merges. State of one
+    /// vault read against another took every note it lacked for a deletion.
+    convenience init(for access: CloudAccess, vault: URL) {
+        self.init(folder: Self.folder(for: access, vault: vault))
+    }
+
+    /// Where the state of `vault` with this Worker lives. The vault is named
+    /// by its path under the app's home (`~/Documents/…`), so an update that
+    /// moves the app's container keeps it; an iCloud vault by its full path.
+    static func folder(for access: CloudAccess, vault: URL) -> URL {
+        let path = vault.resolvingSymlinksInPath().standardizedFileURL.path
+        let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().standardizedFileURL.path
+        let key = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        return root.appendingPathComponent(digest(access.url + "|" + access.deviceId + "|" + key), isDirectory: true)
     }
 
     /// State kept in `folder` (tests use a temporary one).

@@ -43,9 +43,21 @@ actor CloudSyncEngine {
     /// it. It is still there, only not downloaded: never a deletion.
     private enum Local { case missing, evicted, unreadable, text(String, modifiedMs: Int64?) }
 
+    /// The vault folder is in iCloud and iCloud has not finished listing it
+    /// on this device: nothing is decided until it has.
+    struct WaitingForICloud: Error {}
+
     private let cloud: CloudNotesAPI
     private let vault: Vault
     private let state: CloudSyncState
+    /// iCloud's listing of the vault; nil for a vault only on this device.
+    private let listing: VaultListing?
+    /// This run's listing: notes iCloud knows are there even with no file yet.
+    private var iCloud: VaultListingSnapshot?
+    /// No deletion goes up this run: iCloud is still bringing notes down. (A
+    /// vault's first sync infers none anyway: a deletion needs a note this
+    /// vault's own state agreed on.)
+    private var keepDeletions = false
     private var pending: [String: Pending] = [:]
     private var confirmed = false
     private var paused: Paused?
@@ -54,24 +66,31 @@ actor CloudSyncEngine {
     /// Agents' writes pulled since the caller last asked (agent ink).
     private var agentWrites: [AgentWrite] = []
 
-    init(access: CloudAccess, vault: Vault) {
-        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access))
+    init(access: CloudAccess, vault: Vault, listing: VaultListing?) {
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access, vault: vault.root), listing: listing)
     }
 
-    init(cloud: CloudNotesAPI, vault: Vault, state: CloudSyncState) {
+    init(cloud: CloudNotesAPI, vault: Vault, state: CloudSyncState, listing: VaultListing? = nil) {
         self.cloud = cloud
         self.vault = vault
         self.state = state
+        self.listing = listing
     }
 
     /// Pull what changed in Kore Cloud, find what changed here, push it.
     /// `confirmDeletions` is the user's yes to a paused mass deletion.
     func sync(confirmDeletions: Bool = false, step: @Sendable (SyncStep) -> Void = { _ in }) async throws -> Paused? {
+        if let listing {
+            guard let snapshot = await listing.snapshot() else { throw WaitingForICloud() }
+            iCloud = snapshot
+        }
         confirmed = confirmDeletions
         if confirmDeletions { state.holdingDeletions = false }
         paused = nil
+        keepDeletions = (iCloud?.downloading ?? 0) > 0
         defer {
             confirmed = false
+            iCloud = nil
             state.save()
         }
         step(.downloading)
@@ -96,6 +115,8 @@ actor CloudSyncEngine {
         let url = vault.url(for: path)
         guard FileManager.default.fileExists(atPath: url.path) else {
             if FileManager.default.fileExists(atPath: Vault.evicted(url).path) { return .evicted }
+            // Listed by iCloud, not landed on this device yet: still there.
+            if iCloud?.known.contains(path) == true { return .evicted }
             // Only a note truly gone reads as missing; an unreachable vault
             // folder is not a vault with no notes.
             return vault.isTrulyAbsent(path) ? .missing : .unreadable
@@ -218,6 +239,11 @@ actor CloudSyncEngine {
 
     private func push(_ entries: [String: Pending]) async throws {
         var writes = entries.compactMap { outgoing($0.key, $0.value) }
+        if keepDeletions {
+            // Kept for a later run, never sent, never shown as a pause.
+            for write in writes where write.source == nil { pending[write.path] = .local }
+            writes.removeAll { $0.source == nil }
+        }
         // Every deletion decided as one set before anything goes (Kore's
         // createDeletionHold): a mass deletion, or any deletion once Kore
         // Cloud has held some, stays here until the user says yes.
@@ -375,7 +401,7 @@ actor CloudSyncEngine {
         }
         // A note iOS evicted to iCloud is a hidden placeholder the listing
         // skips: it is still there, so it is asked back, never deleted.
-        let evicted = vault.evictedNotePaths()
+        let evicted = vault.evictedNotePaths().union(iCloud?.known ?? [])
         for path in state.paths where !onDisk.contains(path) && pending[path] == nil {
             if evicted.contains(path) {
                 try? FileManager.default.startDownloadingUbiquitousItem(at: vault.url(for: path))

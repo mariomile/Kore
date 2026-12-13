@@ -29,6 +29,21 @@ export interface SyncOverviewStatus {
     /** The notes in question, as vault paths, so the user sees them before saying yes. */
     paths: readonly string[]
   }
+  /**
+   * Set while `paused` because Kore Cloud is set up for a phone vault in
+   * iCloud Drive, which it does not sync (`koreCloudCanSyncPhoneVault`):
+   * the way on is moving the notes to the phone's own vault.
+   */
+  needsPhoneVault?: true
+}
+
+/** How a phone whose Kore Cloud vault is in iCloud Drive reads: paused until it moves. */
+export const PHONE_VAULT_IN_ICLOUD: SyncOverviewStatus = {
+  state: 'paused',
+  lastChangeAt: null,
+  message:
+    'Kore Cloud keeps your notes on this iPhone, not in iCloud Drive. Move them here and Kore Cloud fills the vault again.',
+  needsPhoneVault: true,
 }
 
 export interface SyncDevice {

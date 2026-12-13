@@ -1,4 +1,4 @@
-import { deletionPressure } from './cache'
+import { deletionPressure, setDeletionHold, type DeletionPressure } from './cache'
 import {
   FILES_FREE_LIMIT_BYTES,
   MAX_FILE_BYTES,
@@ -136,9 +136,13 @@ export class FileStore {
     return row?.used ?? 0
   }
 
-  /** Live files, and files deleted in the last `windowMs`. */
-  async deletionPressure(windowMs: number): Promise<{ live: number; recentlyDeleted: number }> {
+  /** Live files, files deleted in the last `windowMs`, and whether a wipe is held. */
+  async deletionPressure(windowMs: number): Promise<DeletionPressure> {
     return await deletionPressure(this.#db, 'files', this.#now(), windowMs)
+  }
+
+  async holdDeletions(held: boolean): Promise<void> {
+    await setDeletionHold(this.#db, 'files', this.#now(), held)
   }
 
   /** Apply compare-and-swap writes in one batch; losers come back with the file as it is now. */
@@ -280,6 +284,7 @@ async function push(request: Request, store: FileStore, bucket: R2Bucket): Promi
       isDeletion: (write) => write.hash === null,
       confirmDeletions: parsed.data.confirmDeletions === true,
       pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+      hold: (held) => store.holdDeletions(held),
       apply: (accepted) => store.writeMany(accepted),
     }),
   )

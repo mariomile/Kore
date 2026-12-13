@@ -113,9 +113,14 @@ export interface MobileGraphBoot {
    * graphs). Used by onboarding to finish, and by the settings graph
    * switcher to move between graphs. `root` selects a specific container
    * graph (or a fresh directory to create); omitted, the kind's default
-   * root opens.
+   * root opens. `options` reach the open: a vault Kore Cloud is about to
+   * fill passes `seedFirstRun: false` so its first sync pushes no seeds.
    */
-  completeOnboarding: (kind: MobileStorageKind, root?: string) => Promise<void>
+  completeOnboarding: (
+    kind: MobileStorageKind,
+    root?: string,
+    options?: OpenGraphOptions,
+  ) => Promise<void>
   /**
    * Onboarding's "Open from GitHub": clone `ref` into the on-device root
    * (which must still be empty), open it without first-run seeds and persist
@@ -329,7 +334,11 @@ export function useMobileGraphBoot(options: MobileGraphBootOptions): MobileGraph
   )
 
   const completeOnboarding = useCallback(
-    async (kind: MobileStorageKind, chosenRoot?: string): Promise<void> => {
+    async (
+      kind: MobileStorageKind,
+      chosenRoot?: string,
+      options?: OpenGraphOptions,
+    ): Promise<void> => {
       // An explicit root comes from the onboarding graph list or the settings
       // switcher (open THIS container graph / create one with this name);
       // without one, fall back to the kind's default root — the local path
@@ -354,7 +363,7 @@ export function useMobileGraphBoot(options: MobileGraphBootOptions): MobileGraph
       // clear the gate: the screen surfaces the error and stays on onboarding for
       // an in-app retry (re-choosing re-opens an already-populated root) instead
       // of landing on the dead-end open-failed screen.
-      await finishOnboarding(kind, root, await openRecent(root))
+      await finishOnboarding(kind, root, await openRecent(root, options))
     },
     [mobileStorageInfo, openRecent, finishOnboarding],
   )

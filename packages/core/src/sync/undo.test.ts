@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import type { ActivitySitting } from './activity'
-import { undoSitting, type UndoPreview } from './undo'
+import { undoSitting, undoSittings, type UndoPreview } from './undo'
 
 afterEach(() => {
   setBridge(null)
@@ -133,5 +133,43 @@ describe('undoSitting', () => {
     const writes = calls.filter((call) => call.command === 'note_write').map((call) => call.args)
     expect(writes.at(-1)).toMatchObject({ path: 'notes/a.md', contents: 'now notes/a.md\n' })
     expect(calls.at(-1)!.command).toBe('note_write')
+  })
+})
+
+describe('undoSittings', () => {
+  const older: ActivitySitting = {
+    ...SITTING,
+    id: 'b2',
+    startMs: 0,
+    endMs: 1,
+    commits: ['b2', 'b1'],
+  }
+
+  it('undoes an agent’s runs newest first and names every note put back', async () => {
+    const calls = fakeBridge({
+      files: [{ path: 'notes/a.md', content: 'before\n' }],
+      conflicts: [],
+    })
+
+    const result = await undoSittings([older, SITTING], 4)
+
+    expect(result).toEqual({ kind: 'undone', notes: ['notes/a.md'] })
+    const previews = calls.filter((call) => call.command === 'git_undo_preview')
+    expect(previews.map((call) => call.args.newest)).toEqual(['c2', 'b2'])
+  })
+
+  it('stops at the first run that cannot be undone', async () => {
+    const calls = fakeBridge({
+      files: [],
+      conflicts: [{ path: 'notes/b.md', reason: 'changedSince' }],
+    })
+
+    const result = await undoSittings([SITTING, older], 4)
+
+    expect(result).toEqual({
+      kind: 'conflict',
+      conflicts: [{ path: 'notes/b.md', reason: 'changedSince' }],
+    })
+    expect(calls.filter((call) => call.command === 'git_undo_preview')).toHaveLength(1)
   })
 })

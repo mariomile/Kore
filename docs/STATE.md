@@ -1,5 +1,22 @@
 # Kore working state
 
+## 2026-12-13 — 0.212.0
+
+- Shipped #995 While you were away from last write, bookkeeping excluded, per-agent Undo.
+
+## 2026-12-13 — 0.211.0
+
+- Shipped #993 agent history names Claude (MCP scheduled runs, git commits).
+
+## 2026-12-13 — 0.210.0
+
+- Shipped #991 iPhone Kore Cloud vault stays on device, offer to move out of iCloud Drive.
+- Shipped #989 Kore Cloud paused mass deletion stays paused until confirmed (Worker 0.8.4).
+
+## 2026-12-13 — 0.209.0
+
+- Shipped #988 iPhone Notes home lists every unpinned type.
+
 ## 2026-12-12 — 0.208.0
 
 - Shipped #986 Mac scroll without stalls, instant page change (no fade), atomic note open, lag log click→visible.

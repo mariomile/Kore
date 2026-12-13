@@ -7,6 +7,10 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.212.0 (2026-12-13): #995 While you were away from last write, per-agent Undo.
+- 0.211.0 (2026-12-13): #993 agent history names Claude.
+- 0.210.0 (2026-12-13): #989 paused mass deletion stays paused, #991 iPhone vault off iCloud Drive.
+- 0.209.0 (2026-12-13): #988 iPhone Notes home shows every type.
 - 0.208.0 (2026-12-12): #986 no scroll stalls, instant page change.
 - 0.207.0 (2026-12-12): #984 assets folder under Folders.
 - 0.206.0 (2026-12-12): #931 renaming a type keeps it a type, #902 iPhone block selection, #907 per-site link look.

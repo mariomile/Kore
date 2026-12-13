@@ -17,6 +17,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var onText: (String) -> Void = { _ in }
     /// Lets the page change the text as a typed edit (undoable, saved the usual way).
     var handle: EditorHandle? = nil
+    /// The vault's types, for the slash menu's collection views.
+    var types: [NoteType] = []
+    /// A note the slash menu's `/page` made.
+    var onCreated: (String) -> Void = { _ in }
 
     func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
 
@@ -24,6 +28,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
+        session.slash.textView = text
         text.delegate = session
         text.isRichText = false
         text.importsGraphics = false
@@ -74,6 +79,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
+        session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.onCreated = onCreated
+        session.slash.title = { [weak text] in
+            let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+            return first.hasPrefix("# ") ? String(first.dropFirst(2)) : ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        }
         handle?.session = session
         session.load()
         if focus {
@@ -87,6 +98,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let session = context.coordinator
+        session.slash.types = types.map { .collection($0.tag, $0.name) }
+        session.slash.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
@@ -102,6 +115,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
         coordinator.flush()
         coordinator.stopWatching()
+        coordinator.slash.hide()
     }
 }
 
@@ -112,6 +126,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let vault: Vault
     let styler = MacMarkdownStyler()
     let layout = MacEditorLayout()
+    let slash: MacSlashController
     weak var textView: MacNoteTextView?
     var header: NSView?
     var footer: NSView?
@@ -129,6 +144,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     init(path: String, vault: Vault) {
         self.path = path
         self.vault = vault
+        slash = MacSlashController(vault: vault)
     }
 
     // MARK: Load
@@ -162,6 +178,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = true
         scheduleSave()
         if let text = textView?.string { onText(text) }
+        slash.update()
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -169,15 +186,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
+        slash.update()
     }
 
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
+        slash.hide()
         flush()
     }
 
-    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool { false }
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool { slash.handle(commandSelector) }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.
     func toggleTask(lineStart: Int) {

@@ -33,7 +33,9 @@ struct NotePage: View {
                       let look = NoteAppearance(text)
                       if look != appearance { appearance = look }
                   },
-                  handle: handle)
+                  handle: handle,
+                  types: store.types,
+                  onCreated: { store.noteChangedOnDisk($0) })
             .navigationTitle(summary.displayTitle)
             .task(id: "\(path)#\(store.revision)") { backlinks = await store.backlinks(to: summary) }
             // The editor's first text lands while the view is being made, when

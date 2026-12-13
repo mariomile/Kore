@@ -457,11 +457,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    static let calloutIcons = [
-        "note": "Pencil", "abstract": "Notes", "info": "Info", "todo": "CheckCircle", "tip": "Sym-flame", "success": "Check",
-        "question": "Chat", "warning": "AlertTriangle", "failure": "Close", "danger": "AlertTriangle", "bug": "Flag",
-        "example": "List", "quote": "Quote",
-    ]
+    static let calloutIcons = SlashCommand.calloutIcons
 
     /// A line of an Obsidian callout (`> [!note] Title`): the whole callout
     /// one soft card tinted by its kind (no side bar), the title line led by

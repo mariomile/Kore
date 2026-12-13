@@ -93,6 +93,37 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        // After the numbers (a sample pauses the app): where the main
+        // thread's time goes after a save and in the list scroll.
+        await profile(long)
+    }
+
+    private mutating func profile(_ path: String) async {
+        let snippet = snippet(of: path)
+        _ = await timeToShow(snippet) { session.go(.note(path)) }
+        await settle()
+        if let text = visibleTextViews().first(where: { $0.string.contains(snippet) }) {
+            window.makeFirstResponder(text)
+            text.setSelectedRange(NSRange(location: (text.string as NSString).range(of: snippet).location, length: 0))
+            for character in "profiling the save " {
+                text.insertText(String(character), replacementRange: text.selectedRange())
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            Self.printMain(Self.sample(seconds: 2), label: "after typing")
+        }
+        session.go(.allNotes)
+        try? await Task.sleep(for: .seconds(2))
+        let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !($0.documentView is NSTextView) && !$0.isHiddenOrHasHiddenAncestor }
+        guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
+        let sampler = Self.startSample(seconds: 3)
+        let clip = scroll.contentView
+        for _ in 0..<60 {
+            clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY + 400))
+            scroll.reflectScrolledClipView(clip)
+            await nextFrame()
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        Self.printMain(Self.finish(sampler), label: "list scroll")
     }
 
     /// Typing at human speed, three bursts: each key's time to the drawn
@@ -225,6 +256,38 @@ struct Bench {
     }
 
     // MARK: Helpers
+
+    private static func startSample(seconds: Int) -> (Process, URL) {
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("kore-sample-\(UUID().uuidString).txt")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        process.arguments = [String(getpid()), String(seconds), "1", "-mayDie", "-file", out.path]
+        try? process.run()
+        return (process, out)
+    }
+
+    private static func finish(_ sampler: (Process, URL)) -> String {
+        sampler.0.waitUntilExit()
+        return (try? String(contentsOf: sampler.1, encoding: .utf8)) ?? ""
+    }
+
+    private static func sample(seconds: Int) -> String { finish(startSample(seconds: seconds)) }
+
+    /// The main thread's call graph, frames seen in 8+ samples, shallow first.
+    private static func printMain(_ text: String, label: String) {
+        print("[kore-sample] ==== \(label)")
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread"); return }
+        var shown = 0
+        for line in lines[(start + 1)...] {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty || line.contains("Thread_") { break }
+            let trimmed = line.drop { $0 == " " || $0 == "+" || $0 == "!" || $0 == ":" || $0 == "|" }
+            guard let count = Int(trimmed.prefix { $0.isNumber }), count >= 8 else { continue }
+            print("[kore-sample] \(line.prefix(220))")
+            shown += 1
+            if shown > 260 { break }
+        }
+    }
 
     private static func all<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
         guard let view else { return [] }

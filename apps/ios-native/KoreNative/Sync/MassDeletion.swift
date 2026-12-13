@@ -13,7 +13,12 @@ import Foundation
 struct DeletionHold: Equatable, Sendable {
     private(set) var holding = false
 
-    init(holding: Bool = false) { self.holding = holding }
+    /// Set by a host that holds every outgoing deletion, however few, until
+    /// the user's yes (Kore Native for Mac: a desktop vault is the one other
+    /// devices restore from, so nothing it lacks leaves without a look).
+    nonisolated(unsafe) static var always = false
+
+    init(holding: Bool = false) { self.holding = holding || Self.always }
 
     /// Split `writes` into what may go now and the deletions kept back.
     mutating func split<Write>(_ writes: [Write], isDeletion: (Write) -> Bool, tracked: Int) -> (send: [Write], held: [Write]) {

@@ -25,7 +25,9 @@ struct BackHistoryButton: View {
         .onAppear { behind = probe.behind() }
         // Refreshed just before a long press can open it.
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.15).onEnded { _ in behind = probe.behind() })
-        .background(StackProbeView(probe: probe).frame(width: 0, height: 0))
+        // On appear the button is not in the window yet, so the stack reads
+        // empty, and an empty menu never opens: read it again once it is.
+        .background(StackProbeView(probe: probe) { behind = probe.behind() }.frame(width: 0, height: 0))
         .accessibilityLabel("Back")
         .accessibilityHint(behind.count > 1 ? "Hold for the notes behind" : "")
         .accessibilityIdentifier("back-history")
@@ -62,11 +64,22 @@ struct BackHistoryButton: View {
 
 private struct StackProbeView: UIViewRepresentable {
     let probe: StackProbe
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    let onWindow: () -> Void
+    func makeUIView(context: Context) -> WindowView {
+        let view = WindowView()
         view.isUserInteractionEnabled = false
+        view.onWindow = onWindow
         probe.view = view
         return view
     }
-    func updateUIView(_ view: UIView, context: Context) {}
+    func updateUIView(_ view: WindowView, context: Context) { view.onWindow = onWindow }
+
+    final class WindowView: UIView {
+        var onWindow: (() -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.onWindow?() }
+        }
+    }
 }

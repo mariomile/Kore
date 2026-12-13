@@ -7,7 +7,12 @@ import SwiftUI
 /// its date; any other opens its page.
 struct BacklinksFooter: View {
     let model: NoteChromeModel
-    @AppStorage("kore.backlinks.expanded") private var expanded = true
+    /// Closed at each launch, as Kore on the Mac: a toggle lasts the session.
+    private let folds = SessionFolds.shared
+    private var expanded: Bool {
+        get { folds.backlinks }
+        nonmutating set { folds.backlinks = newValue }
+    }
     @AppStorage("kore.backlinks.sort") private var sort = BacklinkSort.initial
     @State private var shown = Self.page
     @State private var options = false

@@ -94,7 +94,7 @@ function noteFolder(args: Args): string | undefined {
   const folder = value.trim().replace(/\/$/, '')
   if (!isNoteFolder(folder)) {
     throw new ToolError(
-      `\`folder\` must be a vault-relative path such as "projects/acme": no "..", leading "/", backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got "${value}".`,
+      `\`folder\` must be a vault-relative path such as "projects/acme": no "..", leading "/", backslash, or hidden (dot) segment. Got "${value}".`,
     )
   }
   return folder
@@ -373,7 +373,7 @@ export const TOOLS: readonly Tool[] = [
         folder: {
           type: 'string',
           description:
-            "Vault-relative folder for the note instead of the vault's new-note folder, such as `projects/acme`. No `..`, leading `/`, backslash, hidden (dot) segment, or `assets`/`audio-memos`",
+            "Vault-relative folder for the note instead of the vault's new-note folder, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment",
         },
       },
       required: ['title'],

@@ -231,7 +231,7 @@ pub fn run(
             let trimmed = trimmed.strip_suffix('/').unwrap_or(trimmed);
             if !kore_graph_paths::is_note_folder(trimmed) {
                 return Err(CliError::Usage(format!(
-                    "--folder must be a vault-relative path such as 'projects/acme': no '..', leading '/', backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got '{value}'."
+                    "--folder must be a vault-relative path such as 'projects/acme': no '..', leading '/', backslash, or hidden (dot) segment. Got '{value}'."
                 )));
             }
             Some(trimmed)

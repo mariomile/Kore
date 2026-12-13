@@ -82,8 +82,6 @@ describe('agent tools', () => {
       '.kore',
       'a/.hidden',
       'a//b',
-      'assets',
-      'Audio-Memos/x',
       '',
     ]) {
       const refused = await call('create_note', { title: 'Nope', folder })

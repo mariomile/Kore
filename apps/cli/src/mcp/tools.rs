@@ -89,7 +89,7 @@ fn note_folder_arg(args: &Map<String, Value>) -> Result<Option<String>, String> 
     let folder = value.trim().strip_suffix('/').unwrap_or(value.trim());
     if !kore_graph_paths::is_note_folder(folder) {
         return Err(format!(
-            "`folder` must be a vault-relative path such as \"projects/acme\": no \"..\", leading \"/\", backslash, hidden (dot) segment, or reserved folder (assets, audio-memos). Got \"{value}\"."
+            "`folder` must be a vault-relative path such as \"projects/acme\": no \"..\", leading \"/\", backslash, or hidden (dot) segment. Got \"{value}\"."
         ));
     }
     Ok(Some(folder.to_string()))
@@ -715,7 +715,7 @@ pub(super) fn tools() -> Vec<Tool> {
                 "properties": { "type": "object", "description": "Frontmatter values by key; lists as arrays" },
                 "folder": {
                     "type": "string",
-                    "description": "Vault-relative folder for the note instead of `notes/`, such as `projects/acme`. No `..`, leading `/`, backslash, hidden (dot) segment, or `assets`/`audio-memos`"
+                    "description": "Vault-relative folder for the note instead of `notes/`, such as `projects/acme`. No `..`, leading `/`, backslash, or hidden (dot) segment"
                 }
             }),
             required: &["title"],

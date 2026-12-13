@@ -334,8 +334,15 @@ mod note_folder_tests {
     use super::is_note_folder;
 
     #[test]
-    fn accepts_visible_folders_and_rejects_escaping_hidden_or_reserved_ones() {
-        for folder in ["projects", "projects/acme", "tags", "templates"] {
+    fn accepts_visible_folders_and_rejects_escaping_or_hidden_ones() {
+        for folder in [
+            "projects",
+            "projects/acme",
+            "tags",
+            "templates",
+            "inbox",
+            "assets",
+        ] {
             assert!(is_note_folder(folder), "{folder}");
         }
         for folder in [
@@ -348,8 +355,6 @@ mod note_folder_tests {
             "a//b",
             "a/",
             "",
-            "assets",
-            "Audio-Memos/x",
             "C:/x",
         ] {
             assert!(!is_note_folder(folder), "{folder}");

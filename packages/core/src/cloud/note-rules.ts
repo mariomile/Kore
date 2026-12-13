@@ -1,5 +1,5 @@
 import type { CloudWrite } from './client'
-import { dateFromDailyPath, mayContainNotes } from '../graph/paths'
+import { dateFromDailyPath } from '../graph/paths'
 import { parseNote } from '../markdown/extract'
 import { parseFrontmatter, splitFrontmatter } from '../markdown/frontmatter'
 
@@ -52,12 +52,11 @@ export function isNotePath(path: string): boolean {
 /**
  * A graph-relative folder a client may create notes in: every segment passes
  * {@link isNotePath}'s rules (no `..`, leading `/`, backslash, empty or hidden
- * segment) and the root tree is not one the vault keeps attachments in
- * (`assets/`, `audio-memos/`). Checked by asking those same rules about a
+ * segment). Checked by asking those same rules about a
  * note inside the folder, so the two cannot drift.
  */
 export function isNoteFolder(folder: string): boolean {
-  return isNotePath(`${folder}/note.md`) && mayContainNotes(folder)
+  return isNotePath(`${folder}/note.md`)
 }
 
 /** UTF-8 size of a string, for the per-note cap. */

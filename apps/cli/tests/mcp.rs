@@ -196,8 +196,6 @@ fn create_note_files_a_note_in_a_folder_and_refuses_one_that_could_escape_or_hid
         json!(".kore"),
         json!("a/.hidden"),
         json!("a//b"),
-        json!("assets"),
-        json!("Audio-Memos/x"),
         json!(""),
         json!(3),
     ];

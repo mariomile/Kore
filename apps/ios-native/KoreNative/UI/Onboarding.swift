@@ -34,6 +34,9 @@ struct OnboardingScreen: View {
     @State private var pending: String?
     @State private var error: String?
     @State private var github = false
+    /// Kore Cloud and iCloud Drive never carry the same vault: with Kore
+    /// Cloud on, the iCloud choices are shown but closed, with the reason.
+    @State private var cloudOn = KoreCloudSync.isOn
 
     private static let defaultName = "Notes"
     private var storage: VaultSession.Storage { session.storage }
@@ -49,10 +52,10 @@ struct OnboardingScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Tokens.space6) {
                 header
-                if storage.documents != nil || storage.resolving { icloudCard } else { unavailableCard }
+                if cloudOn { cloudOnCard } else if storage.documents != nil || storage.resolving { icloudCard } else { unavailableCard }
                 if !storage.device.isEmpty { deviceCard }
                 VStack(spacing: Tokens.space1) {
-                    VaultQuietButton(title: "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device") {
+                    VaultQuietButton(title: cloudOn ? "Make a vault on this iPhone" : "Or, use this device only", icon: "HardDrive", disabled: busy && pending != "device", busy: pending == "device") {
                         run("device") {
                             let name = VaultLibrary.freeName("Vault", in: storage.device)
                             try await session.create(name: name, storage: .device)
@@ -83,10 +86,10 @@ struct OnboardingScreen: View {
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: Tokens.space2) {
-                Text("Start with iCloud sync")
+                Text(cloudOn ? "Start with Kore Cloud" : "Start with iCloud sync")
                     .font(.inter(28, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
-                Text("Keep your notes up to date across iPhone, iPad, and Mac with iCloud Drive.")
+                Text(cloudOn ? "This iPhone is connected to Kore Cloud. Make a vault here and your notes arrive from your Mac." : "Keep your notes up to date across iPhone, iPad, and Mac with iCloud Drive.")
                     .font(.inter(15))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
             }
@@ -137,6 +140,14 @@ struct OnboardingScreen: View {
     private func createICloud() {
         guard let cleanName, !nameTaken, !busy else { return }
         run("icloud-create") { try await session.create(name: cleanName, storage: .icloud) }
+    }
+
+    private var cloudOnCard: some View {
+        card {
+            cardHeader(title: "iCloud sync", badge: nil, description: "Off while Kore Cloud is connected.")
+            VaultNotice(tone: .info, "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud.")
+        }
+        .accessibilityIdentifier("onboarding-icloud-off")
     }
 
     private var unavailableCard: some View {

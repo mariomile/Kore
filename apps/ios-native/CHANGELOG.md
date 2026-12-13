@@ -7,6 +7,14 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.14 (2026-12-13)
+
+### Fixed
+- Kore Cloud keeps its sync record per vault: opening another vault, or the iCloud vault Kore on the Mac also uses, starts that vault's own first sync, which never deletes anything in Kore Cloud. Before, the old vault's record made the notes the new one lacked look deleted, and the safety pause stopped it.
+- With Kore Cloud on, your notes live on this iPhone, never in iCloud Drive, where iOS can take files off the phone and a missing note could read as a deleted one. Connecting Kore Cloud from an iCloud vault makes a new vault here that Kore Cloud fills. An iPhone already syncing an iCloud vault pauses and offers Move notes to this iPhone; the iCloud folder stays as it is.
+- A new vault joining Kore Cloud only downloads: it sends no starter notes and deletes nothing.
+- While Kore Cloud is on, iCloud Drive vaults show in the vault list and at first launch but stay closed, with the reason.
+
 ## 0.3.13 (2026-12-11)
 
 ### New

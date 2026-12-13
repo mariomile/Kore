@@ -176,12 +176,14 @@ enum VaultLibraryError: LocalizedError {
     case badName
     case nameTaken(String)
     case icloudUnavailable
+    case icloudWithKoreCloud
 
     var errorDescription: String? {
         switch self {
         case .badName: "Use a name without slashes or a leading dot."
         case .nameTaken(let name): "A vault named \(name) already exists here."
         case .icloudUnavailable: "iCloud Drive isn’t available on this device."
+        case .icloudWithKoreCloud: "Kore Cloud is on, so your notes stay on this iPhone. Disconnect Kore Cloud in Settings, Sync to use iCloud Drive."
         }
     }
 }

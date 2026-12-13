@@ -3,12 +3,13 @@ import Foundation
 /// What a sync cycle is doing right now, in the notes' own words
 /// (apps/desktop/src/mobile/sync-status.ts `STEP_DETAIL`).
 enum SyncStep: Sendable {
-    case downloading, uploading
+    case downloading, uploading, waitingForICloud
 
     var detail: String {
         switch self {
         case .downloading: "Downloading changes"
         case .uploading: "Uploading your changes"
+        case .waitingForICloud: "Waiting for iCloud to list your notes"
         }
     }
 }

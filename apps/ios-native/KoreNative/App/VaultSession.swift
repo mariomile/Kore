@@ -48,6 +48,9 @@ final class VaultSession {
         store = blank
         cloud = KoreCloudSync(store: blank)
         github = GitHubSync(store: blank)
+        #if os(iOS)
+        BackgroundSync.session = self
+        #endif
         VaultLibrary.adoptOldDocumentsVault()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
             activate(Self.demoKoreCloud(launch), root: root)
@@ -255,5 +258,10 @@ final class VaultSession {
     // MARK: Scene
 
     func sceneActive() { icloud?.resume() }
-    func sceneBackground() { icloud?.stop() }
+    func sceneBackground() {
+        icloud?.stop()
+        #if os(iOS)
+        BackgroundSync.schedule()
+        #endif
+    }
 }

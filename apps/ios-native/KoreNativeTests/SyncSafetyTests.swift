@@ -9,6 +9,11 @@ private actor SafeCloud: CloudNotesAPI {
     var seq = 0
     var deleted: [String] = []
     var pushed: [String: String?] = [:]
+    var purged: [String] = []
+    /// Changes per feed page (the engine asks for 200).
+    var pageSize = Int.max
+
+    func setPageSize(_ size: Int) { pageSize = size }
 
     func put(_ path: String, _ source: String?) {
         seq += 1
@@ -19,9 +24,10 @@ private actor SafeCloud: CloudNotesAPI {
     var live: [String] { rows.filter { $0.value.source != nil }.map(\.key).sorted() }
 
     func changes(since: Int, limit: Int) async throws -> CloudChangePage {
-        let changes = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
-            .map { CloudChange(path: $0.key, source: $0.value.source, version: $0.value.version, seq: $0.value.seq, author: nil) }
-        return CloudChangePage(changes: changes, cursor: seq, more: false)
+        let all = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
+        let page = Array(all.prefix(min(limit, pageSize)))
+        let changes = page.map { CloudChange(path: $0.key, source: $0.value.source, version: $0.value.version, seq: $0.value.seq, author: nil) }
+        return CloudChangePage(changes: changes, cursor: page.last?.value.seq ?? since, more: all.count > page.count)
     }
 
     func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
@@ -29,6 +35,7 @@ private actor SafeCloud: CloudNotesAPI {
         var held = 0
         for write in writes {
             pushed[write.path] = write.source
+            if write.purge { purged.append(write.path) }
             let row = rows[write.path]
             let current = row?.version ?? 0
             guard current == write.baseVersion || (row?.source == nil && write.baseVersion == 0) else {
@@ -83,8 +90,9 @@ final class SyncSafetyTests: XCTestCase {
     }
 
     /// Made private here, edited on the Mac before the iPhone pushed: the
-    /// private text stays, never sent; the Mac's edit is kept as a conflict copy.
-    func testAPrivateNoteIsNeverWrittenOverByAConflict() async throws {
+    /// private text stays and takes the Mac's edit inline, here only. No copy
+    /// file, nothing private sent, and the note leaves Kore Cloud.
+    func testAPrivateNoteKeepsAnEditFromKoreCloudInlineAndNeverSendsIt() async throws {
         let cloud = SafeCloud()
         try write("Plan.md", "# Plan\n\nShared.\n")
         _ = try await engine(cloud).sync()
@@ -93,12 +101,15 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.put("Plan.md", "# Plan\n\nShared, edited on the Mac.\n")
 
         _ = try await engine(cloud).sync()
-        XCTAssertEqual(read("Plan.md"), secret)
-        let copies = files(prefix: "Plan (conflict ")
-        XCTAssertEqual(copies.count, 1)
-        XCTAssertEqual(read(copies[0]), "# Plan\n\nShared, edited on the Mac.\n")
+        let kept = try XCTUnwrap(read("Plan.md"))
+        XCTAssertTrue(NoteText.isPrivate(kept))
+        XCTAssertTrue(kept.contains("My secret."))
+        XCTAssertTrue(kept.contains("Shared, edited on the Mac."))
+        XCTAssertEqual(vault.markdownPaths().count, 1, "no conflict copy")
         let inCloud = await cloud.text("Plan.md")
         XCTAssertNil(inCloud, "a private note leaves Kore Cloud")
+        let purged = await cloud.purged
+        XCTAssertEqual(Set(purged), ["Plan.md"], "with its kept versions")
         let sent = await cloud.pushed
         XCTAssertFalse(sent.values.contains { $0?.contains("My secret") == true })
     }
@@ -122,9 +133,9 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(theirs, "---\ntags: work\n---\n# Diary\n\nFrom the Mac.\n")
     }
 
-    /// Two edits that can't be merged (one holds conflict markers): neither
-    /// is lost. This iPhone's text goes up, Kore Cloud's is kept beside it.
-    func testTextsThatCantMergeKeepBoth() async throws {
+    /// Two edits the merge would refuse (one holds old conflict markers):
+    /// both land in the note, one after the other, and go up as one text.
+    func testTextsTheMergeRefusesKeepBothInline() async throws {
         let cloud = SafeCloud()
         try write("Log.md", "# Log\n\nStart.\n")
         _ = try await engine(cloud).sync()
@@ -133,14 +144,12 @@ final class SyncSafetyTests: XCTestCase {
         await cloud.put("Log.md", "# Log\n\nStart, and the Mac's line.\n")
 
         _ = try await engine(cloud).sync()
-        let copies = files(prefix: "Log (conflict ")
-        XCTAssertEqual(copies.count, 1)
-        XCTAssertEqual(read(copies[0]), "# Log\n\nStart, and the Mac's line.\n")
-        _ = try await engine(cloud).sync()
-        let inCloud = await cloud.live
-        XCTAssertTrue(inCloud.contains(copies[0]), "the copy syncs like any note")
-        let logText = await cloud.text("Log.md")
-        XCTAssertEqual(logText, mine)
+        let kept = try XCTUnwrap(read("Log.md"))
+        XCTAssertTrue(kept.contains("<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs"))
+        XCTAssertTrue(kept.contains("Start, and the Mac's line."))
+        XCTAssertEqual(vault.markdownPaths().count, 1, "no conflict copy")
+        let inCloud = await cloud.text("Log.md")
+        XCTAssertEqual(inCloud, kept)
     }
 
     /// Reconnected with a fresh record: Kore Cloud's tombstones would trash
@@ -200,5 +209,39 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(Set(deleted), Set(shown))
         guard case .outgoing(_, _, let heldNow) = again else { return XCTFail("the 30 new ones pause again") }
         XCTAssertEqual(Set(heldNow), Set((31...60).map { "Note \($0).md" }))
+    }
+
+    /// The keep-both text is Kore's own, byte for byte
+    /// (`mergeNoteTextKeepingBoth`, the case in sync-engine.test.ts "keeps both
+    /// texts in the note when one carries conflict markers it cannot merge").
+    func testKeepBothIsByteForByteKores() {
+        let marked = "# N\n\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n"
+        XCTAssertEqual(NoteMerge.keepBoth(base: "# N\n\nbase\n", ours: "# N\n\nmine\n", theirs: marked, newer: .ours),
+                       "# N\n\nmine\n\n" + marked)
+        // Trailing newlines of this side become one; the newer side's properties win.
+        XCTAssertEqual(NoteMerge.keepBoth(base: "", ours: "---\ntags: a\n---\nmine\n\n\n", theirs: "---\ntags: b\n---\n" + marked, newer: .theirs),
+                       "---\ntags: b\n---\nmine\n\n" + marked)
+        XCTAssertEqual(NoteMerge.keepBoth(base: "", ours: "mine", theirs: marked, newer: .ours), "mine\n\n" + marked)
+        // A merge that works is the merge.
+        XCTAssertEqual(NoteMerge.keepBoth(base: "a\nb\n", ours: "a!\nb\n", theirs: "a\nb!\n", newer: .ours), "a!\nb!\n")
+    }
+
+    /// Deletions split over feed pages are one wipe: the guard adds them up.
+    func testDeletionsOverManyPagesAddUpForTheGuard() async throws {
+        let cloud = SafeCloud()
+        for n in 1...40 { try write("Note \(n).md", "# Note \(n)\n") }
+        _ = try await engine(cloud).sync()
+        for n in 1...30 { await cloud.put("Note \(n).md", nil) }
+        await cloud.setPageSize(10)
+
+        let paused = try await engine(cloud).sync()
+        guard case .incoming(let deleted, let tracked) = paused else { return XCTFail("expected an incoming pause, got \(String(describing: paused))") }
+        XCTAssertEqual(deleted, 20)
+        XCTAssertEqual(tracked, 40)
+        XCTAssertEqual(vault.markdownPaths().count, 30, "only the first page landed")
+    }
+
+    func testKoreCloudHearsWhichAppSyncs() {
+        XCTAssertEqual(CloudClient.clientName, "kore-native")
     }
 }

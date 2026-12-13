@@ -56,15 +56,19 @@ struct CloudWrite: Encodable, Sendable {
     let source: String?
     /// The version this device last saw; 0 for a note it believes is new.
     let baseVersion: Int
+    /// With a deletion: the note became private, so Kore Cloud forgets its
+    /// kept versions too (Worker 0.8.5; older Workers ignore it).
+    var purge = false
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(path, forKey: .path)
         try c.encode(source, forKey: .source) // a deletion must send `null`, not leave it out
         try c.encode(baseVersion, forKey: .baseVersion)
+        if purge { try c.encode(true, forKey: .purge) }
     }
 
-    private enum CodingKeys: String, CodingKey { case path, source, baseVersion }
+    private enum CodingKeys: String, CodingKey { case path, source, baseVersion, purge }
 }
 
 /// What Kore Cloud did with one write.
@@ -205,12 +209,21 @@ struct CloudClient: Sendable {
         return try await request("/sync/push", method: "POST", body: body)
     }
 
+    /// How this app names itself to Kore Cloud (`x-kore-client`, Worker
+    /// 0.8.5), so the note history tells two apps on one key apart.
+    #if os(macOS)
+    static let clientName = "kore-native-mac"
+    #else
+    static let clientName = "kore-native"
+    #endif
+
     /// One request with the device key, answered as it came.
     func raw(_ path: String, method: String = "GET", body: Data? = nil, type: String? = nil) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: URL(string: access.url + path)!)
         request.httpMethod = method
         request.httpBody = body
         request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")
+        request.setValue(Self.clientName, forHTTPHeaderField: "x-kore-client")
         if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
         // A blob can be tens of MB: give it time on a slow line.
         if body != nil && type == "application/octet-stream" || path.hasPrefix("/sync/files/blob/") { request.timeoutInterval = 300 }
@@ -232,6 +245,7 @@ struct CloudClient: Sendable {
         request.httpMethod = method
         request.httpBody = body
         request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")
+        request.setValue(Self.clientName, forHTTPHeaderField: "x-kore-client")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let (data, response) = try await Self.send(request, host: access.host)
         guard response.statusCode == 200 else {

@@ -113,6 +113,9 @@ extension MacSession {
         // The Liquid Glass mock: the same pages with glass on, shot from the
         // screen (the desktop behind the window is part of the look).
         UserDefaults.standard.set(true, forKey: MacGlass.key)
+        // The runner's desktop is flat grey: a colourful wallpaper behind the
+        // window, as a real desktop would be, so the glass has something to show.
+        let backdrop = Self.backdrop(behind: window)
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             var glassPages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes)]
@@ -129,6 +132,7 @@ extension MacSession {
             try? await Task.sleep(for: .milliseconds(600))
         }
         UserDefaults.standard.set(false, forKey: MacGlass.key)
+        backdrop?.close()
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         NSApp.terminate(nil)
     }
@@ -149,6 +153,33 @@ extension MacSession {
         try? shot.run()
         shot.waitUntilExit()
         print("[kore-mac] snapshot \(url.lastPathComponent)")
+    }
+
+    /// A wallpaper-like window filling the screen just behind `window`.
+    private static func backdrop(behind window: NSWindow?) -> NSWindow? {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return nil }
+        let frame = screen.frame
+        let image = NSImage(size: frame.size, flipped: false) { rect in
+            let colors: [(NSColor, CGPoint, CGFloat)] = [
+                (NSColor(red: 0.42, green: 0.30, blue: 0.95, alpha: 1), CGPoint(x: 0.15, y: 0.8), 0.75),
+                (NSColor(red: 0.98, green: 0.55, blue: 0.35, alpha: 1), CGPoint(x: 0.85, y: 0.25), 0.7),
+                (NSColor(red: 0.20, green: 0.65, blue: 0.85, alpha: 1), CGPoint(x: 0.6, y: 0.9), 0.55),
+            ]
+            NSColor(red: 0.16, green: 0.12, blue: 0.35, alpha: 1).setFill()
+            rect.fill()
+            guard let context = NSGraphicsContext.current?.cgContext else { return true }
+            for (color, at, radius) in colors {
+                let center = CGPoint(x: rect.width * at.x, y: rect.height * at.y)
+                let gradient = CGGradient(colorsSpace: nil, colors: [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])!
+                context.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: rect.width * radius, options: [])
+            }
+            return true
+        }
+        let back = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        back.isReleasedWhenClosed = false
+        back.contentView = NSImageView(image: image)
+        back.order(.below, relativeTo: window.windowNumber)
+        return back
     }
 
     /// The window as the screen shows it, Liquid Glass and sheets included:

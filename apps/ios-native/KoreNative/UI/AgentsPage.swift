@@ -222,14 +222,7 @@ struct AgentTile: View {
     var size: CGFloat = 36
     @Environment(\.colorScheme) private var scheme
 
-    private var mark: String? {
-        if agent.hasPrefix("claude") { return "MarkClaude" }
-        if agent == "codex" || agent.hasPrefix("chatgpt") || agent.hasPrefix("openai") { return "MarkOpenAI" }
-        if agent.hasPrefix("grok") { return "MarkGrok" }
-        if agent.hasPrefix("gemini") { return "MarkGemini" }
-        if agent.hasPrefix("cursor") { return "MarkCursor" }
-        return nil
-    }
+    private var mark: String? { agent.hasPrefix("kore") ? nil : MemoryFormat.agentMark(agent) }
 
     var body: some View {
         ZStack {

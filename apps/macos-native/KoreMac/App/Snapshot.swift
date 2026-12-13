@@ -30,6 +30,7 @@ extension MacSession {
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
         }
+        pages.append(("memory", .memory))
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {

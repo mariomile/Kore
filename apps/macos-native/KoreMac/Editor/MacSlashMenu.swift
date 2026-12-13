@@ -94,7 +94,7 @@ final class MacSlashController {
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        panel.hasShadow = true
         panel.level = .popUpMenu
         model.pick = { [weak self] command in self?.run(command) }
         let host = NSHostingView(rootView: SlashList(model: model))

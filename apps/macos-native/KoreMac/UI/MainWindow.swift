@@ -126,6 +126,7 @@ struct PageView: View {
         case .tag(let tag): NotesPage(scope: .tag(tag))
         case .canvases: CanvasesPage()
         case .canvas(let path): CanvasPage(path: path).id(path)
+        case .memory: MemoryPage()
         }
     }
 }

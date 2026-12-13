@@ -39,7 +39,7 @@ struct ContextRail: View {
             }
         case .chat:
             ChatRail()
-        case .tasks, .graph, .canvases, .canvas:
+        case .tasks, .graph, .canvases, .canvas, .memory:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
     }

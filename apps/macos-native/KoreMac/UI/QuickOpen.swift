@@ -202,7 +202,7 @@ private struct QuickRow: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, memory, newNote, newCanvas
 
     static let all = allCases
 
@@ -214,6 +214,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: "Graph"
         case .chat: "Chat"
         case .canvases: "Canvases"
+        case .memory: "Memory"
         case .newNote: "New note"
         case .newCanvas: "New canvas"
         }
@@ -227,6 +228,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: ["map", "links", "network", "connections", "visual"]
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
+        case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
         case .newNote: ["create", "note"]
         case .newCanvas: ["create", "canvas", "whiteboard"]
         }
@@ -241,6 +243,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: "Chat"
         case .canvases, .newCanvas: "BoardView"
         case .newNote: "NotePlus"
+        case .memory: "Bot"
         }
     }
 
@@ -256,6 +259,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .graph: session.go(.graph)
         case .chat: session.go(.chat)
         case .canvases: session.go(.canvases)
+        case .memory: session.go(.memory)
         case .newNote: session.newNote()
         case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
         }

@@ -80,3 +80,19 @@ if target.endswith(".json"):
   d = json.load(open(target)); d["Boards/Launch.canvas"] = _json.dumps(CANVAS, indent=1); json.dump(d, open(target, "w"), ensure_ascii=False, indent=1)
 else:
   f = pathlib.Path(target) / "Boards" / "Launch.canvas"; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_json.dumps(CANVAS, indent=1))
+
+# A cyber-brain memory for the Memory page: the contract, NOW, a loop, a
+# decision and one episode.
+MEMORY = {
+  "AGENTS.md": "---\ncyber_brain: \"0.4\"\n---\n# Agents\n\nRead System/identity/NOW.md first.\n",
+  "System/identity/NOW.md": "# Now\n\nShipping Atlas to ten teams before the holidays. Pricing page is the open question.\n",
+  "System/memory/loops.md": "# Loops\n\n## loop-pricing\n- title: Decide Atlas pricing\n- status: waiting-user\n- opened: 2026-12-10\n- resurface: 2026-12-16\n\n## loop-onboarding\n- title: Rewrite the onboarding checklist\n- status: open\n- owner: claude-code\n- opened: 2026-12-11\n",
+  "System/memory/decisions/2026-12-10-atlas-first.md": "---\ndescription: Atlas ships before Orbit; Orbit waits for January.\n---\n# Atlas ships first\n",
+  "System/memory/episodes/2026-12-13-1030-atlas-plan.md": "---\ntype: episode\nagent: claude-code\nstarted: 2026-12-13T10:30:00+01:00\nended: 2026-12-13T11:05:00+01:00\nduration_min: 35\ntouched:\n  - \"[[Project Atlas]]\"\n  - \"[[Ada Lovelace]]\"\n---\n# Planned the Atlas launch\n\nWent through Project Atlas with Mario, split the launch into three steps and moved the pricing question to a loop.\n\n## Learned\n- Atlas launches to ten teams before the holidays -> [[Project Atlas]]\n- Ada owns onboarding (waiting for dream)\n",
+  "System/memory/episodes/2026-12-12-1800-orbit.md": "---\ntype: episode\nagent: codex\nstarted: 2026-12-12T18:00:00+01:00\nduration_min: 12\ntouched:\n  - \"[[Orbit]]\"\n---\n# Moved Orbit to January\n\nUpdated Orbit's due date and noted why.\n",
+}
+for rel, text in MEMORY.items():
+  if target.endswith(".json"):
+    d = json.load(open(target)); d[rel] = text; json.dump(d, open(target, "w"), ensure_ascii=False, indent=1)
+  else:
+    f = pathlib.Path(target) / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(text)

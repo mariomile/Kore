@@ -278,38 +278,6 @@ private struct MemoryOverviewSections: View {
 
 // MARK: - Episodes
 
-enum MemoryFormat {
-    private static let dayFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("EEE d MMM")
-        return f
-    }()
-
-    static func date(_ episode: MemoryEpisode) -> Date? {
-        (episode.started ?? episode.ended).flatMap(MemoryDates.parse)
-    }
-
-    /// `Today`, `Yesterday`, else the weekday and short date.
-    static func dayLabel(_ date: Date?) -> String {
-        guard let date else { return "Earlier" }
-        let cal = Calendar.current
-        if cal.isDateInToday(date) || date > Date() { return "Today" }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
-        return dayFormat.string(from: date)
-    }
-
-    static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
-
-    /// `claude-code` reads as `Claude Code`; an unknown slug as words.
-    static func agentName(_ agent: String) -> String {
-        let known = ["claude-code": "Claude Code", "claude": "Claude", "codex": "Codex", "chatgpt": "ChatGPT", "grok": "Grok",
-                     "gemini": "Gemini", "cursor": "Cursor", "kore": "Kore", "kore-chat": "Kore chat"]
-        if let name = known[agent] { return name }
-        let words = agent.replacingOccurrences(of: "-", with: " ")
-        return words.prefix(1).uppercased() + words.dropFirst()
-    }
-}
-
 private struct EpisodeList: View {
     let episodes: [MemoryEpisodeEntry]
     let config: CyberBrainConfig

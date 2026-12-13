@@ -137,12 +137,14 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let text = Self.find(MacNoteTextView.self, in: window.contentView),
                    let storage = text.textStorage, storage.length > 0 {
-                    var found: (String, NSRange)?
+                    // The first link a reader can see: frontmatter links are folded to zero height.
+                    var found: (String, NSRect)?
                     storage.enumerateAttribute(.macLink, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
-                        if let target = value as? String, linkedNote(target) != nil { found = (target, range); stop.pointee = true }
+                        guard let target = value as? String, linkedNote(target) != nil else { return }
+                        let rect = text.firstRect(forCharacterRange: range, actualRange: nil)
+                        if rect.height > 4 { found = (target, rect); stop.pointee = true }
                     }
-                    if let (target, range) = found {
-                        let screen = text.firstRect(forCharacterRange: range, actualRange: nil)
+                    if let (target, screen) = found {
                         LinkPeek.shared.holdOpen = true
                         LinkPeek.shared.show(target, at: text.convert(window.convertFromScreen(screen), from: nil), in: text)
                         try? await Task.sleep(for: .milliseconds(900))

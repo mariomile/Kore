@@ -150,19 +150,20 @@ struct MonthZoom: View {
             LazyVGrid(columns: columns, spacing: MacTokens.space2) {
                 ForEach(weekdays, id: \.self) { weekday in
                     Text(weekday).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textMuted)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, MacTokens.space3)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, MacTokens.space2)
                 }
             }
             .padding(.bottom, MacTokens.space2)
             GeometryReader { geo in
-                let rowHeight = max(88, (geo.size.height - CGFloat(weeks.count - 1) * MacTokens.space2) / CGFloat(max(1, weeks.count)))
+                let rowHeight = max(52, (geo.size.height - CGFloat(weeks.count - 1) * MacTokens.space2) / CGFloat(max(1, weeks.count)))
                 LazyVGrid(columns: columns, spacing: MacTokens.space2) {
                     ForEach(weeks.flatMap { $0 }, id: \.self) { day in
                         tile(day).frame(height: rowHeight)
                     }
                 }
             }
-            .frame(minHeight: 480)
+            .frame(maxHeight: .infinity)
             HStack(alignment: .bottom, spacing: MacTokens.space8) {
                 stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
                 stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
@@ -171,10 +172,11 @@ struct MonthZoom: View {
                 Text("Pinch open on a day to read it · Esc back to the day")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
-            .padding(.top, MacTokens.space6)
+            .padding(.top, MacTokens.space4)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, MacTokens.space8)
-        .padding(.top, 40)
+        .padding(.top, MacTokens.space6)
         .padding(.bottom, MacTokens.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(MacTokens.surface)
@@ -220,6 +222,18 @@ struct MonthZoom: View {
 }
 
 private struct DayTile: View {
+    private func dayLabel(withMonth: Bool, number: Int, isToday: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text("\(number)").font(MacTokens.font(MacTokens.textSm, .semibold)).monospacedDigit()
+                .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
+            if withMonth {
+                Text(day.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))))
+                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+            }
+        }
+        .lineLimit(1).fixedSize()
+    }
+
     let day: Date
     let digest: DayDigest?
     let inMonth: Bool
@@ -234,17 +248,15 @@ private struct DayTile: View {
         let marks = Self.marks(digest)
         Button(action: open) {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                HStack(spacing: 4) {
-                    Text("\(number)").font(MacTokens.font(MacTokens.textSm, .semibold)).monospacedDigit()
-                        .foregroundStyle(isToday ? MacTokens.accent : MacTokens.text)
-                    if number == 1 || !inMonth {
-                        Text(day.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))))
-                            .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    dayLabel(withMonth: number == 1 || !inMonth, number: number, isToday: isToday)
+                    dayLabel(withMonth: false, number: number, isToday: isToday)
                 }
                 if let preview = digest?.preview, !preview.isEmpty {
                     Text(preview).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                         .lineLimit(marks.isEmpty ? 3 : 2).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(-1)
                 }
                 Spacer(minLength: 0)
                 if !marks.isEmpty {
@@ -262,8 +274,9 @@ private struct DayTile: View {
                     .clipped()
                 }
             }
-            .padding(MacTokens.space3)
+            .padding(MacTokens.space2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .fill(hovering ? MacTokens.surfaceHover : (digest.map { !$0.isEmpty } ?? false) ? MacTokens.surfaceApp : .clear))
             .overlay {

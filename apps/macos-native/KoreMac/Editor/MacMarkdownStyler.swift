@@ -32,7 +32,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
     /// Characters styled at once on a whole-note style, then per slice.
-    static let firstChars = 12_000, sliceChars = 6_000
+    static let firstChars = 12_000, sliceChars = 3_000
 
     // MARK: Attributes
 
@@ -65,11 +65,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A list marker that takes no room but keeps a body-height line, so an
     /// empty item's caret is text height.
+    /// A marker character's width in the body font, measured once.
+    private var markWidths: [unichar: CGFloat] = [:]
+
     private func collapse(_ s: NSTextStorage, _ range: NSRange) {
         let text = s.string as NSString
         for i in range.location..<NSMaxRange(range) {
             let one = NSRange(location: i, length: 1)
-            let width = text.substring(with: one).size(withAttributes: [.font: body]).width
+            let character = text.character(at: i)
+            let width = markWidths[character] ?? {
+                let measured = text.substring(with: one).size(withAttributes: [.font: body]).width
+                markWidths[character] = measured
+                return measured
+            }()
             s.addAttributes([.font: body, .foregroundColor: NSColor.clear, .kern: -width], range: one)
         }
     }
@@ -539,9 +547,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return level
     }
 
+    /// `---`, `* * *`, `___`: three or more of one mark, spaces between.
+    /// Called on every line, so a prose line is turned down at its first
+    /// character without copying it.
     static func isRule(_ raw: String) -> Bool {
-        let t = raw.replacingOccurrences(of: " ", with: "")
-        return t.count >= 3 && (Set(t) == ["-"] || Set(t) == ["*"] || Set(t) == ["_"])
+        var mark: UInt8 = 0
+        var count = 0
+        for byte in raw.utf8 {
+            if byte == 0x20 { continue }
+            if mark == 0 {
+                guard byte == UInt8(ascii: "-") || byte == UInt8(ascii: "*") || byte == UInt8(ascii: "_") else { return false }
+                mark = byte
+            } else if byte != mark {
+                return false
+            }
+            count += 1
+        }
+        return count >= 3
     }
 }
 

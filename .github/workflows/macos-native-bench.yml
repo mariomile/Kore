@@ -10,9 +10,10 @@ on:
     branches: [claude/project-thread-95ndvb]
   workflow_dispatch:
 
+# A push without [bench] must not cancel a bench that is running.
 concurrency:
-  group: macos-native-bench-${{ github.ref }}
-  cancel-in-progress: true
+  group: macos-native-bench-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[bench]') && github.sha || 'skip' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

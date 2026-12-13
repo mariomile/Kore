@@ -40,7 +40,8 @@ export const SCHEMA: readonly string[] = [
     deleted INTEGER NOT NULL DEFAULT 0,
     author TEXT,
     why TEXT,
-    device TEXT
+    device TEXT,
+    moved_to TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq)`,
   `CREATE INDEX IF NOT EXISTS notes_updated ON notes(deleted, updated_at)`,
@@ -101,7 +102,8 @@ export const SCHEMA: readonly string[] = [
     seq INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0,
-    author TEXT
+    author TEXT,
+    moved_to TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS files_seq ON files(seq)`,
   `CREATE INDEX IF NOT EXISTS files_updated ON files(deleted, updated_at)`,
@@ -148,6 +150,10 @@ export const MIGRATIONS: readonly string[] = [
   'ALTER TABLE note_versions ADD COLUMN device TEXT',
   'ALTER TABLE note_versions ADD COLUMN replaced_by_device TEXT',
   'ALTER TABLE note_versions ADD COLUMN why TEXT',
+  // On a tombstone: where a move took the path (a deletion and a creation of
+  // the same name in one push), so the guard and the trash leave it out.
+  'ALTER TABLE notes ADD COLUMN moved_to TEXT',
+  'ALTER TABLE files ADD COLUMN moved_to TEXT',
 ]
 
 /**

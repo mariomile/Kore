@@ -150,9 +150,11 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         list: () => files.list(),
         pathOf: (write) => write.path,
         isDeletion: (write) => write.source === null,
+        isCreation: (write) => write.source !== null && write.baseVersion === 0,
         push: (writes, confirmed) => cloud.push([...writes], confirmed),
         changes: (cursor, limit) => cloud.changes(cursor, limit),
         isRemoval: (change) => change.source === null,
+        isMove: (change) => (change.movedTo ?? null) !== null,
         // A joining device trashes a note Kore Cloud deleted even with no agreed text.
         removesUntracked: async (change) =>
           options.role === 'device' && (await diskModifiedMs(change.path)) !== undefined,

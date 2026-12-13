@@ -167,6 +167,43 @@ describe('sync mass-deletion guard', () => {
     expect(await clocked.get('5.md')).toBeNull()
   })
 
+  it('never holds a folder move, and leaves it out of later counts and the trash', async () => {
+    // Ten moves a push (the push cap is 20 writes), three pushes: moved
+    // tombstones never count as recent deletions either.
+    for (let from = 0; from < 30; from += 10) {
+      const moved = await pushTo({
+        writes: Array.from({ length: 10 }, (_, k) => [
+          {
+            path: `Moved/${from + k}.md`,
+            source: `# ${from + k}\n`,
+            baseVersion: 0,
+            meta: { title: String(from + k), tags: [], text: '' },
+          },
+          { path: `${from + k}.md`, source: null, baseVersion: 1 },
+        ]).flat(),
+      })
+      expect(moved.paused).toBeUndefined()
+      expect(moved.results.every((result) => result.status === 'ok')).toBe(true)
+    }
+    expect(await clocked.get('0.md')).toBeNull()
+    expect((await pushTo({ writes: deletions(30, 5) })).paused).toBeUndefined()
+    const feed = (await (
+      await handleSync(new Request('https://kore.example/sync/changes?since=0'), clocked)
+    ).json()) as { changes: { path: string; movedTo?: string }[] }
+    expect(feed.changes.find((change) => change.path === '0.md')?.movedTo).toBe('Moved/0.md')
+    expect(feed.changes.find((change) => change.path === '30.md')?.movedTo).toBeUndefined()
+    const trash = (await (
+      await handleSync(new Request('https://kore.example/sync/trash'), clocked)
+    ).json()) as { notes: { path: string }[] }
+    expect(trash.notes.map((note) => note.path).sort()).toEqual([
+      '30.md',
+      '31.md',
+      '32.md',
+      '33.md',
+      '34.md',
+    ])
+  })
+
   it('lifts the hold once the user confirms', async () => {
     await pushTo({ writes: deletions(0, 5) })
     await pushTo({ writes: deletions(5, 15) })

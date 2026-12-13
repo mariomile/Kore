@@ -116,6 +116,7 @@ export function createFileSync(options: FileSyncOptions): FileSync {
         list: () => disk.list(),
         pathOf: (sent) => sent.write.path,
         isDeletion: (sent) => sent.write.hash === null,
+        isCreation: (sent) => sent.write.hash !== null && sent.write.baseVersion === 0,
         push: (batch, confirmed) =>
           cloud.pushFiles(
             batch.map((sent) => sent.write),
@@ -123,6 +124,7 @@ export function createFileSync(options: FileSyncOptions): FileSync {
           ),
         changes: (cursor, limit) => cloud.fileChanges(cursor, limit),
         isRemoval: (change) => change.hash === null,
+        isMove: (change) => (change.movedTo ?? null) !== null,
         // A joining device trashes a file Kore Cloud deleted even with no agreed bytes.
         removesUntracked: async (change) =>
           options.role === 'device' && disk.stat(change.path) !== null,

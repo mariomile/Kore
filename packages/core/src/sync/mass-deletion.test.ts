@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDeletionHold } from './mass-deletion'
+import { createDeletionHold, pairMoves } from './mass-deletion'
 
 function isDeletion(write: { deleted: boolean }): boolean {
   return write.deleted
@@ -31,5 +31,18 @@ describe('createDeletionHold', () => {
     expect(hold.split(writes(1, 1), isDeletion, 1000).held).toHaveLength(1)
     hold.release()
     expect(hold.split(writes(1, 1), isDeletion, 1000).held).toHaveLength(0)
+  })
+})
+
+describe('pairMoves', () => {
+  it('pairs each deletion with a creation of the same name elsewhere, once', () => {
+    expect(
+      pairMoves(['Old/a.md', 'Old/b.md', 'x/a.md', 'gone.md'], ['New/a.md', 'New/b.md', 'kept.md']),
+    ).toEqual(
+      new Map([
+        ['Old/a.md', 'New/a.md'],
+        ['Old/b.md', 'New/b.md'],
+      ]),
+    )
   })
 })

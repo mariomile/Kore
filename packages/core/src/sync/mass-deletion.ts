@@ -38,6 +38,42 @@ export function isMassDeletion(deleted: number, tracked: number): boolean {
   )
 }
 
+/** A path's file name, its folders dropped: what moving a folder keeps. */
+function fileName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1)
+}
+
+/**
+ * The deletions in a set of writes that are half of a move: the same set
+ * creates a file of the same name in another folder, as moving or renaming
+ * a folder does. Each creation pairs with one deletion; deleted path →
+ * created path. A move takes nothing away, so the guard leaves moves out of
+ * its count (renaming a folder of 100 notes once paused sync, 2026-12-13).
+ */
+export function pairMoves(
+  deleted: readonly string[],
+  created: readonly string[],
+): Map<string, string> {
+  const byName = new Map<string, string[]>()
+  for (const path of created) {
+    const name = fileName(path)
+    const paths = byName.get(name)
+    if (paths === undefined) {
+      byName.set(name, [path])
+    } else {
+      paths.push(path)
+    }
+  }
+  const moves = new Map<string, string>()
+  for (const path of deleted) {
+    const target = byName.get(fileName(path))?.shift()
+    if (target !== undefined) {
+      moves.set(path, target)
+    }
+  }
+  return moves
+}
+
 /** Throw {@link MassDeletionError} when `direction`'s deletions need the user's yes. */
 export function assertNoMassDeletion(
   direction: 'incoming' | 'outgoing',

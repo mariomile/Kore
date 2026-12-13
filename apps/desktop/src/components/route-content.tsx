@@ -3,6 +3,7 @@ import {
   Suspense,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ReactElement,
@@ -14,6 +15,8 @@ import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
 import { useSwipeBack } from '@/components/swipe-back'
 import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-views'
+import { pageChangeAnimates, playPageEntrance } from '@/routing/page-entrance'
+import { routesEqual, type Route } from '@/routing/route'
 import { RouterAt, useRouter } from '@/routing/router'
 import { ScrollRestored } from '@/routing/scroll-restore'
 
@@ -102,12 +105,29 @@ export function RouteContent(): ReactElement {
   const { route, backRoute, canBack, viewBack, back } = useRouter()
   useEffect(() => prefetchKeystrokeRoutes(), [])
   const surface = useRef<HTMLDivElement>(null)
+  // The page a swipe lands on has slid in already, so it plays no entrance.
+  const swipeLanding = useRef<Route | null>(null)
   // A zoomed block steps out on Back instead of leaving the page, so the
   // swipe, which shows the page leaving, waits until it has.
   const swipe = useSwipeBack(surface, {
     enabled: canBack && !viewBack && backRoute !== null,
-    onCommit: back,
+    onCommit: () => {
+      swipeLanding.current = backRoute
+      back()
+    },
   })
+  // A new page shows in the commit that brings it, and settles in on top.
+  const shownRoute = useRef(route)
+  useLayoutEffect(() => {
+    const from = shownRoute.current
+    const landing = swipeLanding.current
+    shownRoute.current = route
+    swipeLanding.current = null
+    const slidIn = landing !== null && routesEqual(landing, route)
+    if (surface.current !== null && !slidIn && pageChangeAnimates(from, route)) {
+      playPageEntrance(surface.current)
+    }
+  }, [route])
   const notePath = route.kind === 'note' ? route.path : null
   const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
   const swiping = swipe !== 'idle'

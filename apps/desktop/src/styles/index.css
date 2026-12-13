@@ -30,6 +30,17 @@ Cascade layer order, low to high priority.
    ThemeProvider on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Focus anywhere in a `group` reveals its quiet parts (a row's count, a row's
+   actions). Tailwind's own variant wraps the group class in :where(), and
+   WebKit narrows a :focus-within change only by a class, id, tag or attribute
+   in the same compound: without one it restyles everything under each
+   ancestor of the focused element, which is the whole window (30-40 ms on a
+   long note, twice for every menu that takes focus). The bare class keeps it
+   to the groups themselves. A named group (`group-focus-within/name`) is not
+   supported and generates nothing: put `focus-within:` on the revealed
+   element itself. focus-within.test.tsx holds every stylesheet to this. */
+@custom-variant group-focus-within (&:is(.group:focus-within *));
+
 /* Kore keeps scrolling as an interaction, not as persistent chrome. Hide the
    native indicators everywhere while preserving wheel, trackpad, touch, and
    programmatic scrolling on every overflow container. */
@@ -1454,6 +1465,28 @@ html:root {
    not visibility: the editor takes the focus and is measured meanwhile. */
 [data-note-arriving] {
   opacity: 0;
+}
+
+/* A page coming on screen in a pane (routing/page-entrance.ts): drawn on the
+   frame of the click, it settles in from a softer start, so nothing waits on
+   the motion. Opacity only, which the compositor runs. A note page that shows
+   after the click, held back until whole, settles in when it does. */
+[data-page-enter='a'],
+.kore-note-entrance:not([data-note-arriving]) {
+  animation: kore-page-enter-a var(--duration-base) var(--ease-swift);
+}
+[data-page-enter='b'] {
+  animation: kore-page-enter-b var(--duration-base) var(--ease-swift);
+}
+@keyframes kore-page-enter-a {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes kore-page-enter-b {
+  from {
+    opacity: 0.4;
+  }
 }
 
 /* AppBootScreen's gem: a slow opacity breathe so the splash says "working"

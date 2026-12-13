@@ -425,6 +425,35 @@ describe('RouteContent', () => {
     expect(editor.closest('[data-warm-note="notes/a.md"]')).not.toBeNull()
   })
 
+  describe('page entrance', () => {
+    /** The animation the pane's surface plays: a new one for every entrance. */
+    const entrance = (): string =>
+      getComputedStyle(document.querySelector('[data-swipe]')!).animationName
+
+    it('settles every new page in from the commit that shows it', async () => {
+      await onNoteA()
+      expect(entrance()).toBe('none')
+
+      await act(() => router!.navigate({ kind: 'note', path: 'notes/b.md' }))
+      const first = entrance()
+      expect(first).toMatch(/^kore-page-enter-/)
+      await act(() => router!.navigate({ kind: 'chat' }))
+      expect(entrance()).toMatch(/^kore-page-enter-/)
+      expect(entrance()).not.toBe(first)
+    })
+
+    it('plays none for the same page or between days', async () => {
+      await onNoteA()
+      await act(() => router!.navigate({ kind: 'note', path: 'notes/a.md' }))
+      expect(entrance()).toBe('none')
+
+      await act(() => router!.navigate({ kind: 'today' }))
+      const today = entrance()
+      await act(() => router!.navigate({ kind: 'daily', date: '2026-02-03' }))
+      expect(entrance()).toBe(today)
+    })
+  })
+
   describe('two-finger swipe back', () => {
     function swipe(surface: HTMLElement, distance: number): void {
       for (let moved = 0; moved < distance; moved += 50) {
@@ -453,6 +482,15 @@ describe('RouteContent', () => {
       await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
       await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
       await expect.element(page.getByLabelText('Editing notes/a.md')).toBeVisible()
+    })
+
+    it('lands on the page it slid in, with no entrance on top', async () => {
+      const surface = await onNoteB()
+      const entrance = surface.dataset['pageEnter']
+      swipe(surface, surface.clientWidth / 2)
+      await vi.waitFor(() => expect(router!.route).toEqual({ kind: 'note', path: 'notes/a.md' }))
+      await vi.waitFor(() => expect(surface.dataset['swipe']).toBe('idle'))
+      expect(surface.dataset['pageEnter']).toBe(entrance)
     })
 
     it('slides home when let go before a third, staying on the page', async () => {

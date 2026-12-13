@@ -24,6 +24,7 @@ import {
 } from '@kore/core'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
+import { setCloudFlusher } from '@/lib/cloud-flush'
 import { indexedDbCloudSyncState } from '@/lib/cloud-sync-state'
 import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { isNativeShell } from '@/lib/platform'
@@ -145,6 +146,7 @@ export function CloudSyncProvider({
       }
       sync = started
       running.current = started
+      setCloudFlusher(() => started.flushNow())
     })().catch((cause: unknown) => {
       console.error('Kore Cloud sync did not start:', cause)
     })
@@ -152,6 +154,7 @@ export function CloudSyncProvider({
       cancelled = true
       sync?.stop()
       running.current = null
+      setCloudFlusher(null)
     }
   }, [bridgeReady, graph, indexGeneration, epoch])
 

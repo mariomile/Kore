@@ -57,6 +57,8 @@ export interface CloudChange {
   author: string | null
   /** The reason the agent gave for the write; absent from Workers before 0.8.3. */
   why?: string | null
+  /** When Kore Cloud stored the write (its clock), ISO. */
+  updatedAt?: string
 }
 
 /** A page of the change feed after a cursor. */
@@ -73,6 +75,11 @@ export interface CloudWrite {
   /** The version this device last saw; 0 for a note it believes is new. */
   baseVersion: number
   meta?: { title: string; tags: string[]; text: string }
+  /**
+   * With a deletion: the note became private, so Kore Cloud forgets its
+   * kept versions too (Worker 0.8.5; older Workers ignore it).
+   */
+  purge?: true
 }
 
 /** What Kore Cloud did with one write. */
@@ -80,6 +87,9 @@ export type CloudWriteResult =
   | { path: string; status: 'ok'; version: number; seq: number }
   | { path: string; status: 'conflict'; version: number; source: string | null }
   | { path: string; status: 'rejected'; reason: string }
+
+/** How this app names itself to Kore Cloud (`x-kore-client`). */
+export const CLIENT_NAME = 'kore'
 
 /** Why Kore Cloud held a deletion back (see `MASS_DELETION_REASON` in the Worker). */
 export const MASS_DELETION_REASON = 'massDeletion'
@@ -200,7 +210,13 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
   async #request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await this.#fetch(`${this.#url}${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${this.#key}`,
+        'content-type': 'application/json',
+        // Which app holds the key, so the note history tells two apps on the
+        // owner key apart (Worker 0.8.5).
+        'x-kore-client': CLIENT_NAME,
+      },
     })
     if (!response.ok) {
       throw new Error(

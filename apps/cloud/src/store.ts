@@ -8,7 +8,7 @@ import {
   type FolderCount,
 } from './cache'
 import { describeNote } from './note'
-import { HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
+import { AFTER_MIGRATIONS, HISTORY_DAYS, MIGRATIONS, SCHEMA } from './schema'
 import type { FeedRead } from './sync'
 
 /** A live note as the store returns it. */
@@ -68,6 +68,17 @@ export interface WriteRequest {
   author?: string | null | undefined
   /** The reason the agent gave for it, one line; null or absent when none. */
   why?: string | null | undefined
+  /**
+   * The device making the write (a paired device's id, or the owner's app),
+   * so the history keeps a copy whenever another device replaces the text;
+   * null or absent for agents and the CLI.
+   */
+  device?: string | null | undefined
+  /**
+   * With a deletion: also forget every kept version of the note, for a note
+   * that became private, whose text must leave Kore Cloud entirely.
+   */
+  purge?: boolean | undefined
 }
 
 /** One kept earlier version of a note, without its text. */
@@ -159,18 +170,20 @@ export function seqAt(offsetParam: string): string {
  * writer saw, or when it is a tombstone and the writer believes it is new.
  * No row comes back on a mismatch, which is how a conflict is detected.
  */
-const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author, why)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10, ?11)
+const UPSERT = `INSERT INTO notes(path, source, title, tags, text, daily, version, seq, updated_at, deleted, author, why, device)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ${seqAt('?9')}, ?7, 0, ?10, ?11, ?12)
   ON CONFLICT(path) DO UPDATE SET
     source = excluded.source, title = excluded.title, tags = excluded.tags, text = excluded.text,
     daily = excluded.daily, version = notes.version + 1, seq = excluded.seq,
-    updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why
+    updated_at = excluded.updated_at, deleted = 0, author = excluded.author, why = excluded.why,
+    device = excluded.device
   WHERE notes.version = ?8 OR (notes.deleted = 1 AND ?8 = 0)
   RETURNING version, seq`
 
 /** Tombstone guarded the same way; a note already gone is left alone. */
 const TOMBSTONE = `UPDATE notes SET source = '', title = '', tags = '', text = '', daily = NULL,
-    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6
+    deleted = 1, version = version + 1, seq = ${seqAt('?4')}, updated_at = ?3, author = ?5, why = ?6,
+    device = ?7
   WHERE path = ?1 AND version = ?2 AND deleted = 0
   RETURNING version, seq`
 
@@ -228,6 +241,7 @@ export class NoteStore {
         }
       }
     }
+    await this.#db.batch(AFTER_MIGRATIONS.map((statement) => this.#db.prepare(statement)))
   }
 
   /**
@@ -415,6 +429,7 @@ export class NoteStore {
               offset,
               request.author ?? null,
               request.why ?? null,
+              request.device ?? null,
             ),
         )
       } else {
@@ -437,9 +452,24 @@ export class NoteStore {
               offset,
               request.author ?? null,
               request.why ?? null,
+              request.device ?? null,
             ),
         )
       }
+    }
+    // A note that became private takes its history out of Kore Cloud with it,
+    // once it is gone (a lost race leaves both the note and its history).
+    const purged = requests.filter((request) => request.source === null && request.purge === true)
+    if (purged.length > 0) {
+      const marks = purged.map((_, index) => `?${index + 1}`).join(', ')
+      statements.push(
+        this.#db
+          .prepare(
+            `DELETE FROM note_versions WHERE path IN (${marks})
+             AND path IN (SELECT path FROM notes WHERE path IN (${marks}) AND deleted = 1)`,
+          )
+          .bind(...purged.map(({ path }) => path)),
+      )
     }
     // Retention rides every write batch: one indexed range delete, no cron to provision.
     statements.push(

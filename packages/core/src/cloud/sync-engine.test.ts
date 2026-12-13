@@ -14,19 +14,33 @@ import {
 } from './sync-engine'
 import { memoryCloudSyncState } from './sync-state'
 
+/** One clock for Kore Cloud's store times and the disk's mtimes, so "newer" means something. */
+let tick = 0
+
 /** Kore Cloud's sync contract in memory: compare-and-swap writes and a change feed. */
 class FakeCloud implements CloudSyncApi {
   notes = new Map<
     string,
-    { source: string | null; version: number; seq: number; author: string | null; why?: string }
+    {
+      source: string | null
+      version: number
+      seq: number
+      author: string | null
+      why?: string
+      updatedAt: string
+    }
   >()
   seq = 0
   pauseDeletionsOver = Infinity
+  /** Every push's writes, in order. */
+  pushed: CloudWrite[] = []
 
   write(path: string, source: string | null, author: string | null = null): void {
     const version = (this.notes.get(path)?.version ?? 0) + 1
     this.seq += 1
-    this.notes.set(path, { source, version, seq: this.seq, author })
+    tick += 1
+    const updatedAt = new Date(tick).toISOString()
+    this.notes.set(path, { source, version, seq: this.seq, author, updatedAt })
   }
 
   source(path: string): string | null | undefined {
@@ -43,6 +57,7 @@ class FakeCloud implements CloudSyncApi {
   }
 
   async push(writes: CloudWrite[], confirmDeletions = false): Promise<CloudPushResult> {
+    this.pushed.push(...writes)
     const deletions = writes.filter((write) => write.source === null).length
     const hold = !confirmDeletions && deletions > this.pauseDeletionsOver
     const results = writes.map((write): CloudWriteResult => {
@@ -76,15 +91,19 @@ class FakeCloud implements CloudSyncApi {
 
 class FakeDisk implements CloudSyncFiles {
   notes = new Map<string, { source: string; modifiedMs: number }>()
-  clock = 1
+  /** Paths iCloud evicted: listed by name only, unreadable. */
+  evicted = new Set<string>()
 
   put(path: string, source: string): void {
-    this.clock += 1
-    this.notes.set(path, { source, modifiedMs: this.clock })
+    tick += 1
+    this.notes.set(path, { source, modifiedMs: tick })
   }
 
   async list() {
-    return [...this.notes].map(([path, note]) => ({ path, modifiedMs: note.modifiedMs }))
+    return [
+      ...[...this.notes].map(([path, note]) => ({ path, modifiedMs: note.modifiedMs })),
+      ...[...this.evicted].map((path) => ({ path, modifiedMs: 1, placeholder: true })),
+    ]
   }
   async read(path: string) {
     return this.notes.get(path) ?? null
@@ -126,6 +145,7 @@ function start(role: 'owner' | 'device'): CloudSync {
 }
 
 beforeEach(() => {
+  tick = 1
   cloud = new FakeCloud()
   disk = new FakeDisk()
   statuses = []
@@ -351,5 +371,116 @@ describe('cloud sync', () => {
     expect(cloud.source('notes/a.md')).toBe('# A\n\nnewer on the Mac\n')
     expect(cloud.source('notes/gone.md')).toBeNull()
     expect(cloud.source('notes/phone-only.md')).toBe('# Phone\n')
+  })
+  it('on a Mac that lost its sync memory, keeps a newer edit from elsewhere and trashes its own copy', async () => {
+    disk.put('n.md', '# N\n\nolder on this Mac\n')
+    cloud.write('n.md', '# N\n\nnewer from the phone\n')
+    await sync.reconcile()
+    expect(disk.notes.get('n.md')?.source).toBe('# N\n\nnewer from the phone\n')
+    expect(cloud.source('n.md')).toBe('# N\n\nnewer from the phone\n')
+    expect(disk.trashed).toEqual(['# N\n\nolder on this Mac\n'])
+  })
+
+  it('never takes a note iCloud evicted for a deletion', async () => {
+    await edit('a.md', '# A\n')
+    await edit('b.md', '# B\n')
+    disk.notes.delete('a.md')
+    disk.evicted.add('a.md')
+    await sync.reconcile()
+    await sync.flush()
+    expect(cloud.source('a.md')).toBe('# A\n')
+    expect(cloud.pushed.filter((write) => write.source === null)).toEqual([])
+    // Deleted for real: the watcher reports the path itself.
+    disk.evicted.delete('a.md')
+    sync.localChanged(['a.md'])
+    await sync.flush()
+    expect(cloud.source('a.md')).toBeNull()
+  })
+
+  it('pauses before an incoming wipe split over many pages of the feed', async () => {
+    for (let n = 0; n < 1000; n += 1) {
+      disk.put(`${n}.md`, `# ${n}\n`)
+      sync.localChanged([`${n}.md`])
+    }
+    await sync.flush()
+    // 150 deletions, each page of 200 holding only a few among other edits.
+    for (let n = 0; n < 1000; n += 1) {
+      cloud.write(`${n}.md`, n % 6 === 0 && n < 900 ? null : `# ${n}\n\nedited\n`, 'Grok')
+    }
+    await sync.pull()
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming' })
+    expect(disk.notes.size).toBeGreaterThan(1000 - 100)
+  })
+
+  it('takes a note made private out of Kore Cloud with its history, and never writes over it', async () => {
+    await edit('p.md', '# P\n\none\n')
+    cloud.write('p.md', '# P\n\none\n\nfrom Claude\n', 'Claude')
+    const secret = '---\nprivate: true\n---\n# P\n\none\n\nmy secret\n'
+    await edit('p.md', secret)
+    expect(cloud.source('p.md')).toBeNull()
+    expect(cloud.pushed.at(-1)).toMatchObject({ path: 'p.md', source: null, purge: true })
+    const onDisk = disk.notes.get('p.md')?.source ?? ''
+    expect(onDisk).toContain('private: true')
+    expect(onDisk).toContain('my secret')
+    expect(onDisk).toContain('from Claude')
+  })
+  it('keeps both texts in the note when one carries conflict markers it cannot merge', async () => {
+    await edit('n.md', '# N\n\nbase\n')
+    cloud.write('n.md', '# N\n\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n', 'Grok')
+    disk.put('n.md', '# N\n\nmine\n')
+    sync.localChanged(['n.md'])
+    await sync.flush()
+    const kept = disk.notes.get('n.md')?.source ?? ''
+    expect(kept).toContain('mine')
+    expect(kept).toContain('=======')
+    expect(cloud.source('n.md')).toBe(kept)
+  })
+
+  it('takes an edit from elsewhere into a private note without ever sending it up', async () => {
+    await edit('p.md', '# P\n\none\n')
+    disk.put('p.md', '---\nprivate: true\n---\n# P\n\none\n\nsecret\n')
+    cloud.write('p.md', '# P\n\none\n\nfrom Grok\n', 'Grok')
+    await sync.pull()
+    const onDisk = disk.notes.get('p.md')?.source ?? ''
+    expect(onDisk).toContain('private: true')
+    expect(onDisk).toContain('secret')
+    expect(onDisk).toContain('from Grok')
+    expect(cloud.source('p.md')).toBeNull()
+    expect(cloud.pushed.some((write) => write.source?.includes('secret') === true)).toBe(false)
+  })
+
+  it('pauses a joining device before Kore Cloud’s deletions take its own notes', async () => {
+    for (let n = 0; n < 150; n += 1) {
+      cloud.write(`${n}.md`, `# ${n}\n`)
+      cloud.write(`${n}.md`, null)
+      disk.put(`${n}.md`, `# ${n}\n`)
+    }
+    sync = start('device')
+    await sync.reconcile()
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming' })
+    expect(disk.notes.size).toBe(150)
+    expect(cloud.pushed).toEqual([])
+  })
+
+  it('carries out a yes only in the direction the user saw', async () => {
+    for (let n = 0; n < 30; n += 1) {
+      disk.put(`${n}.md`, `# ${n}\n`)
+      sync.localChanged([`${n}.md`])
+    }
+    await sync.flush()
+    cloud.pauseDeletionsOver = 1
+    disk.notes.delete('0.md')
+    disk.notes.delete('1.md')
+    sync.localChanged(['0.md', '1.md'])
+    await sync.flush()
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'outgoing' })
+    // Meanwhile a wipe arrives from elsewhere: the yes to the outgoing pause must not let it in.
+    for (let n = 2; n < 30; n += 1) {
+      cloud.write(`${n}.md`, null)
+    }
+    await sync.confirmDeletions()
+    expect(cloud.source('0.md')).toBeNull()
+    expect(disk.notes.size).toBe(28)
+    expect(statuses.at(-1)).toMatchObject({ state: 'paused', direction: 'incoming' })
   })
 })

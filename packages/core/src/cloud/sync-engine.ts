@@ -1,4 +1,4 @@
-import { mergeNoteText } from '../sync/note-merge'
+import { mergeNoteTextKeepingBoth } from '../sync/note-merge'
 import type { CloudAgentWrite } from '../sync/commands'
 import type { CloudChange, CloudSyncApi, CloudWrite, CloudWriteResult } from './client'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource, noteWrite } from './note-rules'
@@ -20,20 +20,25 @@ import type { CloudSyncState, SyncedNote } from './sync-state'
  * - **No mass deletions** and **one thing at a time**: the engine's rules
  *   (`path-sync.ts`), shared with the attachments' sync.
  * - Private notes, notes over 1 MB and hidden folders never leave the device;
- *   a note made private is deleted from Kore Cloud.
- * - **A note both sides hold with no agreed text yet** (the first sync) has
- *   no base to merge from. On the owner's Mac, Kore Cloud's copy came from
- *   this Mac's own upload, so the Mac's text is newer and wins. A device
+ *   a note made private is deleted from Kore Cloud, its kept versions too.
+ *   Its text on this disk is never replaced by another side's.
+ * - **A note both sides hold with no agreed text yet** (the first sync, or
+ *   a sync whose memory was lost) has no base to merge from. A device
  *   joining with a pairing code holds an older copy of the vault (from GitHub
  *   or iCloud), so Kore Cloud's text wins, a note deleted there is deleted
  *   here too, and this device's own copy goes to the trash, where it stays
- *   recoverable.
+ *   recoverable. On the owner's Mac the newer text wins: the file's mtime
+ *   against the time Kore Cloud stored its copy. Either way the losing text
+ *   survives: this disk's copy in the trash, Kore Cloud's in its history.
  */
 
 /** The disk side, scoped by the host to the open vault. */
 export interface CloudSyncFiles {
-  /** Every Markdown note that may sync, with its mtime. */
-  list(): Promise<{ path: string; modifiedMs: number }[]>
+  /**
+   * Every Markdown note that may sync, with its mtime; `placeholder` when
+   * only its name is on this disk (evicted to iCloud).
+   */
+  list(): Promise<{ path: string; modifiedMs: number; placeholder?: boolean }[]>
   /** The note's exact text and mtime, or null when it does not exist. */
   read(path: string): Promise<{ source: string; modifiedMs: number } | null>
   write(path: string, source: string): Promise<void>
@@ -63,8 +68,12 @@ export interface CloudSyncOptions {
 /** The notes' sync; its interface is the engine's (see `path-sync.ts`). */
 export type CloudSync = PathSync
 
+/** How long one listing of the disk answers "is this note here, and how old?". */
+const LISTING_REUSE_MS = 10_000
+
 export function createCloudSync(options: CloudSyncOptions): CloudSync {
   const { cloud, files } = options
+  const now = options.now ?? Date.now
   return createPathSync<SyncedNote, CloudWrite, CloudWriteResult, CloudChange, string>(
     { state: options.state, onStatus: options.onStatus, now: options.now },
     ({ known, remember, queue }) => {
@@ -81,6 +90,49 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         options.onLocalWrites?.([path])
       }
 
+      /**
+       * Mtimes from a listing, read only when a note with no agreed text needs
+       * one, and reused for {@link LISTING_REUSE_MS} (a first sync asks many times).
+       */
+      let listed: { at: number; mtimes: Promise<Map<string, number>> } | null = null
+      async function diskModifiedMs(path: string): Promise<number | undefined> {
+        if (listed === null || now() - listed.at > LISTING_REUSE_MS) {
+          listed = {
+            at: now(),
+            mtimes: files
+              .list()
+              .then((entries) => new Map(entries.map((entry) => [entry.path, entry.modifiedMs]))),
+          }
+        }
+        return (await listed.mtimes).get(path)
+      }
+
+      /**
+       * Whether this disk's text is newer than Kore Cloud's copy, for a note
+       * both hold with no agreed text. Unknown times (an old Worker, a file
+       * not in the listing) keep the rule from before: this Mac's text.
+       */
+      async function localIsNewer(path: string, change: CloudChange): Promise<boolean> {
+        const stored = Date.parse(change.updatedAt ?? '')
+        const modifiedMs = await diskModifiedMs(path)
+        if (Number.isNaN(stored) || modifiedMs === undefined || modifiedMs === 0) {
+          return true
+        }
+        return modifiedMs >= stored
+      }
+
+      /**
+       * A note private on this disk meets another side's text: that text joins
+       * it here, under the note's own properties, and never goes up.
+       */
+      async function joinPrivate(path: string, local: string, theirs: string): Promise<void> {
+        const base = (await known()).get(path)?.source ?? ''
+        const merged = mergeNoteTextKeepingBoth(base, local, theirs, 'ours')
+        if (merged !== local) {
+          await writeLocal(path, merged)
+        }
+      }
+
       return {
         accepts: isNotePath,
         list: () => files.list(),
@@ -89,6 +141,9 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         push: (writes, confirmed) => cloud.push([...writes], confirmed),
         changes: (cursor, limit) => cloud.changes(cursor, limit),
         isRemoval: (change) => change.source === null,
+        // A joining device trashes a note Kore Cloud deleted even with no agreed text.
+        removesUntracked: async (change) =>
+          options.role === 'device' && (await diskModifiedMs(change.path)) !== undefined,
 
         /** `merged` is text this engine wrote after a merge, sent as it is. */
         async outgoing(path, merged) {
@@ -102,9 +157,13 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           if (!shareable) {
             // Gone, or became private: delete it there. Too large: leave it be.
             const tooLarge = local !== null && byteLength(local.source) > MAX_SOURCE_BYTES
-            return base === undefined || tooLarge
-              ? undefined
-              : { path, source: null, baseVersion: base.version }
+            if (base === undefined || tooLarge) {
+              return
+            }
+            // Private: its earlier texts leave Kore Cloud with it.
+            return local === null
+              ? { path, source: null, baseVersion: base.version }
+              : { path, source: null, baseVersion: base.version, purge: true }
           }
           if (base?.source === local.source) {
             if ('modifiedMs' in local && local.modifiedMs !== base.modifiedMs) {
@@ -134,6 +193,14 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           }
           // Lost a race: someone wrote after the version this device last saw.
           if (write.source === null) {
+            if (result.source !== null && write.purge === true) {
+              // Made private here, changed there: the deletion goes again over it.
+              const local = await files.read(write.path)
+              if (local !== null) {
+                await joinPrivate(write.path, local.source, result.source)
+              }
+              return { ...write, baseVersion: result.version }
+            }
             // Deleted here, changed there: their writing wins, the note comes back.
             if (result.source !== null) {
               await writeLocal(write.path, result.source)
@@ -150,7 +217,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             return { ...write, baseVersion: result.version }
           }
           const base = (await known()).get(write.path)?.source ?? ''
-          const merged = mergeNoteText(base, write.source, result.source, 'ours') ?? write.source
+          const merged = mergeNoteTextKeepingBoth(base, write.source, result.source, 'ours')
           await remember(write.path, {
             version: result.version,
             source: result.source,
@@ -217,15 +284,15 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             return
           }
           // Changed on both sides.
-          if (base === undefined && options.role === 'device') {
-            // Joining: Kore Cloud's text wins; this device's copy goes to the trash.
-            await writeLocal(change.path, null)
-            await writeLocal(change.path, change.source)
+          if (isPrivateSource(local.source)) {
+            // The push that follows takes it out of Kore Cloud.
+            await joinPrivate(change.path, local.source, change.source)
             await remember(change.path, {
               version: change.version,
               source: change.source,
               modifiedMs: 0,
             })
+            queue(change.path)
             return
           }
           await remember(change.path, {
@@ -233,13 +300,25 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             source: change.source,
             modifiedMs: 0,
           })
-          if (base === undefined && change.author === null) {
-            // The owner's own earlier upload: this Mac's text is newer.
-            queue(change.path)
+          if (base === undefined) {
+            // No agreed text to merge from: a joining device takes Kore
+            // Cloud's text, the owner's Mac the newer one. The loser survives.
+            if (options.role === 'owner' && (await localIsNewer(change.path, change))) {
+              // Kore Cloud keeps the text this push replaces in its history.
+              queue(change.path)
+            } else {
+              // This disk's copy goes to the trash.
+              await writeLocal(change.path, null)
+              await writeLocal(change.path, change.source)
+            }
             return
           }
-          const merged =
-            mergeNoteText(base?.source ?? '', local.source, change.source, 'theirs') ?? local.source
+          const merged = mergeNoteTextKeepingBoth(
+            base.source,
+            local.source,
+            change.source,
+            'theirs',
+          )
           if (merged !== local.source) {
             await writeLocal(change.path, merged)
           }

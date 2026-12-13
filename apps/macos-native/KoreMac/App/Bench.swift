@@ -101,6 +101,17 @@ struct Bench {
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
+        await profileOpen(huge, away: plain.first ?? long)
+    }
+
+    /// Where the main thread's time goes while the huge note opens.
+    private mutating func profileOpen(_ path: String, away: String) async {
+        let sampler = Self.startSample(seconds: 3)
+        for _ in 0..<4 {
+            _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+            _ = await timeToShow(snippet(of: away)) { session.go(.note(away)) }
+        }
+        Self.printMain(await Self.finish(sampler), label: "huge note open")
     }
 
     private mutating func profile(_ path: String) async {

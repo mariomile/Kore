@@ -82,17 +82,9 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-trash.png")) }
             }
-            if let note, let summary = store?.notes.first(where: { $0.path == note }) {
-                // The rail's "Ask about this note", as a press leaves it.
+            if let note {
                 go(.note(note))
-                let kept = chat.current.id
-                chat.newChat()
-                chat.attached = [summary]
-                askingOn = "note:" + note
-                try? await Task.sleep(for: .milliseconds(1500))
-                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
-                askingOn = nil
-                chat.open(kept)
+                try? await Task.sleep(for: .milliseconds(1200))
                 // The slash menu (a child window: shot by its screen region).
                 if let window, let text = Self.textView(in: window.contentView) {
                     window.makeFirstResponder(text)

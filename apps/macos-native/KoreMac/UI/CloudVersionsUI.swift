@@ -162,7 +162,7 @@ private struct VersionRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(entry.isCurrent ? "Now" : entry.date.formatted(date: .omitted, time: .shortened))
+                Text(entry.isCurrent ? "Now" : NoteVersions.clock(entry.date))
                     .font(MacTokens.font(MacTokens.textXs))
                     .monospacedDigit()
                     .foregroundStyle(MacTokens.textMuted)

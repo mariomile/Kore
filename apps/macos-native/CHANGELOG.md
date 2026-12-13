@@ -5,6 +5,17 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.4 (2026-12-13)
+
+### New
+- Quick Entry from any app: ⇧⌘/ (or Kore in the menu bar) opens a small panel; Return adds the line to today's note, ⌘T makes it a to-do. The Kore window stays where it is.
+- Kore in the menu bar: Quick Entry, New note and Today, always one click away.
+- Spotlight: your notes show up in ⌘Space with Kore as the source; a click opens the note.
+- Services: select text in any app, then Services > Add to Kore Today.
+- Swipe back and forward with two fingers on the trackpad, as in Safari. The page changes the moment the swipe lands.
+- Shortcuts and Siri: Add to Today, New Note, Open Today, Quick Entry.
+- Share… on tabs and sidebar rows.
+
 ## 0.2.3 (2026-12-13)
 
 ### New

@@ -27,6 +27,18 @@ struct KoreMacApp: App {
             MacSettings()
                 .environment(session)
         }
+
+        // Kore in the menu bar: Quick Entry and today's note from anywhere.
+        MenuBarExtra {
+            Button("Quick Entry") { QuickEntry.shared.show() }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
+            Button("New Note") { session.newNote(); NSApp.activate() }
+            Button("Today") { session.go(.today); NSApp.activate() }
+            Divider()
+            Button("Open Kore Native") { NSApp.activate() }
+        } label: {
+            Image("NotePlus-s").renderingMode(.template)
+        }
     }
 }
 
@@ -35,8 +47,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
     }
 
+    private let services = KoreServices()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = Updates.shared
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
+        QuickEntry.shared.registerHotKey()
+        SwipeNavigation.install()
+    }
+
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        SpotlightOpen.handle(userActivity)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

@@ -134,10 +134,10 @@ export class FileStore {
       .run()
   }
 
-  /** Total bytes of every stored blob: what the bucket holds. */
+  /** Total bytes of every stored blob: what the bucket holds, kept by triggers (`schema.ts`). */
   async usedBytes(): Promise<number> {
     const row = await this.#db
-      .prepare('SELECT coalesce(sum(size), 0) AS used FROM blobs')
+      .prepare(`SELECT value AS used FROM counters WHERE name = 'blob_bytes'`)
       .first<{ used: number }>()
     return row?.used ?? 0
   }

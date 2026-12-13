@@ -335,6 +335,6 @@ private struct MemoryUse {
         }
         guard result == KERN_SUCCESS else { return MemoryUse(footprint: "Unavailable", peak: "Unavailable", resident: "Unavailable") }
         func bytes(_ n: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .memory) }
-        return MemoryUse(footprint: bytes(info.phys_footprint), peak: bytes(info.ledger_phys_footprint_peak), resident: bytes(info.resident_size))
+        return MemoryUse(footprint: bytes(info.phys_footprint), peak: bytes(UInt64(max(0, info.ledger_phys_footprint_peak))), resident: bytes(info.resident_size))
     }
 }

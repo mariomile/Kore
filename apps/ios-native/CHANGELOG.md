@@ -12,6 +12,12 @@ words for the person using the app: what they can now do, what works better.
 ### New
 - The Notes home lists every type you haven't pinned, with its note count, under Pinned: a type made on the Mac shows up here on its own. Tap one to open it, or hold it to pin it.
 - Kore Cloud syncs while the app is closed: iOS wakes Kore now and then to bring in what changed on the Mac and send what is left. Nothing is deleted on either side until you open the app.
+- Versions: in a note's menu, every version Kore Cloud keeps, by day, with who wrote it (this iPhone, the Mac, Claude). Tap one to read it with what changed marked, then Restore it or go back. Restoring makes a new version, so nothing is lost.
+- Recently deleted, on the Notes home: notes deleted on any device or by an agent, kept for 12 months. One tap brings a note back where it was.
+
+### Faster
+- Notes open in about half the time: a 20 KB note in about 115 ms, a 300 KB one in about 300 ms instead of almost a second.
+- Search shows results as you type, with no wait, and the related notes arrive alongside them.
 
 ### Fixed
 - Kore Cloud never writes over a private note: it keeps its text, nothing of it is sent, and a change made on another device lands inside it, on this iPhone only. The note's earlier versions leave Kore Cloud with it.
@@ -20,6 +26,7 @@ words for the person using the app: what they can now do, what works better.
 - Saying yes to a held deletion deletes only the notes it listed; any that went missing since are held again.
 - A change that arrives while a note can't be read is applied once it can, instead of being skipped.
 - Leaving the app right after typing sends the change to Kore Cloud straight away, not at the next launch.
+- Moving a folder of notes, here or on another device, no longer pauses Kore Cloud as if they were deleted. Deleting many notes still asks first.
 
 ## 0.3.14 (2026-12-13)
 

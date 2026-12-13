@@ -12,6 +12,8 @@ struct CloudFileChange: Decodable, Sendable {
     let hash: String?
     let size: Int
     let version: Int
+    /// A deletion that is half of a move: where the file went (Worker 0.8.7).
+    var movedTo: String? = nil
 }
 
 struct CloudFileChangePage: Decodable, Sendable {

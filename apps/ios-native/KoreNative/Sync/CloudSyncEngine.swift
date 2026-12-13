@@ -63,6 +63,8 @@ actor CloudSyncEngine {
     /// A run iOS gave the app in the background: nothing is deleted on
     /// either side and no pause changes, until the user is back.
     private var background = false
+    /// This push's moves (deleted path → created path), kept for its batches.
+    private var moves: [String: String] = [:]
     /// Notes this engine wrote or removed on disk since the caller last asked.
     private var changed = Set<String>(), removed = Set<String>()
     /// Agents' writes pulled since the caller last asked (agent ink).
@@ -280,10 +282,18 @@ actor CloudSyncEngine {
 
     private func push(_ entries: [String: Pending]) async throws {
         var writes = entries.compactMap { outgoing($0.key, $0.value) }
+        // A move deletes a path and creates one of the same name elsewhere:
+        // nothing is lost, so the guard leaves it out of its count.
+        moves = CloudMoves.pair(
+            deleted: writes.filter { $0.source == nil && !$0.purge }.map(\.path),
+            created: writes.filter { $0.source != nil && $0.baseVersion == 0 }.map(\.path)
+        )
+        let isLoss = { (write: CloudWrite) in write.source == nil && self.moves[write.path] == nil }
         if background {
-            // Deletions wait for the app: the hold and its question are the user's.
-            for write in writes where write.source == nil { pending[write.path] = .local }
-            try await send(writes.filter { $0.source != nil }, confirm: false)
+            // Deletions wait for the app: the hold and its question are the
+            // user's. A move asks nothing, so it goes whole.
+            for write in writes where isLoss(write) { pending[write.path] = .local }
+            try await send(writes.filter { !isLoss($0) }, confirm: false)
             return
         }
         // The deletions the user said yes to go alone, confirmed; any other
@@ -295,7 +305,7 @@ actor CloudSyncEngine {
         // Cloud has held some, stays here until the user says yes.
         var hold = DeletionHold(holding: state.holdingDeletions)
         let tracked = state.count
-        let (going, held) = hold.split(writes, isDeletion: { $0.source == nil }, tracked: tracked)
+        let (going, held) = hold.split(writes, isDeletion: isLoss, tracked: tracked)
         state.holdingDeletions = hold.holding
         if !held.isEmpty {
             paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.path).sorted())
@@ -310,13 +320,14 @@ actor CloudSyncEngine {
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [CloudWrite] = []
-            for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
-                try Task.checkCancellation()
-                let batch = writes[start..<min(start + CloudClient.pushBatch, writes.count)].map { write -> CloudWrite in
+            for batch in CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.path, moves: moves).map({ batch in
+                batch.map { write -> CloudWrite in
                     var write = write
                     if write.source != nil { write.why = reasons[write.path] }
                     return write
                 }
+            }) {
+                try Task.checkCancellation()
                 let response = try await cloud.push(batch, confirmDeletions: confirm)
                 if let held = response.paused {
                     state.holdingDeletions = true
@@ -355,7 +366,7 @@ actor CloudSyncEngine {
     private func apply(_ change: CloudChange) throws {
         let base = state.synced(change.path)
         if let base, base.version >= change.version { return } // this iPhone's own write coming back
-        if background, wouldTrash(change) {
+        if background, change.movedTo == nil, wouldTrash(change) {
             state.deferChange(change)
             return
         }
@@ -445,7 +456,9 @@ actor CloudSyncEngine {
         var tracked = state.count
         /// False when `changes` make a mass deletion with what came before.
         func passes(_ changes: [CloudChange]) -> Bool {
-            let removing = changes.filter(wouldTrash)
+            // A removal Kore Cloud marked as half of a move takes nothing
+            // away: it is applied, never counted.
+            let removing = changes.filter { $0.movedTo == nil && wouldTrash($0) }
             let untracked = removing.filter { state.entry($0.path) == nil }.count
             if !background, !confirmIncoming, Self.isMassDeletion(removed + removing.count, tracked + untracked) {
                 paused = .incoming(deleted: removed + removing.count, tracked: tracked + untracked)

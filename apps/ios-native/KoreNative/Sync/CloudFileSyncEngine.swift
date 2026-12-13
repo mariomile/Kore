@@ -275,11 +275,17 @@ actor CloudFileSyncEngine {
         for path in paths.sorted() {
             if let write = try await outgoing(path) { writes.append(write) }
         }
+        // A move deletes a path and creates one of the same name elsewhere:
+        // the guard leaves it out, and each pair goes in one push.
+        let moves = CloudMoves.pair(
+            deleted: writes.filter { $0.write.hash == nil }.map(\.write.path),
+            created: writes.filter { $0.write.hash != nil && $0.write.baseVersion == 0 }.map(\.write.path)
+        )
         // Every deletion decided as one set before anything goes (Kore's createDeletionHold).
         if !confirmed {
             var hold = DeletionHold(holding: state.holdingDeletions)
             let tracked = state.count
-            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil }, tracked: tracked)
+            let (send, held) = hold.split(writes, isDeletion: { $0.write.hash == nil && moves[$0.write.path] == nil }, tracked: tracked)
             state.holdingDeletions = hold.holding
             if !held.isEmpty {
                 paused = .outgoing(deleted: held.count, tracked: tracked, paths: held.map(\.write.path).sorted())
@@ -290,8 +296,7 @@ actor CloudFileSyncEngine {
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [Outgoing] = []
-            for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
-                let batch = Array(writes[start..<min(start + CloudClient.pushBatch, writes.count)])
+            for batch in CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.write.path, moves: moves) {
                 let response = try await cloud.pushFiles(batch.map(\.write), confirmDeletions: confirmed)
                 if let held = response.paused {
                     state.holdingDeletions = true
@@ -354,7 +359,7 @@ actor CloudFileSyncEngine {
         var cursor = state.cursor
         while true {
             guard let page = try await cloud.fileChanges(since: cursor, limit: Self.page) else { return false }
-            let removing = page.changes.filter { $0.hash == nil && state.synced($0.path) != nil }.count
+            let removing = page.changes.filter { $0.hash == nil && $0.movedTo == nil && state.synced($0.path) != nil }.count
             if !confirmed, CloudSyncEngine.isMassDeletion(removing, state.count) {
                 paused = .incoming(deleted: removing, tracked: state.count)
                 return true

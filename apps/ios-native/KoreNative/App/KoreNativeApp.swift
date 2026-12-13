@@ -355,7 +355,7 @@ struct KoreNativeApp: App {
         ZStack {
             stack(.daily, path: $dailyPath) { TodayScreen(toToday: toToday, jump: dayJump) }
             notesStack { NoteListScreen(path: $allPath) }
-            stack(.tasks, path: $tasksPath) { TasksScreen() }
+            stack(.tasks, path: $tasksPath) { TasksScreen().equatable() }
         }
     }
 
@@ -483,6 +483,10 @@ struct KoreNativeApp: App {
             tab = .all
             allPath = NavigationPath()
             allPath.append(FileRoute.canvases)
+        case "deleted":
+            tab = .all
+            allPath = NavigationPath()
+            allPath.append(FileRoute.recentlyDeleted)
         case "chat":
             showChat = true
         case "pair":

@@ -37,6 +37,11 @@ struct Bench {
         var bench = Bench(session: session, store: store, window: window)
         bench.record("startupList", listed)
         await bench.run()
+        // Weight: memory in use and CPU while idle (5 s doing nothing).
+        bench.record("memoryMB", Self.footprintMB())
+        let cpu0 = Self.cpuSeconds()
+        try? await Task.sleep(for: .seconds(5))
+        bench.record("idleCPUPercent", (Self.cpuSeconds() - cpu0) / 5 * 100)
         for row in Perf.shared.summary().sorted(by: { $0.name < $1.name }) {
             print("[kore-bench] perf \(row.name) n=\(row.count) median=\(String(format: "%.1f", row.median)) p95=\(String(format: "%.1f", row.p95))")
         }
@@ -305,6 +310,21 @@ struct Bench {
             found.append((String(path.dropFirst(prefix.count)), (try? url.resourceValues(forKeys: Set(keys)).fileSize) ?? 0))
         }
         return found
+    }
+
+    private static func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    private static func cpuSeconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
     }
 
     /// Milliseconds since this process started.

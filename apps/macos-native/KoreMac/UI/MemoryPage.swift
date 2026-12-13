@@ -47,8 +47,11 @@ struct MemoryPage: View {
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text("Memory").font(MacTokens.font(MacTokens.textBase, .semibold)).foregroundStyle(MacTokens.text).fixedSize()
                 if let config {
-                    Text("What your agents did and learned, written as notes in this vault · cyber-brain \(config.version)")
-                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                    ViewThatFits(in: .horizontal) {
+                        Text("What your agents did and learned, written as notes in this vault · cyber-brain \(config.version)")
+                            .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
                 }
             }
             Spacer(minLength: MacTokens.space3)
@@ -99,21 +102,44 @@ struct MemoryPage: View {
                     Spacer()
                 } else {
                     let entry = overview.episodes.first { $0.path == selected } ?? overview.episodes[0]
-                    HStack(alignment: .top, spacing: MacTokens.space6) {
-                        ScrollView {
-                            MemoryEpisodeList(episodes: overview.episodes, selected: entry.path) { selected = $0 }
-                                .padding(.bottom, MacTokens.space8)
+                    GeometryReader { geo in
+                        // Narrow (the rail open on a small window): the list, and
+                        // a picked episode in its place with a way back.
+                        let narrow = geo.size.width < 700
+                        HStack(alignment: .top, spacing: MacTokens.space6) {
+                            if !narrow || selected == nil {
+                                ScrollView {
+                                    MemoryEpisodeList(episodes: overview.episodes, selected: narrow ? "" : entry.path) { selected = $0 }
+                                        .padding(.bottom, MacTokens.space8)
+                                }
+                                .scrollIndicators(.never)
+                                .frame(width: narrow ? nil : min(320, max(240, geo.size.width * 0.32)))
+                                .frame(maxWidth: narrow ? 520 : nil, alignment: .leading)
+                            }
+                            if !narrow || selected != nil {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: MacTokens.space3) {
+                                        if narrow {
+                                            Button { selected = nil } label: {
+                                                HStack(spacing: 4) {
+                                                    KoreIcon(name: "ChevronLeft", size: 14)
+                                                    Text("Episodes").font(MacTokens.font(MacTokens.textXs, .medium))
+                                                }
+                                                .foregroundStyle(MacTokens.textSecondary)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        MemoryEpisodeDetail(entry: entry).id(entry.path)
+                                    }
+                                    .padding(.leading, narrow ? MacTokens.space3 : MacTokens.space4)
+                                    .padding(.top, MacTokens.space2)
+                                    .padding(.bottom, MacTokens.space8)
+                                    .frame(maxWidth: 720, alignment: .leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .scrollIndicators(.never)
+                            }
                         }
-                        .scrollIndicators(.never)
-                        .frame(minWidth: 240, idealWidth: 300, maxWidth: 340)
-                        ScrollView {
-                            MemoryEpisodeDetail(entry: entry).id(entry.path)
-                                .padding(.leading, MacTokens.space4)
-                                .padding(.top, MacTokens.space2)
-                                .padding(.bottom, MacTokens.space8)
-                                .frame(maxWidth: 720, alignment: .leading)
-                        }
-                        .scrollIndicators(.never)
                     }
                     .padding(.leading, NotesTable.inset - MacTokens.space3)
                     .padding(.trailing, MacTokens.space6)
@@ -258,7 +284,7 @@ private struct MemoryEpisodeDetail: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 MemoryAgentTile(agent: episode.agent, size: 18)
-                Text(meta)
+                Text(meta).lineLimit(1)
             }
             .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             .padding(.top, 6)

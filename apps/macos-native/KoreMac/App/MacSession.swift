@@ -19,6 +19,8 @@ enum MacRoute: Hashable {
     case canvas(String)
     case memory
     case insights
+    /// An Obsidian base (`.base`) and the view a link named.
+    case base(String, String?)
     /// A PDF, web page or picture in the vault, read as a page.
     case file(String)
     /// A read-only file from a coding agent's folder: its root id, its path.
@@ -209,6 +211,7 @@ final class MacSession {
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
         case .insights: "Insights"
+        case .base(let path, _): BaseFile.displayName(path)
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         }
@@ -238,12 +241,16 @@ final class MacSession {
     /// False when the target is no such file.
     func openFile(_ target: String) -> Bool {
         guard let store else { return false }
-        let ext = (target as NSString).pathExtension.lowercased()
-        guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(target) else { return false }
+        // `[[Projects.base#Board]]` names a base's view.
+        let parts = target.split(separator: "#", maxSplits: 1).map(String.init)
+        let file = parts.first ?? target
+        let ext = (file as NSString).pathExtension.lowercased()
+        guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(file) else { return false }
         let root = store.vault.root.standardizedFileURL.path
         let path = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
         switch VaultFile.Kind(extension: ext) {
         case .canvas: go(.canvas(path))
+        case .base: go(.base(path, parts.count > 1 ? parts[1] : nil))
         case .pdf, .web, .image: go(.file(path))
         default: NSWorkspace.shared.open(url)
         }

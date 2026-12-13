@@ -7,6 +7,10 @@ import SwiftUI
 /// here opens in Kore on the Mac and the iPhone too (TypeViewState, shared).
 struct CollectionPage: View {
     let type: NoteType
+    /// An Obsidian base (`.base`) shown as this page: its views are the
+    /// file's (every change is a `.base` edit) and its rows come from the base
+    /// engine, filtered, sorted and with formulas computed.
+    var base: BasePage? = nil
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
     @State private var state: TypeViewState?
@@ -14,9 +18,15 @@ struct CollectionPage: View {
     @State private var query = ""
     @State private var searching = false
 
+    /// The base's rows for the view on screen.
+    private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
+    private var viewState: TypeViewState? { base?.state ?? state }
+    private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
+    private var members: [NoteSummary] { source?.notes ?? store.notes(ofType: type.key) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let state {
+            if let state = viewState {
                 header(state)
                 content(state)
             }
@@ -26,14 +36,15 @@ struct CollectionPage: View {
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
         .onAppear {
-            guard state == nil else { return }
+            guard base == nil, state == nil else { return }
             let vault = store.vault, type = type
             state = TypeViewState(type: type, saved: vault.savedViews(of: type)) { try vault.saveViews($0, of: type) }
         }
-        .onChange(of: store.revision) { state?.reload(store.vault.savedViews(of: type)) }
-        .task(id: store.notes(ofType: type.key).map(\.path) + [String(store.revision)]) {
-            let vault = store.vault, paths = store.notes(ofType: type.key).map(\.path)
-            values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+        .onChange(of: store.revision) { if base == nil { state?.reload(store.vault.savedViews(of: type)) } }
+        .task(id: members.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
+            let vault = store.vault, paths = members.map(\.path)
+            let read = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
+            values = TypeSource.merged(read, source)
         }
     }
 
@@ -42,8 +53,12 @@ struct CollectionPage: View {
     private func header(_ state: TypeViewState) -> some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space2) {
-                TypeGlyph(type: type, size: 18)
-                Text(type.name)
+                if base != nil {
+                    KoreIcon(name: "Sym-database", size: 18).foregroundStyle(MacTokens.textSecondary)
+                } else {
+                    TypeGlyph(type: type, size: 18)
+                }
+                Text(title)
                     .font(MacTokens.font(MacTokens.textBase, .semibold))
                     .foregroundStyle(MacTokens.text)
             }
@@ -80,10 +95,13 @@ struct CollectionPage: View {
     @ViewBuilder private func content(_ state: TypeViewState) -> some View {
         let view = state.current
         let properties = type.properties.filter { !state.hidden.contains($0.key) }
-        let typed = store.notes(ofType: type.key).map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let kept = TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
+        let typed = members.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
+        // A base's engine already filtered and sorted its rows.
+        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, view.filters, match: view.match, properties: type.properties), view.sorts, properties: type.properties)
         let rows = TypeLens.search(kept, query, properties: type.properties)
-        if typed.isEmpty {
+        if typed.isEmpty, base != nil {
+            EmptyState(icon: "Sym-database", title: "No notes in this view", detail: "Notes that match the base's filters show up here.")
+        } else if typed.isEmpty {
             EmptyState(icon: type.symbol ?? "Notes", title: "No \(type.name.lowercased()) yet", detail: "Notes tagged #\(type.tag) show up here.")
         } else if rows.isEmpty {
             EmptyState(icon: "Sliders", title: "No matches", detail: "No notes match this view.")
@@ -115,6 +133,8 @@ struct CollectionPage: View {
 
     /// Shows the change at once, then writes it; a failed write puts the old values back.
     private func write(_ note: NoteSummary, _ key: String, _ value: FrontmatterValue?) {
+        // A formula column is computed: never written into the note.
+        if source?.readOnly.contains(key) == true { return }
         let vault = store.vault
         guard let text = try? vault.read(note.path) else { return }
         let next = NoteText.settingProperty(text, key: key, value: value)
@@ -131,6 +151,10 @@ struct CollectionPage: View {
     }
 
     private func create(_ state: TypeViewState, values: [String: FrontmatterValue]) {
+        if let source {
+            if let note = source.create(nil, values) { session.go(.note(note.path)) }
+            return
+        }
         if let note = store.newNote(of: type, values: values) { session.go(.note(note.path)) }
     }
 }

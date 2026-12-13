@@ -69,8 +69,8 @@ pub struct GitIdentity {
 pub(super) fn owner_identity(repo: &git2::Repository) -> Option<GitIdentity> {
     let signature = repo.signature().ok()?;
     Some(GitIdentity {
-        name: signature.name()?.to_owned(),
-        email: signature.email()?.to_owned(),
+        name: signature.name().ok()?.to_owned(),
+        email: signature.email().ok()?.to_owned(),
     })
 }
 

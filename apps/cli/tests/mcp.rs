@@ -196,6 +196,7 @@ fn create_note_files_a_note_in_a_folder_and_refuses_one_that_could_escape_or_hid
         json!(".kore"),
         json!("a/.hidden"),
         json!("a//b"),
+        json!("C:/x"),
         json!(""),
         json!(3),
     ];
@@ -207,6 +208,7 @@ fn create_note_files_a_note_in_a_folder_and_refuses_one_that_could_escape_or_hid
         // The file name collides inside the folder, so it gets the `-2` suffix there.
         call(3, json!({ "title": "Plan!", "folder": "projects/acme" })),
         call(4, json!({ "title": "Plain" })),
+        call(5, json!({ "title": "Call Dana", "folder": "inbox/" })),
     ];
     for (index, folder) in rejected.iter().enumerate() {
         messages.push(call(
@@ -225,14 +227,15 @@ fn create_note_files_a_note_in_a_folder_and_refuses_one_that_could_escape_or_hid
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
 
-    for reply in &replies[1..4] {
+    for reply in &replies[1..5] {
         assert_eq!(reply["result"]["isError"], false, "{reply}");
     }
     assert!(fixture.root().join("projects/acme/plan.md").is_file());
     assert!(fixture.root().join("projects/acme/plan-2.md").is_file());
     assert!(fixture.root().join("notes/plain.md").is_file());
+    assert!(fixture.root().join("inbox/call-dana.md").is_file());
 
-    for reply in &replies[4..] {
+    for reply in &replies[5..] {
         assert_eq!(reply["result"]["isError"], true, "{reply}");
     }
     assert!(!fixture.root().join("x").exists());

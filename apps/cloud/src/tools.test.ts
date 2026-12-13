@@ -71,6 +71,8 @@ describe('agent tools', () => {
     const fresh = await call('create_note', { title: 'Brief', folder: 'projects/acme' })
     expect(fresh.value).toMatchObject({ path: 'projects/acme/brief.md' })
     expect((await store.get('projects/acme/brief.md'))?.source).toContain('# Brief')
+    const inbox = await call('create_note', { title: 'Call Dana', folder: 'inbox/' })
+    expect(inbox.value).toEqual({ path: 'inbox/call-dana.md', title: 'Call Dana' })
   })
 
   it('refuses a folder that could escape or hide the note', async () => {
@@ -82,6 +84,7 @@ describe('agent tools', () => {
       '.kore',
       'a/.hidden',
       'a//b',
+      'C:/x',
       '',
     ]) {
       const refused = await call('create_note', { title: 'Nope', folder })

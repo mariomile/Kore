@@ -24,9 +24,14 @@ extension MacSession {
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
+        // A type's collection: its table view, then its board (the CI vault's `project`).
+        if store?.type("project") != nil { pages += [("type", .type("project")), ("graph", .graph), ("board", .type("project"))] }
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {
+                if name == "type" || name == "board" {
+                    UserDefaults.standard.set(name == "board" ? "board" : "all", forKey: "kore.type.activeView.project")
+                }
                 go(route)
                 if route == .chat, chat.isEmpty, let store {
                     // The demo engine (-KoreDemoChat) answers with no key.

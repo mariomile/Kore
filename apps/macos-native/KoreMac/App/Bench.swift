@@ -114,7 +114,7 @@ struct Bench {
                 text.insertText(String(character), replacementRange: text.selectedRange())
                 try? await Task.sleep(for: .milliseconds(60))
             }
-            Self.printMain(Self.sample(seconds: 2), label: "after typing")
+            Self.printMain(await Self.sample(seconds: 2), label: "after typing")
         }
         session.go(.allNotes)
         try? await Task.sleep(for: .seconds(2))
@@ -128,7 +128,7 @@ struct Bench {
             await nextFrame()
             try? await Task.sleep(for: .milliseconds(40))
         }
-        Self.printMain(Self.finish(sampler), label: "list scroll")
+        Self.printMain(await Self.finish(sampler), label: "list scroll")
     }
 
     /// Typing at human speed, three bursts: each key's time to the drawn
@@ -205,19 +205,40 @@ struct Bench {
 
     // MARK: Probes
 
-    /// From `action` to the drawn frame that shows `snippet` in a visible editor.
+    /// From `action` to the drawn frame with the note in it: the editor's
+    /// "loaded" signal when it builds one, else the next run-loop turn (a
+    /// kept tab comes to the front), then the window drawn.
     private func timeToShow(_ snippet: String, _ action: () -> Void) async -> Double {
+        final class Seen { var loaded = false }
+        let seen = Seen()
+        let token = NotificationCenter.default.addObserver(forName: .koreEditorLoaded, object: nil, queue: nil) { _ in seen.loaded = true }
+        defer { NotificationCenter.default.removeObserver(token) }
         let t0 = CACurrentMediaTime()
         action()
+        // One turn of the run loop: SwiftUI applies the change.
+        try? await Task.sleep(for: .milliseconds(1))
         let deadline = t0 + 20
-        while CACurrentMediaTime() < deadline {
-            await Task.yield()
-            window.contentView?.layoutSubtreeIfNeeded()
-            if visibleTextViews().contains(where: { $0.string.contains(snippet) }) { break }
-            try? await Task.sleep(for: .microseconds(500))
+        var checked = CACurrentMediaTime()
+        while !seen.loaded, CACurrentMediaTime() < deadline {
+            // Already built (a kept tab, the same note): nothing will load.
+            if CACurrentMediaTime() - checked > 0.05 || CACurrentMediaTime() - t0 < 0.003 {
+                checked = CACurrentMediaTime()
+                if visibleTextViews().contains(where: { $0.string.contains(snippet) && Self.shown($0) }) { break }
+            }
+            try? await Task.sleep(for: .milliseconds(1))
         }
         await nextFrame()
         return (CACurrentMediaTime() - t0) * 1000
+    }
+
+    /// On screen: no ancestor hidden or faded out (a kept tab behind the front one).
+    private static func shown(_ view: NSView) -> Bool {
+        var current: NSView? = view
+        while let v = current {
+            if v.isHidden || v.alphaValue < 0.01 || (v.layer?.opacity ?? 1) < 0.01 { return false }
+            current = v.superview
+        }
+        return true
     }
 
     /// Lets pending SwiftUI and AppKit work land, then draws the window and
@@ -271,12 +292,13 @@ struct Bench {
         return (process, out)
     }
 
-    private static func finish(_ sampler: (Process, URL)) -> String {
-        sampler.0.waitUntilExit()
+    private static func finish(_ sampler: (Process, URL)) async -> String {
+        let process = sampler.0
+        await Task.detached { process.waitUntilExit() }.value
         return (try? String(contentsOf: sampler.1, encoding: .utf8)) ?? ""
     }
 
-    private static func sample(seconds: Int) -> String { finish(startSample(seconds: seconds)) }
+    private static func sample(seconds: Int) async -> String { await finish(startSample(seconds: seconds)) }
 
     /// The main thread's call graph, frames seen in 8+ samples, shallow first.
     private static func printMain(_ text: String, label: String) {

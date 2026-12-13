@@ -311,19 +311,27 @@ struct Bench {
 
     private static func sample(seconds: Int) async -> String { await finish(startSample(seconds: seconds)) }
 
-    /// The main thread's call graph, frames seen in 8+ samples, shallow first.
+    /// The main thread's call graph, frames seen in 20+ samples: depth,
+    /// count and symbol, SwiftUI's own layout plumbing left out so the
+    /// frames that are ours (or the leaf doing the work) show.
     private static func printMain(_ text: String, label: String) {
         print("[kore-sample] ==== \(label)")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { print("[kore-sample] no main thread"); return }
+        let noise = ["LayoutEngineBox", "UnaryLayout", "LayoutProxy", "_PaddingLayout", "_FlexFrameLayout", "_FrameLayout", "StackLayout",
+                     "ViewLayoutEngine", "deduplicated", "protocol witness", "load address", "LayoutEngine.", "closure #1 in closure #1"]
         var shown = 0
         for line in lines[(start + 1)...] {
             if line.trimmingCharacters(in: .whitespaces).isEmpty || line.contains("Thread_") { break }
-            let trimmed = line.drop { $0 == " " || $0 == "+" || $0 == "!" || $0 == ":" || $0 == "|" }
-            guard let count = Int(trimmed.prefix { $0.isNumber }), count >= 8 else { continue }
-            print("[kore-sample] \(line.prefix(220))")
+            guard let digit = line.firstIndex(where: \.isNumber) else { continue }
+            let depth = line.distance(from: line.startIndex, to: digit)
+            let rest = line[digit...]
+            guard let count = Int(rest.prefix { $0.isNumber }), count >= 20 else { continue }
+            let symbol = rest.drop { $0.isNumber || $0 == " " }
+            guard !noise.contains(where: { symbol.contains($0) }) else { continue }
+            print("[kore-sample] \(depth / 2) \(count) \(symbol.prefix(150))")
             shown += 1
-            if shown > 260 { break }
+            if shown > 220 { break }
         }
     }
 

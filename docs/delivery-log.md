@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.211.0 (2026-12-13): #993 agent history names Claude.
 - 0.210.0 (2026-12-13): #989 paused mass deletion stays paused, #991 iPhone vault off iCloud Drive.
 - 0.209.0 (2026-12-13): #988 iPhone Notes home shows every type.
 - 0.208.0 (2026-12-12): #986 no scroll stalls, instant page change.

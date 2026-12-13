@@ -1,0 +1,40 @@
+--- run 1 t0=1797190426.402
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx  (wall_since_launch_cmd_ms=1798)
+[kore-native] list_load 241.08  (wall_since_launch_cmd_ms=2618)
+[kore-native] list_count 4625 source=index  (wall_since_launch_cmd_ms=2618)
+[kore-native] launch_to_list 2728.63  (wall_since_launch_cmd_ms=2853)
+[kore-native] footprint_mb 59.0  (wall_since_launch_cmd_ms=2853)
+[kore-native] backlinks_load 458.72  (wall_since_launch_cmd_ms=2858)
+[kore-native] tasks_load 661.81  (wall_since_launch_cmd_ms=3055)
+--- run 2 t0=1797190433.784
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx  (wall_since_launch_cmd_ms=1584)
+[kore-native] list_load 128.01  (wall_since_launch_cmd_ms=1980)
+[kore-native] list_count 4625 source=index  (wall_since_launch_cmd_ms=1980)
+[kore-native] launch_to_list 2009.63  (wall_since_launch_cmd_ms=2128)
+[kore-native] footprint_mb 68.0  (wall_since_launch_cmd_ms=2128)
+[kore-native] backlinks_load 432.97  (wall_since_launch_cmd_ms=2298)
+[kore-native] tasks_load 624.26  (wall_since_launch_cmd_ms=2483)
+--- run 3 t0=1797190440.664
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx  (wall_since_launch_cmd_ms=1626)
+[kore-native] list_load 120.23  (wall_since_launch_cmd_ms=1996)
+[kore-native] list_count 4625 source=index  (wall_since_launch_cmd_ms=1996)
+[kore-native] launch_to_list 1976.05  (wall_since_launch_cmd_ms=2095)
+[kore-native] footprint_mb 53.8  (wall_since_launch_cmd_ms=2095)
+[kore-native] backlinks_load 438.89  (wall_since_launch_cmd_ms=2328)
+[kore-native] tasks_load 634.01  (wall_since_launch_cmd_ms=2519)
+--- run 4 t0=1797190447.050
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx  (wall_since_launch_cmd_ms=1568)
+[kore-native] list_load 116.91  (wall_since_launch_cmd_ms=1940)
+[kore-native] list_count 4625 source=index  (wall_since_launch_cmd_ms=1940)
+[kore-native] launch_to_list 1921.16  (wall_since_launch_cmd_ms=2034)
+[kore-native] footprint_mb 53.4  (wall_since_launch_cmd_ms=2035)
+[kore-native] backlinks_load 434.97  (wall_since_launch_cmd_ms=2272)
+[kore-native] tasks_load 632.30  (wall_since_launch_cmd_ms=2463)
+--- run 5 t0=1797190453.408
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx  (wall_since_launch_cmd_ms=1565)
+[kore-native] list_load 117.04  (wall_since_launch_cmd_ms=1923)
+[kore-native] list_count 4625 source=index  (wall_since_launch_cmd_ms=1923)
+[kore-native] launch_to_list 1898.63  (wall_since_launch_cmd_ms=2019)
+[kore-native] footprint_mb 54.0  (wall_since_launch_cmd_ms=2019)
+[kore-native] backlinks_load 408.08  (wall_since_launch_cmd_ms=2226)
+[kore-native] tasks_load 581.29  (wall_since_launch_cmd_ms=2394)

@@ -1,0 +1,12 @@
+## tauri idle ~1min after cold launch (Today) 20:45:17
+Kore [51713]: 64-bit    Footprint: 39 MB (16384 bytes per page)
+com.apple.WebKit.Networking [51715]: 64-bit    Footprint: 8930 KB (16384 bytes per page)
+com.apple.WebKit.WebContent [51716]: 64-bit    Footprint: 143 MB (16384 bytes per page)
+com.apple.WebKit.GPU [51717]: 64-bit    Footprint: 15 MB (16384 bytes per page)
+total_mb=205.7
+## tauri after typing+scroll+search (end of session) 20:50:36
+Kore [55805]: 64-bit    Footprint: 47 MB (16384 bytes per page)
+com.apple.WebKit.Networking [55808]: 64-bit    Footprint: 8914 KB (16384 bytes per page)
+com.apple.WebKit.GPU [55809]: 64-bit    Footprint: 17 MB (16384 bytes per page)
+com.apple.WebKit.WebContent [55810]: 64-bit    Footprint: 166 MB (16384 bytes per page)
+total_mb=238.7

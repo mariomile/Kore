@@ -1,0 +1,36 @@
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx
+[kore-native] list_load 122.86
+[kore-native] list_count 4625 source=index
+[kore-native] launch_to_list 2151.67
+[kore-native] footprint_mb 57.4
+[kore-native] backlinks_load 454.27
+[kore-native] tasks_load 701.05
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[kore-native] note_open 456.77
+[kore-native] backlinks_load 192.75
+[kore-native] note_open 964.77
+[kore-native] backlinks_load 180.02
+[kore-native] note_open 203.61
+[kore-native] backlinks_load 183.34
+[kore-native] note_open 963.42
+[kore-native] backlinks_load 188.50
+[kore-native] note_open 192.24
+[kore-native] backlinks_load 180.98
+[kore-native] note_open 957.28
+[kore-native] backlinks_load 181.65
+[kore-native] semantic_index model=sentence-en notes=4625 embedded=4625 ms=36902
+[kore-native] semantic_index model=sentence-en notes=4625 embedded=0 ms=1
+[kore-native] note_open 197.82
+[kore-native] backlinks_load 169.35
+[kore-native] note_open 938.93
+[kore-native] backlinks_load 174.08
+[kore-native] note_open 195.62
+[kore-native] backlinks_load 170.46
+[kore-native] note_open 944.58
+[kore-native] backlinks_load 170.85
+[kore-native] summary backlinks_load n=11 median=180.98 p95=454.27
+[kore-native] summary launch_to_list n=1 median=2151.67 p95=2151.67
+[kore-native] summary list_load n=1 median=122.86 p95=122.86
+[kore-native] summary note_open n=10 median=938.93 p95=964.77
+[kore-native] summary tasks_load n=1 median=701.05 p95=701.05
+[kore-native] footprint_mb 68.6

@@ -1,0 +1,22 @@
+[kore-native] vault_open folder:/private/tmp/claude-501/s/029023689186/scratchpad/perfwork/vault-native-idx
+[kore-native] list_load 137.83
+[kore-native] list_count 4625 source=index
+[kore-native] launch_to_list 2274.30
+[kore-native] footprint_mb 59.6
+[kore-native] tasks_load 741.00
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[kore-native] backlinks_load 955.92
+[kore-native] semantic_index model=sentence-en notes=4625 embedded=0 ms=5776
+[kore-native] semantic_index model=sentence-en notes=4625 embedded=0 ms=1
+[kore-native] search 47.91
+[kore-native] semantic_query 73.08
+[kore-native] note_open 1038.10
+[kore-native] backlinks_load 362.03
+[kore-native] summary backlinks_load n=2 median=955.92 p95=955.92
+[kore-native] summary launch_to_list n=1 median=2274.30 p95=2274.30
+[kore-native] summary list_load n=1 median=137.83 p95=137.83
+[kore-native] summary note_open n=1 median=1038.10 p95=1038.10
+[kore-native] summary search n=1 median=47.91 p95=47.91
+[kore-native] summary semantic_query n=1 median=73.08 p95=73.08
+[kore-native] summary tasks_load n=1 median=741.00 p95=741.00
+[kore-native] footprint_mb 87.7

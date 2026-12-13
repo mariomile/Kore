@@ -1,0 +1,5 @@
+run 1 launch_cmd_to_first_editor_ms=3426 | app script ran 338 ms, vault ready 528 ms, first note editor 738 ms (since the window started loading) window="main"
+run 2 launch_cmd_to_first_editor_ms=2462 | app script ran 94 ms, vault ready 250 ms, first note editor 406 ms (since the window started loading) window="main"
+run 3 launch_cmd_to_first_editor_ms=2464 | app script ran 105 ms, vault ready 260 ms, first note editor 408 ms (since the window started loading) window="main"
+run 4 launch_cmd_to_first_editor_ms=2403 | app script ran 90 ms, vault ready 237 ms, first note editor 380 ms (since the window started loading) window="main"
+run 5 launch_cmd_to_first_editor_ms=2384 | app script ran 91 ms, vault ready 239 ms, first note editor 381 ms (since the window started loading) window="main"

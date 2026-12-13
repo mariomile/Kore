@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.12'
-    CURRENT_PROJECT_VERSION: '202612112155'
+    MARKETING_VERSION: '0.3.14'
+    CURRENT_PROJECT_VERSION: '202612131850'
 targets:
   KoreNative:
     type: application
@@ -65,7 +65,9 @@ targets:
         # The recording Live Activity, and a memo that keeps recording while
         # you are in another app or the screen is locked.
         NSSupportsLiveActivities: true
-        UIBackgroundModes: [audio]
+        # fetch: Kore Cloud syncs when iOS wakes the app (BackgroundSync.swift).
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.kore.native.sync]
         # The icon's long-press menu (QuickActions.swift).
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: app.kore.native.proto.new-note

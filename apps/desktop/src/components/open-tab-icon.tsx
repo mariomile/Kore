@@ -16,6 +16,7 @@ import {
   Note,
   Pencil,
   Search,
+  Trash,
   Notebook,
 } from '@/components/icons'
 
@@ -78,6 +79,8 @@ export function OpenTabIcon({ tab, className }: OpenTabIconProps): ReactElement 
       return <Notebook aria-hidden className={className} />
     case 'activity':
       return <History aria-hidden className={className} />
+    case 'trash':
+      return <Trash aria-hidden className={className} />
     case 'graphMap':
       return <Graph aria-hidden className={className} />
     case 'browser':

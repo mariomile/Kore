@@ -2,6 +2,8 @@ import { useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { gitNoteHistory, type NoteVersion } from '@kore/core'
 import { NoteHistoryDialog } from '@/components/note-history-dialog'
+import { CloudVersionsSection } from '@/components/versions/cloud-versions-section'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { formatRecencyLabel } from '@/lib/dates'
 import { useGraph } from '@/providers/graph-provider'
 import { useSettings } from '@/providers/settings-provider'
@@ -18,13 +20,24 @@ const INLINE_VERSIONS = 5
 const INLINE_HISTORY_LIMIT = 20
 
 /**
- * "History" as a context-sidebar section: the note's most recent versions
+ * "History" as a context-sidebar section: with Kore Cloud on, its Versions;
+ * otherwise the note's most recent versions
  * from the graph's local Git backup, each opening the history dialog on that
  * version (full preview, per-save diff, restore). Graphs without a
  * repository yet — or platforms without one — simply show the empty state:
  * the query maps every failure to an empty timeline.
  */
 export function NoteHistorySection({ path }: NoteHistorySectionProps): ReactElement {
+  // With Kore Cloud on, its versions (every device, every agent) are the history.
+  return useCloudSync()?.client ? (
+    <CloudVersionsSection path={path} />
+  ) : (
+    <GitHistorySection path={path} />
+  )
+}
+
+/** The note's versions from the vault's local Git backup (Kore Cloud off). */
+function GitHistorySection({ path }: NoteHistorySectionProps): ReactElement {
   const { graph } = useGraph()
   const { settings } = useSettings()
   const generation = graph?.generation ?? null

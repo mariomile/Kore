@@ -5,6 +5,7 @@ import { NotePane } from '@/components/note-pane'
 import { NoteOutlineRail } from '@/components/notes/note-outline-rail'
 import { NoteTagPickerDrawer } from '@/components/notes/note-type-picker'
 import { registerMobileTagPicker } from '@/editor/formatting-toolbar-store'
+import { useVersionPreview } from '@/lib/cloud/version-preview-store'
 import { useAddNoteTag } from '@/lib/tags/use-add-note-tag'
 import { useNoteTypedProperties } from '@/lib/tags/use-note-typed-properties'
 import { haptic } from '@/lib/haptics'
@@ -63,6 +64,7 @@ export function MobileNote({ path }: { path: string }): ReactElement {
   const [barTitle, setBarTitle] = useState('')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const canTagNote = !isTemplatePath(path)
+  const previewing = useVersionPreview(path) !== null
   const isActiveNote = route.kind === 'note' && route.path === path
   const openTagPicker = useCallback(() => {
     setTagPickerOpen(true)
@@ -167,8 +169,11 @@ export function MobileNote({ path }: { path: string }): ReactElement {
         />
         {/* The mobile section (touch chrome) replaces NotePane's built-in
             desktop panel; a daily-note backlink opens the Daily surface at
-            that date rather than pushing another note screen. */}
-        <IncomingBacklinks path={path} className={cn(MOBILE_CONTENT_GUTTER, 'pb-4')} />
+            that date rather than pushing another note screen. An earlier
+            version on show is the page alone, as on the Mac. */}
+        {previewing ? null : (
+          <IncomingBacklinks path={path} className={cn(MOBILE_CONTENT_GUTTER, 'pb-4')} />
+        )}
       </main>
       {/* The Mac's outline, sized for the phone's margin: a tap opens the
           jump list, and it steps aside while the keyboard is up. */}

@@ -99,23 +99,33 @@ describe('NoteStore', () => {
       tags TEXT NOT NULL, text TEXT NOT NULL, daily TEXT, version INTEGER NOT NULL,
       seq INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, author TEXT
     )`)
+    d1.sqlite.exec(`CREATE TABLE note_versions (
+      id INTEGER PRIMARY KEY, path TEXT NOT NULL, version INTEGER NOT NULL, source TEXT NOT NULL,
+      author TEXT, written_at TEXT NOT NULL, replaced_at TEXT NOT NULL, replaced_by TEXT,
+      deleted INTEGER NOT NULL
+    )`)
     d1.sqlite.exec(
       `CREATE TRIGGER notes_snapshot BEFORE UPDATE OF version ON notes BEGIN SELECT 1; END`,
+    )
+    d1.sqlite.exec(
+      `CREATE TRIGGER notes_snapshot_device BEFORE UPDATE OF version ON notes BEGIN SELECT 1; END`,
     )
     const old = new NoteStore(d1.binding)
     await old.ensureSchema()
     await old.ensureSchema()
     await old.write({ path: 'n.md', source: '# A\n', baseVersion: 0, author: 'Grok', why: 'Tidy' })
     expect((await old.changes(0, 10)).changes[0]).toMatchObject({ author: 'Grok', why: 'Tidy' })
-    // The snapshot trigger that ignored the device is replaced by the one that doesn't.
+    // The snapshot triggers that ignored the device or the reason give way to the one that doesn't.
     const triggers = d1.sqlite
       .prepare(
         `SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'notes_snapshot%'`,
       )
       .all()
-    expect(triggers).toEqual([{ name: 'notes_snapshot_device' }])
+    expect(triggers).toEqual([{ name: 'notes_snapshot_v3' }])
     await old.write({ path: 'n.md', source: '# B\n', baseVersion: 1, author: 'Grok', device: 'x' })
-    expect(await old.history('n.md', 10)).toHaveLength(1)
+    expect(await old.history('n.md', 10)).toMatchObject([
+      { why: 'Tidy', device: null, replacedByDevice: 'x' },
+    ])
   })
 
   it('treats deleting a note that is already gone as done', async () => {
@@ -313,6 +323,39 @@ describe('NoteStore history', () => {
     const versions = await timed.history('n.md', 50)
     expect(versions.map((entry) => entry.version)).toEqual([2, 1])
     expect((await timed.version(versions[0]?.id ?? 0))?.source).toBe('# Mac again\n')
+  })
+
+  it('records which device wrote each version and which one replaced it', async () => {
+    await timed.write({ path: 'n.md', source: '# Mac\n', baseVersion: 0, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 1, device: 'device:p1' })
+    expect(await timed.history('n.md', 10)).toMatchObject([
+      { version: 1, device: 'owner:kore', replacedByDevice: 'device:p1', why: null },
+    ])
+    expect(await timed.live('n.md')).toMatchObject({ version: 2, device: 'device:p1' })
+    const [withText] = await timed.history('n.md', 10, true)
+    expect(withText?.source).toBe('# Mac\n')
+    await timed.write({ path: 'n.md', source: null, baseVersion: 2, device: 'owner:kore' })
+    expect(await timed.live('n.md')).toBeNull()
+    expect(await timed.trash(10)).toMatchObject([
+      { path: 'n.md', device: 'device:p1', replacedByDevice: 'owner:kore' },
+    ])
+  })
+
+  it('always keeps the text a restore replaces, even seconds after the last snapshot', async () => {
+    await timed.write({ path: 'n.md', source: '# One\n', baseVersion: 0, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Two\n', baseVersion: 1, device: 'owner:kore' })
+    await timed.write({ path: 'n.md', source: '# Three\n', baseVersion: 2, device: 'owner:kore' })
+    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    await timed.write({
+      path: 'n.md',
+      source: '# One\n',
+      baseVersion: 3,
+      device: 'owner:kore',
+      why: 'Restored a version',
+    })
+    const versions = await timed.history('n.md', 10, true)
+    expect(versions.map((entry) => entry.source)).toEqual(['# Three\n', '# One\n'])
+    expect(await timed.live('n.md')).toMatchObject({ why: 'Restored a version' })
   })
 
   it('forgets every kept version of a note deleted because it became private', async () => {

@@ -2735,3 +2735,26 @@ html[data-sidebar-resizing] aside {
     animation: none;
   }
 }
+
+/* An earlier version shown against the one before it (`components/versions`):
+   what it added reads as a soft green wash, what it removed as struck text
+   on a soft red one. The diff's own marks are the only ones drawn here (the
+   note's highlights are escaped to plain text before rendering). No padding:
+   a wiki link splits one highlight into several, which must read as one run,
+   and neither the closing `==` nor the hidden source behind a link chip may
+   leave a sliver of tint. */
+.kore-version-diff mark {
+  border-radius: 0.25rem;
+  background: var(--color-success-soft);
+  color: inherit;
+}
+.kore-version-diff del {
+  border-radius: 0.25rem;
+  background: var(--color-danger-soft);
+  color: var(--color-text-muted);
+  text-decoration-color: var(--color-destructive);
+}
+.kore-version-diff :is(mark, del) .md-mark,
+.kore-version-diff .md-atom-view-content :is(mark, del) {
+  display: none;
+}

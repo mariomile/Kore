@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react'
 import {
   FolderMove,
   Hash,
+  History,
   Image,
   Info,
   Lock,
@@ -35,6 +36,8 @@ import { MoveToDrawer } from '@/mobile/move-to-drawer'
 import { NoteAboutDrawer } from '@/mobile/note-about-drawer'
 import { NoteAppearanceDrawer, type NoteAppearancePart } from '@/mobile/note-appearance-drawer'
 import { NoteDeleteDialog } from '@/mobile/note-delete-dialog'
+import { VersionsDrawer } from '@/mobile/versions-drawer'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { shareNote } from '@/mobile/share'
 import { useGraph } from '@/providers/graph-provider'
 
@@ -69,6 +72,9 @@ export function NoteActionsMenu({
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [moving, setMoving] = useState(false)
   const [about, setAbout] = useState(false)
+  const [versions, setVersions] = useState(false)
+  // Kore Cloud keeps every device's versions; without it there are none to list.
+  const cloudOn = Boolean(useCloudSync()?.client)
   // Daily and weekly notes are named by their date, with no icon or cover
   // (the Mac header offers none either). Read as the sheet opens, so the
   // rows say Add or Change and the sheet below knows what it can remove.
@@ -180,6 +186,20 @@ export function NoteActionsMenu({
                 </Button>
               </>
             )}
+            {cloudOn ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="h-12 justify-start gap-3 text-base"
+                onClick={() => {
+                  setActionsOpen(false)
+                  setVersions(true)
+                }}
+              >
+                <History />
+                Versions
+              </Button>
+            ) : null}
             {isDaily(path) ? null : (
               <Button
                 variant="ghost"
@@ -268,6 +288,7 @@ export function NoteActionsMenu({
         />
       ) : null}
       {about ? <NoteAboutDrawer path={path} onClose={() => setAbout(false)} /> : null}
+      {versions ? <VersionsDrawer path={path} onClose={() => setVersions(false)} /> : null}
       {/* Mounted only while moving: the picker reads the whole folder tree. */}
       {moving ? (
         <MoveToDrawer target={{ kind: 'note', path }} onClose={() => setMoving(false)} />

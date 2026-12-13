@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  KoreCloud,
   koreCloudCanSyncPhoneVault,
   loadKoreCloudAccessForVault,
   mobileStorageLocal,
@@ -52,6 +53,13 @@ interface CloudSyncContextValue {
    */
   workerRefresh: WorkerRefresh | null
   confirmDeletions: () => Promise<void>
+  /** This vault's Kore Cloud, for its history and trash; null while it is off. */
+  client: KoreCloud | null
+  /**
+   * Say why the app is about to write a note (a restore), before writing it,
+   * so Kore Cloud keeps the text the write replaces. Does nothing while sync is off.
+   */
+  noteReason: (path: string, why: string) => void
   /**
    * True on a phone whose Kore Cloud is set up for a vault in iCloud Drive:
    * sync stays off there (see `koreCloudCanSyncPhoneVault`) until
@@ -86,7 +94,16 @@ export function CloudSyncProvider({
   const running = useRef<VaultCloudSync | null>(null)
 
   useMainWindowEffect(() => {
-    if (!bridgeReady || !isNativeShell()) {
+    if (!bridgeReady) {
+      return
+    }
+    if (!isNativeShell()) {
+      // The dev harness reads a local Worker without syncing (`dev/kore-cloud-demo.ts`).
+      if (import.meta.env.DEV) {
+        void import('@/dev/kore-cloud-demo').then(({ devCloudAccess }) => {
+          setAccess(devCloudAccess())
+        })
+      }
       return
     }
     let cancelled = false
@@ -169,6 +186,11 @@ export function CloudSyncProvider({
     await completeOnboarding('local', root, { seedFirstRun: false })
   }, [completeOnboarding])
 
+  const client = useMemo(
+    () => (access === null ? null : new KoreCloud(access.url, access.key, providerFetch)),
+    [access],
+  )
+
   const value = useMemo<CloudSyncContextValue>(
     () => ({
       access,
@@ -177,11 +199,15 @@ export function CloudSyncProvider({
       confirmDeletions: async () => {
         await running.current?.confirmDeletions()
       },
+      client,
+      noteReason: (path, why) => {
+        running.current?.noteReason(path, why)
+      },
       needsPhoneVault,
       moveToPhoneVault,
       restart,
     }),
-    [access, status, workerRefresh, needsPhoneVault, moveToPhoneVault, restart],
+    [access, status, workerRefresh, client, needsPhoneVault, moveToPhoneVault, restart],
   )
 
   return <CloudSyncContext value={value}>{children}</CloudSyncContext>

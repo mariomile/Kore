@@ -49,6 +49,8 @@ export type Route =
   | { kind: 'memory' }
   // The vault's activity log: what you and each agent changed (Plan 33).
   | { kind: 'activity' }
+  // Notes deleted on any device that Kore Cloud still keeps, to restore.
+  | { kind: 'trash' }
   // The link map over the whole graph (not the graph *switcher* below).
   // `focus` opens it on one note's neighborhood (the note sidebar's local
   // graph hands off here).
@@ -139,6 +141,7 @@ export function routesEqual(a: Route, b: Route): boolean {
     case 'insights':
     case 'memory':
     case 'activity':
+    case 'trash':
     case 'graphs':
     case 'browser':
       return true

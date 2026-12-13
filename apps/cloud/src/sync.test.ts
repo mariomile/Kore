@@ -211,4 +211,14 @@ describe('sync history and trash', () => {
       (await handleSync(new Request('https://kore.example/sync/version?id=999'), store)).status,
     ).toBe(404)
   })
+
+  it("serves each kept text with who wrote the live one, and keeps a restore's why", async () => {
+    await push([{ path: 'n.md', source: '# One\n', baseVersion: 0 }])
+    await push([{ path: 'n.md', source: '# Two\n', baseVersion: 1, why: 'Restored a version' }])
+    const body = (await (
+      await handleSync(new Request('https://kore.example/sync/history?path=n.md&source=1'), store)
+    ).json()) as { live: { version: number; why: string }; versions: { source: string }[] }
+    expect(body.live).toMatchObject({ version: 2, why: 'Restored a version' })
+    expect(body.versions.map((entry) => entry.source)).toEqual(['# One\n'])
+  })
 })

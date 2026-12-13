@@ -9,7 +9,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { tagDisplayName, type PinnedPlace } from '@kore/core'
-import { ChevronRight, GripVertical, Note, PinOff, Plus } from '@/components/icons'
+import { ChevronRight, GripVertical, Note, PinOff, Plus, Trash } from '@/components/icons'
 import { PinnedPlaceIcon, routeForPinnedPlace } from '@/components/pins/pinned-place'
 import { TagIcon } from '@/components/tags/tag-icon'
 import { useNoteCount } from '@/hooks/use-note-count'
@@ -24,6 +24,7 @@ import { FolderRow } from '@/mobile/folder-row'
 import { PinPickerDrawer } from '@/mobile/pin-picker-drawer'
 import { SearchInput } from '@/mobile/search-input'
 import { useBarHeightVar } from '@/mobile/use-bar-height'
+import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useRouter } from '@/routing/router'
 
 const CHEVRON = <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted" />
@@ -47,6 +48,8 @@ export function MobileNotesHome(): ReactElement {
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   const { places } = pins
+  // Kore Cloud keeps what any device deleted; without it there is nothing to list.
+  const cloudOn = Boolean(useCloudSync()?.client)
 
   return (
     <div ref={scopeRef} className="relative flex h-full w-screen flex-col">
@@ -121,6 +124,14 @@ export function MobileNotesHome(): ReactElement {
               trailing={CHEVRON}
               onPress={() => navigate({ kind: 'allNotes', filter: { kind: 'all' } })}
             />
+            {cloudOn ? (
+              <FolderRow
+                icon={<Trash className="size-[18px]" />}
+                name="Recently deleted"
+                trailing={CHEVRON}
+                onPress={() => navigate({ kind: 'trash' })}
+              />
+            ) : null}
           </ul>
         </div>
       </div>

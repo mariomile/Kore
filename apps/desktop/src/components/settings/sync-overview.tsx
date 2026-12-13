@@ -17,6 +17,7 @@ import {
   CloudOff,
   GithubMark,
   Monitor,
+  MoreHorizontal,
   Phone,
   Plus,
   Refresh,
@@ -30,6 +31,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { formatAgo } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
 import { CopyButton } from './copy-button'
@@ -237,19 +244,25 @@ export function SyncMethodTiles({
   )
 }
 
-/** Every device that syncs, each with its icon; with `onAdd`, an Add iPhone row. */
+/**
+ * Every device that syncs, each with its icon; with `onAdd`, an Add iPhone
+ * row; with `onRemove`, a menu on every other device to disconnect it.
+ */
 export function SyncDeviceList({
   devices,
   onAdd,
+  onRemove,
 }: {
   devices: readonly SyncDevice[]
   onAdd?: () => void
+  onRemove?: (device: SyncDevice & { id: string }) => void
 }): ReactElement {
   const [now] = useState(Date.now)
   return (
     <div className="flex flex-col gap-1">
       {devices.map((device) => {
         const DeviceIcon = device.kind === 'mac' ? Monitor : Phone
+        const { id } = device
         return (
           <div key={device.id ?? 'this-mac'} className="flex min-h-11 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-active text-text-secondary">
@@ -259,6 +272,9 @@ export function SyncDeviceList({
             <span className="shrink-0 text-xs text-text-muted">
               {device.isThisDevice ? 'This device' : `Seen ${formatAgo(device.lastSeenAt, now)}`}
             </span>
+            {onRemove !== undefined && id !== null && !device.isThisDevice ? (
+              <DeviceMenu name={device.name} onRemove={() => onRemove({ ...device, id })} />
+            ) : null}
           </div>
         )
       })}
@@ -275,6 +291,31 @@ export function SyncDeviceList({
         </button>
       ) : null}
     </div>
+  )
+}
+
+/** A device's menu, holding the one thing to do with it: disconnect it. */
+function DeviceMenu({ name, onRemove }: { name: string; onRemove: () => void }): ReactElement {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="rounded-full"
+            aria-label={`${name} options`}
+          >
+            <MoreHorizontal aria-hidden />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" sideOffset={4} className="w-36">
+        <DropdownMenuItem variant="destructive" onClick={onRemove}>
+          Disconnect
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

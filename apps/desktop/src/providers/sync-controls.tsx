@@ -95,6 +95,17 @@ export function useSyncControls(): SyncControls | null {
     return { payload: pairingLink({ url: access.url, code }), expiresAt: Date.parse(expiresAt) }
   }, [access])
 
+  const removeDevice = useCallback(
+    async (id: string) => {
+      if (access?.role !== 'owner') {
+        throw new Error('Only the Mac that set up Kore Cloud can remove a device.')
+      }
+      await koreCloud(access).removeDevice(id)
+      refreshDevices()
+    },
+    [access, refreshDevices],
+  )
+
   return useMemo(() => {
     if (graph === null) {
       return null
@@ -115,12 +126,24 @@ export function useSyncControls(): SyncControls | null {
         await (primary === 'kore-cloud' ? cloud?.confirmDeletions() : git?.confirmDeletions())
       },
       startPairing,
+      removeDevice: access?.role === 'owner' ? removeDevice : null,
       refreshDevices,
       connectLink: async () => {
         throw new Error('Connect links for agents are not available yet.')
       },
     }
-  }, [graph, primary, status, cloud, git, fleet, startPairing, refreshDevices])
+  }, [
+    graph,
+    primary,
+    status,
+    cloud,
+    git,
+    fleet,
+    access,
+    startPairing,
+    removeDevice,
+    refreshDevices,
+  ])
 }
 
 /**

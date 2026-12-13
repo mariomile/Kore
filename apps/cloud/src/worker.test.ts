@@ -333,6 +333,40 @@ describe('devices', () => {
     expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
   })
 
+  it('lets a paired device disconnect itself, and only itself', async () => {
+    const join = async (name: string) => {
+      const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+      const { code } = (await pair.json()) as { code: string }
+      const claim = await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name, kind: 'iphone' }),
+      })
+      return (await claim.json()) as { key: string; device: { id: string } }
+    }
+    const phone = await join('iPhone')
+    const ipad = await join('iPad')
+    const asPhone = { authorization: `Bearer ${phone.key}` }
+
+    const other = await fetchWorker(`/devices/${ipad.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(other.status).toBe(403)
+    const self = await fetchWorker(`/devices/${phone.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(self.status).toBe(204)
+    expect((await fetchWorker('/sync/changes?since=0', { headers: asPhone })).status).toBe(401)
+    const listed = (await (await fetchWorker('/devices', { headers: owner })).json()) as {
+      devices: { id: string }[]
+    }
+    expect(listed.devices.map((entry) => entry.id)).not.toContain(phone.device.id)
+    expect(listed.devices.map((entry) => entry.id)).toContain(ipad.device.id)
+    expect((await fetchWorker(`/devices/${ipad.device.id}`, { method: 'DELETE' })).status).toBe(401)
+  })
+
   it('refuses a malformed claim and anonymous listing', async () => {
     const bad = await fetchWorker('/devices/claim', {
       method: 'POST',

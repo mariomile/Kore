@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.215.0
+
+- Shipped #1000 Kore Cloud Versions + Recently deleted (Worker 0.8.6), #1001 pages settle in + no focus restyle stalls, #1003 folder move doesn't pause sync (Worker 0.8.7).
+
 ## 2026-12-13 — 0.214.0
 
 - Shipped #998 Kore Cloud never loses a note (Worker 0.8.5).

@@ -3,13 +3,12 @@ import Foundation
 /// What a sync cycle is doing right now, in the notes' own words
 /// (apps/desktop/src/mobile/sync-status.ts `STEP_DETAIL`).
 enum SyncStep: Sendable {
-    case downloading, uploading, waitingForICloud
+    case downloading, uploading
 
     var detail: String {
         switch self {
         case .downloading: "Downloading changes"
         case .uploading: "Uploading your changes"
-        case .waitingForICloud: "Waiting for iCloud to list your notes"
         }
     }
 }
@@ -46,6 +45,8 @@ struct SyncStatusLine: Equatable {
             self.init(.synced, "Synced", "Updated \(date.formatted(.relative(presentation: .named)))")
         case .paused:
             self.init(.review, "Needs review", "Nothing has been deleted.")
+        case .needsDeviceVault:
+            self.init(.review, "Needs review", "Move your notes to this iPhone to sync them.")
         case .failed(let message):
             self.init(.error, "Needs attention", message)
         case .offline(let message):
@@ -98,7 +99,7 @@ enum SyncRow {
     static func need(_ status: KoreCloudSync.Status) -> Need? {
         switch status {
         case .offline: .offline
-        case .paused: .paused
+        case .paused, .needsDeviceVault: .paused
         case .failed: .error
         case .off, .syncing, .synced: nil
         }

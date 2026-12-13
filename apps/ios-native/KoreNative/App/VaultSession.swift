@@ -50,7 +50,7 @@ final class VaultSession {
         github = GitHubSync(store: blank)
         VaultLibrary.adoptOldDocumentsVault()
         if let launch = VaultLibrary.launchOverride, let root = VaultLibrary.root(of: launch, documents: nil) {
-            activate(launch, root: root)
+            activate(Self.demoKoreCloud(launch), root: root)
         } else if let saved = VaultLibrary.active {
             if saved.storage == .icloud {
                 Task { await openSaved(saved) }
@@ -67,6 +67,17 @@ final class VaultSession {
         }
     }
 
+    /// Harness only, `-KoreDemoKoreCloud icloud|device`: a Kore Cloud that
+    /// never answers (cloud.invalid) paired with the harness's folder; with
+    /// `icloud` the folder stands in for an iCloud vault, to show the move.
+    private static func demoKoreCloud(_ launch: VaultEntry) -> VaultEntry {
+        guard let demo = UserDefaults.standard.string(forKey: "KoreDemoKoreCloud") else { return launch }
+        CloudAccess.saved = CloudAccess(url: "https://cloud.invalid", key: "demo", deviceId: "demo", deviceName: "iPhone")
+        let entry = demo == "icloud" ? VaultEntry(storage: .icloud, folder: launch.name) : launch
+        KoreCloudSync.pair(vaultID: entry.id)
+        return entry
+    }
+
     /// A store with no vault behind it, for the moments none is open.
     private static func blankStore() -> VaultStore {
         VaultStore(vault: Vault(root: URL(fileURLWithPath: "/nonexistent-kore-vault", isDirectory: true)), id: "")
@@ -81,7 +92,7 @@ final class VaultSession {
         github.suspend()
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // The harness's folder is for this launch only.
-        if entry.storage != .folder { VaultLibrary.active = entry }
+        if entry.storage != .folder, VaultLibrary.launchOverride == nil { VaultLibrary.active = entry }
         VaultLibrary.remember(root)
         let next = VaultStore(vault: Vault(root: root), id: entry.id)
         store = next
@@ -143,18 +154,58 @@ final class VaultSession {
 
     func switchTo(_ target: VaultEntry) async throws {
         guard target.id != entry?.id else { return }
+        if target.storage == .icloud, KoreCloudSync.isOn { throw VaultLibraryError.icloudWithKoreCloud }
         let documents = try await documents(for: target.storage)
         guard let root = VaultLibrary.root(of: target, documents: documents) else { throw VaultLibraryError.icloudUnavailable }
         activate(target, root: root)
     }
 
     /// A new, empty vault with the starter notes, opened at once.
+    /// With Kore Cloud on, it starts empty instead: Kore Cloud fills it, and
+    /// starter notes would be pushed into the user's real vault.
     func create(name: String, storage kind: VaultEntry.Storage) async throws {
+        let cloudOn = KoreCloudSync.isOn
+        if kind == .icloud, cloudOn { throw VaultLibraryError.icloudWithKoreCloud }
         let documents = try await documents(for: kind)
         await refreshStorage()
         let existing = kind == .icloud ? storage.icloud : storage.device
-        let (created, root) = try VaultLibrary.create(name: name, storage: kind, documents: documents, existing: existing)
+        let (created, root) = try VaultLibrary.create(name: name, storage: kind, documents: documents, existing: existing, seed: !cloudOn)
         activate(created, root: root)
+    }
+
+    // MARK: Kore Cloud keeps its vault on this iPhone
+
+    /// Joins Kore Cloud from a pairing link. From an iCloud vault it joins
+    /// with a new, empty vault on this iPhone instead, and opens it for Kore
+    /// Cloud to fill; the iCloud folder is left as it is.
+    func connectCloud(link: String) async throws {
+        guard entry?.storage == .icloud else { return try await cloud.connect(link: link) }
+        let (created, root) = try newCloudVault()
+        do {
+            try await KoreCloudSync.claim(link: link)
+        } catch {
+            try? FileManager.default.removeItem(at: root)
+            throw error
+        }
+        KoreCloudSync.pair(vaultID: created.id)
+        activate(created, root: root)
+    }
+
+    /// An install that paired Kore Cloud with an iCloud vault: Kore Cloud
+    /// moves to a new vault on this iPhone, which it fills from scratch. The
+    /// iCloud folder and its notes stay where they are.
+    func moveCloudToDevice() throws {
+        let (created, root) = try newCloudVault()
+        KoreCloudSync.pair(vaultID: created.id)
+        activate(created, root: root)
+    }
+
+    /// An empty vault on this iPhone named after the open one ("Notes",
+    /// "Notes 2"…): no starter notes, so the first sync pushes nothing.
+    private func newCloudVault() throws -> (VaultEntry, URL) {
+        let device = VaultLibrary.deviceVaults()
+        let name = VaultLibrary.freeName(entry?.name ?? "Notes", in: device)
+        return try VaultLibrary.create(name: name, storage: .device, documents: nil, existing: device, seed: false)
     }
 
     /// Moves the open vault's folder to the trash and returns to the choice.

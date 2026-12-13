@@ -97,32 +97,20 @@ actor CloudFileSyncEngine {
     private var paused: CloudSyncEngine.Paused?
     /// Paths written or removed on disk since the caller last asked.
     private var touched = Set<String>()
-    /// iCloud's listing of the vault (see CloudSyncEngine): nil off iCloud.
-    private let listing: VaultListing?
-    private var iCloud: VaultListingSnapshot?
-    /// No deletion goes up this run: iCloud is still downloading.
-    private var keepDeletions = false
 
-    init(cloud: CloudFileAPI, vault: Vault, state: CloudFileState, listing: VaultListing? = nil) {
+    init(cloud: CloudFileAPI, vault: Vault, state: CloudFileState) {
         self.cloud = cloud
         self.vault = vault
         self.state = state
-        self.listing = listing
     }
 
-    init(access: CloudAccess, vault: Vault, listing: VaultListing?) {
-        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudFileState(for: access, vault: vault.root), listing: listing)
+    init(access: CloudAccess, vault: Vault) {
+        self.init(cloud: CloudClient(access: access), vault: vault, state: CloudFileState(for: access, vault: vault.root))
     }
 
     /// Pull Kore Cloud's file changes, find what changed here, push it.
     /// Returns nil when nothing is held back; `.off` callers ignore.
     func sync(confirmDeletions: Bool = false) async throws -> CloudSyncEngine.Paused? {
-        if let listing {
-            guard let snapshot = await listing.snapshot() else { throw CloudSyncEngine.WaitingForICloud() }
-            iCloud = snapshot
-        }
-        keepDeletions = (iCloud?.downloading ?? 0) > 0
-        defer { iCloud = nil }
         confirmed = confirmDeletions
         if confirmDeletions { state.holdingDeletions = false }
         paused = nil
@@ -160,8 +148,7 @@ actor CloudFileSyncEngine {
     private func evicted(_ path: String) -> Bool {
         let url = vault.url(for: path)
         let placeholder = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
-        // Listed by iCloud, not landed on this device yet: still there.
-        return FileManager.default.fileExists(atPath: placeholder.path) || iCloud?.known.contains(path) == true
+        return FileManager.default.fileExists(atPath: placeholder.path)
     }
 
     private func stat(_ path: String) -> (modifiedMs: Int64, size: Int)? {
@@ -287,11 +274,6 @@ actor CloudFileSyncEngine {
         var writes: [Outgoing] = []
         for path in paths.sorted() {
             if let write = try await outgoing(path) { writes.append(write) }
-        }
-        if keepDeletions {
-            // Kept for a later run, never sent, never shown as a pause.
-            for write in writes where write.write.hash == nil { pending.insert(write.write.path) }
-            writes.removeAll { $0.write.hash == nil }
         }
         // Every deletion decided as one set before anything goes (Kore's createDeletionHold).
         if !confirmed {

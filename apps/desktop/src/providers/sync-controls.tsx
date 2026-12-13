@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  isICloudRoot,
   KoreCloud,
   choosePrimary,
+  PHONE_VAULT_IN_ICLOUD,
   cloudOverviewStatus,
   gitOverviewStatus,
   overviewDevices,
@@ -12,7 +14,6 @@ import {
   type SyncFiles,
   type SyncStorage,
 } from '@kore/core'
-import { isICloudRoot } from '@/lib/icloud-controller'
 import { providerFetch } from '@/lib/provider-fetch'
 import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useGraph } from '@/providers/graph-provider'
@@ -137,7 +138,9 @@ export function useSyncState(): Pick<SyncControls, 'primary' | 'status'> {
     icloud: graph !== null && isICloudRoot(graph.root),
   })
   let status: SyncControls['status'] = null
-  if (primary === 'kore-cloud' && cloud?.status != null) {
+  if (primary === 'kore-cloud' && cloud?.needsPhoneVault === true) {
+    status = PHONE_VAULT_IN_ICLOUD
+  } else if (primary === 'kore-cloud' && cloud?.status != null) {
     status = cloudOverviewStatus(cloud.status, null)
   } else if (primary === 'github' && backup?.phase === 'connected') {
     status = gitOverviewStatus(backup.status)

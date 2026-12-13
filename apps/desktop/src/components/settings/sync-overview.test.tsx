@@ -1,7 +1,7 @@
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { describe, expect, it, vi } from 'vitest'
-import type { SyncDevice } from '@kore/core'
+import { PHONE_VAULT_IN_ICLOUD, type SyncDevice } from '@kore/core'
 import { AddDeviceDialog, SyncDeviceList, SyncMethodTiles, SyncStatusHero } from './sync-overview'
 import { SyncStorageMeter } from './sync-storage-meter'
 
@@ -46,6 +46,22 @@ describe('SyncStatusHero', () => {
     await expect.element(page.getByText('Input/Books')).toBeVisible()
     await page.getByRole('button', { name: 'Delete them anyway' }).click()
     expect(confirm).toHaveBeenCalledOnce()
+  })
+
+  it('offers to move an iCloud Drive vault onto the iPhone', async () => {
+    const move = vi.fn()
+    await render(
+      <SyncStatusHero
+        primary="kore-cloud"
+        status={PHONE_VAULT_IN_ICLOUD}
+        onConfirmDeletions={() => {}}
+        onMoveToPhoneVault={move}
+      />,
+    )
+    await expect.element(page.getByText('Sync is paused')).toBeVisible()
+    await expect.element(page.getByText(/not in iCloud Drive/)).toBeVisible()
+    await page.getByRole('button', { name: 'Move notes to this iPhone' }).click()
+    expect(move).toHaveBeenCalledOnce()
   })
 
   it('claims nothing while the state is still unknown', async () => {

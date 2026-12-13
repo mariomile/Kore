@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setBridge } from '../ipc/bridge'
 import {
   KORE_CLOUD_DEVICE_SECRET,
+  koreCloudCanSyncPhoneVault,
   loadKoreCloudAccessForVault,
+  moveKoreCloudToVault,
   sameVaultRoot,
   vaultRootKey,
 } from './app'
@@ -77,5 +79,34 @@ describe('loadKoreCloudAccessForVault', () => {
     const secrets = keychain({ ...device, vaultRoot: OLD })
     expect(await loadKoreCloudAccessForVault('/Users/me/Vaults/other')).toBeNull()
     expect(storedDevice(secrets).vaultRoot).toBe(OLD)
+  })
+})
+
+describe('koreCloudCanSyncPhoneVault', () => {
+  it('refuses a vault in iCloud Drive and allows one on the iPhone', () => {
+    expect(
+      koreCloudCanSyncPhoneVault(
+        '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/marioverse.ai',
+      ),
+    ).toBe(false)
+    expect(koreCloudCanSyncPhoneVault(NEW)).toBe(true)
+  })
+})
+
+describe('moveKoreCloudToVault', () => {
+  it('points the paired device at the new vault and keeps its key', async () => {
+    const secrets = keychain({
+      ...device,
+      vaultRoot: '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/v',
+    })
+    await moveKoreCloudToVault(NEW)
+    expect(storedDevice(secrets)).toMatchObject({ vaultRoot: NEW, key: 'device-key' })
+    expect(await loadKoreCloudAccessForVault(NEW)).toMatchObject({ vaultRoot: NEW })
+  })
+
+  it('does nothing without Kore Cloud', async () => {
+    const secrets = keychain(null)
+    await moveKoreCloudToVault(NEW)
+    expect(secrets.size).toBe(0)
   })
 })

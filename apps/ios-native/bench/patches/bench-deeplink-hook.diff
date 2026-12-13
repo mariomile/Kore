@@ -1,0 +1,10 @@
+--- /dev/fd/12	2026-12-13 20:53:13
++++ /private/tmp/claude-501/s/029023689186/scratchpad/tauri-master/apps/desktop/src/lib/deep-links/intake.ts	2026-12-13 19:59:00
+@@ -23,6 +23,7 @@
+  * graph is open.
+  */
+ export function dispatchDeepLink(url: string): void {
++  if (url.startsWith('kore://note/')) void import('@/lib/bench-probe').then((m) => m.watchNoteOpen())
+   if (activeHandler !== null) {
+     activeHandler(url)
+   } else {

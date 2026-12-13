@@ -1,0 +1,10 @@
+--- /dev/fd/12	2026-12-13 20:53:13
++++ /private/tmp/claude-501/s/029023689186/scratchpad/tauri-master/apps/desktop/src/main.tsx	2026-12-13 19:56:03
+@@ -24,6 +24,7 @@
+ 
+ installTauriBridge()
+ installLogForwarding()
++import('@/lib/bench-probe').then((m) => m.installBenchProbe())
+ installResponsivenessLog()
+ installLinkPreviewStore()
+ markLaunch('script')

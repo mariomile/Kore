@@ -1,5 +1,10 @@
 # Kore working state
 
+## 2026-12-13: Native vs Tauri perf bench (branch kn-scroll)
+
+- Repeatable bench `apps/ios-native/bench/perf-vs-tauri.md` (+ `perf-vs-tauri.sh`, raw in `bench/raw/2026-12-13/`) on the synthetic 5,000-note vault. Native 0.3.14 (HEAD 0fca0fbc2, Release) vs Tauri master 0.212.0: Native wins RAM (71 vs 206 MB idle, 78 vs 304 MB peak) and list scroll, ties 300 KB scroll, launches about 15% faster; it loses note open (20 KB 210 vs 95 ms, 300 KB 923 vs about 700 ms) and search (about 280 vs 80 ms).
+- Next: ranked list at the end of the bench doc (note open, search, launch regression from 0.6 s to 2.0 s in-app).
+
 ## 2026-12-11 (night): Kore Native 0.3.12, bases as database pages (branch claude/project-thread-8mb9ds, not master)
 
 - Shipped: saved views and View options on type pages, collection fences as live cards in notes, read-only canvas boards, and `.base` files as database pages (table, board, gallery; view edits written to the file; cell edit; new row) plus `![[X.base#View]]` cards. Base engine ported to Swift (`apps/ios-native/KoreNative/Vault/Base*.swift`). Fixes: Focus mode caret after the frontmatter, relation picker hides linked notes, On this day excerpt.

@@ -1,0 +1,9 @@
+## native idle ~20s after cold launch (Notes list) 20:46:08
+Kore Native [53019]: 64-bit    Footprint: 71 MB (16384 bytes per page)
+total_mb=71
+## native after 5x(20KB+300KB) opens 20:47:24
+Kore Native [53019]: 64-bit    Footprint: 74 MB (16384 bytes per page)
+total_mb=74
+## native end of session (opens, typing, scroll, search) 20:52:23
+Kore Native [61165]: 64-bit    Footprint: 88 MB (16384 bytes per page)
+total_mb=88

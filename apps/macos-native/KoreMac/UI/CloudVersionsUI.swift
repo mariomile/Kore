@@ -209,8 +209,8 @@ struct NoteVersionView: View {
     }
 
     private var diff: NoteVersions.Diff {
-        NoteVersions.diff(before: preview.previous.map { NoteText.splitFrontmatter($0).1 },
-                          after: NoteText.splitFrontmatter(preview.entry.source).1)
+        NoteVersions.diff(before: preview.previous.map { String(NoteText.splitFrontmatter($0).1) },
+                          after: String(NoteText.splitFrontmatter(preview.entry.source).1))
     }
 
     private var pill: some View {

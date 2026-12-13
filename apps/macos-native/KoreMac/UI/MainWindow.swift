@@ -55,6 +55,12 @@ struct MainWindow: View {
             }
         }
         .padding(.trailing, MacTokens.space2)
+        // The context panel's toggle: the window's top-right corner, as Tauri.
+        .overlay(alignment: .topTrailing) {
+            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.showsInspector.toggle() }
+                .frame(height: MacTokens.titleBar)
+                .padding(.trailing, MacTokens.space2)
+        }
         .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
         .background(TrafficLights(lineHeight: MacTokens.titleBar))

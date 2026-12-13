@@ -56,8 +56,6 @@ final class MacSession {
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
-    /// The rail's "Ask about this …" open on this page (its subject's key).
-    var askingOn: String?
     var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
     }

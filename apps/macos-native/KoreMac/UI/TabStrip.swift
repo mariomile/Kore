@@ -29,8 +29,10 @@ struct TabStrip: View {
             }
             .scrollIndicators(.never)
             Spacer(minLength: 0)
-            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.showsInspector.toggle() }
         }
+        // The rail's toggle sits in the window's top-right corner (MainWindow);
+        // with the rail closed the strip leaves it room.
+        .padding(.trailing, session.showsInspector ? 0 : 36)
         .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance)
     }
 }

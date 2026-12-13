@@ -2,7 +2,7 @@
 
 ## 2026-12-13 — 0.215.0
 
-- Shipped #1000 Kore Cloud Versions + Recently deleted (Worker 0.8.6).
+- Shipped #1000 Kore Cloud Versions + Recently deleted (Worker 0.8.6), #1001 pages settle in + no focus restyle stalls.
 
 ## 2026-12-13 — 0.214.0
 

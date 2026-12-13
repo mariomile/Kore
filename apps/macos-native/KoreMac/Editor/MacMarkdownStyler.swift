@@ -36,7 +36,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     // MARK: Attributes
 
+    private struct ParagraphKey: Hashable { let head, first, before, after, spacing: CGFloat }
+    /// Paragraph styles are immutable once made: one per shape, shared by
+    /// every line that has it (a long note has thousands of lines, a few shapes).
+    private var paragraphs: [ParagraphKey: NSParagraphStyle] = [:]
+
     private func paragraph(head: CGFloat = 0, first: CGFloat? = nil, before: CGFloat = 0, after: CGFloat? = nil, spacing: CGFloat? = nil) -> NSParagraphStyle {
+        let key = ParagraphKey(head: head, first: first ?? head, before: before, after: after ?? blockGap, spacing: spacing ?? lineSpacing)
+        if let made = paragraphs[key] { return made }
+        let made = makeParagraph(head: head, first: first, before: before, after: after, spacing: spacing)
+        paragraphs[key] = made
+        return made
+    }
+
+    private func makeParagraph(head: CGFloat, first: CGFloat?, before: CGFloat, after: CGFloat?, spacing: CGFloat?) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.lineSpacing = spacing ?? lineSpacing
         p.paragraphSpacing = after ?? blockGap
@@ -90,7 +103,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = text.paragraphRange(for: editedRange)
         let touched = text.substring(with: lines)
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
-        if touched.contains("```") || touched.contains("~~~") || lines.location == 0 || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false) {
+        if touched.contains("```") || touched.contains("~~~") || (lines.location == 0 && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false) {
             restyleAll(textStorage)
             return
         }

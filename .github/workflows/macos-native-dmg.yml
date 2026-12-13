@@ -97,7 +97,7 @@ jobs:
           [ -n "$pub" ] || { echo "::error::no updater key"; exit 1; }
           echo "SUPublicEDKey $pub"
           /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $pub" "$APP/Contents/Info.plist"
-          curl -sSfL -o "$RUNNER_TEMP/sparkle.tar.xz" https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz
+          curl -sSfL -o "$RUNNER_TEMP/sparkle.tar.xz" https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz
           mkdir -p "$RUNNER_TEMP/sparkle" && tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
           echo "SPARKLE_BIN=$RUNNER_TEMP/sparkle/bin" >> "$GITHUB_ENV"
       - name: Sign

@@ -50,13 +50,29 @@ export type ActivityAuthor =
 /** The name the `kore` CLI's always-on host commits under. */
 const HOST_AUTHOR = 'Kore host'
 
-/** Name a commit's author: the agent trailer wins, then the host, else the owner. */
+/**
+ * Addresses only agents commit from, trailer or not: Kore's own agent
+ * address (`agent_identity.rs`), and the one Claude signs with when it
+ * commits to the vault's git itself (a scheduled dream, a coding session).
+ */
+function isAgentAddress(email: string): boolean {
+  const address = email.trim().toLowerCase()
+  return address.endsWith('@agents.kore') || address === 'noreply@anthropic.com'
+}
+
+/**
+ * Name a commit's author: the agent trailer wins, then an agent's own
+ * address, then the host, else the owner.
+ */
 export function activityAuthor(
-  commit: Pick<ActivityCommit, 'authorName' | 'trailers'>,
+  commit: Pick<ActivityCommit, 'authorName' | 'authorEmail' | 'trailers'>,
 ): ActivityAuthor {
   const agent = commit.trailers.find((trailer) => trailer.key === AGENT_TRAILER)?.value.trim()
   if (agent !== undefined && agent.length > 0) {
     return { kind: 'agent', name: agent }
+  }
+  if (isAgentAddress(commit.authorEmail) && commit.authorName.trim() !== '') {
+    return { kind: 'agent', name: commit.authorName.trim() }
   }
   if (commit.authorName === HOST_AUTHOR) {
     return { kind: 'host', name: HOST_AUTHOR }
@@ -147,7 +163,11 @@ function toSitting(run: readonly ActivityCommit[]): ActivitySitting {
     for (const file of commit.files) {
       const seen = notes.get(file.path)
       if (seen === undefined) {
-        notes.set(file.path, { path: file.path, kind: file.kind, commit: commit.commit })
+        notes.set(file.path, {
+          path: file.path,
+          kind: file.kind,
+          commit: commit.commit,
+        })
       } else if (file.kind === 'added' && seen.kind !== 'deleted') {
         notes.set(file.path, { ...seen, kind: 'added' })
       }

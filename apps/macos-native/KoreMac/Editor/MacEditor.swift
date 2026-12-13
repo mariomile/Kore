@@ -141,10 +141,40 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var watch: Timer?
     private var modified: Date?
 
+    private var revealWatch: NSObjectProtocol?
+
     init(path: String, vault: Vault) {
         self.path = path
         self.vault = vault
         slash = MacSlashController(vault: vault)
+        super.init()
+        // The rail's outline: a click brings that heading to the top.
+        revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
+            guard let offset = note.userInfo?["offset"] as? Int else { return }
+            MainActor.assumeIsolated { self?.reveal(offset) }
+        }
+    }
+
+    deinit {
+        if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
+    }
+
+    private func reveal(_ offset: Int) {
+        guard let view = textView, offset <= (view.string as NSString).length else { return }
+        let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
+        view.setSelectedRange(NSRange(location: line.location, length: 0))
+        view.scrollRangeToVisible(line)
+        if let scroll = view.enclosingScrollView, let rect = view.firstRectForLine(line) {
+            let clip = scroll.contentView
+            let y = max(0, rect.minY - MacTokens.space8)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+            }
+            scroll.reflectScrolledClipView(clip)
+        }
+        view.window?.makeFirstResponder(view)
     }
 
     // MARK: Load
@@ -325,6 +355,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 extension Notification.Name {
     /// An editor put its note's text in its view (the object is the path).
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
+    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
+    static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
 }
 
 /// The page's way into its editor: set by the editor when it is made.

@@ -184,6 +184,15 @@ final class MacMarkerFragment: NSTextLayoutFragment {
 /// The note's text view: TextKit 2, the Kore reading column centred in the
 /// page, clicks on links and checkboxes, Kore's Markdown shortcuts.
 final class MacNoteTextView: NSTextView {
+    /// The laid-out frame of the line starting at `range`, in this view.
+    func firstRectForLine(_ range: NSRange) -> NSRect? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+        layout.ensureLayout(for: NSTextRange(location: start))
+        guard let fragment = layout.textLayoutFragment(for: start) else { return nil }
+        return fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
     var onLink: ((String) -> Void)?
     var onToggleTask: ((Int) -> Void)?
     /// The header (title, properties) drawn above the text, inside the scroll.

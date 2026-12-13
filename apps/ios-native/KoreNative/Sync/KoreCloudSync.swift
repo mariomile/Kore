@@ -85,8 +85,10 @@ final class KoreCloudSync {
 
     /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
     /// 2026-12-13): with Kore Cloud on, the vault lives on this iPhone.
+    /// On the Mac a vault's id is its folder's path: iCloud Drive's folders
+    /// sit under ~/Library/Mobile Documents.
     static func isICloud(_ vaultID: String) -> Bool {
-        vaultID.hasPrefix(VaultEntry.Storage.icloud.rawValue + ":")
+        vaultID.hasPrefix(VaultEntry.Storage.icloud.rawValue + ":") || vaultID.contains("/Library/Mobile Documents/")
     }
 
     /// True when this iPhone has a Kore Cloud, whichever vault it is paired with.

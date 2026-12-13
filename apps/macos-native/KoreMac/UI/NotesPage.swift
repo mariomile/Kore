@@ -140,17 +140,21 @@ struct NotesTable: View {
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.vertical, MacTokens.space3)
             Rectangle().fill(MacTokens.border).frame(height: 1)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(folders, id: \.self) { folder in
-                        FolderTableRow(folder: folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-                    }
-                    ForEach(notes) { note in
-                        NoteTableRow(note: note)
-                    }
+            // A List, not a lazy stack: AppKit's table reuses its rows, so a
+            // 5,000-note vault scrolls at the cost of the rows on screen.
+            List {
+                ForEach(folders, id: \.self) { folder in
+                    FolderTableRow(folder: folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
+                        .tableRow()
                 }
-                .padding(.bottom, MacTokens.space6)
+                ForEach(notes) { note in
+                    NoteTableRow(note: note).tableRow()
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 1)
+            .contentMargins(.bottom, MacTokens.space6, for: .scrollContent)
             .scrollIndicators(.automatic)
         }
     }
@@ -158,6 +162,16 @@ struct NotesTable: View {
     /// The grid every row follows (`ALL_NOTES_GRID`).
     static func columns<A: View, B: View, C: View, D: View>(subject: A, snippet: B, types: C, updated: D) -> some View {
         GridRow(subject: subject, snippet: snippet, types: types, updated: updated)
+    }
+}
+
+private extension View {
+    /// A row of Kore's table inside a List: edge to edge, no separator, no
+    /// system highlight (the row draws its own hover and selection).
+    func tableRow() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
     }
 }
 

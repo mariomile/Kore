@@ -8,10 +8,13 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import type { PinnedPlace } from '@kore/core'
+import { tagDisplayName, type PinnedPlace } from '@kore/core'
 import { ChevronRight, GripVertical, Note, PinOff, Plus } from '@/components/icons'
 import { PinnedPlaceIcon, routeForPinnedPlace } from '@/components/pins/pinned-place'
+import { TagIcon } from '@/components/tags/tag-icon'
 import { useNoteCount } from '@/hooks/use-note-count'
+import { useTagIcons } from '@/hooks/use-tag-icons'
+import { useTypeShelves } from '@/hooks/use-type-shelves'
 import { useVaultPins, type VaultPins } from '@/hooks/use-vault-pins'
 import { haptic } from '@/lib/haptics'
 import { noteCountLabel } from '@/lib/note-count-label'
@@ -29,8 +32,10 @@ const CARD_CLASS = 'overflow-hidden rounded-xl border border-border bg-surface p
 /**
  * The Notes tab's home on iPhone, the Mac sidebar's twin: the search field,
  * the folders and types pinned to the vault (the same `.kore.json` list the
- * Mac and Kore Native read), then one row into All notes with the number of
- * notes that page lists. Edit reorders and unpins, and adds a folder or type
+ * Mac and Kore Native read), every other type of the vault (as the Mac
+ * sidebar's Types lists them, so a type made on another device shows up here
+ * without pinning), then one row into All notes with the number of notes that
+ * page lists. Edit reorders and unpins, and adds a folder or type
  * from a picker. The search field hands off to All notes with its search
  * focused: one search, one list.
  */
@@ -65,7 +70,9 @@ export function MobileNotesHome(): ReactElement {
       </header>
       <div
         className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(var(--mobile-tab-bar-height,0px)+1.5rem)]"
-        style={{ paddingTop: 'calc(var(--mobile-header-height, 0px) + 0.75rem)' }}
+        style={{
+          paddingTop: 'calc(var(--mobile-header-height, 0px) + 0.75rem)',
+        }}
       >
         <section aria-labelledby="notes-home-pinned">
           <div className="flex h-11 items-center justify-between px-4">
@@ -104,6 +111,7 @@ export function MobileNotesHome(): ReactElement {
             ) : null}
           </div>
         </section>
+        <TypesSection pins={pins} />
         <div className={cn(CARD_CLASS, 'mt-6')}>
           <ul>
             <FolderRow
@@ -118,6 +126,52 @@ export function MobileNotesHome(): ReactElement {
       </div>
       <PinPickerDrawer open={adding} onOpenChange={setAdding} pins={pins} />
     </div>
+  )
+}
+
+/** The vault's types that are not pinned; hidden when there are none. */
+function TypesSection({ pins }: { pins: VaultPins }): ReactElement | null {
+  const { navigate } = useRouter()
+  const { types } = useTypeShelves()
+  const icons = useTagIcons()
+  const unpinned = types.filter((type) => !pins.isPinned({ type: type.key }))
+  if (unpinned.length === 0) {
+    return null
+  }
+  return (
+    <section aria-labelledby="notes-home-types" className="mt-6">
+      <h2
+        id="notes-home-types"
+        className="flex h-11 items-center px-4 text-[13px] font-medium text-text-muted"
+      >
+        Types
+      </h2>
+      <div className={CARD_CLASS}>
+        <ul aria-label="Types">
+          {unpinned.map((type) => (
+            <FolderRow
+              key={type.key}
+              icon={
+                <TagIcon
+                  icon={icons.get(type.key)}
+                  className="size-[18px]"
+                  emojiClassName="text-base"
+                />
+              }
+              name={tagDisplayName(type.name)}
+              detail={noteCountLabel(type.count)}
+              trailing={CHEVRON}
+              onPress={() =>
+                navigate({
+                  kind: 'allNotes',
+                  filter: { kind: 'tag', tag: type.tag },
+                })
+              }
+            />
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }
 

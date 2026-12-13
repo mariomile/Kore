@@ -1,9 +1,10 @@
 import { cleanup, render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InkedSitting } from '@kore/core'
+import { ownerLastWrote } from '@/lib/owner-last-wrote'
 import { RouterProvider, useRouter } from '@/routing/router'
 import '@/test-utils/locator'
 import { AwayCard } from './away-card'
@@ -45,10 +46,15 @@ vi.mock('@/providers/settings-provider', async (importOriginal) => ({
   useSettings: () => ({ settings: { timeFormat: '24h', dateFormat: 'mdy' } }),
 }))
 
+// Another file in the same browser may have saved a note: start from no write.
+beforeEach(() => {
+  localStorage.removeItem('kore.agentInk.ownerLastWrote')
+  ownerLastWrote.set(null)
+})
+
 afterEach(async () => {
   await cleanup()
   ink.sittings = []
-  localStorage.removeItem('kore.agentInk.ownerLastWrote')
   kept.ids = []
 })
 
@@ -112,12 +118,9 @@ describe('AwayCard', () => {
     await expect.element(page.getByText('Claude Code edited 1 note.')).toBeVisible()
     await cleanup()
     // A write after the runs started: nothing is news any more.
-    localStorage.setItem('kore.agentInk.ownerLastWrote', String(now - 10 * 60_000))
-    const { ownerLastWrote } = await import('@/lib/owner-last-wrote')
     ownerLastWrote.set(now - 10 * 60_000)
     render(<AwayCard />, { wrapper: Providers })
     await expect.element(page.getByTestId('route')).toBeInTheDocument()
     expect(document.querySelector('[aria-label="While you were away"]')).toBeNull()
-    ownerLastWrote.set(null)
   })
 })

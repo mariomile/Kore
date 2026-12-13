@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.209.0 (2026-12-13): #988 iPhone Notes home shows every type.
 - 0.208.0 (2026-12-12): #986 no scroll stalls, instant page change.
 - 0.207.0 (2026-12-12): #984 assets folder under Folders.
 - 0.206.0 (2026-12-12): #931 renaming a type keeps it a type, #902 iPhone block selection, #907 per-site link look.

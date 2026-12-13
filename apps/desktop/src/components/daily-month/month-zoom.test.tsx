@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { DayDigest } from '@kore/core'
 import { addDaysIso, todayIso } from '@/lib/dates'
@@ -36,11 +36,11 @@ vi.mock('@/providers/settings-provider', async (importOriginal) => ({
   useSettings: () => ({ settings: { dateFormat: 'mdy', weekStartDay: 'monday' } }),
 }))
 
-// Room for the whole 1200 x 900 page: a pinch finds its day with
-// elementFromPoint, which sees nothing past the viewport (the default one cut
-// the weekend columns off, so the test failed on Sundays and Mondays).
-beforeAll(async () => {
-  await page.viewport(1280, 960)
+// The stage below is 1200 wide; the default 900px viewport would leave the
+// weekend columns off screen, where a pinch's elementFromPoint finds no tile
+// (the pinch test failed whenever "yesterday" fell on a Saturday or Sunday).
+beforeEach(async () => {
+  await page.viewport(1200, 900)
 })
 
 afterEach(async () => {

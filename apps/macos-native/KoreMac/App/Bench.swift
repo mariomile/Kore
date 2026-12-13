@@ -17,6 +17,9 @@ struct Bench {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-KoreBench"), i + 1 < args.count else { return }
         let out = URL(fileURLWithPath: args[i + 1])
+        // No App Nap and no timer coalescing: they would stretch every wait.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Kore bench")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         // The list read: launch → every note listed.
         var waited = 0
         while session.store?.loaded != true, waited < 600_000 {
@@ -103,7 +106,7 @@ struct Bench {
         window.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: start, length: 0))
         let typed = "the quick brown fox "
-        for burst in 0..<3 {
+        for _ in 0..<3 {
             var keys: [Double] = []
             for character in typed {
                 guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -116,11 +119,7 @@ struct Bench {
                 try? await Task.sleep(for: .milliseconds(90))
             }
             record(keystroke, Self.median(keys))
-            // What the main thread does in the quiet after typing: a sample
-            // of this process, its busiest stacks printed to the log.
-            let sampler = save != nil && burst == 0 ? Self.startSample(seconds: 2) : nil
             let block = await longestBlock(for: 3)
-            if let sampler { Self.printSample(sampler) }
             if let save { record(save, block) }
         }
         let saved = (try? String(contentsOf: store.vault.url(for: path), encoding: .utf8))?.contains(typed.trimmingCharacters(in: .whitespaces)) == true
@@ -194,18 +193,19 @@ struct Bench {
         CATransaction.flush()
     }
 
-    /// The longest time the main thread was busy in the next `seconds`.
+    /// The longest run-loop turn of the main thread in the next `seconds`:
+    /// work between waking and sleeping again, the twin of a long task.
     private func longestBlock(for seconds: Double) async -> Double {
-        let tick = 0.004
-        var last = CACurrentMediaTime(), worst = 0.0
-        let end = last + seconds
-        while CACurrentMediaTime() < end {
-            try? await Task.sleep(for: .milliseconds(4))
+        final class Turns { var start = 0.0; var worst = 0.0 }
+        let turns = Turns()
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, activity in
             let now = CACurrentMediaTime()
-            worst = max(worst, now - last - tick)
-            last = now
+            if activity == .afterWaiting { turns.start = now } else if turns.start > 0 { turns.worst = max(turns.worst, now - turns.start) }
         }
-        return max(0, worst * 1000)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        try? await Task.sleep(for: .seconds(seconds))
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+        return turns.worst * 1000
     }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(1500)) }
@@ -225,27 +225,6 @@ struct Bench {
     }
 
     // MARK: Helpers
-
-    private static func startSample(seconds: Int) -> (Process, URL) {
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("kore-sample-\(UUID().uuidString).txt")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        process.arguments = [String(getpid()), String(seconds), "1", "-mayDie", "-file", out.path]
-        try? process.run()
-        return (process, out)
-    }
-
-    private static func printSample(_ sampler: (Process, URL)) {
-        sampler.0.waitUntilExit()
-        guard let text = try? String(contentsOf: sampler.1, encoding: .utf8) else { print("[kore-bench] sample: none"); return }
-        // The heaviest frames, then the main thread's call graph, trimmed.
-        if let top = text.range(of: "Sort by top of stack") {
-            for line in text[top.lowerBound...].split(separator: "\n").prefix(40) { print("[kore-sample] \(line)") }
-        }
-        if let graph = text.range(of: "Call graph:") {
-            for line in text[graph.lowerBound...].split(separator: "\n").prefix(220) where line.count < 260 { print("[kore-sample] \(line)") }
-        }
-    }
 
     private static func all<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
         guard let view else { return [] }

@@ -52,7 +52,7 @@ struct Sidebar: View {
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
         }
-        .task(id: store.revision) { tags = await store.tags() ?? [] }
+        .task(id: store.tagsRevision) { tags = await store.tags() ?? [] }
     }
 
     // MARK: Shelves

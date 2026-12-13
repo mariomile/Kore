@@ -37,6 +37,14 @@ final class VaultStore {
     func reloadDaily() { daily = DailyLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
+    /// Bumped only when a save changed a note's tags or its links: tag counts
+    /// and backlinks follow these, so typing never rescans the vault.
+    private(set) var tagsRevision = 0
+    private(set) var linksRevision = 0
+    /// Without an index: tag -> notes, read once, then kept by each save.
+    @ObservationIgnored private var tagMap: [String: Set<String>]?
+    @ObservationIgnored private var tagMapRead = false
+    @ObservationIgnored private var savedLinks: [String: Set<String>] = [:]
     /// Called after every change to the vault made in this app (Kore Cloud
     /// pushes it).
     @ObservationIgnored var onLocalChange: (@MainActor () -> Void)?
@@ -85,6 +93,7 @@ final class VaultStore {
         }.value
         notes = result.notes
         source = result.source
+        forgetTagsAndLinks()
         loadFailed = result.notes.isEmpty && (try? FileManager.default.contentsOfDirectory(atPath: vault.root.path)) == nil
         loaded = true
         firstRead = nil
@@ -285,10 +294,54 @@ final class VaultStore {
     /// From the index, or read from the notes when there is none.
     func tags() async -> [TagCount]? {
         Perf.shared.begin("tags_load")
+        defer { Perf.shared.end("tags_load") }
         let vault = self.vault
-        let found = await Task.detached(priority: .userInitiated) { vault.tags() }.value
-        Perf.shared.end("tags_load")
-        return found
+        if !tagMapRead {
+            tagMapRead = true
+            tagMap = await Task.detached(priority: .userInitiated) { vault.memberTagMapWithoutIndex() }.value
+        }
+        if let tagMap {
+            return tagMap.map { TagCount(tag: $0.key, count: $0.value.count) }.filter { $0.count > 0 }
+                .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
+        }
+        return await Task.detached(priority: .userInitiated) { vault.tags() }.value
+    }
+
+    /// Notes moved or left: the tag map is read again when next asked.
+    private func forgetTagsAndLinks() {
+        tagMap = nil
+        tagMapRead = false
+        tagsRevision += 1
+        linksRevision += 1
+    }
+
+    /// A saved note's tags and links against what was known: the counts and
+    /// backlinks are asked again only when they moved.
+    private func trackTagsAndLinks(path: String, text: String) {
+        if var map = tagMap {
+            let now = Vault.isDatedNote(path) ? [] : Vault.memberTags(of: text)
+            let was = Set(map.compactMap { $0.value.contains(path) ? $0.key : nil })
+            if now != was {
+                for tag in was.subtracting(now) { map[tag]?.remove(path) }
+                for tag in now.subtracting(was) { map[tag, default: []].insert(path) }
+                tagMap = map
+                tagsRevision += 1
+            }
+        } else {
+            tagsRevision += 1
+        }
+        let links = Self.linkTargets(text)
+        if savedLinks[path] != links {
+            savedLinks[path] = links
+            linksRevision += 1
+        }
+    }
+
+    private static let wikiLink = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
+    private static func linkTargets(_ text: String) -> Set<String> {
+        let ns = text as NSString
+        return Set(wikiLink.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased() })
     }
 
     /// Every tag, most used first, for `#query` suggestions: loaded once,
@@ -357,6 +410,7 @@ final class VaultStore {
     func noteRemovedOnDisk(_ path: String) {
         notes.removeAll { $0.path == path }
         revision += 1
+        forgetTagsAndLinks()
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
         WidgetCenter.shared.reloadAllTimelines()
         onLocalChange?()
@@ -393,6 +447,7 @@ final class VaultStore {
         }
         if pins.contains(where: { $0.kind == .folder && ($0.target == folder || $0.target.hasPrefix(prefix)) }) { movePins(under: folder, to: destination) }
         revision += 1
+        forgetTagsAndLinks()
         onLocalChange?()
         let gone = prefix
         Task.detached(priority: .background) {
@@ -412,6 +467,7 @@ final class VaultStore {
         let gone = notes.filter { $0.path.hasPrefix(prefix) }.map(\.path)
         notes.removeAll { $0.path.hasPrefix(prefix) }
         revision += 1
+        forgetTagsAndLinks()
         onLocalChange?()
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
         WidgetCenter.shared.reloadAllTimelines()
@@ -522,6 +578,7 @@ final class VaultStore {
         note.modified = Date()
         notes.insert(note, at: 0)
         noteTagsChanged(path: path, text: text)
+        trackTagsAndLinks(path: path, text: text)
         Task.detached(priority: .background) { await NoteSearchIndex.update(note) }
         // Today's tasks may have changed: the widget redraws from the file.
         WidgetCenter.shared.reloadTimelines(ofKind: TodayWidgetKind.name)

@@ -323,16 +323,30 @@ extension Vault {
         let rootPath = root.standardizedFileURL.path
         var map: [String: Set<String>] = [:]
         for case let url as URL in walker where url.pathExtension.lowercased() == "md" {
-            let stem = url.deletingPathExtension().lastPathComponent
-            if stem.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil { continue }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             let path = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
-            let (yaml, body) = NoteText.splitFrontmatter(text)
-            for tag in TagMembership.memberTags(frontmatter: yaml.map(Self.frontmatterTags) ?? [], body: String(body)) {
-                map[tag, default: []].insert(path)
-            }
+            guard !Self.isDatedNote(path), let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for tag in Self.memberTags(of: text) { map[tag, default: []].insert(path) }
         }
         return map
+    }
+
+    /// A daily note (`2026-12-03.md`): never counted in tags.
+    static func isDatedNote(_ path: String) -> Bool {
+        let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        return stem.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+    }
+
+    /// One note's member tags, as the scan reads them.
+    static func memberTags(of text: String) -> Set<String> {
+        let (yaml, body) = NoteText.splitFrontmatter(text)
+        return Set(TagMembership.memberTags(frontmatter: yaml.map(Self.frontmatterTags) ?? [], body: String(body)))
+    }
+
+    /// Tag -> notes from the notes themselves, or nil when an index answers
+    /// tag questions (then it is fast enough to ask again).
+    func memberTagMapWithoutIndex() -> [String: Set<String>]? {
+        if let db = openIndex() { sqlite3_close(db); return nil }
+        return scanTags(members: true)
     }
 
     private func scanTags() -> [String: Set<String>] {

@@ -109,16 +109,23 @@ private struct NoteOutline: View {
     let text: String
     let title: String?
     @State private var headings: [ContextRail.Heading] = []
+    @State private var showsAll = false
+    /// A long book's hundreds of headings: the first ones, then all on a click.
+    private static let firstShown = 40
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !headings.isEmpty {
                 let shallowest = headings.map(\.level).min() ?? 1
+                let shown = showsAll ? headings : Array(headings.prefix(Self.firstShown))
                 RailSection(title: "Outline") {
-                    ForEach(headings, id: \.offset) { heading in
+                    ForEach(shown, id: \.offset) { heading in
                         OutlineRow(heading: heading, depth: min(heading.level - shallowest, 3), top: heading.level == shallowest) {
                             NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.offset])
                         }
+                    }
+                    if shown.count < headings.count {
+                        RailRow(title: "Show all \(headings.count) headings") { showsAll = true }
                     }
                 }
             }
@@ -131,6 +138,7 @@ private struct NoteOutline: View {
             }.value
             if found != headings { headings = found }
         }
+        .onChange(of: path) { showsAll = false }
     }
 }
 

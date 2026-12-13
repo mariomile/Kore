@@ -7,6 +7,7 @@ import { KoreCloudPairing } from './kore-cloud-pairing'
 const mocks = vi.hoisted(() => ({
   access: null as { url: string } | null,
   restart: vi.fn(),
+  completeOnboarding: vi.fn(async (_kind: string, _root?: string, _options?: unknown) => {}),
   fetch: vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(),
 }))
 
@@ -17,6 +18,9 @@ vi.mock('@/providers/cloud-sync-provider', () => ({
     confirmDeletions: async () => {},
     restart: mocks.restart,
   }),
+}))
+vi.mock('@/providers/graph-provider', () => ({
+  useGraph: () => ({ completeOnboarding: mocks.completeOnboarding }),
 }))
 vi.mock('@/lib/provider-fetch', () => ({ providerFetch: mocks.fetch }))
 
@@ -32,6 +36,7 @@ beforeEach(() => {
   secrets = new Map()
   mocks.access = null
   mocks.restart.mockReset()
+  mocks.completeOnboarding.mockClear()
   mocks.fetch.mockReset()
   setBridge({
     invoke: async (command, args = {}) => {
@@ -41,6 +46,8 @@ beforeEach(() => {
           queued = []
           return taken
         }
+        case 'mobile_storage_local':
+          return '/var/mobile/Documents'
         case 'secret_set':
           secrets.set(args.name as string, args.value as string)
           return null
@@ -73,6 +80,32 @@ describe('KoreCloudPairing', () => {
       url: WORKER,
       key: 'device-key',
       deviceId: 'd1',
+      vaultRoot: '/var/mobile/Documents',
+    })
+  })
+
+  it('moves a vault in iCloud Drive onto the iPhone before it syncs', async () => {
+    mocks.fetch.mockResolvedValue(
+      Response.json({
+        key: 'device-key',
+        device: { id: 'd1', name: 'iPhone', kind: 'iphone', createdAt: '', lastSeenAt: '' },
+      }),
+    )
+    const icloud = {
+      root: '/private/var/mobile/Library/Mobile Documents/iCloud~app~kore/Documents/marioverse.ai',
+      name: 'marioverse.ai',
+      generation: 3,
+    } as never
+    await render(<KoreCloudPairing graph={icloud} />)
+    await expect.element(page.getByText(/outside iCloud Drive/)).toBeInTheDocument()
+    await page.getByRole('button', { name: 'Connect' }).click()
+    await vi.waitFor(() =>
+      expect(mocks.completeOnboarding).toHaveBeenCalledWith('local', '/var/mobile/Documents', {
+        seedFirstRun: false,
+      }),
+    )
+    expect(mocks.restart).not.toHaveBeenCalled()
+    expect(JSON.parse(secrets.get('kore-cloud-device') ?? '{}')).toMatchObject({
       vaultRoot: '/var/mobile/Documents',
     })
   })

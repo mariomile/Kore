@@ -7,6 +7,11 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.15 (2026-12-13)
+
+### New
+- The Notes home lists every type you haven't pinned, with its note count, under Pinned: a type made on the Mac shows up here on its own. Tap one to open it, or hold it to pin it.
+
 ## 0.3.14 (2026-12-13)
 
 ### Fixed

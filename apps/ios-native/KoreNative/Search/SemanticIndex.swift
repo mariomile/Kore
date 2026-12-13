@@ -102,7 +102,10 @@ actor SemanticIndex {
 
     /// The notes closest in meaning to `query`, best first.
     func search(_ query: String, limit: Int = 8) async -> [String] {
-        guard SemanticPrefs.enabled, !vectors.isEmpty, let model = await prepare(), let q = Self.embed(query, model) else { return [] }
+        // Queries line up on this actor while someone types: one a newer
+        // keystroke replaced is skipped instead of embedded.
+        guard !Task.isCancelled, SemanticPrefs.enabled, !vectors.isEmpty, let model = await prepare(),
+              !Task.isCancelled, let q = Self.embed(query, model) else { return [] }
         var scored: [(path: String, score: Float)] = []
         scored.reserveCapacity(vectors.count)
         for (path, v) in vectors where v.count == q.count {

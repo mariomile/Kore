@@ -7,7 +7,7 @@ import WidgetKit
 @MainActor
 @Observable
 final class VaultStore {
-    private(set) var notes: [NoteSummary] = []
+    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil } }
     private(set) var loaded = false
     /// How far the first read of the vault is, while there is one (Tauri #975).
     private(set) var firstRead: FirstReadProgress?
@@ -20,7 +20,9 @@ final class VaultStore {
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
     var types: [NoteType] = []
     /// Each note's frontmatter tags, folded: its types are the typed ones.
-    var noteTags: [String: [String]] = [:]
+    var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
+    /// How many notes carry each type, counted once per change of the list.
+    @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
     /// When this device last opened each note (Tauri's `kore.noteOpens`):
@@ -44,11 +46,15 @@ final class VaultStore {
     init(vault: Vault, id: String) {
         self.vault = vault
         vaultID = id
-        let stored = UserDefaults.standard.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
+        let stored = Self.opensDefaults.dictionary(forKey: opensKey) as? [String: Double] ?? [:]
         opens = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     private var opensKey: String { "kore.noteOpens.\(vaultID)" }
+    /// Their own defaults: a write to the standard ones wakes every
+    /// `@AppStorage` view, and opening a note redrew the Tasks screen and
+    /// the Notes home under it.
+    private static let opensDefaults = UserDefaults(suiteName: "app.kore.native.opens") ?? .standard
     /// Notes remembered per vault; the least recently opened go first.
     private static let opensLimit = 1000
 
@@ -64,7 +70,7 @@ final class VaultStore {
 
     private func saveOpens(_ next: [String: Date]) {
         opens = next
-        UserDefaults.standard.set(next.mapValues(\.timeIntervalSince1970), forKey: opensKey)
+        Self.opensDefaults.set(next.mapValues(\.timeIntervalSince1970), forKey: opensKey)
     }
 
     func exists(_ path: String) -> Bool {
@@ -127,9 +133,8 @@ final class VaultStore {
             searchResults = filtered(q)
             return
         }
+        // Straight away: a newer keystroke interrupts this query in SQLite.
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
             Perf.shared.begin("search")
             let found = await lookup(q, chips: chips)
             guard !Task.isCancelled else { return }
@@ -497,6 +502,18 @@ final class VaultStore {
         notes.insert(note, at: 0)
         onLocalChange?()
         return note
+    }
+
+    /// A note Kore Cloud kept after it was deleted, written back at `path`
+    /// (Recently deleted): a new file, so `base` is empty and nothing is
+    /// written over.
+    func restoreNote(_ text: String, to path: String) async throws -> NoteSummary {
+        let vault = self.vault
+        try FileManager.default.createDirectory(at: vault.url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await Task.detached(priority: .userInitiated) { try vault.save(text, to: path, base: "") }.value
+        didSave(path: path, text: text)
+        return notes.first { $0.path == path }
+            ?? NoteSummary(path: path, title: "", preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
     }
 
     /// A note written outside the editors (a Shortcut): treat it as a save.

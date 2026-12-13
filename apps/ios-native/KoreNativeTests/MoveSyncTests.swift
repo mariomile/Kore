@@ -1,0 +1,195 @@
+import XCTest
+@testable import Kore_Native
+
+/// A Kore Cloud in memory that pairs moves as Worker 0.8.7 does: in one push,
+/// a deletion and a creation of a path new to it with the same file name are
+/// a move, never held, and the tombstone says where the note went.
+private actor MoveCloud: CloudNotesAPI {
+    struct Row { var source: String?; var version: Int; var seq: Int; var movedTo: String? }
+    var rows: [String: Row] = [:]
+    var seq = 0
+    /// Deletions that were not moves, as the Worker's hourly count sees them.
+    var lost = 0
+    var pushes: [[CloudWrite]] = []
+
+    func put(_ path: String, _ source: String?, movedTo: String? = nil) {
+        seq += 1
+        rows[path] = Row(source: source, version: (rows[path]?.version ?? 0) + 1, seq: seq, movedTo: movedTo)
+    }
+
+    var live: [String] { rows.filter { $0.value.source != nil }.map(\.key).sorted() }
+
+    func changes(since: Int, limit: Int) async throws -> CloudChangePage {
+        let all = rows.filter { $0.value.seq > since }.sorted { $0.value.seq < $1.value.seq }
+        let page = Array(all.prefix(limit))
+        let changes = page.map {
+            CloudChange(path: $0.key, source: $0.value.source, version: $0.value.version, seq: $0.value.seq, author: nil, movedTo: $0.value.movedTo)
+        }
+        return CloudChangePage(changes: changes, cursor: page.last?.value.seq ?? since, more: all.count > page.count)
+    }
+
+    func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
+        pushes.append(writes)
+        let moves = CloudMoves.pair(
+            deleted: writes.filter { $0.source == nil }.map(\.path),
+            created: writes.filter { $0.source != nil && rows[$0.path]?.source == nil }.map(\.path)
+        )
+        var results: [CloudWriteResult] = []
+        var held = 0
+        for write in writes {
+            let row = rows[write.path]
+            let current = row?.version ?? 0
+            guard current == write.baseVersion || (row?.source == nil && write.baseVersion == 0) else {
+                results.append(.conflict(version: current, source: row?.source))
+                continue
+            }
+            let movedTo = write.source == nil ? moves[write.path] : nil
+            if write.source == nil, movedTo == nil, !confirmDeletions, CloudSyncEngine.isMassDeletion(lost + held + 1, live.count) {
+                held += 1
+                results.append(.rejected(reason: CloudClient.massDeletion))
+                continue
+            }
+            if write.source == nil, movedTo == nil { lost += 1 }
+            seq += 1
+            rows[write.path] = Row(source: write.source, version: current + 1, seq: seq, movedTo: movedTo)
+            results.append(.ok(version: current + 1))
+        }
+        return CloudPushResult(results: results, paused: held > 0 ? .init(deleted: held, tracked: live.count) : nil)
+    }
+}
+
+/// Moving or renaming a folder never pauses Kore Cloud (Worker 0.8.7, Kore
+/// PR 1003); deleting the same notes still does.
+final class MoveSyncTests: XCTestCase {
+    private var temp: URL!
+
+    override func setUpWithError() throws {
+        temp = FileManager.default.temporaryDirectory.appendingPathComponent("moves-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temp.appendingPathComponent("vault"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: temp)
+    }
+
+    private var vault: Vault { Vault(root: temp.appendingPathComponent("vault", isDirectory: true)) }
+
+    private func engine(_ cloud: MoveCloud) -> CloudSyncEngine {
+        CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: temp.appendingPathComponent("state", isDirectory: true)))
+    }
+
+    private func write(_ path: String, _ text: String) throws {
+        let url = vault.url(for: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    private func files(prefix: String) -> [String] {
+        vault.markdownPaths().map(\.path).filter { $0.hasPrefix(prefix) }.sorted()
+    }
+
+    private func seedFolder(_ cloud: MoveCloud, count: Int = 300) async throws {
+        for i in 0..<count { try write("Old/Note \(i).md", "# Note \(i)\n") }
+        try write("Keep.md", "# Keep\n")
+        let first = try await engine(cloud).sync()
+        XCTAssertNil(first)
+        let live = await cloud.live.count
+        XCTAssertEqual(live, count + 1)
+    }
+
+    func testPairingTakesEachCreationOnce() {
+        let moves = CloudMoves.pair(
+            deleted: ["A/x.md", "B/x.md", "A/y.md", "A/z.md"],
+            created: ["C/x.md", "C/y.md"]
+        )
+        XCTAssertEqual(moves, ["A/x.md": "C/x.md", "A/y.md": "C/y.md"])
+    }
+
+    func testBatchesKeepEachMoveInOnePush() {
+        let moves = ["Old/a.md": "New/a.md", "Old/b.md": "New/b.md"]
+        let writes = ["New/a.md", "Gone.md", "New/b.md", "Old/a.md", "Old/b.md", "Edit.md"]
+        let batches = CloudMoves.batches(writes, size: 3, path: { $0 }, moves: moves)
+        XCTAssertEqual(batches.flatMap { $0 }.sorted(), writes.sorted())
+        XCTAssertTrue(batches.allSatisfy { $0.count <= 3 })
+        for (from, to) in moves {
+            XCTAssertTrue(batches.contains { $0.contains(from) && $0.contains(to) }, "\(from) goes with \(to)")
+        }
+    }
+
+    /// The folder moved on this iPhone: 300 deletions and 300 creations of
+    /// the same names go up in pairs, and nothing pauses.
+    func testMovingAFolderOf300NotesNeverPauses() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud)
+        try FileManager.default.moveItem(at: vault.url(for: "Old"), to: vault.url(for: "New"))
+
+        let result = try await engine(cloud).sync()
+        XCTAssertNil(result)
+        let live = await cloud.live
+        XCTAssertEqual(live.filter { $0.hasPrefix("New/") }.count, 300)
+        XCTAssertTrue(live.filter { $0.hasPrefix("Old/") }.isEmpty)
+        let lost = await cloud.lost
+        XCTAssertEqual(lost, 0, "Kore Cloud counted no deletion")
+        let pushes = await cloud.pushes
+        for push in pushes {
+            let created = Set(push.filter { $0.source != nil }.map { ($0.path as NSString).lastPathComponent })
+            for deletion in push where deletion.source == nil {
+                XCTAssertTrue(created.contains((deletion.path as NSString).lastPathComponent), "\(deletion.path) went with its creation")
+            }
+        }
+    }
+
+    /// The same 300 notes deleted instead: the hold keeps them here.
+    func testDeleting300NotesStillPauses() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud)
+        try FileManager.default.removeItem(at: vault.url(for: "Old"))
+
+        let result = try await engine(cloud).sync()
+        guard case .outgoing(let deleted, _, _) = result else { return XCTFail("expected an outgoing pause, got \(String(describing: result))") }
+        XCTAssertEqual(deleted, 300)
+        let live = await cloud.live.count
+        XCTAssertEqual(live, 301, "nothing left Kore Cloud")
+    }
+
+    /// Moved on another device: the removals carry `movedTo`, so the pull
+    /// applies them without asking, and the notes end up in the new folder.
+    func testAFolderMovedElsewhereArrivesWithoutAPause() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud)
+        for i in 0..<300 {
+            await cloud.put("New/Note \(i).md", "# Note \(i)\n")
+            await cloud.put("Old/Note \(i).md", nil, movedTo: "New/Note \(i).md")
+        }
+
+        let result = try await engine(cloud).sync()
+        XCTAssertNil(result)
+        XCTAssertEqual(files(prefix: "New/").count, 300)
+        XCTAssertTrue(files(prefix: "Old/").isEmpty)
+    }
+
+    /// The same removals without `movedTo` are a wipe: the pull pauses.
+    func testAnIncomingWipeOf300StillPauses() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud)
+        for i in 0..<300 { await cloud.put("Old/Note \(i).md", nil) }
+
+        let result = try await engine(cloud).sync()
+        guard case .incoming = result else { return XCTFail("expected an incoming pause, got \(String(describing: result))") }
+        XCTAssertEqual(files(prefix: "Old/").count, 300)
+    }
+
+    /// In the background a move goes whole; a plain deletion still waits.
+    func testABackgroundRunSendsMovesButKeepsDeletions() async throws {
+        let cloud = MoveCloud()
+        try await seedFolder(cloud, count: 5)
+        try FileManager.default.moveItem(at: vault.url(for: "Old"), to: vault.url(for: "New"))
+        try FileManager.default.removeItem(at: vault.url(for: "Keep.md"))
+
+        _ = try await engine(cloud).sync(background: true)
+        let live = await cloud.live
+        XCTAssertEqual(live.filter { $0.hasPrefix("New/") }.count, 5)
+        XCTAssertTrue(live.filter { $0.hasPrefix("Old/") }.isEmpty)
+        XCTAssertTrue(live.contains("Keep.md"), "a deletion waits for the app")
+    }
+}

@@ -632,7 +632,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func isTitleLine(_ text: NSString, _ line: NSRange) -> Bool {
         let start = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
         guard line.location >= start else { return false }
-        return text.substring(with: NSRange(location: start, length: line.location - start)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Only blank text above it: the first character that is not one
+        // decides, without copying everything above each heading (an H1
+        // deep in a 300 KB note copied the whole note above it).
+        let blank = CharacterSet.whitespacesAndNewlines.inverted
+        let found = text.rangeOfCharacter(from: blank, options: [], range: NSRange(location: start, length: line.location - start))
+        return found.location == NSNotFound
     }
 
     private func styleLine(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, active: Bool) {

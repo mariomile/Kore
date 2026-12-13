@@ -22,6 +22,10 @@ struct NoteEditorScreen: View {
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var showAbout = false
+    @State private var showVersions = false
+    /// An earlier version over the page (Kore Cloud's Versions).
+    @State private var versionPreview: VersionPreview?
+    @Environment(KoreCloudSync.self) private var cloud
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -35,6 +39,21 @@ struct NoteEditorScreen: View {
                 }
             }
             .sheet(isPresented: $showAbout) { NoteAboutSheet(note: note) }
+            .sheet(isPresented: $showVersions) {
+                NoteVersionsSheet(path: note.path) { picked in
+                    withAnimation(.snappy) { versionPreview = picked }
+                }
+            }
+            .overlay {
+                if let versionPreview {
+                    NoteVersionOverlay(path: note.path, preview: versionPreview) {
+                        withAnimation(.snappy) { self.versionPreview = nil }
+                    } restore: { source in
+                        chrome.edit { _ in source }
+                    }
+                    .transition(.opacity)
+                }
+            }
             .sheet(isPresented: $addingTag) {
                 AddTagSheet(carried: carriedTags) { tag in
                     NotificationCenter.default.post(name: .koreAddTag, object: note.path, userInfo: ["tag": tag])
@@ -42,6 +61,11 @@ struct NoteEditorScreen: View {
             }
             .onAppear {
                 configureChrome()
+            }
+            .task {
+                // After the page is on screen: the lists sorted by last
+                // opened redraw for it, and that work must not delay the note.
+                try? await Task.sleep(for: .milliseconds(500))
                 store.recordOpen(note.path)
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
@@ -115,6 +139,9 @@ struct NoteEditorScreen: View {
                     Button {
                         withAnimation(.snappy) { FocusMode.shared.set(true) }
                     } label: { Label("Focus mode", image: "Locate") }
+                    if cloud.connected || VersionsDemo.on {
+                        Button { showVersions = true } label: { Label("Versions", image: "History") }
+                    }
                     Button { showBacklinks = true } label: {
                         Label(backlinks.map { $0.isEmpty ? "Linked from" : "Linked from \($0.count) \($0.count == 1 ? "note" : "notes")" } ?? "Linked from", image: "WikiLink")
                     }
@@ -2000,6 +2027,12 @@ struct NoteEditor: UIViewRepresentable {
             view.edit(NSRange(location: 0, length: view.textStorage.length), next)
             view.selectedRange = NSRange(location: min(max(caret + grown, 0), view.textStorage.length), length: 0)
             textViewDidChange(view)
+            // Changed from outside the keyboard (a restore, a property
+            // sheet): no line is the caret's, so no marker opens up.
+            if !view.isFirstResponder, let old = styler.caret {
+                styler.caret = nil
+                styler.restyleLines(view.textStorage, at: [old])
+            }
         }
 
         // MARK: Format bar

@@ -115,6 +115,20 @@ extension VaultStore {
         notes.filter { noteTags[$0.path]?.contains(key) == true }
     }
 
+    /// `notes(ofType:).count`, from one pass over the list for every type:
+    /// the Notes home asks for each type on every redraw.
+    func noteCount(ofType key: String) -> Int {
+        // Read both, so a view asking is redrawn when either changes.
+        let (notes, noteTags) = (notes, noteTags)
+        if let typeCounts { return typeCounts[key] ?? 0 }
+        var counts: [String: Int] = [:]
+        for note in notes {
+            for type in Set(noteTags[note.path] ?? []) { counts[type, default: 0] += 1 }
+        }
+        typeCounts = counts
+        return counts[key] ?? 0
+    }
+
     /// The type whose home is `folder`, when one is linked to it.
     func type(homedIn folder: String) -> NoteType? {
         let wanted = NoteType.fold(folder)

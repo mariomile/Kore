@@ -129,30 +129,43 @@ struct NotesTable: View {
 
     var body: some View {
         GeometryReader { geo in
-            table.environment(\.notesGrid, NotesGrid(width: geo.size.width))
+            table(NotesGrid(width: geo.size.width))
         }
     }
 
-    private var table: some View {
-        VStack(spacing: 0) {
+    /// A row of the table: a subfolder first, then the notes.
+    private enum Entry: Identifiable {
+        case folder(String, Int)
+        case note(NoteSummary)
+        var id: String {
+            switch self {
+            case .folder(let folder, _): "folder:" + folder
+            case .note(let note): note.path
+            }
+        }
+    }
+
+    private func table(_ grid: NotesGrid) -> some View {
+        let entries = folders.map { folder in
+            Entry.folder(folder, store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
+        } + notes.map(Entry.note)
+        return VStack(spacing: 0) {
             NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Types"), updated: Text("Updated"))
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.vertical, MacTokens.space3)
             Rectangle().fill(MacTokens.border).frame(height: 1)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(folders, id: \.self) { folder in
-                        FolderTableRow(folder: folder, count: store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
-                    }
-                    ForEach(notes) { note in
-                        NoteTableRow(note: note)
-                    }
+            RowTable(items: entries, rowHeight: 48, bottomInset: MacTokens.space6,
+                     environment: { [session, store] row in
+                         AnyView(row.environment(session).environment(store).environment(\.notesGrid, grid))
+                     }) { entry in
+                switch entry {
+                case .folder(let folder, let count): FolderTableRow(folder: folder, count: count)
+                case .note(let note): NoteTableRow(note: note)
                 }
-                .padding(.bottom, MacTokens.space6)
             }
-            .scrollIndicators(.automatic)
         }
+        .environment(\.notesGrid, grid)
     }
 
     /// The grid every row follows (`ALL_NOTES_GRID`).

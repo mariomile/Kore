@@ -117,6 +117,7 @@ FILES = {
   # On this day: last year's and three years ago's daily notes.
   "daily/%s.md" % _ago(1).isoformat(): "Shipped the first Atlas prototype to three teams. Ada thinks the sync story is the hook.\n\n- [x] Demo to Ada\n",
   "daily/%s.md" % _ago(3).isoformat(): "First day at the new studio. Set up the vault and wrote the plan for the year.\n",
+  "Projects.base": "filters:\n  and:\n    - file.hasTag(\"project\")\nformulas:\n  days_left: (date(due) - today()).days\nviews:\n  - type: table\n    name: Active\n    order:\n      - file.name\n      - status\n      - due\n      - formula.days_left\n  - type: cards\n    name: Gallery\n",
   "Files/Pricing.html": "<!doctype html><html><head><title>Atlas pricing</title><style>body{font:16px -apple-system;margin:40px;color:#17181c}h1{font-size:28px}td{padding:8px 16px;border-bottom:1px solid #eee}</style></head><body><h1>Atlas pricing</h1><table><tr><td>Team</td><td>$8 / seat</td></tr><tr><td>Business</td><td>$14 / seat</td></tr></table><p id=n></p><script>document.getElementById('n').textContent='Scripts run: '+(2+2)</script></body></html>\n",
   "Files/Brief.pdf": _pdf(["Atlas launch brief", "Ten teams before the holidays.", "Pricing: decide by Dec 16."]),
 }

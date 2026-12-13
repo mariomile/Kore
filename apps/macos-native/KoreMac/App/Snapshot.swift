@@ -38,6 +38,9 @@ extension MacSession {
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Files/Brief.pdf").path ?? "") {
             pages += [("pdf", .file("Files/Brief.pdf")), ("html", .file("Files/Pricing.html"))]
         }
+        if FileManager.default.fileExists(atPath: store?.vault.url(for: "Projects.base").path ?? "") {
+            pages.append(("base", .base("Projects.base", nil)))
+        }
         if Library.read("claude", "skills/release-notes/SKILL.md") != nil {
             pages.append(("library", .library("claude", "skills/release-notes/SKILL.md")))
         }

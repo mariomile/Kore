@@ -484,14 +484,16 @@ struct EmptyState: View {
 enum RelativeDay {
     /// Kore's recency label (`formatRecencyLabel`): `6:21pm` today,
     /// Yesterday, `Dec 9` this year, `Dec 9, 2025` before.
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "h:mma"
+        return f
+    }()
+
     static func recency(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
-        if cal.isDateInToday(date) {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "h:mma"
-            return f.string(from: date).lowercased()
-        }
+        if cal.isDateInToday(date) { return clock.string(from: date).lowercased() }
         if cal.isDateInYesterday(date) { return "Yesterday" }
         if cal.component(.year, from: date) == cal.component(.year, from: now) { return date.formatted(.dateTime.month(.abbreviated).day()) }
         return date.formatted(.dateTime.month(.abbreviated).day().year())

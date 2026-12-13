@@ -672,7 +672,7 @@ private struct CollectionBoard: View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: MacTokens.space4) {
                 ForEach(lanes) { column in
-                    BoardLane(column: column, lanes: lanes, field: lane, properties: properties.filter { $0.key != lane.key },
+                    CollectionLane(column: column, lanes: lanes, field: lane, properties: properties.filter { $0.key != lane.key },
                               write: write, create: create)
                 }
             }
@@ -684,7 +684,7 @@ private struct CollectionBoard: View {
     }
 }
 
-private struct BoardLane: View {
+private struct CollectionLane: View {
     let column: TypeLane
     let lanes: [TypeLane]
     let field: SchemaProperty
@@ -713,7 +713,7 @@ private struct BoardLane: View {
             .padding(.horizontal, MacTokens.space2)
             .frame(height: 28)
             ForEach(column.rows) { row in
-                BoardCard(row: row, properties: properties)
+                CollectionCard(row: row, properties: properties)
                     .draggable(row.note.path)
             }
         }
@@ -734,7 +734,7 @@ private struct BoardLane: View {
     }
 }
 
-private struct BoardCard: View {
+private struct CollectionCard: View {
     let row: TypeRow
     let properties: [SchemaProperty]
     @Environment(MacSession.self) private var session
@@ -774,7 +774,7 @@ private struct CollectionGrid: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: MacTokens.space4)], spacing: MacTokens.space4) {
-                ForEach(rows) { BoardCard(row: $0, properties: properties) }
+                ForEach(rows) { CollectionCard(row: $0, properties: properties) }
             }
             .padding(.horizontal, NotesTable.inset)
             .padding(.vertical, MacTokens.space2)

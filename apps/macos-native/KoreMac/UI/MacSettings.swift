@@ -44,6 +44,7 @@ struct MacSettings: View {
 
     @Environment(MacSession.self) private var session
     @AppStorage("kore.mac.settingsPage") private var page = Page.sync
+    @AppStorage(MacGlass.key) private var glass = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -115,6 +116,10 @@ struct MacSettings: View {
                     }
                 }
                 muted("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
+            }
+            Section("Look") {
+                Toggle("Liquid Glass (preview)", isOn: $glass).toggleStyle(.switch)
+                muted("The window takes on your desktop through Kore's own tone; tabs, round buttons and search become glass. Pages stay solid so reading never sits on glass.")
             }
         }
     }

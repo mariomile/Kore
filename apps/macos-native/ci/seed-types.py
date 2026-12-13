@@ -1,0 +1,67 @@
+# CI only: adds a "project" type (fields + two saved views) to the synthetic vault, for the collection shots.
+import sys, json, pathlib, re
+TAG = """---
+kore: tag
+icon: 🚀
+folder: Projects
+properties:
+  - key: status
+    name: Status
+    type: status
+    options: [Planning, Active, Done]
+  - key: priority
+    name: Priority
+    type: select
+    options: [Low, Medium, High]
+  - key: owner
+    name: Owner
+    type: relation
+    target: person
+  - key: due
+    name: Due
+    type: date
+  - key: shipped
+    name: Shipped
+    type: checkbox
+views:
+  - id: all
+    name: All projects
+    view: table
+  - id: board
+    name: By status
+    view: board
+    group: status
+---
+# Project
+"""
+NOTES = {
+  "Projects/Project Atlas.md": ("Active", "High", "[[Ada Lovelace]]", "2026-12-20", "false"),
+  "Projects/Garden.md": ("Planning", "Low", "[[Grace Hopper]]", "2027-01-15", "false"),
+  "Projects/Orbit.md": ("Active", "Medium", "[[Grace Hopper]]", "2026-12-30", "false"),
+  "Projects/Lighthouse.md": ("Done", "High", "[[Ada Lovelace]]", "2026-11-28", "true"),
+  "Projects/Compass.md": ("Planning", "Medium", "[[Ada Lovelace]]", "2027-02-02", "false"),
+}
+def head(vals):
+  s, p, o, d, sh = vals
+  return f'---\ntags: [project]\nstatus: {s}\npriority: {p}\nowner: "{o}"\ndue: {d}\nshipped: {sh}\n---\n'
+def apply(get, put):
+  put("tags/project.md", TAG)
+  for path, vals in NOTES.items():
+    old = get(path)
+    title = pathlib.Path(path).stem
+    body = old if old is not None else f"# {title}\n\nA small project.\n"
+    body = re.sub(r"^---\n.*?\n---\n", "", body, flags=re.S)
+    put(path, head(vals) + body)
+target = sys.argv[1]
+if target.endswith(".json"):
+  d = json.load(open(target))
+  apply(d.get, d.__setitem__)
+  json.dump(d, open(target, "w"), ensure_ascii=False, indent=1)
+else:
+  root = pathlib.Path(target)
+  def get(p):
+    f = root / p
+    return f.read_text() if f.exists() else None
+  def put(p, t):
+    f = root / p; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(t)
+  apply(get, put)

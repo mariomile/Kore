@@ -121,9 +121,29 @@ struct PageView: View {
         case .graph: GraphPage()
         case .chat: ChatPage()
         case .note(let path): NotePage(path: path).id(path)
-        case .folder(let folder): NotesPage(scope: .folder(folder))
-        case .type(let key): NotesPage(scope: .type(key))
+        case .folder(let folder): FolderPage(folder: folder)
+        case .type(let key): TypePage(key: key)
         case .tag(let tag): NotesPage(scope: .tag(tag))
         }
+    }
+}
+
+/// A type's collection, or its notes while the types are still loading.
+private struct TypePage: View {
+    let key: String
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        if let type = store.type(key) { CollectionPage(type: type).id(key) } else { NotesPage(scope: .type(key)) }
+    }
+}
+
+/// A folder a type keeps its notes in shows that type's collection, as in Kore.
+private struct FolderPage: View {
+    let folder: String
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
     }
 }

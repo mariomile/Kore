@@ -5,6 +5,19 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.2 (2026-12-13)
+
+### New
+- Versions, with Kore Cloud on: every version of a note from any device or agent, in the right rail by day, with who wrote it and what changed. Click one to see it in the page, added words in green and removed ones struck in red, then go back or restore it. Restoring makes a new version, so nothing is lost.
+- Recently deleted, above the vault in the sidebar: notes deleted on any device or by an agent, each back with Restore.
+
+### Faster
+- Switching tabs shows the page first; the right rail follows a moment later.
+- Tabs you keep open are set aside rather than redrawn while hidden.
+
+### Fixed
+- Notes moved on another device no longer count as deletions in Kore Cloud.
+
 ## 0.2.1 (2026-12-13)
 
 ### New

@@ -118,6 +118,8 @@ struct Sidebar: View {
 /// Daily notes, All notes, Tasks: round glass buttons, as the Home row.
 private struct NavRow: View {
     @Environment(MacSession.self) private var session
+    /// The selected button's disc glides to the one chosen.
+    @Namespace private var selection
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -128,6 +130,7 @@ private struct NavRow: View {
             button("Graph", "Graph  ⌘⇧G", active: session.route == .graph) { session.go(.graph) }
             Spacer()
         }
+        .animation(MacTokens.swift, value: session.route)
     }
 
     private var isNote: Bool { if case .note = session.route { true } else { false } }
@@ -137,10 +140,12 @@ private struct NavRow: View {
             KoreIcon(name: icon)
                 .foregroundStyle(active ? MacTokens.accent : MacTokens.textSecondary)
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(active ? MacTokens.surfaceActive : .clear))
+                .background {
+                    if active { Circle().fill(MacTokens.surfaceActive).matchedGeometryEffect(id: "selection", in: selection) }
+                }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePress())
         .help(help)
     }
 }
@@ -227,10 +232,11 @@ struct SidebarRow: View {
             .padding(.trailing, MacTokens.space3)
             .frame(height: MacTokens.sidebarRow)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
+                .fill(active ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+                .toneFade(hovering).animation(MacTokens.swift, value: active))
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePress(scale: 0.98))
         .onHover { hovering = $0 }
     }
 }

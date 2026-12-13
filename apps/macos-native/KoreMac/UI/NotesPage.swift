@@ -506,7 +506,7 @@ enum RelativeDay {
 
     static func recency(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
-        if cal.isDateInToday(date) { return clock.string(from: date).lowercased() }
+        if cal.isDateInToday(date) { return DateDisplay.time(date) }
         if cal.isDateInYesterday(date) { return "Yesterday" }
         if cal.component(.year, from: date) == cal.component(.year, from: now) { return date.formatted(.dateTime.month(.abbreviated).day()) }
         return date.formatted(.dateTime.month(.abbreviated).day().year())

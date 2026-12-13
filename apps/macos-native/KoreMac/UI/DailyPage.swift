@@ -61,19 +61,9 @@ struct DayHeader: View {
         .padding(.bottom, MacTokens.space4)
     }
 
-    /// Kore's default day label (`formatDayLabel`): weekday, month, ordinal day, year.
+    /// Kore's day label: the weekday, then the date per Settings > Writing.
     static func label(_ day: Date) -> String {
-        let n = Calendar.current.component(.day, from: day)
-        let suffix: String
-        switch (n % 10, n % 100) {
-        case (_, 11...13): suffix = "th"
-        case (1, _): suffix = "st"
-        case (2, _): suffix = "nd"
-        case (3, _): suffix = "rd"
-        default: suffix = "th"
-        }
-        let english = Locale(identifier: "en_US")
-        return "\(day.formatted(.dateTime.weekday(.abbreviated).locale(english))), \(day.formatted(.dateTime.month(.wide).locale(english))) \(n)\(suffix), \(day.formatted(.dateTime.year().locale(english)))"
+        DateDisplay.dailyTitle(day)
     }
 }
 

@@ -129,8 +129,8 @@ struct MonthZoom: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 7)
 
     var body: some View {
-        let calendar = Calendar.current
-        let weeks = MonthGrid.weeks(of: month)
+        let calendar = DateDisplay.calendar
+        let weeks = MonthGrid.weeks(of: month, calendar: calendar)
         let inMonth = digests.values.filter { calendar.isDate($0.date, equalTo: month, toGranularity: .month) }
         let thisMonth = calendar.isDate(month, equalTo: .now, toGranularity: .month)
         VStack(alignment: .leading, spacing: 0) {
@@ -192,7 +192,7 @@ struct MonthZoom: View {
     }
 
     private var weekdays: [String] {
-        let calendar = Calendar.current
+        let calendar = DateDisplay.calendar
         let symbols = calendar.shortStandaloneWeekdaySymbols
         return (0..<7).map { symbols[($0 + calendar.firstWeekday - 1) % 7] }
     }
@@ -219,7 +219,7 @@ struct MonthZoom: View {
     }
 
     private func load() async {
-        let days = MonthGrid.weeks(of: month).flatMap { $0 }
+        let days = MonthGrid.weeks(of: month, calendar: DateDisplay.calendar).flatMap { $0 }
         if store.tasks == nil { await store.loadTasks() }
         let vault = store.vault, layout = store.daily, tasks = store.tasks ?? [], notes = store.notes
         digests = await Task.detached(priority: .userInitiated) {

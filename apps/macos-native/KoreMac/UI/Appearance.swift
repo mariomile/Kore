@@ -119,6 +119,7 @@ enum MacAppearance {
     static func changed() {
         accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
         textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
+        resetNoteFonts()
         NotificationCenter.default.post(name: .koreAppearanceChanged, object: nil)
     }
 }

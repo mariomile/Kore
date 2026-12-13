@@ -346,6 +346,12 @@ final class MacNoteTextView: NSTextView {
         let line = text.paragraphRange(for: NSRange(location: sel.location, length: 0))
         let content = MacMarkdownStyler.trimmingNewline(line, text)
         let raw = text.substring(with: content)
+        // Return at the end of a heading starts a bullet (Settings > Writing).
+        if MacAppearance.bulletAfterHeading, sel.length == 0, sel.location == NSMaxRange(content),
+           raw.range(of: #"^#{1,6} \S"#, options: .regularExpression) != nil {
+            insertText("\n- ", replacementRange: sel)
+            return
+        }
         guard let item = ListItem.parse(raw) else { return super.insertNewline(sender) }
         let marker = (raw as NSString).substring(to: item.markerLength)
         if content.length == item.markerLength {

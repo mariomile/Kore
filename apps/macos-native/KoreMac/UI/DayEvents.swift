@@ -105,7 +105,7 @@ private struct EventRow: View {
                     .foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                Text(event.startDate.formatted(date: .omitted, time: .shortened))
+                Text(DateDisplay.time(event.startDate))
                     .font(MacTokens.font(MacTokens.textXs)).monospacedDigit()
                     .foregroundStyle(MacTokens.textMuted)
                 KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted).opacity(hovering ? 1 : 0)
@@ -150,7 +150,7 @@ struct AddMeetingSheet: View {
         VStack(alignment: .leading, spacing: MacTokens.space4) {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
                 Text("Add meeting").font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
-                Text("\(event.startDate.formatted(date: .omitted, time: .shortened)) · goes under Meetings in the daily note, with a note for the meeting and each person.")
+                Text("\(DateDisplay.time(event.startDate)) · goes under Meetings in the daily note, with a note for the meeting and each person.")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }

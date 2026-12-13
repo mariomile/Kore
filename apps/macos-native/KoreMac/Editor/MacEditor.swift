@@ -184,12 +184,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Load
 
+    static let startBullet = "- "
+
     func load() {
         Perf.shared.begin("note_open")
         let text = (try? vault.read(path)) ?? ""
         base = text
         modified = mtime()
-        set(text)
+        // An empty note opens on one bullet, ready to type (Settings > Writing);
+        // the bullet alone is never written.
+        set(text.isEmpty && MacAppearance.defaultBullet ? Self.startBullet : text)
+        if text.isEmpty, MacAppearance.defaultBullet { textView?.setSelectedRange(NSRange(location: 2, length: 0)) }
         Perf.shared.end("note_open")
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
@@ -290,7 +295,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard dirty, let text = textView?.string else { return }
         dirty = false
         // A daily note with nothing typed stays unwritten.
-        if base.isEmpty && text.isEmpty { return }
+        if base.isEmpty && (text.isEmpty || text == Self.startBullet) { return }
         let (vault, path, was, saved) = (vault, path, base, onSaved)
         base = text
         saving += 1

@@ -23,12 +23,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// Prose size: 16 pt, or Settings > Appearance > Note text (14 / 18).
     static var bodySize: CGFloat { (MacTokens.textBase * MacAppearance.textScale).rounded() }
-    let body = MacTokens.inter(MacMarkdownStyler.bodySize)
-    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacTokens.leadingRelaxed).rounded() - ceil(body.ascender - body.descender + body.leading))
+    let body = MacAppearance.noteFont(MacMarkdownStyler.bodySize)
+    private lazy var lineSpacing: CGFloat = max(0, (Self.bodySize * MacAppearance.lineSpacing.multiple).rounded() - ceil(body.ascender - body.descender + body.leading))
     /// One nesting step and the marker column (`1lh`).
     lazy var listStep: CGFloat = (Self.bodySize * MacTokens.leadingRelaxed).rounded()
     private let blockGap: CGFloat = 6
 
+    private let marks = MacAppearance.marks
     private var fences: [NSRange] = []
     private var frontmatter: NSRange?
     /// Where the unstyled rest of the note starts, while slices remain.
@@ -234,6 +235,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func isActive(_ line: NSRange) -> Bool {
+        // Settings > Writing > Markdown syntax: Hide never shows the marks,
+        // Show always does, Hybrid only on the caret's line.
+        switch marks {
+        case .hide: return false
+        case .show: return true
+        case .hybrid: break
+        }
         guard let caret else { return false }
         return caret >= line.location && (caret < NSMaxRange(line) || (caret == NSMaxRange(line) && !(lineEndsWithNewline(line))))
     }
@@ -290,7 +298,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let markerLength = level + 1
             let isTitle = titleFromFirstHeading && line.location == (frontmatter.map(NSMaxRange) ?? 0) && level == 1
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
-            let font = MacTokens.inter(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
+            let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
                              .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 : 4, spacing: 4)], range: content)
             let marker = NSRange(location: content.location, length: min(markerLength, content.length))
@@ -434,9 +442,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     hide(NSRange(location: NSMaxRange(label), length: NSMaxRange(r) - NSMaxRange(label)))
                 case .bold, .italic, .boldItalic:
                     guard free(r) else { continue }
-                    let font: NSFont = kind == .italic ? MacTokens.interItalic(base.pointSize)
-                        : kind == .bold ? MacTokens.inter(base.pointSize, .semibold)
-                        : NSFontManager.shared.convert(MacTokens.inter(base.pointSize, .semibold), toHaveTrait: .italicFontMask)
+                    let font: NSFont = kind == .italic ? MacAppearance.noteItalic(base.pointSize)
+                        : kind == .bold ? MacAppearance.noteFont(base.pointSize, .semibold)
+                        : NSFontManager.shared.convert(MacAppearance.noteFont(base.pointSize, .semibold), toHaveTrait: .italicFontMask)
                     s.addAttribute(.font, value: font, range: r)
                     let mark = kind == .boldItalic ? 3 : kind == .bold ? 2 : 1
                     hide(NSRange(location: r.location, length: mark)); hide(NSRange(location: NSMaxRange(r) - mark, length: mark))
@@ -452,7 +460,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.accent), .macChip: MacChip.accent.rawValue,
-                                     .font: MacTokens.inter(base.pointSize * 0.875),
+                                     .font: MacAppearance.noteFont(base.pointSize * 0.875),
                                      .macTag: text.substring(with: NSRange(location: r.location + 1, length: r.length - 1))], range: r)
                     pad(r)
                 case .date:
@@ -461,7 +469,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                     guard free(r) else { continue }
                     taken.append(r)
                     s.addAttributes([.foregroundColor: MacTokens.ns(.text), .macChip: MacChip.neutral.rawValue,
-                                     .font: MacTokens.inter(base.pointSize * 0.875)], range: r)
+                                     .font: MacAppearance.noteFont(base.pointSize * 0.875)], range: r)
                     pad(r)
                 case .url:
                     guard free(r) else { continue }
@@ -516,11 +524,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let token = NSRange(location: content.location + marker.length, length: m.range.length - marker.length)
             if active { s.addAttributes(muted, range: token) } else { s.addAttributes(Self.hidden, range: token) }
             body = NSRange(location: NSMaxRange(token), length: NSMaxRange(content) - NSMaxRange(token))
-            s.addAttributes([.foregroundColor: MacTokens.calloutNS(callout.kind), .font: MacTokens.inter(Self.bodySize, .semibold)], range: body)
+            s.addAttributes([.foregroundColor: MacTokens.calloutNS(callout.kind), .font: MacAppearance.noteFont(Self.bodySize, .semibold)], range: body)
             if body.length == 0, !active {
                 // No title: the kind names it, as Obsidian and Tauri do.
                 let kind = NSRange(location: content.location + m.range(at: 1).location, length: m.range(at: 1).length)
-                s.addAttributes([.font: MacTokens.inter(Self.bodySize, .semibold), .foregroundColor: MacTokens.calloutNS(callout.kind),
+                s.addAttributes([.font: MacAppearance.noteFont(Self.bodySize, .semibold), .foregroundColor: MacTokens.calloutNS(callout.kind),
                                  .kern: MacTokens.trackingSnug * Self.bodySize], range: kind)
             }
         }
@@ -528,7 +536,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func dayChip(_ s: NSTextStorage, _ r: NSRange, label: String, target: String, base: NSFont) {
-        s.addAttributes([.foregroundColor: NSColor.clear, .font: MacTokens.inter(base.pointSize * 0.875),
+        s.addAttributes([.foregroundColor: NSColor.clear, .font: MacAppearance.noteFont(base.pointSize * 0.875),
                          .macChip: MacChip.neutral.rawValue, .macChipLabel: label,
                          .macLink: target, .cursor: NSCursor.pointingHand], range: r)
     }

@@ -220,6 +220,7 @@ struct NoteVersionView: View {
              + Text(" · \(preview.entry.writer.label)").foregroundStyle(MacTokens.textMuted))
                 .font(MacTokens.font(MacTokens.textSm))
                 .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, MacTokens.space3)
             Button { session.versionPreview = nil } label: {
                 Text("Back to current")
@@ -509,26 +510,27 @@ enum VersionsDemo {
                          writtenAt: ago(at), replacedAt: ago(at - 5), deleted: false, source: source)
     }
 
-    /// The note's text a few edits back: an agent's line, a word changed on the iPhone, the first draft.
+    /// The note's text a few edits back: the iPhone's version lacks the
+    /// note's last line and says one word differently than the Mac's before it.
     static func history(path: String, current: String) -> CloudNoteHistory {
         var lines = NoteVersions.lines(current)
-        let agentLine = lines.lastIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let beforeAgent = agentLine.map { i -> String in var l = lines; l.remove(at: i); return l.joined(separator: "\n") + "\n" } ?? current
-        if let i = lines.firstIndex(where: { $0.split(separator: " ").count > 6 && !$0.hasPrefix("#") && !$0.hasPrefix("---") }) {
+        if let last = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) { lines.remove(at: last) }
+        let phone = lines.joined(separator: "\n") + "\n"
+        if let i = lines.firstIndex(where: { $0.split(separator: " ").count > 4 && !$0.hasPrefix("#") && !$0.contains(":") }) {
             var words = lines[i].split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-            words[min(3, words.count - 1)] = "quickly"
+            words[min(2, words.count - 1)] = "simple"
             lines[i] = words.joined(separator: " ")
         }
-        if let agentLine, agentLine < lines.count { lines.remove(at: agentLine) }
-        let phone = lines.joined(separator: "\n") + "\n"
+        if let task = lines.lastIndex(where: { $0.contains("[ ]") }) { lines.remove(at: task) }
+        let mac = lines.joined(separator: "\n") + "\n"
         let draft = lines.prefix(max(3, lines.count / 2)).joined(separator: "\n") + "\n"
         return CloudNoteHistory(
             live: CloudLiveVersion(version: 5, author: nil, device: "device:this-mac", why: nil, writtenAt: ago(4)),
             versions: [
-                kept(41, path, 4, author: "Claude", device: nil, why: "Added the follow-up from today’s call", at: 38, source: beforeAgent),
+                kept(41, path, 4, author: "Claude", device: nil, why: "Added the follow-up from today’s call", at: 38, source: phone + "\n"),
                 kept(40, path, 3, device: "device:phone", at: 95, source: phone),
-                kept(39, path, 2, device: "device:this-mac", at: 60 * 26, source: draft),
-                kept(38, path, 1, device: "device:phone", at: 60 * 27, source: String(draft.prefix(80))),
+                kept(39, path, 2, device: "device:this-mac", at: 60 * 26, source: mac),
+                kept(38, path, 1, device: "device:phone", at: 60 * 27, source: draft),
             ])
     }
 

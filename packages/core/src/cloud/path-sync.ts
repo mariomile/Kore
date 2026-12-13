@@ -1,4 +1,4 @@
-import { createDeletionHold, isMassDeletion } from '../sync/mass-deletion'
+import { createDeletionHold, isMassDeletion, pairMoves } from '../sync/mass-deletion'
 import { MASS_DELETION_REASON, heldPaths } from './client'
 import type { CloudPathState } from './sync-state'
 import { PUSH_BATCH } from './upload'
@@ -105,6 +105,8 @@ export interface PathSyncKind<
   outgoing(path: string, hint: Hint | undefined): Promise<Out | undefined>
   pathOf(out: Out): string
   isDeletion(out: Out): boolean
+  /** A path new to Kore Cloud: with a deletion of the same name, a move. */
+  isCreation(out: Out): boolean
   push(outs: readonly Out[], confirmed: boolean): Promise<PathPushResponse<Result>>
   /**
    * Settle an `ok` or `conflict` result (the engine handles `rejected`);
@@ -115,6 +117,8 @@ export interface PathSyncKind<
   changes(cursor: number, limit: number): Promise<PathFeedPage<Change> | null>
   /** Whether `change` removes the path from this device. */
   isRemoval(change: Change): boolean
+  /** Whether a removal is half of a move (Kore Cloud saw it recreated elsewhere). */
+  isMove(change: Change): boolean
   /**
    * Whether a removal of a path this device never agreed on would still take
    * a file off this disk (a device joining trashes what Kore Cloud deleted),
@@ -142,6 +146,46 @@ export const OFF_RECHECK_MS = 5 * 60_000
 export const MAX_PUSH_ROUNDS = 3
 
 const PAGE = 200
+
+/**
+ * `outs` in pushes of at most {@link PUSH_BATCH}, each move's deletion in the
+ * same push as its creation, so Kore Cloud sees the pair and counts no loss.
+ */
+function pushBatches<Out>(
+  outs: readonly Out[],
+  pathOf: (out: Out) => string,
+  moves: ReadonlyMap<string, string>,
+): Out[][] {
+  const paths = new Set(outs.map(pathOf))
+  /** Creation path → the deletion that goes with it. */
+  const deletionOf = new Map<string, Out>()
+  for (const out of outs) {
+    const to = moves.get(pathOf(out))
+    if (to !== undefined && paths.has(to)) {
+      deletionOf.set(to, out)
+    }
+  }
+  const paired = new Set(deletionOf.values())
+  const units = outs
+    .filter((out) => !paired.has(out))
+    .map((out) => {
+      const deletion = deletionOf.get(pathOf(out))
+      return deletion === undefined ? [out] : [out, deletion]
+    })
+  const batches: Out[][] = []
+  let batch: Out[] = []
+  for (const unit of units) {
+    if (batch.length + unit.length > PUSH_BATCH) {
+      batches.push(batch)
+      batch = []
+    }
+    batch.push(...unit)
+  }
+  if (batch.length > 0) {
+    batches.push(batch)
+  }
+  return batches
+}
 
 /** Run `task` over `items`, at most `limit` at a time. */
 async function eachParallel<T>(
@@ -284,9 +328,19 @@ export function createPathSync<
         outs.push(out)
       }
     })
+    // A move deletes a path and creates one of the same name elsewhere:
+    // nothing is lost, so the guard leaves it out of its count.
+    const moves = pairMoves(
+      outs.filter((out) => kind.isDeletion(out)).map((out) => kind.pathOf(out)),
+      outs.filter((out) => kind.isCreation(out)).map((out) => kind.pathOf(out)),
+    )
     if (confirmed !== 'outgoing') {
       const tracked = (await known()).size
-      const { send, held } = deletionHold.split(outs, (out) => kind.isDeletion(out), tracked)
+      const { send, held } = deletionHold.split(
+        outs,
+        (out) => kind.isDeletion(out) && !moves.has(kind.pathOf(out)),
+        tracked,
+      )
       if (held.length > 0) {
         paused = {
           state: 'paused',
@@ -305,8 +359,7 @@ export function createPathSync<
     const refused: string[] = []
     for (let round = 0; round < MAX_PUSH_ROUNDS && outs.length > 0; round += 1) {
       const retries: Out[] = []
-      for (let start = 0; start < outs.length; start += PUSH_BATCH) {
-        const batch = outs.slice(start, start + PUSH_BATCH)
+      for (const batch of pushBatches(outs, (out) => kind.pathOf(out), moves)) {
         const response = await kind.push(batch, confirmed === 'outgoing')
         refused.push(...heldPaths(response.results))
         if (response.paused !== undefined) {
@@ -345,7 +398,7 @@ export function createPathSync<
       const removing: string[] = []
       let untracked = 0
       for (const change of page.changes) {
-        if (!kind.isRemoval(change)) {
+        if (!kind.isRemoval(change) || kind.isMove(change)) {
           continue
         }
         if (records.has(change.path)) {

@@ -1,4 +1,4 @@
-import { isMassDeletion } from '@kore/core/sync/mass-deletion'
+import { isMassDeletion, pairMoves } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
 import type { DeletionPressure } from './cache'
@@ -196,23 +196,42 @@ export interface PushResponse<Outcome> {
  * `HOLD_MS`); the rest are applied together, and the results come back in
  * the request's order.
  */
-export async function applyPush<Write extends { path: string }, Outcome>(options: {
+export async function applyPush<
+  Write extends { path: string; movedTo?: string | undefined },
+  Outcome,
+>(options: {
   writes: readonly Write[]
   /** Why each write is refused, or null when it may go in. */
   rejections: readonly (string | null)[]
   isDeletion: (write: Write) => boolean
+  /** A path new to Kore Cloud: with a deletion of the same name, a move. */
+  isCreation: (write: Write) => boolean
   confirmDeletions: boolean
   pressure: () => Promise<DeletionPressure>
   /** Start or extend the hold (true), or lift it after the user's yes (false). */
   hold: (held: boolean) => Promise<void>
   apply: (accepted: Write[]) => Promise<Outcome[]>
 }): Promise<PushResponse<Outcome>> {
-  const { writes } = options
   const reasons = [...options.rejections]
+  const accepted = (index: number): boolean => reasons[index] === null
+  // A move (a folder renamed) deletes and creates the same names: it takes
+  // nothing away, so it is never held and never counts toward a wipe.
+  const moves = pairMoves(
+    options.writes
+      .filter((write, index) => accepted(index) && options.isDeletion(write))
+      .map((write) => write.path),
+    options.writes
+      .filter((write, index) => accepted(index) && options.isCreation(write))
+      .map((write) => write.path),
+  )
+  const writes = options.writes.map((write) => {
+    const movedTo = options.isDeletion(write) ? moves.get(write.path) : undefined
+    return movedTo === undefined ? write : { ...write, movedTo }
+  })
+  const isLoss = (write: Write, index: number): boolean =>
+    accepted(index) && options.isDeletion(write) && write.movedTo === undefined
   let paused: { deleted: number; tracked: number } | null = null
-  const deletions = writes.filter(
-    (write, index) => reasons[index] === null && options.isDeletion(write),
-  ).length
+  const deletions = writes.filter(isLoss).length
   if (!options.confirmDeletions && deletions > 0) {
     const { live, recentlyDeleted, held } = await options.pressure()
     const deleted = recentlyDeleted + deletions
@@ -220,13 +239,13 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
     if (held || isMassDeletion(deleted, tracked)) {
       paused = { deleted, tracked }
       for (const [index, write] of writes.entries()) {
-        if (reasons[index] === null && options.isDeletion(write)) {
+        if (isLoss(write, index)) {
           reasons[index] = MASS_DELETION_REASON
         }
       }
     }
   }
-  const outcomes = await options.apply(writes.filter((_, index) => reasons[index] === null))
+  const outcomes = await options.apply(writes.filter((_, index) => accepted(index)))
   if (paused !== null) {
     await options.hold(true)
   } else if (options.confirmDeletions && deletions > 0) {
@@ -263,6 +282,7 @@ async function push(request: Request, store: NoteStore, device: string | null): 
       writes: parsed.writes,
       rejections: parsed.writes.map(rejectWrite),
       isDeletion: (write) => write.source === null,
+      isCreation: (write) => write.source !== null && write.baseVersion === 0,
       confirmDeletions: parsed.confirmDeletions,
       pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
       hold: (held) => store.holdDeletions(held),

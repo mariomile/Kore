@@ -27,6 +27,7 @@ class FakeCloud implements CloudSyncApi {
       seq: number
       author: string | null
       why?: string
+      movedTo?: string
       updatedAt: string
     }
   >()
@@ -34,13 +35,22 @@ class FakeCloud implements CloudSyncApi {
   pauseDeletionsOver = Infinity
   /** Every push's writes, in order. */
   pushed: CloudWrite[] = []
+  /** Every push's writes, one array per push. */
+  pushes: CloudWrite[][] = []
 
-  write(path: string, source: string | null, author: string | null = null): void {
+  write(path: string, source: string | null, author: string | null = null, movedTo?: string): void {
     const version = (this.notes.get(path)?.version ?? 0) + 1
     this.seq += 1
     tick += 1
     const updatedAt = new Date(tick).toISOString()
-    this.notes.set(path, { source, version, seq: this.seq, author, updatedAt })
+    this.notes.set(path, {
+      source,
+      version,
+      seq: this.seq,
+      author,
+      updatedAt,
+      ...(movedTo === undefined ? {} : { movedTo }),
+    })
   }
 
   source(path: string): string | null | undefined {
@@ -58,6 +68,7 @@ class FakeCloud implements CloudSyncApi {
 
   async push(writes: CloudWrite[], confirmDeletions = false): Promise<CloudPushResult> {
     this.pushed.push(...writes)
+    this.pushes.push(writes)
     const deletions = writes.filter((write) => write.source === null).length
     const hold = !confirmDeletions && deletions > this.pauseDeletionsOver
     const results = writes.map((write): CloudWriteResult => {
@@ -293,6 +304,48 @@ describe('cloud sync', () => {
     expect(cloud.source('a.md')).toBe('# A\n')
     await sync.confirmDeletions()
     expect(cloud.source('a.md')).toBeNull()
+  })
+
+  it('moves a folder of 150 notes without pausing, each move in one push', async () => {
+    for (let n = 0; n < 150; n += 1) {
+      disk.put(`Old/${n}.md`, `# ${n}\n`)
+      sync.localChanged([`Old/${n}.md`])
+    }
+    await sync.flush()
+    cloud.pushes = []
+    for (let n = 0; n < 150; n += 1) {
+      disk.notes.delete(`Old/${n}.md`)
+      disk.put(`New/${n}.md`, `# ${n}\n`)
+      sync.localChanged([`Old/${n}.md`, `New/${n}.md`])
+    }
+    await sync.flush()
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+    expect(cloud.source('Old/7.md')).toBeNull()
+    expect(cloud.source('New/7.md')).toBe('# 7\n')
+    for (const push of cloud.pushes) {
+      const paths = new Set(push.map((write) => write.path))
+      for (const write of push) {
+        if (write.source === null) {
+          expect(paths.has(write.path.replace('Old/', 'New/'))).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('takes a folder moved elsewhere without pausing', async () => {
+    for (let n = 0; n < 150; n += 1) {
+      disk.put(`Old/${n}.md`, `# ${n}\n`)
+      sync.localChanged([`Old/${n}.md`])
+    }
+    await sync.flush()
+    for (let n = 0; n < 150; n += 1) {
+      cloud.write(`New/${n}.md`, `# ${n}\n`)
+      cloud.write(`Old/${n}.md`, null, null, `New/${n}.md`)
+    }
+    await sync.pull()
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+    expect(disk.notes.has('Old/7.md')).toBe(false)
+    expect(disk.notes.get('New/7.md')?.source).toBe('# 7\n')
   })
 
   it('holds a mass deletion as one set instead of sending it batch by batch', async () => {

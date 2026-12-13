@@ -138,6 +138,7 @@ struct MonthZoom: View {
                 Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))))
                     .font(MacTokens.font(30, .bold))
                     .kerning(-0.6)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(MacTokens.text)
                 Spacer()
                 PeriodPill(label: thisMonth ? "This month" : month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "en_US"))),
@@ -164,13 +165,15 @@ struct MonthZoom: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            HStack(alignment: .bottom, spacing: MacTokens.space8) {
+            HStack(alignment: .bottom, spacing: MacTokens.space6) {
                 stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
                 stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
                 stat(inMonth.reduce(0) { $0 + $1.notesMade }, "notes made")
-                Spacer()
+                Spacer(minLength: MacTokens.space4)
                 Text("Pinch open on a day to read it · Esc back to the day")
                     .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 200, alignment: .trailing)
             }
             .padding(.top, MacTokens.space4)
             .fixedSize(horizontal: false, vertical: true)
@@ -208,6 +211,7 @@ struct MonthZoom: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(value)").font(MacTokens.font(MacTokens.text2xl, .bold)).monospacedDigit().foregroundStyle(MacTokens.text)
             Text(label).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                .lineLimit(1).fixedSize()
         }
     }
 

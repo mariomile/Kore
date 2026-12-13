@@ -352,7 +352,8 @@ private struct NoteIconPicker: View {
 struct IncomingBacklinks: View {
     let links: [Backlink]
     @Environment(MacSession.self) private var session
-    @AppStorage("kore.mac.backlinksOpen") private var open = true
+    // Closed until opened (Mario 2026-12-13, as on Tauri); the choice is kept.
+    @AppStorage("kore.mac.backlinksShown") private var open = false
 
     var body: some View {
         if links.isEmpty {

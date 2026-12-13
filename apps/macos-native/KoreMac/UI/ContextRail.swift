@@ -253,7 +253,7 @@ private struct OnThisDaySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !found.isEmpty {
-                RailSection(title: "On this day") {
+                FoldingRailSection(title: "On this day", key: "kore.mac.onThisDayShown") {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         if !found.made.isEmpty {
                             group("Created this day", nil) { rows(found.made) }
@@ -390,6 +390,47 @@ struct RailSection<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
                 .padding(.horizontal, MacTokens.space2)
+        }
+    }
+}
+
+/// A rail card whose header folds it, closed until opened (On this day,
+/// as Tauri's; Mario 2026-12-13). The choice is kept.
+struct FoldingRailSection<Content: View>: View {
+    let title: String
+    @AppStorage private var open: Bool
+    let content: Content
+
+    init(title: String, key: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        _open = AppStorage(wrappedValue: false, key)
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
+                HStack(spacing: MacTokens.space1) {
+                    Text(title).font(MacTokens.font(MacTokens.textXs))
+                    KoreIcon(name: "ChevronDown", size: 12)
+                        .rotationEffect(.degrees(open ? 0 : -90))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(MacTokens.textMuted)
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, MacTokens.space4)
+            if open {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, MacTokens.space4)
+                    .padding(.vertical, MacTokens.space2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
+                    .padding(.horizontal, MacTokens.space2)
+                    .transition(.opacity)
+            }
         }
     }
 }

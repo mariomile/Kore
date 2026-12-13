@@ -5,6 +5,15 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.5 (2026-12-13)
+
+### New
+- Settings, Appearance: Light, Dark or System; sixteen accents, the same as Kore's; note text Small, Medium or Large.
+- Settings, Writing: full-width notes and spell check.
+- Rest the pointer on a [[link]] and a card shows the note it opens: title, opening lines, folder and when it changed. Click it to open.
+- Drag the edge of the sidebar or the right panel to resize it; double-click the edge for the default width.
+- On this day and Incoming backlinks start closed; open them with their header and Kore remembers.
+
 ## 0.2.4 (2026-12-13)
 
 ### New

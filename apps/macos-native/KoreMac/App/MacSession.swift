@@ -73,6 +73,15 @@ final class MacSession {
     var livePath = ""
     /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
     var versionPreview: VersionPreview?
+    /// The sidebar's and the rail's widths, dragged at their edges (Tauri's
+    /// sidebar-resize-handle: 200 to 800, the rail from 240; double-click resets).
+    var sidebarWidth = UserDefaults.standard.object(forKey: "kore.mac.sidebarWidth") as? CGFloat ?? MacTokens.sidebarWidth {
+        didSet { UserDefaults.standard.set(sidebarWidth, forKey: "kore.mac.sidebarWidth") }
+    }
+    var railWidth = UserDefaults.standard.object(forKey: "kore.mac.railWidth") as? CGFloat ?? MacTokens.railWidth {
+        didSet { UserDefaults.standard.set(railWidth, forKey: "kore.mac.railWidth") }
+    }
+
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar") }
     }

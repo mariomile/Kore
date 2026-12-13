@@ -17,7 +17,12 @@ struct MainWindow: View {
                 .onReceive(NotificationCenter.default.publisher(for: .koreSnapshotSettings)) { _ in openSettings() }
             if session.showsSidebar {
                 Sidebar()
-                    .frame(width: MacTokens.sidebarWidth)
+                    .frame(width: session.sidebarWidth)
+                    .overlay(alignment: .trailing) {
+                        ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
+                                     grows: 1, other: session.showsInspector ? session.railWidth : 0)
+                            .offset(x: MacTokens.space1)
+                    }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             VStack(spacing: 0) {
@@ -34,10 +39,15 @@ struct MainWindow: View {
             .frame(minWidth: 360)
             if session.showsInspector {
                 ContextRail(route: session.route)
-                    .frame(width: MacTokens.railWidth)
+                    .frame(width: session.railWidth)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
                     .modifier(CardLift())
+                    .overlay(alignment: .leading) {
+                        ResizeHandle(width: Bindable(session).railWidth, range: 240...800, fallback: MacTokens.railWidth,
+                                     grows: -1, other: session.showsSidebar ? session.sidebarWidth : 0)
+                            .offset(x: -MacTokens.space1 - 4)
+                    }
                     .padding(.leading, MacTokens.space2)
                     .padding(.top, MacTokens.titleBar)
                     .padding(.bottom, MacTokens.space2)
@@ -251,5 +261,46 @@ private struct FolderPage: View {
 
     var body: some View {
         if let type = store.type(homedIn: folder) { CollectionPage(type: type).id(type.key) } else { NotesPage(scope: .folder(folder)) }
+    }
+}
+
+/// The edge between a side panel and the page: drag to resize, double-click
+/// for the default width. The page always keeps 360 pt (EDITOR_MIN_WIDTH_PX).
+/// `grows` is +1 when dragging right widens the panel (the sidebar), -1 for
+/// the rail on the right.
+private struct ResizeHandle: View {
+    @Binding var width: CGFloat
+    let range: ClosedRange<CGFloat>
+    let fallback: CGFloat
+    let grows: CGFloat
+    let other: CGFloat
+    @State private var start: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.clear)
+            .frame(width: 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .onHover { hovering = $0 }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let base = start ?? width
+                        start = base
+                        width = clamp(base + grows * drag.translation.width)
+                    }
+                    .onEnded { _ in start = nil }
+            )
+            .onTapGesture(count: 2) { withAnimation(MacTokens.swift) { width = fallback } }
+            .accessibilityLabel("Resize")
+    }
+
+    private func clamp(_ value: CGFloat) -> CGFloat {
+        let window = NSApp.keyWindow?.frame.width ?? 1280
+        let cap = max(range.lowerBound, min(range.upperBound, window - 360 - other - 2 * MacTokens.space2))
+        return min(cap, max(range.lowerBound, value.rounded()))
     }
 }

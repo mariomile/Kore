@@ -21,7 +21,10 @@ import type { NoteStore, WriteRequest } from './store'
  *   come back `rejected` and the response carries `paused`; the client asks
  *   the user and pushes again with `confirmDeletions: true`. A deletion with
  *   `purge: true` (the note became private) also forgets its kept versions.
+ *   A write with `why` (a restore) always keeps the text it replaces.
  * - `GET /sync/history?path=<p>&limit=<n>`: a note's kept versions, newest first.
+ *   With `source=1` each carries its text, and `live` says who wrote the
+ *   note's current text and when (null once it is deleted).
  * - `GET /sync/version?id=<id>`: one kept version with its text.
  * - `GET /sync/trash?limit=<n>`: deleted notes still kept, newest first. A
  *   note is restored by pushing its kept text with the tombstone's version.
@@ -133,6 +136,8 @@ const writeSchema = z.object({
   meta: metaSchema.nullish(),
   /** With a deletion: the note became private, so its history leaves too. */
   purge: z.boolean().optional(),
+  /** Why the app made this write (a restore): the history keeps the text it replaces. */
+  why: z.string().max(200).optional(),
 })
 
 const pushSchema = z.object({
@@ -153,7 +158,7 @@ function parsePush(body: unknown, device: string | null): ParsedPush | string {
   const seen = new Set<string>()
   let unparsed = 0
   const writes: WriteRequest[] = []
-  for (const { path, source, baseVersion, meta, purge } of parsed.data.writes) {
+  for (const { path, source, baseVersion, meta, purge, why } of parsed.data.writes) {
     if (seen.has(path)) {
       return `${path} appears twice in one push`
     }
@@ -167,6 +172,7 @@ function parsePush(body: unknown, device: string | null): ParsedPush | string {
       baseVersion,
       meta: meta ?? undefined,
       device,
+      why: why ?? null,
       purge: source === null && purge === true,
     })
   }
@@ -279,7 +285,11 @@ async function history(url: URL, store: NoteStore): Promise<Response> {
   if (path === null || !isNotePath(path) || limit === null) {
     return badRequest('`path` must be a note path and `limit` at least 1')
   }
-  return json({ versions: await store.history(path, limit) })
+  if (url.searchParams.get('source') !== '1') {
+    return json({ versions: await store.history(path, limit) })
+  }
+  const [live, versions] = await Promise.all([store.live(path), store.history(path, limit, true)])
+  return json({ live, versions })
 }
 
 async function version(url: URL, store: NoteStore): Promise<Response> {

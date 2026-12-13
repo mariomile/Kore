@@ -78,6 +78,11 @@ const ActivityScreen = lazy(() =>
     default: module.ActivityScreen,
   })),
 )
+const TrashScreen = lazy(() =>
+  import('@/components/trash/trash-screen').then((module) => ({
+    default: module.TrashScreen,
+  })),
+)
 const SettingsScreen = lazy(() =>
   import('@/components/settings-screen').then((module) => ({ default: module.SettingsScreen })),
 )
@@ -222,6 +227,12 @@ function RouteView(): ReactElement | null {
       return (
         <ScrollRestored className="h-full overflow-auto">
           <ActivityScreen />
+        </ScrollRestored>
+      )
+    case 'trash':
+      return (
+        <ScrollRestored className="h-full overflow-auto">
+          <TrashScreen />
         </ScrollRestored>
       )
     case 'graphMap':

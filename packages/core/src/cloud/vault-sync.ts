@@ -76,6 +76,11 @@ export interface VaultCloudSync {
    * report the last saves first. Never throws.
    */
   flushNow(): Promise<void>
+  /**
+   * Say why this app is about to write a note (a restore), before writing it:
+   * its next push carries the reason, and Kore Cloud keeps the text it replaces.
+   */
+  noteReason(path: string, why: string): void
   stop(): void
 }
 
@@ -196,9 +201,11 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
   let noteStatus: CloudSyncStatus = { state: 'syncing' }
   let fileStatus: CloudSyncStatus = { state: 'idle', syncedAt: null }
   const report = () => options.onStatus(combinedStatus(noteStatus, fileStatus))
+  const reasons = new Map<string, string>()
   const engine: CloudSync = createCloudSync({
     cloud,
     files: vaultFiles(options.generation, mtimes),
+    reasons,
     state: options.state,
     role: options.access.role,
     onStatus: (status) => {
@@ -313,6 +320,9 @@ export async function startVaultCloudSync(options: VaultCloudSyncOptions): Promi
       await new Promise((resolve) => setTimeout(resolve, WATCHER_SETTLE_MS))
       // Notes only: an attachment upload can outlast the time iOS grants.
       await engine.flush()
+    },
+    noteReason(path, why) {
+      reasons.set(path, why)
     },
     stop() {
       stopped = true

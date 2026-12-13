@@ -18,7 +18,7 @@ export const HISTORY_DAYS = 365
  * `note_versions` is the history: before a write replaces or deletes a live
  * note, the old text is kept, at most one snapshot per note every ten minutes
  * while the same writer keeps typing on the same device, always on a
- * deletion, a change of writer or a change of device (see
+ * deletion, a restore, a change of writer or a change of device (see
  * {@link AFTER_MIGRATIONS}). A deleted note's text lives on there (the trash) until the 12-month
  * retention prunes it.
  *
@@ -71,7 +71,10 @@ export const SCHEMA: readonly string[] = [
     written_at TEXT NOT NULL,
     replaced_at TEXT NOT NULL,
     replaced_by TEXT,
-    deleted INTEGER NOT NULL
+    deleted INTEGER NOT NULL,
+    device TEXT,
+    replaced_by_device TEXT,
+    why TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS note_versions_path ON note_versions(path, replaced_at)`,
   `CREATE INDEX IF NOT EXISTS note_versions_age ON note_versions(replaced_at)`,
@@ -140,31 +143,42 @@ export const MIGRATIONS: readonly string[] = [
   'ALTER TABLE notes ADD COLUMN why TEXT',
   // The device that made the write (see `WriteRequest.device`).
   'ALTER TABLE notes ADD COLUMN device TEXT',
+  // Which device wrote a kept version and which one replaced it, and the
+  // reason its writer gave: what the Versions panel and the trash show.
+  'ALTER TABLE note_versions ADD COLUMN device TEXT',
+  'ALTER TABLE note_versions ADD COLUMN replaced_by_device TEXT',
+  'ALTER TABLE note_versions ADD COLUMN why TEXT',
 ]
 
 /**
  * Statements that need the {@link MIGRATIONS}' columns, run after them.
  *
- * The snapshot trigger keeps the replaced text whenever the writer *or the
- * device* changes. The owner's Mac and iPhone both write as the owner
- * (`author` null), so with the writer alone a phone replacing the Mac's text
- * within ten minutes left no copy of it (2026-12-13 audit). Its first form,
- * `notes_snapshot`, did not look at the device, so it is dropped for this one.
+ * The snapshot trigger keeps the replaced text whenever the writer, the
+ * device or the stated reason changes. The owner's Mac and iPhone both write
+ * as the owner (`author` null), so with the writer alone a phone replacing
+ * the Mac's text within ten minutes left no copy of it (2026-12-13 audit). A
+ * restore states its reason (`why`), so the text it replaces is always kept
+ * too. Its earlier forms, `notes_snapshot` and `notes_snapshot_device`,
+ * looked at less and kept fewer columns, so they are dropped for this one.
  */
 export const AFTER_MIGRATIONS: readonly string[] = [
   `DROP TRIGGER IF EXISTS notes_snapshot`,
-  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_device BEFORE UPDATE OF version ON notes
+  `DROP TRIGGER IF EXISTS notes_snapshot_device`,
+  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v3 BEFORE UPDATE OF version ON notes
     WHEN old.deleted = 0 AND (
       new.deleted = 1
       OR old.author IS NOT new.author
       OR old.device IS NOT new.device
+      OR old.why IS NOT new.why
       OR NOT EXISTS (
         SELECT 1 FROM note_versions v WHERE v.path = old.path
           AND v.replaced_at > strftime('%Y-%m-%dT%H:%M:%fZ', new.updated_at, '-${SNAPSHOT_MINUTES} minutes')
       )
     )
   BEGIN
-    INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by, deleted)
-    VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at, new.author, new.deleted);
+    INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by,
+      deleted, device, replaced_by_device, why)
+    VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at,
+      new.author, new.deleted, old.device, new.device, old.why);
   END`,
 ]

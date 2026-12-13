@@ -24,6 +24,7 @@ export const workspaceSurfaceSchema = z.enum([
   'insights',
   'memory',
   'activity',
+  'trash',
   'graphMap',
   'browser',
 ])
@@ -214,7 +215,7 @@ const openSearchTabStoredSchema = z.object({
 
 const openStaticSurfaceTabStoredSchema = z.object({
   kind: z.literal('surface'),
-  surface: z.enum(['tasks', 'insights', 'memory', 'activity', 'graphMap', 'browser']),
+  surface: z.enum(['tasks', 'insights', 'memory', 'activity', 'trash', 'graphMap', 'browser']),
   pinned: z.boolean().catch(false),
 }) satisfies z.ZodType<OpenStaticSurfaceTab>
 

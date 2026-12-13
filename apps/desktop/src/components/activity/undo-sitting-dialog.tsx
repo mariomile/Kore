@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   errorMessage,
   noteFileStem,
-  undoSitting,
+  undoSittings,
   type ActivitySitting,
   type UndoConflictReason,
   type UndoSittingResult,
@@ -21,7 +21,8 @@ import { deleteOpenNote } from '@/lib/note-delete'
 import { invalidateIndexQueries } from '@/lib/query-client'
 
 interface UndoSittingDialogProps {
-  sitting: ActivitySitting
+  /** One author's sittings: one from Activity, all of an agent's from the card. */
+  sittings: readonly ActivitySitting[]
   /** Who made the sitting, as the Activity screen names them. */
   authorName: string
   generation: number
@@ -35,12 +36,12 @@ const REASON: Record<UndoConflictReason, string> = {
 }
 
 /**
- * Confirm and run the undo of one sitting. Nothing is written when any
+ * Confirm and run the undo of an author's sittings (newest first). Nothing is written when any
  * note blocks it; the dialog then names those notes so they can be fixed
  * by hand (or from the note's history).
  */
 export function UndoSittingDialog({
-  sitting,
+  sittings,
   authorName,
   generation,
   onClose,
@@ -49,14 +50,14 @@ export function UndoSittingDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<UndoSittingResult | null>(null)
-  const count = sitting.notes.length
+  const count = new Set(sittings.flatMap((sitting) => sitting.notes.map((note) => note.path))).size
   const notes = count === 1 ? '1 note' : `${count} notes`
 
   const run = async (): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
-      const outcome = await undoSitting(sitting, generation, { remove: deleteOpenNote })
+      const outcome = await undoSittings(sittings, generation, { remove: deleteOpenNote })
       setResult(outcome)
       invalidateIndexQueries()
       await queryClient.invalidateQueries({ queryKey: ['activity'] })

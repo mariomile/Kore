@@ -11,21 +11,27 @@ import { AwayCard } from './away-card'
 /** Agent ink's digest over today: what agents did since you last worked. */
 
 const now = Date.now()
-function sitting(id: string, name: string, kind: 'added' | 'modified'): InkedSitting {
+function sitting(
+  id: string,
+  name: string,
+  kind: 'added' | 'modified',
+  path = `notes/${id}.md`,
+): InkedSitting {
   return {
     id,
     author: { kind: 'agent', name },
     startMs: now - 30 * 60_000,
     endMs: now - 20 * 60_000,
     commits: [id],
-    notes: [{ path: `notes/${id}.md`, kind, commit: id }],
+    notes: [{ path, kind, commit: id }],
   }
 }
 
-const ink = vi.hoisted(() => ({ away: [] as InkedSitting[] }))
+const ink = vi.hoisted(() => ({ sittings: [] as InkedSitting[], ownerCommitMs: 0 }))
 const kept = vi.hoisted(() => ({ ids: [] as string[] }))
 
 vi.mock('@/hooks/use-agent-ink', () => ({ useAgentInk: () => ink }))
+vi.mock('@/hooks/use-memory-kit', () => ({ useMemoryKitFolder: () => 'System' }))
 vi.mock('@/lib/agent-ink-kept', () => ({
   keepAgentRuns: (ids: string[]) => {
     kept.ids.push(...ids)
@@ -41,7 +47,8 @@ vi.mock('@/providers/settings-provider', async (importOriginal) => ({
 
 afterEach(async () => {
   await cleanup()
-  ink.away = []
+  ink.sittings = []
+  localStorage.removeItem('kore.agentInk.ownerLastWrote')
   kept.ids = []
 })
 
@@ -69,23 +76,48 @@ describe('AwayCard', () => {
   })
 
   it('sums the runs per agent, keeps them all, and opens Activity', async () => {
-    ink.away = [sitting('a', 'Claude Code', 'modified'), sitting('b', 'Grok', 'added')]
+    ink.sittings = [sitting('a', 'Claude Code', 'modified'), sitting('b', 'Grok', 'added')]
     render(<AwayCard />, { wrapper: Providers })
     await expect
       .element(page.getByText('Claude Code edited 1 note. Grok added 1 note.'))
       .toBeVisible()
-    // Undo belongs to a single run; two runs go through Activity.
-    expect(page.getByRole('button', { name: 'Undo' }).query()).toBeNull()
     await userEvent.click(page.getByRole('button', { name: 'Keep' }))
     expect(kept.ids).toEqual(['a', 'b'])
     await userEvent.click(page.getByRole('button', { name: 'See changes' }))
     await expect.element(page.getByTestId('route')).toHaveTextContent('activity')
   })
 
-  it('offers Undo for a single run', async () => {
-    ink.away = [sitting('a', 'Claude Code', 'modified')]
+  it('undoes every run of one agent', async () => {
+    ink.sittings = [sitting('a', 'Claude Code', 'modified'), sitting('b', 'Claude Code', 'added')]
     render(<AwayCard />, { wrapper: Providers })
     await userEvent.click(page.getByRole('button', { name: 'Undo' }))
-    await expect.element(page.getByRole('dialog')).toBeVisible()
+    await expect.element(page.getByRole('dialog')).toHaveTextContent('Undo Claude Code’s changes?')
+    await expect.element(page.getByRole('dialog')).toHaveTextContent('puts back 2 notes')
+  })
+
+  it('asks which agent to undo when several worked', async () => {
+    ink.sittings = [sitting('a', 'Claude Code', 'modified'), sitting('b', 'Grok', 'added')]
+    render(<AwayCard />, { wrapper: Providers })
+    await userEvent.click(page.getByRole('button', { name: 'Undo' }))
+    await userEvent.click(page.getByRole('menuitem', { name: 'Grok' }))
+    await expect.element(page.getByRole('dialog')).toHaveTextContent('Undo Grok’s changes?')
+  })
+
+  it('counts from the last write in Kore and leaves the memory kit out', async () => {
+    ink.sittings = [
+      sitting('a', 'Claude Code', 'modified'),
+      sitting('b', 'Grok', 'modified', 'System/memory/agents/grok.md'),
+    ]
+    render(<AwayCard />, { wrapper: Providers })
+    await expect.element(page.getByText('Claude Code edited 1 note.')).toBeVisible()
+    await cleanup()
+    // A write after the runs started: nothing is news any more.
+    localStorage.setItem('kore.agentInk.ownerLastWrote', String(now - 10 * 60_000))
+    const { ownerLastWrote } = await import('@/lib/owner-last-wrote')
+    ownerLastWrote.set(now - 10 * 60_000)
+    render(<AwayCard />, { wrapper: Providers })
+    await expect.element(page.getByTestId('route')).toBeInTheDocument()
+    expect(document.querySelector('[aria-label="While you were away"]')).toBeNull()
+    ownerLastWrote.set(null)
   })
 })

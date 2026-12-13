@@ -8,6 +8,7 @@ import type { NoteEditorHandle } from './note-editor'
 import { createRenameCoordinator } from './rename-coordinator'
 import { createNoteSession, INITIAL_NOTE_SNAPSHOT, type NoteSessionSnapshot } from './note-session'
 import { checkRoundTrip } from './roundtrip'
+import { noteOwnerWrote } from '@/lib/owner-last-wrote'
 
 /**
  * React adapter over the {@link createNoteSession} document state machine: one
@@ -159,6 +160,7 @@ export function useNoteDocument(
                     // recording it here keeps a just-edited note warm past
                     // the watcher echo of our own write.
                     cacheNoteContent(forPath, contents)
+                    noteOwnerWrote()
                   })
                 }
               : null,

@@ -146,7 +146,17 @@ final class MacSession {
         panel.canCreateDirectories = true
         panel.prompt = "Open vault"
         panel.message = "Pick the folder of Markdown notes to open. Obsidian vaults open as they are."
-        if panel.runModal() == .OK, let url = panel.url { open(url) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+        if KoreCloudSync.isOn, KoreCloudSync.isICloud(url.standardizedFileURL.path) {
+            let alert = NSAlert()
+            alert.messageText = "This folder is in iCloud Drive"
+            alert.informativeText = "Kore Cloud syncs a folder on this Mac only, never one in iCloud Drive. You can open it, but it won't sync with Kore Cloud."
+            alert.addButton(withTitle: "Choose another folder")
+            alert.addButton(withTitle: "Open without sync")
+            if alert.runModal() == .alertFirstButtonReturn { return chooseVault() }
+        }
+        open(url)
     }
 
     func closeVault() {

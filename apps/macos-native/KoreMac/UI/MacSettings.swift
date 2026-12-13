@@ -174,6 +174,9 @@ private struct KoreCloudSettings: View {
                     if case .paused = cloud.status {
                         Button("Apply the deletions") { cloud.confirmDeletions() }
                     }
+                    if cloud.status == .needsDeviceVault {
+                        Button("Open a vault on this Mac…") { session.chooseVault() }
+                    }
                     HStack {
                         Button("Sync now") { cloud.syncSoon(force: true) }
                             .disabled(session.koreAppRunning)
@@ -205,6 +208,7 @@ private struct KoreCloudSettings: View {
         case .off: return "Off"
         case .syncing: return "Syncing…"
         case .synced(let at): return "\(cloud.notesInSync) notes in sync · \(RelativeDay.recency(at))"
+        case .needsDeviceVault: return "This vault is in iCloud Drive, and Kore Cloud never syncs an iCloud folder. Open a folder on this Mac to sync it."
         case .offline(let why): return "Offline: \(why)"
         case .failed(let why): return "Kore Cloud answered with an error: \(why)"
         case .paused(let held):
@@ -216,6 +220,11 @@ private struct KoreCloudSettings: View {
     }
 
     private func join() {
+        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
+            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
+            return
+        }
         joining = true
         problem = nil
         Task {

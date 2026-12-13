@@ -100,10 +100,13 @@ export function SyncStatusHero({
   primary,
   status,
   onConfirmDeletions,
+  onMoveToPhoneVault,
 }: {
   primary: SyncPrimary
   status: SyncOverviewStatus | null
   onConfirmDeletions: () => void
+  /** Only where a phone can move its notes out of iCloud Drive (see `needsPhoneVault`). */
+  onMoveToPhoneVault?: () => void
 }): ReactElement {
   // Read once per mount: "2 minutes ago" needs no ticking clock here.
   const [now] = useState(Date.now)
@@ -143,6 +146,11 @@ export function SyncStatusHero({
               Delete them anyway
             </Button>
           </div>
+        ) : null}
+        {status?.needsPhoneVault === true && onMoveToPhoneVault !== undefined ? (
+          <Button size="sm" className="mt-2 self-start" onClick={onMoveToPhoneVault}>
+            Move notes to this iPhone
+          </Button>
         ) : null}
       </div>
     </div>

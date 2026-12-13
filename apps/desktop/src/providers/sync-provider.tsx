@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { KoreError, type GithubRepoRef, type GraphInfo } from '@kore/core'
+import { isICloudRoot, KoreError, type GithubRepoRef, type GraphInfo } from '@kore/core'
 import {
   createBackupController,
   type BackupController,
@@ -15,7 +15,7 @@ import {
   type ConnectExistingResult,
 } from '@/lib/backup-controller'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
-import { createIcloudController, isICloudRoot } from '@/lib/icloud-controller'
+import { createIcloudController } from '@/lib/icloud-controller'
 import { useMainWindowEffect } from '@/hooks/use-main-window-effect'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { useGraph } from '@/providers/graph-provider'

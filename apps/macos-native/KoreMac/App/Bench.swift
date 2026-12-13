@@ -110,6 +110,22 @@ struct Bench {
         // thread's time goes after a save and in the list scroll.
         await profile(long)
         await profileOpen(huge, away: plain.first ?? long)
+        await profileTabs(Array(plain.prefix(2)))
+    }
+
+    /// Where the main thread's time goes on a switch between two kept tabs.
+    private mutating func profileTabs(_ paths: [String]) async {
+        guard paths.count == 2 else { return }
+        session.newTab(.note(paths[0])); await settle()
+        let first = session.tabs[session.active].id
+        session.newTab(.note(paths[1])); await settle()
+        let second = session.tabs[session.active].id
+        let sampler = Self.startSample(seconds: 3)
+        for _ in 0..<12 {
+            _ = await timeToShow(snippet(of: paths[0])) { session.select(first) }
+            _ = await timeToShow(snippet(of: paths[1])) { session.select(second) }
+        }
+        Self.printMain(await Self.finish(sampler), label: "tab switch")
     }
 
     /// Where the main thread's time goes while the huge note opens.

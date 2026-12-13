@@ -85,6 +85,7 @@ struct TasksPage: View {
             .frame(maxWidth: 880, alignment: .leading)
             // A ticked task leaves and the rows below close the gap.
             .animation(MacTokens.swift, value: (store.tasks ?? []).map(\.id))
+            .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) {
@@ -146,6 +147,12 @@ struct TasksPage: View {
     private func groups(for view: TaskView) -> [TaskGroup] {
         let all = view == .done ? (store.completedTasks ?? []) : (store.tasks ?? [])
         return view.groups(all, layout: store.daily, pinned: Set(store.notes.filter(\.pinned).map(\.path)))
+    }
+
+    /// The motion demo's tick (`-KoreMotionDemo` only): the first open task.
+    private func demoTick() {
+        guard let task = groups.flatMap(\.tasks).first(where: { !$0.checked && !ticking.contains($0.id) }) else { return }
+        toggle(task)
     }
 
     private func toggle(_ task: TaskItem) {

@@ -58,7 +58,23 @@ final class LinkPeek {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let kept = (lines.first?.hasPrefix("# ") == true ? Array(lines.dropFirst()) : lines).prefix(8)
-        return kept.joined(separator: "\n")
+        return kept.map(plain).joined(separator: "\n")
+    }
+
+    /// A line as a reader sees it: no list, quote or heading markers, links by their label.
+    static func plain(_ line: String) -> String {
+        var s = line
+        for marker in ["- [ ] ", "- [x] ", "- ", "* ", "+ ", "> "] where s.hasPrefix(marker) {
+            s.removeFirst(marker.count); break
+        }
+        while s.hasPrefix("#"), let space = s.firstIndex(of: " "), s[..<space].allSatisfy({ $0 == "#" }) {
+            s = String(s[s.index(after: space)...])
+        }
+        s = s.replacingOccurrences(of: #"\[\[([^\]|]+)\|([^\]]+)\]\]"#, with: "$2", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\[\[([^\]]+)\]\]"#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        for mark in ["**", "__", "`", "=="] { s = s.replacingOccurrences(of: mark, with: "") }
+        return s
     }
 }
 

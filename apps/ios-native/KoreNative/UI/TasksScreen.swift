@@ -3,7 +3,12 @@ import SwiftUI
 /// Every open to-do in the vault, in Kore's views. Ticking writes `[x]` into
 /// that note's file; the row stays, struck through, until Archive hides this
 /// session's completed tasks, and a glass Undo offers the tick back.
-struct TasksScreen: View {
+struct TasksScreen: View, Equatable {
+    /// It takes nothing from its parent: a redraw of the tabs around it
+    /// (opening a note in another tab) is never its own. What it shows
+    /// changes through the store and its own state.
+    static func == (_: Self, _: Self) -> Bool { true }
+
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     /// Ticked and still on screen: kept here because the reload that follows

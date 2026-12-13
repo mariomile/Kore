@@ -260,17 +260,14 @@ struct NoteListScreen: View {
             let parsed = ParsedSearchQuery.parse(searchText(query))
             let q = parsed.text
             guard q.count >= 3, !parsed.filtered, chipFilters == SearchFilters() else { related = []; return }
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
+            // Alongside the word search, not after it: the matches land first
+            // and these join under them, without repeating one.
             let start = DispatchTime.now().uptimeNanoseconds
             let paths = await SemanticIndex.shared.search(q, limit: 12)
             Perf.shared.record("semantic_query", ms: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
             guard !Task.isCancelled else { return }
-            let found = Set((store.searchResults ?? []).map(\.path))
             let byPath = Dictionary(store.notes.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-            withAnimation(.snappy) {
-                related = paths.filter { !found.contains($0) }.compactMap { byPath[$0] }.prefix(6).map { $0 }
-            }
+            withAnimation(.snappy) { related = paths.compactMap { byPath[$0] } }
         }
         // "Search in Kore" from Siri or a Shortcut.
         .task(id: IntentInbox.shared.search) {
@@ -464,7 +461,8 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { path.append(FileRoute.canvases) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { path.append(FileRoute.canvases) }, recentlyDeleted: { path.append(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+            .equatable()
     }
 
     private func openPin(_ pin: VaultPin) {
@@ -506,7 +504,7 @@ struct NoteListScreen: View {
             }
             if (show ?? defaultShow) != .files {
                 noteList(notes)
-                if !related.isEmpty { relatedList }
+                if !relatedShown.isEmpty { relatedList }
             }
             if !files.isEmpty { fileList(files) }
         case .folders:
@@ -573,7 +571,7 @@ struct NoteListScreen: View {
         subfolders(of: current)
         if (show ?? defaultShow) != .files {
             noteList(notes)
-            if !related.isEmpty { relatedList }
+            if !relatedShown.isEmpty { relatedList }
         }
         if !files.isEmpty { fileList(files) }
     }
@@ -917,6 +915,14 @@ struct NoteListScreen: View {
         }
     }
 
+    /// Close in meaning and not already among the matches, whichever of the
+    /// two searches answered first.
+    private var relatedShown: [NoteSummary] {
+        guard !related.isEmpty else { return [] }
+        let found = Set((store.searchResults ?? []).map(\.path))
+        return Array(related.filter { !found.contains($0.path) }.prefix(6))
+    }
+
     /// "Related by meaning": what search by meaning adds under the matches.
     private var relatedList: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -930,7 +936,7 @@ struct NoteListScreen: View {
             .padding(.top, Tokens.space5)
             .padding(.bottom, Tokens.space2)
             LazyVStack(spacing: 0) {
-                ForEach(related) { note in
+                ForEach(relatedShown) { note in
                     NoteRowButton(note: note, zoom: zoomID, open: { path.append($0) }) { NoteRow(note: note, highlight: "") }
                         .edgeFade()
                 }
@@ -1171,7 +1177,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty || (show ?? defaultShow) == .files, files.isEmpty else { return nil }
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
-            guard store.searchResults != nil, related.isEmpty else { return nil }
+            guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))

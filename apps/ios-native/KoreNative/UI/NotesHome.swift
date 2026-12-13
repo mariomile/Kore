@@ -191,12 +191,19 @@ func noteCountLabel(_ count: Int) -> String {
 /// The home under the search field: Pinned (folders and types from
 /// `.kore.json`, then pinned notes) with Edit, and the All notes row. Edit
 /// unpins and reorders in place, and adds a folder or type from a picker.
-struct NotesHomeList: View {
+struct NotesHomeList: View, Equatable {
+    /// Its actions reach the stack through bindings that stay the same, so a
+    /// redraw of the screen around it (a note pushed) is never its own; what
+    /// it shows changes through the store and its own state.
+    static func == (_: Self, _: Self) -> Bool { true }
+
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
     let canvases: () -> Void
+    let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
+    @Environment(KoreCloudSync.self) private var cloud
     @State private var editing = false
     @State private var adding = false
     @State private var dragging: String?
@@ -261,7 +268,7 @@ struct NotesHomeList: View {
                 Card {
                     ForEach(types, id: \.key) { type in
                         PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name,
-                                 detail: noteCountLabel(store.notes(ofType: type.key).count)) {
+                                 detail: noteCountLabel(store.noteCount(ofType: type.key))) {
                             open(VaultPin(kind: .type, target: type.key))
                         }
                         .contextMenu {
@@ -275,6 +282,9 @@ struct NotesHomeList: View {
             Card {
                 PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), muted: true, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", muted: true, action: canvases)
+                if cloud.connected || VersionsDemo.on {
+                    PlaceRow(icon: "Trash", title: "Recently deleted", muted: true, action: recentlyDeleted)
+                }
             }
         }
         .onChange(of: empty) { _, now in if now { editing = false } }
@@ -303,7 +313,7 @@ struct NotesHomeList: View {
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
-            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), detail: "Type · " + noteCountLabel(store.notes(ofType: pin.target).count),
+            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), detail: "Type · " + noteCountLabel(store.noteCount(ofType: pin.target)),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu { Button { store.unpin(pin.id) } label: { Label("Unpin", image: "PinOff") } }
         }
@@ -645,7 +655,7 @@ struct TypesListView: View {
                                     .lineLimit(1)
                             }
                             Spacer(minLength: Tokens.space2)
-                            Text(store.notes(ofType: type.key).count.formatted())
+                            Text(store.noteCount(ofType: type.key).formatted())
                                 .font(.inter(15))
                                 .foregroundStyle(Color(token: Tokens.textMuted))
                                 .monospacedDigit()

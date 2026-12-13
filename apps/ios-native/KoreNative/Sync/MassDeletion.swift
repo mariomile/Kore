@@ -37,6 +37,50 @@ struct DeletionHold: Equatable, Sendable {
     mutating func release() { holding = false }
 }
 
+/// Moving or renaming a folder deletes every path in it and creates the
+/// same names elsewhere: nothing is lost, so no guard counts it (Kore's
+/// `pairMoves`, packages/core/src/sync/mass-deletion.ts, Worker 0.8.7).
+enum CloudMoves {
+    /// The deletions in one set of writes that are half of a move: the set
+    /// also creates a path new to Kore Cloud with the same file name. Each
+    /// creation pairs with one deletion; deleted path → created path.
+    static func pair(deleted: [String], created: [String]) -> [String: String] {
+        var byName: [String: [String]] = [:]
+        for path in created { byName[name(path), default: []].append(path) }
+        var moves: [String: String] = [:]
+        for path in deleted {
+            let key = name(path)
+            guard var targets = byName[key], !targets.isEmpty else { continue }
+            moves[path] = targets.removeFirst()
+            byName[key] = targets
+        }
+        return moves
+    }
+
+    /// `writes` in pushes of at most `size`, each move's deletion in the same
+    /// push as its creation, so Kore Cloud sees the pair and counts no loss.
+    static func batches<Write>(_ writes: [Write], size: Int, path: (Write) -> String, moves: [String: String]) -> [[Write]] {
+        let paths = Set(writes.map(path))
+        var deletionOf: [String: Int] = [:] // creation path → index of its deletion
+        for (i, write) in writes.enumerated() {
+            if let to = moves[path(write)], paths.contains(to) { deletionOf[to] = i }
+        }
+        let paired = Set(deletionOf.values)
+        var batches: [[Write]] = [], batch: [Write] = []
+        for (i, write) in writes.enumerated() where !paired.contains(i) {
+            let unit = deletionOf[path(write)].map { [write, writes[$0]] } ?? [write]
+            if batch.count + unit.count > size, !batch.isEmpty { batches.append(batch); batch = [] }
+            batch += unit
+        }
+        if !batch.isEmpty { batches.append(batch) }
+        return batches
+    }
+
+    private static func name(_ path: String) -> String {
+        (path as NSString).lastPathComponent
+    }
+}
+
 extension Vault {
     /// Whether `path` is truly gone from this device, so its absence may be
     /// sent as a deletion: no file, no iCloud placeholder for it (an evicted

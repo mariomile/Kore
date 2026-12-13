@@ -40,6 +40,8 @@ struct CloudChange: Codable, Sendable {
     /// The reason the agent gave (Worker 0.8.3+), and when it wrote.
     var why: String? = nil
     var updatedAt: String? = nil
+    /// A deletion that is half of a move: where the note went (Worker 0.8.7).
+    var movedTo: String? = nil
 }
 
 struct CloudChangePage: Decodable, Sendable {

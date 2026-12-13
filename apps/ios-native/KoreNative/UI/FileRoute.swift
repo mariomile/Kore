@@ -8,6 +8,8 @@ enum FileRoute: Hashable {
     case base(String, view: String?)
     /// Every canvas in the vault as a card (Tauri's Canvases page).
     case canvases
+    /// Notes Kore Cloud keeps after they were deleted anywhere.
+    case recentlyDeleted
 
     /// The kind of screen a link target opens as: nil for a note.
     static func opens(_ target: String) -> Bool {
@@ -28,6 +30,7 @@ enum FileRoute: Hashable {
         case .canvas(let path): CanvasScreen(path: path)
         case .base(let path, let view): BaseScreen(path: path, view: view)
         case .canvases: CanvasesScreen()
+        case .recentlyDeleted: RecentlyDeletedScreen()
         }
     }
 }

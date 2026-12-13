@@ -5,6 +5,19 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.1 (2026-12-13)
+
+### New
+- Motion, Kore style: the front tab's pill and the sidebar's selected button glide to where you click, buttons sink a little when pressed, hovers fade in, the search palette settles into place with its selection gliding under the arrow keys, and a ticked task fills, then leaves as the list closes up. The page itself still changes on the same frame.
+- Liquid Glass preview: turn it on in Settings, About, Look.
+
+### Faster
+- Long notes style the part you see first and the rest in slices, so a huge note opens without a stall.
+- Saving happens off the main thread, and only re-reads tags and links when they changed.
+- Recent tabs stay ready, so switching back is instant.
+- All notes scrolls on a native table, with rows reused as you scroll.
+- Backlinks read only the notes that link to the page, not the whole vault.
+
 ## 0.2.0 (2026-12-13)
 
 ### New

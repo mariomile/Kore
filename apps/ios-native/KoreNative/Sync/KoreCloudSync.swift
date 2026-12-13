@@ -21,6 +21,10 @@ final class KoreCloudSync {
         /// Kore Cloud answered with an error.
         case failed(String)
         case paused(CloudSyncEngine.Paused)
+        /// Paired, but the open vault is in iCloud Drive: nothing syncs until
+        /// the notes move to this iPhone. iOS evicts iCloud files at any
+        /// time, and a note not on disk must never read as a deleted one.
+        case needsDeviceVault
     }
 
     private(set) var access: CloudAccess?
@@ -31,7 +35,6 @@ final class KoreCloudSync {
 
     @ObservationIgnored private let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
-    @ObservationIgnored private var listing: ICloudListing?
     /// PDFs, images and other attachments, beside the notes (Kore #868).
     @ObservationIgnored private var fileEngine: CloudFileSyncEngine?
     /// Whether the Worker syncs attachments (`/info` says `files: true`), and
@@ -70,31 +73,56 @@ final class KoreCloudSync {
 
     init(store: VaultStore) {
         self.store = store
-        access = Self.pairedAccess(for: store.vaultID)
+        let paired = Self.pairedAccess(for: store.vaultID)
+        access = paired?.access
+        if access != nil, Self.isICloud(store.vaultID) {
+            status = .needsDeviceVault
+        } else if paired?.adopted == true {
+            // Joining now, as `connect` does: the starter notes stay here.
+            store.vault.removeUntouchedStarterNotes()
+        }
     }
+
+    /// Kore Cloud and iCloud Drive never carry the same vault (Mario,
+    /// 2026-12-13): with Kore Cloud on, the vault lives on this iPhone.
+    static func isICloud(_ vaultID: String) -> Bool {
+        vaultID.hasPrefix(VaultEntry.Storage.icloud.rawValue + ":")
+    }
+
+    /// True when this iPhone has a Kore Cloud, whichever vault it is paired with.
+    static var isOn: Bool { CloudAccess.saved != nil }
 
     /// Kore Cloud is paired with one vault: another vault on this iPhone must
     /// not push its notes into the same space. A pairing made before vaults
     /// could be switched belongs to the first vault that opens.
     private static let pairedKey = "cloud.vault"
 
-    private static func pairedAccess(for vaultID: String) -> CloudAccess? {
+    private static func pairedAccess(for vaultID: String) -> (access: CloudAccess, adopted: Bool)? {
         guard !vaultID.isEmpty, let saved = CloudAccess.saved else { return nil }
         let paired = UserDefaults.standard.string(forKey: pairedKey)
-        if paired == nil { UserDefaults.standard.set(vaultID, forKey: pairedKey) }
-        return paired == nil || paired == vaultID ? saved : nil
+        if paired == nil { pair(vaultID: vaultID) }
+        return paired == nil || paired == vaultID ? (saved, paired == nil) : nil
+    }
+
+    /// Points Kore Cloud at another vault on this iPhone. That vault's first
+    /// sync starts from nothing (its own CloudSyncState), so it only pulls.
+    static func pair(vaultID: String) {
+        UserDefaults.standard.set(vaultID, forKey: pairedKey)
+    }
+
+    /// Claims the device key in a pairing link from the Mac and keeps it.
+    static func claim(link: String) async throws {
+        guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
+        CloudAccess.saved = try await CloudClient.claim(url: invite.url, code: invite.code, name: deviceName)
     }
 
     var connected: Bool { access != nil }
 
     /// Starts syncing when this iPhone is connected (launch, back to foreground).
     func resume() {
-        guard let access else { return }
-        // An iCloud vault waits for iCloud to finish listing it on this
-        // device: a note not landed yet is not a deleted one.
-        if listing == nil, store.vaultID.hasPrefix(VaultEntry.Storage.icloud.rawValue + ":") { listing = ICloudListing(root: store.vault.root) }
-        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault, listing: listing) }
-        if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault, listing: listing) }
+        guard let access, status != .needsDeviceVault else { return }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
         if live == nil {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
                                onConnected: { [weak self] up in self?.liveUp = up })
@@ -178,10 +206,6 @@ final class KoreCloudSync {
                 Task { @MainActor in self?.step = step }
             }
             outcome = paused.map(Status.paused) ?? .synced(Date())
-        } catch is CloudSyncEngine.WaitingForICloud {
-            // Not a failure: the next poll asks again, nothing was sent.
-            step = .waitingForICloud
-            return
         } catch let error as CloudError {
             if case .unreachable = error { outcome = .offline(error.localizedDescription) } else { outcome = .failed(error.localizedDescription) }
         } catch {
@@ -248,12 +272,13 @@ final class KoreCloudSync {
 
     // MARK: Pairing
 
-    /// Joins the Kore Cloud in a pairing link from the Mac, then syncs.
+    /// Joins the Kore Cloud in a pairing link from the Mac, then syncs this
+    /// vault. An iCloud vault never gets here: VaultSession pairs a new vault
+    /// on this iPhone instead.
     func connect(link: String) async throws {
-        guard let invite = CloudClient.parsePairingLink(link) else { throw CloudError.badLink }
-        let access = try await CloudClient.claim(url: invite.url, code: invite.code, name: Self.deviceName)
-        CloudAccess.saved = access
-        UserDefaults.standard.set(store.vaultID, forKey: Self.pairedKey)
+        try await Self.claim(link: link)
+        guard let access = CloudAccess.saved else { throw CloudError.badLink }
+        Self.pair(vaultID: store.vaultID)
         // The list must drop them too, or it keeps showing notes that are gone.
         for path in store.vault.removeUntouchedStarterNotes() { store.noteRemovedOnDisk(path) }
         self.access = access
@@ -269,7 +294,6 @@ final class KoreCloudSync {
         running = nil
         engine = nil
         fileEngine = nil
-        listing = nil
         filesOn = nil
         CloudAccess.saved = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)

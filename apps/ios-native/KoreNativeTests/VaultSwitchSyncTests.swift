@@ -7,6 +7,8 @@ private actor SwitchCloud: CloudNotesAPI {
     var rows: [String: Row] = [:]
     var seq = 0
     var deleted: [String] = []
+    /// Every path a device sent up, deletions included.
+    var pushed: [String] = []
 
     func put(_ path: String, _ source: String?) {
         seq += 1
@@ -24,6 +26,7 @@ private actor SwitchCloud: CloudNotesAPI {
     func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
         var results: [CloudWriteResult] = []
         for write in writes {
+            pushed.append(write.path)
             let row = rows[write.path]
             let current = row?.version ?? 0
             guard current == write.baseVersion || (row?.source == nil && write.baseVersion == 0) else {
@@ -39,16 +42,11 @@ private actor SwitchCloud: CloudNotesAPI {
     }
 }
 
-/// iCloud's listing as a test sets it; nil is "still gathering".
-private struct FakeListing: VaultListing {
-    let snap: VaultListingSnapshot?
-    func snapshot() async -> VaultListingSnapshot? { snap }
-}
-
 /// Mario's iPhone, 2026-12-13: Kore Native switched to the shared iCloud
 /// vault paused on "deleting 3,404 of 4,598 notes". The sync state was one
 /// per Kore Cloud, not per vault, so the old vault's 4,598 agreed notes were
-/// read against a half-landed iCloud folder. These pin the three guards.
+/// read against a half-landed iCloud folder. These pin the guards: a state
+/// per vault, Kore Cloud only on this iPhone, a new vault that only pulls.
 final class VaultSwitchSyncTests: XCTestCase {
     private var temp: URL!
     private let access = CloudAccess(url: "https://cloud.example", key: "k", deviceId: "iphone-1", deviceName: "iPhone")
@@ -113,45 +111,54 @@ final class VaultSwitchSyncTests: XCTestCase {
         XCTAssertEqual(Set(shared.markdownPaths().map(\.path)), Set(all.keys))
     }
 
-    /// The same vault, already synced, reopened while iCloud lists only part
-    /// of it: nothing runs until the listing is complete, then the notes iCloud
-    /// knows but has not landed are still there, never deletions.
-    func testAPartlyListedICloudFolderNeverSendsDeletions() async throws {
+    /// Kore Native reinstalled on Mario's iPhone, Kore Cloud holding his
+    /// ~4,600 notes: the new vault on this iPhone starts empty, or with the
+    /// untouched starter notes `connect` removes. Its first sync pulls every
+    /// note and sends nothing: no deletion, no starter note, no write at all.
+    func testAFreshVaultJoiningA4600NoteCloudPullsEverythingAndPushesNothing() async throws {
         let cloud = SwitchCloud()
-        let all = Self.notes(30)
-        let shared = try vault("iCloud", notes: all)
-        _ = try await CloudSyncEngine(cloud: cloud, vault: shared, state: state(for: shared)).sync()
-        // iCloud on this device has landed 5 of the 30 files so far.
-        let landing = all.keys.sorted().dropFirst(5)
-        for path in landing { try FileManager.default.removeItem(at: shared.url(for: path)) }
-
-        let gathering = CloudSyncEngine(cloud: cloud, vault: shared, state: state(for: shared), listing: FakeListing(snap: nil))
-        do {
-            _ = try await gathering.sync()
-            XCTFail("a sync before iCloud finished listing the folder must wait")
-        } catch is CloudSyncEngine.WaitingForICloud {}
-
-        let listed = VaultListingSnapshot(known: Set(all.keys), downloading: landing.count)
-        let paused = try await CloudSyncEngine(cloud: cloud, vault: shared, state: state(for: shared), listing: FakeListing(snap: listed)).sync()
-        XCTAssertNil(paused)
-        var deleted = await cloud.deleted
+        let all = Self.notes(4600)
+        for (path, text) in all { await cloud.put(path, text) }
+        let seeded = try vault("Seeded", notes: [:])
+        seeded.seedIfEmpty()
+        XCTAssertFalse(seeded.markdownPaths().isEmpty)
+        seeded.removeUntouchedStarterNotes()
+        for phone in [try vault("Empty", notes: [:]), seeded] {
+            let paused = try await CloudSyncEngine(cloud: cloud, vault: phone, state: state(for: phone)).sync()
+            XCTAssertNil(paused)
+            XCTAssertEqual(Set(phone.markdownPaths().map(\.path)), Set(all.keys))
+        }
+        let deleted = await cloud.deleted, pushed = await cloud.pushed
         XCTAssertEqual(deleted, [])
-        // Not rewritten from Kore Cloud over iCloud's own copy either.
-        XCTAssertEqual(shared.markdownPaths().count, 5)
+        XCTAssertEqual(pushed, [])
+        let live = await cloud.live
+        XCTAssertEqual(live.count, 4600)
+    }
 
-        // Still downloading, iCloud no longer lists one: kept for later, not sent.
-        let gone = landing.first!
-        let oneGone = VaultListingSnapshot(known: Set(all.keys).subtracting([gone]), downloading: landing.count - 1)
-        _ = try await CloudSyncEngine(cloud: cloud, vault: shared, state: state(for: shared), listing: FakeListing(snap: oneGone)).sync()
-        deleted = await cloud.deleted
-        XCTAssertEqual(deleted, [])
+    /// Kore Cloud never syncs a vault in iCloud Drive (Mario, 2026-12-13): an
+    /// install paired with one pauses on the move to this iPhone, a vault here syncs.
+    @MainActor
+    func testKoreCloudPausesOnAnICloudVaultAndSyncsOneOnThisIPhone() throws {
+        let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")
+        defer {
+            CloudAccess.saved = saved
+            UserDefaults.standard.set(paired, forKey: "cloud.vault")
+        }
+        CloudAccess.saved = access
+        let icloud = VaultStore(vault: try vault("iCloud", notes: [:]), id: "icloud:Notes")
+        KoreCloudSync.pair(vaultID: icloud.vaultID)
+        let onICloud = KoreCloudSync(store: icloud)
+        XCTAssertTrue(onICloud.connected)
+        XCTAssertEqual(onICloud.status, .needsDeviceVault)
+        onICloud.resume()
+        XCTAssertEqual(onICloud.status, .needsDeviceVault)
+        XCTAssertEqual(SyncRow.need(onICloud.status), .paused)
 
-        // Everything landed and the note truly gone: that one deletion goes up.
-        for path in landing where path != gone { try all[path]!.write(to: shared.url(for: path), atomically: true, encoding: .utf8) }
-        let settled = VaultListingSnapshot(known: Set(all.keys).subtracting([gone]), downloading: 0)
-        _ = try await CloudSyncEngine(cloud: cloud, vault: shared, state: state(for: shared), listing: FakeListing(snap: settled)).sync()
-        deleted = await cloud.deleted
-        XCTAssertEqual(deleted, [gone])
+        let device = VaultStore(vault: try vault("Phone", notes: [:]), id: "device:Vaults/Notes")
+        KoreCloudSync.pair(vaultID: device.vaultID)
+        let onPhone = KoreCloudSync(store: device)
+        XCTAssertTrue(onPhone.connected)
+        XCTAssertEqual(onPhone.status, .off)
     }
 
     /// Connecting a vault to a Kore Cloud that already holds notes: the first

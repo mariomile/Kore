@@ -186,13 +186,25 @@ describe('NoteStore deletion pressure', () => {
     await clocked.writeMany(
       ['a', 'b', 'c', 'd'].map((name) => ({ path: `${name}.md`, source: '# N\n', baseVersion: 0 })),
     )
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 0, held: false })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 4,
+      recentlyDeleted: 0,
+      held: false,
+    })
     await clocked.write({ path: 'a.md', source: null, baseVersion: 1 })
     await clocked.write({ path: 'e.md', source: '# E\n', baseVersion: 0 })
     await clocked.write({ path: 'b.md', source: '# B2\n', baseVersion: 1 })
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 4, recentlyDeleted: 1, held: false })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 4,
+      recentlyDeleted: 1,
+      held: false,
+    })
     await clocked.write({ path: 'a.md', source: '# Back\n', baseVersion: 0 })
-    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({ live: 5, recentlyDeleted: 0, held: false })
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 5,
+      recentlyDeleted: 0,
+      held: false,
+    })
   })
 
   it('seeds the count once from a vault stored before the counter existed', async () => {
@@ -205,7 +217,11 @@ describe('NoteStore deletion pressure', () => {
     await db.prepare(`DELETE FROM counters WHERE name = 'live:notes'`).run()
     await older.ensureSchema()
     await older.ensureSchema()
-    expect(await older.deletionPressure(60 * 60_000)).toEqual({ live: 3, recentlyDeleted: 0, held: false })
+    expect(await older.deletionPressure(60 * 60_000)).toEqual({
+      live: 3,
+      recentlyDeleted: 0,
+      held: false,
+    })
   })
 })
 
@@ -284,9 +300,17 @@ describe('NoteStore history', () => {
     await timed.write({ path: 'a.md', source: '# A\n', baseVersion: 0 })
     await timed.write({ path: 'b.md', source: '# B\n', baseVersion: 0 })
     await timed.write({ path: 'a.md', source: null, baseVersion: 1 })
-    expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 1, held: false })
+    expect(await timed.deletionPressure(60 * 60_000)).toEqual({
+      live: 1,
+      recentlyDeleted: 1,
+      held: false,
+    })
     minute += 120
-    expect(await timed.deletionPressure(60 * 60_000)).toEqual({ live: 1, recentlyDeleted: 0, held: false })
+    expect(await timed.deletionPressure(60 * 60_000)).toEqual({
+      live: 1,
+      recentlyDeleted: 0,
+      held: false,
+    })
   })
 
   it('prunes versions older than a year', async () => {

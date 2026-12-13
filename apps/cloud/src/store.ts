@@ -90,7 +90,6 @@ export interface NoteVersionSource extends NoteVersion {
   source: string
 }
 
-
 interface VersionRow {
   id: number
   path: string

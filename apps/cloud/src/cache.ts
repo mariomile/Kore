@@ -101,13 +101,14 @@ export async function setDeletionHold(
   held: boolean,
 ): Promise<void> {
   const name = `hold:${table}`
-  await (held
-    ? db
-        .prepare(
-          `INSERT INTO cache(name, value, at) VALUES (?1, '', ?2)
+  await (
+    held
+      ? db
+          .prepare(
+            `INSERT INTO cache(name, value, at) VALUES (?1, '', ?2)
            ON CONFLICT(name) DO UPDATE SET at = excluded.at`,
-        )
-        .bind(name, now)
-    : db.prepare(`DELETE FROM cache WHERE name = ?1`).bind(name)
+          )
+          .bind(name, now)
+      : db.prepare(`DELETE FROM cache WHERE name = ?1`).bind(name)
   ).run()
 }

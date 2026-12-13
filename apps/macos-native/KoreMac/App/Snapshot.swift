@@ -21,6 +21,10 @@ extension MacSession {
         let visible = window?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
         window?.setFrame(NSRect(x: visible.minX, y: visible.minY, width: min(1280, visible.width), height: min(820, visible.height)), display: true)
         print("[kore-mac] snapshot_window \(window?.windowNumber ?? 0) screen \(visible) frame \(window?.frame ?? .zero)")
+        // The Library shelf open on Claude Code's folder.
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:")
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills")
+        UserDefaults.standard.set(true, forKey: "kore.mac.library.claude:skills/release-notes")
         var pages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes), ("tasks", .tasks), ("graph", .graph), ("chat", .chat)]
         if let note { pages.append(("note", .note(note))) }
         if let folder = store?.notes.first(where: { !$0.folder.isEmpty })?.folder.split(separator: "/").first { pages.append(("folder", .folder(String(folder)))) }
@@ -30,7 +34,7 @@ extension MacSession {
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Boards/Launch.canvas").path ?? "") {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
         }
-        pages.append(("memory", .memory))
+        pages += [("memory", .memory), ("insights", .insights), ("week", .note(IsoWeek(date: .now).path))]
         if FileManager.default.fileExists(atPath: store?.vault.url(for: "Files/Brief.pdf").path ?? "") {
             pages += [("pdf", .file("Files/Brief.pdf")), ("html", .file("Files/Pricing.html"))]
         }
@@ -52,6 +56,12 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-\(name).png")) }
             }
+            // Daily zoomed out to its month.
+            go(.today)
+            showsMonth = true
+            try? await Task.sleep(for: .milliseconds(1800))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-month.png")) }
+            showsMonth = false
             if let note, let summary = store?.notes.first(where: { $0.path == note }) {
                 // The rail's "Ask about this note", as a press leaves it.
                 go(.note(note))

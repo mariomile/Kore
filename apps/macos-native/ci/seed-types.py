@@ -110,7 +110,13 @@ def _pdf(lines):
   out += "xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + "".join("%010d 00000 n \n" % o for o in offs)
   out += "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)
   return out
+import datetime as _dt
+_today = _dt.date.today()
+_ago = lambda years: _today.replace(year=_today.year - years) if not (_today.month == 2 and _today.day == 29) else _today.replace(year=_today.year - years, day=28)
 FILES = {
+  # On this day: last year's and three years ago's daily notes.
+  "daily/%s.md" % _ago(1).isoformat(): "Shipped the first Atlas prototype to three teams. Ada thinks the sync story is the hook.\n\n- [x] Demo to Ada\n",
+  "daily/%s.md" % _ago(3).isoformat(): "First day at the new studio. Set up the vault and wrote the plan for the year.\n",
   "Files/Pricing.html": "<!doctype html><html><head><title>Atlas pricing</title><style>body{font:16px -apple-system;margin:40px;color:#17181c}h1{font-size:28px}td{padding:8px 16px;border-bottom:1px solid #eee}</style></head><body><h1>Atlas pricing</h1><table><tr><td>Team</td><td>$8 / seat</td></tr><tr><td>Business</td><td>$14 / seat</td></tr></table><p id=n></p><script>document.getElementById('n').textContent='Scripts run: '+(2+2)</script></body></html>\n",
   "Files/Brief.pdf": _pdf(["Atlas launch brief", "Ten teams before the holidays.", "Pricing: decide by Dec 16."]),
 }

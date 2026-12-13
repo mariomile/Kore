@@ -133,7 +133,10 @@ struct NoteHeader: View {
                 .frame(minHeight: 20)
                 if appearance.icon != nil { iconView }
             }
-            if let title {
+            if let week = IsoWeek(path: path) {
+                // A weekly note's subject: the week, its days, ‹ This week ›.
+                MacWeekHeader(week: week)
+            } else if let title {
                 Text(title)
                     .font(MacTokens.font(MacTokens.textSubject, .semibold))
                     .kerning(-0.02 * MacTokens.textSubject)

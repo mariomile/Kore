@@ -65,6 +65,21 @@ struct QuickOpen: View {
                         .padding(.horizontal, MacTokens.space3)
                         .padding(.top, MacTokens.space3)
                         .padding(.bottom, MacTokens.space1)
+                    if rows.isEmpty || store.firstReadShown != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // While a first read runs a miss only means "not read yet".
+                        let reading = store.firstReadShown
+                        VStack(alignment: .leading, spacing: 2) {
+                            if rows.isEmpty {
+                                Text(reading == nil ? "No results" : "No results yet")
+                                    .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                            }
+                            if let reading {
+                                Text(reading.label).font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)
+                            }
+                        }
+                        .padding(.horizontal, MacTokens.space3)
+                        .padding(.vertical, MacTokens.space2)
+                    }
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                         QuickRow(row: row, selected: i == selected)
                             .id(i)
@@ -202,7 +217,7 @@ private struct QuickRow: View {
 /// One palette command (Tauri lib/commands/app-commands.ts): a title, its
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
-    case today, allNotes, tasks, graph, chat, canvases, memory, newNote, newCanvas
+    case today, allNotes, tasks, graph, chat, canvases, memory, insights, newNote, newCanvas
 
     static let all = allCases
 
@@ -215,6 +230,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: "Chat"
         case .canvases: "Canvases"
         case .memory: "Memory"
+        case .insights: "Insights"
         case .newNote: "New note"
         case .newCanvas: "New canvas"
         }
@@ -229,6 +245,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: ["ask", "ai", "assistant"]
         case .canvases: ["canvas", "obsidian", "board", "whiteboard", "map", "diagram"]
         case .memory: ["agents", "episodes", "remember", "loops", "decisions", "cyber-brain"]
+        case .insights: ["stats", "activity", "heatmap", "most linked", "dashboard"]
         case .newNote: ["create", "note"]
         case .newCanvas: ["create", "canvas", "whiteboard"]
         }
@@ -244,6 +261,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .canvases, .newCanvas: "BoardView"
         case .newNote: "NotePlus"
         case .memory: "Bot"
+        case .insights: "Sym-chart"
         }
     }
 
@@ -260,6 +278,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .chat: session.go(.chat)
         case .canvases: session.go(.canvases)
         case .memory: session.go(.memory)
+        case .insights: session.go(.insights)
         case .newNote: session.newNote()
         case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
         }

@@ -18,6 +18,7 @@ enum MacRoute: Hashable {
     case canvases
     case canvas(String)
     case memory
+    case insights
     /// A PDF, web page or picture in the vault, read as a page.
     case file(String)
     /// A read-only file from a coding agent's folder: its root id, its path.
@@ -59,6 +60,8 @@ final class MacSession {
     var showsQuickOpen = false
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
+    /// Daily zoomed out to its month.
+    var showsMonth = false
     /// The row picked on a notes table, read in the rail's preview.
     var previewPath: String?
     /// The open page's text as typed, for the inspector (outline, words).
@@ -205,6 +208,7 @@ final class MacSession {
         case .canvases: "Canvases"
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
+        case .insights: "Insights"
         case .file(let path): (path as NSString).lastPathComponent
         case .library(_, let path): Library.title(path)
         }
@@ -282,6 +286,7 @@ final class MacSession {
         case "chat": go(.chat)
         case "canvases": go(.canvases)
         case "memory": go(.memory)
+        case "insights": go(.insights)
         case "open":
             if let path = items.first(where: { $0.name == "path" })?.value { go(.note(path)) }
         default: break

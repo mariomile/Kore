@@ -94,6 +94,7 @@ struct InsightsPage: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value.formatted()).font(MacTokens.font(MacTokens.textXl, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
             Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+                .lineLimit(1).minimumScaleFactor(0.85)
         }
         .padding(.horizontal, MacTokens.space3)
         .padding(.vertical, 10)

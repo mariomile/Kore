@@ -6,7 +6,12 @@ private typealias Year = OnThisDay.Year
 /// line up with the header's label.
 struct OnThisDayFooter: View {
     let model: NoteChromeModel
-    @State private var expanded = true
+    /// Closed at each launch, as Kore on the Mac: a toggle lasts the session.
+    private let folds = SessionFolds.shared
+    private var expanded: Bool {
+        get { folds.onThisDay }
+        nonmutating set { folds.onThisDay = newValue }
+    }
 
     var body: some View {
         if let day = model.onThisDay, !day.isEmpty {
@@ -119,4 +124,13 @@ struct OnThisDayFooter: View {
             .buttonStyle(.plain)
         }
     }
+}
+
+/// The note footers' folds for this session: closed at launch, and one
+/// toggle moves every open page, as Kore's session flags do.
+@Observable
+final class SessionFolds {
+    static let shared = SessionFolds()
+    var backlinks = false
+    var onThisDay = false
 }

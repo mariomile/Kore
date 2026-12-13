@@ -128,7 +128,7 @@ private struct VersionRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: Tokens.space2)
-            Text(entry.isCurrent ? "Now" : entry.date.formatted(date: .omitted, time: .shortened))
+            Text(entry.isCurrent ? "Now" : NoteVersions.clock(entry.date))
                 .font(.inter(13))
                 .monospacedDigit()
                 .foregroundStyle(Color(token: Tokens.textMuted))

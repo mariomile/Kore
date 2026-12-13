@@ -790,7 +790,7 @@ struct NoteEditor: UIViewRepresentable {
             if replaced.contains("```") || replaced.contains("---") || storage.substring(with: touchedLines).contains("```") { styler.needsFullRestyle = true }
             // A select-all over the collapsed properties replaces the body,
             // never the properties above it.
-            if let fm = BlockDrag.protectedRanges(storage).frontmatter, range.location == 0, NSMaxRange(range) > NSMaxRange(fm) {
+            if range.location == 0, let fm = BlockDrag.protectedRanges(storage).frontmatter, NSMaxRange(range) > NSMaxRange(fm) {
                 let body = NSRange(location: NSMaxRange(fm), length: NSMaxRange(range) - NSMaxRange(fm))
                 textView.edit(body, text)
                 textView.selectedRange = NSRange(location: body.location + (text as NSString).length, length: 0)

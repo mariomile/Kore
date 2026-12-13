@@ -16,7 +16,9 @@ struct DailyPage: View {
                   header: DayHeader(day: day),
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0) },
-                  onText: { text in session.livePath = path; session.liveText = text })
+                  onText: { text in session.livePath = path; session.liveText = text },
+                  types: store.types,
+                  onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
             .overlay(alignment: .topTrailing) {
                 DatePill(day: day)

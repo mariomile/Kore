@@ -5,7 +5,7 @@ import SwiftUI
 /// title, then its sections. Pages with nothing to set on this Mac yet stay out.
 struct MacSettings: View {
     enum Page: String, CaseIterable, Identifiable {
-        case sync, ai, agents, vault, about
+        case sync, ai, agents, appearance, writing, vault, about
         var id: String { rawValue }
 
         var title: String {
@@ -13,6 +13,8 @@ struct MacSettings: View {
             case .sync: "Sync"
             case .ai: "AI in Kore"
             case .agents: "Other AIs"
+            case .appearance: "Appearance"
+            case .writing: "Writing"
             case .vault: "Vault"
             case .about: "About Kore"
             }
@@ -23,6 +25,8 @@ struct MacSettings: View {
             case .sync: "Refresh"
             case .ai: "Sparkles"
             case .agents: "Bot"
+            case .appearance: "Sun"
+            case .writing: "Pencil"
             case .vault: "Folder"
             case .about: "Info"
             }
@@ -33,13 +37,15 @@ struct MacSettings: View {
             case .sync: "Keep your notes the same on every device, and get them back if something goes wrong."
             case .ai: "The AI that answers you inside Kore. It changes your notes for you, always one Undo away."
             case .agents: "Give your other AIs your Kore memory. Notes marked private never leave your devices."
+            case .appearance: "How Kore looks: light or dark, its accent and the size of your notes."
+            case .writing: "How the editor behaves while you write."
             case .vault: "The folder your notes live in, and how Kore reads it."
             case .about: "Version, updates and privacy."
             }
         }
 
         /// A new cluster starts here (SETTINGS_GROUP_BREAKS).
-        var breaks: Bool { self == .vault }
+        var breaks: Bool { self == .appearance || self == .vault }
     }
 
     @Environment(MacSession.self) private var session
@@ -90,6 +96,10 @@ struct MacSettings: View {
             AISettings()
         case .agents:
             OtherAIsSettings()
+        case .appearance:
+            AppearanceSettings()
+        case .writing:
+            WritingSettings()
         case .vault:
             Section("Folder") {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {

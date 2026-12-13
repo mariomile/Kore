@@ -219,7 +219,8 @@ final class MacNoteTextView: NSTextView {
 
     /// Centres a `readingWidth` column, with at least `space8` either side.
     func layoutColumn() {
-        let side = max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
+        // Full width (Settings > Writing) stretches the text to a small edge margin.
+        let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)
         headerHeight = header.map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
@@ -238,7 +239,59 @@ final class MacNoteTextView: NSTextView {
         }
     }
 
+    // MARK: Link hover (Tauri's wiki-link-hover-preview)
+
+    /// A `[[link]]` the pointer has rested on for a moment, with its glyphs'
+    /// rect in this view; nil when the pointer leaves it.
+    var onHoverLink: ((String?, NSRect) -> Void)?
+    private var hovered: String?
+    private var hoverTimer: Timer?
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        let target = attribute(.macLink, at: point) as? String
+        guard target != hovered else { return }
+        hovered = target
+        hoverTimer?.invalidate()
+        guard let target else { onHoverLink?(nil, .zero); return }
+        let rect = linkRect(at: point)
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onHoverLink?(target, rect) }
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoverTimer?.invalidate()
+        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
+    }
+
+    /// The link's glyphs under `point`, in view coordinates.
+    private func linkRect(at point: NSPoint) -> NSRect {
+        let index = characterIndexForInsertion(at: point)
+        guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
+        var range = NSRange()
+        let at = min(max(0, index), storage.length - 1)
+        guard storage.attribute(.macLink, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
+              || (at > 0 && storage.attribute(.macLink, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil),
+              let window else { return NSRect(origin: point, size: .zero) }
+        let screen = firstRect(forCharacterRange: range, actualRange: nil)
+        return convert(window.convertFromScreen(screen), from: nil)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        hoverTimer?.invalidate()
+        if hovered != nil { hovered = nil; onHoverLink?(nil, .zero) }
         let point = convert(event.locationInWindow, from: nil)
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         if let target = attribute(.macLink, at: point) as? String, !event.modifierFlags.contains(.option) { onLink?(target); return }

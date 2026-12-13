@@ -40,6 +40,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.isAutomaticDataDetectionEnabled = false
         text.smartInsertDeleteEnabled = false
         text.usesFindBar = true
+        text.isContinuousSpellCheckingEnabled = MacAppearance.spellCheck
         text.isIncrementalSearchingEnabled = true
         text.drawsBackground = false
         text.isVerticallyResizable = true
@@ -55,6 +56,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.typingAttributes = session.styler.baseAttributes
         text.setAccessibilityLabel("Note text")
         text.onLink = { target in session.onLink(target) }
+        text.onHoverLink = { [weak text] target, rect in
+            guard let text else { return }
+            LinkPeek.shared.show(target, at: rect, in: text)
+        }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
 
         let host = NSHostingView(rootView: header)

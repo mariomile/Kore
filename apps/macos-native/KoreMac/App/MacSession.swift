@@ -257,15 +257,22 @@ final class MacSession {
         let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
         if openFile(bare) { return }
+        if let match = linkedNote(bare) { go(.note(match.path)); return }
+        if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+    }
+
+    /// The note a `[[link]]` names (title, path, file name or alias), if any.
+    func linkedNote(_ target: String) -> NoteSummary? {
+        guard let store else { return nil }
+        let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
+        let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
         let folded = bare.lowercased()
-        let match = store.notes.first { note in
+        return store.notes.first { note in
             note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
                 || note.title.lowercased() == folded
                 || ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() == folded
                 || note.aliases.contains { $0.lowercased() == folded }
         }
-        if let match { go(.note(match.path)); return }
-        if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
     }
 
     /// A link to a file that is not a note: a canvas opens as a board, a PDF,

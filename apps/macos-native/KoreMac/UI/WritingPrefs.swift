@@ -78,36 +78,36 @@ enum WeekStart: String, CaseIterable, Identifiable {
 }
 
 extension MacAppearance {
-    static let marksKey = "kore.mac.markdownMarks"
-    static let noteFontKey = "kore.mac.noteFont"
-    static let lineSpacingKey = "kore.mac.lineSpacing"
-    static let defaultBulletKey = "kore.mac.defaultBullet"
-    static let bulletAfterHeadingKey = "kore.mac.bulletAfterHeading"
-    static let dateStyleKey = "kore.mac.dateFormat"
-    static let timeStyleKey = "kore.mac.timeFormat"
-    static let weekStartKey = "kore.mac.weekStart"
+    nonisolated static let marksKey = "kore.mac.markdownMarks"
+    nonisolated static let noteFontKey = "kore.mac.noteFont"
+    nonisolated static let lineSpacingKey = "kore.mac.lineSpacing"
+    nonisolated static let defaultBulletKey = "kore.mac.defaultBullet"
+    nonisolated static let bulletAfterHeadingKey = "kore.mac.bulletAfterHeading"
+    nonisolated static let dateStyleKey = "kore.mac.dateFormat"
+    nonisolated static let timeStyleKey = "kore.mac.timeFormat"
+    nonisolated static let weekStartKey = "kore.mac.weekStart"
 
-    private static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+    nonisolated private static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
         T(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? fallback
     }
-    private static func flag(_ key: String, _ fallback: Bool) -> Bool {
+    nonisolated private static func flag(_ key: String, _ fallback: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
     }
 
-    static var marks: MarkdownMarks { stored(marksKey, .hide) }
-    static var noteFont: NoteFont { stored(noteFontKey, .sans) }
-    static var lineSpacing: LineSpacing { stored(lineSpacingKey, .normal) }
-    static var defaultBullet: Bool { flag(defaultBulletKey, true) }
-    static var bulletAfterHeading: Bool { flag(bulletAfterHeadingKey, true) }
-    static var dateStyle: DateStyle { stored(dateStyleKey, .mdy) }
-    static var timeStyle: TimeStyle { stored(timeStyleKey, .h12) }
-    static var weekStart: WeekStart { stored(weekStartKey, .monday) }
+    nonisolated static var marks: MarkdownMarks { stored(marksKey, .hide) }
+    nonisolated static var noteFont: NoteFont { stored(noteFontKey, .sans) }
+    nonisolated static var lineSpacing: LineSpacing { stored(lineSpacingKey, .normal) }
+    nonisolated static var defaultBullet: Bool { flag(defaultBulletKey, true) }
+    nonisolated static var bulletAfterHeading: Bool { flag(bulletAfterHeadingKey, true) }
+    nonisolated static var dateStyle: DateStyle { stored(dateStyleKey, .mdy) }
+    nonisolated static var timeStyle: TimeStyle { stored(timeStyleKey, .h12) }
+    nonisolated static var weekStart: WeekStart { stored(weekStartKey, .monday) }
 
     private struct FontKey: Hashable { let family: NoteFont; let size: CGFloat; let weight: MacTokens.Weight }
     nonisolated(unsafe) private static var fonts: [FontKey: NSFont] = [:]
 
     /// The note editor's typeface at `size`, made once per family, size and cut.
-    static func noteFont(_ size: CGFloat, _ weight: MacTokens.Weight = .regular) -> NSFont {
+    nonisolated static func noteFont(_ size: CGFloat, _ weight: MacTokens.Weight = .regular) -> NSFont {
         let family = noteFont
         if family == .sans { return MacTokens.inter(size, weight) }
         let key = FontKey(family: family, size: size, weight: weight)
@@ -117,13 +117,13 @@ extension MacAppearance {
         return made
     }
 
-    static func resetNoteFonts() { fonts.removeAll() }
+    nonisolated static func resetNoteFonts() { fonts.removeAll() }
 
-    static func noteItalic(_ size: CGFloat) -> NSFont {
+    nonisolated static func noteItalic(_ size: CGFloat) -> NSFont {
         noteFont == .sans ? MacTokens.interItalic(size) : NSFontManager.shared.convert(noteFont(size), toHaveTrait: .italicFontMask)
     }
 
-    private static func makeFont(_ font: NoteFont, _ size: CGFloat, _ weight: MacTokens.Weight) -> NSFont {
+    nonisolated private static func makeFont(_ font: NoteFont, _ size: CGFloat, _ weight: MacTokens.Weight) -> NSFont {
         let ns: NSFont.Weight = switch weight {
         case .regular: .regular
         case .medium: .medium

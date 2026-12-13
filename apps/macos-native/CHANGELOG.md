@@ -5,14 +5,22 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
-## 0.2.5 (2026-12-13)
+## 0.2.5 (2026-12-14)
 
 ### New
-- Settings, Appearance: Light, Dark or System; sixteen accents, the same as Kore's; note text Small, Medium or Large.
-- Settings, Writing: full-width notes and spell check.
+- Settings, redone the way Kore shows them: a card over the window (⌘,), eight pages down the left (Sync, AI in Kore, Other AIs, Connected apps, Appearance, Writing, Vault, About Kore), each section folding open and closed.
+- Sync: where your notes stand, Kore Cloud with your devices and the space used, Sync now, and Export or Restore a backup.
+- Connected apps: Granola and Readwise bring meetings and highlights into your vault as notes, as on the iPhone. Calendar access lives here too.
+- Appearance: ten colour schemes, the same as Kore's (Ash, Paper, Graphite, Ink, Space, Midnight, Codex and more), Default or Liquid Glass, sixteen accents, note text Small, Medium or Large.
+- Writing: Markdown syntax hidden, while editing or always; four fonts; three line spacings; start with a bullet; a bullet after a heading; date, week and time formats; where daily notes go; note templates; Quick Entry on or off.
+- Vault: Show in Finder, Forget vault and Delete vault. About Kore: version, updates and how much memory the app uses.
 - Rest the pointer on a [[link]] and a card shows the note it opens: title, opening lines, folder and when it changed. Click it to open.
 - Drag the edge of the sidebar or the right panel to resize it; double-click the edge for the default width.
 - On this day and Incoming backlinks start folded, as in Kore: folded backlinks show just the titles. Open one and it stays open until you quit.
+
+### Fixed
+- The right panel's button sits in the window's top-right corner, as in Kore, and the Ask bar at the foot of the panel is gone.
+- Link cards and the / menu show under the line you are on, also on notes with a cover.
 
 ## 0.2.4 (2026-12-13)
 

@@ -16,9 +16,17 @@ enum MotionDemo {
         guard ProcessInfo.processInfo.arguments.contains("-KoreMotionDemo") else { return }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Kore motion demo")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        while session.store?.loaded != true { try? await Task.sleep(for: .milliseconds(50)) }
-        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { exit(1) }
+        setvbuf(stdout, nil, _IOLBF, 0)
+        print("[kore-demo] launched")
+        try? await Task.sleep(for: .seconds(1))
         NSApp.activate()
+        var waited = 0
+        while session.store?.loaded != true, waited < 30_000 { try? await Task.sleep(for: .milliseconds(50)); waited += 50 }
+        guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 }) else {
+            print("[kore-demo] no window: \(NSApp.windows.map { "\($0.className) \($0.frame) visible=\($0.isVisible)" })")
+            exit(1)
+        }
+        window.makeKeyAndOrderFront(nil)
         window.setFrame(window.screen?.visibleFrame ?? window.frame, display: true)
         let note = UserDefaults.standard.string(forKey: "KoreSnapshotNote")
         print("[kore-demo] start")

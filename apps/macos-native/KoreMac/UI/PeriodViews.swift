@@ -170,10 +170,13 @@ struct MonthZoom: View {
                 stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
                 stat(inMonth.reduce(0) { $0 + $1.notesMade }, "notes made")
                 Spacer(minLength: MacTokens.space4)
-                Text("Pinch open on a day to read it · Esc back to the day")
-                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 200, alignment: .trailing)
+                // The hint only where it fits on one line; never a ragged column.
+                ViewThatFits(in: .horizontal) {
+                    Text("Pinch open on a day to read it · Esc back to the day").fixedSize()
+                    Text("Esc back to the day").fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }
             .padding(.top, MacTokens.space4)
             .fixedSize(horizontal: false, vertical: true)

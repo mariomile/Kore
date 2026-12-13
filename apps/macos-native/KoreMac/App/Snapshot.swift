@@ -144,7 +144,6 @@ extension MacSession {
                         if let rect = text.glyphRect(for: range), rect.height > 4 { found = (target, rect); stop.pointee = true }
                     }
                     if let (target, rect) = found {
-                        print("[kore-mac] linkpeek rect \(rect) textFrame \(text.frame) flipped \(text.isFlipped) origin \(text.textContainerOrigin) inWindow \(text.convert(rect, to: nil))")
                         LinkPeek.shared.holdOpen = true
                         LinkPeek.shared.show(target, at: rect, in: text)
                         try? await Task.sleep(for: .milliseconds(900))

@@ -70,7 +70,7 @@ jobs:
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES \
               -KoreSnapshotNote "Projects/Project Atlas.md" -ApplePersistenceIgnoreState YES & echo $! > app.pid ) 
-          for i in $(seq 1 90); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+          for i in $(seq 1 180); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true
           ls -la shots || true
       - name: Screenshots into the log (small JPEGs, base64)

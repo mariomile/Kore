@@ -65,5 +65,6 @@ struct RootView: View {
         }
         .background(MacTokens.surface)
         .task { await session.snapshotIfAsked() }
+        .task { await Bench.runIfAsked(session) }
     }
 }

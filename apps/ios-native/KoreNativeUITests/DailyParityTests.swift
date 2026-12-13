@@ -105,9 +105,9 @@ final class DailyParityTests: XCTestCase {
         return CGFloat(run) / scale
     }
 
-    /// "On this day" folds like Tauri's: the header stays where it is (also
-    /// mid-animation), the rows never cross it, and it sits a normal gap
-    /// under the note, not in the middle of empty room.
+    /// "On this day" starts closed and folds like Tauri's: the header stays
+    /// where it is (also mid-animation), the rows never cross it, and it sits
+    /// a normal gap under the note, not in the middle of empty room.
     func testOnThisDayFoldsUnderAStillHeader() {
         let header = app.buttons.matching(NSPredicate(format: "label == 'On this day'")).firstMatch
         for _ in 0..<4 where !(header.exists && header.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 0.8) }
@@ -119,11 +119,16 @@ final class DailyParityTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let y = header.frame.minY
         let gap = emptyRun(above: y)
-        shot("onthisday-open")
+        shot("onthisday-closed-at-launch")
         XCTAssertLessThan(gap, 80, "On this day sits a normal gap under the note, not \(gap) pt below it")
 
         let row = app.buttons["Atlas pricing call"].firstMatch
-        XCTAssertTrue(row.exists)
+        XCTAssertFalse(row.exists && row.isHittable, "On this day starts closed")
+        header.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(header.frame.minY, y, accuracy: 1, "opened, the header is where it was")
+        XCTAssertTrue(row.isHittable, "its rows are shown")
+        shot("onthisday-open")
         header.tap()
         // Sample the fold as it runs.
         for _ in 0..<6 {

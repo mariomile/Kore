@@ -30,7 +30,7 @@ struct CloudAccess: Codable, Equatable, Sendable {
 }
 
 /// One entry of the change feed; `source == nil` is a deletion.
-struct CloudChange: Decodable, Sendable {
+struct CloudChange: Codable, Sendable {
     let path: String
     let source: String?
     let version: Int

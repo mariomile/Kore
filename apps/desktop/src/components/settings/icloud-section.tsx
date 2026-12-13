@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
+  isICloudRoot,
   errorMessage,
   getConflictedNotes,
   getDuplicateNoteIds,
@@ -23,7 +24,6 @@ import {
 } from '@/components/ui/dialog'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { adoptGraphToIcloud } from '@/lib/icloud-adopt'
-import { isICloudRoot } from '@/lib/icloud-controller'
 import { isMacosDesktop } from '@/lib/platform'
 import { ICLOUD_STATUS_QUERY_KEY, INDEX_QUERY_SCOPE } from '@/lib/query-client'
 import { PinnedAgentsNotice } from '@/components/settings/pinned-agents-notice'

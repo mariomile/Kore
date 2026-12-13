@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
+  isICloudRoot,
   cloneGithubVault,
   deleteGraph as deleteGraphCommand,
   errorMessage,
@@ -24,7 +25,6 @@ import { resetNoteRowOverlays } from '@/hooks/note-row-overlay'
 import { useBridgeReady } from '@/hooks/use-bridge-ready'
 import { useFileChanges } from '@/lib/use-file-changes'
 import { invalidateGithubAuth } from '@/lib/github-auth-state'
-import { isICloudRoot } from '@/lib/icloud-controller'
 import { setIndexProgress } from '@/lib/index-progress'
 import {
   dropIcloudStatusQuery,

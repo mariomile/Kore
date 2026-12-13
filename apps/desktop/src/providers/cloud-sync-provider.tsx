@@ -9,7 +9,10 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  koreCloudCanSyncPhoneVault,
   loadKoreCloudAccessForVault,
+  mobileStorageLocal,
+  moveKoreCloudToVault,
   refreshKoreCloudPlan,
   refreshKoreCloudWorker,
   startVaultCloudSync,
@@ -48,6 +51,14 @@ interface CloudSyncContextValue {
    */
   workerRefresh: WorkerRefresh | null
   confirmDeletions: () => Promise<void>
+  /**
+   * True on a phone whose Kore Cloud is set up for a vault in iCloud Drive:
+   * sync stays off there (see `koreCloudCanSyncPhoneVault`) until
+   * {@link CloudSyncContextValue.moveToPhoneVault} moves it to the phone.
+   */
+  needsPhoneVault: boolean
+  /** Point Kore Cloud at this phone's own vault and open it; Kore Cloud fills it. */
+  moveToPhoneVault: () => Promise<void>
   restart: () => void
 }
 
@@ -64,11 +75,12 @@ export function CloudSyncProvider({
   graph: GraphInfo
   children: ReactNode
 }): ReactElement {
-  const { indexGeneration } = useGraph()
+  const { indexGeneration, completeOnboarding } = useGraph()
   const bridgeReady = useBridgeReady()
   const [status, setStatus] = useState<CloudSyncStatus | null>(null)
   const [access, setAccess] = useState<KoreCloudAccess | null>(null)
   const [workerRefresh, setWorkerRefresh] = useState<WorkerRefresh | null>(null)
+  const [needsPhoneVault, setNeedsPhoneVault] = useState(false)
   const [epoch, setEpoch] = useState(0)
   const running = useRef<VaultCloudSync | null>(null)
 
@@ -84,9 +96,16 @@ export function CloudSyncProvider({
         setStatus(null)
         setAccess(null)
         setWorkerRefresh(null)
+        setNeedsPhoneVault(false)
         return
       }
       setAccess(found)
+      const blocked = isMobileSurface() && !koreCloudCanSyncPhoneVault(found.vaultRoot)
+      setNeedsPhoneVault(blocked)
+      if (blocked) {
+        setStatus(null)
+        return
+      }
       if (found.role === 'owner') {
         // Alongside sync, not before it: an older Worker still syncs, and an
         // update (about a minute) must not hold the first pull back.
@@ -140,6 +159,13 @@ export function CloudSyncProvider({
     setEpoch((value) => value + 1)
   }, [])
 
+  const moveToPhoneVault = useCallback(async () => {
+    const root = await mobileStorageLocal()
+    await moveKoreCloudToVault(root)
+    // Opening it remounts the workspace, and this provider starts on it fresh.
+    await completeOnboarding('local', root, { seedFirstRun: false })
+  }, [completeOnboarding])
+
   const value = useMemo<CloudSyncContextValue>(
     () => ({
       access,
@@ -148,9 +174,11 @@ export function CloudSyncProvider({
       confirmDeletions: async () => {
         await running.current?.confirmDeletions()
       },
+      needsPhoneVault,
+      moveToPhoneVault,
       restart,
     }),
-    [access, status, workerRefresh, restart],
+    [access, status, workerRefresh, needsPhoneVault, moveToPhoneVault, restart],
   )
 
   return <CloudSyncContext value={value}>{children}</CloudSyncContext>

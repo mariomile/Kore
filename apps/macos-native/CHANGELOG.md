@@ -5,6 +5,13 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.3 (2026-12-13)
+
+### New
+- Updates arrive on their own: Kore Native downloads new versions in the background and opens the new one the next time you start it. Settings, About, Updates has the switch and Check now; the app menu has Check for Updates.
+- Shortcuts as in Kore: ⌘T Tasks, ⌘J Chat, ⇧⌘N new chat, ⇧⌘\ context panel, ⌃Tab and ⌃⇧Tab between tabs. A new tab is ⇧⌘T, and ⇧⌘G is Find Previous again.
+- Right-click on tabs and sidebar rows: open in a new tab, close other tabs, duplicate, show in Finder, copy path. The Go menu lists Canvases, Memory, Insights and Recently deleted.
+
 ## 0.2.2 (2026-12-13)
 
 ### New

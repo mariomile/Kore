@@ -69,6 +69,37 @@ jobs:
           app=$(find build/Build/Products/Release -name "Kore Native.app" -maxdepth 1 | head -1)
           echo "APP=$PWD/$app" >> "$GITHUB_ENV"
           echo "VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" >> "$GITHUB_ENV"
+      - name: Updater key
+        env:
+          API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          # Sparkle's EdDSA key, derived from a secret the repo already holds
+          # (HKDF over the App Store Connect key): the same key on every run,
+          # no extra secret to set. The public half goes in Info.plist, so only
+          # signed DMGs update themselves (App/Updates.swift).
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q cryptography
+          pub=$("$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/sparkle.key" <<'PY'
+          import base64, os, sys
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          secret = os.environ["API_KEY_CONTENT"].strip().encode()
+          seed = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"kore-native-mac",
+                      info=b"sparkle-ed25519-v1").derive(secret)
+          pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(
+              serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+          open(sys.argv[1], "w").write(base64.b64encode(seed).decode())
+          print(base64.b64encode(pub).decode())
+          PY
+          )
+          [ -n "$pub" ] || { echo "::error::no updater key"; exit 1; }
+          echo "SUPublicEDKey $pub"
+          /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $pub" "$APP/Contents/Info.plist"
+          curl -sSfL -o "$RUNNER_TEMP/sparkle.tar.xz" https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz
+          mkdir -p "$RUNNER_TEMP/sparkle" && tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          echo "SPARKLE_BIN=$RUNNER_TEMP/sparkle/bin" >> "$GITHUB_ENV"
       - name: Sign
         run: |
           set -euo pipefail
@@ -80,9 +111,12 @@ jobs:
             <key>com.apple.security.personal-information.calendars</key><true/>
           </dict></plist>
           PLIST
-          # Nested code first (frameworks, helpers), then the app.
-          find "$APP/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.xpc" \) -print0 |
-            xargs -0 -I{} codesign --force --timestamp --options runtime --keychain "$KC" --sign "$IDENTITY" {}
+          # Nested code first, deepest first (Sparkle's XPC services, its
+          # Updater.app and Autoupdate, then the frameworks), then the app.
+          find "$APP/Contents" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.xpc" \
+            -o -name "*.app" -o \( -name Autoupdate -type f \) \) -print0 |
+            xargs -0 -I{} codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
+              --keychain "$KC" --sign "$IDENTITY" {}
           codesign --force --timestamp --options runtime --entitlements "$RUNNER_TEMP/app.entitlements" \
             --keychain "$KC" --sign "$IDENTITY" "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
@@ -118,8 +152,54 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name="Kore Native for Mac $VERSION ($(date -u +%Y-%m-%d))" -f body="$notes" \
             -F prerelease=true -f make_latest=false --jq .id > release.id
-          gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url
+          url=$(gh api -X POST -H "Content-Type: application/octet-stream" --input "$DMG" \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$(cat release.id)/assets?name=$(basename "$DMG")" --jq .browser_download_url)
+          echo "$url"
+          { echo "DMG_URL=$url"; echo "TAG=$tag"; } >> "$GITHUB_ENV"
+      - name: Appcast
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The feed the installed apps check (SUFeedURL in project.yml): one
+          # appcast.xml on the fixed pre-release native-mac-updates, replaced
+          # on every DMG. Pre-release + make_latest false, like the DMGs.
+          sig=$("$SPARKLE_BIN/sign_update" --ed-key-file "$RUNNER_TEMP/sparkle.key" "$DMG")
+          build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")
+          when=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
+          cat > appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>Kore Native for Mac</title>
+              <item>
+                <title>Kore Native for Mac $VERSION</title>
+                <pubDate>$when</pubDate>
+                <sparkle:version>$build</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG</sparkle:releaseNotesLink>
+                <enclosure url="$DMG_URL" type="application/octet-stream" $sig />
+              </item>
+            </channel>
+          </rss>
+          XML
+          cat appcast.xml
+          feed=native-mac-updates
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$feed" --jq .id 2>/dev/null || true)
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$feed" -f target_commitish="$GITHUB_SHA" \
+              -f name="Kore Native for Mac updates" \
+              -f body="The update feed Kore Native for Mac checks. Not an install: download the DMG from the newest native-mac release." \
+              -F prerelease=true -f make_latest=false --jq .id)
+          fi
+          for old in $(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name=="appcast.xml") | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+          done
+          gh api -X POST -H "Content-Type: application/xml" --input appcast.xml \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=appcast.xml" --jq .browser_download_url
       - name: Clean up the keychain
         if: always()
-        run: security delete-keychain "$KC" 2>/dev/null || true
+        run: |
+          security delete-keychain "$KC" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/sparkle.key"

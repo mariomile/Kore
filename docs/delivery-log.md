@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.217.0 (2026-12-13): #1007 On this day and backlinks start collapsed.
 - 0.216.0 (2026-12-13): #1004 every agent named in Activity and While you were away.
 - 0.215.0 (2026-12-13): #1000 Kore Cloud Versions and Recently deleted, Worker 0.8.6; #1001 pages settle in, menus on long notes without stalls; #1003 folder move no longer pauses Kore Cloud, Worker 0.8.7.
 - 0.214.0 (2026-12-13): #998 Kore Cloud never loses a note, Worker 0.8.5.

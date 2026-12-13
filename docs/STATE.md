@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.217.0
+
+- Shipped #1007 On this day + Incoming backlinks start collapsed.
+
 ## 2026-12-13 — 0.216.0
 
 - Shipped #1004 every agent named in Activity, only own commits count as owner.

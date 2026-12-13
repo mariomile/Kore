@@ -5,6 +5,8 @@ import SwiftUI
 /// the rows on screen exist, each is reused as it scrolls out, and no row is
 /// ever measured. SwiftUI's lazy stack sizes every row it places, which made
 /// a 5,000-note list drop frames; this scrolls at the cost of a screenful.
+private let rowCell = NSUserInterfaceItemIdentifier("kore.row")
+
 struct RowTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     let items: [Item]
     let rowHeight: CGFloat
@@ -68,17 +70,16 @@ struct RowTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         var ids: [AnyHashable] = []
         var count = 0
         var make: (Int) -> AnyView = { _ in AnyView(EmptyView()) }
-        private static let cell = NSUserInterfaceItemIdentifier("kore.row")
 
         func numberOfRows(in tableView: NSTableView) -> Int { count }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            if let reused = tableView.makeView(withIdentifier: Self.cell, owner: nil) as? NSHostingView<AnyView> {
+            if let reused = tableView.makeView(withIdentifier: rowCell, owner: nil) as? NSHostingView<AnyView> {
                 reused.rootView = make(row)
                 return reused
             }
             let host = NSHostingView(rootView: make(row))
-            host.identifier = Self.cell
+            host.identifier = rowCell
             host.sizingOptions = []
             return host
         }

@@ -56,6 +56,17 @@ extension MacSession {
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
                 askingOn = nil
                 chat.open(kept)
+                // The slash menu (a child window: shot by its screen region).
+                if let window, let text = Self.textView(in: window.contentView) {
+                    window.makeFirstResponder(text)
+                    let end = (text.string as NSString).length
+                    text.setSelectedRange(NSRange(location: end, length: 0))
+                    text.insertText("\n/", replacementRange: NSRange(location: end, length: 0))
+                    try? await Task.sleep(for: .milliseconds(900))
+                    Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-slash.png"))
+                    text.insertText("", replacementRange: NSRange(location: end, length: 2))
+                    window.makeFirstResponder(nil)
+                }
             }
             showsQuickOpen = true
             try? await Task.sleep(for: .milliseconds(1200))
@@ -72,6 +83,24 @@ extension MacSession {
         }
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         NSApp.terminate(nil)
+    }
+
+    static func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let text = view as? MacNoteTextView { return text }
+        for sub in view.subviews { if let found = textView(in: sub) { return found } }
+        return nil
+    }
+
+    /// A rectangle of the screen (AppKit coordinates), child windows included.
+    static func capture(region: NSRect, to url: URL) {
+        let height = NSScreen.screens.first?.frame.height ?? region.maxY
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-R", "\(Int(region.minX)),\(Int(height - region.maxY)),\(Int(region.width)),\(Int(region.height))", url.path]
+        try? shot.run()
+        shot.waitUntilExit()
+        print("[kore-mac] snapshot \(url.lastPathComponent)")
     }
 
     /// The window as the screen shows it, Liquid Glass and sheets included:

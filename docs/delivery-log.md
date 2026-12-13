@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.214.0 (2026-12-13): #998 Kore Cloud never loses a note, Worker 0.8.5.
 - 0.213.0 (2026-12-13): #955 fewer stalls in long notes and photo pages.
 - 0.212.0 (2026-12-13): #995 While you were away from last write, per-agent Undo.
 - 0.211.0 (2026-12-13): #993 agent history names Claude.

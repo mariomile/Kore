@@ -1,6 +1,7 @@
 import { isMassDeletion } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource } from './note'
+import type { DeletionPressure } from './cache'
 import type { NoteStore, WriteRequest } from './store'
 
 /**
@@ -174,8 +175,10 @@ export interface PushResponse<Outcome> {
 /**
  * The shape every push shares (notes and files): writes refused up front
  * keep their reason; deletions that would make a mass deletion (counted
- * with those of the last hour) are held for the user's yes; the rest are
- * applied together, and the results come back in the request's order.
+ * with those of the last hour) are held for the user's yes, and once one is
+ * held every later deletion is held too until the user confirms (see
+ * `HOLD_MS`); the rest are applied together, and the results come back in
+ * the request's order.
  */
 export async function applyPush<Write extends { path: string }, Outcome>(options: {
   writes: readonly Write[]
@@ -183,7 +186,9 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
   rejections: readonly (string | null)[]
   isDeletion: (write: Write) => boolean
   confirmDeletions: boolean
-  pressure: () => Promise<{ live: number; recentlyDeleted: number }>
+  pressure: () => Promise<DeletionPressure>
+  /** Start or extend the hold (true), or lift it after the user's yes (false). */
+  hold: (held: boolean) => Promise<void>
   apply: (accepted: Write[]) => Promise<Outcome[]>
 }): Promise<PushResponse<Outcome>> {
   const { writes } = options
@@ -193,10 +198,10 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
     (write, index) => reasons[index] === null && options.isDeletion(write),
   ).length
   if (!options.confirmDeletions && deletions > 0) {
-    const { live, recentlyDeleted } = await options.pressure()
+    const { live, recentlyDeleted, held } = await options.pressure()
     const deleted = recentlyDeleted + deletions
     const tracked = live + recentlyDeleted
-    if (isMassDeletion(deleted, tracked)) {
+    if (held || isMassDeletion(deleted, tracked)) {
       paused = { deleted, tracked }
       for (const [index, write] of writes.entries()) {
         if (reasons[index] === null && options.isDeletion(write)) {
@@ -206,6 +211,11 @@ export async function applyPush<Write extends { path: string }, Outcome>(options
     }
   }
   const outcomes = await options.apply(writes.filter((_, index) => reasons[index] === null))
+  if (paused !== null) {
+    await options.hold(true)
+  } else if (options.confirmDeletions && deletions > 0) {
+    await options.hold(false)
+  }
   let next = 0
   return {
     ...(paused === null ? {} : { paused }),
@@ -239,6 +249,7 @@ async function push(request: Request, store: NoteStore): Promise<Response> {
       isDeletion: (write) => write.source === null,
       confirmDeletions: parsed.confirmDeletions,
       pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
+      hold: (held) => store.holdDeletions(held),
       apply: (accepted) => store.writeMany(accepted),
     }),
   )

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
 import { NoteStore } from './store'
+import { HOLD_MS } from './cache'
 import { MASS_DELETION_REASON, MAX_PUSH_WRITES, MAX_UNPARSED_PUSH_WRITES, handleSync } from './sync'
 
 let store: NoteStore
@@ -101,10 +102,12 @@ describe('sync meta caps', () => {
 
 describe('sync mass-deletion guard', () => {
   const now = Date.parse('2026-11-28T10:30:00.000Z')
+  let clock = now
   let clocked: NoteStore
 
   beforeEach(async () => {
-    clocked = new NoteStore(fakeD1().binding, () => new Date(now).toISOString())
+    clock = now
+    clocked = new NoteStore(fakeD1().binding, () => new Date(clock).toISOString())
     await clocked.ensureSchema()
     for (let start = 0; start < 40; start += 20) {
       await clocked.writeMany(
@@ -149,6 +152,27 @@ describe('sync mass-deletion guard', () => {
     expect(more.results.filter((result) => result.reason === MASS_DELETION_REASON)).toHaveLength(15)
     expect(more.results.at(-1)).toMatchObject({ path: 'new.md', status: 'ok' })
     expect(await clocked.get('5.md')).not.toBeNull()
+  })
+
+  it('keeps holding deletions an hour later instead of letting them trickle through', async () => {
+    await pushTo({ writes: deletions(0, 5) })
+    expect((await pushTo({ writes: deletions(5, 15) })).paused).toBeDefined()
+    clock = now + 2 * 60 * 60_000
+    const later = await pushTo({ writes: deletions(5, 3) })
+    expect(later.paused).toBeDefined()
+    expect(later.results.every((result) => result.reason === MASS_DELETION_REASON)).toBe(true)
+    expect(await clocked.get('5.md')).not.toBeNull()
+    clock = now + 2 * 60 * 60_000 + HOLD_MS + 1
+    expect((await pushTo({ writes: deletions(5, 3) })).paused).toBeUndefined()
+    expect(await clocked.get('5.md')).toBeNull()
+  })
+
+  it('lifts the hold once the user confirms', async () => {
+    await pushTo({ writes: deletions(0, 5) })
+    await pushTo({ writes: deletions(5, 15) })
+    await pushTo({ writes: deletions(5, 15), confirmDeletions: true })
+    clock = now + 2 * 60 * 60_000
+    expect((await pushTo({ writes: deletions(20, 1) })).paused).toBeUndefined()
   })
 
   it('deletes after the user confirms', async () => {

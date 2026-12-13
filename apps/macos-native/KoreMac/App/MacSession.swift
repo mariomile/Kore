@@ -18,6 +18,10 @@ enum MacRoute: Hashable {
     case canvases
     case canvas(String)
     case memory
+    /// A PDF, web page or picture in the vault, read as a page.
+    case file(String)
+    /// A read-only file from a coding agent's folder: its root id, its path.
+    case library(String, String)
 
     /// Today is a day like any other once it is not today any more.
     var isDaily: Bool {
@@ -53,6 +57,8 @@ final class MacSession {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
     }
     var showsQuickOpen = false
+    /// The What's new sheet, from About Kore or the Help menu.
+    var showsWhatsNew = false
     /// The row picked on a notes table, read in the rail's preview.
     var previewPath: String?
     /// The open page's text as typed, for the inspector (outline, words).
@@ -199,6 +205,8 @@ final class MacSession {
         case .canvases: "Canvases"
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
+        case .file(let path): (path as NSString).lastPathComponent
+        case .library(_, let path): Library.title(path)
         }
     }
 
@@ -209,6 +217,7 @@ final class MacSession {
         let name = target.split(separator: "|", maxSplits: 1).first.map(String.init) ?? target
         let bare = name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
+        if openFile(bare) { return }
         let folded = bare.lowercased()
         let match = store.notes.first { note in
             note.path.lowercased() == folded || note.path.lowercased() == folded + ".md"
@@ -218,6 +227,23 @@ final class MacSession {
         }
         if let match { go(.note(match.path)); return }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+    }
+
+    /// A link to a file that is not a note: a canvas opens as a board, a PDF,
+    /// web page or picture as a page of its own, anything else in its own app.
+    /// False when the target is no such file.
+    func openFile(_ target: String) -> Bool {
+        guard let store else { return false }
+        let ext = (target as NSString).pathExtension.lowercased()
+        guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(target) else { return false }
+        let root = store.vault.root.standardizedFileURL.path
+        let path = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
+        switch VaultFile.Kind(extension: ext) {
+        case .canvas: go(.canvas(path))
+        case .pdf, .web, .image: go(.file(path))
+        default: NSWorkspace.shared.open(url)
+        }
+        return true
     }
 
     /// ⌥⌘← and ⌥⌘→ on a day page.

@@ -31,6 +31,12 @@ extension MacSession {
             pages += [("canvases", .canvases), ("canvas", .canvas("Boards/Launch.canvas"))]
         }
         pages.append(("memory", .memory))
+        if FileManager.default.fileExists(atPath: store?.vault.url(for: "Files/Brief.pdf").path ?? "") {
+            pages += [("pdf", .file("Files/Brief.pdf")), ("html", .file("Files/Pricing.html"))]
+        }
+        if Library.read("claude", "skills/release-notes/SKILL.md") != nil {
+            pages.append(("library", .library("claude", "skills/release-notes/SKILL.md")))
+        }
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             for (name, route) in pages {
@@ -73,6 +79,11 @@ extension MacSession {
             try? await Task.sleep(for: .milliseconds(1200))
             if let shown = window?.attachedSheet ?? window { Self.capture(shown, to: dir.appendingPathComponent("\(mode)-search.png")) }
             showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(600))
+            showsWhatsNew = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let sheet = window?.attachedSheet { Self.capture(sheet, to: dir.appendingPathComponent("\(mode)-whatsnew.png")) }
+            showsWhatsNew = false
             try? await Task.sleep(for: .milliseconds(600))
             // Settings (⌘,), its own window.
             for page in ["sync", "ai", "agents"] {

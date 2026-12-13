@@ -108,6 +108,12 @@ struct MacSettings: View {
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textSecondary)
                 }
+                LabeledContent("Release notes") {
+                    Button("What’s new") {
+                        session.showsWhatsNew = true
+                        NSApp.windows.first { $0.isVisible && $0.title != "Settings" && $0.identifier?.rawValue.contains("Settings") != true }?.makeKeyAndOrderFront(nil)
+                    }
+                }
                 muted("Your notes stay plain Markdown files in your folder. Notes marked private never leave this Mac.")
             }
         }

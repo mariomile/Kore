@@ -328,7 +328,8 @@ struct SearchPill: View {
             .padding(.horizontal, MacTokens.space3)
             .frame(maxWidth: .infinity)
             .frame(height: 30)
-            .background(Capsule().fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .background(Capsule().fill(MacGlass.on ? .clear : hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
+            .koreGlass(Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

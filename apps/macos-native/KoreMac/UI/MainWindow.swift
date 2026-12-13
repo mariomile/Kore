@@ -27,6 +27,7 @@ struct MainWindow: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                    .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
                     .padding(.bottom, MacTokens.space2)
             }
@@ -36,6 +37,7 @@ struct MainWindow: View {
                     .frame(width: MacTokens.railWidth)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+                    .modifier(CardLift())
                     .padding(.leading, MacTokens.space2)
                     .padding(.top, MacTokens.titleBar)
                     .padding(.bottom, MacTokens.space2)
@@ -43,7 +45,7 @@ struct MainWindow: View {
             }
         }
         .padding(.trailing, MacTokens.space2)
-        .background(MacTokens.surfaceApp)
+        .background(WindowGround())
         .ignoresSafeArea(.container, edges: .top)
         .background(TrafficLights(lineHeight: MacTokens.titleBar))
         .overlay {

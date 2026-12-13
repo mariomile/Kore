@@ -50,8 +50,9 @@ struct QuickOpen: View {
             Rectangle().fill(MacTokens.border).frame(height: 1)
             footer
         }
-        .background(MacTokens.surface)
+        .background(MacGlass.on ? MacTokens.surface.opacity(0.72) : MacTokens.surface)
         .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+        .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), interactive: false)
         .shadow(color: .black.opacity(0.12), radius: 24, y: 8)
     }
 

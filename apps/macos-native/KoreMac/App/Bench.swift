@@ -221,7 +221,7 @@ struct Bench {
         var checked = CACurrentMediaTime()
         while !seen.loaded, CACurrentMediaTime() < deadline {
             // Already built (a kept tab, the same note): nothing will load.
-            if CACurrentMediaTime() - checked > 0.05 || CACurrentMediaTime() - t0 < 0.003 {
+            if CACurrentMediaTime() - checked > 0.004 {
                 checked = CACurrentMediaTime()
                 if visibleTextViews().contains(where: { $0.string.contains(snippet) && Self.shown($0) }) { break }
             }

@@ -45,7 +45,8 @@ struct StripButton: View {
                 .scaleEffect(x: mirrored ? -1 : 1)
                 .foregroundStyle(enabled ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.6))
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(hovering && enabled ? MacTokens.surfaceHover : .clear))
+                .background(Circle().fill(hovering && enabled && !MacGlass.on ? MacTokens.surfaceHover : .clear))
+                .koreGlass(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -83,13 +84,29 @@ private struct TabPill: View {
         .padding(.trailing, MacTokens.space2)
         .frame(width: 128, height: 28)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-            .fill(active ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
+            .fill(MacGlass.on ? .clear : active ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
+        .modifier(TabGlass(active: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Close tab") { session.close(tab.id) }
             Button("New tab") { session.newTab() }
+        }
+    }
+}
+
+/// With glass on, the front tab is a glass pill tinted with the page's
+/// surface; the others stay bare text on the glass ground.
+private struct TabGlass: ViewModifier {
+    let active: Bool
+    @AppStorage(MacGlass.key) private var on = false
+
+    func body(content: Content) -> some View {
+        if on && active {
+            content.koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous), tint: MacTokens.surface.opacity(0.6))
+        } else {
+            content
         }
     }
 }

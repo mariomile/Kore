@@ -110,6 +110,25 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }
+        // The Liquid Glass mock: the same pages with glass on, shot from the
+        // screen (the desktop behind the window is part of the look).
+        UserDefaults.standard.set(true, forKey: MacGlass.key)
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            var glassPages: [(String, MacRoute)] = [("today", .today), ("all", .allNotes)]
+            if let note { glassPages.append(("note", .note(note))) }
+            for (name, route) in glassPages {
+                go(route)
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-\(mode)-\(name).png")) }
+            }
+            showsQuickOpen = true
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let window { Self.capture(region: window.frame, to: dir.appendingPathComponent("glass-\(mode)-search.png")) }
+            showsQuickOpen = false
+            try? await Task.sleep(for: .milliseconds(600))
+        }
+        UserDefaults.standard.set(false, forKey: MacGlass.key)
         for (name, ms) in Perf.shared.summary().map({ ($0.name, $0.median) }) { print("[kore-mac] perf \(name) \(ms)") }
         NSApp.terminate(nil)
     }

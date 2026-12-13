@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 extension Notification.Name {
@@ -23,14 +24,14 @@ enum MotionDemo {
         window.makeKeyAndOrderFront(nil)
         session.go(.today)
         try? await Task.sleep(for: .seconds(1))
-        let recorder = Process()
-        recorder.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        recorder.arguments = ["-v", "-V", "48", "-x", args[i + 1]]
-        try? recorder.run()
+        // `screencapture -v` writes nothing on the runner: the window is
+        // shot over and over off the main thread, and the frames become a movie.
+        let frames = FrameRecorder(window: window.windowNumber)
+        frames.start()
         await play(session, window: window)
         print("[kore-demo] done")
-        recorder.interrupt()
-        recorder.waitUntilExit()
+        let count = await frames.finish(to: URL(fileURLWithPath: args[i + 1]))
+        print("[kore-demo] movie \(count) frames")
     }
 
     private static func play(_ session: MacSession, window: NSWindow) async {
@@ -115,5 +116,86 @@ enum MotionDemo {
                                                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
             window.sendEvent(event)
         }
+    }
+}
+
+
+/// Shoots one window again and again on a background thread
+/// (`screencapture -l`, which the runner allows), then writes the shots as
+/// an H.264 movie at the moments they were taken.
+private final class FrameRecorder: @unchecked Sendable {
+    private let window: Int
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kore-frames-\(UUID().uuidString)")
+    private var shots: [(URL, Double)] = []
+    private var running = true
+    private let lock = NSLock()
+    private var thread: Thread?
+
+    init(window: Int) { self.window = window }
+
+    func start() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let t0 = CACurrentMediaTime()
+        let thread = Thread { [self] in
+            var n = 0
+            while lock.withLock({ running }) {
+                let url = folder.appendingPathComponent(String(format: "%05d.jpg", n))
+                let at = CACurrentMediaTime() - t0
+                let shot = Process()
+                shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                shot.arguments = ["-x", "-o", "-t", "jpg", "-l", String(window), url.path]
+                try? shot.run()
+                shot.waitUntilExit()
+                if FileManager.default.fileExists(atPath: url.path) { lock.withLock { shots.append((url, at)) } }
+                n += 1
+            }
+        }
+        thread.qualityOfService = .utility
+        thread.start()
+        self.thread = thread
+    }
+
+    /// Stops, writes the movie, returns its frame count.
+    func finish(to url: URL) async -> Int {
+        lock.withLock { running = false }
+        try? await Task.sleep(for: .milliseconds(600))
+        let taken = lock.withLock { shots }
+        guard let first = taken.first.flatMap({ NSImage(contentsOf: $0.0) }) else { return 0 }
+        let pixels = first.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? first.size
+        let size = CGSize(width: min(1280, pixels.width), height: (min(1280, pixels.width) * pixels.height / pixels.width).rounded())
+        let width = Int(size.width) / 2 * 2, height = Int(size.height) / 2 * 2
+        try? FileManager.default.removeItem(at: url)
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return 0 }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB, kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+        ])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        var written = 0
+        for (file, at) in taken {
+            guard let image = NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let pool = adaptor.pixelBufferPool else { continue }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+            guard let buffer else { continue }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+                                       bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) {
+                context.interpolationQuality = .high
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            while !input.isReadyForMoreMediaData { try? await Task.sleep(for: .milliseconds(5)) }
+            if adaptor.append(buffer, withPresentationTime: CMTime(seconds: at, preferredTimescale: 600)) { written += 1 }
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        try? FileManager.default.removeItem(at: folder)
+        return written
     }
 }

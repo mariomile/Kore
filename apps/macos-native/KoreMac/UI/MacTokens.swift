@@ -89,7 +89,17 @@ enum MacTokens {
 
     enum Weight { case regular, medium, semibold, bold }
 
+    /// Looked up once per size and cut: a font lookup by name costs more than
+    /// drawing the row it is for, and every row and styled line asks.
+    private static var fonts: [FontKey: NSFont] = [:]
+    private static var swiftFonts: [FontKey: Font] = [:]
+    private static let fontLock = NSLock()
+    private struct FontKey: Hashable { let size: CGFloat; let weight: Weight }
+
     static func inter(_ size: CGFloat, _ weight: Weight = .regular) -> NSFont {
+        let key = FontKey(size: size, weight: weight)
+        fontLock.lock(); defer { fontLock.unlock() }
+        if let cached = fonts[key] { return cached }
         let name: String
         switch weight {
         case .regular: name = "InterVariable-Text"
@@ -97,7 +107,9 @@ enum MacTokens {
         case .semibold: name = "InterVariable-TextSemiBold"
         case .bold: name = "InterVariable-TextBold"
         }
-        return NSFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight.system)
+        let font = NSFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight.system)
+        fonts[key] = font
+        return font
     }
 
     static func interItalic(_ size: CGFloat) -> NSFont {
@@ -108,7 +120,15 @@ enum MacTokens {
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
     /// SwiftUI's view of the same cuts.
-    static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font { Font(inter(size, weight)) }
+    static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
+        let key = FontKey(size: size, weight: weight)
+        fontLock.lock()
+        if let cached = swiftFonts[key] { fontLock.unlock(); return cached }
+        fontLock.unlock()
+        let font = Font(inter(size, weight))
+        fontLock.lock(); swiftFonts[key] = font; fontLock.unlock()
+        return font
+    }
 
     /// `--text-2xs` … `--text-subject` (px = pt on the Mac).
     static let text2xs: CGFloat = 12

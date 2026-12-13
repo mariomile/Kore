@@ -156,6 +156,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         modified = mtime()
         set(text)
         Perf.shared.end("note_open")
+        NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
     }
 
@@ -319,6 +320,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         base = disk
         if disk != textView?.string { set(disk) }
     }
+}
+
+extension Notification.Name {
+    /// An editor put its note's text in its view (the object is the path).
+    static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
 }
 
 /// The page's way into its editor: set by the editor when it is made.

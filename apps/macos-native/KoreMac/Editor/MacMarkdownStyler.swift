@@ -32,7 +32,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private weak var tailStorage: NSTextStorage?
     private var tailRun = 0
     /// Characters styled at once on a whole-note style, then per slice.
-    static let firstChars = 12_000, sliceChars = 3_000
+    static let firstChars = 5_000, sliceChars = 3_000
 
     // MARK: Attributes
 

@@ -17,6 +17,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var caret: Int?
     /// The note's first `# ` line is its title, drawn at `--text-subject`.
     var titleFromFirstHeading = true
+    /// Attributes laid over the styling wherever it lands (a version's diff
+    /// washes): kept through every restyle and tail slice.
+    var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
 
     static let bodySize = MacTokens.textBase
     let body = MacTokens.inter(MacTokens.textBase)
@@ -222,6 +225,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             styleLine(s, text, line)
             i = NSMaxRange(line)
             if line.length == 0 { break }
+        }
+        for overlay in overlays {
+            let hit = NSIntersectionRange(overlay.range, whole)
+            if hit.length > 0 { s.addAttributes(overlay.attributes, range: hit) }
         }
     }
 

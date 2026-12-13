@@ -213,21 +213,30 @@ struct NoteVersionView: View {
                           after: String(NoteText.splitFrontmatter(preview.entry.source).1))
     }
 
+    private func label(prefix: String) -> some View {
+        (Text(prefix).foregroundStyle(MacTokens.textMuted)
+         + Text(NoteVersions.moment(preview.entry)).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+         + Text(" · \(preview.entry.writer.label)").foregroundStyle(MacTokens.textMuted))
+            .font(MacTokens.font(MacTokens.textSm))
+            .lineLimit(1)
+            .fixedSize()
+    }
+
     private var pill: some View {
         HStack(spacing: MacTokens.space1) {
-            (Text("Version of ").foregroundStyle(MacTokens.textMuted)
-             + Text(NoteVersions.moment(preview.entry)).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
-             + Text(" · \(preview.entry.writer.label)").foregroundStyle(MacTokens.textMuted))
-                .font(MacTokens.font(MacTokens.textSm))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, MacTokens.space3)
+            // A narrow page drops "Version of", never the buttons' words.
+            ViewThatFits(in: .horizontal) {
+                label(prefix: "Version of ")
+                label(prefix: "")
+            }
+            .padding(.horizontal, MacTokens.space3)
             Button { session.versionPreview = nil } label: {
                 Text("Back to current")
                     .font(MacTokens.font(MacTokens.textSm, .medium))
                     .foregroundStyle(MacTokens.text)
                     .padding(.horizontal, 14).frame(height: 32)
                     .background(Capsule().fill(MacTokens.surfaceHover))
+                    .fixedSize()
             }
             .buttonStyle(KorePress())
             Button {
@@ -245,6 +254,7 @@ struct NoteVersionView: View {
                 .foregroundStyle(Color(nsColor: MacTokens.ns(.textOnAccent)))
                 .padding(.horizontal, 14).frame(height: 32)
                 .background(Capsule().fill(MacTokens.accentFill))
+                .fixedSize()
             }
             .buttonStyle(KorePress())
             .disabled(restoring)
@@ -304,22 +314,13 @@ private struct VersionText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? MacNoteTextView, context.coordinator.shown != diff.text else { return }
         context.coordinator.shown = diff.text
-        text.string = diff.text
-        guard let layout = text.textLayoutManager, let content = layout.textContentManager else { return }
-        func range(_ r: NSRange) -> NSTextRange? {
-            guard let start = content.location(content.documentRange.location, offsetBy: r.location),
-                  let end = content.location(start, offsetBy: r.length) else { return nil }
-            return NSTextRange(location: start, end: end)
-        }
         let added = MacTokens.calloutNS("success").withAlphaComponent(0.16)
         let removed = MacTokens.calloutNS("failure").withAlphaComponent(0.14)
-        for r in diff.added { if let t = range(r) { layout.addRenderingAttribute(.backgroundColor, value: added, for: t) } }
-        for r in diff.removed {
-            guard let t = range(r) else { continue }
-            layout.addRenderingAttribute(.backgroundColor, value: removed, for: t)
-            layout.addRenderingAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, for: t)
-            layout.addRenderingAttribute(.foregroundColor, value: MacTokens.ns(.textSecondary), for: t)
-        }
+        context.coordinator.styler.overlays =
+            diff.added.map { ($0, [.backgroundColor: added]) }
+            + diff.removed.map { ($0, [.backgroundColor: removed, .foregroundColor: MacTokens.ns(.textSecondary),
+                                       .strikethroughStyle: NSUnderlineStyle.single.rawValue]) }
+        text.string = diff.text
         scroll.contentView.scroll(to: .zero)
     }
 }

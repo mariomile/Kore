@@ -233,7 +233,6 @@ struct CanvasPage: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 MacTokens.surfaceApp
-                DotGrid(zoom: zoom * pinch, offset: CGSize(width: offset.width + pan.width, height: offset.height + pan.height))
                 if let document {
                     board(document)
                         .scaleEffect(zoom * pinch, anchor: .topLeading)
@@ -242,7 +241,6 @@ struct CanvasPage: View {
                     EmptyState(icon: "AlertTriangle", title: "Can't read this canvas", detail: "The file isn't JSON Canvas.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                header.padding(MacTokens.space3)
             }
             .clipped()
             .contentShape(Rectangle())
@@ -256,15 +254,6 @@ struct CanvasPage: View {
         }
         .task(id: path) { load() }
         .onChange(of: store.revision) { load() }
-    }
-
-    private var header: some View {
-        Text(CanvasDocument.displayName(path))
-            .font(MacTokens.font(MacTokens.textSm, .semibold))
-            .foregroundStyle(MacTokens.text)
-            .padding(.horizontal, MacTokens.space3)
-            .frame(height: 32)
-            .background(Capsule().fill(MacTokens.surface).shadow(color: .black.opacity(0.06), radius: 2, y: 1))
     }
 
     private func zoomBox(_ size: CGSize) -> some View {
@@ -381,14 +370,14 @@ struct CanvasPage: View {
     private func fit(_ size: CGSize) {
         guard let bounds = document?.bounds, size.width > 0 else { return }
         fitted = true
-        let padded = bounds.insetBy(dx: -48, dy: -64)
+        let padded = bounds.insetBy(dx: -48, dy: -48)
         zoom = min(1, max(0.1, min(size.width / padded.width, size.height / padded.height)))
         offset = CGSize(width: (size.width - bounds.width * zoom) / 2 - bounds.minX * zoom,
                         height: (size.height - bounds.height * zoom) / 2 - bounds.minY * zoom)
     }
 
     private func zoom(by factor: CGFloat, around center: CGPoint) {
-        let next = min(4, max(0.1, zoom * factor))
+        let next = min(2.5, max(0.1, zoom * factor))
         let scale = next / zoom
         offset = CGSize(width: center.x - (center.x - offset.width) * scale, height: center.y - (center.y - offset.height) * scale)
         zoom = next
@@ -439,31 +428,6 @@ enum CanvasEdit {
 }
 
 /// The board's dots, spaced 24 at 100%, moving with the board.
-private struct DotGrid: View {
-    let zoom: CGFloat
-    let offset: CGSize
-
-    var body: some View {
-        Canvas { context, size in
-            let step = 24 * zoom
-            guard step >= 6 else { return }
-            let dot = MacTokens.textMuted.opacity(0.25)
-            var x = offset.width.truncatingRemainder(dividingBy: step)
-            if x < 0 { x += step }
-            while x < size.width {
-                var y = offset.height.truncatingRemainder(dividingBy: step)
-                if y < 0 { y += step }
-                while y < size.height {
-                    context.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dot))
-                    y += step
-                }
-                x += step
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 /// One node (canvas-card.tsx): a group's outline and label, a text card's
 /// Markdown, a note's title and first lines, a link's host.
 private struct CanvasCardView: View {

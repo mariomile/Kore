@@ -28,6 +28,7 @@ struct Sidebar: View {
                     types
                     folders
                     tagShelf
+                    LibraryShelf()
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, MacTokens.space2)

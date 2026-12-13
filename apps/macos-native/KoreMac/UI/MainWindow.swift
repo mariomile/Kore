@@ -55,6 +55,7 @@ struct MainWindow: View {
         .animation(MacTokens.swift, value: session.showsSidebar)
         .animation(MacTokens.swift, value: session.showsInspector)
         .animation(MacTokens.swift, value: session.showsQuickOpen)
+        .sheet(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .navigationTitle(session.vaultName)
     }
 }
@@ -127,6 +128,8 @@ struct PageView: View {
         case .canvases: CanvasesPage()
         case .canvas(let path): CanvasPage(path: path).id(path)
         case .memory: MemoryPage()
+        case .file(let path): FilePage(path: path).id(path)
+        case .library(let root, let path): LibraryFilePage(root: root, path: path).id(root + ":" + path)
         }
     }
 }

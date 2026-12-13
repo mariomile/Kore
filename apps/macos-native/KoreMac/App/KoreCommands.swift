@@ -29,6 +29,9 @@ struct KoreCommands: Commands {
             Button("Previous Day") { session.stepDay(-1) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             Button("Next Day") { session.stepDay(1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
         }
+        CommandGroup(replacing: .help) {
+            Button("What’s New in Kore") { session.showsWhatsNew = true }
+        }
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
             Button("Toggle Context Panel") { session.showsInspector.toggle() }.keyboardShortcut("i", modifiers: [.command, .option])

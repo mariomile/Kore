@@ -109,7 +109,7 @@ private struct DailyNotesSettings: View {
                 SettingsNote("Open a vault to set where its daily notes live.")
             }
         }
-        .task(id: session.vaultID) {
+        .task(id: session.store?.vaultID) {
             guard let store = session.store else { return }
             folder = store.daily.folder
             format = store.daily.format

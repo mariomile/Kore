@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.213.0
+
+- Shipped #955 fewer scroll/typing stalls in long notes and photo-heavy pages.
+
 ## 2026-12-13 — 0.212.0
 
 - Shipped #995 While you were away from last write, bookkeeping excluded, per-agent Undo.

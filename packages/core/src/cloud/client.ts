@@ -59,6 +59,8 @@ export interface CloudChange {
   why?: string | null
   /** When Kore Cloud stored the write (its clock), ISO. */
   updatedAt?: string
+  /** A deletion that is half of a move: where the note went (Worker 0.8.7). */
+  movedTo?: string | null
 }
 
 /** A page of the change feed after a cursor. */
@@ -162,6 +164,8 @@ export interface CloudFileChange {
   version: number
   seq: number
   author: string | null
+  /** A deletion that is half of a move: where the file went (Worker 0.8.7). */
+  movedTo?: string | null
 }
 
 export interface CloudFileChangePage {

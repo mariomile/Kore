@@ -30,8 +30,8 @@ function loadedSelectors(): string[] {
       if (rule instanceof CSSStyleRule) {
         selectors.push(rule.selectorText)
       }
-      if ('cssRules' in rule) {
-        walk((rule as CSSGroupingRule).cssRules)
+      if (rule instanceof CSSGroupingRule) {
+        walk(rule.cssRules)
       }
     }
   }

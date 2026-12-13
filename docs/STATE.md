@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-14 — 0.218.0
+
+- Shipped #1009 Disconnect device from Kore Cloud (Worker 0.8.8).
+
 ## 2026-12-13 — 0.217.0
 
 - Shipped #1007 On this day + Incoming backlinks start collapsed.

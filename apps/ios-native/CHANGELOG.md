@@ -15,6 +15,8 @@ words for the person using the app: what they can now do, what works better.
 - Versions: in a note's menu, every version Kore Cloud keeps, by day, with who wrote it (this iPhone, the Mac, Claude). Tap one to read it with what changed marked, then Restore it or go back. Restoring makes a new version, so nothing is lost.
 - Recently deleted, on the Notes home: notes deleted on any device or by an agent, kept for 12 months. One tap brings a note back where it was.
 
+- On this day and Incoming backlinks start closed, as Kore on the Mac: tap the header to open them, and they stay open until you quit the app.
+
 ### Faster
 - Notes open in about half the time: a 20 KB note in about 115 ms, a 300 KB one in about 300 ms instead of almost a second.
 - Search shows results as you type, with no wait, and the related notes arrive alongside them.

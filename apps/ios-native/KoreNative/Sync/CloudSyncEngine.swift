@@ -52,6 +52,9 @@ actor CloudSyncEngine {
     private let vault: Vault
     private let state: CloudSyncState
     private var pending: [String: Pending] = [:]
+    /// Why this app wrote a note (a restore), by path: sent with the note's
+    /// next push, so Kore Cloud keeps the text it replaces, then forgotten.
+    private var reasons: [String: String] = [:]
     /// The user's yes, scoped to the pause they saw: the incoming wipe, or
     /// the outgoing deletions of exactly the paths listed.
     private var confirmIncoming = false
@@ -193,6 +196,8 @@ actor CloudSyncEngine {
                 return base.map { CloudWrite(path: path, source: nil, baseVersion: $0.version, purge: true) }
             }
             if let base, NoteMerge.same(base.source, source) {
+                // Nothing to send, so no reason to carry to a later write.
+                reasons[path] = nil
                 // An echo of a write that already agrees: learn its mtime.
                 if let modifiedMs, modifiedMs != base.modifiedMs { state.remember(path, modifiedMs: modifiedMs) }
                 return nil
@@ -307,7 +312,11 @@ actor CloudSyncEngine {
             var retries: [CloudWrite] = []
             for start in stride(from: 0, to: writes.count, by: CloudClient.pushBatch) {
                 try Task.checkCancellation()
-                let batch = Array(writes[start..<min(start + CloudClient.pushBatch, writes.count)])
+                let batch = writes[start..<min(start + CloudClient.pushBatch, writes.count)].map { write -> CloudWrite in
+                    var write = write
+                    if write.source != nil { write.why = reasons[write.path] }
+                    return write
+                }
                 let response = try await cloud.push(batch, confirmDeletions: confirm)
                 if let held = response.paused {
                     state.holdingDeletions = true
@@ -317,6 +326,7 @@ actor CloudSyncEngine {
                     paused = .outgoing(deleted: held.deleted, tracked: held.tracked, paths: paths)
                 }
                 for (write, result) in zip(batch, response.results) {
+                    if case .conflict = result {} else { reasons[write.path] = nil }
                     if let retry = try settle(write, result) { retries.append(retry) }
                 }
             }
@@ -324,6 +334,12 @@ actor CloudSyncEngine {
             round += 1
         }
         for write in writes { pending[write.path] = .local }
+    }
+
+    /// Says why this app is about to write a note (a restore), before writing
+    /// it: its next push carries the reason.
+    func noteReason(_ path: String, why: String) {
+        reasons[path] = why
     }
 
     /// The agents' writes pulled since the last call.

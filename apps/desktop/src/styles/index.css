@@ -1456,6 +1456,28 @@ html:root {
   opacity: 0;
 }
 
+/* A page coming on screen in a pane (routing/page-entrance.ts): drawn on the
+   frame of the click, it settles in from a softer start, so nothing waits on
+   the motion. Opacity only, which the compositor runs. A note page that shows
+   after the click, held back until whole, settles in when it does. */
+[data-page-enter='a'],
+.kore-note-entrance:not([data-note-arriving]) {
+  animation: kore-page-enter-a var(--duration-base) var(--ease-swift);
+}
+[data-page-enter='b'] {
+  animation: kore-page-enter-b var(--duration-base) var(--ease-swift);
+}
+@keyframes kore-page-enter-a {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes kore-page-enter-b {
+  from {
+    opacity: 0.4;
+  }
+}
+
 /* AppBootScreen's gem: a slow opacity breathe so the splash says "working"
    without a rectangular sheen clipping the transparent mark. */
 .kore-boot-mark img {

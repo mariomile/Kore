@@ -10,6 +10,8 @@ final class LinkPeek {
     private var popover: NSPopover?
     private var watch: Timer?
     private var linkOnScreen: NSRect = .zero
+    /// CI screenshots keep the card up with no pointer on it.
+    var holdOpen = false
 
     func show(_ target: String?, at rect: NSRect, in view: NSView) {
         // Leaving the link doesn't close the card at once: the pointer may be
@@ -43,6 +45,7 @@ final class LinkPeek {
 
     private func closeIfAway() {
         guard let popover, popover.isShown else { close(); return }
+        if holdOpen { return }
         let mouse = NSEvent.mouseLocation
         let card = popover.contentViewController?.view.window?.frame ?? .zero
         if !card.insetBy(dx: -8, dy: -8).contains(mouse) && !linkOnScreen.insetBy(dx: -4, dy: -4).contains(mouse) { close() }

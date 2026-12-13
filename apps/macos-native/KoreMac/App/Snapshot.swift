@@ -143,9 +143,11 @@ extension MacSession {
                     }
                     if let (target, range) = found {
                         let screen = text.firstRect(forCharacterRange: range, actualRange: nil)
+                        LinkPeek.shared.holdOpen = true
                         LinkPeek.shared.show(target, at: text.convert(window.convertFromScreen(screen), from: nil), in: text)
                         try? await Task.sleep(for: .milliseconds(900))
                         Self.capture(region: window.frame, to: dir.appendingPathComponent("\(mode)-linkpeek.png"))
+                        LinkPeek.shared.holdOpen = false
                         LinkPeek.shared.close()
                     }
                 }

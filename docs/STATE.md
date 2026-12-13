@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-13 — 0.212.0
+
+- Shipped #995 While you were away from last write, bookkeeping excluded, per-agent Undo.
+
 ## 2026-12-13 — 0.211.0
 
 - Shipped #993 agent history names Claude (MCP scheduled runs, git commits).

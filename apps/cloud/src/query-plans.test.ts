@@ -7,8 +7,8 @@ import { NoteStore } from './store'
 import { callTool } from './tools'
 
 /**
- * D1 bills and caps rows read, so the queries an agent session, a push with
- * deletions or the Settings poll runs must use an index or a counter, never
+ * D1 bills and caps rows read, so the queries an agent session, a pull, a push
+ * with deletions or the Settings poll runs must use an index or a counter, never
  * walk a table: a full scan per `vault_guide` took Kore Cloud past the free
  * plan's daily cap. This runs those paths over SQLite with no planner
  * statistics (as a fresh D1 database has) and asks the planner how it ran
@@ -60,6 +60,8 @@ describe('frequent queries', () => {
     await store.deletionPressure(60 * 60_000)
     await files.deletionPressure(60 * 60_000)
     await devices()
+    await store.changes(0, 100)
+    await files.changes(0, 100)
     fake.sqlite.prepare = prepare
 
     const reads = [...new Set(executed)].filter((sql) => /^\s*SELECT/i.test(sql))

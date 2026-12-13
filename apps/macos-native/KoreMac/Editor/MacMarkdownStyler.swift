@@ -9,7 +9,9 @@ import AppKit
 ///
 /// Speed: a keystroke restyles only its own paragraph and its neighbours;
 /// an edit that can open or close a block (a fence, the frontmatter)
-/// restyles the note.
+/// restyles the note. A whole-note style does the first screens at once and
+/// the rest in small slices on the next turns of the run loop, so a long
+/// note opens in the time of a short one.
 final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The caret's offset; its line shows its Markdown. Nil: the note reads clean.
     var caret: Int?
@@ -25,6 +27,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private var fences: [NSRange] = []
     private var frontmatter: NSRange?
+    /// Where the unstyled rest of the note starts, while slices remain.
+    private var tail: Int?
+    private weak var tailStorage: NSTextStorage?
+    private var tailRun = 0
+    /// Characters styled at once on a whole-note style, then per slice.
+    static let firstChars = 12_000, sliceChars = 6_000
 
     // MARK: Attributes
 
@@ -79,6 +87,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
         shiftBlocks(at: editedRange.location, by: delta)
+        if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
         var range = lines
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
@@ -89,7 +98,35 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
         fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
-        style(storage, in: NSRange(location: 0, length: text.length))
+        let head = Self.paragraphEnd(after: Self.firstChars, in: text)
+        style(storage, in: NSRange(location: 0, length: head))
+        tailRun += 1
+        tail = head < text.length ? head : nil
+        tailStorage = storage
+        if tail != nil { scheduleTail(tailRun) }
+    }
+
+    private static func paragraphEnd(after offset: Int, in text: NSString) -> Int {
+        guard offset < text.length else { return text.length }
+        return NSMaxRange(text.paragraphRange(for: NSRange(location: offset, length: 0)))
+    }
+
+    private func scheduleTail(_ run: Int) {
+        DispatchQueue.main.async { [weak self] in self?.styleTail(run) }
+    }
+
+    /// One slice of the rest of the note; the next waits for the run loop,
+    /// so typing and scrolling stay in front.
+    private func styleTail(_ run: Int) {
+        guard run == tailRun, let from = tail, let storage = tailStorage else { return }
+        let text = storage.string as NSString
+        guard from < text.length else { tail = nil; return }
+        let end = Self.paragraphEnd(after: from + Self.sliceChars, in: text)
+        storage.beginEditing()
+        style(storage, in: NSRange(location: from, length: end - from))
+        storage.endEditing()
+        tail = end < (storage.string as NSString).length ? end : nil
+        if tail != nil { scheduleTail(run) }
     }
 
     /// The caret moved: restyle the line it left and the one it entered.

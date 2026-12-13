@@ -23,7 +23,7 @@ struct MainWindow: View {
             VStack(spacing: 0) {
                 TabStrip()
                     .frame(height: MacTokens.titleBar)
-                PageView(route: session.route)
+                TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(MacTokens.surface)
                     .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
@@ -110,6 +110,37 @@ struct TrafficLights: NSViewRepresentable {
 }
 
 /// The page for a route.
+/// The pages of the last few tabs stay built, only the front one shown: a
+/// tab switch flips which one is visible instead of building its page
+/// again (Tauri keeps its recent tabs mounted the same way).
+private struct TabPages: View {
+    @Environment(MacSession.self) private var session
+    /// Most recent first; the tabs whose pages are kept.
+    @State private var kept: [MacTab.ID] = []
+    private static let keep = 4
+
+    var body: some View {
+        let front = session.tabs[session.active].id
+        ZStack {
+            ForEach(session.tabs) { tab in
+                if tab.id == front || kept.contains(tab.id) {
+                    let shown = tab.id == front
+                    PageView(route: tab.route)
+                        .opacity(shown ? 1 : 0)
+                        .allowsHitTesting(shown)
+                        .accessibilityHidden(!shown)
+                        .zIndex(shown ? 1 : 0)
+                }
+            }
+        }
+        .onChange(of: front, initial: true) { old, id in
+            // Keys never go on into a tab that is out of sight.
+            if old != id { NSApp.keyWindow?.makeFirstResponder(nil) }
+            kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
+        }
+    }
+}
+
 struct PageView: View {
     let route: MacRoute
 

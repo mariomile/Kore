@@ -177,8 +177,22 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         dirty = true
         scheduleSave()
-        if let text = textView?.string { onText(text) }
+        scheduleText()
         slash.update()
+    }
+
+    /// The page's copy of the text (outline, words, the title row) follows
+    /// typing a beat behind: copying a long note and reading it again on
+    /// every key is what made keys slow there.
+    private var textUpdate: DispatchWorkItem?
+    private func scheduleText() {
+        textUpdate?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let text = self.textView?.string else { return }
+            self.onText(text)
+        }
+        textUpdate = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {

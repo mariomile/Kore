@@ -21,10 +21,19 @@ struct DailyPage: View {
                   onCreated: { store.noteChangedOnDisk($0) })
             .id(path)
             .overlay(alignment: .topTrailing) {
-                DatePill(day: day)
+                DatePill(day: day) { session.showsMonth = true }
                     .padding(.top, MacTokens.space3)
                     .padding(.trailing, MacTokens.space5)
             }
+            // Pinch in (or the month button): the month grows out of the day.
+            .background(Pinch { opened in if !opened { session.showsMonth = true } })
+            .overlay {
+                if session.showsMonth {
+                    MonthZoom(origin: day) { session.showsMonth = false }
+                        .transition(.scale(scale: 1.04).combined(with: .opacity))
+                }
+            }
+            .animation(MacTokens.swift, value: session.showsMonth)
     }
 }
 
@@ -61,41 +70,36 @@ struct DayHeader: View {
     }
 }
 
-/// The floating date pill (daily-date-pill.tsx): previous day, the day, next day.
+/// The floating date pill (daily-date-pill.tsx): the month view's way in
+/// for a mouse (a trackpad pinches in), then previous day, the day, next day.
 private struct DatePill: View {
     let day: Date
+    let openMonth: () -> Void
     @Environment(MacSession.self) private var session
 
     var body: some View {
-        HStack(spacing: 0) {
-            step("ChevronLeft", "Previous day  ⌥⌘←", by: -1)
-            Button { session.go(.today) } label: {
-                Text(day.formatted(.dateTime.month(.abbreviated).day()))
-                    .font(MacTokens.font(MacTokens.textSm))
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space1)
+        HStack(spacing: 6) {
+            Button(action: openMonth) {
+                KoreIcon(name: "Calendar", size: 14)
+                    .foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Jump to today  ⌘D")
-            step("ChevronRight", "Next day  ⌥⌘→", by: 1)
+            .help("Month view · pinch in")
+            .padding(2)
+            .background(Capsule().fill(MacTokens.surface))
+            .overlay(Capsule().strokeBorder(MacTokens.border))
+            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+            PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
+                       labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
+                       previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",
+                       onPrevious: { step(-1) }, onNext: { step(1) })
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface))
-        .overlay(Capsule().strokeBorder(MacTokens.border))
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
     }
 
-    private func step(_ icon: String, _ help: String, by days: Int) -> some View {
-        Button {
-            let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
-            session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
-        } label: {
-            KoreIcon(name: icon, size: 14)
-                .foregroundStyle(MacTokens.textMuted)
-                .frame(width: 26, height: 26)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+    private func step(_ days: Int) {
+        let next = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day
+        session.go(Calendar.current.isDateInToday(next) ? .today : .day(next))
     }
 }

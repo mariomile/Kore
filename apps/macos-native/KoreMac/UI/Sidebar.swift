@@ -37,6 +37,17 @@ struct Sidebar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
+            if let reading = store.firstReadShown {
+                // The first read of a big vault: lists still filling never read as frozen.
+                HStack(spacing: MacTokens.space2) {
+                    Circle().fill(MacTokens.accent).frame(width: 6, height: 6)
+                    Text(reading.label).font(MacTokens.font(MacTokens.textXs, .medium)).monospacedDigit()
+                        .foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                }
+                .padding(.horizontal, MacTokens.space5)
+                .padding(.bottom, MacTokens.space2)
+                .transition(.opacity)
+            }
             VaultFooter()
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)

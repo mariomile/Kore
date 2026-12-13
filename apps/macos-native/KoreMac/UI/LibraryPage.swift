@@ -123,7 +123,8 @@ struct LibraryShelf: View {
     @State private var roots: [Library.Root] = []
 
     var body: some View {
-        Group {
+        // A stack, never an empty Group: a Group with no child never runs its task.
+        VStack(alignment: .leading, spacing: 0) {
             if !roots.isEmpty {
                 Shelf(title: "Library") {
                     ForEach(roots) { root in
@@ -161,7 +162,7 @@ private struct LibraryFolder: View {
         }
         .help(dir.isEmpty ? root.url.path : dir)
         if open {
-            Group {
+            VStack(alignment: .leading, spacing: 1) {
                 switch level {
                 case .none: EmptyView()
                 case .some(.none): note("This folder couldn’t be opened")

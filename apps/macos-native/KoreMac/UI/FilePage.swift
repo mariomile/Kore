@@ -20,6 +20,7 @@ struct FilePage: View {
             HStack(spacing: MacTokens.space3) {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                     Text(title).font(MacTokens.font(MacTokens.textBase, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
+                        .layoutPriority(1)
                     Text(path).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: MacTokens.space3)
@@ -127,15 +128,20 @@ private struct PDFViewer: NSViewRepresentable {
 /// with no base URL, and a content rule blocks any request it makes.
 private struct SandboxedPage: NSViewRepresentable {
     let url: URL
-    private static let rules = #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}]"#
+    /// Every load but the page's own document is blocked: no images, scripts,
+    /// fonts, fetches or sockets from anywhere.
+    private static let rules = #"[{"trigger":{"url-filter":".*","resource-type":["image","style-sheet","script","font","raw","svg-document","media","popup","ping","fetch","websocket","other"]},"action":{"type":"block"}}]"#
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: config)
-        view.setValue(false, forKey: "drawsBackground")
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = .white
         let html = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-block-all", encodedContentRuleList: Self.rules) { list, _ in
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kore-sandbox", encodedContentRuleList: Self.rules) { list, _ in
             if let list { view.configuration.userContentController.add(list) }
             view.loadHTMLString(html, baseURL: nil)
         }
@@ -143,6 +149,13 @@ private struct SandboxedPage: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {}
+
+    /// The page stays the page: a link it follows opens nowhere.
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
+        }
+    }
 }
 
 private struct HTMLSource: View {

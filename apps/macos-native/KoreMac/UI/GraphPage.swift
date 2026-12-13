@@ -163,11 +163,13 @@ struct GraphMap: Sendable {
     var edges: [(Int, Int)]
     /// Links counted one way each, as Tauri's header counts them.
     var links = 0
+    /// How many notes link to each node (Insights' most linked).
+    var incoming: [Int] = []
 
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
     private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)"#)
 
-    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault) -> GraphMap {
+    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault, layout laysOut: Bool = true) -> GraphMap {
         var index: [String: Int] = [:]
         for (i, note) in notes.enumerated() {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
@@ -197,8 +199,10 @@ struct GraphMap: Sendable {
             }
         }
         for (a, b) in edges { nodes[a].degree += 1; nodes[b].degree += 1 }
-        layout(&nodes, edges)
-        return GraphMap(nodes: nodes, edges: edges, links: directed.count)
+        var incoming = Array(repeating: 0, count: nodes.count)
+        for pair in directed { incoming[Int(pair & 0xFFFF_FFFF)] += 1 }
+        if laysOut { layout(&nodes, edges) }
+        return GraphMap(nodes: nodes, edges: edges, links: directed.count, incoming: incoming)
     }
 
     /// Fruchterman–Reingold from a sunflower start, in the unit square; a

@@ -39,7 +39,7 @@ struct ContextRail: View {
             }
         case .chat:
             ChatRail()
-        case .tasks, .graph, .canvases, .canvas, .memory, .file, .library:
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .file, .library:
             RailEmpty(icon: "Info", title: "Details", detail: "Open a note to see its details here.")
         }
     }
@@ -125,6 +125,8 @@ private struct DayRail: View {
                 DayCalendar(day: day)
                 WeekCard(week: IsoWeek(date: day))
                     .padding(.horizontal, MacTokens.space2)
+                DayEventsSection(day: day)
+                OnThisDaySection(day: day)
                 if let note = store.notes.first(where: { $0.path == store.daily.path(for: day) }) {
                     NoteHistorySection(path: note.path)
                     NoteActions(note: note)
@@ -162,6 +164,95 @@ private struct FolderRail: View {
             .padding(.bottom, MacTokens.space4)
         }
         .scrollIndicators(.never)
+    }
+}
+
+/// "On this day" (on-this-day-section.tsx): notes created that day, then
+/// each earlier year with its daily note as a card (the words written, not
+/// just a date) and the notes made that day. Nothing when the vault has
+/// nothing for the day: an empty box would only advertise a gap.
+private struct OnThisDaySection: View {
+    let day: Date
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @State private var found = OnThisDay()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !found.isEmpty {
+                RailSection(title: "On this day") {
+                    VStack(alignment: .leading, spacing: MacTokens.space4) {
+                        if !found.made.isEmpty {
+                            group("Created this day", nil) { rows(found.made) }
+                        }
+                        ForEach(found.years, id: \.year) { entry in
+                            group(Self.yearsAgo(Calendar.current.component(.year, from: day) - entry.year), detail(entry.year)) {
+                                if let daily = entry.daily {
+                                    DailyCard(text: entry.excerpt.isEmpty ? daily.preview : entry.excerpt) { session.go(.day(Self.date(of: daily, in: store) ?? day)) }
+                                }
+                                rows(entry.made)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: "\(day.timeIntervalSince1970)-\(store.revision)") { found = await store.onThisDay(day) }
+    }
+
+    static func yearsAgo(_ years: Int) -> String { years == 1 ? "1 year ago" : "\(years) years ago" }
+
+    static func date(of note: NoteSummary, in store: VaultStore) -> Date? { store.daily.date(of: note.path) }
+
+    private func detail(_ year: Int) -> String? {
+        var c = Calendar.current.dateComponents([.month, .day], from: day)
+        c.year = year
+        return Calendar.current.date(from: c)?.formatted(.dateTime.weekday(.abbreviated).year().locale(Locale(identifier: "en_US")))
+    }
+
+    private func group<Content: View>(_ label: String, _ detail: String?, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                Spacer(minLength: MacTokens.space2)
+                if let detail { Text(detail).monospacedDigit() }
+            }
+            .font(MacTokens.font(MacTokens.text2xs, .medium))
+            .foregroundStyle(MacTokens.textMuted)
+            .padding(.bottom, 2)
+            content()
+        }
+    }
+
+    private func rows(_ notes: [NoteSummary]) -> some View {
+        ForEach(notes) { note in
+            RailRow(title: note.displayTitle) { session.go(.note(note.path)) }
+        }
+    }
+
+    private struct DailyCard: View {
+        let text: String
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Text(text)
+                    .font(MacTokens.font(MacTokens.textXs))
+                    .foregroundStyle(MacTokens.textSecondary)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, MacTokens.space3)
+                    .padding(.vertical, MacTokens.space2)
+                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
+                        .fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .padding(.bottom, MacTokens.space1)
+        }
     }
 }
 

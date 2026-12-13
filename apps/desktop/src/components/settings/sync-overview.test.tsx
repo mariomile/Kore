@@ -114,6 +114,15 @@ describe('SyncDeviceList', () => {
     await page.getByRole('button', { name: 'Add iPhone' }).click()
     expect(add).toHaveBeenCalledOnce()
   })
+
+  it('disconnects another device from its menu, never this one', async () => {
+    const remove = vi.fn()
+    await render(<SyncDeviceList devices={devices} onRemove={remove} />)
+    expect(page.getByRole('button', { name: 'MacBook Pro options' }).elements()).toHaveLength(0)
+    await page.getByRole('button', { name: 'iPhone options' }).click()
+    await page.getByRole('menuitem', { name: 'Disconnect' }).click()
+    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', name: 'iPhone' }))
+  })
 })
 
 describe('SyncStorageMeter', () => {

@@ -250,6 +250,28 @@ struct NotesHomeList: View {
                 }
             }
             .padding(.bottom, Tokens.space6)
+            // Every type not pinned (Kore #988): a type made on the Mac shows
+            // here on its own, since pins live in `.kore.json`, which Kore
+            // Cloud does not carry. Pinning one moves it up; none left, no card.
+            let types = store.types.filter { !store.isPinned(type: $0.key) }
+            if !types.isEmpty {
+                SectionTitle(text: "Types")
+                    .padding(.leading, Tokens.sectionInset)
+                    .padding(.bottom, Tokens.space1)
+                Card {
+                    ForEach(types, id: \.key) { type in
+                        PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name,
+                                 detail: noteCountLabel(store.notes(ofType: type.key).count)) {
+                            open(VaultPin(kind: .type, target: type.key))
+                        }
+                        .contextMenu {
+                            Button { store.togglePin(VaultPin(kind: .type, target: type.key)) } label: { Label("Pin to Notes", image: "Pin") }
+                        }
+                    }
+                }
+                .padding(.bottom, Tokens.space6)
+                .accessibilityIdentifier("home-types")
+            }
             Card {
                 PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), muted: true, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", muted: true, action: canvases)

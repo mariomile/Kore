@@ -5,6 +5,8 @@ import SwiftUI
 /// rail's toggle at the far end.
 struct TabStrip: View {
     @Environment(MacSession.self) private var session
+    /// The front tab's pill glides to the tab brought forward.
+    @Namespace private var front
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
@@ -16,11 +18,14 @@ struct TabStrip: View {
             ScrollView(.horizontal) {
                 HStack(spacing: MacTokens.space1) {
                     ForEach(session.tabs) { tab in
-                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id)
+                        TabPill(tab: tab, active: tab.id == session.tabs[session.active].id, front: front)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                     StripButton(icon: "Plus", help: "New tab  ⌘T") { session.newTab() }
                 }
                 .padding(.horizontal, MacTokens.space1)
+                .animation(MacTokens.swift, value: session.active)
+                .animation(MacTokens.swift, value: session.tabs.map(\.id))
             }
             .scrollIndicators(.never)
             Spacer(minLength: 0)
@@ -45,11 +50,11 @@ struct StripButton: View {
                 .scaleEffect(x: mirrored ? -1 : 1)
                 .foregroundStyle(enabled ? MacTokens.textSecondary : MacTokens.textMuted.opacity(0.6))
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(hovering && enabled && !MacGlass.on ? MacTokens.surfaceHover : .clear))
+                .background(Circle().fill(hovering && enabled && !MacGlass.on ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .koreGlass(Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePress())
         .onHover { hovering = $0 }
         .help(help)
     }
@@ -59,6 +64,7 @@ struct StripButton: View {
 private struct TabPill: View {
     let tab: MacTab
     let active: Bool
+    let front: Namespace.ID
     @Environment(MacSession.self) private var session
     @State private var hovering = false
 
@@ -83,8 +89,16 @@ private struct TabPill: View {
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, MacTokens.space2)
         .frame(width: 128, height: 28)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-            .fill(MacGlass.on ? .clear : active ? MacTokens.surface : hovering ? MacTokens.surfaceHover : .clear))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+            if MacGlass.on {
+                Color.clear
+            } else if active {
+                shape.fill(MacTokens.surface).matchedGeometryEffect(id: "front", in: front)
+            } else {
+                shape.fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering)
+            }
+        }
         .modifier(TabGlass(active: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         .onTapGesture { session.select(tab.id) }

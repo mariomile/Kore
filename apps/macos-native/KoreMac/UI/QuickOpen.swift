@@ -11,6 +11,10 @@ struct QuickOpen: View {
     @State private var results: [NoteSummary] = []
     @State private var selected = 0
     @FocusState private var focused: Bool
+    /// The panel settles into place as it opens; typing works from the first frame.
+    @State private var lifted = false
+    /// The selection glides between rows under the arrow keys.
+    @Namespace private var selection
 
     var body: some View {
         GeometryReader { geo in
@@ -20,10 +24,12 @@ struct QuickOpen: View {
                     .onTapGesture { close() }
                 panel
                     .frame(width: min(896, geo.size.width - 128), height: min(500, geo.size.height - 120))
+                    .scaleEffect(lifted ? 1 : 0.97, anchor: .top)
+                    .offset(y: lifted ? 0 : -6)
                     .padding(.top, 82)
             }
         }
-        .onAppear { focused = true; refresh() }
+        .onAppear { focused = true; refresh(); withAnimation(MacTokens.swift) { lifted = true } }
         .onChange(of: query) { _, _ in selected = 0; refresh() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
@@ -82,13 +88,14 @@ struct QuickOpen: View {
                         .padding(.vertical, MacTokens.space2)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                        QuickRow(row: row, selected: i == selected)
+                        QuickRow(row: row, selected: i == selected, selection: selection)
                             .id(i)
                             .onTapGesture { selected = i; open() }
                     }
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.bottom, MacTokens.space2)
+                .animation(MacTokens.swift, value: selected)
             }
             .scrollIndicators(.never)
             .onChange(of: selected) { _, i in proxy.scrollTo(i) }
@@ -182,6 +189,7 @@ struct QuickOpen: View {
 private struct QuickRow: View {
     let row: QuickOpen.Row
     let selected: Bool
+    let selection: Namespace.ID
 
     /// A daily note reads as Kore's day label (`Sat, December 12th, 2026`).
     static func title(_ note: NoteSummary) -> String {
@@ -210,7 +218,12 @@ private struct QuickRow: View {
         }
         .padding(.horizontal, MacTokens.space3)
         .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(selected ? MacTokens.accentSoft : .clear))
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accentSoft)
+                    .matchedGeometryEffect(id: "selection", in: selection)
+            }
+        }
         .contentShape(Rectangle())
     }
 }

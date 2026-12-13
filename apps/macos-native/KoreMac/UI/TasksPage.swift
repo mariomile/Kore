@@ -83,6 +83,8 @@ struct TasksPage: View {
             .padding(.trailing, NotesTable.trailing)
             .padding(.bottom, MacTokens.space8)
             .frame(maxWidth: 880, alignment: .leading)
+            // A ticked task leaves and the rows below close the gap.
+            .animation(MacTokens.swift, value: (store.tasks ?? []).map(\.id))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) {
@@ -151,8 +153,8 @@ struct TasksPage: View {
         Task {
             _ = await store.toggle(task)
             try? await Task.sleep(for: .milliseconds(450))
-            ticking.remove(task.id)
             await store.loadTasks()
+            ticking.remove(task.id)
         }
     }
 }
@@ -224,14 +226,18 @@ struct TaskRow: View {
                 ZStack {
                     Circle().strokeBorder(done ? .clear : MacTokens.textSecondary, lineWidth: 1.25)
                     if done {
-                        Circle().fill(MacTokens.accentFill)
-                        KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent)
+                        // The tick lands: the disc fills and the check grows into it.
+                        ZStack {
+                            Circle().fill(MacTokens.accentFill)
+                            KoreIcon(name: "Check", size: 12).foregroundStyle(MacTokens.textOnAccent)
+                        }
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
                 .frame(width: 16, height: 16)
                 .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KorePress(scale: 0.88))
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             Text(Self.styled(task.words.isEmpty ? task.text : task.words, due: task.due))
                 .font(MacTokens.font(MacTokens.textSm))

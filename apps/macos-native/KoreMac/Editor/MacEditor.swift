@@ -239,7 +239,15 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
-    /// Writes now if anything is unsaved.
+    /// Saves run one after another off the main thread: typing never waits
+    /// for the disk.
+    private static let saves = DispatchQueue(label: "app.kore.native.mac.save", qos: .userInitiated)
+    /// Writes queued and not yet done.
+    private var saving = 0
+
+    /// Writes now if anything is unsaved. The text this write puts on disk is
+    /// the next write's base straight away, so writes in a row never read as
+    /// a conflict with each other.
     func flush() {
         pending?.cancel()
         pending = nil
@@ -247,23 +255,32 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         dirty = false
         // A daily note with nothing typed stays unwritten.
         if base.isEmpty && text.isEmpty { return }
-        Perf.shared.begin("save")
-        do {
-            switch try vault.save(text, to: path, base: base) {
-            case .saved:
-                base = text
-                modified = mtime()
-                onSaved(text)
-            case .conflictCopy(let name):
-                print("[kore-mac] conflict_copy \(name)")
-                // Theirs stays in the note; ours is in the copy. Show theirs.
-                reloadFromDisk()
+        let (vault, path, was, saved) = (vault, path, base, onSaved)
+        base = text
+        saving += 1
+        Self.saves.async {
+            let started = CACurrentMediaTime()
+            let result = Result { try vault.save(text, to: path, base: was) }
+            let ms = (CACurrentMediaTime() - started) * 1000
+            DispatchQueue.main.async { [weak self] in
+                Perf.shared.record("save", ms: ms)
+                self?.saving -= 1
+                switch result {
+                case .success(.saved):
+                    self?.modified = self?.mtime()
+                    saved(text)
+                case .success(.conflictCopy(let name)):
+                    print("[kore-mac] conflict_copy \(name)")
+                    // Theirs stays in the note; ours is in the copy. Show theirs.
+                    self?.base = was
+                    self?.reloadFromDisk()
+                case .failure(let error):
+                    print("[kore-mac] save_error \(error.localizedDescription)")
+                    self?.base = was
+                    self?.dirty = true
+                }
             }
-        } catch {
-            print("[kore-mac] save_error \(error.localizedDescription)")
-            dirty = true
         }
-        Perf.shared.end("save")
     }
 
     /// Replaces the whole text with `change(text)` as one undoable edit.
@@ -292,7 +309,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func stopWatching() { watch?.invalidate(); watch = nil }
 
     private func checkDisk() {
-        guard !dirty, pending == nil, let now = mtime(), now != modified else { return }
+        guard !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         reloadFromDisk()
     }
 

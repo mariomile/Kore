@@ -16,6 +16,12 @@ this way. Plain words for the person using the app.
 - Library in the sidebar: the skills, agents and memory files of Claude Code, Codex and your other coding agents, read-only.
 - The palette runs commands too: type > for Today, Tasks, Graph, Chat, Canvases, Memory, a new note or a new canvas.
 - What's new, from About Kore and the Help menu.
+- Insights: your totals, a writing heatmap, the most linked notes and your top types.
+- Pinch in on a daily note for the whole month: what you wrote, tasks done and notes made on each day.
+- A weekly note opens with its seven days as cards.
+- The day's side panel shows your calendar's meetings and On this day: the same date in past years and the notes you made on it.
+- Obsidian bases (.base files) open as database pages, with their saved views as tabs.
+- While Kore reads a big vault for the first time, the sidebar shows how far it got.
 
 ### Fixed
 - Kore never sends a deletion to Kore Cloud from a partial read of the vault.

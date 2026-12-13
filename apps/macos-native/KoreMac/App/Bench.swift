@@ -34,6 +34,9 @@ struct Bench {
         var bench = Bench(session: session, store: store, window: window)
         bench.record("startupList", listed)
         await bench.run()
+        for row in Perf.shared.summary().sorted(by: { $0.name < $1.name }) {
+            print("[kore-bench] perf \(row.name) n=\(row.count) median=\(String(format: "%.1f", row.median)) p95=\(String(format: "%.1f", row.p95))")
+        }
         let result: [String: Any] = [
             "notes": store.notes.count,
             "metrics": bench.samples.mapValues { values in ["median": Self.median(values), "p95": Self.percentile(values, 0.95), "values": values] },

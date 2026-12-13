@@ -6,9 +6,62 @@ import SwiftUI
 /// `data-accent` blocks, light and dark), and the note text size
 /// (`editorTextSize`: small 14, medium 16, large 18).
 enum KoreTheme: String, CaseIterable, Identifiable {
-    case system, light, dark
+    // Ordered as Tauri lists them: the OS default, then light to dark.
+    case system, light, ash, paper, dark, graphite, ink, space, midnight, codex
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
+
+    /// The glyph on its card (appearance-section.tsx THEME_OPTIONS).
+    var icon: String {
+        switch self {
+        case .system: "Monitor"
+        case .light: "Sun"
+        case .ash: "SunDim"
+        case .paper: "Notebook"
+        case .dark: "Sym-moon"
+        case .graphite, .codex: "Circle"
+        case .ink: "Book"
+        case .space: "Sparkles"
+        case .midnight: "Sym-moon-stars"
+        }
+    }
+
+    /// Light family or dark family; nil follows macOS.
+    var isDark: Bool? {
+        switch self {
+        case .system: nil
+        case .light, .ash, .paper: false
+        default: true
+        }
+    }
+
+    private static func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    /// What the variant changes on its family (colors.css `:root[data-theme]`).
+    var inks: [MacTokens.Ink: NSColor]? {
+        switch self {
+        case .system, .light, .dark: nil
+        case .ash: [.surface: Self.c(0xFFFFFF), .surfaceApp: Self.c(0xF6F6F7), .surfaceHover: Self.c(0x17171A, 0.05), .surfaceActive: Self.c(0x17171A, 0.08),
+                    .text: Self.c(0x17171A), .textSecondary: Self.c(0x5C5C63), .textMuted: Self.c(0x8C8C94)]
+        case .paper: [.surface: Self.c(0xFDFBF6), .surfaceApp: Self.c(0xFAF6ED), .surfaceHover: Self.c(0xD6C8AF, 0.28), .surfaceActive: Self.c(0xD6C8AF, 0.28),
+                      .text: Self.c(0x3C3527), .textSecondary: Self.c(0x7A6E5A), .textMuted: Self.c(0x978A73)]
+        case .graphite: [.surface: Self.c(0x1F1F1F), .surfaceApp: Self.c(0x171717), .surfaceHover: Self.c(0xFFFFFF, 0.055), .surfaceActive: Self.c(0xFFFFFF, 0.085),
+                         .text: Self.c(0xE8E8E8), .textSecondary: Self.c(0xA1A1A1), .textMuted: Self.c(0x6E6E6E)]
+        case .ink: [.surface: Self.c(0x201D19), .surfaceApp: Self.c(0x16130F), .surfaceHover: Self.c(0xF0E2C8, 0.06), .surfaceActive: Self.c(0xF0E2C8, 0.1),
+                    .text: Self.c(0xF0E6D4), .textSecondary: Self.c(0xB3A690), .textMuted: Self.c(0x7D7263)]
+        case .space: [.surface: Self.c(0x0B0A1F), .surfaceApp: Self.c(0x030014), .surfaceHover: Self.c(0x9465FF, 0.09), .surfaceActive: Self.c(0x9465FF, 0.14),
+                      .text: Self.c(0xF4F0FF), .textSecondary: Self.c(0xF4F0FF, 0.6), .textMuted: Self.c(0xF4F0FF, 0.38),
+                      // Space keeps its own purple unless another accent is chosen.
+                      .accent: Self.c(0x9465FF), .accentFill: Self.c(0x712FFF), .accentSoft: Self.c(0x712FFF, 0.28), .accentSoftText: Self.c(0xCFB8FF),
+                      .textOnAccent: Self.c(0xFFFFFF)]
+        case .midnight: [.surface: Self.c(0x0A0A0A), .surfaceApp: Self.c(0x000000), .surfaceHover: Self.c(0xFFFFFF, 0.06), .surfaceActive: Self.c(0xFFFFFF, 0.09),
+                         .text: Self.c(0xECECEC), .textSecondary: Self.c(0x9C9C9C), .textMuted: Self.c(0x6E6E6E)]
+        case .codex: [.surface: Self.c(0x060606), .surfaceApp: Self.c(0x060606), .surfaceHover: Self.c(0x1B1B1B), .surfaceActive: Self.c(0x1B1B1B),
+                      .text: Self.c(0xEDEDED), .textSecondary: Self.c(0x9E9E9E), .textMuted: Self.c(0x686868)]
+        }
+    }
 }
 
 enum KoreAccent: String, CaseIterable, Identifiable {
@@ -99,6 +152,8 @@ enum MacAppearance {
     static let spellKey = "kore.mac.spellCheck"
 
     /// Read on every colour resolve, so it is a plain static, not a lookup.
+    /// The colour scheme's own inks, read on every colour resolve.
+    nonisolated(unsafe) static var schemeInks = (KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system).inks
     nonisolated(unsafe) static var accent = KoreAccent(rawValue: UserDefaults.standard.string(forKey: accentKey) ?? "") ?? .indigo
     nonisolated(unsafe) static var textScale = (NoteTextSize(rawValue: UserDefaults.standard.string(forKey: textSizeKey) ?? "") ?? .medium).scale
     static var fullWidth: Bool { UserDefaults.standard.bool(forKey: fullWidthKey) }
@@ -107,11 +162,9 @@ enum MacAppearance {
     /// Puts the stored theme on the app (nil follows macOS).
     static func applyTheme() {
         let theme = KoreTheme(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .system
-        NSApp.appearance = switch theme {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
+        schemeInks = theme.inks
+        NSApp.appearance = theme.isDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
+        NotificationCenter.default.post(name: .koreAppearanceChanged, object: nil)
     }
 
     /// After an accent, size or width change the open pages draw again with

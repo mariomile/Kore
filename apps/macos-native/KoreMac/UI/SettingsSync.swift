@@ -1,0 +1,302 @@
+import AppKit
+import SwiftUI
+
+/// Settings > Sync (Tauri's sync-overview-section.tsx, kore-cloud-section.tsx,
+/// sync-section.tsx): the state at a glance and the way this vault syncs,
+/// Kore Cloud with its devices and space, then backups.
+struct SyncSettings: View {
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        SettingsSection("Status") {
+            VStack(alignment: .leading, spacing: MacTokens.space5) {
+                StatusHero(cloud: session.cloud)
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    Text("Sync with").font(MacTokens.font(13, .medium)).foregroundStyle(MacTokens.textMuted)
+                    HStack(spacing: MacTokens.space2) {
+                        MethodTile(name: "Kore Cloud", note: "Instant", icon: "Cloud", active: session.cloud?.connected == true)
+                        MethodTile(name: "GitHub", note: "In the Kore app", icon: "GithubMark", active: false, enabled: false)
+                        MethodTile(name: "iCloud Drive", note: "Off with Kore Cloud", icon: "ICloudMark", active: false, enabled: false)
+                    }
+                }
+            }
+            .padding(MacTokens.space4)
+        }
+        if let cloud = session.cloud {
+            KoreCloudSection(cloud: cloud)
+        } else {
+            SettingsSection("Kore Cloud") { SettingsNote("Open a vault to sync it.") }
+        }
+        BackupSection()
+    }
+}
+
+/// Tauri's SyncStatusHero: a round tone badge, the headline and one line.
+private struct StatusHero: View {
+    let cloud: KoreCloudSync?
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        let (icon, tone, headline, detail) = state
+        VStack(alignment: .leading, spacing: MacTokens.space3) {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    Circle().fill(tone.opacity(0.12))
+                    KoreIcon(name: icon, size: 20).foregroundStyle(tone)
+                }
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headline).font(MacTokens.font(15, .semibold)).foregroundStyle(MacTokens.text)
+                    Text(detail).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 2)
+            }
+            if let cloud, case .paused = cloud.status {
+                SettingsButton(title: "Delete them anyway", kind: .danger) { cloud.confirmDeletions() }
+                    .padding(.leading, 58)
+            }
+            if cloud?.status == .needsDeviceVault {
+                SettingsButton(title: "Open a vault on this Mac…") { session.chooseVault() }
+                    .padding(.leading, 58)
+            }
+        }
+    }
+
+    private var state: (String, Color, String, String) {
+        guard let cloud, cloud.connected else {
+            return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
+        }
+        if session.koreAppRunning {
+            return ("Cloud", MacTokens.textMuted, "Sync is on", "Kore is open and syncing this Mac, so this app waits for it to quit.")
+        }
+        switch cloud.status {
+        case .off: return ("CloudOff", MacTokens.textMuted, "Sync is off", "Your notes stay on this device. Pick a way to sync below.")
+        case .syncing: return ("Refresh", MacTokens.accent, "Syncing…", "\(cloud.notesInSync) notes in sync so far.")
+        case .synced(let at): return ("CheckCircle", MacTokens.success, "Everything is in sync", "\(cloud.notesInSync) notes, last synced \(RelativeDay.recency(at).lowercased()).")
+        case .needsDeviceVault: return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "This vault is in iCloud Drive, and Kore Cloud never syncs an iCloud folder. Open a folder on this Mac to sync it.")
+        case .offline: return ("CloudOff", MacTokens.textMuted, "Offline for now", "Your changes wait on this Mac and sync once it is back online.")
+        case .failed(let why): return ("AlertTriangle", MacTokens.warning, "Sync needs a look", "Kore Cloud answered with an error: \(why)")
+        case .paused(let held):
+            switch held {
+            case .incoming(let deleted, let tracked): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "Kore Cloud would delete \(deleted) of \(tracked) notes here. Nothing is deleted until you say so.")
+            case .outgoing(let deleted, let tracked, _): return ("AlertTriangle", MacTokens.warning, "Sync is paused", "This Mac would delete \(deleted) of \(tracked) notes in Kore Cloud. Nothing is deleted until you say so.")
+            }
+        }
+    }
+}
+
+/// Tauri's SyncMethodTiles tile: logo, name, a short note; the active one lit.
+private struct MethodTile: View {
+    let name: String
+    let note: String
+    let icon: String
+    let active: Bool
+    var enabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                Circle().fill(active ? MacTokens.accentFill : MacTokens.surfaceActive)
+                KoreIcon(name: icon, size: 18).foregroundStyle(active ? MacTokens.textOnAccent : MacTokens.text)
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(MacTokens.font(MacTokens.textSm, .semibold))
+                Text(active ? "On" : note).font(MacTokens.font(MacTokens.text2xs))
+                    .foregroundStyle(active ? MacTokens.accentSoftText.opacity(0.8) : MacTokens.textMuted)
+            }
+        }
+        .foregroundStyle(active ? MacTokens.accentSoftText : MacTokens.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(active ? MacTokens.accentSoft : MacTokens.surface))
+        .overlay(alignment: .topTrailing) {
+            if active { KoreIcon(name: "Check", size: 16).foregroundStyle(MacTokens.accent).padding(MacTokens.space3) }
+        }
+        .opacity(enabled || active ? 1 : 0.6)
+    }
+}
+
+/// Kore Cloud: pair with the pairing link, then the devices that sync and the space used.
+private struct KoreCloudSection: View {
+    let cloud: KoreCloudSync
+    @Environment(MacSession.self) private var session
+    @State private var link = ""
+    @State private var joining = false
+    @State private var problem: String?
+    @State private var devices: CloudDevices?
+
+    var body: some View {
+        SettingsSection("Kore Cloud") {
+            if cloud.connected {
+                SettingsField("Devices", "Every device that syncs this vault through your Kore Cloud.") {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let devices {
+                            ForEach(devices.devices) { device in DeviceRow(device: device, mine: device.id == cloud.access?.deviceId) }
+                        } else {
+                            Text("Loading…").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).frame(height: 44)
+                        }
+                    }
+                }
+                if let storage = devices?.storage { SpaceMeter(used: storage.usedBytes, limit: storage.limitBytes) }
+                LabeledRow("Kore Cloud", cloud.access.map { "Connected to \($0.host)" }) {
+                    HStack(spacing: MacTokens.space2) {
+                        SettingsButton(title: "Sync now", icon: "Refresh", disabled: session.koreAppRunning) { cloud.syncSoon(force: true) }
+                        SettingsButton(title: "Disconnect", kind: .danger) { cloud.disconnect() }
+                    }
+                }
+            } else {
+                SettingsField("Connect this Mac", "Paste the pairing link from Kore: Settings, Sync, Add iPhone, Copy link. It syncs this vault within seconds of every change.") {
+                    HStack(spacing: MacTokens.space2) {
+                        SettingsTextField(placeholder: "kore://pair?…", text: $link, mono: true, width: 320)
+                        SettingsButton(title: joining ? "Connecting…" : "Connect", kind: .primary, disabled: joining || link.isEmpty) { join() }
+                    }
+                    if let problem {
+                        Text(problem).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.destructive)
+                    }
+                }
+            }
+        }
+        .task(id: cloud.connected) {
+            guard cloud.connected else { devices = nil; return }
+            devices = try? await cloud.devices()
+        }
+    }
+
+    private func join() {
+        // Kore Cloud and iCloud Drive never carry the same vault (Mario, 2026-12-13).
+        if let id = session.store?.vaultID, KoreCloudSync.isICloud(id) {
+            problem = "This vault is in iCloud Drive. Kore Cloud syncs a folder on this Mac only: open one first."
+            return
+        }
+        joining = true
+        problem = nil
+        Task {
+            do {
+                try await cloud.connect(link: link)
+                link = ""
+                session.resumeCloud()
+            } catch {
+                problem = "That link did not work. Make a new one in Kore and paste it here."
+            }
+            joining = false
+        }
+    }
+}
+
+private struct DeviceRow: View {
+    let device: CloudDevice
+    let mine: Bool
+
+    var body: some View {
+        HStack(spacing: MacTokens.space3) {
+            KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 16).foregroundStyle(MacTokens.textSecondary)
+            Text(device.name).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Spacer()
+            Text(mine ? "This device" : device.lastSeen.map { "Seen \(RelativeDay.recency($0).lowercased())" } ?? "")
+                .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+/// Tauri's sync-storage-meter.tsx: how much of the free database is used.
+private struct SpaceMeter: View {
+    let used: Int
+    let limit: Int
+
+    var body: some View {
+        let share = limit > 0 ? min(1, Double(used) / Double(limit)) : 0
+        SettingsField("Space used", share > 0.9 ? "Almost full." : "Free on your Cloudflare.") {
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(MacTokens.surfaceActive)
+                        Capsule().fill(share > 0.9 ? MacTokens.warning : MacTokens.accentFill).frame(width: max(6, proxy.size.width * share))
+                    }
+                }
+                .frame(height: 6)
+                Text("\(Self.size(used)) of \(Self.size(limit))").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
+            }
+        }
+    }
+
+    static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+}
+
+/// Backup (Tauri's graph-backup-section.tsx): the whole vault in a zip, and a
+/// zip opened back as a new vault so nothing that exists is touched.
+private struct BackupSection: View {
+    @Environment(MacSession.self) private var session
+    @State private var working: String?
+    @State private var message: String?
+
+    var body: some View {
+        SettingsSection("Backup") {
+            SettingsField("Backup", "Export notes, saved chats, attachments and this vault’s automations to a zip file. Restore creates a new vault; existing files stay untouched.") {
+                HStack(spacing: MacTokens.space2) {
+                    SettingsButton(title: working == "export" ? "Exporting…" : "Export backup…", disabled: working != nil || session.store == nil) { export() }
+                    SettingsButton(title: working == "restore" ? "Restoring…" : "Restore backup…", disabled: working != nil) { restore() }
+                }
+                if let message {
+                    Text(message).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                }
+            }
+        }
+    }
+
+    private func export() {
+        guard let root = session.store?.vault.root else { return }
+        let panel = NSSavePanel()
+        let day = MacSession.dayFormatter.string(from: .now)
+        panel.nameFieldStringValue = "\(root.lastPathComponent) backup \(day).zip"
+        panel.allowedContentTypes = [.zip]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        working = "export"
+        message = nil
+        Task {
+            let ok = await Self.ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", root.path, url.path])
+            working = nil
+            message = ok ? "Saved \(url.lastPathComponent)." : "The backup could not be written."
+        }
+    }
+
+    private func restore() {
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.zip]
+        open.message = "Choose a Kore backup"
+        guard open.runModal() == .OK, let zip = open.url else { return }
+        let place = NSOpenPanel()
+        place.canChooseDirectories = true
+        place.canChooseFiles = false
+        place.canCreateDirectories = true
+        place.prompt = "Restore Here"
+        place.message = "Choose where the restored vault goes"
+        guard place.runModal() == .OK, let parent = place.url else { return }
+        working = "restore"
+        message = nil
+        Task {
+            let ok = await Self.ditto(["-x", "-k", zip.path, parent.path])
+            working = nil
+            guard ok else { message = "The backup could not be opened."; return }
+            let name = zip.deletingPathExtension().lastPathComponent.components(separatedBy: " backup ").first ?? ""
+            let restored = parent.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: restored.path) {
+                session.open(restored)
+                message = "Restored to \(restored.path)."
+            } else {
+                message = "Restored into \(parent.path)."
+            }
+        }
+    }
+
+    private static func ditto(_ args: [String]) async -> Bool {
+        await Task.detached {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            task.arguments = args
+            do { try task.run(); task.waitUntilExit(); return task.terminationStatus == 0 } catch { return false }
+        }.value
+    }
+}

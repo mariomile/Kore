@@ -358,7 +358,6 @@ struct SearchPill: View {
 /// switches vault), and Settings.
 private struct VaultFooter: View {
     @Environment(MacSession.self) private var session
-    @Environment(\.openSettings) private var openSettings
     @State private var hovering = false
 
     var body: some View {
@@ -382,7 +381,7 @@ private struct VaultFooter: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .help("Open another vault")
-            StripButton(icon: "Settings", help: "Settings  ⌘,") { openSettings() }
+            StripButton(icon: "Settings", help: "Settings  ⌘,") { withAnimation(MacTokens.swift) { session.showsSettings = true } }
         }
     }
 }

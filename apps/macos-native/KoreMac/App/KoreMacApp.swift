@@ -23,11 +23,6 @@ struct KoreMacApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands { KoreCommands(session: session) }
 
-        Settings {
-            MacSettings()
-                .environment(session)
-        }
-
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }

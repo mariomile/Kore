@@ -8,13 +8,9 @@ import SwiftUI
 struct MainWindow: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 0) {
-            // CI screenshots open Settings through here (Snapshot.swift).
-            Color.clear.frame(width: 0, height: 0)
-                .onReceive(NotificationCenter.default.publisher(for: .koreSnapshotSettings)) { _ in openSettings() }
             if session.showsSidebar {
                 Sidebar()
                     .frame(width: session.sidebarWidth)
@@ -72,7 +68,14 @@ struct MainWindow: View {
         }
         .animation(MacTokens.swift, value: session.showsSidebar)
         .animation(MacTokens.swift, value: session.showsInspector)
+        .overlay {
+            if session.showsSettings {
+                SettingsSheet()
+                    .transition(.opacity)
+            }
+        }
         .animation(MacTokens.swift, value: session.showsQuickOpen)
+        .animation(MacTokens.swift, value: session.showsSettings)
         .sheet(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .navigationTitle(session.vaultName)
     }

@@ -4,10 +4,6 @@ import SwiftUI
 /// CI and review screenshots: `-KoreSnapshot <dir>` walks Today, All notes,
 /// Tasks and one note (`-KoreSnapshotNote <path>`) in light and dark, writes
 /// `<mode>-<page>.png` of the window, then quits. Never on in normal use.
-extension Notification.Name {
-    static let koreSnapshotSettings = Notification.Name("kore.mac.snapshotSettings")
-}
-
 extension MacSession {
     func snapshotIfAsked() async {
         let args = ProcessInfo.processInfo.arguments
@@ -112,16 +108,14 @@ extension MacSession {
             if let panel = QuickEntry.shared.window { Self.capture(panel, to: dir.appendingPathComponent("\(mode)-quickentry.png")) }
             QuickEntry.shared.close()
             try? await Task.sleep(for: .milliseconds(400))
-            // Settings (⌘,), its own window.
-            for page in ["sync", "ai", "agents", "appearance", "about"] {
-                UserDefaults.standard.set(page, forKey: "kore.mac.settingsPage")
-                NotificationCenter.default.post(name: .koreSnapshotSettings, object: nil)
-                try? await Task.sleep(for: .milliseconds(1500))
-                if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window && $0.contentView != nil && $0.frame.width > 200 }) {
-                    Self.capture(settings, to: dir.appendingPathComponent("\(mode)-settings\(page == "sync" ? "" : "-" + page).png"))
-                    settings.close()
-                }
-                try? await Task.sleep(for: .milliseconds(400))
+            // Settings (⌘,), the card over the window as in Tauri, page by page.
+            for page in SettingsSheet.Page.allCases {
+                UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
+                showsSettings = true
+                try? await Task.sleep(for: .milliseconds(1200))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-settings-\(page.rawValue).png")) }
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(500))
             }
             // The link card: the note page, the card over its first [[link]].
             if let note, let window {

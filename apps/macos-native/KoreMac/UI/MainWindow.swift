@@ -117,29 +117,93 @@ struct TrafficLights: NSViewRepresentable {
 /// again (Tauri keeps its recent tabs mounted the same way).
 private struct TabPages: View {
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     /// Most recent first; the tabs whose pages are kept.
     @State private var kept: [MacTab.ID] = []
     private static let keep = 4
 
     var body: some View {
         let front = session.tabs[session.active].id
-        ZStack {
-            ForEach(session.tabs) { tab in
-                if tab.id == front || kept.contains(tab.id) {
-                    let shown = tab.id == front
-                    PageView(route: tab.route)
-                        .opacity(shown ? 1 : 0)
-                        .allowsHitTesting(shown)
-                        .accessibilityHidden(!shown)
-                        .zIndex(shown ? 1 : 0)
+        let pages = session.tabs
+            .filter { $0.id == front || kept.contains($0.id) }
+            .map { KeptPages.Page(id: $0.id, route: $0.route) }
+        KeptPages(pages: pages, front: front, session: session, store: store)
+            .onChange(of: front, initial: true) { old, id in
+                kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
+            }
+    }
+}
+
+/// The kept tab pages, each in its own hosting view, the hidden ones
+/// `isHidden` rather than transparent: a hidden view leaves AppKit's layout
+/// and display passes, so a tab switch is two flags and one frame, with no
+/// SwiftUI diff over the other pages (an `.opacity(0)` page still lays out
+/// and draws). The swap runs with layer actions off, so it is never animated.
+private struct KeptPages: NSViewRepresentable {
+    struct Page: Equatable {
+        let id: MacTab.ID
+        let route: MacRoute
+    }
+
+    let pages: [Page]
+    let front: MacTab.ID
+    let session: MacSession
+    let store: VaultStore
+
+    final class Coordinator {
+        var hosts: [MacTab.ID: (route: MacRoute, view: NSHostingView<AnyView>)] = [:]
+        var front: MacTab.ID?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ container: NSView, context: Context) {
+        let hosts = context.coordinator
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let ids = Set(pages.map(\.id))
+        for (id, host) in hosts.hosts where !ids.contains(id) {
+            host.view.removeFromSuperview()
+            hosts.hosts[id] = nil
+        }
+        for page in pages {
+            if let host = hosts.hosts[page.id] {
+                if host.route != page.route {
+                    host.view.rootView = root(page.route)
+                    hosts.hosts[page.id] = (page.route, host.view)
                 }
+            } else {
+                let view = NSHostingView(rootView: root(page.route))
+                view.sizingOptions = []
+                view.safeAreaRegions = []
+                view.frame = container.bounds
+                view.autoresizingMask = [.width, .height]
+                container.addSubview(view)
+                hosts.hosts[page.id] = (page.route, view)
             }
         }
-        .onChange(of: front, initial: true) { old, id in
+        if hosts.front != front, let window = container.window,
+           let responder = window.firstResponder as? NSView,
+           responder.isDescendant(of: container) {
             // Keys never go on into a tab that is out of sight.
-            if old != id { NSApp.keyWindow?.makeFirstResponder(nil) }
-            kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
+            window.makeFirstResponder(nil)
         }
+        hosts.front = front
+        for (id, host) in hosts.hosts { host.view.isHidden = id != front }
+    }
+
+    private func root(_ route: MacRoute) -> AnyView {
+        AnyView(PageView(route: route)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(session)
+            .environment(store))
     }
 }
 

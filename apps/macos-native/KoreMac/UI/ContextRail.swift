@@ -253,7 +253,7 @@ private struct OnThisDaySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !found.isEmpty {
-                FoldingRailSection(title: "On this day", key: "kore.mac.onThisDayShown") {
+                FoldingRailSection(title: "On this day", open: Bindable(session).onThisDayOpen) {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         if !found.made.isEmpty {
                             group("Created this day", nil) { rows(found.made) }
@@ -394,16 +394,15 @@ struct RailSection<Content: View>: View {
     }
 }
 
-/// A rail card whose header folds it, closed until opened (On this day,
-/// as Tauri's; Mario 2026-12-13). The choice is kept.
+/// A rail card whose header folds it (On this day, Tauri #1007).
 struct FoldingRailSection<Content: View>: View {
     let title: String
-    @AppStorage private var open: Bool
+    @Binding var open: Bool
     let content: Content
 
-    init(title: String, key: String, @ViewBuilder content: () -> Content) {
+    init(title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) {
         self.title = title
-        _open = AppStorage(wrappedValue: false, key)
+        _open = open
         self.content = content()
     }
 

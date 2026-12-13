@@ -12,7 +12,7 @@ this way. Plain words for the person using the app.
 - Settings, Writing: full-width notes and spell check.
 - Rest the pointer on a [[link]] and a card shows the note it opens: title, opening lines, folder and when it changed. Click it to open.
 - Drag the edge of the sidebar or the right panel to resize it; double-click the edge for the default width.
-- On this day and Incoming backlinks start closed; open them with their header and Kore remembers.
+- On this day and Incoming backlinks start folded, as in Kore: folded backlinks show just the titles. Open one and it stays open until you quit.
 
 ## 0.2.4 (2026-12-13)
 

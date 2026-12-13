@@ -283,10 +283,23 @@ final class MacNoteTextView: NSTextView {
         var range = NSRange()
         let at = min(max(0, index), storage.length - 1)
         guard storage.attribute(.macLink, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
-              || (at > 0 && storage.attribute(.macLink, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil),
-              let window else { return NSRect(origin: point, size: .zero) }
-        let screen = firstRect(forCharacterRange: range, actualRange: nil)
-        return convert(window.convertFromScreen(screen), from: nil)
+              || (at > 0 && storage.attribute(.macLink, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
+        else { return NSRect(origin: point, size: .zero) }
+        return glyphRect(for: range) ?? NSRect(origin: point, size: .zero)
+    }
+
+    /// The first line of `range` in view coordinates. `firstRect(forCharacterRange:)`
+    /// ignores the header-shifted `textContainerOrigin`, so it lands above the text.
+    func glyphRect(for range: NSRange) -> NSRect? {
+        guard let tlm = textLayoutManager, let content = tlm.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: range.length),
+              let textRange = NSTextRange(location: start, end: end) else { return nil }
+        var first: NSRect?
+        tlm.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
+            first = frame; return false
+        }
+        return first?.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -305,8 +318,7 @@ final class MacNoteTextView: NSTextView {
         guard let storage = textStorage, storage.length > 0 else { return nil }
         for i in [index, index - 1] where i >= 0 && i < storage.length {
             if let value = storage.attribute(key, at: i, effectiveRange: nil) {
-                let rect = firstRect(forCharacterRange: NSRange(location: i, length: 1), actualRange: nil)
-                let local = window.map { convert($0.convertFromScreen(rect), from: nil) } ?? .zero
+                let local = glyphRect(for: NSRange(location: i, length: 1)) ?? .zero
                 if local.insetBy(dx: -2, dy: -2).contains(point) { return value }
             }
         }

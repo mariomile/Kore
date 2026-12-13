@@ -152,19 +152,39 @@ final class KoreCloudSync {
     @ObservationIgnored private var unsent = false
     @ObservationIgnored private var inBackground = false
 
-    /// One last cycle with the time iOS grants a backgrounded app.
+    @ObservationIgnored private var flushing: Task<Void, Never>?
+    /// The editor's last save reaching the store (its debounce plus margin, Kore's WATCHER_SETTLE_MS).
+    private static let flushSettle: Duration = .milliseconds(600)
+    /// Well inside the time iOS grants a backgrounded app.
+    private static let flushLimit: Duration = .seconds(8)
+
+    /// One last notes cycle with the time iOS grants a backgrounded app
+    /// (Kore's `flushNow`): the last saves settle, then notes only, since an
+    /// attachment upload can outlast that time. Cut off at `flushLimit`.
     private func finishInBackground() {
-        guard engine != nil else { return }
+        guard engine != nil, flushing == nil else { return }
         #if os(iOS)
         var id = UIBackgroundTaskIdentifier.invalid
-        let end = { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
-        id = UIApplication.shared.beginBackgroundTask(withName: "kore.cloud.flush") { end() }
-        Task { @MainActor in
-            await running?.value
-            if unsent {
-                syncSoon(force: true)
-                await running?.value
-            }
+        let flush = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.flushSettle)
+            guard !Task.isCancelled else { return }
+            _ = await self?.refreshInBackground(deletions: true)
+        }
+        let timer = Task {
+            try? await Task.sleep(for: Self.flushLimit)
+            flush.cancel()
+        }
+        let end = { @MainActor in
+            timer.cancel()
+            if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+        }
+        id = UIApplication.shared.beginBackgroundTask(withName: "kore.cloud.flush") {
+            flush.cancel()
+            Task { @MainActor in end() }
+        }
+        flushing = Task { @MainActor [weak self] in
+            await flush.value
+            self?.flushing = nil
             end()
         }
         #endif
@@ -220,6 +240,43 @@ final class KoreCloudSync {
     /// The address an agent adds as a custom connector (`connectorUrl`).
     var connectorURL: String? {
         access.map { $0.url.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + "/mcp" }
+    }
+
+    /// One notes cycle while iOS lets the app run in the background: the
+    /// same engine and guards. A wake (BackgroundSync) deletes nothing on
+    /// either side; the flush as the app leaves (`deletions`) sends the
+    /// user's own last changes as the app would. It takes the place of a
+    /// foreground cycle, so two never overlap, and cancelling it (iOS's time
+    /// is up) stops it between pages. True when it finished.
+    func refreshInBackground(deletions: Bool = false) async -> Bool {
+        guard let access, status != .needsDeviceVault else { return false }
+        if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
+        while let run = running { await run.value }
+        guard let engine else { return false }
+        let cycle = Task<Bool, Never> { [weak self] in
+            do {
+                _ = try await engine.sync(background: !deletions)
+            } catch {
+                print("[kore-native] background sync: \(error.localizedDescription)")
+                return false
+            }
+            guard let self, self.engine === engine else { return false }
+            self.notesInSync = await engine.trackedCount
+            AgentInk.shared.record(await engine.takeAgentWrites())
+            await self.show(engine.takeDiskChanges())
+            if case .paused = self.status {} else { self.status = .synced(Date()) }
+            return true
+        }
+        unsent = false
+        let marker = Task<Void, Never> { _ = await cycle.value }
+        running = marker
+        let finished = await withTaskCancellationHandler { await cycle.value } onCancel: { cycle.cancel() }
+        if running == marker { running = nil }
+        if again {
+            again = false
+            syncSoon()
+        }
+        return finished
     }
 
     /// The user's yes to a paused mass deletion.

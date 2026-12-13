@@ -19,6 +19,26 @@ enum NoteMerge {
     static func merge(base: String, ours: String, theirs: String, newer: Newer) -> String? {
         if same(ours, theirs) { return ours }
         if hasConflictMarkers(ours) || hasConflictMarkers(theirs) { return nil }
+        return lineMerge(base: base, ours: ours, theirs: theirs, newer: newer)
+    }
+
+    /// `merge`, for a sync that can't ask anyone and must never drop a side
+    /// (`mergeNoteTextKeepingBoth` in note-merge.ts, byte for byte): where the
+    /// merge gives up (a side holds old conflict markers), both whole bodies
+    /// stay in the note, this device's first, under the `newer` side's
+    /// properties. Never a copy file (Mario, Kore #568).
+    static func keepBoth(base: String, ours: String, theirs: String, newer: Newer) -> String {
+        if let merged = merge(base: base, ours: ours, theirs: theirs, newer: newer) { return merged }
+        let (ourHeader, ourBody) = splitHeader(ours)
+        let (theirHeader, theirBody) = splitHeader(theirs)
+        // `ourBody.replace(/\n*$/, '\n')`: its trailing newlines become one.
+        var body = Array(ourBody.utf8)
+        while body.last == UInt8(ascii: "\n") { body.removeLast() }
+        body.append(UInt8(ascii: "\n"))
+        return (newer == .ours ? ourHeader : theirHeader) + String(decoding: body, as: UTF8.self) + "\n" + theirBody
+    }
+
+    private static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
         let (baseHeader, baseBody) = splitHeader(base)
         let (ourHeader, ourBody) = splitHeader(ours)
         let (theirHeader, theirBody) = splitHeader(theirs)

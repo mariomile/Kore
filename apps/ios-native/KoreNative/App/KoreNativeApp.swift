@@ -63,6 +63,7 @@ struct KoreNativeApp: App {
     }
 
     init() {
+        BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
         ScrollProbe.startSyncNotices()

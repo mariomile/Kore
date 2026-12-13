@@ -8,6 +8,9 @@ struct InsightsPage: View {
     @Environment(MacSession.self) private var session
     @State private var linked: [(path: String, title: String, links: Int)] = []
     @State private var tags: [TagCount] = []
+    /// Every Markdown file's day of last edit, daily notes included (the
+    /// note list leaves those out): feeds the daily count and the heatmap.
+    @State private var files: [(path: String, modified: Date)] = []
 
     private static let weeks = 17
     private static let cell: CGFloat = 12
@@ -72,6 +75,7 @@ struct InsightsPage: View {
             tags = Array((await store.tags() ?? []).sorted { $0.count > $1.count }.prefix(10))
             let notes = store.notes
             let vault = store.vault
+            files = await Task.detached(priority: .utility) { Self.markdownFiles(in: vault.root) }.value
             let map = await Task.detached(priority: .utility) { GraphMap.build(notes: notes, tags: [:], vault: vault, layout: false) }.value
             linked = zip(map.nodes, map.incoming).filter { $0.1 > 0 }
                 .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.title < $1.0.title }
@@ -80,21 +84,38 @@ struct InsightsPage: View {
     }
 
     private var totals: some View {
-        let daily = store.notes.filter { store.daily.date(of: $0.path) != nil }.count
-        return HStack(spacing: MacTokens.space2) {
-            tile("Notes", store.notes.count - daily)
-            tile("Daily notes", daily)
-            tile("Open tasks", store.tasks?.count ?? 0)
-            tile("Done tasks", store.completedTasks?.count ?? 0)
-            tile("Types", store.types.count)
+        let daily = files.filter { store.daily.date(of: $0.path) != nil }.count
+        let tiles = [("Notes", store.notes.count), ("Daily notes", daily), ("Open tasks", store.tasks?.count ?? 0),
+                     ("Done tasks", store.completedTasks?.count ?? 0), ("Types", store.types.count)]
+        // As Tauri's grid: five across when they fit, else two columns.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: MacTokens.space2) { ForEach(tiles, id: \.0) { tile($0.0, $0.1) } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MacTokens.space2), count: 2), spacing: MacTokens.space2) {
+                ForEach(tiles, id: \.0) { tile($0.0, $0.1) }
+            }
         }
+    }
+
+    private nonisolated static func markdownFiles(in root: URL) -> [(path: String, modified: Date)] {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        let prefix = root.standardizedFileURL.path + "/"
+        var found: [(path: String, modified: Date)] = []
+        for case let url as URL in walker where url.pathExtension == "md" {
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            guard values?.isRegularFile == true else { continue }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(prefix) else { continue }
+            found.append((String(path.dropFirst(prefix.count)), values?.contentModificationDate ?? .distantPast))
+        }
+        return found
     }
 
     private func tile(_ label: String, _ value: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value.formatted()).font(MacTokens.font(MacTokens.textXl, .semibold)).monospacedDigit().foregroundStyle(MacTokens.text)
             Text(label).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
-                .lineLimit(1).minimumScaleFactor(0.85)
+                .lineLimit(1).fixedSize()
         }
         .padding(.horizontal, MacTokens.space3)
         .padding(.vertical, 10)
@@ -119,8 +140,8 @@ struct InsightsPage: View {
         let sinceWeekStart = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
         let start = calendar.date(byAdding: .day, value: -(sinceWeekStart + (Self.weeks - 1) * 7), to: today) ?? today
         var edited: [Date: Int] = [:]
-        for note in store.notes where note.modified >= start {
-            edited[calendar.startOfDay(for: note.modified), default: 0] += 1
+        for file in files where file.modified >= start {
+            edited[calendar.startOfDay(for: file.modified), default: 0] += 1
         }
         return HStack(spacing: 3) {
             ForEach(0..<Self.weeks, id: \.self) { week in

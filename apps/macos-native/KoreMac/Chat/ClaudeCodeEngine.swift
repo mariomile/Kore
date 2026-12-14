@@ -32,11 +32,13 @@ struct ClaudeCodeEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
+        let mcp = McpServers.resolved()
         return AgentCLI.stream(
             name: "claude",
             missing: Self.missing,
-            arguments: arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)),
+            arguments: arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault), mcp: mcp.servers),
             root: root,
+            environment: mcp.env,
             input: AgentCLI.prompt(history),
             friendly: Self.friendly,
             reader: LineParser(root: root)
@@ -45,16 +47,18 @@ struct ClaudeCodeEngine: ChatEngine {
 
     // MARK: The run
 
-    private func arguments(root: String, privatePaths: [String]) -> [String] {
+    private func arguments(root: String, privatePaths: [String], mcp: [McpServer]) -> [String] {
         var args = [
             "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--max-turns", String(Self.maxTurns),
             "--tools", Self.tools.joined(separator: ","),
             "--append-system-prompt", system + "\n\n" + Self.rules,
-            "--settings", Self.settings(root: root, privatePaths: privatePaths),
-            // The user's global MCP servers never ride a vault run.
+            "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
+            // The user's global MCP servers never ride a vault run: only
+            // the ones set up in Settings > Other AIs.
             "--strict-mcp-config",
         ]
+        if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }
         if model != "default" { args += ["--model", model] }
         return args
     }
@@ -67,14 +71,17 @@ struct ClaudeCodeEngine: ChatEngine {
 
     /// The permission fence (claudeCliSettingsJson): every private note, the
     /// index and the history are unreadable; attachments are read-only.
-    static func settings(root: String, privatePaths: [String]) -> String {
+    static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
         let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
         let fenced = privatePaths.map { "\(anchored)/\($0)" } + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
         let readOnly = ["\(anchored)/assets/**", "\(anchored)/audio-memos/**"]
         let deny = fenced.flatMap { ["Read(\($0))", "Write(\($0))", "Edit(\($0))"] }
             + readOnly.flatMap { ["Write(\($0))", "Edit(\($0))"] }
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
-        let json = try? JSONSerialization.data(withJSONObject: ["permissions": ["deny": deny]])
+        // A headless run can't ask, so each server's tools are allowed by name.
+        var permissions: [String: Any] = ["deny": deny]
+        if !mcp.isEmpty { permissions["allow"] = mcp.map { "mcp__\($0)" } }
+        let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
 

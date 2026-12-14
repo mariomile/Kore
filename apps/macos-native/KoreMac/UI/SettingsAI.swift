@@ -57,6 +57,8 @@ struct AISettings: View {
                 }
             }
         }
+        PromptsSettings()
+        McpToolsSettings()
         if let vault = session.store {
             PersonalitiesSettings().environment(vault)
             AutomationsSettings().environment(vault)

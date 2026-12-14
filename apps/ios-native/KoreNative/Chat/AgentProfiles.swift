@@ -155,9 +155,10 @@ enum AgentProfiles {
         guard !body.isEmpty else { return nil }
         guard body.count > max else { return body }
         if tail {
-            var kept: [Substring] = []
+            var kept: [String] = []
             var size = 0
-            for entry in body.components(separatedBy: "\n## ").reversed().map(Substring.init) {
+            let entries: [String] = body.components(separatedBy: "\n## ")
+            for entry in entries.reversed() {
                 size += entry.count + 4
                 if size > max, !kept.isEmpty { break }
                 kept.insert(entry, at: 0)

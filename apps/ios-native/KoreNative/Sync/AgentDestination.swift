@@ -73,7 +73,7 @@ struct AgentDestination: Identifiable, Sendable {
         AgentDestination(name: "Grok", detail: "Web and app", mark: "MarkGrok",
                          addBy: .connector(url: "https://grok.com/connectors", howTo: "In Grok, open Connectors, choose New Connector, then Custom, and paste the link."),
                          hosts: ["grok.com", "x.ai"], matches: "grok|xai"),
-        AgentDestination(name: "Instinct", detail: "WhatsApp and iMessage", mark: nil, addBy: .message,
+        AgentDestination(name: "Instinct", detail: "WhatsApp and iMessage", mark: "MarkInstinct", addBy: .message,
                          hosts: ["instinct.com", "instinct.co"], matches: "instinct"),
     ]
 

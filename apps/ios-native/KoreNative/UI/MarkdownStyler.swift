@@ -298,10 +298,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// the note's sections. Anything else skips that walk over the whole
     /// note (a `#tag` near the edit used to start it on every key).
     /// A callout with a fold marker somewhere in the note: its body may be
-    /// folded, so the pass needs the sections. A cheap scan for `]-`/`]+`.
+    /// folded, so the pass needs the sections. A cheap scan for `[!` first.
     private func foldableCallout(_ text: NSString) -> Bool {
-        text.range(of: "]-").location != NSNotFound || text.range(of: "]+").location != NSNotFound
-            ? !HeadingFolds.callouts(text).isEmpty : false
+        // One pass for a callout head at all; most notes have none.
+        text.range(of: "[!").location != NSNotFound && !HeadingFolds.callouts(text).isEmpty
     }
 
     private func headingIn(_ text: NSString, _ range: NSRange) -> Bool {

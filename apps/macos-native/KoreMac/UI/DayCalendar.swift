@@ -125,7 +125,7 @@ struct WeekCard: View {
                 // One line: the week, then its days and state in meta.
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                     Text(week.title).font(MacTokens.row).foregroundStyle(MacTokens.text)
-                    Text("\(week.range) · \(store.exists(week.path) ? "Planned" : "Not started")")
+                    Text("\(week.range.replacingOccurrences(of: #", \d{4}$"#, with: "", options: .regularExpression)) · \(store.exists(week.path) ? "Planned" : "Not started")")
                         .font(MacTokens.meta)
                         .foregroundStyle(MacTokens.textMuted)
                 }

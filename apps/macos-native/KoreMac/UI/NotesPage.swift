@@ -176,18 +176,18 @@ struct NotesTable: View {
 /// equal shares up to their caps, and the snippet takes what is left, so a
 /// narrow page keeps titles readable and drops the snippet first.
 struct NotesGrid {
-    var subject: CGFloat = 240
+    var subject: CGFloat = 360
     var snippet: CGFloat = 0
-    var types: CGFloat = 176
+    var types: CGFloat = 120
     static let updated: CGFloat = 96
     static let gap: CGFloat = 16
 
     init() {}
     init(width: CGFloat) {
         let free = max(0, width - NotesTable.inset - NotesTable.trailing - NotesGrid.updated - 3 * NotesGrid.gap)
-        let share = free / 2
-        types = min(share, 176)
-        subject = min(free - types, 240)
+        // Titles first: the type column keeps what its chips need.
+        types = min(free / 3, 120)
+        subject = min(free - types, 360)
         snippet = max(0, free - types - subject)
     }
 }

@@ -302,6 +302,7 @@ private struct FolderBranch: View {
     let depth: Int
     let children: [String: [String]]
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @AppStorage private var open: Bool
 
     init(folder: String, depth: Int, children: [String: [String]]) {
@@ -321,6 +322,21 @@ private struct FolderBranch: View {
         .contextMenu {
             Button("Open in New Tab") { session.newTab(.folder(folder)) }
             if hasChildren { Button(open ? "Collapse" : "Expand") { open.toggle() } }
+            Divider()
+            Button("New Note") { if let note = store.newNote(in: folder) { session.go(.note(note.path)) } }
+            Button("New Subfolder…") { FileActions.newSubfolder(in: folder, store: store, session: session) }
+            let pin = VaultPin(kind: .folder, target: folder)
+            Button(store.isPinned(folder: folder) ? "Unpin" : "Pin") { store.togglePin(pin) }
+            if !FileActions.isProtected(folder, store: store) {
+                Divider()
+                Button("Rename…") { FileActions.renameFolder(folder, store: store, session: session) }
+                MoveToMenu(current: (folder as NSString).deletingLastPathComponent, excluding: folder) { parent in
+                    let name = (folder as NSString).lastPathComponent
+                    FileActions.moveFolder(folder, to: parent.isEmpty ? name : parent + "/" + name, store: store, session: session)
+                }
+                Divider()
+                Button("Move to Trash", role: .destructive) { FileActions.trashFolder(folder, store: store, session: session) }
+            }
             RouteFileItems(route: .folder(folder))
         }
         if open && hasChildren {

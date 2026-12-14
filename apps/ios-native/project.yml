@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.18'
-    CURRENT_PROJECT_VERSION: '202612140314'
+    MARKETING_VERSION: '0.3.19'
+    CURRENT_PROJECT_VERSION: '202612140458'
 targets:
   KoreNative:
     type: application
@@ -62,6 +62,7 @@ targets:
           - Inter-Italic.ttf
         NSMicrophoneUsageDescription: Kore listens when you tap the mic, to turn your voice into text.
         NSSpeechRecognitionUsageDescription: Kore turns what you say into text, on your iPhone when it can.
+        NSContactsUsageDescription: Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.
         ITSAppUsesNonExemptEncryption: false
@@ -97,6 +98,7 @@ targets:
     platform: iOS
     sources:
       - path: KoreWidgets
+      - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
         excludes:
           [
@@ -155,6 +157,7 @@ targets:
     platform: iOS
     sources:
       - path: KoreShare
+      - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
         excludes:
           [
@@ -202,6 +205,8 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: ShareViewController
           NSExtensionAttributes:
+            # Safari runs this script in the page: title, selection, description.
+            NSExtensionJavaScriptPreprocessingFile: ExtensionClass
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsWebPageWithMaxCount: 1

@@ -146,13 +146,16 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     /// `/page`: the caret's block becomes a page (a bullet ending in a hidden
     /// `^page-…`), or a page goes back to a block (D/editor/page-block-commands.ts).
-    func togglePage(in view: UITextView) {
+    /// `at`: a block the action bar picked (Turn into: Page), which only ever
+    /// turns a block into a page, never back.
+    func togglePage(in view: UITextView, at location: Int? = nil) {
         let text = view.textStorage.string as NSString
-        let line = text.lineRange(for: NSRange(location: min(view.selectedRange.location, text.length), length: 0))
+        let line = text.lineRange(for: NSRange(location: min(location ?? view.selectedRange.location, text.length), length: 0))
         var lineText = text.substring(with: line)
         let newline = lineText.hasSuffix("\n")
         if newline { lineText.removeLast() }
         if EmbedSyntax.pageId(lineText) != nil {
+            if location != nil { return }
             let plainText = lineText.replacingOccurrences(of: #"\s*\^page-[A-Za-z0-9-]+\s*$"#, with: "", options: .regularExpression)
             view.edit(NSRange(location: line.location, length: (lineText as NSString).length), plainText)
             view.selectedRange = NSRange(location: line.location + (plainText as NSString).length, length: 0)
@@ -180,29 +183,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// section, a list item with what is nested under it, else the line.
     func zoomRange(at location: Int) -> NSRange? {
         guard let view = textView else { return nil }
-        let text = view.textStorage.string as NSString
-        guard text.length > 0 else { return nil }
-        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        let head = text.substring(with: line)
-        var end = NSMaxRange(line)
-        if let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) {
-            let level = head[hashes].count
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                let nextText = text.substring(with: next)
-                if let h = nextText.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), nextText[h].count <= level { break }
-                end = NSMaxRange(next)
-            }
-        } else if head.range(of: #"^\s*([-*+]|\d+\.) "#, options: .regularExpression) != nil {
-            let width = { (s: String) in s.prefix { $0 == " " || $0 == "\t" }.count }
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                let nextText = text.substring(with: next)
-                guard !nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, width(nextText) > width(head) else { break }
-                end = NSMaxRange(next)
-            }
-        }
-        return NSRange(location: line.location, length: end - line.location)
+        return BlockZoomPath.zoomRange(in: view.textStorage.string as NSString, at: location)
     }
 
     func zoomBlock(at location: Int) {
@@ -216,22 +197,26 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         if zoomOffset == nil { zoomOffset = view.contentOffset }
         styler.setZoom(range, in: view.textStorage)
         let text = view.textStorage.string as NSString
-        let head = text.substring(with: text.lineRange(for: NSRange(location: range.location, length: 0))).trimmingCharacters(in: .whitespacesAndNewlines)
-        var title = EmbedSyntax.pageTitle(head)
-        if let m = title.range(of: #"^#{1,6} "#, options: .regularExpression) { title = String(title[m.upperBound...]) }
-        var config = UIButton.Configuration.glass()
-        config.image = UIImage.kore("ChevronLeft", size: 18)
-        config.title = title.isEmpty ? "Back" : String(title.prefix(28))
-        config.imagePadding = Tokens.space1
-        config.cornerStyle = .capsule
-        config.baseForegroundColor = Tokens.text
-        let bar = UIButton(configuration: config)
-        bar.accessibilityLabel = "Back out of the zoom"
-        bar.addAction(UIAction { [weak self] _ in self?.zoomOut() }, for: .touchUpInside)
+        let path = BlockZoomPath.crumbs(in: text, above: range.location, titleLine: styler.titleLineRange(in: text))
+        let crumbs: [(title: String, go: () -> Void)] = path.map { crumb in
+            (crumb.label, { [weak self] in
+                guard let self else { return }
+                if let target = crumb.range { self.zoom(into: target) } else { self.zoomOut() }
+            })
+        }
+        let bar = ZoomCrumbBar(crumbs: crumbs)
         view.zoomBar = bar
         view.webEmbeds?.textChanged()
         view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: false)
         view.chromeChanged()
+    }
+
+    /// One level up: the parent item, else the enclosing section, else the note.
+    func zoomUp() {
+        guard let view = textView, let zoomed = styler.zoom else { return }
+        let text = view.textStorage.string as NSString
+        let path = BlockZoomPath.crumbs(in: text, above: zoomed.location, titleLine: styler.titleLineRange(in: text))
+        if let parent = path.last?.range { zoom(into: parent) } else { zoomOut() }
     }
 
     func zoomOut() {
@@ -304,6 +289,11 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
     }
 
+    /// Saved, then said: a file over Tauri's limit gets the same warning, never a wall.
+    func warnIfLarge(_ name: String, bytes: Int) {
+        if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.notice = warning }
+    }
+
     /// A dropped or pasted picture goes to the attachment folder; any other
     /// file to `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
     func dropFile(_ data: Data, named name: String) {
@@ -314,6 +304,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return
         }
         guard let saved = try? vault.saveAttachment(data, named: name) else { Haptics.notify(.error); return }
+        warnIfLarge(name, bytes: data.count)
         let text = view.textStorage.string as NSString
         let at = min(view.selectedRange.location, text.length)
         let before = at > 0 ? text.character(at: at - 1) : 10

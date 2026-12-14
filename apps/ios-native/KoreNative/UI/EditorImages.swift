@@ -1,5 +1,6 @@
 import CryptoKit
 import ImageIO
+import PDFKit
 import UIKit
 
 /// The pictures a note's `![[x.png]]` and `![](path)` embeds show, by the
@@ -17,6 +18,7 @@ final class EditorImages {
     private var sizes: [String: CGSize] = [:]
     private var missing: Set<String> = []
     private var loading: Set<String> = []
+    private var pdfMissing: Set<String> = []
     private let pixels = NSCache<NSString, UIImage>()
     private static let queue = DispatchQueue(label: "app.kore.native.images", qos: .userInitiated, attributes: .concurrent)
 
@@ -90,6 +92,33 @@ final class EditorImages {
         }
         return nil
     }
+
+    /// A PDF's first page to draw `width` points wide, or nil while it
+    /// renders (`onChange` follows) or when the file can't be drawn.
+    func pdfPage(_ source: String, width: CGFloat) -> UIImage? {
+        let key = "pdf:" + source
+        if let image = pixels.object(forKey: key as NSString) { return image }
+        guard !pdfMissing.contains(source), !loading.contains(key), let url = fileURL(source) else { return nil }
+        loading.insert(key)
+        let pixelWidth = width * UIScreen.main.scale
+        Self.queue.async { [weak self] in
+            var image: UIImage?
+            if let document = PDFDocument(url: url), !document.isLocked, let page = document.page(at: 0) {
+                let box = page.bounds(for: .mediaBox)
+                if box.width > 0 { image = page.thumbnail(of: CGSize(width: pixelWidth, height: pixelWidth * box.height / box.width), for: .mediaBox) }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading.remove(key)
+                if let image { self.pixels.setObject(image, forKey: key as NSString) } else { self.pdfMissing.insert(source) }
+                self.onChange?()
+            }
+        }
+        return nil
+    }
+
+    /// A PDF whose first page can't be drawn (locked, damaged): its card folds to the name row.
+    func pdfUndrawable(_ source: String) -> Bool { pdfMissing.contains(source) }
 
     /// The whole picture, for the lightbox.
     func fullImage(_ source: String) -> UIImage? {

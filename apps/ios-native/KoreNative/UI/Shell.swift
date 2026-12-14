@@ -227,6 +227,8 @@ struct CaptureSheet: View {
     let tasks: () -> Void
     let note: () -> Void
     let open: (String) -> Void
+    /// A task sent with text: Tasks opens it to edit, focused.
+    var created: (TaskItem) -> Void = { _ in }
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -383,6 +385,7 @@ struct CaptureSheet: View {
             Haptics.notify(.success)
             text = ""
             dismiss()
+            if destination == .task, let task = store.vault.tasks(in: path).last(where: { $0.text == line }) { created(task) }
         } catch {
             self.error = error.localizedDescription
         }

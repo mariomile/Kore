@@ -231,13 +231,24 @@ struct ResponsesEngine: ChatEngine {
                     return
                 }
                 var wire = LLMWire.textRequest(config, key: key, system: system, prompt: "")
-                wire.body = try Loop.jsonData(["model": config.model, "stream": true, "store": false, "input": input, "tools": definitions,
-                                               "include": ["reasoning.encrypted_content"]])
+                var body: [String: Any] = ["model": config.model, "stream": true, "store": false, "input": input, "tools": definitions,
+                                           "include": ["reasoning.encrypted_content"]]
+                // The readable summary of the thinking, as Kore asks for it
+                // (reasoningSummary 'auto'); only reasoning models take it.
+                if config.provider == .chatgpt || ReasoningModels.openAI(config.model) { body["reasoning"] = ["summary": "auto"] }
+                wire.body = try Loop.jsonData(body)
                 let bytes = try await Loop.open(wire.urlRequest, provider: config.provider)
                 var items: [[String: Any]] = []
                 var incomplete: String?
+                var sawSummary = false
                 for try await event in Loop.payloads(bytes) {
                     switch event["type"] as? String {
+                    case "response.reasoning_summary_text.delta":
+                        if let piece = event["delta"] as? String, !piece.isEmpty { out.yield(.reasoning(piece)) }
+                    case "response.reasoning_summary_part.added":
+                        // Summary parts are headed paragraphs: keep them apart.
+                        if sawSummary { out.yield(.reasoning("\n\n")) }
+                        sawSummary = true
                     case "response.output_text.delta":
                         if let piece = event["delta"] as? String { out.yield(.text(piece)) }
                     case "response.output_item.done":

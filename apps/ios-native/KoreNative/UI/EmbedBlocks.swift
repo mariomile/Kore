@@ -11,7 +11,7 @@ final class EmbedServices {
 
 /// What a live card loads: a diagram's source, a snippet of HTML, or a page.
 struct WebSpec: Equatable {
-    enum Source: Equatable { case mermaid(String), html(String), page(String), collection(CollectionFence), base(String, view: String?) }
+    enum Source: Equatable { case media(URL, video: Bool, title: String), mermaid(String), html(String), page(String), collection(CollectionFence), base(String, view: String?) }
     let key: String
     let source: Source
     let height: CGFloat
@@ -36,6 +36,8 @@ final class EmbedBlock: NSObject {
     enum Kind {
         case note(NoteContent, target: String, heading: String?)
         case file(String)
+        /// A PDF: its title, the file as written, and whether the first page shows above the name.
+        case pdf(title: String, file: String, stage: Bool)
         case page(title: String, preview: String)
         case placeholder(icon: String, title: String, caption: String, key: String)
         case web(WebSpec)
@@ -57,6 +59,9 @@ final class EmbedBlock: NSObject {
     /// The body of an embedded note shows this much, then fades out.
     private static let maxBody: CGFloat = 240
     private static let header: CGFloat = 24
+    /// A PDF card: the first page's stage over the name row.
+    private static let pdfStage: CGFloat = 200
+    private static let pdfFooter: CGFloat = 60
 
     init(_ kind: Kind, width: CGFloat) {
         self.kind = kind
@@ -75,6 +80,8 @@ final class EmbedBlock: NSObject {
             }
         case .file:
             height += 28
+        case .pdf(_, _, let stage):
+            height = Self.pdfFooter + (stage ? Self.pdfStage : 0)
         case .page(_, let preview):
             height += 24 + (preview.isEmpty ? 0 : Tokens.space1 + min(Self.measure(Self.previewText(preview), inner - 28), 2 * 20))
         case .placeholder(_, _, let caption, _):
@@ -95,6 +102,7 @@ final class EmbedBlock: NSObject {
         switch kind {
         case .note(_, let target, let heading): .note(target: target, heading: heading)
         case .file(let name): .file(name)
+        case .pdf(_, let file, _): .file((file as NSString).lastPathComponent)
         case .page: .page
         case .placeholder(_, _, _, let key): .show(key)
         case .web: nil
@@ -171,7 +179,7 @@ final class EmbedBlock: NSObject {
     // MARK: Drawing
 
     /// Draws the card with its top-left at `origin`.
-    func draw(at origin: CGPoint, traits: UITraitCollection) {
+    func draw(at origin: CGPoint, images: EditorImages? = nil, traits: UITraitCollection) {
         let rect = CGRect(origin: origin, size: size)
         Tokens.surfaceHover.resolvedColor(with: traits).setFill()
         UIBezierPath(roundedRect: rect, cornerRadius: Tokens.radiusXl).fill()
@@ -208,6 +216,33 @@ final class EmbedBlock: NSObject {
             _ = text(NSAttributedString(string: name, attributes: [.font: Tokens.inter(15, .medium), .foregroundColor: Tokens.text]),
                      at: inner.minY + 4, x: inner.minX + 20 + Tokens.space2, width: inner.width - 20 - 16 - Tokens.space2 * 2, maxHeight: 20)
             icon("ExternalLink", at: CGRect(x: inner.maxX - 16, y: inner.minY + 6, width: 16, height: 16), color: Tokens.textMuted)
+        case .pdf(let title, let file, let stage):
+            let footer = CGRect(x: rect.minX, y: rect.maxY - Self.pdfFooter, width: rect.width, height: Self.pdfFooter)
+            if stage {
+                // The first page as a sheet peeking out of the card, cropped by the name row.
+                let sheetWidth = min(rect.width * 0.62, 272)
+                if let page = images?.pdfPage(file, width: sheetWidth), page.size.width > 0 {
+                    let sheet = CGRect(x: rect.midX - sheetWidth / 2, y: rect.minY + 20, width: sheetWidth, height: sheetWidth * page.size.height / page.size.width)
+                    let context = UIGraphicsGetCurrentContext()
+                    context?.saveGState()
+                    UIBezierPath(rect: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: footer.minY - rect.minY)).addClip()
+                    UIColor.white.setFill()
+                    let corners = UIBezierPath(roundedRect: sheet, byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: Tokens.radiusMd, height: Tokens.radiusMd))
+                    corners.fill()
+                    corners.addClip()
+                    page.draw(in: sheet)
+                    context?.restoreGState()
+                }
+            }
+            let badge = CGRect(x: footer.minX + Self.pad, y: footer.midY - 18, width: 36, height: 36)
+            Tokens.surface.resolvedColor(with: traits).setFill()
+            UIBezierPath(roundedRect: badge, cornerRadius: Tokens.radiusMd).fill()
+            icon("Note", at: CGRect(x: badge.midX - 10, y: badge.midY - 10, width: 20, height: 20), color: Tokens.textSecondary)
+            let textX = badge.maxX + Tokens.space3
+            let textWidth = footer.maxX - Self.pad - 16 - Tokens.space3 - textX
+            let y = text(NSAttributedString(string: title, attributes: [.font: Tokens.inter(15, .semibold), .foregroundColor: Tokens.text]), at: footer.midY - 18, x: textX, width: textWidth, maxHeight: 20)
+            _ = text(NSAttributedString(string: "PDF", attributes: [.font: Tokens.inter(12), .foregroundColor: Tokens.textMuted]), at: y, x: textX, width: textWidth, maxHeight: 16)
+            icon("ExternalLink", at: CGRect(x: footer.maxX - Self.pad - 16, y: footer.midY - 8, width: 16, height: 16), color: Tokens.textMuted)
         case .page(let title, let preview):
             icon("Note", at: CGRect(x: inner.minX, y: inner.minY + 2, width: 20, height: 20), color: Tokens.accent)
             let head = NSAttributedString(string: title.isEmpty ? "Untitled page" : title, attributes: [.font: Tokens.inter(16, .semibold), .foregroundColor: Tokens.text])

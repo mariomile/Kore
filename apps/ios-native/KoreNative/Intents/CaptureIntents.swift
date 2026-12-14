@@ -77,11 +77,26 @@ final class IntentInbox {
     /// Tasks opens its new-task sheet for today (the capture sheet's Task
     /// with nothing typed).
     var newTask = false
+    /// A task just captured with text: Tasks opens its edit sheet on it,
+    /// focused (Tauri's capture drawer).
+    var editTask: TaskItem?
     /// A short notice at the bottom of the screen (a link that can't open yet).
     var notice: String?
     /// Where a `[[Note#Heading]]` or `[[Note#^block]]` link lands: the
     /// note's editor scrolls there once it has laid the note out.
     var anchor: NoteAnchor?
+    /// What an agent asked to show (`open_note`): the editor of that note lights it once.
+    var show: AgentShowRequest?
+}
+
+/// An agent putting a note in front of the user (`open_note`): the note
+/// opens and the passages it names are lit.
+struct AgentShowRequest: Equatable, Sendable {
+    let id: Int
+    let agent: String
+    let path: String
+    let passages: [String]
+    let atMs: Int64
 }
 
 /// The spot a link names inside a note: a heading's text, or `^id` for a block.

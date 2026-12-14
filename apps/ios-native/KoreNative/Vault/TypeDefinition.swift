@@ -84,6 +84,10 @@ struct TypeDefinition: Equatable {
     var needsConversion = false
     /// No note at the path yet: saving creates it.
     var isNew = false
+    /// `icon:` as stored: an emoji, or `icon:<name>`; nil for none.
+    var icon: String?
+    /// `extends:`, the tags this one builds on (folded keys, in order).
+    var parents: [String] = []
 
     var path: String { "tags/" + NoteType.fold(tag) + ".md" }
 }
@@ -115,7 +119,34 @@ extension TypeDefinition {
         let yaml = NoteText.splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0
         let map = yaml.map(TypeYAML.parse) ?? [:]
         let marker = (map["kore"] as? String) ?? (map["lore"] as? String)
-        return TypeDefinition(tag: tag, properties: properties(map["properties"]), needsConversion: marker != "tag")
+        return TypeDefinition(tag: tag, properties: properties(map["properties"]), needsConversion: marker != "tag", icon: storedIcon(map), parents: storedParents(map))
+    }
+
+    static func storedIcon(_ map: [String: Any]) -> String? {
+        (map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// An `extends:` value as core's parseTagExtends reads it: one tag or a
+    /// list, `#` dropped, folded, no repeats.
+    static func storedParents(_ map: [String: Any]) -> [String] {
+        let raw: [Any] = (map["extends"] as? [Any]) ?? (map["extends"] as? String).map { [$0] } ?? []
+        var parents: [String] = []
+        for entry in raw.compactMap({ $0 as? String }) {
+            let name = NoteType.fold(entry.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "^#", with: "", options: .regularExpression))
+            if !name.isEmpty, !parents.contains(name) { parents.append(name) }
+        }
+        return parents
+    }
+
+    /// The tags `own` may build on: typed tags that are not itself and do
+    /// not build on it, directly or further up (that would close a loop).
+    /// `builds` maps a tag to the tags it builds on.
+    static func parentCandidates(own: String, types: [String], builds: [String: [String]]) -> [String] {
+        func buildsOnOwn(_ key: String, seen: Set<String>) -> Bool {
+            guard !seen.contains(key) else { return false }
+            return (builds[key] ?? []).contains { $0 == own || buildsOnOwn($0, seen: seen.union([key])) }
+        }
+        return types.filter { $0 != own && !buildsOnOwn($0, seen: []) }
     }
 
     static func properties(_ value: Any?) -> [TypeProperty] {
@@ -191,6 +222,15 @@ extension TypeDefinition {
         Self.replace(&lines, key: "lore", with: nil)
         Self.replace(&lines, key: "kore", with: ["kore: tag"], first: true)
         Self.replace(&lines, key: "properties", with: propertiesBlock())
+        // Icon and parents are touched only when they changed, so a type's
+        // own spelling of them (quoted or not, a block list) is left alone.
+        let stored = yaml.map(TypeYAML.parse) ?? [:]
+        if Self.storedIcon(stored) != icon {
+            Self.replace(&lines, key: "icon", with: icon.map { ["icon: " + NoteText.quoted($0)] })
+        }
+        if Self.storedParents(stored) != parents {
+            Self.replace(&lines, key: "extends", with: parents.isEmpty ? nil : ["extends: [" + parents.joined(separator: ", ") + "]"])
+        }
         while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
         return "---\n" + lines.joined(separator: "\n") + "\n---\n" + body
     }

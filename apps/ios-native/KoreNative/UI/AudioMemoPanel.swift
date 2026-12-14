@@ -155,12 +155,17 @@ struct AudioMemoPill: View {
 /// The keyboard hides it; search then says the count under its message.
 struct FirstReadPill: View {
     let progress: FirstReadProgress?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             if let progress {
                 HStack(spacing: Tokens.space2) {
+                    // Pulses while the read runs (Tauri's animate-pulse dot).
                     Circle().fill(Color(token: Tokens.accent)).frame(width: 6, height: 6)
+                        .phaseAnimator([1.0, 0.35]) { dot, opacity in
+                            dot.opacity(reduceMotion ? 1 : opacity)
+                        } animation: { _ in .easeInOut(duration: 1) }
                     Text(progress.label)
                         .font(.inter(13, .medium))
                         .monospacedDigit()

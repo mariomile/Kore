@@ -126,9 +126,9 @@ final class NotePageTests: XCTestCase {
         open("Props Note.md")
         shot("props")
         // A checkbox, a text property and Make private change the file.
-        menu("Make private")
+        menu("Lock note")
         XCTAssertTrue(wait("Props Note.md") { $0.contains("private: true") }, read("Props Note.md"))
-        menu("Make public")
+        menu("Unlock note")
         XCTAssertTrue(wait("Props Note.md") { !$0.contains("private") }, read("Props Note.md"))
         // No type and no tag: no "+" under the title, Add tag is in ⋯ (as on Tauri's phone).
         XCTAssertFalse(app.buttons["Add a type or a tag"].exists)

@@ -36,6 +36,11 @@ struct AppleEngine: ChatEngine {
                             TasksTool(tools: tools, report: report),
                             AddToTodayTool(tools: tools, report: report),
                             CompleteTaskTool(tools: tools, report: report),
+                            // Two of the type tools: the icon list (217 names)
+                            // and a whole property schema do not fit the
+                            // on-device model's 4,096 tokens; a cloud model has them.
+                            SetNoteTypeTool(tools: tools, report: report),
+                            SetTagIconTool(tools: tools, report: report),
                         ],
                         instructions: system
                     )
@@ -199,6 +204,44 @@ private struct AddToTodayTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let output = try tools.addToToday(arguments.text, task: arguments.task)
+        report(output)
+        return output.text
+    }
+}
+
+private struct SetNoteTypeTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "setNoteType"
+    let description = "Give a note a type (a tag such as person or project), or take it off."
+
+    @Generable struct Arguments {
+        @Guide(description: "The note's title or path") var note: String
+        @Guide(description: "The type, one word without #") var type: String
+        @Guide(description: "True to take the type off") var remove: Bool
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let output = try tools.setNoteType(path: arguments.note, tag: arguments.type, remove: arguments.remove)
+        report(output)
+        return output.text
+    }
+}
+
+private struct SetTagIconTool: Tool {
+    let tools: VaultTools
+    let report: @Sendable (VaultTools.Output) -> Void
+    let name = "setTypeIcon"
+    let description = "Set the icon of a type, as an emoji or an icon name; empty clears it."
+
+    @Generable struct Arguments {
+        @Guide(description: "The type, one word without #") var type: String
+        @Guide(description: "An emoji or icon name, or empty to clear") var icon: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let icon = arguments.icon.trimmingCharacters(in: .whitespaces)
+        let output = try tools.setTagIcon(tag: arguments.type, icon: icon.isEmpty ? nil : icon)
         report(output)
         return output.text
     }

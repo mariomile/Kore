@@ -296,6 +296,7 @@ struct SettingsSwitch: View {
     var body: some View {
         LabeledRow(title, detail) {
             Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                .onChange(of: isOn) { MacAppearance.knock() }
         }
     }
 }

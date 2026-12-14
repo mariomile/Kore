@@ -87,7 +87,7 @@ extension MacAppearance {
     nonisolated static let timeStyleKey = "kore.mac.timeFormat"
     nonisolated static let weekStartKey = "kore.mac.weekStart"
 
-    nonisolated private static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+    nonisolated static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
         T(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? fallback
     }
     nonisolated private static func flag(_ key: String, _ fallback: Bool) -> Bool {

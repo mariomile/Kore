@@ -31,6 +31,7 @@ import { loadKoreCloudWorker } from '@/lib/kore-cloud-bundle'
 import { isNativeShell } from '@/lib/platform'
 import { isMobileSurface } from '@/lib/platform-surface'
 import { providerFetch } from '@/lib/provider-fetch'
+import { windowInUse } from '@/lib/window-in-use'
 import { useGraph } from '@/providers/graph-provider'
 
 /**
@@ -72,10 +73,6 @@ interface CloudSyncContextValue {
 }
 
 const CloudSyncContext = createContext<CloudSyncContextValue | null>(null)
-
-function windowInUse(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus()
-}
 
 export function CloudSyncProvider({
   graph,

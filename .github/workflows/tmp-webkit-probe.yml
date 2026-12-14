@@ -51,3 +51,15 @@ jobs:
           (pnpm exec vite preview --outDir node_modules/.cache/perf-prof --port 5198 --strictPort --host 127.0.0.1 &)
           for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
           for round in 1 2 3; do FLAGS=inflow OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; FLAGS=inflow TOP=10 node e2e/webkit-probe/wk-long.mjs
+
+      - name: Base (master) build and probe, same machine
+        working-directory: apps/desktop
+        run: |
+          pkill -f "vite preview" || true
+          git -c protocol.version=2 fetch --depth 1 https://github.com/mariomile/Kore.git abdc3fa14f1324b71550be671b9cdb3b0edd02c4
+          git checkout abdc3fa14f1324b71550be671b9cdb3b0edd02c4 -- src
+          rm -f src/editor/note-fields-plugin.ts src/editor/note-fields-plugin.test.ts
+          pnpm exec vite build --mode bench --minify false --outDir node_modules/.cache/perf-base
+          (pnpm exec vite preview --outDir node_modules/.cache/perf-base --port 5198 --strictPort --host 127.0.0.1 &)
+          for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
+          for round in 1 2 3; do FLAGS=base OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; FLAGS=base TOP=10 node e2e/webkit-probe/wk-long.mjs

@@ -304,9 +304,9 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         }
     }
 
-    /// A dropped picture goes to the attachment folder; any other file to
-    /// `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
-    private func dropFile(_ data: Data, named name: String) {
+    /// A dropped or pasted picture goes to the attachment folder; any other
+    /// file to `attachments/`, embedded as `![[name]]`, as Tauri's vault-media plugin.
+    func dropFile(_ data: Data, named name: String) {
         guard let view = textView else { return }
         let ext = (name as NSString).pathExtension.lowercased()
         if EditorSyntax.imageExtensions.contains(ext) {
@@ -322,6 +322,17 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         view.selectedRange = NSRange(location: at + (embed as NSString).length, length: 0)
         Haptics.notify(.success)
         textViewDidChange(view)
+    }
+}
+
+enum PastedFile {
+    /// The type of a file on the pasteboard with nothing text-like beside
+    /// it (no words, no web address, no picture). Read from the types
+    /// alone, so asking never shows the paste prompt.
+    static func type(_ types: [String]) -> UTType? {
+        let all = types.compactMap { UTType($0) }
+        guard !all.contains(where: { $0.conforms(to: .text) || $0.conforms(to: .image) || ($0.conforms(to: .url) && $0 != .fileURL) }) else { return nil }
+        return all.first { $0 != .fileURL && ($0.conforms(to: .data) || $0.conforms(to: .content)) }
     }
 }
 

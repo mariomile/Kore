@@ -69,6 +69,55 @@ struct GlassToast: View {
     }
 }
 
+/// The note's conflict prompt (Tauri note-conflict-banner.tsx): the same
+/// lines changed on another device. Yours stays saved until you pick.
+struct ClashBanner: View {
+    let chrome: NoteChromeModel
+    @Environment(\.tabBarClearance) private var tabBarClearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space3) {
+            HStack(alignment: .top, spacing: Tokens.space2) {
+                KoreIcon(name: "Info", size: 18)
+                    .foregroundStyle(Color(token: Tokens.accent))
+                Text("The same lines changed on another device. Yours is saved; pick what to keep.")
+                    .font(.inter(14, .medium))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: Tokens.space2) {
+                choice("Keep mine", .mine)
+                choice("Load theirs", .theirs)
+                choice("Keep both", .both)
+            }
+        }
+        .padding(Tokens.space4)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
+        .padding(.horizontal, Tokens.space4)
+        .padding(.bottom, Tokens.space3 + tabBarClearance)
+        .transition(reduceMotion ? .opacity : .offset(y: Tokens.space6).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("note-clash")
+    }
+
+    private func choice(_ title: String, _ answer: ClashChoice) -> some View {
+        Button { withAnimation(.snappy) { chrome.resolveClash(answer) } } label: {
+            Text(title)
+                .font(.inter(14, .semibold))
+                .foregroundStyle(Color(token: Tokens.text))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, Tokens.space3)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
 /// An empty screen: Apple's ContentUnavailableView in Kore's type and inks.
 struct EmptyState: View {
     let title: String
@@ -252,10 +301,13 @@ struct NoteActions: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
+        let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         Button {
-            UIPasteboard.general.string = "[[\(((note.path as NSString).lastPathComponent as NSString).deletingPathExtension)]]"
+            UIPasteboard.general.string = "[[\(name)]]"
         } label: { Label("Copy Link", image: "Link") }
-        ShareLink(item: store.vault.url(for: note.path)) {
+        // The note as text, never its `id:` block; the name is the subject (Mail).
+        let text = (try? store.vault.read(note.path)).map { String(NoteText.splitFrontmatter($0).1.drop(while: \.isWhitespace)) } ?? ""
+        ShareLink(item: text, subject: Text(name), preview: SharePreview(name)) {
             Label("Share", image: "Share")
         }
     }

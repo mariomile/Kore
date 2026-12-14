@@ -7,6 +7,31 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.19 (2026-12-14)
+
+### New
+- When a note changed on another device while you were typing in it, Kore asks: Keep mine, Load theirs or Keep both. No more conflict copies in your notes.
+- Links to a heading or a line, like [[Project Atlas#Next]], open the note right at that spot.
+- Opening a search result scrolls to the words you searched and lights them up for a moment.
+- Hold the Daily tab for the last six days, and the Notes tab for the notes you opened last on this iPhone.
+- Paste a file (a PDF from Files, a document from Mail) into a note: it is saved with your attachments and embedded.
+- Share a page, post or video with Kore and pick how it lands: a link, a card, a large card or an embed. Kore remembers your pick.
+- The Today widget comes in a large size, with more tasks and more of today's note.
+- All notes has a Linked by filter: the notes a note links to.
+- Show in All notes picks a kind of file: PDFs, images, web pages, audio and video, views or other files.
+- The chat's All notes chip opens the note picker, so you can chat about specific notes.
+- The chat can give a note a type, or take one off, with Undo.
+- Pull down on a note to search.
+- Attach PDFs, text, Markdown, CSV and JSON files to a chat. Claude, ChatGPT, Gemini and OpenRouter read PDFs as they are; other models get their text.
+- The chat can give a type an icon and change its properties, with Undo.
+- Hold inside a table for Table: add a row above or below, a column left or right, or delete one.
+- A callout written `> [!tip]-` starts folded and `+` starts open; tap its chevron to fold it.
+- The Task button with nothing typed opens a new task for today.
+
+### Fixed
+- Holding a task offers Edit, its priority with a check on the current one, and Open the day when it lives in a daily note.
+- Share on a note sends its text with the title as the subject, without the properties block.
+
 ## 0.3.18 (2026-12-14)
 
 ### New

@@ -26,7 +26,9 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "search_notes": "Search"
         case "read_notes": "Note"
         case "list_recent_notes", "list_daily_notes": "History"
-        case "list_tags": "Hash"
+        case "list_tags", "set_note_type": "Hash"
+        case "list_tag_icons", "set_tag_icon": "Sym-smile"
+        case "set_tag_schema": "LayoutGrid"
         case "list_tasks", "complete_task": "CheckCircle"
         case "add_to_today", "append_to_note", "edit_note", "create_note", "set_note_property": "Pencil"
         case "list_collection": "LayoutGrid"
@@ -60,6 +62,9 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     var onDevice: Bool? = nil
     /// Photos sent with a user message: file names in `ChatImages.folder`.
     var images: [String]? = nil
+    /// Files sent with a user message (PDF, text, Markdown, CSV, JSON).
+    /// Optional so conversations saved before it still open.
+    var files: [ChatFileRef]? = nil
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -83,8 +88,10 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
                 var words = message.text
                 if let range = words.range(of: "\n\n(Attached notes: ") { words = String(words[..<range.lowerBound]) }
                 let count = message.images?.count ?? 0
+                let names = (message.files ?? []).map(\.name).joined(separator: ", ")
                 let block = [words.trimmingCharacters(in: .whitespacesAndNewlines),
-                             count == 0 ? "" : "_[\(count) \(count == 1 ? "image" : "images") attached]_"]
+                             count == 0 ? "" : "_[\(count) \(count == 1 ? "image" : "images") attached]_",
+                             names.isEmpty ? "" : "_[attached: \(names)]_"]
                     .filter { !$0.isEmpty }.joined(separator: "\n\n")
                 if !block.isEmpty { turn.append("**You:**\n\n" + block) }
             case .assistant:
@@ -236,6 +243,9 @@ enum ChatSettings {
         When one note is the answer's centerpiece and the user should open it, you may also put ::note{path="notes/x.md"} on a line of its own: the app shows that line as a card that opens the note. Use the exact path a tool returned, at most a few cards per reply, never inside a sentence.
         You can change notes: add to today's daily note, append to a note, edit a note, create one, and \
         complete a task. Do it when asked, then say in one line what you changed.
+        To say what a note is (a #book, part of #project), call set_note_type, never write the hashtag into its text.
+        To change how a type looks, call list_tags for its current icon and list_tag_icons for the symbol names the app can draw, then call set_tag_icon with one of those names exactly (or a single emoji): never a guessed name, and never by editing the tags/ definition note by hand.
+        To change what a type tracks (its collection columns and the fields its notes get), call list_collection first to read the schema it has now, then call set_tag_schema with the whole list you want: every property you keep plus your change, in order. A property you leave out is removed, so never send only the one you are adding. When a property\u{2019}s key changes, set "replaces" to the old key so the notes\u{2019} stored values move with it. Rollup, reverse and formula properties cannot be created this way: pass them back unchanged, or tell the user to set them up on the type\u{2019}s page.
         Write short, plain answers in the user's language. Use Markdown lists only for parallel items.
         """
         if memory {
@@ -300,7 +310,10 @@ final class ChatHistory {
     }
 
     func delete(_ id: UUID) {
-        if let gone = conversation(id) { ChatImages.remove(gone.messages.flatMap { $0.images ?? [] }) }
+        if let gone = conversation(id) {
+            ChatImages.remove(gone.messages.flatMap { $0.images ?? [] })
+            ChatFiles.remove(gone.messages.flatMap { $0.files ?? [] })
+        }
         conversations.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: file(id))
     }

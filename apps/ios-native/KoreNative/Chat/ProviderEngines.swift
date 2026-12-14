@@ -23,10 +23,14 @@ private enum Loop {
     static let maxRounds = 12
     static let maxImages = 20
 
-    struct Turn { let role: String; let text: String; let images: [Data] }
+    struct Turn { let role: String; let text: String; let images: [Data]; var pdfs: [(name: String, data: Data)] = [] }
 
     /// Earlier turns as text; only the latest photos go back as images.
-    static func turns(_ history: [ChatMessage]) -> [Turn] {
+    /// Attached text files are inlined as `<attached-file>` blocks before the
+    /// words; PDFs ride as documents when `pdf` says the wire reads them,
+    /// else as the text PDFKit finds in them.
+    static func turns(_ history: [ChatMessage], pdf: Bool) -> [Turn] {
+        let fileParts = ChatFileParts.parts(history, pdf: pdf)
         var budget = maxImages
         let kept: [[String]] = history.reversed().map { message in
             let names = message.images ?? []
@@ -34,13 +38,19 @@ private enum Loop {
             budget -= take.count
             return take
         }.reversed()
-        return zip(history, kept).compactMap { message, names in
+        return zip(history.indices, kept).compactMap { index, names in
+            let message = history[index]
             var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let dropped = (message.images?.count ?? 0) - names.count
             if dropped > 0 { text = ([dropped == 1 ? "(a photo)" : "(\(dropped) photos)"] + (text.isEmpty ? [] : [text])).joined(separator: " ") }
             let images = names.compactMap { ChatImages.data($0) }
-            guard !text.isEmpty || !images.isEmpty else { return nil }
-            return Turn(role: message.role.rawValue, text: text, images: images)
+            let blocks = fileParts[index].compactMap(\.words)
+            if !blocks.isEmpty { text = (blocks + (text.isEmpty ? [] : [text])).joined(separator: "\n\n") }
+            let pdfs: [(name: String, data: Data)] = fileParts[index].compactMap { part in
+                if case .pdf(let name, let data) = part { (name, data) } else { nil }
+            }
+            guard !text.isEmpty || !images.isEmpty || !pdfs.isEmpty else { return nil }
+            return Turn(role: message.role.rawValue, text: text, images: images, pdfs: pdfs)
         }
     }
 
@@ -139,11 +149,12 @@ struct ChatCompletionsEngine: ChatEngine {
         Loop.stream { out in
             try LLM.checkTransport(config, key: key)
             var messages: [[String: Any]] = [["role": "system", "content": system]]
-            for turn in Loop.turns(history) {
-                if turn.images.isEmpty {
+            for turn in Loop.turns(history, pdf: config.provider == .openrouter) {
+                if turn.images.isEmpty && turn.pdfs.isEmpty {
                     messages.append(["role": turn.role, "content": turn.text])
                 } else {
                     var parts: [[String: Any]] = turn.images.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]] }
+                    parts += turn.pdfs.map { ["type": "file", "file": ["filename": $0.name, "file_data": "data:application/pdf;base64," + $0.data.base64EncodedString()]] }
                     if !turn.text.isEmpty { parts.append(["type": "text", "text": turn.text]) }
                     messages.append(["role": turn.role, "content": parts])
                 }
@@ -197,12 +208,13 @@ struct ResponsesEngine: ChatEngine {
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         Loop.stream { out in
             var input: [[String: Any]] = [["role": "developer", "content": system]]
-            for turn in Loop.turns(history) {
+            for turn in Loop.turns(history, pdf: config.provider == .openai) {
                 if turn.role == "assistant" {
                     input.append(["role": "assistant", "content": [["type": "output_text", "text": turn.text]]])
                     continue
                 }
                 var parts: [[String: Any]] = turn.images.map { ["type": "input_image", "image_url": "data:image/jpeg;base64," + $0.base64EncodedString()] }
+                parts += turn.pdfs.map { ["type": "input_file", "filename": $0.name, "file_data": "data:application/pdf;base64," + $0.data.base64EncodedString()] }
                 if !turn.text.isEmpty { parts.append(["type": "input_text", "text": turn.text]) }
                 input.append(["role": "user", "content": parts])
             }
@@ -264,8 +276,9 @@ struct GeminiEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         Loop.stream { out in
-            var contents: [[String: Any]] = Loop.turns(history).map { turn in
+            var contents: [[String: Any]] = Loop.turns(history, pdf: true).map { turn in
                 var parts: [[String: Any]] = turn.images.map { ["inline_data": ["mime_type": "image/jpeg", "data": $0.base64EncodedString()]] }
+                parts += turn.pdfs.map { ["inline_data": ["mime_type": "application/pdf", "data": $0.data.base64EncodedString()]] }
                 if !turn.text.isEmpty { parts.append(["text": turn.text]) }
                 return ["role": turn.role == "assistant" ? "model" : "user", "parts": parts]
             }

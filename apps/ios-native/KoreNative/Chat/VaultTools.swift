@@ -30,7 +30,7 @@ struct VaultTools: Sendable {
              ["limit": int("How many notes to return (default 10, at most 30)")], required: []),
         tool("list_daily_notes", "The user's daily notes for the last days, newest first, with their text.",
              ["days": int("How many days back, 1 to 14. Default 3.")], required: []),
-        tool("list_tags", "Every tag in the vault with how many notes carry it.", [:], required: []),
+        tool("list_tags", "List every tag in the vault with how many notes carry it and, for a type, the icon its definition stores (an emoji, or icon:<name> from list_tag_icons; none when unset) and how many properties it declares. Call it before changing a type\u{2019}s look or configuration, and to answer which types the user has. Private notes are not counted.", [:], required: []),
         tool("list_tasks", "Open tasks (unchecked checkboxes) across the vault, today's daily note first.",
              ["limit": int("How many tasks to return (default 20, at most 50)")], required: []),
         tool("add_to_today", "Add a line to the end of today's daily note, as a task when asked.",
@@ -158,7 +158,7 @@ struct VaultTools: Sendable {
             }
             .sorted { ($0.count, $1.tag) > ($1.count, $0.tag) }
         }()
-        let text = found.prefix(200).map { "#\($0.tag) (\($0.count))" }.joined(separator: ", ")
+        let text = tagListing(found)
         return Output(text: text.isEmpty ? "No tags yet." : text, activity: ToolActivity(tool: "list_tags", summary: "Listed tags"))
     }
 

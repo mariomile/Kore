@@ -56,6 +56,8 @@ describe('frequent queries', () => {
     }) as typeof fake.sqlite.prepare
     await callTool(store, 'vault_guide', {}, OWNER)
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
+    await callTool(store, 'create_note', { title: 'Plan', folder: 'Projects/acme' }, OWNER)
+    await store.byTitle('Kore')
     await store.inFolder('System/memory/episodes', 3)
     await store.deletionPressure(60 * 60_000)
     await files.deletionPressure(60 * 60_000)

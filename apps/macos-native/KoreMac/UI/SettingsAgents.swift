@@ -461,24 +461,26 @@ struct McpToolsSettings: View {
 }
 
 /// Settings > AI in Kore > Prompts (Tauri's ai-prompts-section.tsx): your
-/// own prompts, listed before the built-ins in the editor's ⌘⇧J menu.
+/// own prompts, listed before the built-ins in the editor's ⌘⇧J menu
+/// (kept by the shared AIStore, as on the iPhone).
 struct PromptsSettings: View {
-    @State private var prompts = AIPrompts.saved
+    @State private var store = AIStore.shared
     @State private var editing: AIPrompt?
+    @State private var isNew = false
 
     var body: some View {
         SettingsSection("Prompts") {
-            if prompts.isEmpty && editing == nil {
+            if store.prompts.isEmpty && editing == nil {
                 SettingsNote("No saved prompts. Select text in a note and press ⌘⇧J to run the built-in prompts; prompts you save here appear before them.")
             }
-            ForEach(prompts) { prompt in
+            ForEach(store.prompts) { prompt in
                 if editing?.id == prompt.id {
                     editor
                 } else {
                     LabeledRow(prompt.label, prompt.mode == .replace ? "Replaces the selection" : "Adds below the selection") {
                         HStack(spacing: MacTokens.space2) {
-                            SettingsButton(title: "Edit", kind: .link) { editing = prompt }
-                            Button { prompts.removeAll { $0.id == prompt.id }; AIPrompts.saved = prompts } label: {
+                            SettingsButton(title: "Edit", kind: .link) { isNew = false; editing = prompt }
+                            Button { store.removePrompt(prompt.id) } label: {
                                 KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
                                     .frame(width: 26, height: 26).contentShape(Rectangle())
                             }
@@ -487,10 +489,11 @@ struct PromptsSettings: View {
                     }
                 }
             }
-            if let editing, !prompts.contains(where: { $0.id == editing.id }) { editor }
+            if isNew, editing != nil { editor }
             if editing == nil {
                 SettingsButton(title: "Add prompt", icon: "Plus", kind: .link) {
-                    editing = AIPrompt(id: UUID().uuidString, label: "", body: "", mode: .replace)
+                    isNew = true
+                    editing = AIPrompt(id: "", label: "", body: "", mode: .replace)
                 }
                 .padding(.horizontal, MacTokens.space4 + 4).padding(.vertical, 10)
             }
@@ -518,12 +521,14 @@ struct PromptsSettings: View {
                     SettingsMenu(selection: Binding(get: { editing?.mode.rawValue ?? "replace" }, set: { editing?.mode = AIPrompt.Mode(rawValue: $0) ?? .replace }),
                                  options: [("replace", "Replaces the selection"), ("append", "Adds below")], width: 200)
                     Spacer()
-                    SettingsButton(title: "Cancel", kind: .link) { editing = nil }
+                    SettingsButton(title: "Cancel", kind: .link) { editing = nil; isNew = false }
                     SettingsButton(title: "Save", kind: .primary,
                                    disabled: draft.label.trimmingCharacters(in: .whitespaces).isEmpty || draft.body.trimmingCharacters(in: .whitespaces).isEmpty) {
-                        if let index = prompts.firstIndex(where: { $0.id == draft.id }) { prompts[index] = draft } else { prompts.append(draft) }
-                        AIPrompts.saved = prompts
+                        let label = draft.label.trimmingCharacters(in: .whitespaces)
+                        if isNew { store.addPrompt(label: label, body: draft.body, mode: draft.mode) }
+                        else { store.updatePrompt(draft.id, label: label, body: draft.body, mode: draft.mode) }
                         editing = nil
+                        isNew = false
                     }
                 }
                 Text("{{selectedText}} stands for the selection; without it, the selection is sent after your prompt.")

@@ -11,6 +11,9 @@ struct RouteMenu: ViewModifier {
     func body(content: Content) -> some View {
         content.contextMenu {
             Button("Open in New Tab") { session.newTab(route) }
+            if case .type(let key) = route {
+                Button("Edit Type…") { session.editingType = TypeEditing(tag: key) }
+            }
             RouteFileItems(route: route)
         }
     }

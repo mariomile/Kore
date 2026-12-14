@@ -320,7 +320,7 @@ private extension UnitPoint {
 }
 
 /// Add icon: a grid of emoji, Remove when the note has one (note-icon-picker).
-private struct NoteIconPicker: View {
+struct NoteIconPicker: View {
     let current: String?
     let pick: (String?) -> Void
 

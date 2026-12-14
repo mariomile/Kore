@@ -77,6 +77,7 @@ struct MainWindow: View {
         .animation(MacTokens.swift, value: session.showsQuickOpen)
         .animation(MacTokens.swift, value: session.showsSettings)
         .sheet(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
+        .sheet(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .navigationTitle(session.vaultName)
     }
 }

@@ -87,13 +87,14 @@ struct Sidebar: View {
     }
 
     @ViewBuilder private var types: some View {
-        if !store.types.isEmpty {
-            Shelf(title: "Types") {
-                ForEach(store.types) { type in
-                    SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
-                               active: session.route == .type(type.key)) { session.go(.type(type.key)) }
-                        .routeMenu(.type(type.key))
-                }
+        Shelf(title: "Types", add: { session.editingType = .new }, addHelp: "New type") {
+            if store.types.isEmpty {
+                SidebarRow(icon: "Plus", label: "New type", active: false) { session.editingType = .new }
+            }
+            ForEach(store.types) { type in
+                SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
+                           active: session.route == .type(type.key)) { session.go(.type(type.key)) }
+                    .routeMenu(.type(type.key))
             }
         }
     }
@@ -161,12 +162,17 @@ private struct NavRow: View {
 /// A shelf: a muted label and its rows, folding on a click of the label.
 struct Shelf<Content: View>: View {
     let title: String
+    /// A `+` at the label's end, shown on hover (Types: New type).
+    var add: (() -> Void)? = nil
+    var addHelp = ""
     @ViewBuilder var content: Content
     @AppStorage private var open: Bool
     @State private var hovering = false
 
-    init(title: String, @ViewBuilder content: () -> Content) {
+    init(title: String, add: (() -> Void)? = nil, addHelp: String = "", @ViewBuilder content: () -> Content) {
         self.title = title
+        self.add = add
+        self.addHelp = addHelp
         self.content = content()
         _open = AppStorage(wrappedValue: true, "kore.mac.shelf.\(title)")
     }
@@ -182,6 +188,15 @@ struct Shelf<Content: View>: View {
                         .foregroundStyle(MacTokens.textMuted)
                         .opacity(hovering || !open ? 1 : 0)
                     Spacer()
+                    if let add {
+                        Button(action: add) {
+                            KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
+                                .frame(width: 20, height: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(addHelp)
+                        .opacity(hovering ? 1 : 0)
+                    }
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: MacTokens.rowSingle)

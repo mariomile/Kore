@@ -1,0 +1,356 @@
+import SwiftUI
+
+/// Which type the editor sheet is open on. A new type has no tag until it is
+/// named, so the sheet asks for the name first (Tauri's New type).
+struct TypeEditing: Identifiable, Equatable {
+    /// The tag; empty for a type still to be named.
+    var tag: String
+    var id: String { tag.isEmpty ? "new" : tag }
+    static let new = TypeEditing(tag: "")
+}
+
+/// A type's settings on Mac (Tauri's TagConfigDialog): its name and icon, then
+/// its properties, each a row with its name, its kind and, for a choice, its
+/// options and for a relation the type it points at. Nothing is written until
+/// Save; the shared TypeDefinition writes only the keys it manages.
+struct MacTypeEditor: View {
+    let editing: TypeEditing
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var draft = TypeDefinition(tag: "", properties: [], isNew: true)
+    @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)
+    @State private var pickingIcon = false
+    @State private var failure: String?
+    @State private var loaded = false
+
+    private var isNew: Bool { editing.tag.isEmpty }
+    private var folded: String { NoteType.fold(isNew ? name.trimmingCharacters(in: .whitespaces) : editing.tag) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: MacTokens.space5) {
+                    identity
+                    properties
+                }
+                .padding(.horizontal, MacTokens.space5)
+                .padding(.bottom, MacTokens.space5)
+            }
+            footer
+        }
+        .frame(width: 560, height: 600)
+        .background(MacTokens.surface)
+        .onAppear(perform: load)
+    }
+
+    // MARK: Pieces
+
+    private var header: some View {
+        HStack {
+            Text(isNew ? "New type" : "Edit type").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            Spacer()
+            Button { dismiss() } label: {
+                KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.textMuted)
+                    .frame(width: 28, height: 28).background(Circle().fill(MacTokens.surfaceHover))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, MacTokens.space5)
+        .padding(.top, MacTokens.space5)
+        .padding(.bottom, MacTokens.space4)
+    }
+
+    private var identity: some View {
+        HStack(spacing: MacTokens.space3) {
+            Button { pickingIcon = true } label: {
+                Group {
+                    if let icon = draft.icon, icon.hasPrefix("icon:") {
+                        KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 20).foregroundStyle(MacTokens.textSecondary)
+                    } else if let icon = draft.icon {
+                        Text(icon).font(.system(size: 22))
+                    } else {
+                        KoreIcon(name: "Layers", size: 20).foregroundStyle(MacTokens.textMuted)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Icon")
+            .popover(isPresented: $pickingIcon) {
+                NoteIconPicker(current: draft.icon) { draft.icon = $0; pickingIcon = false }
+            }
+            if isNew {
+                TextField("", text: $name, prompt: Text("Type name, like Project or Book").foregroundStyle(MacTokens.textMuted))
+                    .textFieldStyle(.plain)
+                    .font(MacTokens.font(MacTokens.textLg, .semibold))
+                    .foregroundStyle(MacTokens.text)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayName).font(MacTokens.font(MacTokens.textLg, .semibold)).foregroundStyle(MacTokens.text)
+                    Text("#\(folded)").font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var properties: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack {
+                Text("Properties").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                Text("\(draft.properties.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                Spacer()
+            }
+            VStack(spacing: MacTokens.space1) {
+                if draft.properties.isEmpty {
+                    Text("Properties are the fields every note of this type gets: a status, a date, an owner.")
+                        .font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(MacTokens.space3)
+                }
+                ForEach($draft.properties) { $property in
+                    PropertyRow(property: $property, problem: TypeDefinition.problem(property, among: draft.properties),
+                                types: store.types, own: folded,
+                                move: { move(property.id, by: $0) },
+                                remove: { draft.properties.removeAll { $0.id == property.id } })
+                }
+                Button(action: addProperty) {
+                    HStack(spacing: MacTokens.space2) {
+                        KoreIcon(name: "Plus", size: 14)
+                        Text("Add property").font(MacTokens.row)
+                    }
+                    .foregroundStyle(MacTokens.accent)
+                    .frame(maxWidth: .infinity, minHeight: MacTokens.rowSingle + 4, alignment: .leading)
+                    .padding(.horizontal, MacTokens.space3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(MacTokens.space1)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: MacTokens.space2) {
+            if let failure {
+                Text(failure).font(MacTokens.row).foregroundStyle(MacTokens.destructive).lineLimit(2)
+            } else if draft.needsConversion {
+                Text("A note already lives at \(draft.path). Saving turns it into this type's definition.")
+                    .font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(2)
+            }
+            Spacer()
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.plain)
+                .font(MacTokens.control)
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, MacTokens.space4)
+                .frame(height: 32)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            Button(isNew ? "Create type" : "Save", action: save)
+                .buttonStyle(.plain)
+                .font(MacTokens.control)
+                .foregroundStyle(MacTokens.textOnAccent)
+                .padding(.horizontal, MacTokens.space4)
+                .frame(height: 32)
+                .background(Capsule().fill(MacTokens.accentFill))
+                .opacity(canSave ? 1 : 0.4)
+                .disabled(!canSave)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, MacTokens.space5)
+        .padding(.vertical, MacTokens.space4)
+    }
+
+    // MARK: State
+
+    private var displayName: String {
+        store.types.first { $0.key == folded }?.name ?? (folded.split(separator: "/").last.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? folded)
+    }
+
+    private var canSave: Bool {
+        guard !folded.isEmpty, draft.isValid else { return false }
+        if isNew { return !store.types.contains { $0.key == folded } }
+        return draft != original || draft.needsConversion
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        guard !isNew else { return }
+        let definition = store.vault.typeDefinition(editing.tag)
+        draft = definition
+        original = definition
+    }
+
+    private func addProperty() {
+        draft.properties.append(TypeProperty(name: "", key: "", type: "text"))
+    }
+
+    private func move(_ id: UUID, by step: Int) {
+        guard let from = draft.properties.firstIndex(where: { $0.id == id }) else { return }
+        let to = from + step
+        guard draft.properties.indices.contains(to) else { return }
+        draft.properties.swapAt(from, to)
+    }
+
+    private func save() {
+        guard canSave else { return }
+        var definition = draft
+        if isNew {
+            definition.tag = folded
+            if store.vault.typeDefinition(folded).needsConversion { definition.needsConversion = true }
+        }
+        do {
+            try store.vault.save(definition)
+            Task { await store.reloadTypes() }
+            dismiss()
+            if isNew { session.go(.type(folded)) }
+        } catch {
+            failure = "The type's note has broken frontmatter: fix \(definition.path) first."
+        }
+    }
+}
+
+/// One property: name, kind, then its kind's settings on a second line.
+private struct PropertyRow: View {
+    @Binding var property: TypeProperty
+    let problem: String?
+    let types: [NoteType]
+    let own: String
+    let move: (Int) -> Void
+    let remove: () -> Void
+    @State private var hovering = false
+    @State private var newOption = ""
+    /// The key follows the name until the property is saved under one.
+    private var keyFollowsName: Bool { property.storedKey == nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: TypeKinds.icon(property.type), size: 14).foregroundStyle(MacTokens.textMuted)
+                TextField("", text: Binding(get: { property.name }, set: { name in
+                    property.name = name
+                    if keyFollowsName { property.key = NoteField.key(for: name) }
+                }), prompt: Text("Property name").foregroundStyle(MacTokens.textMuted))
+                    .textFieldStyle(.plain)
+                    .font(MacTokens.row)
+                    .foregroundStyle(MacTokens.text)
+                if let problem, !property.name.isEmpty {
+                    Text(problem).font(MacTokens.meta).foregroundStyle(MacTokens.destructive)
+                }
+                kindMenu
+                HStack(spacing: 0) {
+                    iconButton("ArrowUp", "Move up") { move(-1) }
+                    iconButton("ArrowDown", "Move down") { move(1) }
+                    iconButton("Trash", "Remove property", action: remove)
+                }
+                .opacity(hovering ? 1 : 0)
+            }
+            if property.hasOptions { options }
+            if property.hasTarget { target }
+        }
+        .padding(.horizontal, MacTokens.space3)
+        .padding(.vertical, MacTokens.space2)
+        .frame(minHeight: MacTokens.rowSingle + 4)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
+        .onHover { hovering = $0 }
+    }
+
+    private var kindMenu: some View {
+        Menu {
+            ForEach(TypeKinds.quick, id: \.self) { kind in
+                Button(TypeKinds.label(kind)) { property.type = kind }
+            }
+            Divider()
+            ForEach(["created", "updated"], id: \.self) { kind in
+                Button(TypeKinds.label(kind)) { property.type = kind }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(TypeKinds.label(property.type)).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
+            }
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 24)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        // Formula, rollup and reverse keep their settings from the note; the
+        // menu only offers kinds it can set up in full.
+        .disabled(["formula", "rollup", "reverse"].contains(property.type))
+    }
+
+    private var options: some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(property.options, id: \.self) { option in
+                HStack(spacing: 2) {
+                    Text(option).font(MacTokens.meta).foregroundStyle(MacTokens.accentSoftText)
+                    Button { property.options.removeAll { $0 == option } } label: {
+                        KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.accentSoftText)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 22)
+                .background(Capsule().fill(MacTokens.accentSoft))
+            }
+            TextField("", text: $newOption, prompt: Text("Add option").foregroundStyle(MacTokens.textMuted))
+                .textFieldStyle(.plain)
+                .font(MacTokens.meta)
+                .frame(width: 100)
+                .onSubmit {
+                    let option = newOption.trimmingCharacters(in: .whitespaces)
+                    if !option.isEmpty, !property.options.contains(option) { property.options.append(option) }
+                    newOption = ""
+                }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 22)
+    }
+
+    private var target: some View {
+        let choices = TypeChoice.targets(types.filter { $0.key != own || property.type != "person" }, current: property.target, anyNote: true)
+        return HStack(spacing: MacTokens.space2) {
+            Text("Points at").font(MacTokens.meta).foregroundStyle(MacTokens.textMuted)
+            Menu {
+                ForEach(choices) { choice in
+                    Button(choice.name) { property.target = choice.key }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(choices.first { $0.key == NoteType.fold(property.target) }?.name ?? "Any note")
+                        .font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                    KoreIcon(name: "ChevronDown", size: 10).foregroundStyle(MacTokens.textMuted)
+                }
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: 22)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 22)
+    }
+
+    private func iconButton(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textMuted)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}

@@ -163,8 +163,8 @@ final class TagToolsTests: XCTestCase {
         _ = try tools.run("set_tag_schema", input: ["tag": "calc", "properties": [prop("Sum", "formula", key: "total"), prop("Note", "text")]])
         let type = try XCTUnwrap(tools.vault.noteTypes().first)
         XCTAssertEqual(type.properties.map(\.key), ["total", "note"])
-        // The type editor's writer quotes a bare value: the expression is kept, as text.
-        XCTAssertTrue(text("tags/calc.md").contains("formula: { expression: '1' }"), text("tags/calc.md"))
+        // The type editor's writer quotes a bare value: the expression is kept, as text, in core's block style.
+        XCTAssertTrue(text("tags/calc.md").contains("    formula:\n      expression: \"1\"\n"), text("tags/calc.md"))
         XCTAssertTrue(text("tags/calc.md").contains("name: Sum"))
     }
 }

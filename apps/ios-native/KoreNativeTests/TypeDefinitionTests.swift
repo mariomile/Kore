@@ -115,6 +115,189 @@ final class TypeDefinitionTests: XCTestCase {
         XCTAssertEqual(TypeDefinition.problem(a, among: [a, a]), "Key used twice")
     }
 
+    // MARK: Surgical save (colors, comments, unknown keys)
+
+    /// A definition with option colours, comments, a blank line, unknown
+    /// keys at the top and on an item, flow and block styles mixed.
+    private let colored = """
+    ---
+    # the user's own note on top
+    kore: tag
+    description: Things I track
+    properties:
+      # statuses first
+      - name: Status
+        key: status
+        type: select
+        options: [Todo, Active, Done]
+        colors: { Active: blue, Done: green }
+        hint: pick one
+
+      - name: Labels
+        key: labels
+        type: multiselect
+        options:
+          - Red team
+          - Blue team
+        colors:
+          Red team: red
+      - {name: Owner, key: owner, type: person, target: person}
+    views:
+      - {id: a, name: All, view: table}
+    custom: { keep: me }
+    ---
+    Body stays.
+    """
+
+    func testUnchangedSaveIsByteExact() throws {
+        let d = TypeDefinition.read(tag: "task", text: colored)
+        XCTAssertEqual(d.properties[0].colors, ["Active": "blue", "Done": "green"])
+        XCTAssertEqual(d.properties[1].colors, ["Red team": "red"])
+        XCTAssertEqual(try d.written(over: colored), colored)
+        // The same through the vault: the file is left exactly as it was.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("tags"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try colored.write(to: root.appendingPathComponent("tags/task.md"), atomically: true, encoding: .utf8)
+        let vault = Vault(root: root)
+        try vault.save(vault.typeDefinition("task"))
+        XCTAssertEqual(try vault.read("tags/task.md"), colored)
+        // A CRLF file too.
+        let crlf = colored.replacingOccurrences(of: "\n", with: "\r\n")
+        XCTAssertEqual(try TypeDefinition.read(tag: "task", text: crlf).written(over: crlf), crlf)
+    }
+
+    func testEditingOnePropertyKeepsEverythingElseAndTheColors() throws {
+        var d = TypeDefinition.read(tag: "task", text: colored)
+        d.properties[0].name = "State"
+        d.properties[0].renameOption(at: 1, to: "Doing")
+        let out = try d.written(over: colored)
+        let expected = colored.replacingOccurrences(of: """
+          - name: Status
+            key: status
+            type: select
+            options: [Todo, Active, Done]
+            colors: { Active: blue, Done: green }
+            hint: pick one
+        """, with: """
+          - name: State
+            key: status
+            type: select
+            options:
+              - Todo
+              - Doing
+              - Done
+            colors: { Doing: blue, Done: green }
+            hint: pick one
+        """)
+        XCTAssertNotEqual(expected, colored)
+        XCTAssertEqual(out, expected)
+        let reread = TypeDefinition.read(tag: "task", text: out)
+        XCTAssertEqual(reread.properties[0].colors, ["Doing": "blue", "Done": "green"])
+        XCTAssertEqual(reread.properties[1].colors, ["Red team": "red"])
+        XCTAssertEqual(reread.properties.map(\.key), ["status", "labels", "owner"])
+    }
+
+    func testRemovingAndAddingPropertiesLeavesTheOthersByteExact() throws {
+        var d = TypeDefinition.read(tag: "task", text: colored)
+        d.properties.remove(at: 2)
+        d.properties.append(TypeProperty(name: "Due", key: "due", type: "date"))
+        let out = try d.written(over: colored)
+        XCTAssertEqual(out, colored.replacingOccurrences(of: "  - {name: Owner, key: owner, type: person, target: person}\n", with: "  - name: Due\n    key: due\n    type: date\n"))
+    }
+
+    /// The seed core writes for a new tag (yaml 2.9 `new Document(...)` over
+    /// frontmatterPatchToYaml, printed from Tauri's own code).
+    func testNewDefinitionIsTauriSeedExactly() throws {
+        var d = TypeDefinition.read(tag: "Book", text: nil)
+        XCTAssertEqual(try d.written(over: nil), "---\nkore: tag\nproperties: []\n---\n")
+        var status = TypeProperty(name: "Status", key: "status", type: "select")
+        status.addOption("Todo")
+        status.addOption("Done")
+        var n = TypeProperty(name: "N", key: "n", type: "select", options: ["1", "Yes", "a, b"])
+        n.defaultValue = "Yes"
+        var score = TypeProperty(name: "Score", key: "score", type: "number")
+        score.defaultValue = "3"
+        d.properties = [
+            status,
+            TypeProperty(name: "Due: soon", key: "due", type: "date"),
+            TypeProperty(name: "Co", key: "co", type: "relation", target: "company"),
+            TypeProperty(name: "R", key: "r", type: "rollup", rollupRelation: "co", rollupProperty: "x", rollupAggregation: "sum"),
+            TypeProperty(name: "People", key: "people", type: "reverse", reverseTag: "person", reverseProperty: "company"),
+            TypeProperty(name: "F", key: "f", type: "formula", formula: #"prop("price") * 1.22"#),
+            n,
+            score,
+        ]
+        d.icon = "📚"
+        d.parents = ["contact"]
+        XCTAssertEqual(try d.written(over: nil), """
+        ---
+        kore: tag
+        properties:
+          - name: Status
+            key: status
+            type: select
+            options:
+              - Todo
+              - Done
+          - name: "Due: soon"
+            key: due
+            type: date
+          - name: Co
+            key: co
+            type: relation
+            target: company
+          - name: R
+            key: r
+            type: rollup
+            rollup:
+              relation: co
+              property: x
+              aggregation: sum
+          - name: People
+            key: people
+            type: reverse
+            reverse:
+              tag: person
+              property: company
+          - name: F
+            key: f
+            type: formula
+            formula:
+              expression: prop("price") * 1.22
+          - name: N
+            key: n
+            type: select
+            options:
+              - "1"
+              - Yes
+              - a, b
+            default: Yes
+          - name: Score
+            key: score
+            type: number
+            default: 3
+        icon: 📚
+        extends:
+          - contact
+        ---
+
+        """)
+    }
+
+    func testSavingANewTagCreatesItsDefinitionNote() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = Vault(root: root)
+        var d = vault.typeDefinition("Book")
+        XCTAssertTrue(d.isNew)
+        d.properties = [TypeProperty(name: "Author", key: "author", type: "text")]
+        try vault.save(d)
+        XCTAssertEqual(try vault.read("tags/book.md"), "---\nkore: tag\nproperties:\n  - name: Author\n    key: author\n    type: text\n---\n")
+        XCTAssertEqual(vault.noteTypes().map(\.key), ["book"])
+    }
+
     // MARK: #930
 
     private func type(_ tag: String, icon: String? = nil) -> NoteType {

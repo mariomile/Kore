@@ -15,6 +15,8 @@ struct TasksPage: View {
     @State private var adding = false
     @State private var draft = ""
     @AppStorage("kore.mac.tasksLayout") private var layout = "list"
+    @AppStorage("kore.mac.tasksPriority") private var priorityFilter = "any"
+    @AppStorage("kore.mac.tasksDue") private var dueFilter = "any"
 
     private var view: TaskView { TaskView(rawValue: viewName) ?? .today }
 
@@ -27,6 +29,7 @@ struct TasksPage: View {
                     if searching { FilterField(text: $filter).padding(.leading, MacTokens.space3) }
                     Spacer(minLength: MacTokens.space2)
                     StripButton(icon: "Search", help: "Search tasks") { searching.toggle(); if !searching { filter = "" } }
+                    filterMenu
                     LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
                         .padding(.horizontal, MacTokens.space1)
                     StripButton(icon: "Plus", help: "New task") { adding = true }
@@ -37,6 +40,7 @@ struct TasksPage: View {
                     .padding(.bottom, MacTokens.space2)
                 if adding {
                     NewTaskField(text: $draft, commit: addTask, cancel: { adding = false; draft = "" })
+                    QuickTaskHint(task: QuickTask.parse(draft))
                 }
                 let groups = self.groups
                 if groups.isEmpty && store.tasks != nil {
@@ -112,6 +116,31 @@ struct TasksPage: View {
         }
     }
 
+    /// Priority and due filters (task-filters-menu), lit while one is on.
+    private var filterMenu: some View {
+        Menu {
+            Picker("Priority", selection: $priorityFilter) {
+                Text("Any priority").tag("any"); Text("High").tag("high"); Text("Medium or higher").tag("medium")
+            }
+            Picker("Due", selection: $dueFilter) {
+                Text("Any date").tag("any"); Text("With a date").tag("dated"); Text("No date").tag("undated")
+            }
+            if priorityFilter != "any" || dueFilter != "any" {
+                Divider()
+                Button("Clear filters") { priorityFilter = "any"; dueFilter = "any" }
+            }
+        } label: {
+            KoreIcon(name: "Sliders", size: 16)
+                .foregroundStyle(priorityFilter != "any" || dueFilter != "any" ? MacTokens.accent : MacTokens.textSecondary)
+                .frame(width: 32, height: 32)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Filter tasks")
+    }
+
     /// Every open task, for the header's count.
     private var openCount: Int { (store.tasks ?? []).filter { !$0.checked }.count }
 
@@ -122,8 +151,9 @@ struct TasksPage: View {
         draft = ""
         guard !words.isEmpty else { return }
         let path = store.daily.path(for: Date())
+        let quick = QuickTask.parse(words)
         Task {
-            _ = await store.addTask(words: words, due: nil, time: nil, priority: 0, to: path)
+            _ = await store.addTask(words: quick.words.isEmpty ? words : quick.words, due: quick.due, time: quick.time, priority: quick.priority, to: path)
             await store.loadTasks()
         }
     }
@@ -131,10 +161,12 @@ struct TasksPage: View {
     private var groups: [TaskGroup] {
         let all = groups(for: view)
         let q = filter.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return all }
+        guard !q.isEmpty || priorityFilter != "any" || dueFilter != "any" else { return all }
         return all.compactMap { group in
             var g = group
-            g.tasks = group.tasks.filter { $0.text.localizedStandardContains(q) }
+            g.tasks = group.tasks.filter {
+                (q.isEmpty || $0.text.localizedStandardContains(q)) && TaskFilter.keep($0, priority: priorityFilter, due: dueFilter)
+            }
             return g.tasks.isEmpty ? nil : g
         }
     }
@@ -225,6 +257,7 @@ struct TaskRow: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @State private var hovering = false
+    @State private var editing = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
@@ -249,7 +282,9 @@ struct TaskRow: View {
                 .font(MacTokens.row)
                 .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
                 .strikethrough(done, color: MacTokens.textMuted)
+            if task.priority > 0, !done { PriorityFlag(priority: task.priority) }
             if let due = task.due { DueChip(due: due, done: done) }
+            if let time = task.dueTime, !done { Text(time).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit() }
             Spacer(minLength: MacTokens.space4)
             Button { session.go(.note(task.notePath)) } label: {
                 HStack(spacing: MacTokens.space1) {
@@ -266,6 +301,9 @@ struct TaskRow: View {
         .frame(minHeight: MacTokens.rowSingle)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onTapGesture(count: 2) { editing = true }
+        .contextMenu { TaskMenu(task: task) { editing = true } }
+        .sheet(isPresented: $editing) { TaskEditor(task: task) { editing = false } }
     }
 
     /// The task's note: a daily note reads as its short date (`Dec 9`).

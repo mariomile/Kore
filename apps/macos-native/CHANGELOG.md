@@ -5,6 +5,26 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.6 (2026-12-14)
+
+### New
+- Personalities: give the chat a name and a soul, as in Kore. Each personality keeps its own memory in agents/<name>/ and reads who you are (agents/user.md) and the shared facts before it answers. Settings, AI in Kore, Personalities.
+- Automations: Memory curator and Weekly review run on their own, daily or weekly at the time you pick, with the chat's engine. After three failures one pauses and tells you why.
+- Tools (MCP): add the same MCP servers as in Kore; Claude Code and Codex use them in chat. Secrets stay in the Keychain.
+- Prompts: select text and press ⇧⌘J for Kore's prompts (fix grammar, shorter, translate and more, plus your own). The answer shows in a card: Replace or Insert below.
+- GitHub backup: if your vault has a GitHub remote, Kore commits a minute after you stop typing, merges, and pushes with the GitHub sign-in of the Kore app. Settings, Sync shows the last backup and Back up now.
+- Continuous daily layout (Settings, Writing): every day one under the other, one scroll.
+- Who wrote each line: lines an agent wrote get a soft wash in its colour for a day after the run, or always if you turn it on in Writing.
+- Reminders for due tasks, and at 9:00 a note with how many are due today.
+- Handoff: the note open on one Mac shows up in the Dock of your other Mac, ready to continue there.
+- Appearance: interface and chat text size, row density, and a light tap when you flip a switch.
+
+### Fixed
+- Page titles across Tasks, Insights, Notes, Canvases, Graph and Memory share one size and weight.
+- The right panel steps aside on pages where it has nothing to show (Tasks, Insights, Graph and others); the corner button still opens it.
+- Link cards fill in as soon as their preview arrives, without reopening the note.
+- The chat's "Settings" links open the Settings card again.
+
 ## 0.2.5 (2026-12-14)
 
 ### New

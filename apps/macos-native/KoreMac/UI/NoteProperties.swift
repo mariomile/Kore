@@ -172,6 +172,10 @@ private struct PropertyEditor: View {
         Text("Empty").foregroundStyle(MacTokens.textMuted)
     }
 
+    static var isoDay: DateFormatter { NoteProperties.isoDay }
+}
+
+extension NoteProperties {
     static let isoDay: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -181,7 +185,7 @@ private struct PropertyEditor: View {
 }
 
 /// A text value typed in place: written on Return or when focus leaves.
-private struct InlineField: View {
+struct InlineField: View {
     let text: String
     let numeric: Bool
     let list: Bool
@@ -208,7 +212,7 @@ private struct InlineField: View {
 }
 
 /// The calendar a date property is picked on.
-private struct DateField: View {
+struct DateField: View {
     let day: Date?
     let pick: (Date) -> Void
     let clear: () -> Void

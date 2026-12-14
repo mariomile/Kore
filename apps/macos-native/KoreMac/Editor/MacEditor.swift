@@ -12,6 +12,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     let header: Header
     /// Drawn under the text (a note's incoming backlinks).
     var footer: AnyView? = nil
+    /// Drawn between a title heading and the body (the note's properties).
+    var titleAccessory: AnyView? = nil
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
@@ -95,6 +97,17 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         host.onResize = { [weak text] in text?.layoutColumn() }
         text.header = host
         session.header = host
+        let accessory = ColumnHost(rootView: titleAccessory ?? AnyView(EmptyView()))
+        accessory.sizingOptions = [.intrinsicContentSize]
+        accessory.onResize = { [weak text] in text?.placeEmbedsSoon() }
+        text.titleAccessory = accessory
+        session.titleAccessory = accessory
+        text.onTitleGap = { [weak session, weak text] gap in
+            guard let session, let text, let storage = text.textStorage else { return }
+            session.styler.titleGap = gap
+            session.styler.restyleTitle(storage)
+            text.placeEmbedsSoon()
+        }
         if let footer {
             let foot = ColumnHost(rootView: footer)
             foot.sizingOptions = [.intrinsicContentSize]
@@ -152,6 +165,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         if let footer, let foot = session.footer as? NSHostingView<AnyView> {
             foot.rootView = footer
         }
+        if let accessory = session.titleAccessory as? NSHostingView<AnyView> {
+            accessory.rootView = titleAccessory ?? AnyView(EmptyView())
+        }
         session.textView?.layoutColumn()
     }
 
@@ -183,6 +199,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     weak var textView: MacNoteTextView?
     var header: NSView?
     var footer: NSView?
+    var titleAccessory: NSView?
     var onLink: (String) -> Void = { _ in }
     var onSaved: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }

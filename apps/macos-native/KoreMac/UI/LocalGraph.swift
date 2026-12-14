@@ -75,7 +75,8 @@ struct LocalGraphSection: View {
 
     /// The layout's unit square onto the section, room left for names.
     private static func place(_ p: CGPoint, in size: CGSize) -> CGPoint {
-        let side = max(1, min(size.width - 72, size.height - 36))
+        // Names are drawn centred under their dots: keep ~80 pt each side.
+        let side = max(1, min(size.width - 160, size.height - 36))
         return CGPoint(x: size.width / 2 + (p.x - 0.5) * side, y: size.height / 2 - 6 + (p.y - 0.5) * side)
     }
 }
@@ -160,7 +161,7 @@ struct LocalGraph: Sendable {
         var nodes = order.map { id -> GraphMap.Node in
             if id.hasPrefix("#") { return GraphMap.Node(path: id, title: id, tag: String(id.dropFirst())) }
             let note = byPath[id]
-            return GraphMap.Node(path: id, title: note?.displayTitle ?? (id as NSString).lastPathComponent,
+            return GraphMap.Node(path: id, title: note?.displayTitle ?? ((id as NSString).lastPathComponent as NSString).deletingPathExtension,
                                  tag: noteTags[id]?.first, emphasis: id == path)
         }
         let edges = links.compactMap { pair -> (Int, Int)? in

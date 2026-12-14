@@ -23,6 +23,12 @@ struct NotePage: View {
                     .environment(session)
                     .environment(store),
                   footer: AnyView(IncomingBacklinks(links: backlinks).environment(session)),
+                  // A note that opens with its own `# ` heading: its
+                  // properties sit between that heading and the body.
+                  titleAccessory: opensWithTitle && session.livePath == path
+                      ? AnyView(NoteProperties(path: path, text: session.liveText, reveal: false)
+                          .environment(session).environment(store))
+                      : nil,
                   onLink: { session.openLink($0) },
                   onSaved: { store.didSave(path: path, text: $0); session.liveText = $0 },
                   onText: { text in
@@ -165,9 +171,9 @@ struct NoteHeader: View {
                     .textSelection(.enabled)
             }
             // The note's properties under its title, as Tauri's note page
-            // (a note that opens with its own heading keeps them in the rail).
+            // (under a note's own `# ` heading, the editor lays them out).
             if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
-                NoteProperties(path: path, text: session.liveText, inline: true, reveal: hovering)
+                NoteProperties(path: path, text: session.liveText, reveal: hovering)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

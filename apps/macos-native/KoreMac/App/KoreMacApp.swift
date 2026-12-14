@@ -23,6 +23,12 @@ struct KoreMacApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands { KoreCommands(session: session) }
 
+        // A note in a window of its own (note-action-commands' open in new window).
+        WindowGroup("Note", id: "note", for: String.self) { $path in
+            NoteWindow(path: path ?? "").environment(session)
+        }
+        .defaultSize(width: 760, height: 820)
+
         // Kore in the menu bar: Quick Entry and today's note from anywhere.
         MenuBarExtra {
             Button("Quick Entry") { QuickEntry.shared.show() }
@@ -108,5 +114,24 @@ enum MacReminders {
         TaskReminders.install()
         TaskReminders.enabled = { UserDefaults.standard.bool(forKey: key) }
         TaskReminders.dailySummary = true
+    }
+}
+
+/// A note on its own: the editor, nothing around it. Links still open in
+/// the main window, where the vault's pages are.
+struct NoteWindow: View {
+    let path: String
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        if let store = session.store, !path.isEmpty {
+            NotePage(path: path)
+                .environment(store)
+                .frame(minWidth: 480, minHeight: 360)
+                .background(MacTokens.surface)
+                .navigationTitle(store.notes.first { $0.path == path }?.displayTitle ?? (path as NSString).lastPathComponent)
+        } else {
+            EmptyState(icon: "Note", title: "No note", detail: "Open a vault first.")
+        }
     }
 }

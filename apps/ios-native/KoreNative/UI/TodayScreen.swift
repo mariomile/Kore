@@ -102,7 +102,7 @@ struct TodayScreen: View {
         // Unseen: names the day in a note's back history.
         // A page swiped to rest moves the strip back to its own week.
         .onChange(of: heading ?? day) { browsed = 0 }
-        .navigationTitle((heading ?? day).formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .navigationTitle(DatePrefs.mobileDayTitle(heading ?? day))
         .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path) }
         .koreFeedback(.selection, trigger: day)
         .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen() }
@@ -361,7 +361,7 @@ private struct DayPage: View {
         // Tauri's daily heading (`EEEE, MMMM d`), tinted only on today: the
         // top of the page, scrolling away with it.
         let heading = VStack(spacing: 0) {
-            Text(day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day()))
+            Text(DatePrefs.mobileDayTitle(day))
                 .font(.kore(.title))
                 .foregroundStyle(Color(token: Calendar.current.isDateInToday(day) ? Tokens.accent : Tokens.text))
                 .lineLimit(1)
@@ -510,7 +510,7 @@ struct WeekStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let calendar = Calendar.current
+        let calendar = DatePrefs.calendar
         let drop = DayDrop.shared
         // A held block over the month moves the strip on, a week at a time.
         let shown = Self.shown(selected: selected, browsed: browsed, dropOffset: drop.active ? drop.weekOffset : 0, calendar: calendar)
@@ -587,13 +587,13 @@ struct WeekStrip: View {
 extension WeekStrip {
     /// The day whose week the strip shows: the selection moved by the weeks
     /// browsed and the weeks a held block has carried it.
-    static func shown(selected: Date, browsed: Int, dropOffset: Int = 0, calendar: Calendar = .current) -> Date {
+    static func shown(selected: Date, browsed: Int, dropOffset: Int = 0, calendar: Calendar = DatePrefs.calendar) -> Date {
         calendar.date(byAdding: .weekOfYear, value: browsed + dropOffset, to: selected) ?? selected
     }
 
     /// What the title and the W pill name: the selection while its own week
     /// shows, else the middle day of the browsed week.
-    static func visibleDay(selected: Date, browsed: Int, calendar: Calendar = .current) -> Date {
+    static func visibleDay(selected: Date, browsed: Int, calendar: Calendar = DatePrefs.calendar) -> Date {
         guard browsed != 0,
               let start = calendar.dateInterval(of: .weekOfYear, for: shown(selected: selected, browsed: browsed, calendar: calendar))?.start
         else { return selected }

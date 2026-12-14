@@ -515,7 +515,7 @@ private struct SpaceMeter: View {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         let midnight = utc.nextDate(after: .now, matching: DateComponents(hour: 0), matchingPolicy: .nextTime) ?? .now
-        return midnight.formatted(date: .omitted, time: .shortened)
+        return DatePrefs.time(midnight)
     }
 
     var body: some View {

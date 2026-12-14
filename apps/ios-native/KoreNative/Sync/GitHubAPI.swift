@@ -51,7 +51,7 @@ enum GitHubError: LocalizedError, Equatable {
         case .auth(let message), .rejected(let message), .other(let message): message
         case .network: "Offline. Changes are saved on this iPhone and will back up when you reconnect."
         case .rateLimited(let until):
-            "GitHub asked Kore to wait" + (until.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "") + ". Nothing is lost; sync picks up again by itself."
+            "GitHub asked Kore to wait" + (until.map { " until \(DatePrefs.time($0))" } ?? "") + ". Nothing is lost; sync picks up again by itself."
         }
     }
 }

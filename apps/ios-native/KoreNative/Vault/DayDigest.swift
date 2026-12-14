@@ -22,7 +22,7 @@ struct DayDigest: Equatable, Sendable {
 enum MonthGrid {
     /// The weeks covering `month`, each seven days, starting on the
     /// calendar's first weekday.
-    static func weeks(of month: Date, calendar: Calendar = .current) -> [[Date]] {
+    static func weeks(of month: Date, calendar: Calendar = DatePrefs.calendar) -> [[Date]] {
         guard let interval = calendar.dateInterval(of: .month, for: month),
               let first = calendar.dateInterval(of: .weekOfYear, for: interval.start)?.start else { return [] }
         var weeks: [[Date]] = []

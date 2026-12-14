@@ -61,7 +61,7 @@ struct AwayCard: View {
     /// "9:41 AM", or "yesterday 9:41 AM" for a run that started before today.
     static func since(_ runs: [AgentRun]) -> String {
         let start = Date(timeIntervalSince1970: Double(runs.map(\.startMs).min() ?? 0) / 1000)
-        let time = start.formatted(date: .omitted, time: .shortened)
+        let time = DatePrefs.time(start)
         return Calendar.current.isDateInToday(start) ? time : "yesterday \(time)"
     }
 }
@@ -106,7 +106,7 @@ struct InkMark: View {
                 if why, !run.why.isEmpty {
                     Text("\u{201C}\(run.why.joined(separator: " · "))\u{201D}")
                 } else {
-                    Text("\(run.agent) · \(Date(timeIntervalSince1970: Double(run.endMs) / 1000).formatted(date: .omitted, time: .shortened))")
+                    Text("\(run.agent) · \(DatePrefs.time(Date(timeIntervalSince1970: Double(run.endMs) / 1000)))")
                 }
             }
             .font(.inter(13))
@@ -175,7 +175,7 @@ struct InkChanges: View {
                         HStack(spacing: Tokens.space2) {
                             AgentTile(agent: run.agent.lowercased(), size: 22)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("\(run.agent) · \(Date(timeIntervalSince1970: Double(run.startMs) / 1000).formatted(date: .omitted, time: .shortened))")
+                                Text("\(run.agent) · \(DatePrefs.time(Date(timeIntervalSince1970: Double(run.startMs) / 1000)))")
                                     .font(.inter(13, .medium))
                                     .foregroundStyle(Color(token: Tokens.textSecondary))
                                 if !run.why.isEmpty {
@@ -201,7 +201,7 @@ struct InkChanges: View {
     /// A daily note by its day ("Thursday, December 10"), others by title.
     private static func title(_ path: String, in store: VaultStore) -> String {
         if let day = store.dailyDate(of: path) {
-            return day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day())
+            return DatePrefs.mobileDayTitle(day)
         }
         return store.notes.first { $0.path == path }?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }

@@ -11,6 +11,17 @@ words for the person using the app: what they can now do, what works better.
 
 ### New
 - Instinct shows its own logo in Connect Agents, in its row and at the top of its sheet.
+- Create a type from any tag page: the gear opens the type editor, and Save writes the tag's definition note as the Mac does.
+- Note templates in Settings, Writing: make, rename and delete the templates the / menu inserts.
+- Date & time in Settings, Writing: date format, first day of the week and 12 or 24 hour time, used across Today, the calendar, tasks, events and note lists.
+- Due-task reminders can be turned on and off in Settings, Writing. They start off, as on the Mac.
+- Automations in Settings, AI in Kore: add the Memory curator and Weekly review, or write your own. They run from the Mac app.
+- Convert to Kore layout in Settings, Vault, for vaults that come from Obsidian: preview which folders become daily notes, attachments and templates.
+
+### Fixed
+- Saving a type no longer wipes its option colours, and leaves every line you did not change exactly as it was.
+- Renaming an option updates that value in every note of the type.
+- Renaming a property offers to move its values to the new name, as the Mac does.
 
 ## 0.3.22 (2026-12-14)
 

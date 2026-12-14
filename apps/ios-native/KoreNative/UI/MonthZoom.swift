@@ -64,7 +64,7 @@ struct MonthZoom: View {
     }
 
     private var weekdays: [String] {
-        let calendar = Calendar.current
+        let calendar = DatePrefs.calendar
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         return (0..<7).map { symbols[($0 + calendar.firstWeekday - 1) % 7] }
     }

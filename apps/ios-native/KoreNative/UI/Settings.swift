@@ -154,22 +154,28 @@ extension View {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, backup, graph, search, agents, memory, appearance, calendar, editor, links, ai, prompts, audio, connectors, about
+    case status, backup, graph, convert, search, agents, memory, appearance, calendar, editor, dateTime, dailyNotes, templates, tasks, links, ai, prompts, automations, audio, connectors, about
 
     var title: String {
         switch self {
         case .status: "Sync status"
         case .backup: "GitHub"
         case .graph: "Vault"
+        case .convert: "Convert to Kore layout"
         case .search: "Search"
         case .agents: "Add Kore to"
         case .memory: "What they know about you"
         case .appearance: "Appearance"
         case .calendar: "Calendar"
         case .editor: "Editor"
+        case .dateTime: "Date & time"
+        case .dailyNotes: "Daily notes"
+        case .templates: "Note templates"
+        case .tasks: "Tasks"
         case .links: "Links"
         case .ai: "AI in Kore"
         case .prompts: "Prompts"
+        case .automations: "Automations"
         case .audio: "Voice memos"
         case .connectors: "Connectors"
         case .about: "About Kore"
@@ -179,12 +185,12 @@ enum SettingsSection: CaseIterable {
     var page: SettingsPage {
         switch self {
         case .status, .backup: .sync
-        case .graph, .search: .vault
+        case .graph, .convert, .search: .vault
         case .agents, .memory: .agents
         case .appearance: .appearance
         case .calendar, .connectors: .connected
-        case .editor, .links: .writing
-        case .ai, .prompts, .audio: .ai
+        case .editor, .dateTime, .dailyNotes, .templates, .tasks, .links: .writing
+        case .ai, .prompts, .automations, .audio: .ai
         case .about: .about
         }
     }
@@ -195,15 +201,21 @@ enum SettingsSection: CaseIterable {
         case .status: "sync status devices iphone mac space storage nearly full kore cloud pair pairing code scan qr link disconnect github icloud"
         case .backup: "sync backup github repository connect disconnect sign in token delete files anyway"
         case .graph: "vault graph storage device icloud drive this device switch new vault open github delete danger zone trash reload index obsidian compatibility"
+        case .convert: "convert kore layout obsidian import preview daily notes attachments templates folders move copy dry run"
         case .search: "search semantic meaning model embeddings reload notes index"
         case .agents: "connect agents other ais claude chatgpt grok instinct cursor codex connect connector mcp add kore link"
         case .memory: "what they know about you memory remember episodes overview sessions loops decisions agents learn profile about you"
         case .appearance: "appearance theme system light ash paper dark graphite ink space midnight codex accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
         case .calendar: "calendar events access open settings contacts people suggest"
-        case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders daily notes folder file name format"
+        case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders"
+        case .dateTime: "date time format date format start week on monday sunday saturday first day of the week calendar time format 12-hour 24-hour"
+        case .dailyNotes: "daily notes daily folder file name format today note"
+        case .templates: "note templates template insert new template rename delete templates folder markdown"
+        case .tasks: "tasks due task reminders notification notifications daily summary overdue timed"
         case .links: "links pasted paste youtube videos x posts twitter other links mention card preview plain look"
         case .ai: "ai in kore who answers provider model how it works instructions system prompt changes notes edit undo api key"
         case .prompts: "prompts ai prompts custom prompt add prompt"
+        case .automations: "automations scheduled runs agent routines schedule daily weekly memory curator weekly review gate script"
         case .audio: "voice memos audio memo transcription auto format model"
         case .connectors: "integrations connectors connected apps readwise granola highlights meetings import sync daily token key"
         case .about: "about kore notes version privacy policy"
@@ -247,7 +259,11 @@ struct SettingsSheet: View {
     @State private var query = ""
     @State private var searchShown = false
 
-    private var results: [SettingsSection] { SettingsSection.matching(query, labels: labels) }
+    /// Convert to Kore layout only exists for a vault with Obsidian settings
+    /// (use-visible-settings-sections.ts).
+    private var results: [SettingsSection] {
+        SettingsSection.matching(query, labels: labels).filter { $0 != .convert || store.vault.isObsidian }
+    }
 
     /// The words that change with the vault and the setup (Tauri's `dynamicLabels`).
     private var labels: [SettingsSection: [String]] {
@@ -406,22 +422,24 @@ struct SettingsSheet: View {
                 case .graph:
                     hosted {
                         VaultStoredGroup()
-                        VaultManageGroup()
+                        VaultManageGroup(withConvert: false)
                     }
+                case .convert: hosted { ConvertControls() }
                 case .search: hosted { VaultSearchGroup() }
                 case .agents: hosted { AgentsGroup() }
                 case .memory: hosted { MemoryGroup() }
                 case .appearance: hosted { AppearanceControls() }
                 case .calendar: hosted { CalendarGroup(); ContactsGroup() }
-                case .editor:
-                    hosted {
-                        EditorControls()
-                        DailyNotesGroup()
-                    }
+                case .editor: hosted { EditorControls() }
+                case .dateTime: hosted { DateTimeControls() }
+                case .dailyNotes: hosted { DailyNotesGroup() }
+                case .templates: hosted { TemplatesControls() }
+                case .tasks: hosted { TasksControls() }
                 case .links: hosted { LinksControls() }
                 // The AI groups keep their list sections (the personalities swipe).
                 case .ai: AIGroup(part: .answers)
                 case .prompts: AIGroup(part: .prompts)
+                case .automations: AIGroup(part: .automations)
                 case .audio: AIGroup(part: .audio)
                 case .connectors: hosted { ConnectorsGroup() }
                 case .about: hosted { AboutGroup() }
@@ -463,8 +481,11 @@ private struct WritingPage: View {
     var body: some View {
         KorePage(intro: SettingsPage.writing.summary) {
             EditorControls()
-            LinksControls()
+            DateTimeControls()
             DailyNotesGroup()
+            TemplatesControls()
+            TasksControls()
+            LinksControls()
             KoreSection(label: "Notes", footer: "The second tab shows your folders first. Every note is one tap away.") {
                 KoreToggleRow(title: "Open on folders", isOn: $openOnFolders)
             }

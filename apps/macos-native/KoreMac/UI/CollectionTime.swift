@@ -132,16 +132,9 @@ struct CollectionTimeline: View {
     private static let rowHeight: CGFloat = 32
 
     var body: some View {
-        let spans = rows.compactMap { row in TypeLens.span(row, start: fields.start, end: fields.end).map { (row, $0) } }
-        let undated = rows.count - spans.count
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let earliest = min(spans.map(\.1.first).min() ?? today, today)
-        let latest = max(spans.map(\.1.last).max() ?? today, today)
-        let origin = calendar.date(byAdding: .day, value: -zoom.margin, to: earliest) ?? earliest
-        let days = (calendar.dateComponents([.day], from: origin, to: latest).day ?? 0) + zoom.margin * 2
-        let width = CGFloat(zoom.dayWidth)
-        func x(_ date: Date) -> CGFloat { CGFloat(calendar.dateComponents([.day], from: origin, to: date).day ?? 0) * width }
+        let scale = Scale(rows: rows, fields: fields, zoom: zoom)
+        let spans = scale.spans, undated = rows.count - spans.count
+        let calendar = Calendar.current, today = scale.today, origin = scale.origin, days = scale.days, width = scale.width
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space1) {
                 ForEach(SavedView.Zoom.allCases, id: \.self) { level in
@@ -171,12 +164,12 @@ struct CollectionTimeline: View {
                         ForEach(monthStarts(origin, days: days), id: \.self) { start in
                             Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
                                 .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
-                                .offset(x: x(start))
+                                .offset(x: scale.x(start))
                         }
                         Capsule().fill(MacTokens.accent).frame(width: 2, height: 24 + CGFloat(spans.count) * Self.rowHeight)
-                            .offset(x: x(today) + width / 2 - 1)
+                            .offset(x: scale.x(today) + width / 2 - 1)
                         ForEach(Array(spans.enumerated()), id: \.offset) { index, item in
-                            let (row, span) = item
+                            let row = item.0, span = item.1
                             let length = CGFloat((calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1) * width
                             Button { session.go(.note(row.note.path)) } label: {
                                 Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
@@ -186,7 +179,7 @@ struct CollectionTimeline: View {
                             }
                             .buttonStyle(.plain)
                             .help(row.note.displayTitle)
-                            .offset(x: x(span.first), y: 24 + CGFloat(index) * Self.rowHeight + 5)
+                            .offset(x: scale.x(span.first), y: 24 + CGFloat(index) * Self.rowHeight + 5)
                         }
                     }
                     .frame(width: CGFloat(days) * width, height: 24 + CGFloat(spans.count) * Self.rowHeight, alignment: .topLeading)
@@ -199,6 +192,27 @@ struct CollectionTimeline: View {
         }
         .padding(.horizontal, NotesTable.inset)
         .padding(.top, MacTokens.space2)
+    }
+
+    /// Where the days fall: the first day drawn, how many, points per day.
+    private struct Scale {
+        let spans: [(TypeRow, (first: Date, last: Date))]
+        let today: Date, origin: Date
+        let days: Int
+        let width: CGFloat
+
+        init(rows: [TypeRow], fields: (start: SchemaProperty, end: SchemaProperty?), zoom: SavedView.Zoom) {
+            let calendar = Calendar.current
+            spans = rows.compactMap { row in TypeLens.span(row, start: fields.start, end: fields.end).map { (row, $0) } }
+            today = calendar.startOfDay(for: Date())
+            let earliest = min(spans.map(\.1.first).min() ?? today, today)
+            let latest = max(spans.map(\.1.last).max() ?? today, today)
+            origin = calendar.date(byAdding: .day, value: -zoom.margin, to: earliest) ?? earliest
+            days = (calendar.dateComponents([.day], from: origin, to: latest).day ?? 0) + zoom.margin * 2
+            width = CGFloat(zoom.dayWidth)
+        }
+
+        func x(_ date: Date) -> CGFloat { CGFloat(Calendar.current.dateComponents([.day], from: origin, to: date).day ?? 0) * width }
     }
 
     private func monthStarts(_ origin: Date, days: Int) -> [Date] {

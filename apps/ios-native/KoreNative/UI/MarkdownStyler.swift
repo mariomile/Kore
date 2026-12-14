@@ -1956,7 +1956,8 @@ final class MarkerFragment: NSTextLayoutFragment {
             let bounds = line.typographicBounds
             let size = titleIcon.glyphSize
             NSAttributedString(string: titleIcon.glyph, attributes: [.font: UIFont.systemFont(ofSize: titleIcon.size * 0.85)])
-                .draw(at: CGPoint(x: point.x + bounds.minX, y: point.y + bounds.midY - size.height / 2))
+                // The first-line indent is the icon's room: it draws just before the text.
+                .draw(at: CGPoint(x: point.x + columnLeft, y: point.y + bounds.midY - size.height / 2))
             UIGraphicsPopContext()
         }
         if let byline, let line = textLineFragments.first {

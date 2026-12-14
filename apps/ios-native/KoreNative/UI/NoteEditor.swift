@@ -17,7 +17,6 @@ struct NoteEditorScreen: View {
     @State private var newName = ""
     @State private var moving = false
     @State private var confirmDelete = false
-    @State private var fileError: String?
     @State private var addingTag = false
     @State private var chrome = NoteChromeModel()
     @State private var showAbout = false
@@ -32,7 +31,7 @@ struct NoteEditorScreen: View {
     var body: some View {
         page
             .modifier(NoteChromeSheets(model: chrome, note: note))
-            .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, fileError: $fileError, run: fileAction))
+            .modifier(NoteFileActions(note: note, renaming: $renaming, newName: $newName, moving: $moving, confirmDelete: $confirmDelete, run: fileAction))
             .sheet(isPresented: $showBacklinks) {
                 BacklinksSheet(note: note, links: backlinks ?? []) { target in
                     Perf.shared.begin("note_open")
@@ -224,7 +223,7 @@ struct NoteEditorScreen: View {
         let current = note
         chrome.moveTo = { folder in
             let store = self.store
-            fileAction { try await store.move(current, toFolder: folder) }
+            fileAction("Moving note") { try await store.move(current, toFolder: folder) }
         }
         let store = self.store, open = openNote
         chrome.openNote = { target in
@@ -247,7 +246,7 @@ struct NoteEditorScreen: View {
     private var pinned: Bool { store.notes.first { $0.path == note.path }?.pinned ?? note.pinned }
 
     /// Renames or moves the file, then shows the note again at its new path.
-    private func fileAction(_ run: @escaping () async throws -> NoteSummary) {
+    private func fileAction(_ label: String, _ run: @escaping () async throws -> NoteSummary) {
         NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
         Task {
             do {
@@ -259,7 +258,7 @@ struct NoteEditorScreen: View {
             } catch {
                 // The file stayed: the editor goes back to saving it.
                 NotificationCenter.default.post(name: .koreRetireEditor, object: note.path, userInfo: ["revive": true])
-                fileError = error.localizedDescription
+                Operations.shared.fail(label, error.localizedDescription)
             }
         }
     }
@@ -718,7 +717,7 @@ struct NoteEditor: UIViewRepresentable {
                 } else if chrome.inlineName == nil, let line = styler.titleLineRange(in: text as NSString) {
                     view.selectedRange = NSRange(location: CaretMemory.titleEnd(of: line, in: text as NSString), length: 0)
                 }
-                moveCaret(to: view.selectedRange.location, in: view)
+                // No restyle here: the line shows its markup once editing begins.
             }
             if !arrived { titleAtOpen = TitleRename.title(of: text) }
             arrived = true
@@ -3411,8 +3410,7 @@ private struct NoteFileActions: ViewModifier {
     @Binding var newName: String
     @Binding var moving: Bool
     @Binding var confirmDelete: Bool
-    @Binding var fileError: String?
-    let run: (@escaping () async throws -> NoteSummary) -> Void
+    let run: (String, @escaping () async throws -> NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
@@ -3421,30 +3419,33 @@ private struct NoteFileActions: ViewModifier {
             .alert("Rename note", isPresented: $renaming) {
                 TextField("Name", text: $newName)
                 Button("Cancel", role: .cancel) {}
-                Button("Rename") { run { try await store.rename(note, to: newName) } }
+                Button("Rename") { run("Renaming note") { try await store.rename(note, to: newName) } }
             } message: {
                 Text("Links to this note are updated too.")
             }
             .sheet(isPresented: $moving) {
                 FolderPicker(current: note.folder) { folder in
-                    run { try await store.move(note, toFolder: folder) }
+                    run("Moving note") { try await store.move(note, toFolder: folder) }
                 }
             }
             .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
                     Task {
-                        _ = try? await store.trash(note)
-                        Haptics.notify(.success)
-                        dismiss()
+                        do {
+                            _ = try await store.trash(note)
+                            Haptics.notify(.success)
+                            dismiss()
+                        } catch {
+                            // The note stays: its editor goes back to saving it.
+                            NotificationCenter.default.post(name: .koreRetireEditor, object: note.path, userInfo: ["revive": true])
+                            Operations.shared.fail("Trashing note", error.localizedDescription)
+                        }
                     }
                 }
             } message: {
                 Text("It moves to the vault's trash, where you can still find it.")
             }
-            .alert("Couldn't do that", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
-                Button("OK") {}
-            } message: { Text(fileError ?? "") }
     }
 }
 

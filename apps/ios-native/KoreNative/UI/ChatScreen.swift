@@ -374,7 +374,7 @@ struct ChatScreen: View {
 
     /// A typed message while a reply streams redirects it (Kore's steering).
     private var steering: Bool {
-        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
+        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
     }
 
     private var composer: some View {

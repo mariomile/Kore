@@ -32,10 +32,19 @@ words for the person using the app: what they can now do, what works better.
 - A note with sync conflict markers from another tool opens with both versions and a choice of what to keep, as on the Mac.
 - When an agent shows you a note, Kore opens it and lights the passages it named.
 - Lines an agent writes into the open note write themselves in, with the agent's avatar on the last line.
+- A failed move, delete or refused task change says so in a small pill above the tab bar; tap it to dismiss.
+- A task added from the capture sheet opens its edit sheet, ready to type.
+- The task edit sheet edits the text like a note: [[ links, #tags, bold, italic, code.
+- Tasks says Couldn’t load tasks. with Try again when the vault cannot be read.
+- Swipe the Daily week strip to look at other weeks without leaving the day you are on.
+- A type can have an icon and build on other types, and Save and show notes opens its notes.
+- Settings search shows each setting's controls right in the results.
+- The chat keeps the notes you picked for the whole conversation.
 
 ### Fixed
 - A save that meets a change from elsewhere merges it into the note instead of leaving a conflict copy.
 - Two different versions of a picture or PDF from GitHub keep this iPhone's file and add GitHub's beside it as "name (conflict)", as on the Mac.
+- Appearance text size reads Small, Medium, Large.
 
 ## 0.3.19 (2026-12-14)
 

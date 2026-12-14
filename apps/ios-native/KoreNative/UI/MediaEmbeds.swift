@@ -84,7 +84,61 @@ final class MediaCard: UIView, LiveCard {
                 if Self.playing !== self { Self.playing?.player.pause(); Self.playing = self }
             }
         }
-        if video { measure(url) } else { addName(title) }
+        if video { measure(url) } else { addName(title); addTransport() }
+    }
+
+    // Audio plays from a row of its own (the system player's controls
+    // hide themselves and break at a card's height): play, the scrubber,
+    // the time.
+    private let play = UIButton(type: .system)
+    private let scrubber = UISlider()
+    private let time = UILabel()
+    private var ticks: Any?
+
+    private func addTransport() {
+        play.tintColor = Tokens.text
+        play.backgroundColor = Tokens.surfaceActive
+        play.layer.cornerRadius = 22
+        play.accessibilityLabel = "Play"
+        play.setImage(UIImage(systemName: "play.fill"), for: .normal)
+        play.addAction(UIAction { [weak self] _ in self?.toggle() }, for: .touchUpInside)
+        scrubber.minimumTrackTintColor = Tokens.accent
+        scrubber.maximumTrackTintColor = Tokens.surfaceActive
+        scrubber.addAction(UIAction { [weak self] _ in
+            guard let self, let duration = self.player.currentItem?.duration.seconds, duration.isFinite else { return }
+            self.player.seek(to: CMTime(seconds: Double(self.scrubber.value) * duration, preferredTimescale: 600))
+        }, for: .valueChanged)
+        time.font = Tokens.mono(12)
+        time.textColor = Tokens.textMuted
+        time.textAlignment = .right
+        time.text = "0:00"
+        [play, scrubber, time].forEach(addSubview)
+        ticks = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] now in
+            MainActor.assumeIsolated { self?.tick(now) }
+        }
+    }
+
+    private func toggle() {
+        if player.timeControlStatus == .paused {
+            if let item = player.currentItem, item.duration.isNumeric, player.currentTime() >= item.duration { player.seek(to: .zero) }
+            player.play()
+        } else {
+            player.pause()
+        }
+    }
+
+    private func tick(_ now: CMTime) {
+        let playing = player.timeControlStatus != .paused
+        play.setImage(UIImage(systemName: playing ? "pause.fill" : "play.fill"), for: .normal)
+        play.accessibilityLabel = playing ? "Pause" : "Play"
+        guard let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return }
+        if !scrubber.isTracking { scrubber.value = Float(now.seconds / duration) }
+        time.text = Self.clock(playing || now.seconds > 0 ? now.seconds : duration)
+    }
+
+    private static func clock(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return "\(total / 60):" + String(format: "%02d", total % 60)
     }
 
     @available(*, unavailable)
@@ -115,7 +169,7 @@ final class MediaCard: UIView, LiveCard {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil, !attached else { return }
+        guard window != nil, !attached, video else { return }
         var responder: UIResponder? = next
         while let current = responder, !(current is UIViewController) { responder = current.next }
         guard let parent = responder as? UIViewController else { return }
@@ -138,8 +192,11 @@ final class MediaCard: UIView, LiveCard {
             }
         } else {
             let pad = Tokens.space3
-            name.frame = CGRect(x: pad, y: pad, width: bounds.width - 2 * pad, height: 20)
-            controller.view.frame = CGRect(x: 0, y: name.frame.maxY, width: bounds.width, height: max(0, bounds.height - name.frame.maxY))
+            name.frame = CGRect(x: Tokens.space4, y: Tokens.space4, width: bounds.width - 2 * Tokens.space4, height: 20)
+            let row = name.frame.maxY + pad
+            play.frame = CGRect(x: Tokens.space4, y: row, width: 44, height: 44)
+            time.frame = CGRect(x: bounds.width - Tokens.space4 - 48, y: row, width: 48, height: 44)
+            scrubber.frame = CGRect(x: play.frame.maxX + pad, y: row, width: max(0, time.frame.minX - pad - play.frame.maxX - pad), height: 44)
         }
     }
 
@@ -147,6 +204,7 @@ final class MediaCard: UIView, LiveCard {
         player.pause()
         if Self.playing === self { Self.playing = nil }
         status = nil
+        if let ticks { player.removeTimeObserver(ticks); self.ticks = nil }
         if attached {
             controller.willMove(toParent: nil)
             controller.view.removeFromSuperview()

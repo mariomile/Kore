@@ -7,6 +7,8 @@ import SwiftUI
 struct TypeEditorSheet: View {
     let type: NoteType
     let saved: () -> Void
+    /// Save and show notes: open the type's notes once it is saved.
+    var showNotes: () -> Void = {}
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TypeDefinition
@@ -14,10 +16,16 @@ struct TypeEditorSheet: View {
     @State private var path: [UUID] = []
     @State private var confirmDiscard = false
     @State private var failed = false
+    @State private var pickingIcon = false
+    /// The Advanced disclosure: open by default only when the type builds on something.
+    @State private var advanced: Bool?
+    /// The typed tags this one may build on (not itself, not one that builds on it).
+    @State private var candidates: [String] = []
 
-    init(type: NoteType, definition: TypeDefinition, saved: @escaping () -> Void) {
+    init(type: NoteType, definition: TypeDefinition, saved: @escaping () -> Void, showNotes: @escaping () -> Void = {}) {
         self.type = type
         self.saved = saved
+        self.showNotes = showNotes
         _draft = State(initialValue: definition)
         _original = State(initialValue: definition)
     }
@@ -36,6 +44,22 @@ struct TypeEditorSheet: View {
                             .listRowSeparator(.hidden)
                     }
                 }
+                Section {
+                    Button { pickingIcon = true } label: {
+                        HStack(spacing: Tokens.space3) {
+                            Text("Icon").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                            Spacer(minLength: 0)
+                            iconGlyph
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color(token: Tokens.surface))
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("type-icon")
+                } header: { SectionTitle(text: "Tag") }
+
                 Section {
                     ForEach(draft.properties) { property in
                         NavigationLink(value: property.id) { row(property) }
@@ -59,8 +83,33 @@ struct TypeEditorSheet: View {
                         Text("Hold a property to drag it into place.").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
+                advancedSection
+                Section {
+                    Button(action: saveAndShow) {
+                        HStack {
+                            Text("Save and show #\(NoteType.fold(type.tag)) notes").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                            Spacer(minLength: 0)
+                            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!draft.isValid)
+                    .listRowBackground(Color(token: Tokens.surface))
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("type-save-show")
+                } header: { SectionTitle(text: "Notes") }
             }
             .koreList()
+            .sheet(isPresented: $pickingIcon) { TypeIconPicker(current: draft.icon) { draft.icon = $0 } }
+            .task {
+                let key = NoteType.fold(type.tag)
+                let others = store.types.map(\.key).filter { $0 != key }
+                var builds: [String: [String]] = [:]
+                for other in others { builds[other] = store.vault.typeDefinition(store.types.first { $0.key == other }?.tag ?? other).parents }
+                candidates = TypeDefinition.parentCandidates(own: key, types: others, builds: builds)
+            }
             .navigationTitle(type.name)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: UUID.self) { id in
@@ -97,6 +146,73 @@ struct TypeEditorSheet: View {
         .accessibilityIdentifier("type-editor")
     }
 
+    /// The icon now: a symbol, an emoji, or the `#` while there is none.
+    @ViewBuilder private var iconGlyph: some View {
+        if let icon = draft.icon, icon.hasPrefix("icon:") {
+            KoreIcon(name: "Sym-" + icon.dropFirst(5), size: 22).foregroundStyle(Color(token: Tokens.textSecondary))
+        } else if let icon = draft.icon {
+            Text(icon).font(.system(size: 22))
+        } else {
+            KoreIcon(name: "Hash", size: 22).foregroundStyle(Color(token: Tokens.textMuted))
+        }
+    }
+
+    /// "Builds on" (`extends:`): the tags whose properties this one inherits.
+    /// Nothing when there is no parent and none to pick, as on Tauri.
+    @ViewBuilder private var advancedSection: some View {
+        let addable = candidates.filter { !draft.parents.contains($0) }
+        if !draft.parents.isEmpty || !addable.isEmpty {
+            let expanded = advanced ?? !draft.parents.isEmpty
+            Section {
+                Button { withAnimation(.snappy) { advanced = !expanded } } label: {
+                    Text(expanded ? "Hide advanced" : "Advanced")
+                        .font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                if expanded {
+                    ForEach(draft.parents, id: \.self) { parent in
+                        HStack(spacing: Tokens.space3) {
+                            Text("#\(parent)").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                            Spacer(minLength: 0)
+                            Button { draft.parents.removeAll { $0 == parent } } label: {
+                                KoreIcon(name: "Close", size: 16).foregroundStyle(Color(token: Tokens.textMuted)).frame(width: 44, height: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Stop building on #\(parent)")
+                        }
+                        .frame(minHeight: 44)
+                        .listRowBackground(Color(token: Tokens.surface))
+                        .listRowSeparator(.hidden)
+                    }
+                    if !addable.isEmpty {
+                        Menu {
+                            ForEach(addable, id: \.self) { candidate in
+                                Button("#\(candidate)") { draft.parents.append(candidate) }
+                            }
+                        } label: {
+                            Label { Text(draft.parents.isEmpty ? "Pick a tag…" : "Add…").font(.inter(16, .medium)) } icon: { KoreIcon(name: "Plus", size: 20) }
+                                .foregroundStyle(Color(token: Tokens.accent))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .listRowBackground(Color(token: Tokens.surface))
+                        .listRowSeparator(.hidden)
+                        .accessibilityIdentifier("type-builds-on")
+                    }
+                }
+            } header: { SectionTitle(text: "Builds on") } footer: {
+                if expanded, !draft.parents.isEmpty {
+                    Text("Notes tagged #\(NoteType.fold(type.tag)) also get the properties of \(draft.parents.map { "#" + $0 }.joined(separator: ", ")), and they show in \(draft.parents.count == 1 ? "its" : "their") view.")
+                        .font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+            }
+        }
+    }
+
     private func row(_ property: TypeProperty) -> some View {
         let problem = TypeDefinition.problem(property, among: draft.properties)
         return HStack(spacing: Tokens.space3) {
@@ -122,15 +238,33 @@ struct TypeEditorSheet: View {
     }
 
     private func save() {
+        _ = write()
+    }
+
+    /// Writes the definition, closes the sheet; false when it could not.
+    @discardableResult private func write() -> Bool {
         do {
             try store.vault.save(draft)
             Haptics.notify(.success)
             saved()
             dismiss()
+            return true
         } catch {
             Haptics.notify(.error)
             failed = true
+            return false
         }
+    }
+
+    /// "Save and show notes": saves when there is something to save, then
+    /// opens the type's notes.
+    private func saveAndShow() {
+        if dirty || draft.needsConversion {
+            guard write() else { return }
+        } else {
+            dismiss()
+        }
+        showNotes()
     }
 }
 

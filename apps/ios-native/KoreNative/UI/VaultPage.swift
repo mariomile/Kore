@@ -3,21 +3,31 @@ import SwiftUI
 /// Settings, Vault: which vault is open and where it lives (the row into the
 /// switcher, as Tauri's mobile Settings has it), then what applies to a phone
 /// of the Mac's Vault page: Search, Obsidian compatibility, Danger zone.
+/// The three groups are views of their own: Settings search shows them in place.
 struct VaultPage: View {
+    var body: some View {
+        List {
+            PageIntro(page: .vault)
+            VaultStoredGroup()
+            VaultSearchGroup()
+            VaultManageGroup()
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Vault")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The open vault, where it lives and the iCloud state (the `graph` search section).
+struct VaultStoredGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(VaultSession.self) private var session
-    @State private var reloading = false
-    @State private var report: VaultCompatReport?
-    @State private var scanning = false
-    @State private var deleting = false
-    @State private var semantic = SemanticPrefs.enabled
-    @State private var semanticStatus: String?
 
     private var entry: VaultEntry? { session.entry }
 
     var body: some View {
-        List {
-            PageIntro(page: .vault)
+        Group {
             Section {
                 NavigationLink {
                     VaultsScreen()
@@ -44,7 +54,19 @@ struct VaultPage: View {
             .listRowSeparator(.hidden)
 
             if let icloud = session.icloud { ICloudSection(icloud: icloud) }
+        }
+    }
+}
 
+/// Semantic search and reload (the `search` search section).
+struct VaultSearchGroup: View {
+    @Environment(VaultStore.self) private var store
+    @State private var reloading = false
+    @State private var semantic = SemanticPrefs.enabled
+    @State private var semanticStatus: String?
+
+    var body: some View {
+        Group {
             Section {
                 Toggle("Semantic search", isOn: $semantic)
                     .tint(Color(token: Tokens.accent))
@@ -82,7 +104,34 @@ struct VaultPage: View {
                     .font(.inter(13))
             }
             .listRowSeparator(.hidden)
+        }
+        .task(id: semantic) { await refreshStatus() }
+    }
 
+    /// "Ready, N notes", or "Indexing…" while the first pass runs.
+    private func refreshStatus() async {
+        guard semantic else { return }
+        for _ in 0..<40 {
+            let state = await SemanticIndex.shared.status()
+            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
+            if !state.building { return }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+}
+
+/// Obsidian compatibility and the danger zone (the rest of the `graph` search section).
+struct VaultManageGroup: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(VaultSession.self) private var session
+    @State private var report: VaultCompatReport?
+    @State private var scanning = false
+    @State private var deleting = false
+
+    private var entry: VaultEntry? { session.entry }
+
+    var body: some View {
+        Group {
             if store.vault.isObsidian { compat }
 
             Section {
@@ -105,23 +154,7 @@ struct VaultPage: View {
             }
             .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Vault")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $deleting) { DeleteVaultSheet() }
-        .task(id: semantic) { await refreshStatus() }
-    }
-
-    /// "Ready, N notes", or "Indexing…" while the first pass runs.
-    private func refreshStatus() async {
-        guard semantic else { return }
-        for _ in 0..<40 {
-            let state = await SemanticIndex.shared.status()
-            semanticStatus = state.building ? "Indexing… \(state.notes) notes" : "Ready, \(state.notes) notes"
-            if !state.building { return }
-            try? await Task.sleep(for: .seconds(1.5))
-        }
     }
 
     // MARK: Obsidian compatibility

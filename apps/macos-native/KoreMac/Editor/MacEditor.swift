@@ -180,6 +180,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
+    private var imageWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
 
@@ -189,6 +190,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         slash = MacSlashController(vault: vault)
         links = MacLinkCompleter(vault: vault)
         super.init()
+        styler.imageURL = { [vault] in vault.attachmentURL($0) }
+        // An image's thumbnail is ready: draw the lines that show it.
+        imageWatch = NotificationCenter.default.addObserver(forName: MacImages.loaded, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated { self?.relayout(.macImage) { ($0 as? MacImageEmbed)?.url == url } }
+        }
         // The rail's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             guard let offset = note.userInfo?["offset"] as? Int else { return }
@@ -197,15 +204,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // A link card's title arrived: lay out again the lines that show it.
         previewWatch = NotificationCenter.default.addObserver(forName: LinkPreviews.changed, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? String else { return }
-            MainActor.assumeIsolated { self?.relayoutCards(of: url) }
+            MainActor.assumeIsolated { self?.relayout(.macCard) { ($0 as? String) == url } }
         }
     }
 
-    private func relayoutCards(of url: String) {
+    /// Lays out again the lines whose `key` value `matches`.
+    private func relayout(_ key: NSAttributedString.Key, where matches: (Any?) -> Bool) {
         guard let view = textView, let storage = view.textStorage,
               let manager = view.textLayoutManager, let content = manager.textContentManager else { return }
-        storage.enumerateAttribute(.macCard, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard (value as? String) == url,
+        storage.enumerateAttribute(key, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard value != nil, matches(value),
                   let start = content.location(content.documentRange.location, offsetBy: range.location),
                   let end = content.location(start, offsetBy: range.length),
                   let textRange = NSTextRange(location: start, end: end) else { return }
@@ -217,6 +225,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
+        if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
     }
 
     private func reveal(_ offset: Int) {

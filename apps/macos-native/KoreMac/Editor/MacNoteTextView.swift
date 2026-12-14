@@ -12,6 +12,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 card.url = url
                 return card
             }
+            if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
+                let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
+                image.embed = embed
+                return image
+            }
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
             var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
             string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in

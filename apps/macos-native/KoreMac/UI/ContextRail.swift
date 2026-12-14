@@ -86,7 +86,7 @@ private struct NoteRail: View {
                     }
                 }
                 NoteOutline(path: path, text: text, title: note?.title)
-                NoteProperties(path: path, text: text)
+                if NotePage.opensWithHeading(text) { NoteProperties(path: path, text: text) }
                 NoteHistorySection(path: path)
                 if let note { NoteActions(note: note) }
             }

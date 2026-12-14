@@ -164,6 +164,11 @@ struct NoteHeader: View {
                     .foregroundStyle(MacTokens.text)
                     .textSelection(.enabled)
             }
+            // The note's properties under its title, as Tauri's note page
+            // (a note that opens with its own heading keeps them in the rail).
+            if IsoWeek(path: path) == nil, title != nil, session.livePath == path {
+                NoteProperties(path: path, text: session.liveText, inline: true, reveal: hovering)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onHover { hovering = $0 }

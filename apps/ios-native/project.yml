@@ -51,6 +51,9 @@ targets:
     info:
       path: KoreNative/Info.plist
       properties:
+        # Handoff with Kore Native on the Mac: the note open on one device
+        # offered on the other (userInfo "path", vault-relative).
+        NSUserActivityTypes: [app.kore.note]
         UIAppFonts:
           - Inter-Regular.ttf
           - Inter-Medium.ttf

@@ -13,7 +13,8 @@ struct AgentsPage: View {
         /// A message that asks the agent to add Kore itself.
         case message
         /// Lines to run or paste on the Mac, built from the link.
-        case mac([(text: String, label: String, value: (String) -> String)])
+        /// Tauri's RemoteCodingSteps (core cloud/agent-setup.ts); a nil value is a step with no button.
+        case mac([(text: String, label: String, value: ((String) -> String)?)])
         /// Any other app: the link where it asks for a server URL.
         case other
     }
@@ -61,17 +62,18 @@ struct AgentsPage: View {
         Destination(name: "Instinct", detail: "WhatsApp and iMessage", mark: nil, addBy: .message,
                     hosts: ["instinct.com", "instinct.co"], matches: "instinct"),
         Destination(name: "Claude Code", detail: "On your Mac", mark: "MarkClaude",
-                    addBy: .mac([(text: "In Terminal on your Mac, run this.", label: "Copy command", value: { "claude mcp add --transport http kore \($0)" })]),
+                    addBy: .mac([
+                        (text: "On your computer, run this in Terminal.", label: "Copy command", value: { "claude mcp add --transport http kore \($0)" }),
+                        (text: "In Claude Code, type /mcp, choose kore and sign in.", label: "", value: nil),
+                    ]),
                     matches: "claude code|claude-code"),
         Destination(name: "Codex", detail: "On your Mac", mark: "MarkOpenAI",
-                    addBy: .mac([
-                        (text: "In Terminal on your Mac, add Kore.", label: "Copy command", value: { "codex mcp add kore --url \($0)" }),
-                        (text: "Then sign in.", label: "Copy command", value: { _ in "codex mcp login kore" }),
-                    ]),
+                    addBy: .mac([(text: "On your computer, run this in Terminal. It signs Codex in.", label: "Copy command",
+                                  value: { "codex mcp add kore --url \($0) && codex mcp login kore" })]),
                     matches: "codex"),
         Destination(name: "Cursor", detail: "On your Mac", mark: "MarkCursor",
-                    addBy: .mac([(text: "In Cursor, open Settings, MCP, Add new MCP server, and paste this into mcp.json.", label: "Copy JSON",
-                                  value: { "{\"mcpServers\":{\"kore\":{\"url\":\"\($0)\"}}}" })]),
+                    addBy: .mac([(text: "In Cursor, open Settings, then MCP, add a new server and paste this.", label: "Copy JSON",
+                                  value: { "{\n  \"mcpServers\": {\n    \"kore\": {\n      \"url\": \"\($0)\"\n    }\n  }\n}" })]),
                     hosts: ["cursor.com", "cursor.sh"], matches: "cursor"),
     ]
     static let anyOther = Destination(name: "Any other app", detail: "Anything that supports MCP", mark: nil, addBy: .other)
@@ -338,9 +340,12 @@ private struct ConnectAgentSheet: View {
         case .message:
             return [Step(text: "Copy this message and send it to \(agent.name).", label: "Copy message", action: .copy(AgentsPage.setupMessage(link))), keyStep]
         case let .mac(lines):
-            return lines.map { Step(text: $0.text, label: $0.label, action: .copy($0.value(link))) } + [keyStep]
+            return lines.map { line in Step(text: line.text, label: line.label, action: line.value.map { .copy($0(link)) } ?? .none) } + [keyStep]
         case .other:
-            return [Step(text: "Where the app asks for a server URL, paste your link.", label: "Copy link", action: .copy(link)), keyStep]
+            // Tauri's OtherAppSteps; the JSON-with-header config needs the owner
+            // key, which a paired iPhone never holds, so it is not offered here.
+            let key = deviceKey.map { Step(text: "If it opens a Kore page, paste your key there and approve.", label: "Copy key", action: .copy($0)) } ?? keyStep
+            return [Step(text: "Where the app asks for a server URL, paste your link.", label: "Copy link", action: .copy(link)), key]
         }
     }
 

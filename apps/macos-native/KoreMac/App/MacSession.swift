@@ -134,7 +134,11 @@ final class MacSession {
             // Granola and Readwise, the shared runner; the Kore app writes
             // them itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
-            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false { ConnectorSync.shared.attach(store) }
+            Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false {
+                ConnectorSync.shared.attach(store)
+                Routines.shared.attach(store)
+            }
         }
     }
 

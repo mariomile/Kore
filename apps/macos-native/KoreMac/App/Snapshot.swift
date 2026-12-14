@@ -118,6 +118,17 @@ extension MacSession {
             if let panel = QuickEntry.shared.window { Self.capture(panel, to: dir.appendingPathComponent("\(mode)-quickentry.png")) }
             QuickEntry.shared.close()
             try? await Task.sleep(for: .milliseconds(400))
+            // A personality and an automation, so AI in Kore shows them filled.
+            if let store, AgentProfiles.list(in: store.vault).isEmpty {
+                _ = try? AgentProfiles.create(named: "Atlas", provider: "claude-cli", in: store.vault)
+                let root = store.vault.root.path
+                if Routines.shared.mine(root).isEmpty {
+                    let preset = RoutinePresets.memoryCurator
+                    var routine = Routine(vaultRoot: root, name: preset.name, agentSlug: "atlas", prompt: preset.prompt, schedule: preset.schedule, lastRun: Date().addingTimeInterval(-86_400))
+                    routine.runs = [Routine.Run(started: Date().addingTimeInterval(-86_400), ok: true, error: nil, changed: ["agents/memory/facts.md"])]
+                    Routines.shared.add(routine)
+                }
+            }
             // Settings (⌘,), the card over the window as in Tauri, page by page.
             for page in SettingsSheet.Page.allCases {
                 UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)

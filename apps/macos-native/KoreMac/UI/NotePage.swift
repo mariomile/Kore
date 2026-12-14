@@ -37,6 +37,13 @@ struct NotePage: View {
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .navigationTitle(summary.displayTitle)
+            // Handoff: the iPhone's Kore Native offers this note in its app
+            // switcher (type and key agreed with the iPhone app).
+            .userActivity(Handoff.noteType) { activity in
+                activity.title = summary.displayTitle
+                activity.userInfo = ["path": path]
+                activity.isEligibleForHandoff = true
+            }
             // An earlier Kore Cloud version picked in the rail covers the editor,
             // which stays mounted under it: nothing typed is lost.
             .overlay {

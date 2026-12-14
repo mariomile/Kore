@@ -17,10 +17,23 @@ final class KoreServices: NSObject {
     }
 }
 
-/// Spotlight: a click on a note in ⌘Space results opens it here.
+/// Handoff between the Mac and the iPhone: the open note travels as its
+/// vault-relative path (both read the same vault through Kore Cloud).
+enum Handoff {
+    static let noteType = "app.kore.note"
+}
+
+/// Spotlight: a click on a note in ⌘Space results opens it here. Handoff
+/// from the iPhone lands here too.
 enum SpotlightOpen {
     @MainActor
     static func handle(_ activity: NSUserActivity) -> Bool {
+        if activity.activityType == Handoff.noteType,
+           let path = activity.userInfo?["path"] as? String, let session = MacSession.current {
+            session.go(.note(path))
+            NSApp.activate()
+            return true
+        }
         guard activity.activityType == CSSearchableItemActionType,
               let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
               let session = MacSession.current else { return false }

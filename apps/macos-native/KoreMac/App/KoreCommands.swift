@@ -52,6 +52,7 @@ struct KoreCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("What’s New in Kore") { session.showsWhatsNew = true }
+            Button("Keyboard Shortcuts") { session.showsShortcuts = true }.keyboardShortcut("/", modifiers: .command)
         }
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")

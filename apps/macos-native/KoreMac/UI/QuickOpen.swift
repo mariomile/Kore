@@ -142,6 +142,12 @@ struct QuickOpen: View {
         case command(PaletteCommand)
     }
 
+    /// The commands that apply here: the note ones only on a note.
+    private var available: [PaletteCommand] {
+        let onNote: Bool = { if case .note = session.route { true } else { false } }()
+        return PaletteCommand.all.filter { onNote || !$0.needsNote }
+    }
+
     /// `>` lists Kore's commands (Tauri's app-commands), filtered by the rest.
     private var commandMode: Bool { query.hasPrefix(">") }
 
@@ -149,13 +155,13 @@ struct QuickOpen: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         if commandMode {
             let rest = q.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
-            return PaletteCommand.all.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
+            return available.filter { rest.isEmpty || $0.matches(rest) }.map(Row.command)
         }
         var list = results.map(Row.note)
         if !q.isEmpty && !results.contains(where: { $0.title.caseInsensitiveCompare(q) == .orderedSame }) {
             list.append(.create(q))
         }
-        if !q.isEmpty { list += PaletteCommand.all.filter { $0.matches(q.lowercased()) }.map(Row.command) }
+        if !q.isEmpty { list += available.filter { $0.matches(q.lowercased()) }.map(Row.command) }
         return list
     }
 
@@ -214,6 +220,9 @@ private struct QuickRow: View {
                     .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
                 Text(command.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
+                if let keys = command.shortcut {
+                    Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted)
+                }
             }
         }
         .padding(.horizontal, MacTokens.space3)
@@ -232,6 +241,9 @@ private struct QuickRow: View {
 /// search words, an icon, and what it does.
 enum PaletteCommand: String, CaseIterable, Hashable {
     case today, allNotes, tasks, graph, chat, canvases, memory, insights, newNote, newCanvas
+    case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
+    case toggleSidebar, toggleRail, settings, connectAgents, appearance, whatsNew, shortcuts
+    case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
 
@@ -247,6 +259,55 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .insights: "Insights"
         case .newNote: "New note"
         case .newCanvas: "New canvas"
+        case .newType: "New type"
+        case .randomNote: "Open a random note"
+        case .trash: "Recently deleted"
+        case .newTab: "New tab"
+        case .closeTab: "Close tab"
+        case .back: "Go back"
+        case .forward: "Go forward"
+        case .nextDay: "Next day"
+        case .previousDay: "Previous day"
+        case .toggleSidebar: "Toggle sidebar"
+        case .toggleRail: "Toggle right sidebar"
+        case .settings: "Settings"
+        case .connectAgents: "Connect Agents"
+        case .appearance: "Appearance"
+        case .whatsNew: "What's new"
+        case .shortcuts: "Keyboard shortcuts"
+        case .copyLink: "Copy link to this note"
+        case .copyDeepLink: "Copy deep link to this note"
+        case .makePrivate: "Make this note private or not"
+        case .attachFile: "Attach a file to this note"
+        case .exportHTML: "Export this note as HTML"
+        case .renameNote: "Rename this note"
+        case .pinNote: "Pin or unpin this note"
+        }
+    }
+
+    /// Commands about the note in front: only offered on a note.
+    var needsNote: Bool {
+        [.copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote].contains(self)
+    }
+
+    /// The shortcut, as the menus bind it.
+    var shortcut: String? {
+        switch self {
+        case .today: "⌘D"
+        case .allNotes: "⇧⌘A"
+        case .tasks: "⌘T"
+        case .chat: "⌘J"
+        case .newNote: "⌘N"
+        case .newTab: "⇧⌘T"
+        case .closeTab: "⌘W"
+        case .back: "⌘["
+        case .forward: "⌘]"
+        case .nextDay: "⌥⌘→"
+        case .previousDay: "⌥⌘←"
+        case .settings: "⌘,"
+        case .toggleSidebar: "⌘\\"
+        case .toggleRail: "⇧⌘\\"
+        default: nil
         }
     }
 
@@ -262,6 +323,24 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .insights: ["stats", "activity", "heatmap", "most linked", "dashboard"]
         case .newNote: ["create", "note"]
         case .newCanvas: ["create", "canvas", "whiteboard"]
+        case .newType: ["create", "type", "schema", "database"]
+        case .randomNote: ["random", "surprise", "serendipity"]
+        case .trash: ["trash", "deleted", "restore", "bin"]
+        case .newTab, .closeTab: ["tab"]
+        case .back, .forward: ["history", "navigate"]
+        case .nextDay, .previousDay: ["day", "daily", "tomorrow", "yesterday"]
+        case .toggleSidebar, .toggleRail: ["sidebar", "panel", "inspector", "hide", "show"]
+        case .settings: ["preferences", "options"]
+        case .connectAgents: ["agents", "mcp", "claude", "codex", "other ai"]
+        case .appearance: ["theme", "dark", "light", "font", "accent"]
+        case .whatsNew: ["changelog", "release", "version"]
+        case .shortcuts: ["keyboard", "keys", "hotkeys"]
+        case .copyLink, .copyDeepLink: ["link", "copy", "share"]
+        case .makePrivate: ["private", "lock", "local"]
+        case .attachFile: ["attach", "file", "image", "upload"]
+        case .exportHTML: ["export", "html", "share"]
+        case .renameNote: ["rename", "title"]
+        case .pinNote: ["pin", "favourite", "favorite"]
         }
     }
 
@@ -276,6 +355,26 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .newNote: "NotePlus"
         case .memory: "Bot"
         case .insights: "Sym-chart"
+        case .newType: "Plus"
+        case .randomNote: "Sparkles"
+        case .trash: "Trash"
+        case .newTab: "Plus"
+        case .closeTab: "Close"
+        case .back: "ChevronLeft"
+        case .forward: "ChevronRight"
+        case .nextDay: "ChevronRight"
+        case .previousDay: "ChevronLeft"
+        case .toggleSidebar, .toggleRail: "PanelLeft"
+        case .settings, .appearance: "Settings"
+        case .connectAgents: "Bot"
+        case .whatsNew: "Info"
+        case .shortcuts: "Sym-keyboard"
+        case .copyLink, .copyDeepLink: "Link"
+        case .makePrivate: "Lock"
+        case .attachFile: "Paperclip"
+        case .exportHTML: "Share"
+        case .renameNote: "Pencil"
+        case .pinNote: "Pin"
         }
     }
 
@@ -295,6 +394,35 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .insights: session.go(.insights)
         case .newNote: session.newNote()
         case .newCanvas: if let path = CanvasesPage.create(in: store) { session.go(.canvas(path)) }
+        case .newType: session.editingType = .new
+        case .randomNote: FileActions.openRandom(store: store, session: session)
+        case .trash: session.go(.trash)
+        case .newTab: session.newTab()
+        case .closeTab: session.closeActiveTab()
+        case .back: session.goBack()
+        case .forward: session.goForward()
+        case .nextDay: session.stepDay(1)
+        case .previousDay: session.stepDay(-1)
+        case .toggleSidebar: session.showsSidebar.toggle()
+        case .toggleRail: session.toggleRail()
+        case .settings: session.showsSettings = true
+        case .connectAgents: session.openSettings(.agents)
+        case .appearance: session.openSettings(.appearance)
+        case .whatsNew: session.showsWhatsNew = true
+        case .shortcuts: session.showsShortcuts = true
+        case .copyLink, .copyDeepLink, .makePrivate, .attachFile, .exportHTML, .renameNote, .pinNote:
+            guard case .note(let path) = session.route, let note = store.notes.first(where: { $0.path == path }) else { return }
+            switch self {
+            case .copyLink:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
+            case .copyDeepLink: FileActions.copyDeepLink(note)
+            case .makePrivate: FileActions.setPrivate(!FileActions.isPrivate(note, store: store), note, store: store, session: session)
+            case .attachFile: FileActions.attach(to: note, store: store, session: session)
+            case .exportHTML: FileActions.exportHTML(note, store: store)
+            case .renameNote: FileActions.rename(note, store: store, session: session)
+            default: Task { await store.setPinned(!note.pinned, note: note) }
+            }
         }
     }
 }

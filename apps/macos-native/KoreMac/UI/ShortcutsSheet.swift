@@ -1,0 +1,55 @@
+import SwiftUI
+
+/// Keyboard shortcuts (Tauri's shortcuts dialog): every key Kore binds on
+/// this Mac, grouped as the menus group them, in pill keycaps.
+struct ShortcutsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private static let groups: [(String, [(String, String)])] = [
+        ("Notes", [("New note", "⌘N"), ("New chat", "⇧⌘N"), ("Search or quick open", "⌘K"), ("Commands", "⌘K then >"),
+                   ("Quick Entry, from anywhere", "⇧⌘/")]),
+        ("Go to", [("Today", "⌘D"), ("All notes", "⇧⌘A"), ("Tasks", "⌘T"), ("Chat", "⌘J"),
+                   ("Back", "⌘["), ("Forward", "⌘]"), ("Previous day", "⌥⌘←"), ("Next day", "⌥⌘→")]),
+        ("Tabs and panels", [("New tab", "⇧⌘T"), ("Close tab", "⌘W"), ("Next tab", "⌃⇥"), ("Previous tab", "⌃⇧⇥"),
+                             ("Toggle sidebar", "⌘\\"), ("Toggle right sidebar", "⇧⌘\\"), ("Settings", "⌘,")]),
+        ("Writing", [("Bold", "⌘B"), ("Italic", "⌘I"), ("Link the selection", "⌘K"), ("Toggle a task", "⌘↩"),
+                     ("Slash menu", "/"), ("Link a note", "[["), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space4) {
+            HStack {
+                Text("Keyboard shortcuts").font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                Spacer()
+                Button { dismiss() } label: {
+                    KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: MacTokens.space6, alignment: .top), GridItem(.flexible(), alignment: .top)],
+                          alignment: .leading, spacing: MacTokens.space6) {
+                    ForEach(Self.groups, id: \.0) { title, rows in
+                        VStack(alignment: .leading, spacing: MacTokens.space1) {
+                            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                                .padding(.bottom, MacTokens.space1)
+                            ForEach(rows, id: \.0) { label, keys in
+                                HStack {
+                                    Text(label).font(MacTokens.row).foregroundStyle(MacTokens.text)
+                                    Spacer(minLength: MacTokens.space3)
+                                    Text(keys).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                                        .padding(.horizontal, MacTokens.space2).frame(height: 22)
+                                        .background(Capsule().fill(MacTokens.surfaceHover))
+                                }
+                                .frame(minHeight: MacTokens.rowSingle)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(MacTokens.space6)
+        .frame(width: 680, height: 520)
+    }
+}

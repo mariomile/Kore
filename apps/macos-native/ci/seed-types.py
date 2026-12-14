@@ -31,6 +31,14 @@ views:
     name: By status
     view: board
     group: status
+  - id: calendar
+    name: Calendar
+    view: calendar
+    start: due
+  - id: timeline
+    name: Timeline
+    view: timeline
+    zoom: month
 ---
 # Project
 """

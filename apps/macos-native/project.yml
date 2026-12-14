@@ -117,6 +117,8 @@ targets:
             NSPortName: Kore Native
             NSSendTypes: [NSStringPboardType, public.utf8-plain-text]
             NSRequiredContext: {}
+        # Handoff with the iPhone app (App/SystemServices.swift, Handoff).
+        NSUserActivityTypes: [app.kore.note]
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.mac

@@ -5,6 +5,7 @@ import SwiftUI
 /// audio-memos-section.tsx): who answers, how it works, voice memos. Keys go
 /// to the Keychain through the shared AIStore.
 struct AISettings: View {
+    @Environment(MacSession.self) private var session
     @State private var store = AIStore.shared
     @State private var claudeCode: Bool?
     @State private var codex: Bool?
@@ -55,6 +56,10 @@ struct AISettings: View {
                     SettingsButton(title: "Use default", kind: .link, disabled: instructions.isEmpty) { instructions = "" }
                 }
             }
+        }
+        if let vault = session.store {
+            PersonalitiesSettings().environment(vault)
+            AutomationsSettings().environment(vault)
         }
         SettingsSection("Voice memos") {
             SettingsSwitch("Transcription auto-format", "Use AI to add punctuation, paragraphs, and light Markdown while preserving the original meaning.",

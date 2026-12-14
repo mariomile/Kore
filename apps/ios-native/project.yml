@@ -129,6 +129,7 @@ targets:
       - KoreNative/Sync/AgentShowRequest.swift
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
+      - KoreNative/Design/KoreTokens.gen.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources
     settings:
@@ -188,6 +189,7 @@ targets:
           ]
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
+      - KoreNative/Design/KoreTokens.gen.swift
       - KoreNative/UI/Icons.swift
       - KoreNative/Resources/Fonts
       - KoreNative/Resources/Icons.xcassets

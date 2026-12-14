@@ -36,8 +36,11 @@ struct TodayScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // The settings disc sits on the 16 margin (a 44 target around a
+            // 36 disc), the last pill ends on it.
             header
-                .padding(.horizontal, Tokens.space2)
+                .padding(.leading, KoreLayout.margin - 4)
+                .padding(.trailing, KoreLayout.margin)
             WeekStrip(selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { store.exists(store.daily.path(for: $0)) }
                 .id(store.revision)
                 .padding(.horizontal, Tokens.space2)
@@ -222,7 +225,7 @@ struct TodayScreen: View {
                     // A carried block: the title names where it would land (Tauri's strip).
                     if let carrying = dropTitle {
                         Text(carrying)
-                            .font(.inter(16, .semibold))
+                            .font(.kore(.headline))
                             .foregroundStyle(Color(token: Tokens.text))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
@@ -230,7 +233,7 @@ struct TodayScreen: View {
                             .accessibilityIdentifier("day-drop-title")
                     } else {
                     Text(visible.formatted(.dateTime.month(.wide).year()))
-                        .font(.inter(16, .semibold))
+                        .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -255,7 +258,7 @@ struct TodayScreen: View {
                 if !onToday || browsed != 0 {
                 Button { go(to: .now) } label: {
                     Text("Today")
-                        .font(.inter(14, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .fixedSize()
@@ -271,7 +274,7 @@ struct TodayScreen: View {
                 // The week, Kore's W pill: opens the weekly note of the week under the strip.
                 Button { openNote(IsoWeek(date: visible).summary) } label: {
                     Text("W\(week)")
-                        .font(.inter(14, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .fixedSize()
@@ -359,13 +362,12 @@ private struct DayPage: View {
         // top of the page, scrolling away with it.
         let heading = VStack(spacing: 0) {
             Text(day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide).month(.wide).day()))
-                .font(.inter(28, .bold))
-                .kerning(-0.02 * 28)
+                .font(.kore(.title))
                 .foregroundStyle(Color(token: Calendar.current.isDateInToday(day) ? Tokens.accent : Tokens.text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Tokens.space4)
+                .padding(.horizontal, KoreLayout.margin)
                 .padding(.top, Tokens.space2)
                 // Tauri's room under the day before the note's first block.
                 .padding(.bottom, Tokens.space5)
@@ -446,7 +448,7 @@ struct MonthPicker: View {
                 step("ChevronLeft", label: "Previous year", by: -1)
                 Spacer()
                 Text(String(year))
-                    .font(.inter(17, .semibold))
+                    .font(.kore(.headline))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundStyle(Color(token: Tokens.text))
@@ -463,7 +465,7 @@ struct MonthPicker: View {
                         dismiss()
                     } label: {
                         Text(calendar.shortMonthSymbols[month - 1])
-                            .font(.inter(14, isSelected || isThisMonth ? .semibold : .regular))
+                            .font(.kore(.control, isSelected || isThisMonth ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isThisMonth ? Tokens.accent : Tokens.text))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().fill(isSelected ? Color(token: Tokens.accentFill) : .clear))
@@ -522,10 +524,10 @@ struct WeekStrip: View {
                 Button { selected = day } label: {
                     VStack(spacing: Tokens.space1) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.inter(12, .medium))
+                            .font(.kore(.meta, .medium))
                             .foregroundStyle(Color(token: Tokens.textMuted))
                         Text(day.formatted(.dateTime.day()))
-                            .font(.inter(16, isSelected || isToday ? .semibold : .regular))
+                            .font(.kore(.row, isSelected || isToday ? .semibold : .regular))
                             .foregroundStyle(Color(token: isSelected || isHovered ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                             .contentTransition(.numericText())
                             .frame(width: 36, height: 36)

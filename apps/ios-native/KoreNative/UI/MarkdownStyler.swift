@@ -788,7 +788,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 return
             }
             let (size, weight): (CGFloat, Tokens.Weight) = switch level {
-            case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .bold)
+            case 1: (demotesTitleLine && isTitleLine(text, line) ? 24 + Tokens.bodySize - 17 : Tokens.subjectSize, .semibold)
             // Tauri's section steps: H2 text-lg (18), H3 text-base (16), weight 650.
             case 2: (18 + Tokens.bodySize - 17, .semibold)
             case 3: (16 + Tokens.bodySize - 17, .semibold)

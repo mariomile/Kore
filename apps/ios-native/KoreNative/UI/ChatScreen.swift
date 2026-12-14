@@ -18,6 +18,7 @@ struct ChatScreen: View {
     var askAbout: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
@@ -207,7 +208,7 @@ struct ChatScreen: View {
         } label: {
             HStack(spacing: Tokens.space1) {
                 Text(chat.current.title)
-                    .font(.inter(15, .semibold))
+                    .font(.kore(.control, .semibold))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 KoreIcon(name: "ChevronDown", size: 14)
@@ -242,19 +243,20 @@ struct ChatScreen: View {
     private var greeting: some View {
         VStack(spacing: Tokens.space4) {
             Spacer()
-            Image("KoreLogo")
+            // The transparent mark, inverted in light (the desktop boot screen's): no tile, no border.
+            Image("MarkKore")
                 .resizable()
+                .scaledToFit()
                 .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+                .colorInvert(if: colorScheme == .light)
                 .accessibilityHidden(true)
             VStack(spacing: Tokens.space2) {
                 Text(Self.greetingLine(name: ChatSettings.name))
-                    .font(.inter(30, .semibold))
-                    .kerning(-0.03 * 30)
+                    .font(.kore(.title))
                     .foregroundStyle(Color(token: Tokens.text))
                     .multilineTextAlignment(.center)
                 Text(chat.model.onDevice ? "Ask your notes. Answers stay on this iPhone." : "Ask your notes anything.")
-                    .font(.inter(15))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
             .padding(.horizontal, Tokens.space5)
@@ -297,7 +299,7 @@ struct ChatScreen: View {
                 if prompts.count > 3, !showAllPrompts {
                     Button { withAnimation(.snappy) { showAllPrompts = true } } label: {
                         Text("Show \(prompts.count - 3) more")
-                            .font(.inter(14, .medium))
+                            .font(.kore(.control, .medium))
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                             .padding(.leading, Tokens.textLeading)
                             .frame(minHeight: Tokens.rowMinHeight)
@@ -317,7 +319,7 @@ struct ChatScreen: View {
             HStack(spacing: Tokens.iconGap) {
                 KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                     .frame(width: Tokens.iconColumn)
-                Text(title).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                Text(title).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Tokens.cardPadding)
@@ -389,8 +391,8 @@ struct ChatScreen: View {
                             .frame(width: 30, height: 30)
                             .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surface)))
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(scope.title).font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                            Text(scope.detail).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                            Text(scope.title).font(.kore(.secondary, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                            Text(scope.detail).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                         .lineLimit(1)
                         KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
@@ -406,7 +408,7 @@ struct ChatScreen: View {
                 .accessibilityIdentifier("chat-scope")
             }
             if steering {
-                Text("Steering, sent to the current reply").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text("Steering, sent to the current reply").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
             }
             if !chat.attachedImages.isEmpty {
                 ScrollView(.horizontal) {
@@ -445,7 +447,7 @@ struct ChatScreen: View {
                 .scrollIndicators(.hidden)
             }
             TextField(dictation.listening ? "Listening…" : "Ask anything", text: $draft, axis: .vertical)
-                .font(.inter(17))
+                .font(.kore(.body))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1...6)
                 .focused($composing)
@@ -458,7 +460,7 @@ struct ChatScreen: View {
                 Button { composing = false; showModels = true } label: {
                     HStack(spacing: Tokens.space1) {
                         KoreIcon(name: chat.model.icon, size: 14)
-                        Text(chat.model.short).font(.inter(13, .medium))
+                        Text(chat.model.short).font(.kore(.secondary, .medium))
                         KoreIcon(name: "ChevronDown", size: 14)
                     }
                     .foregroundStyle(Color(token: Tokens.textSecondary))
@@ -476,10 +478,10 @@ struct ChatScreen: View {
             }
         }
         .padding(Tokens.space3)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Tokens.radius2xl))
         .glassEffectID("composer", in: addGlass)
         .overlay {
-            if thinking { ThinkingGlow(cornerRadius: 26).transition(.opacity) }
+            if thinking { ThinkingGlow(cornerRadius: Tokens.radius2xl).transition(.opacity) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         .overlay(alignment: .bottomLeading) {
@@ -492,7 +494,7 @@ struct ChatScreen: View {
         }
         // One container, so the menu's glass is born out of the composer's.
         .wrappedInGlassContainer(spacing: Tokens.space3)
-        .padding(.horizontal, Tokens.space3)
+        .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
         .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.snappy, value: chat.attached)
@@ -719,7 +721,7 @@ private struct MessageView: View {
                 let words = Self.userText(message.text)
                 if !words.isEmpty {
                     Text(words)
-                        .font(.inter(16))
+                        .font(.kore(.row))
                         .foregroundStyle(Color(token: Tokens.text))
                         .padding(.horizontal, Tokens.space4)
                         .padding(.vertical, Tokens.space3)
@@ -775,10 +777,10 @@ private struct MessageView: View {
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                         KoreIcon(name: "Info", size: 16)
-                        Text(error).font(.inter(14))
+                        Text(error).font(.kore(.control))
                         Spacer(minLength: 0)
                         Button("Retry", action: retry)
-                            .font(.inter(14, .semibold))
+                            .font(.kore(.control, .semibold))
                             .foregroundStyle(Color(token: Tokens.accent))
                             .frame(minHeight: 44)
                     }
@@ -811,7 +813,7 @@ private struct MessageView: View {
             } label: {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: line.failed ? "Info" : line.icon, size: 16)
-                    Text(line.summary).font(.inter(13)).lineLimit(1)
+                    Text(line.summary).font(.kore(.secondary)).lineLimit(1)
                         .strikethrough(line.undone == true)
                 }
                 .foregroundStyle(Color(token: line.failed || line.undone == true ? Tokens.textMuted : Tokens.textSecondary))
@@ -821,13 +823,13 @@ private struct MessageView: View {
             .disabled(line.paths.count != 1)
             if let changes = line.changes, !changes.isEmpty, !streaming {
                 if line.undone == true {
-                    Text("Undone").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text("Undone").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
                 } else {
                     // Kore's change card: the chat changed the note directly, one Undo away (#860).
                     Button { undo(line) } label: {
                         HStack(spacing: Tokens.space1) {
                             KoreIcon(name: "Undo", size: 14)
-                            Text("Undo").font(.inter(12, .medium))
+                            Text("Undo").font(.kore(.meta, .medium))
                         }
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space3)
@@ -872,9 +874,9 @@ struct ActivityFold<Row: View>: View {
             } label: {
                 HStack(spacing: Tokens.space2) {
                     if working { ProgressView().controlSize(.mini) }
-                    Text(working ? "Working" : ActivityRuns.title(lines.count)).font(.inter(13)).fixedSize()
+                    Text(working ? "Working" : ActivityRuns.title(lines.count)).font(.kore(.secondary)).fixedSize()
                     if !working, let note = ActivityRuns.failedNote(lines.filter(\.failed).count) {
-                        Text(note).font(.inter(13)).lineLimit(1)
+                        Text(note).font(.kore(.secondary)).lineLimit(1)
                     }
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
                 }
@@ -910,7 +912,7 @@ struct FailedToolRow: View {
             } label: {
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Refresh", size: 14)
-                    Text(ActivityRuns.failedLabel(line.tool)).font(.inter(13)).lineLimit(1)
+                    Text(ActivityRuns.failedLabel(line.tool)).font(.kore(.secondary)).lineLimit(1)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
                 }
                 .foregroundStyle(Color(token: Tokens.textMuted))
@@ -991,18 +993,18 @@ struct MarkdownText: View {
         switch block {
         case .heading(let text, let level):
             StreamingText(text: Self.inline(text), animate: animates)
-                .font(.inter(level == 1 ? 20 : level == 2 ? 18 : 16, .semibold))
+                .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                Text(marker).font(.inter(16)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                StreamingText(text: Self.inline(text), animate: animates).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
+                Text(marker).font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
+                StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
             Text(Self.inline(text))
-                .font(.inter(16))
+                .font(.kore(.row))
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .padding(.horizontal, Tokens.space3)
                 .padding(.vertical, Tokens.space2)
@@ -1016,7 +1018,7 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            StreamingText(text: Self.inline(text), animate: animates).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
+            StreamingText(text: Self.inline(text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
         case .rule:
             // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
@@ -1027,13 +1029,13 @@ struct MarkdownText: View {
                 Grid(alignment: .leading, horizontalSpacing: Tokens.space4, verticalSpacing: Tokens.space2) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                            Text(Self.inline(cell)).font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            Text(Self.inline(cell)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.textSecondary))
                         }
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             ForEach(0..<header.count, id: \.self) { i in
-                                Text(Self.inline(i < row.count ? row[i] : "")).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+                                Text(Self.inline(i < row.count ? row[i] : "")).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
                             }
                         }
                     }
@@ -1168,7 +1170,7 @@ private struct ChatDrawer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Chats")
-                .font(.inter(28, .bold))
+                .font(.kore(.title))
                 .kerning(-0.02 * 28)
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.horizontal, Tokens.screenMargin)
@@ -1180,7 +1182,7 @@ private struct ChatDrawer: View {
                         Button(action: madeWithAI) {
                             HStack(spacing: Tokens.space3) {
                                 KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.accent))
-                                Text("Made with AI").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text("Made with AI").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                 Spacer(minLength: 0)
                                 KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                             }
@@ -1202,7 +1204,7 @@ private struct ChatDrawer: View {
                     }
                     if pinned.isEmpty && recents.isEmpty {
                         Text(query.isEmpty ? "Your chats will be here." : "No chats match.")
-                            .font(.inter(15))
+                            .font(.kore(.control))
                             .foregroundStyle(Color(token: Tokens.textMuted))
                             .padding(.horizontal, Tokens.sectionInset)
                             .padding(.vertical, Tokens.space5)
@@ -1222,7 +1224,7 @@ private struct ChatDrawer: View {
                 .accessibilityLabel("Chat settings")
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Search", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                    TextField("Search", text: $query).font(.inter(15))
+                    TextField("Search", text: $query).font(.kore(.control))
                 }
                 .padding(.horizontal, Tokens.space4)
                 .frame(height: 44)
@@ -1267,12 +1269,12 @@ private struct ChatDrawer: View {
         } label: {
             HStack(spacing: Tokens.space3) {
                 Text(conversation.title)
-                    .font(.inter(16, selected ? .semibold : .regular))
+                    .font(.kore(.row, selected ? .semibold : .regular))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(conversation.updated.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
-                    .font(.inter(12))
+                    .font(.kore(.meta))
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
             .padding(.horizontal, Tokens.cardPadding)
@@ -1308,7 +1310,7 @@ private struct ModelPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             Text("Model")
-                .font(.inter(20, .semibold))
+                .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space5)
             ScrollView {
@@ -1317,7 +1319,7 @@ private struct ModelPicker: View {
                     ForEach(store.providers) { config in
                         HStack(spacing: Tokens.space2) {
                             ProviderMark(logo: config.info.logo, size: 16)
-                            Text(config.label).font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
+                            Text(config.label).font(.kore(.secondary, .semibold)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                         .padding(.top, Tokens.space3)
                         .padding(.leading, Tokens.space2)
@@ -1330,9 +1332,9 @@ private struct ModelPicker: View {
                             HStack(spacing: Tokens.space3) {
                                 KoreIcon(name: "Plus", size: 22).foregroundStyle(Color(token: Tokens.accent))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Add an AI provider").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                    Text("Add an AI provider").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                     Text("Use Claude, GPT, Gemini and more with your own key.")
-                                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -1375,9 +1377,9 @@ private struct ModelPicker: View {
                     ProviderMark(logo: choice.logo, size: 22).foregroundStyle(Color(token: chat.model == choice ? Tokens.accent : Tokens.textSecondary))
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(choice.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                    Text(choice.name).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                     if choice.onDevice {
-                        Text(choice.detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                        Text(choice.detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -1402,7 +1404,7 @@ private struct EffortSlider: View {
     var body: some View {
         VStack(spacing: Tokens.space2) {
             Text(effort.name)
-                .font(.inter(15, .semibold))
+                .font(.kore(.control, .semibold))
                 .foregroundStyle(Color(token: Tokens.text))
                 .contentTransition(.numericText())
             GeometryReader { geo in
@@ -1428,7 +1430,7 @@ private struct EffortSlider: View {
             }
             .frame(height: 44)
             Text("Higher effort means more thorough answers, but they take longer.")
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .multilineTextAlignment(.center)
         }
@@ -1468,9 +1470,9 @@ struct NotePicker: View {
                     HStack(spacing: Tokens.space3) {
                         KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.displayTitle).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(note.displayTitle).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             if !note.folder.isEmpty {
-                                Text(note.folder).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                                Text(note.folder).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
                             }
                         }
                     }
@@ -1540,9 +1542,9 @@ private struct ChatNoteCard: View {
                 KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
-                        .font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                        .font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                     if !folder.isEmpty {
-                        Text(folder).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                        Text(folder).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)

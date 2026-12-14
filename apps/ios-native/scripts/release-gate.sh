@@ -22,6 +22,9 @@ mkdir -p "$work/shots"
 
 cd "$here"
 xcodegen -q
+# The design system: tokens fresh from the CSS, raw sizes never above the baseline.
+node "$here/scripts/gen-tokens.mjs" --check
+"$here/scripts/ds-ratchet.sh"
 
 unit="PairingFlowTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests"
 only=""

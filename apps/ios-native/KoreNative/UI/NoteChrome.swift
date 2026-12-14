@@ -57,8 +57,7 @@ struct NoteHeader: View {
                     // own or one that says something else (#872).
                     if let name = model.inlineName {
                         Text(name)
-                            .font(Font(Tokens.prose(Tokens.subjectSize, .bold)))
-                            .kerning(-0.02 * Tokens.subjectSize)
+                            .font(Font(Tokens.prose(Tokens.subjectSize, .semibold)))
                             .foregroundStyle(Color(token: Tokens.text))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, Tokens.space1)
@@ -100,7 +99,7 @@ struct NoteHeader: View {
                             Text(model.icon(of: tag) ?? "#")
                             Text(tag).lineLimit(1)
                         }
-                        .font(.inter(13, .medium))
+                        .font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: Tokens.accentSoftText))
                         .padding(.horizontal, Tokens.space3)
                         .frame(minHeight: 32)
@@ -120,7 +119,7 @@ struct NoteHeader: View {
                         KoreIcon(name: "Hash", size: 14)
                         if tags.isEmpty { Text("Add tag") }
                     }
-                    .font(.inter(13, .medium))
+                    .font(.kore(.secondary, .medium))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, Tokens.space3)
                     .frame(minWidth: 32, minHeight: 32)
@@ -141,7 +140,7 @@ struct NoteHeader: View {
                 KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
                 Text("Private").foregroundStyle(Color(token: Tokens.text))
             }
-            .font(.inter(13, .medium))
+            .font(.kore(.secondary, .medium))
             .padding(.horizontal, Tokens.space3)
             .frame(minHeight: 32)
             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))

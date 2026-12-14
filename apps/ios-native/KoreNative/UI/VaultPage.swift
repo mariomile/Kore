@@ -12,10 +12,9 @@ struct VaultPage: View {
             VaultSearchGroup()
             VaultManageGroup()
         }
-        .font(.inter(15))
+        .font(.kore(.row))
         .koreList()
-        .navigationTitle("Vault")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Vault")
     }
 }
 
@@ -32,24 +31,24 @@ struct VaultStoredGroup: View {
                 NavigationLink {
                     VaultsScreen()
                 } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                    HStack(spacing: KoreLayout.glyphGap) {
+                        KoreGlyph(name: "Folder")
                         Text(store.vault.root.lastPathComponent).lineLimit(1)
                         Spacer(minLength: Tokens.space2)
-                        Text(entry?.storageLabel ?? "").foregroundStyle(Color(token: Tokens.textMuted))
+                        Text(entry?.storageLabel ?? "").font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                 }
                 .accessibilityIdentifier("vault-row")
             } footer: {
-                Text("Tap to open another vault or make a new one.").font(.inter(13))
+                Text("Tap to open another vault or make a new one.").font(.kore(.secondary))
             }
             .listRowSeparator(.hidden)
 
             Section {
-                LabeledContent("Notes", value: "\(store.notes.count)").frame(minHeight: 44)
-                LabeledContent("Stored in", value: entry?.storageLabel ?? "").frame(minHeight: 44)
-                LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk").frame(minHeight: 44)
+                LabeledContent("Notes", value: "\(store.notes.count)").frame(minHeight: KoreLayout.rowSingle)
+                LabeledContent("Stored in", value: entry?.storageLabel ?? "").frame(minHeight: KoreLayout.rowSingle)
+                LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk").frame(minHeight: KoreLayout.rowSingle)
             }
             .listRowSeparator(.hidden)
 
@@ -70,7 +69,7 @@ struct VaultSearchGroup: View {
             Section {
                 Toggle("Semantic search", isOn: $semantic)
                     .tint(Color(token: Tokens.accent))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .onChange(of: semantic) { _, on in
                         SemanticPrefs.enabled = on
                         if on { Task { await SemanticIndex.shared.update(store.notes, root: store.vault.root); await refreshStatus() } }
@@ -78,7 +77,7 @@ struct VaultSearchGroup: View {
                     }
                     .accessibilityIdentifier("semantic-search")
                 if semantic, let semanticStatus {
-                    LabeledContent("Status", value: semanticStatus).frame(minHeight: 44)
+                    LabeledContent("Status", value: semanticStatus).frame(minHeight: KoreLayout.rowSingle)
                 }
                 Button {
                     guard !reloading else { return }
@@ -91,17 +90,17 @@ struct VaultSearchGroup: View {
                     }
                 } label: {
                     HStack(spacing: Tokens.space3) {
-                        if reloading { ProgressView() } else { KoreIcon(name: "Refresh", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                         Text(reloading ? "Reloading…" : "Reload notes").foregroundStyle(Color(token: Tokens.text))
                         Spacer()
+                        if reloading { ProgressView() }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .contentShape(Rectangle())
                 }
                 .disabled(reloading)
             } header: { SectionTitle(text: "Search") } footer: {
                 Text("Find notes by meaning in search and chat, in any language. It runs on this iPhone. Kore reads your notes again and refreshes search when you reload; your notes are never changed.")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
             }
             .listRowSeparator(.hidden)
             .task(id: semantic) { await refreshStatus() }
@@ -136,13 +135,13 @@ struct VaultManageGroup: View {
 
             Section {
                 Button(role: .destructive) { deleting = true } label: {
-                    HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "Trash", size: 20)
+                    HStack(spacing: KoreLayout.glyphGap) {
+                        KoreGlyph(name: "Trash", tint: Tokens.destructive)
                         Text("Delete vault")
                         Spacer()
                     }
                     .foregroundStyle(Color(token: Tokens.destructive))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("delete-vault")
@@ -150,7 +149,7 @@ struct VaultManageGroup: View {
                 Text(entry?.storage == .icloud
                      ? "Moves the vault and everything in it to the trash, on every device that uses it."
                      : "Moves the vault and everything in it to the trash.")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
             }
             .listRowSeparator(.hidden)
             .sheet(isPresented: $deleting) { DeleteVaultSheet() }
@@ -164,7 +163,7 @@ struct VaultManageGroup: View {
             if let report {
                 if report.groups.isEmpty {
                     Label { Text("Nothing Kore draws differently") } icon: { KoreIcon(name: "CheckCircle", size: 20).foregroundStyle(Color(token: Tokens.success)) }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: KoreLayout.rowSingle)
                 }
                 ForEach(report.groups) { group in
                     NavigationLink {
@@ -172,11 +171,11 @@ struct VaultManageGroup: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
-                                Text(group.label).font(.inter(15, .medium))
+                                Text(group.label).font(.kore(.control, .medium))
                                 Spacer(minLength: Tokens.space2)
                                 Text("\(group.notes.count)").foregroundStyle(Color(token: Tokens.textMuted))
                             }
-                            Text(group.hint).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                            Text(group.hint).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                         }
                         .padding(.vertical, Tokens.space2)
                     }
@@ -192,18 +191,18 @@ struct VaultManageGroup: View {
                 }
             } label: {
                 HStack(spacing: Tokens.space3) {
-                    if scanning { ProgressView() } else { KoreIcon(name: "Refresh", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                     Text(report == nil ? "Check this vault" : "Check again").foregroundStyle(Color(token: Tokens.text))
                     Spacer()
+                    if scanning { ProgressView() }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
             .disabled(scanning)
         } header: { SectionTitle(text: "Obsidian compatibility") } footer: {
             Text(report.map { "Read \($0.scanned) notes\($0.skipped > 0 ? ", skipped \($0.skipped) not on this iPhone yet" : ""). Nothing here changes a file." }
                  ?? "This vault has Obsidian settings. Check what it holds that Kore doesn’t draw yet: plugin blocks, Templater commands, some diagrams.")
-                .font(.inter(13))
+                .font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
     }
@@ -218,19 +217,18 @@ private struct CompatGroupPage: View {
                 ForEach(group.notes) { note in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(note.title + (note.details.isEmpty ? "" : " · " + note.details.joined(separator: ", ")))
-                            .font(.inter(15, .medium))
+                            .font(.kore(.control, .medium))
                             .lineLimit(1)
-                        Text(note.path).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                        Text(note.path).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                     }
                     .frame(minHeight: 44, alignment: .leading)
                 }
-            } footer: { Text(group.hint).font(.inter(13)) }
+            } footer: { Text(group.hint).font(.kore(.secondary)) }
             .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
+        .font(.kore(.row))
         .koreList()
-        .navigationTitle(group.label)
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle(group.label)
     }
 }
 
@@ -248,25 +246,25 @@ private struct ICloudSection: View {
 
     var body: some View {
         Section {
-            HStack(spacing: Tokens.space3) {
-                if icloud.pending > 0 || icloud.checking { ProgressView() } else { KoreIcon(name: "Cloud", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
+            HStack(spacing: KoreLayout.glyphGap) {
+                if icloud.pending > 0 || icloud.checking { ProgressView().frame(width: KoreLayout.glyphSlot) } else { KoreGlyph(name: "Cloud") }
                 Text(status).foregroundStyle(Color(token: Tokens.text))
                 Spacer()
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("icloud-status")
             Button { icloud.refreshNow() } label: {
-                HStack(spacing: Tokens.space3) {
-                    KoreIcon(name: "Refresh", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                HStack(spacing: KoreLayout.glyphGap) {
+                    KoreGlyph(name: "Refresh")
                     Text("Check now").foregroundStyle(Color(token: Tokens.text))
                     Spacer()
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
             .disabled(icloud.checking)
         } header: { SectionTitle(text: "iCloud Drive") } footer: {
-            Text("Kore asks iCloud for notes edited on your other devices each time you open it.").font(.inter(13))
+            Text("Kore asks iCloud for notes edited on your other devices each time you open it.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
     }
@@ -289,17 +287,17 @@ private struct DeleteVaultSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.space5) {
                     Text("This moves the vault’s folder, \(name), and everything inside it to the trash. Type the name to confirm.")
-                        .font(.inter(15))
+                        .font(.kore(.control))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                     VaultTextField(label: "Vault name", text: $typed, prompt: name, disabled: pending, autocapitalize: false, submit: delete)
                     if let error { VaultNotice(tone: .error, error) }
                     Button(action: delete) {
                         HStack(spacing: Tokens.space2) {
                             if pending { ProgressView().tint(.white) }
-                            Text(pending ? "Deleting…" : "Delete vault").font(.inter(16, .semibold))
+                            Text(pending ? "Deleting…" : "Delete vault").font(.kore(.row, .medium))
                         }
                         .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                         .background(Capsule().fill(Color(token: Tokens.destructive)))
                         .opacity(confirmed && !pending ? 1 : 0.4)
                         .contentShape(Capsule())
@@ -319,7 +317,8 @@ private struct DeleteVaultSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .koreFittedDetent(420)
         .interactiveDismissDisabled(pending)
     }
 

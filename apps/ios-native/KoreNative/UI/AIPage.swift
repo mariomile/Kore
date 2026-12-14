@@ -43,14 +43,13 @@ struct AIPage: View {
                 TextField("Your first name", text: $name)
                     .textContentType(.givenName)
                     .onChange(of: name) { _, value in ChatSettings.name = value }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
             } header: { SectionTitle(text: "What should Kore call you?") }
             .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
+        .font(.kore(.row))
         .koreList()
-        .navigationTitle("AI in Kore")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("AI in Kore")
     }
 }
 
@@ -101,7 +100,7 @@ struct AIGroup: View {
                 for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
             }
         } header: { SectionTitle(text: "Who answers") } footer: {
-            Text("Keys stay in this device’s keychain and are never synced.").font(.inter(13))
+            Text("Keys stay in this device’s keychain and are never synced.").font(.kore(.secondary))
         }
     }
 
@@ -141,23 +140,23 @@ struct AIGroup: View {
                 Button("Create") { createPersonality() }
             } message: { Text("A soul (who it is) and a memory (what it learns), as notes in agents/.") }
         } header: { SectionTitle(text: "Personalities") } footer: {
-            Text("A soul (who it is, your note) and a memory (what it learns). The active one rides into every chat. Hold one to edit its soul or memory.").font(.inter(13))
+            Text("A soul (who it is, your note) and a memory (what it learns). The active one rides into every chat. Hold one to edit its soul or memory.").font(.kore(.secondary))
         }
     }
 
     private var resolvedActive: AgentProfile? { AgentProfiles.resolve(activeSlug, in: profiles) }
 
     private func personalityRow(name: String, detail: String, active: Bool) -> some View {
-        HStack(spacing: Tokens.space3) {
-            KoreIcon(name: "Bot", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+        HStack(spacing: KoreLayout.glyphGap) {
+            KoreGlyph(name: "Bot")
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                Text(name).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
             }
             Spacer(minLength: Tokens.space2)
             if active { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
         }
-        .frame(minHeight: 56)
+        .frame(minHeight: KoreLayout.rowDouble)
         .contentShape(Rectangle())
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -197,13 +196,13 @@ struct AIGroup: View {
 
     @ViewBuilder private var howItWorks: some View {
         Section {
-            LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: 44)
+            LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: KoreLayout.rowSingle)
             SheetRow {
-                row(icon: "Pencil", label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
+                row(bare: true, label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
             } sheet: { SystemPromptSheet() }
             .accessibilityIdentifier("ai-system-prompt")
         } header: { SectionTitle(text: "How it works") } footer: {
-            Text("The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits.").font(.inter(13))
+            Text("The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits.").font(.kore(.secondary))
         }
     }
 
@@ -221,7 +220,7 @@ struct AIGroup: View {
             } sheet: { PromptSheet(prompt: nil) }
             .accessibilityIdentifier("ai-add-prompt")
         } header: { SectionTitle(text: "Prompts") } footer: {
-            Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.inter(13))
+            Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.kore(.secondary))
         }
     }
 
@@ -231,7 +230,7 @@ struct AIGroup: View {
         let transcribers = store.configuredTranscriptionProviders
         Section {
             Toggle("Transcription auto-format", isOn: $store.transcriptionFormat)
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("ai-auto-format")
             ChipsRow(label: "Spoken language", value: store.transcriptionLanguage,
                      options: AICatalog.transcriptionLanguages.map { ($0.value, $0.label) }) { store.transcriptionLanguage = $0 }
@@ -242,7 +241,7 @@ struct AIGroup: View {
             Text(transcribers.isEmpty
                  ? "Uses AI to add punctuation, paragraphs, and light Markdown once an AI provider is set. Without one, memos are transcribed on this iPhone and the audio never leaves it."
                  : "Uses AI to add punctuation, paragraphs, and light Markdown.")
-                .font(.inter(13))
+                .font(.kore(.secondary))
         }
     }
 
@@ -256,26 +255,29 @@ struct AIGroup: View {
 
     // MARK: Row
 
-    private func row(logo: String? = nil, icon: String? = nil, label: String, value: String? = nil, chevron: Bool = false, tint: UIColor? = nil) -> some View {
-        HStack(spacing: Tokens.space3) {
-            if let icon {
-                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: tint ?? Tokens.textSecondary))
+    private func row(bare: Bool = false, logo: String? = nil, icon: String? = nil, label: String, value: String? = nil, chevron: Bool = false, tint: UIColor? = nil) -> some View {
+        HStack(spacing: KoreLayout.glyphGap) {
+            if bare {
+                EmptyView()
+            } else if let icon {
+                KoreGlyph(name: icon, tint: tint ?? Tokens.textSecondary)
             } else {
-                ProviderMark(logo: logo, size: 20).foregroundStyle(Color(token: Tokens.text))
+                ProviderMark(logo: logo, size: KoreLayout.glyphSize).foregroundStyle(Color(token: Tokens.text))
+                    .frame(width: KoreLayout.glyphSlot)
             }
             Text(label)
-                .font(.inter(16))
+                .font(.kore(.row))
                 .foregroundStyle(Color(token: tint ?? Tokens.text))
                 .lineLimit(1)
             Spacer(minLength: Tokens.space2)
             if let value {
-                Text(value).font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                Text(value).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
             }
             if chevron {
                 KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
             }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: KoreLayout.rowSingle)
         .contentShape(Rectangle())
     }
 }
@@ -289,19 +291,19 @@ private struct ChipsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text(label).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
+            Text(label).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.space2) {
                     ForEach(options, id: \.0) { option in
                         let selected = option.0 == value
                         Button { onChange(option.0) } label: {
                             Text(option.1)
-                                .font(.inter(14, .medium))
-                                .foregroundStyle(Color(token: selected ? Tokens.textOnAccent : Tokens.text))
+                                .font(.kore(.control, .medium))
+                                .foregroundStyle(Color(token: selected ? Tokens.accentSoftText : Tokens.textSecondary))
                                 .padding(.horizontal, Tokens.space3)
                                 .frame(minHeight: 36)
-                                .background(Capsule().fill(Color(token: selected ? Tokens.accentFill : Tokens.surfaceHover)))
-                                .frame(minHeight: 44)
+                                .background(Capsule().fill(Color(token: selected ? Tokens.accentSoft : Tokens.surfaceHover)))
+                                .frame(minHeight: KoreLayout.rowSingle)
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(PressScaleStyle())
@@ -326,7 +328,7 @@ private struct InlineNotice: View {
         let ink = Color(token: tone == .error ? Tokens.destructive : Tokens.warning)
         HStack(alignment: .top, spacing: Tokens.space2) {
             KoreIcon(name: "AlertTriangle", size: 18).foregroundStyle(ink)
-            Text(text).font(.inter(14)).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.kore(.control)).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Tokens.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,11 +349,11 @@ private struct SheetButton: View {
         Button(action: action) {
             ZStack {
                 if busy { ProgressView().tint(Color(token: Tokens.textOnAccent)) } else {
-                    Text(title).font(.inter(16, .semibold))
+                    Text(title).font(.kore(.row, .medium))
                 }
             }
             .foregroundStyle(Color(token: Tokens.textOnAccent))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
             .background(Capsule().fill(Color(token: destructive ? Tokens.destructive : Tokens.accentFill)).opacity(enabled ? 1 : 0.4))
         }
         .buttonStyle(PressScaleStyle())
@@ -361,9 +363,9 @@ private struct SheetButton: View {
 private extension View {
     /// A text field in Kore's shape: a rounded surface, 44pt tall.
     func koreField() -> some View {
-        font(.inter(16))
+        font(.kore(.row))
             .padding(.horizontal, Tokens.space4)
-            .frame(minHeight: 48)
+            .frame(minHeight: KoreLayout.target)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
     }
 }
@@ -371,7 +373,7 @@ private extension View {
 private struct FieldLabel: View {
     let text: String
     var body: some View {
-        Text(text).font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+        Text(text).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
     }
 }
 
@@ -404,7 +406,7 @@ private struct AddProviderSheet: View {
                     Text(chatgpt
                          ? "Your ChatGPT sign-in is stored in this device’s keychain, never in your vault, and never leaves this iPhone."
                          : "The API key is stored in this device’s keychain, never in your vault. Add it on each device you chat from.")
-                        .font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
 
                     VStack(alignment: .leading, spacing: Tokens.space1) {
                         FieldLabel(text: "Provider")
@@ -452,7 +454,7 @@ private struct AddProviderSheet: View {
 
                     if chatgpt {
                         Text("Opens OpenAI’s sign-in page in Kore. Chat then bills your ChatGPT Plus or Pro plan.")
-                            .font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
+                            .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     } else {
                         VStack(alignment: .leading, spacing: Tokens.space1) {
                             FieldLabel(text: requiresKey ? "API key" : "API key (optional)")
@@ -468,8 +470,8 @@ private struct AddProviderSheet: View {
                     consent
 
                     Toggle("Use as the default provider", isOn: $isDefault)
-                        .font(.inter(15))
-                        .frame(minHeight: 44)
+                        .font(.kore(.control))
+                        .frame(minHeight: KoreLayout.rowSingle)
 
                     if let error { InlineNotice(tone: .error, text: error) }
                     if unverified {
@@ -495,7 +497,6 @@ private struct AddProviderSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationCornerRadius(28)
         .onChange(of: providerID) { _, next in
             let provider = AICatalog.info(next)
             model = provider.models[0].id
@@ -528,12 +529,12 @@ private struct AddProviderSheet: View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             (Text("When you use AI features, Kore sends data directly to \(info.label) using \(chatgpt ? "your ChatGPT sign-in" : "this key"): AI chat sends your messages and the notes the assistant reads\(AICatalog.transcriptionProviders.contains(providerID) ? ", and audio memos send the recording audio for transcription" : ""). Nothing passes through a Kore server, and notes you mark as private are never sent. ")
                 + Text("Privacy policy").underline())
-                .font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
+                .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                 .onTapGesture { openURL(Self.privacyPolicy) }
                 .accessibilityAddTraits(.isLink)
             Toggle("I understand this data will be sent to \(info.label)", isOn: $consented)
-                .font(.inter(15))
-                .frame(minHeight: 44)
+                .font(.kore(.control))
+                .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("ai-consent")
         }
     }
@@ -608,11 +609,11 @@ private struct ProviderActionsSheet: View {
                             dismiss()
                         } label: {
                             HStack {
-                                Text(option.label).font(.inter(16)).foregroundStyle(Color(token: Tokens.text))
+                                Text(option.label).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
                                 Spacer()
                                 if option.id == current.model { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: KoreLayout.rowSingle)
                             .contentShape(Rectangle())
                         }
                     }
@@ -624,9 +625,9 @@ private struct ProviderActionsSheet: View {
                         dismiss()
                     } label: {
                         Text(isDefault ? "Default provider" : "Use as default")
-                            .font(.inter(16))
+                            .font(.kore(.row))
                             .foregroundStyle(Color(token: isDefault ? Tokens.textMuted : Tokens.text))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: KoreLayout.rowSingle)
                     }
                     .disabled(isDefault)
                     Button(role: .destructive) {
@@ -637,7 +638,7 @@ private struct ProviderActionsSheet: View {
                             dismiss()
                         }
                     } label: {
-                        Text("Remove provider").font(.inter(16)).foregroundStyle(Color(token: Tokens.destructive)).frame(minHeight: 44)
+                        Text("Remove provider").font(.kore(.row)).foregroundStyle(Color(token: Tokens.destructive)).frame(minHeight: KoreLayout.rowSingle)
                     }
                     .disabled(removing)
                     .accessibilityIdentifier("ai-remove-provider")
@@ -654,7 +655,6 @@ private struct ProviderActionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationCornerRadius(28)
     }
 }
 
@@ -673,7 +673,7 @@ private struct SystemPromptSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("Additional instructions sent with every AI chat (up to \(Self.maxLength.formatted()) characters). Kore’s note-search, citation, and privacy rules still apply.")
-                        .font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     TextField("Be concise. Challenge my assumptions and ask clarifying questions.", text: $draft, axis: .vertical)
                         .lineLimit(6...16)
                         .padding(Tokens.space4)
@@ -685,8 +685,8 @@ private struct SystemPromptSheet: View {
                             ChatSettings.customInstructions = ""
                             dismiss()
                         } label: {
-                            Text("Use default").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                .frame(maxWidth: .infinity, minHeight: 50)
+                            Text("Use default").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                                 .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         }
                         .buttonStyle(PressScaleStyle())
@@ -710,7 +710,6 @@ private struct SystemPromptSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationCornerRadius(28)
     }
 }
 
@@ -741,7 +740,7 @@ private struct PromptSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.space4) {
                     Text("The prompt runs on the text you select in a note. Use {{selectedText}} where the selection should appear.")
-                        .font(.inter(14)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                     VStack(alignment: .leading, spacing: Tokens.space1) {
                         FieldLabel(text: "Label")
                         TextField("Translate to French", text: $label)
@@ -778,8 +777,8 @@ private struct PromptSheet: View {
                                 store.removePrompt(prompt.id)
                                 dismiss()
                             } label: {
-                                Text("Remove").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.destructive))
-                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                Text("Remove").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.destructive))
+                                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                                     .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                             }
                             .buttonStyle(PressScaleStyle())
@@ -806,6 +805,5 @@ private struct PromptSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationCornerRadius(28)
     }
 }

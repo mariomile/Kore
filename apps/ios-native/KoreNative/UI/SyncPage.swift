@@ -17,10 +17,9 @@ struct SyncPage: View {
         }
         .listSectionSeparator(.hidden)
         .listRowSeparator(.hidden)
-        .font(.inter(15))
+        .font(.kore(.row))
         .koreList()
-        .navigationTitle("Sync")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Sync")
     }
 }
 
@@ -92,7 +91,7 @@ struct SyncControls: View {
                         if on, replacing == .koreCloud { cloud.disconnect(); replacing = nil }
                     }
             } header: { SectionTitle(text: "Sync with") } footer: {
-                if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.").font(.inter(13)) }
+                if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.").font(.kore(.secondary)) }
             }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -103,7 +102,7 @@ struct SyncControls: View {
                         ForEach(fleet.devices) { device in deviceRow(device) }
                         if let storage = fleet.storage { SpaceMeter(storage: storage) }
                     } header: { SectionTitle(text: "Devices") } footer: {
-                        Text("Add an iPhone from Kore on your Mac.").font(.inter(13))
+                        Text("Add an iPhone from Kore on your Mac.").font(.kore(.secondary))
                     }
                     .listRowSeparator(.hidden)
                 }
@@ -180,10 +179,10 @@ struct SyncControls: View {
                 }
                 .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(headline).font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                    Text(headline).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
                         .accessibilityIdentifier("sync-headline")
                     Text(detail)
-                        .font(.inter(14))
+                        .font(.kore(.control))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("sync-detail")
@@ -194,7 +193,7 @@ struct SyncControls: View {
                                 Text(path).font(Font(Tokens.mono(12))).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1).truncationMode(.middle)
                             }
                             if paths.count > 8 {
-                                Text("and \((paths.count - 8).formatted()) more").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                                Text("and \((paths.count - 8).formatted()) more").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
                             }
                         }
                         .padding(.top, Tokens.space1)
@@ -206,7 +205,7 @@ struct SyncControls: View {
                             do { try session.moveCloudToDevice() } catch { self.error = error.localizedDescription }
                             moving = false
                         } label: {
-                            Text("Move notes to this iPhone").font(.inter(14, .semibold)).frame(minHeight: 44).padding(.horizontal, Tokens.space2)
+                            Text("Move notes to this iPhone").font(.kore(.control, .medium)).frame(minHeight: KoreLayout.rowSingle).padding(.horizontal, Tokens.space2)
                         }
                         .buttonStyle(.glass)
                         .tint(Color(token: Tokens.accent))
@@ -216,7 +215,7 @@ struct SyncControls: View {
                     }
                     if overview?.pausedDeletion != nil {
                         Button(role: .destructive) { confirmCloudDeletions = true } label: {
-                            Text("Delete them anyway").font(.inter(14, .semibold)).frame(minHeight: 44).padding(.horizontal, Tokens.space2)
+                            Text("Delete them anyway").font(.kore(.control, .medium)).frame(minHeight: KoreLayout.rowSingle).padding(.horizontal, Tokens.space2)
                         }
                         .buttonStyle(.glass)
                         .tint(Color(token: Tokens.destructive))
@@ -272,31 +271,31 @@ struct SyncControls: View {
         return Button { pick(method) } label: {
             VStack(alignment: .leading, spacing: Tokens.space2 + 2) {
                 ZStack {
-                    Circle().fill(Color(token: active ? Tokens.accentFill : Tokens.surfaceActive))
+                    Circle().fill(Color(token: Tokens.surfaceActive))
                     KoreIcon(name: icon, size: 20)
-                        .foregroundStyle(Color(token: active ? Tokens.textOnAccent : Tokens.text))
+                        .foregroundStyle(Color(token: Tokens.text))
                 }
                 .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name(method)).font(.inter(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(name(method)).font(.kore(.control, .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     Text(active ? "On" : note)
-                        .font(.inter(12))
-                        .foregroundStyle(active ? Color(token: Tokens.accentSoftText).opacity(0.8) : Color(token: Tokens.textMuted))
+                        .font(.kore(.meta))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
             }
-            .foregroundStyle(Color(token: active ? Tokens.accentSoftText : enabled ? Tokens.text : Tokens.textMuted))
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+            .foregroundStyle(Color(token: enabled ? Tokens.text : Tokens.textMuted))
+            .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .topLeading)
             .padding(Tokens.space3)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
-                .fill(Color(token: active ? Tokens.accentSoft : Tokens.surface)))
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous)
+                .fill(Color(token: Tokens.surface)))
             .overlay(alignment: .topTrailing) {
                 if active {
                     KoreIcon(name: "Check", size: 16).foregroundStyle(Color(token: Tokens.accent)).padding(Tokens.space3)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
         .disabled(!enabled)
@@ -309,19 +308,15 @@ struct SyncControls: View {
     // MARK: Devices
 
     private func deviceRow(_ device: CloudDevice) -> some View {
-        HStack(spacing: Tokens.space3) {
-            ZStack {
-                Circle().fill(Color(token: Tokens.surfaceActive))
-                KoreIcon(name: device.kind == "mac" ? "Monitor" : "Phone", size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
-            }
-            .frame(width: 36, height: 36)
+        HStack(spacing: KoreLayout.glyphGap) {
+            KoreGlyph(name: device.kind == "mac" ? "Monitor" : "Phone")
             Text(device.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
             Spacer(minLength: Tokens.space2)
             Text(device.id == cloud.access?.deviceId ? "This device" : "Seen \(device.lastSeen?.formatted(.relative(presentation: .named)) ?? "a while ago")")
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: KoreLayout.rowSingle)
         .accessibilityElement(children: .combine)
     }
 
@@ -329,20 +324,19 @@ struct SyncControls: View {
 
     @ViewBuilder private var cloudConnected: some View {
         if let access = cloud.access {
-            LabeledContent("Kore Cloud", value: access.host).frame(minHeight: 44)
-            LabeledContent("This iPhone", value: access.deviceName).frame(minHeight: 44)
+            LabeledContent("Kore Cloud", value: access.host).frame(minHeight: KoreLayout.rowSingle)
+            LabeledContent("This iPhone", value: access.deviceName).frame(minHeight: KoreLayout.rowSingle)
         }
-        LabeledContent("Notes in sync", value: "\(cloud.notesInSync)").frame(minHeight: 44)
+        LabeledContent("Notes in sync", value: "\(cloud.notesInSync)").frame(minHeight: KoreLayout.rowSingle)
         actionRow("Sync now", icon: "Refresh") { cloud.syncSoon(force: true) }
             .disabled(cloud.status == .syncing)
         Button(role: .destructive) { confirmCloudDisconnect = true } label: {
             HStack(spacing: Tokens.space3) {
-                KoreIcon(name: "CloudOff", size: 20)
                 Text("Disconnect this iPhone")
                 Spacer()
             }
-            .foregroundStyle(Color(token: Tokens.destructive))
-            .frame(minHeight: 44)
+            .foregroundStyle(Color(token: Tokens.text))
+            .frame(minHeight: KoreLayout.rowSingle)
             .contentShape(Rectangle())
         }
         .confirmationDialog("Disconnect this iPhone?", isPresented: $confirmCloudDisconnect, titleVisibility: .visible) {
@@ -359,7 +353,7 @@ struct SyncControls: View {
             }
             Text("Private notes and hidden folders stay on this iPhone. Attachments sync too once files are on in your Kore Cloud; one over 95 MB stays here.")
         }
-        .font(.inter(13))
+        .font(.kore(.secondary))
     }
 
     // MARK: GitHub
@@ -370,10 +364,10 @@ struct SyncControls: View {
 
     @ViewBuilder private var githubRows: some View {
         if let repo = github.repo ?? github.linkedRepo {
-            LabeledContent("Repository", value: repo.fullName).frame(minHeight: 44)
+            LabeledContent("Repository", value: repo.fullName).frame(minHeight: KoreLayout.rowSingle)
         }
         if let line = githubLine {
-            LabeledContent("Status", value: line.label).frame(minHeight: 44)
+            LabeledContent("Status", value: line.label).frame(minHeight: KoreLayout.rowSingle)
         }
         if github.canConnect {
             actionRow("Connect GitHub", icon: "GithubMark") { connectingGitHub = true }
@@ -415,28 +409,26 @@ struct SyncControls: View {
                 Text("\(github.tooLarge.count) \(github.tooLarge.count == 1 ? "file is" : "files are") over 25 MB and stay\(github.tooLarge.count == 1 ? "s" : "") on this iPhone.")
             }
         }
-        .font(.inter(13))
+        .font(.kore(.secondary))
     }
 
     private func destructiveLabel(_ title: String, icon: String) -> some View {
         HStack(spacing: Tokens.space3) {
-            KoreIcon(name: icon, size: 20)
             Text(title)
             Spacer()
         }
-        .foregroundStyle(Color(token: Tokens.destructive))
-        .frame(minHeight: 44)
+        .foregroundStyle(Color(token: icon == "Trash" ? Tokens.destructive : Tokens.text))
+        .frame(minHeight: KoreLayout.rowSingle)
         .contentShape(Rectangle())
     }
 
     private func actionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Tokens.space3) {
-                KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                 Text(title).foregroundStyle(Color(token: Tokens.text))
                 Spacer()
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
             .contentShape(Rectangle())
         }
     }
@@ -591,7 +583,7 @@ private struct SpaceMeter: View {
                 Text("Space used").foregroundStyle(Color(token: Tokens.text))
                 Spacer()
                 Text("\(mb(storage.usedBytes)) of \(mb(storage.limitBytes))")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: isNearFull ? Tokens.warning : Tokens.textMuted))
             }
@@ -605,7 +597,7 @@ private struct SpaceMeter: View {
             }
             .frame(height: 6)
             Text("\(isNearFull ? "Almost full. The free plan holds \(mb(storage.limitBytes)). " : "Free on your Cloudflare. ")On a busy day Cloudflare can pause sync until \(resetTime). Nothing is lost or charged, and sync picks up again by itself.")
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
         }
         .padding(.vertical, Tokens.space2)
@@ -666,7 +658,7 @@ struct ConnectGitHubSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text(description).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
+                    Text(description).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -682,7 +674,7 @@ struct ConnectGitHubSheet: View {
             }
             .listRowSeparatorTint(.clear)
             .listRowSeparator(.hidden)
-            .font(.inter(15))
+            .font(.kore(.row))
             .koreList()
             .navigationTitle("Connect GitHub")
             .navigationBarTitleDisplayMode(.inline)
@@ -709,7 +701,7 @@ struct ConnectGitHubSheet: View {
     }
 
     private func errorText(_ message: String) -> some View {
-        Text(message).foregroundStyle(Color(token: Tokens.destructive)).font(.inter(14))
+        Text(message).foregroundStyle(Color(token: Tokens.destructive)).font(.kore(.control))
             .accessibilityIdentifier("connect-error")
     }
 
@@ -725,7 +717,7 @@ struct ConnectGitHubSheet: View {
                         .autocorrectionDisabled()
                         .submitLabel(.go)
                         .onSubmit { wizard.continueFromRepo() }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: KoreLayout.rowSingle)
                         .accessibilityIdentifier("repo-name")
                 }
                 choice("Use an existing repository", selected: wizard.mode == .existing) { wizard.mode = .existing }
@@ -736,7 +728,7 @@ struct ConnectGitHubSheet: View {
                         .keyboardType(.URL)
                         .submitLabel(.go)
                         .onSubmit { wizard.continueFromRepo() }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: KoreLayout.rowSingle)
                         .accessibilityIdentifier("repo-existing")
                 }
             }
@@ -753,7 +745,7 @@ struct ConnectGitHubSheet: View {
                 Spacer()
                 if selected { KoreIcon(name: "Check", size: 20).foregroundStyle(Color(token: Tokens.accent)) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -761,7 +753,7 @@ struct ConnectGitHubSheet: View {
 
     private func primary(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.inter(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+            Text(title).font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.glassProminent)
         .tint(Color(token: Tokens.accentFill))
@@ -770,14 +762,14 @@ struct ConnectGitHubSheet: View {
 
     private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.inter(15, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+            Text(title).font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.glass)
     }
 
     private func quietLink(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.inter(13)).underline().foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: 44, alignment: .leading)
+            Text(title).font(.kore(.secondary)).underline().foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
     }
@@ -789,7 +781,7 @@ struct ConnectGitHubSheet: View {
             Section {
                 VStack(spacing: Tokens.space3) {
                     Text(copied ? "Code copied. Paste it on the GitHub page:" : "GitHub will ask for this one-time code:")
-                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     Text(code.userCode)
                         .font(.system(size: 28, weight: .medium, design: .monospaced))
                         .tracking(4)
@@ -798,7 +790,7 @@ struct ConnectGitHubSheet: View {
                         .accessibilityIdentifier("device-code")
                     HStack(spacing: Tokens.space2) {
                         ProgressView()
-                        Text("Waiting for GitHub…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        Text("Waiting for GitHub…").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -847,8 +839,8 @@ struct ConnectGitHubSheet: View {
                 HStack(alignment: .top, spacing: Tokens.space3) {
                     badge(next + 1)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Paste it here").font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
-                        Text("It stays in this iPhone's Keychain, never in your vault.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        Text("Paste it here").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        Text("It stays in this iPhone's Keychain, never in your vault.").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                 }
                 SecureField("", text: $wizard.token, prompt: Text("github_pat_…").foregroundStyle(Color(token: Tokens.textMuted)))
@@ -858,7 +850,7 @@ struct ConnectGitHubSheet: View {
                     .onSubmit { Task { await wizard.saveToken() } }
                     .foregroundStyle(Color(token: Tokens.text))
                     .padding(.horizontal, Tokens.space3)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
                     .accessibilityIdentifier("github-token")
             }
@@ -877,14 +869,14 @@ struct ConnectGitHubSheet: View {
             HStack(alignment: .top, spacing: Tokens.space3) {
                 badge(n)
                 VStack(alignment: .leading, spacing: Tokens.space2) {
-                    Text(title).font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text))
-                    Text(hint).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text(title).font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
+                    Text(hint).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     Button(action: action) {
                         HStack(spacing: Tokens.space2) {
                             KoreIcon(name: "ExternalLink", size: 16)
-                            Text(button).font(.inter(14, .medium))
+                            Text(button).font(.kore(.control, .medium))
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: KoreLayout.rowSingle)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color(token: Tokens.accent))
@@ -896,7 +888,7 @@ struct ConnectGitHubSheet: View {
 
     private func badge(_ n: Int) -> some View {
         Text("\(n)")
-            .font(.inter(11, .semibold))
+            .font(.kore(.meta, .medium))
             .foregroundStyle(Color(token: Tokens.textSecondary))
             .frame(width: 22, height: 22)
             .background(Circle().fill(Color(token: Tokens.surfaceActive)))
@@ -908,7 +900,7 @@ struct ConnectGitHubSheet: View {
         if let user = wizard.user {
             Section {
                 Text("Signed in as \(Text(user.login).fontWeight(.semibold).foregroundStyle(Color(token: Tokens.text)))")
-                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -921,7 +913,7 @@ struct ConnectGitHubSheet: View {
             }
             Section {
                 Button(role: .destructive) { Task { await wizard.confirmPublic() } } label: {
-                    Text("Sync to a public repo").font(.inter(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    Text("Sync to a public repo").font(.kore(.control, .medium)).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.glass)
                 .tint(Color(token: Tokens.destructive))
@@ -934,11 +926,11 @@ struct ConnectGitHubSheet: View {
             Section {
                 Text("Create \(Text(repo.fullName).fontWeight(.semibold)) on GitHub. Kore will connect it as soon as it exists.")
                     .foregroundStyle(Color(token: Tokens.text))
-                Text("Waiting for the repository…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text("Waiting for the repository…").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                 Text(wizard.isAppSignIn
                      ? "If it doesn't connect, grant the Kore app access to just this repository."
                      : "If it doesn't connect, add it to your token's repository access.")
-                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
             }
             Section {
                 primary("Create on GitHub…") { if let url = GitHubEndpoints.newRepoURL(repo.name) { openURL(url) } }
@@ -955,13 +947,13 @@ struct ConnectGitHubSheet: View {
             Section {
                 if wizard.isAppSignIn {
                     Text("Give Kore access to \(Text(repo.fullName).fontWeight(.semibold)) so it can sync here.").foregroundStyle(Color(token: Tokens.text))
-                    Text("On GitHub, choose Only select repositories. Kore only needs this one.").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    Text("On GitHub, choose Only select repositories. Kore only needs this one.").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                 } else {
                     Text("Your saved token can't see \(Text(repo.fullName).fontWeight(.semibold)).").foregroundStyle(Color(token: Tokens.text))
                     Text("Add the repository to the token on GitHub (open the token, then Repository access), or paste a different token. Check the name too.")
-                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
-                Text("Waiting for access…").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                Text("Waiting for access…").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
             }
             Section {
                 if wizard.isAppSignIn {
@@ -1019,7 +1011,7 @@ struct KoreCloudJoinSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text(description).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
+                    Text(description).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                         .accessibilityIdentifier("join-description")
                 }
                 .listRowBackground(Color.clear)
@@ -1031,7 +1023,7 @@ struct KoreCloudJoinSheet: View {
                 }
             }
             .listRowSeparator(.hidden)
-            .font(.inter(15))
+            .font(.kore(.row))
             .koreList()
             .navigationTitle("Connect to Kore Cloud")
             .navigationBarTitleDisplayMode(.inline)
@@ -1079,15 +1071,15 @@ struct KoreCloudJoinSheet: View {
                         Text("Scan the code on your Mac").foregroundStyle(Color(token: Tokens.text))
                         Spacer()
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("join-scan")
             }
         }
         Section {
-            HStack(spacing: Tokens.space3) {
-                KoreIcon(name: "Link", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+            HStack(spacing: KoreLayout.glyphGap) {
+                KoreGlyph(name: "Link")
                 TextField("Link from your Mac", text: $typed)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -1099,18 +1091,18 @@ struct KoreCloudJoinSheet: View {
                     Task { await connect(typed.isEmpty ? Self.pasted : typed) }
                 } label: {
                     Text(typed.isEmpty ? "Paste" : "Connect")
-                        .font(.inter(15, .medium))
-                        .foregroundStyle(Color(token: Tokens.accentSoftText))
+                        .font(.kore(.control, .medium))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space4)
                         .frame(minHeight: 36)
-                        .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-                        .frame(minHeight: 44)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+                        .frame(minHeight: KoreLayout.rowSingle)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("pairing-paste")
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
         } footer: {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 if let error {
@@ -1118,7 +1110,7 @@ struct KoreCloudJoinSheet: View {
                 }
                 Text("Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. Private notes never leave this iPhone.")
             }
-            .font(.inter(13))
+            .font(.kore(.secondary))
         }
     }
 
@@ -1132,36 +1124,31 @@ struct KoreCloudJoinSheet: View {
                     .accessibilityIdentifier("join-progress")
                 Spacer()
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
         }
     }
 
     private var doneStep: some View {
         Group {
             Section {
-                HStack(spacing: Tokens.space3) {
-                    ZStack {
-                        Circle().fill(Color(token: error == nil ? Tokens.accentSoft : Tokens.surfaceActive))
-                        KoreIcon(name: error == nil ? "Check" : "CloudOff", size: 20)
-                            .foregroundStyle(Color(token: error == nil ? Tokens.accentSoftText : Tokens.textSecondary))
-                    }
-                    .frame(width: 40, height: 40)
+                HStack(spacing: KoreLayout.glyphGap) {
+                    KoreGlyph(name: error == nil ? "Check" : "CloudOff", tint: error == nil ? Tokens.accent : Tokens.textSecondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Kore Cloud is on").font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                        Text("Kore Cloud is on").font(.kore(.control, .medium)).foregroundStyle(Color(token: Tokens.text))
                         Text(error ?? "\(cloud.notesInSync.formatted()) notes in sync")
-                            .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                            .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 56)
+                .frame(minHeight: KoreLayout.rowDouble)
                 .accessibilityIdentifier("join-done")
             }
             Section {
                 Button { finish() } label: {
                     Text("Done")
-                        .font(.inter(15, .semibold))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textOnAccent))
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                         .background(Capsule().fill(Color(token: Tokens.accentFill)))
                         .contentShape(Capsule())
                 }

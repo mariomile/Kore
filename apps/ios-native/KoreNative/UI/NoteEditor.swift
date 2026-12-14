@@ -141,7 +141,7 @@ struct NoteEditorScreen: View {
                 // own title scrolls away, then the title in its place.
                 if note.folder.isEmpty || chrome.pastTitle {
                     Text(note.displayTitle)
-                        .font(.inter(16, .semibold))
+                        .font(.kore(.headline))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                         .opacity(chrome.pastTitle ? 1 : 0)
@@ -3476,7 +3476,7 @@ struct NoteBreadcrumb: View {
                 .accessibilityLabel("Open folder \(crumb.name)")
             }
         }
-        .font(.inter(13))
+        .font(.kore(.secondary))
         .foregroundStyle(Color(token: Tokens.textMuted))
     }
 }

@@ -28,10 +28,10 @@ enum Tokens {
     static let accentSoft = themed(.accentSoft)
     static let accentSoftText = themed(.accentSoftText)
     /// `--destructive` (`--danger`): only the delete action carries it.
-    static let destructive = dynamic(light: rgb(0xC42020), dark: rgb(0xF87171))
+    static let destructive = themed(.danger)
     /// `--warning`: offline, needs review, a nearly full space.
-    static let warning = dynamic(light: rgb(0x9A4A0A), dark: rgb(0xFBBF24))
-    static let success = dynamic(light: rgb(0x15703A), dark: rgb(0x4ADE80))
+    static let warning = themed(.warning)
+    static let success = themed(.success)
     /// A date chip's fill (Tauri's `--text` at 7%): neutral, so the tag keeps the accent.
     static let chip = UIColor { Palette.color(.text, $0).withAlphaComponent(0.07) }
     /// The callout category hues (`--cyan-500`, `--amber-500`, `--purple-500`,
@@ -51,9 +51,7 @@ enum Tokens {
     static let rule = UIColor { Palette.rule($0) }
     /// `--border`: hairline dividers, the theme's ink at 7% (8% in dark).
     /// Only a table's gridlines draw it; lists separate with space.
-    static let border = UIColor { traits in
-        Palette.color(.text, traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.08 : 0.07)
-    }
+    static let border = themed(.border)
 
     /// A folder card's layers (`--folder-back`, `--folder-front`,
     /// `--folder-paper`, Tauri #938): mixed from the theme's surface and
@@ -143,11 +141,11 @@ enum Tokens {
     static let cardInset: CGFloat = space1
     /// A card's content from its edge: the system's own row inset in an
     /// inset grouped list, so Kore's cards and SwiftUI's lists share one edge.
-    static let cardPadding: CGFloat = space5
+    static let cardPadding: CGFloat = space4
     /// A row's padding inside a card, so its content lands on `cardPadding`.
     static let rowPadding: CGFloat = cardPadding - cardInset
     /// The column a row's icon sits in (a tile, a disc or a glyph, centred).
-    static let iconColumn: CGFloat = 36
+    static let iconColumn: CGFloat = 24
     /// The gap between that column and the row's text.
     static let iconGap: CGFloat = space3
     /// Text after an icon, from the card's edge.

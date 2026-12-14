@@ -35,7 +35,7 @@ struct PlaceIcon: View {
     }
 }
 
-/// A type as a pill: its icon and name on the accent's soft tone.
+/// A type as a pill: its icon and name, neutral (surfaceHover, textSecondary).
 struct TypePill: View {
     let type: NoteType
     var compact = false
@@ -43,81 +43,73 @@ struct TypePill: View {
     var body: some View {
         HStack(spacing: Tokens.space1) {
             if let glyph = type.glyph {
-                Text(glyph).font(.system(size: compact ? 12 : 15))
+                Text(glyph).font(.kore(compact ? .meta : .control))
             } else {
                 KoreIcon(name: type.symbol ?? "Sym-widget", size: compact ? 14 : 18)
             }
             Text(type.name).lineLimit(1)
         }
-        .font(.inter(compact ? 13 : 15, .medium))
-        .foregroundStyle(Color(token: Tokens.accentSoftText))
+        .font(.kore(compact ? .meta : .control, .medium))
+        .foregroundStyle(Color(token: Tokens.textSecondary))
         .padding(.horizontal, compact ? Tokens.space2 : Tokens.space3)
-        .frame(minHeight: compact ? 26 : 36)
-        .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+        .padding(.vertical, compact ? Tokens.space1 : Tokens.space2)
+        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Type \(type.name)")
     }
 }
 
-/// Notes | Folders | Types: three options on a tone track, the chosen one on the page surface.
+/// Notes | Folders | Types: a plain segmented control (surfaceHover track, raised thumb), never glass.
 struct SegmentedPicker: View {
     @Binding var selection: NoteListScreen.Segment
-    @Namespace private var thumb
 
     var body: some View {
-        HStack(spacing: 0) {
-            option(.notes, "Notes", icon: "Notes")
-            option(.folders, "Folders", icon: "Folder")
-            option(.types, "Types", icon: "Sym-widget")
-        }
-        .padding(3)
-        .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
+        KoreSegmented(options: [
+            .init(value: .notes, title: "Notes", icon: "Notes", label: "Notes"),
+            .init(value: .folders, title: "Folders", icon: "Folder", label: "Folders"),
+            .init(value: .types, title: "Types", icon: "Sym-widget", label: "Types"),
+        ], selection: $selection, fullWidth: true)
         .koreFeedback(.selection, trigger: selection)
-    }
-
-    private func option(_ value: NoteListScreen.Segment, _ title: String, icon: String) -> some View {
-        Button {
-            withAnimation(.snappy) { selection = value }
-        } label: {
-            HStack(spacing: Tokens.space1 + 2) {
-                KoreIcon(name: icon, size: 18)
-                Text(title).font(.inter(15, .medium)).lineLimit(1)
-            }
-            .foregroundStyle(Color(token: selection == value ? Tokens.text : Tokens.textSecondary))
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background {
-                if selection == value {
-                    Capsule().fill(Color(token: Tokens.surface)).matchedGeometryEffect(id: "thumb", in: thumb)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selection == value ? .isSelected : [])
     }
 }
 
 /// A rounded card of rows (Notes home, Settings): the surface tone alone
 /// sets it off the page, no border (house rule: state and grouping as tone).
+/// KoreCard on the screen margin.
 struct Card<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(spacing: 0, content: content)
             .padding(Tokens.cardInset)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
             .padding(.horizontal, Tokens.screenMargin)
     }
 }
 
-/// One row of the home, as Tauri's folder row: the icon on a soft tile,
-/// the name over its detail ("12 notes", "Type · 3 notes"), a chevron.
+/// A place's glyph in the row's 24 slot: its emoji if the user set one, else
+/// the Kore glyph. No disc.
+private struct PlaceGlyph: View {
+    let symbol: String
+    var glyph: String? = nil
+    var tint: UIColor = Tokens.textSecondary
+
+    var body: some View {
+        if let glyph {
+            Text(glyph).font(.kore(.row)).frame(width: KoreLayout.glyphSlot)
+        } else {
+            KoreGlyph(name: symbol, tint: tint)
+        }
+    }
+}
+
+/// One row of the home: the glyph in its slot, the name over its detail
+/// ("12 notes", "Type · 3 notes"), a chevron. No tile behind the glyph.
 private struct PlaceRow: View {
     let icon: String
     var glyph: String? = nil
     let title: String
     var detail: String? = nil
-    var muted = false
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
@@ -130,26 +122,18 @@ private struct PlaceRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Button(action: action) {
-                HStack(spacing: Tokens.iconGap) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surfaceHover))
-                        if let glyph {
-                            Text(glyph).font(.system(size: 16))
-                        } else {
-                            KoreIcon(name: icon, size: 18).foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.textMuted))
-                        }
-                    }
-                    .frame(width: Tokens.iconColumn, height: Tokens.iconColumn)
-                    .accessibilityHidden(true)
+                HStack(spacing: KoreLayout.glyphGap) {
+                    PlaceGlyph(symbol: icon, glyph: glyph, tint: accent ? Tokens.accent : Tokens.textSecondary)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
-                            .font(.inter(16))
+                            .font(.kore(.row))
                             .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
                             .lineLimit(1)
                         if let detail {
                             Text(detail)
-                                .font(.inter(13))
-                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .font(.kore(.secondary))
+                                .foregroundStyle(Color(token: Tokens.textSecondary))
                                 .lineLimit(1)
                         }
                     }
@@ -159,10 +143,10 @@ private struct PlaceRow: View {
                     }
                 }
                 .padding(.horizontal, Tokens.rowPadding)
-                .frame(minHeight: 56)
+                .frame(minHeight: detail == nil ? KoreLayout.rowSingle : KoreLayout.rowDouble)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(RowPressStyle())
+            .buttonStyle(KorePressStyle())
             .disabled(editing)
             // Trailing, where the chevron was: the icon and the title keep
             // their keylines in Edit, so the rows never jump sideways.
@@ -170,7 +154,7 @@ private struct PlaceRow: View {
                 Button(action: unpin) {
                     KoreIcon(name: "PinOff", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: Tokens.rowMinHeight, height: Tokens.rowMinHeight)
+                        .frame(width: KoreLayout.target, height: KoreLayout.target)
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Unpin \(title)")
@@ -215,29 +199,19 @@ struct NotesHomeList: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             // The label on the card content's edge, the same height with or
             // without Edit, so the card never jumps when the first pin lands.
-            HStack(alignment: .lastTextBaseline) {
-                SectionTitle(text: "Pinned")
-                Spacer()
-                if !empty {
-                    Button(editing ? "Done" : "Edit") {
-                        Haptics.selection()
-                        withAnimation(.snappy) { editing.toggle() }
-                    }
-                    .font(.inter(15, .medium))
-                    .foregroundStyle(Color(token: Tokens.accent))
-                    .frame(minHeight: Tokens.rowMinHeight)
-                }
-            }
-            .frame(minHeight: Tokens.rowMinHeight, alignment: .bottom)
-            .padding(.leading, Tokens.sectionInset)
-            .padding(.trailing, Tokens.screenMargin + Tokens.rowPadding)
+            SectionLabel(text: "Pinned", action: empty ? nil : (editing ? "Done" : "Edit", {
+                Haptics.selection()
+                withAnimation(.snappy) { editing.toggle() }
+            }))
+            .frame(minHeight: KoreLayout.target, alignment: .bottom)
+            .padding(.horizontal, Tokens.sectionInset)
             .padding(.bottom, Tokens.space1)
             Card {
                 if empty {
                     // On the left edge of the row tile below it (Tauri #967).
                     Text("Keep the folders and types you open most here.")
-                        .font(.inter(15))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.control))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, Tokens.rowPadding)
                         .padding(.trailing, Tokens.rowPadding)
@@ -248,7 +222,7 @@ struct NotesHomeList: View, Equatable {
                         .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
                 }
                 ForEach(pinnedNotes) { note in
-                    PlaceRow(icon: "Note", title: note.displayTitle, muted: true, editing: editing, unpin: {
+                    PlaceRow(icon: "Note", title: note.displayTitle, editing: editing, unpin: {
                         Task { await store.setPinned(false, note: note) }
                     }) { openNote(note) }
                 }
@@ -262,8 +236,8 @@ struct NotesHomeList: View, Equatable {
             // Cloud does not carry. Pinning one moves it up; none left, no card.
             let types = store.types.filter { !store.isPinned(type: $0.key) }
             if !types.isEmpty {
-                SectionTitle(text: "Types")
-                    .padding(.leading, Tokens.sectionInset)
+                SectionLabel(text: "Types", count: types.count)
+                    .padding(.horizontal, Tokens.sectionInset)
                     .padding(.bottom, Tokens.space1)
                 Card {
                     ForEach(types, id: \.key) { type in
@@ -280,10 +254,10 @@ struct NotesHomeList: View, Equatable {
                 .accessibilityIdentifier("home-types")
             }
             Card {
-                PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), muted: true, action: allNotes)
-                PlaceRow(icon: "BoardView", title: "Canvases", muted: true, action: canvases)
+                PlaceRow(icon: "Note", title: "All notes", detail: noteCountLabel(store.notes.count), action: allNotes)
+                PlaceRow(icon: "BoardView", title: "Canvases", action: canvases)
                 if cloud.connected || VersionsDemo.on {
-                    PlaceRow(icon: "Trash", title: "Recently deleted", muted: true, action: recentlyDeleted)
+                    PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }
             }
         }
@@ -296,7 +270,7 @@ struct NotesHomeList: View, Equatable {
         let handle = AnyView(
             KoreIcon(name: "List", size: 18)
                 .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(width: 44, height: 44)
+                .frame(width: KoreLayout.target, height: KoreLayout.target)
                 .contentShape(Rectangle())
                 .onDrag {
                     dragging = pin.id
@@ -390,8 +364,8 @@ struct PinPickerSheet: View {
                 }
                 if !needle.isEmpty && types.isEmpty && rows.isEmpty {
                     Text("No folder or type matches")
-                        .font(.inter(15))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.control))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -408,6 +382,7 @@ struct PinPickerSheet: View {
             }
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .task { folders = await store.folders() }
     }
 
@@ -445,11 +420,11 @@ struct PinPickerSheet: View {
                 toggle()
             } label: {
                 HStack(spacing: Tokens.iconGap) {
-                    PlaceIcon(symbol: icon, glyph: glyph, size: Tokens.iconColumn, muted: !pinned)
+                    PlaceGlyph(symbol: icon, glyph: glyph)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                        Text(title).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                         if let detail {
-                            Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                            Text(detail).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                         }
                     }
                     Spacer(minLength: Tokens.space2)
@@ -458,10 +433,10 @@ struct PinPickerSheet: View {
                     }
                 }
                 .padding(.leading, CGFloat(depth) * Tokens.space6)
-                .frame(minHeight: Tokens.rowMinHeight + Tokens.space2)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KorePressStyle())
             .accessibilityValue(pinned ? "Pinned" : "")
             if let disclosure, let folder {
                 Button {
@@ -471,7 +446,7 @@ struct PinPickerSheet: View {
                 } label: {
                     KoreIcon(name: disclosure ? "ChevronDown" : "ChevronRight", size: 16)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: 32, height: Tokens.rowMinHeight)
+                        .frame(width: Tokens.space6 + Tokens.space2, height: KoreLayout.target)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -577,10 +552,9 @@ struct FolderTreeView: View {
         return HStack(spacing: 0) {
             Button { open(path) } label: {
                 HStack(spacing: Tokens.iconGap) {
-                    KoreIcon(name: store.folderIcon(path), size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(width: Tokens.iconColumn)
+                    KoreGlyph(name: store.folderIcon(path))
                     Text((path as NSString).lastPathComponent)
-                        .font(.inter(16, .medium))
+                        .font(.kore(.row))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                     if store.isPinned(folder: path) {
@@ -588,22 +562,23 @@ struct FolderTreeView: View {
                             KoreIcon(name: "Pin", size: 12)
                             Text("Pinned")
                         }
-                        .font(.inter(12, .medium))
-                        .foregroundStyle(Color(token: Tokens.accentSoftText))
+                        .font(.kore(.meta, .medium))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space2)
-                        .frame(minHeight: 22)
-                        .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+                        .padding(.vertical, Tokens.space1)
+                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                     }
                     Spacer(minLength: Tokens.space2)
                     Text((node?.count ?? 0).formatted())
-                        .font(.inter(13))
+                        .font(.kore(.meta))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .monospacedDigit()
                 }
-                .frame(minHeight: 48)
+                .padding(.leading, Tokens.rowPadding)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KorePressStyle())
             .contextMenu { FolderPinMenu(path: path) }
             Button {
                 withAnimation(.snappy) { if isOpen { expanded.remove(path) } else { expanded.insert(path) } }
@@ -611,7 +586,7 @@ struct FolderTreeView: View {
                 KoreIcon(name: "ChevronRight", size: 14)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .foregroundStyle(Color(token: Tokens.textMuted))
-                    .frame(width: 32, height: 44)
+                    .frame(width: Tokens.space6 + Tokens.space2, height: KoreLayout.target)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -619,7 +594,7 @@ struct FolderTreeView: View {
             .disabled(!hasChildren)
             .accessibilityLabel(isOpen ? "Close \((path as NSString).lastPathComponent)" : "Open \((path as NSString).lastPathComponent)")
         }
-        .padding(.leading, Tokens.rowPadding + CGFloat(depth) * Tokens.space6)
+        .padding(.leading, CGFloat(depth) * Tokens.space6)
         .padding(.trailing, Tokens.cardInset)
     }
 }
@@ -638,34 +613,34 @@ struct TypesListView: View {
             Card {
                 ForEach(store.types) { type in
                     Button { open(type.key) } label: {
-                        HStack(spacing: Tokens.iconGap) {
-                            PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: Tokens.iconColumn)
+                        HStack(spacing: KoreLayout.glyphGap) {
+                            PlaceGlyph(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: Tokens.space2) {
                                     Text(type.name)
-                                        .font(.inter(17, .medium))
+                                        .font(.kore(.row))
                                         .foregroundStyle(Color(token: Tokens.text))
                                     if store.isPinned(type: type.key) {
-                                        KoreIcon(name: "Pin", size: 12).foregroundStyle(Color(token: Tokens.accentSoftText))
+                                        KoreIcon(name: "Pin", size: 12).foregroundStyle(Color(token: Tokens.textSecondary))
                                     }
                                 }
                                 Text(type.homeFolder.map { "In \($0)" } ?? "No folder")
-                                    .font(.inter(13))
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .font(.kore(.secondary))
+                                    .foregroundStyle(Color(token: Tokens.textSecondary))
                                     .lineLimit(1)
                             }
                             Spacer(minLength: Tokens.space2)
                             Text(store.noteCount(ofType: type.key).formatted())
-                                .font(.inter(15))
-                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .font(.kore(.control))
+                                .foregroundStyle(Color(token: Tokens.textSecondary))
                                 .monospacedDigit()
                             KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                         .padding(.horizontal, Tokens.rowPadding)
-                        .frame(minHeight: 60)
+                        .frame(minHeight: KoreLayout.rowDouble)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(RowPressStyle())
+                    .buttonStyle(KorePressStyle())
                     .contextMenu {
                         if store.isPinned(type: type.key) {
                             Button { store.unpin(VaultPin(kind: .type, target: type.key).id) } label: { Label("Unpin", image: "PinOff") }
@@ -712,21 +687,24 @@ struct TypeNotesView: View {
                     .frame(maxWidth: .infinity)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(text: "\(type.isFolderNoteHome ? "Folders" : type.name) · \(notes.count)")
-                        .padding(.horizontal, Tokens.space5)
+                    SectionLabel(text: type.isFolderNoteHome ? "Folders" : type.name, count: notes.count)
+                        .padding(.horizontal, Tokens.sectionInset)
                         .padding(.bottom, Tokens.space2)
                     if grid {
                         cards(notes)
-                    } else {
+                    } else if type.isFolderNoteHome {
+                        // Folders are navigation rows: in a card.
                         Card {
+                            ForEach(notes) { note in folderRow(note) }
+                        }
+                    } else {
+                        // Notes are free rows on the app background.
+                        VStack(spacing: 0) {
                             ForEach(notes) { note in
-                                if type.isFolderNoteHome {
-                                    folderRow(note)
-                                } else {
-                                    NoteRowButton(note: note, zoom: zoom, open: open) { noteRow(note) }
-                                }
+                                NoteRowButton(note: note, zoom: zoom, open: open) { noteRow(note) }
                             }
                         }
+                        .padding(.horizontal, Tokens.screenMargin)
                     }
                 }
             }
@@ -767,22 +745,22 @@ struct TypeNotesView: View {
     }
 
     private func noteRow(_ note: NoteSummary) -> some View {
-        HStack(spacing: Tokens.space3) {
-            PlaceIcon(symbol: type.symbol ?? "Note", glyph: type.glyph, size: 40, muted: true)
+        HStack(spacing: KoreLayout.glyphGap) {
+            PlaceGlyph(symbol: type.symbol ?? "Note", glyph: type.glyph)
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.displayTitle)
-                    .font(.inter(17, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 Text(subtitle(note))
-                    .font(.inter(14))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, Tokens.space3)
-        .frame(minHeight: 64)
+        .padding(.horizontal, Tokens.cardPadding)
+        .frame(minHeight: KoreLayout.rowNote)
         .contentShape(Rectangle())
     }
 
@@ -809,65 +787,64 @@ struct TypeNotesView: View {
     private func folderCard(_ note: NoteSummary) -> some View {
         Button { openFolder(note.folder) } label: {
             VStack(alignment: .leading, spacing: Tokens.space2) {
-                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                KoreGlyph(name: "Folder").frame(maxWidth: .infinity, alignment: .leading)
                 Text(note.displayTitle)
-                    .font(.inter(16, .medium))
+                    .font(.kore(.row, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 HStack(spacing: Tokens.space1) {
                     if let status = status(note) {
-                        Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: 8, height: 8)
+                        Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: Tokens.space2, height: Tokens.space2)
                         Text(status.text)
                         Text("·")
                     }
                     let count = store.noteCount(in: note.folder)
                     Text(count == 1 ? "1 note" : "\(count) notes")
                 }
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)
             }
             .padding(Tokens.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-            .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+            .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .contentShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))))
         .accessibilityLabel(note.displayTitle)
     }
 
     private func folderRow(_ note: NoteSummary) -> some View {
         Button { openFolder(note.folder) } label: {
-            HStack(spacing: Tokens.space3) {
-                PlaceIcon(symbol: "Folder", size: 40, muted: true)
+            HStack(spacing: KoreLayout.glyphGap) {
+                KoreGlyph(name: "Folder")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.displayTitle)
-                        .font(.inter(17, .medium))
+                        .font(.kore(.row))
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                     HStack(spacing: Tokens.space1) {
                         if let status = status(note) {
-                            Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: 8, height: 8)
+                            Circle().fill(Color(token: Tokens.optionDot(status.color))).frame(width: Tokens.space2, height: Tokens.space2)
                             Text(status.text)
                             Text("·")
                         }
                         let count = store.noteCount(in: note.folder)
                         Text(count == 1 ? "1 note" : "\(count) notes")
                     }
-                    .font(.inter(14))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1)
                 }
                 Spacer(minLength: Tokens.space2)
                 KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
             }
-            .padding(.horizontal, Tokens.space3)
-            .frame(minHeight: 64)
+            .padding(.horizontal, Tokens.rowPadding)
+            .frame(minHeight: KoreLayout.rowDouble)
             .contentShape(Rectangle())
         }
-        .buttonStyle(RowPressStyle())
-        .padding(.horizontal, Tokens.space1)
+        .buttonStyle(KorePressStyle())
     }
 }
 
@@ -895,85 +872,61 @@ struct NotesFilterSheet: View {
     let reset: () -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var nothingToReset: Bool {
+        (show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && linkedBy == nil && updated == nil
+    }
+
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
+        KoreSheet(title: "Filter", leading: ("Reset", { reset() }), leadingDisabled: nothingToReset, done: {}) {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel(text: "Filter by")
+                    .padding(.horizontal, Tokens.cardPadding)
+                KoreCard {
                     filter(.tags, "Tag", icon: "Hash", value: tags.isEmpty ? nil : tags.map { "#" + $0 }.joined(separator: ", "))
                     filter(.property, "Property", icon: "Sliders", value: property)
                     filter(.linkedTo, "Linked to", icon: "WikiLink", value: linkedTo)
                     filter(.linkedBy, "Linked by", icon: "WikiLink", value: linkedBy)
                     filter(.updated, "Updated", icon: "History", value: updated)
-                } header: { SectionTitle(text: "Filter by") }
+                }
                 if show != nil {
-                    Section {
+                    SectionLabel(text: "Show")
+                        .padding(.horizontal, Tokens.cardPadding)
+                        .padding(.top, Tokens.space4)
+                    KoreCard {
                         ForEach(choices) { item in choice(item.value, item.count.map { "\(item.title) · \($0)" } ?? item.title) }
-                    } header: { SectionTitle(text: "Show") }
-                }
-            }
-            .koreList()
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Reset") { reset() }
-                        .disabled((show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && linkedBy == nil && updated == nil)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Label("Done", image: "Check") }
-                        .accessibilityLabel("Done")
+                    }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func choice(_ value: NoteListScreen.Show, _ title: String) -> some View {
         let chosen = show?.wrappedValue == value
         return Button { show?.wrappedValue = value } label: {
-            HStack {
-                Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                Spacer()
-                if chosen { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            KoreRow(title: title, accessory: chosen ? .check : .none)
+                .padding(.horizontal, Tokens.rowPadding)
         }
-        .buttonStyle(.plain)
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
+        .buttonStyle(KorePressStyle())
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private func filter(_ kind: NoteListScreen.Picking, _ title: String, icon: String, value: String?) -> some View {
-        HStack(spacing: Tokens.space2) {
+        HStack(spacing: 0) {
             Button { pick(kind) } label: {
-                HStack(spacing: Tokens.iconGap) {
-                    // The icon column every list shares, so the label sits on the text edge.
-                    KoreIcon(name: icon, size: 20).foregroundStyle(Color(token: value == nil ? Tokens.textSecondary : Tokens.accent))
-                        .frame(width: Tokens.iconColumn)
-                    Text(title).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                    Spacer(minLength: Tokens.space2)
-                    Text(value ?? "Any")
-                        .font(.inter(15))
-                        .foregroundStyle(Color(token: value == nil ? Tokens.textMuted : Tokens.accentSoftText))
-                        .lineLimit(1)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                KoreRow(glyph: icon, title: title, accessory: .value(value ?? "Any"), glyphTint: value == nil ? Tokens.textSecondary : Tokens.accent)
+                    .padding(.horizontal, Tokens.rowPadding)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KorePressStyle())
             if value != nil {
                 Button { clear(kind) } label: {
                     KoreIcon(name: "Close", size: 16)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: 32, height: 44)
+                        .frame(width: Tokens.space6 + Tokens.space2, height: KoreLayout.target)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear \(title)")
             }
         }
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: Tokens.surface))
     }
 }

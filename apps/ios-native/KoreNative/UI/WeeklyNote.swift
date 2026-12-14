@@ -22,8 +22,7 @@ struct WeekHeader: View {
             HStack(alignment: .top, spacing: Tokens.space3) {
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     Text(week.title)
-                        .font(.inter(Tokens.subjectSize, .bold))
-                        .kerning(-0.02 * Tokens.subjectSize)
+                        .font(.inter(Tokens.subjectSize, .semibold))
                         .foregroundStyle(Color(token: Tokens.text))
                     Text(week.range)
                         .font(.inter(15))

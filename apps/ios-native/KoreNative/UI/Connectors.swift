@@ -13,10 +13,9 @@ struct ConnectedAppsPage: View {
             ContactsGroup()
             ConnectorsGroup()
         }
-        .font(.inter(15))
+        .font(.kore(.row))
         .koreList()
-        .navigationTitle("Connected apps")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Connected apps")
     }
 }
 
@@ -31,23 +30,23 @@ struct ContactsGroup: View {
         Section {
             Toggle("Suggest contacts", isOn: $contactsOn)
                 .tint(Color(token: Tokens.accent))
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .onChange(of: contactsOn) { _, on in if on { ask() } }
             if contactsOn, access == .denied || access == .restricted {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 } label: {
                     HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                         Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
                         Spacer()
+                        KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .contentShape(Rectangle())
                 }
             }
         } header: { SectionTitle(text: "Contacts") } footer: {
-            Text("Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.").font(.inter(13))
+            Text("Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
         .onChange(of: scenePhase) { _, _ in access = CNContactStore.authorizationStatus(for: .contacts) }
@@ -73,23 +72,23 @@ struct CalendarGroup: View {
         Section {
             Toggle("Show today's meetings", isOn: $calendarOn)
                 .tint(Color(token: Tokens.accent))
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
             if calendarOn, access != .fullAccess, access != .notDetermined {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 } label: {
                     HStack(spacing: Tokens.space3) {
-                        KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                         Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
                         Spacer()
+                        KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                     .contentShape(Rectangle())
                 }
             }
         } header: { SectionTitle(text: "Calendar") } footer: {
-            Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.inter(13))
+            Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
         .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
@@ -115,20 +114,20 @@ struct ConnectorsGroup: View {
                     .accessibilityIdentifier("connector-\(def.id.rawValue)")
             }
         } header: { SectionTitle(text: "Meetings and highlights") } footer: {
-            Text("Meetings and highlights arrive as plain notes in your vault.").font(.inter(13))
+            Text("Meetings and highlights arrive as plain notes in your vault.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
     }
 
     private func row(_ def: ConnectorDef) -> some View {
-        HStack(spacing: Tokens.space3) {
-            ConnectorLogo(id: def.id, size: 32)
-            Text(def.label).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+        HStack(spacing: KoreLayout.glyphGap) {
+            ConnectorLogo(id: def.id, size: KoreLayout.glyphSlot)
+            Text(def.label).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
             Spacer(minLength: Tokens.space3)
-            Text(value(def.id)).font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text(value(def.id)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
             KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
         }
-        .frame(minHeight: 52)
+        .frame(minHeight: KoreLayout.rowSingle)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -176,7 +175,7 @@ struct ConnectorSheet: View {
             List {
                 if sync.connected.contains(id) { ConnectedGroups(id: id) } else { ConnectForm(id: id) }
             }
-            .font(.inter(15))
+            .font(.kore(.row))
             .koreList()
             .navigationTitle(def.label)
             .navigationBarTitleDisplayMode(.inline)
@@ -214,31 +213,31 @@ private struct ConnectForm: View {
                     .accessibilityIdentifier("connector-token")
                     .accessibilityLabel("\(def.label) \(def.tokenLabel)")
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
         } footer: {
-            Text(def.tokenHint ?? def.detail).font(.inter(13))
+            Text(def.tokenHint ?? def.detail).font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
         Section {
             Toggle("Import past items", isOn: $importPast)
                 .tint(Color(token: Tokens.accent))
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .accessibilityIdentifier("connector-import")
         } footer: {
-            Text("Leave off if another app already wrote them into this vault.").font(.inter(13))
+            Text("Leave off if another app already wrote them into this vault.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
         Section {
             if let error {
-                Text(error).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive))
+                Text(error).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
                     .listRowBackground(Color.clear)
             }
             let ready = !busy && !token.trimmingCharacters(in: .whitespaces).isEmpty
             Button(action: connect) {
                 Text(busy ? "Checking…" : "Connect")
-                    .font(.inter(15, .semibold))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: Tokens.textOnAccent))
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target)
                     .background(Capsule().fill(Color(token: Tokens.accentFill)).opacity(ready ? 1 : 0.4))
             }
             .buttonStyle(PressScaleStyle())
@@ -248,7 +247,7 @@ private struct ConnectForm: View {
             .accessibilityIdentifier("connector-connect")
             Button { openURL(def.tokenURL) } label: {
                 Text("Get \(def.tokenNoun)")
-                    .font(.inter(15))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.accent))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -292,26 +291,26 @@ private struct ConnectedGroups: View {
                 if on { sync.syncNow(id) }
             }))
             .tint(Color(token: Tokens.accent))
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("connector-sync")
             Picker("Frequency", selection: Binding(get: { s.syncEvery }, set: { every in sync.update(id) { $0.syncEvery = every } })) {
                 ForEach(SyncEvery.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.rowSingle)
             .accessibilityIdentifier("connector-frequency")
             Button { sync.syncNow(id) } label: {
                 HStack(spacing: Tokens.space3) {
-                    if sync.running.contains(id) { ProgressView() } else { KoreIcon(name: "Refresh", size: 20).foregroundStyle(Color(token: Tokens.textSecondary)) }
                     Text(sync.running.contains(id) ? "Syncing…" : "Sync now").foregroundStyle(Color(token: Tokens.text))
                     Spacer()
+                    if sync.running.contains(id) { ProgressView() }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
                 .contentShape(Rectangle())
             }
             .disabled(!s.enabled || sync.running.contains(id))
             .accessibilityIdentifier("connector-sync-now")
         } footer: {
-            Text(statusText).font(.inter(13)).accessibilityIdentifier("connector-status")
+            Text(statusText).font(.kore(.secondary)).accessibilityIdentifier("connector-status")
         }
         .listRowSeparator(.hidden)
 
@@ -336,7 +335,7 @@ private struct ConnectedGroups: View {
             }
         } header: { SectionTitle(text: "Destination") } footer: {
             Text(ConnectorPlacement.preview(def, folder: folderDraft ?? folder, pattern: patternDraft ?? pattern))
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .accessibilityIdentifier("connector-preview")
         }
         .listRowSeparator(.hidden)
@@ -348,10 +347,10 @@ private struct ConnectedGroups: View {
                         sync.update(id) { $0.options[option.key] = on }
                     }))
                     .tint(Color(token: Tokens.accent))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                 }
             } header: { SectionTitle(text: "Content") } footer: {
-                Text(def.options.map { "\($0.label): \($0.detail)" }.joined(separator: " ")).font(.inter(13))
+                Text(def.options.map { "\($0.label): \($0.detail)" }.joined(separator: " ")).font(.kore(.secondary))
             }
             .listRowSeparator(.hidden)
         }
@@ -359,7 +358,7 @@ private struct ConnectedGroups: View {
         Section {
             Toggle("Link in daily note", isOn: Binding(get: { s.dailyLink }, set: { on in sync.update(id) { $0.dailyLink = on } }))
                 .tint(Color(token: Tokens.accent))
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.rowSingle)
             if s.dailyLink {
                 CommitField(label: "Heading", value: heading, placeholder: def.dailyHeading, draft: .constant(nil), plain: true) { text in
                     let stored = ConnectorPlacement.normalizeDailyHeading(text, for: def)
@@ -367,12 +366,12 @@ private struct ConnectedGroups: View {
                 }
             }
         } header: { SectionTitle(text: "Daily note") } footer: {
-            Text("Each new note gets a line under “\(heading)” in that day’s note.").font(.inter(13))
+            Text("Each new note gets a line under “\(heading)” in that day’s note.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
 
         if let problem {
-            Section { Text(problem).font(.inter(13)).foregroundStyle(Color(token: Tokens.destructive)) }
+            Section { Text(problem).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive)) }
                 .listRowBackground(Color.clear)
         }
 
@@ -389,7 +388,7 @@ private struct ConnectedGroups: View {
                 Text("Kore forgets the \(def.tokenNoun) and stops syncing. Notes already in your vault stay.")
             }
         } footer: {
-            Text("Kore only adds. Notes you edit are never overwritten.").font(.inter(13))
+            Text("Kore only adds. Notes you edit are never overwritten.").font(.kore(.secondary))
         }
         .listRowSeparator(.hidden)
     }
@@ -436,7 +435,7 @@ private struct CommitField: View {
                 .onSubmit { done() }
                 .accessibilityIdentifier("field-\(label)")
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: KoreLayout.rowSingle)
         .onAppear { text = value }
         .onChange(of: value) { _, new in if !focused { text = new } }
         .onChange(of: text) { _, new in if focused { draft = new } }

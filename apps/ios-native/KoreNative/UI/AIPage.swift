@@ -301,7 +301,7 @@ private struct ChipsRow: View {
                                 .font(.kore(.control, .medium))
                                 .foregroundStyle(Color(token: selected ? Tokens.accentSoftText : Tokens.textSecondary))
                                 .padding(.horizontal, Tokens.space3)
-                                .frame(minHeight: 36)
+                                .padding(.vertical, Tokens.space2)
                                 .background(Capsule().fill(Color(token: selected ? Tokens.accentSoft : Tokens.surfaceHover)))
                                 .frame(minHeight: KoreLayout.rowSingle)
                                 .contentShape(Capsule())

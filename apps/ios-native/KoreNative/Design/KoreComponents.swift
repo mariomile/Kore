@@ -157,6 +157,8 @@ struct KoreRow: View {
     var accessory: KoreRowAccessory = .none
     var tint: UIColor = Tokens.text
     var glyphTint: UIColor = Tokens.textSecondary
+    /// A control on the trailing edge (a Toggle, a Picker, a Menu), after any accessory.
+    var trailingView: AnyView? = nil
 
     var body: some View {
         HStack(spacing: KoreLayout.glyphGap) {
@@ -173,6 +175,7 @@ struct KoreRow: View {
             }
             Spacer(minLength: Tokens.space2)
             trailing
+            if let trailingView { trailingView }
         }
         .frame(minHeight: subtitle == nil ? KoreLayout.rowSingle : KoreLayout.rowDouble)
         .contentShape(Rectangle())
@@ -421,5 +424,86 @@ extension View {
     /// The one helper that fits a sheet to its content (no hand-typed heights).
     func koreFittedDetent(_ height: CGFloat) -> some View {
         presentationDetents([.height(min(max(height, 200), UIScreen.main.bounds.height * 0.9)), .large])
+    }
+}
+
+// MARK: - Page
+
+/// A scrolling page on the app background (spec 7): sections of a label and a
+/// card, the 16 system margin, and clearance for the floating tab bar.
+struct KorePage<Content: View>: View {
+    /// The one-sentence summary under the header, in the secondary role.
+    var intro: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Tokens.space6) {
+                if let intro {
+                    Text(intro)
+                        .font(.kore(.secondary))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .padding(.horizontal, KoreLayout.cardContent)
+                }
+                content()
+            }
+            .padding(.horizontal, KoreLayout.margin)
+            .padding(.top, Tokens.space2)
+            .padding(.bottom, KoreTabBar.clearance)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
+    }
+}
+
+/// A page section: its label on the 32 column, the rows in one card, and an
+/// optional footer in the secondary role.
+struct KoreSection<Content: View>: View {
+    var label: String? = nil
+    var count: Int? = nil
+    var action: (title: String, run: () -> Void)? = nil
+    var footer: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            if let label {
+                SectionLabel(text: label, count: count, action: action)
+                    .padding(.horizontal, KoreLayout.cardContent)
+            }
+            KoreCard(content: content)
+            if let footer {
+                Text(footer)
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .padding(.horizontal, KoreLayout.cardContent)
+            }
+        }
+    }
+}
+
+/// A KoreRow that pushes a page: a NavigationLink with the row press.
+struct KoreLinkRow<Destination: View>: View {
+    let row: KoreRow
+    @ViewBuilder var destination: () -> Destination
+
+    var body: some View {
+        NavigationLink(destination: destination) { row.padding(.horizontal, Tokens.rowPadding) }
+            .buttonStyle(KorePressStyle())
+    }
+}
+
+/// A switch row: the title (and a subtitle) with the system switch tinted accent.
+struct KoreToggleRow: View {
+    var glyph: String? = nil
+    let title: String
+    var subtitle: String? = nil
+    @Binding var isOn: Bool
+
+    var body: some View {
+        KoreRow(glyph: glyph, title: title, subtitle: subtitle, trailingView: AnyView(
+            Toggle(title, isOn: $isOn).labelsHidden().tint(Color(token: Tokens.accentFill))
+        ))
+        .padding(.horizontal, Tokens.rowPadding)
     }
 }

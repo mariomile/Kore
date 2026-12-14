@@ -22,64 +22,43 @@ struct VaultsScreen: View {
         session.entry.flatMap { $0.storage == .folder ? $0 : nil }
     }
 
+    private var icloudFooter: String? {
+        guard !storage.resolving else { return nil }
+        return cloudOn ? "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud." : storage.documents == nil ? "iCloud Drive isn’t available on this device." : "Syncs with Kore on your other devices."
+    }
+
     var body: some View {
-        List {
-            Section {
+        KorePage {
+            KoreSection(label: "iCloud Drive", footer: icloudFooter) {
                 if storage.resolving {
-                    HStack(spacing: Tokens.space3) {
-                        ProgressView()
-                        Text("Looking for your notes…").foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .frame(minHeight: 44)
+                    KoreRow(leading: AnyView(ProgressView()), title: "Looking for your notes…", tint: Tokens.textMuted)
+                        .padding(.horizontal, Tokens.rowPadding)
                 } else {
                     ForEach(storage.icloud) { row($0, closed: cloudOn) }
                     if storage.documents != nil, !cloudOn {
                         newRow(.icloud)
                     }
                 }
-            } header: { SectionTitle(text: "iCloud Drive") } footer: {
-                if !storage.resolving {
-                    Text(cloudOn ? "Kore Cloud is on, so your notes stay on this iPhone and sync through Kore Cloud. iCloud Drive comes back if you disconnect Kore Cloud." : storage.documents == nil ? "iCloud Drive isn’t available on this device." : "Syncs with Kore on your other devices.")
-                        .font(.inter(13))
-                }
             }
-            .listRowSeparator(.hidden)
 
-            Section {
+            KoreSection(label: "This device", footer: "Notes stay on this device.") {
                 if let openElsewhere { row(openElsewhere) }
                 ForEach(storage.device) { row($0) }
                 newRow(.device)
-            } header: { SectionTitle(text: "This device") } footer: {
-                Text("Notes stay on this device.").font(.inter(13))
             }
-            .listRowSeparator(.hidden)
 
-            Section {
+            KoreSection(label: "Files", footer: cloudOn ? "Any folder in Files works as a vault, as it is. With Kore Cloud on, a folder in iCloud Drive can't be used." : "Any folder in Files works as a vault, as it is: On My iPhone, a drive, or another app's storage.") {
                 ForEach(storage.picked) { row($0) }
-                Button { picking = true } label: {
-                    Label { Text("Open a folder").foregroundStyle(Color(token: Tokens.accent)) } icon: {
-                        KoreIcon(name: "FolderOpen", size: 20).foregroundStyle(Color(token: Tokens.accent))
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .disabled(busy)
-                .accessibilityIdentifier("open-folder-vault")
-            } header: { SectionTitle(text: "Files") } footer: {
-                Text(cloudOn ? "Any folder in Files works as a vault, as it is. With Kore Cloud on, a folder in iCloud Drive can't be used." : "Any folder in Files works as a vault, as it is: On My iPhone, a drive, or another app's storage.")
-                    .font(.inter(13))
+                KoreButtonRow(row: KoreRow(glyph: "FolderOpen", title: "Open a folder", tint: Tokens.accent, glyphTint: Tokens.accent)) { picking = true }
+                    .disabled(busy)
+                    .accessibilityIdentifier("open-folder-vault")
             }
-            .listRowSeparator(.hidden)
 
             if let error {
-                Section { VaultNotice(tone: .error, error).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                    .listRowSeparator(.hidden)
+                VaultNotice(tone: .error, error)
             }
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Vaults")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Vaults")
         .task { await session.refreshStorage() }
         .sheet(item: $creating) { kind in
             NewVaultSheet(storage: kind)
@@ -96,7 +75,14 @@ struct VaultsScreen: View {
 
     private func row(_ vault: VaultEntry, closed: Bool = false) -> some View {
         let selected = session.entry?.id == vault.id
-        return Button {
+        let switching = pending == vault.id
+        return KoreButtonRow(row: KoreRow(
+            glyph: "Folder", title: vault.name,
+            accessory: selected && !switching ? .check : .none,
+            tint: closed ? Tokens.textMuted : Tokens.text,
+            glyphTint: closed ? Tokens.textMuted : Tokens.textSecondary,
+            trailingView: switching ? AnyView(ProgressView()) : nil
+        )) {
             guard !busy, !selected else { return }
             pending = vault.id
             error = nil
@@ -104,19 +90,6 @@ struct VaultsScreen: View {
                 do { try await session.switchTo(vault) } catch { self.error = error.localizedDescription }
                 pending = nil
             }
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                KoreIcon(name: "Folder", size: 20).foregroundStyle(Color(token: closed ? Tokens.textMuted : Tokens.textSecondary))
-                Text(vault.name).foregroundStyle(Color(token: closed ? Tokens.textMuted : Tokens.text)).lineLimit(1)
-                Spacer(minLength: 0)
-                if pending == vault.id {
-                    ProgressView()
-                } else if selected {
-                    KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent))
-                }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
         .disabled((busy && pending != vault.id) || (closed && !selected))
         .accessibilityElement(children: .combine)
@@ -124,15 +97,9 @@ struct VaultsScreen: View {
     }
 
     private func newRow(_ kind: VaultEntry.Storage) -> some View {
-        Button { creating = kind } label: {
-            Label { Text("New vault").foregroundStyle(Color(token: Tokens.accent)) } icon: {
-                KoreIcon(name: "Plus", size: 20).foregroundStyle(Color(token: Tokens.accent))
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .disabled(busy)
-        .accessibilityIdentifier(kind == .icloud ? "new-icloud-vault" : "new-device-vault")
+        KoreButtonRow(row: KoreRow(glyph: "Plus", title: "New vault", tint: Tokens.accent, glyphTint: Tokens.accent)) { creating = kind }
+            .disabled(busy)
+            .accessibilityIdentifier(kind == .icloud ? "new-icloud-vault" : "new-device-vault")
     }
 }
 
@@ -171,7 +138,7 @@ struct NewVaultSheet: View {
                                    prompt: existing.isEmpty ? "" : "New name", invalid: taken, disabled: pending, submit: create)
                     VStack(alignment: .leading, spacing: Tokens.space2) {
                         Text("Storage")
-                            .font(.inter(13, .medium))
+                            .font(.kore(.secondary, .medium))
                             .foregroundStyle(Color(token: Tokens.textSecondary))
                         Picker("Storage", selection: $kind) {
                             Text("iCloud Drive").tag(VaultEntry.Storage.icloud)
@@ -183,12 +150,12 @@ struct NewVaultSheet: View {
                         Text(cloudOn ? "Kore Cloud is on, so new vaults stay on this iPhone." : kind == .icloud
                              ? (icloudAvailable ? "Syncs with Kore on your other devices." : "iCloud Drive isn’t available on this device.")
                              : "Notes stay on this device.")
-                            .font(.inter(13))
+                            .font(.kore(.secondary))
                             .foregroundStyle(Color(token: Tokens.textMuted))
                     }
                     if taken {
                         Text(kind == .icloud ? "That name already exists in iCloud Drive." : "That name already exists on this device.")
-                            .font(.inter(13))
+                            .font(.kore(.secondary))
                             .foregroundStyle(Color(token: Tokens.destructive))
                     }
                     if let error { VaultNotice(tone: .error, error) }

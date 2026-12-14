@@ -478,7 +478,7 @@ struct MonthPicker: View {
             }
         }
         .padding(Tokens.space4)
-        .presentationDetents([.height(340)])
+        .koreFittedDetent(340)
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(token: Tokens.surfaceApp))
     }

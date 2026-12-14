@@ -11,14 +11,9 @@ struct SyncPage: View {
     var link: String? = nil
 
     var body: some View {
-        List {
-            PageIntro(page: .sync)
+        KorePage(intro: SettingsPage.sync.summary) {
             SyncControls(link: link)
         }
-        .listSectionSeparator(.hidden)
-        .listRowSeparator(.hidden)
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("Sync")
     }
 }
@@ -48,29 +43,22 @@ struct SyncControls: View {
 
     var body: some View {
         Group {
-            Section {
-                hero
-                    // The devices and the space: again after each sync (it moves them) and
-                    // every thirty seconds while the page is open.
-                    .task(id: cloud.status) {
-                        guard cloud.connected else { fleet = nil; return }
-                        while !Task.isCancelled {
-                            fleet = try? await cloud.devices()
-                            try? await Task.sleep(for: .seconds(30))
-                        }
+            hero
+                .padding(.horizontal, KoreLayout.cardContent)
+                // The devices and the space: again after each sync (it moves them) and
+                // every thirty seconds while the page is open.
+                .task(id: cloud.status) {
+                    guard cloud.connected else { fleet = nil; return }
+                    while !Task.isCancelled {
+                        fleet = try? await cloud.devices()
+                        try? await Task.sleep(for: .seconds(30))
                     }
-            }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
+                }
             // The cards are the way in: tap one and its own steps open.
-            Section {
+            KoreFootedSection(label: "Sync with", card: false) {
                 tiles(pick: pick)
-                    // The tiles span the card's width; the label stays on the content edge.
-                    .listRowInsets(EdgeInsets())
-                    // On the row that opens them: a Group or a Section hands its
-                    // modifiers to every row inside (the copies fought), and a
-                    // row that scrolled away under a pushed page stops presenting.
+                    // On the tiles that open them: a Group or a Section hands its
+                    // modifiers to every row inside (the copies fought).
                     .sheet(item: $joining) { start in
                         KoreCloudJoinSheet(start: start) { joining = nil }
                     }
@@ -90,33 +78,24 @@ struct SyncControls: View {
                     .onChange(of: github.connected) { _, on in
                         if on, replacing == .koreCloud { cloud.disconnect(); replacing = nil }
                     }
-            } header: { SectionTitle(text: "Sync with") } footer: {
-                if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.").font(.kore(.secondary)) }
+            } footer: {
+                if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.") }
             }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
             switch primary {
             case .koreCloud:
                 if let fleet {
-                    Section {
+                    KoreSection(label: "Devices", footer: "Add an iPhone from Kore on your Mac.") {
                         ForEach(fleet.devices) { device in deviceRow(device) }
                         if let storage = fleet.storage { SpaceMeter(storage: storage) }
-                    } header: { SectionTitle(text: "Devices") } footer: {
-                        Text("Add an iPhone from Kore on your Mac.").font(.kore(.secondary))
                     }
-                    .listRowSeparator(.hidden)
                 }
-                Section { cloudConnected } header: { SectionTitle(text: "Kore Cloud") } footer: { cloudFooter }
-                    .listRowSeparator(.hidden)
+                KoreFootedSection(label: "Kore Cloud") { cloudConnected } footer: { cloudFooter }
             case .github:
-                Section { githubRows } header: { SectionTitle(text: "GitHub") } footer: { githubFooter }
-                    .listRowSeparator(.hidden)
+                KoreFootedSection(label: "GitHub") { githubRows } footer: { githubFooter }
             default:
                 EmptyView()
             }
         }
-        .listSectionSeparator(.hidden)
-        .listRowSeparator(.hidden)
     }
 
     /// A tap on a card: the one already on does nothing, another asks first.
@@ -259,7 +238,6 @@ struct SyncControls: View {
             tile(.github, note: "Your own repo", icon: "GithubMark", pick: pick)
             tile(.icloud, note: cloud.connected ? "Off with Kore Cloud" : "Apple only", icon: "ICloudMark", pick: pick)
         }
-        .padding(.bottom, Tokens.space2)
     }
 
     /// One way to carry the vault, logo first. The active one carries the
@@ -308,42 +286,28 @@ struct SyncControls: View {
     // MARK: Devices
 
     private func deviceRow(_ device: CloudDevice) -> some View {
-        HStack(spacing: KoreLayout.glyphGap) {
-            KoreGlyph(name: device.kind == "mac" ? "Monitor" : "Phone")
-            Text(device.name).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-            Spacer(minLength: Tokens.space2)
-            Text(device.id == cloud.access?.deviceId ? "This device" : "Seen \(device.lastSeen?.formatted(.relative(presentation: .named)) ?? "a while ago")")
-                .font(.kore(.secondary))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-        }
-        .frame(minHeight: KoreLayout.rowSingle)
-        .accessibilityElement(children: .combine)
+        let seen = device.id == cloud.access?.deviceId ? "This device" : "Seen \(device.lastSeen?.formatted(.relative(presentation: .named)) ?? "a while ago")"
+        return KoreRow(glyph: device.kind == "mac" ? "Monitor" : "Phone", title: device.name, accessory: .value(seen))
+            .padding(.horizontal, Tokens.rowPadding)
+            .accessibilityElement(children: .combine)
     }
 
     // MARK: Kore Cloud
 
     @ViewBuilder private var cloudConnected: some View {
         if let access = cloud.access {
-            LabeledContent("Kore Cloud", value: access.host).frame(minHeight: KoreLayout.rowSingle)
-            LabeledContent("This iPhone", value: access.deviceName).frame(minHeight: KoreLayout.rowSingle)
+            KoreValueRow(title: "Kore Cloud", value: access.host)
+            KoreValueRow(title: "This iPhone", value: access.deviceName)
         }
-        LabeledContent("Notes in sync", value: "\(cloud.notesInSync)").frame(minHeight: KoreLayout.rowSingle)
-        actionRow("Sync now", icon: "Refresh") { cloud.syncSoon(force: true) }
+        KoreValueRow(title: "Notes in sync", value: "\(cloud.notesInSync)")
+        actionRow("Sync now") { cloud.syncSoon(force: true) }
             .disabled(cloud.status == .syncing)
-        Button(role: .destructive) { confirmCloudDisconnect = true } label: {
-            HStack(spacing: Tokens.space3) {
-                Text("Disconnect this iPhone")
-                Spacer()
+        KoreButtonRow(row: KoreRow(title: "Disconnect this iPhone"), role: .destructive) { confirmCloudDisconnect = true }
+            .confirmationDialog("Disconnect this iPhone?", isPresented: $confirmCloudDisconnect, titleVisibility: .visible) {
+                Button("Disconnect", role: .destructive) { cloud.disconnect() }
+            } message: {
+                Text("Your notes stay on this iPhone. Sync stops until you connect it again from your Mac.")
             }
-            .foregroundStyle(Color(token: Tokens.text))
-            .frame(minHeight: KoreLayout.rowSingle)
-            .contentShape(Rectangle())
-        }
-        .confirmationDialog("Disconnect this iPhone?", isPresented: $confirmCloudDisconnect, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) { cloud.disconnect() }
-        } message: {
-            Text("Your notes stay on this iPhone. Sync stops until you connect it again from your Mac.")
-        }
     }
 
     @ViewBuilder private var cloudFooter: some View {
@@ -353,7 +317,6 @@ struct SyncControls: View {
             }
             Text("Private notes and hidden folders stay on this iPhone. Attachments sync too once files are on in your Kore Cloud; one over 95 MB stays here.")
         }
-        .font(.kore(.secondary))
     }
 
     // MARK: GitHub
@@ -364,37 +327,33 @@ struct SyncControls: View {
 
     @ViewBuilder private var githubRows: some View {
         if let repo = github.repo ?? github.linkedRepo {
-            LabeledContent("Repository", value: repo.fullName).frame(minHeight: KoreLayout.rowSingle)
+            KoreValueRow(title: "Repository", value: repo.fullName)
         }
         if let line = githubLine {
-            LabeledContent("Status", value: line.label).frame(minHeight: KoreLayout.rowSingle)
+            KoreValueRow(title: "Status", value: line.label)
         }
         if github.canConnect {
-            actionRow("Connect GitHub", icon: "GithubMark") { connectingGitHub = true }
+            actionRow("Connect GitHub") { connectingGitHub = true }
         }
         if github.pausedDeletion != nil {
-            Button(role: .destructive) { confirmGitHubDeletions = true } label: {
-                destructiveLabel("Delete files anyway", icon: "Trash")
-            }
-            .confirmationDialog("Delete these files?", isPresented: $confirmGitHubDeletions, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { github.confirmDeletions() }
-            } message: {
-                Text("Notes deleted here go to the vault's trash. Files deleted in GitHub stay in its history.")
-            }
+            KoreButtonRow(row: KoreRow(title: "Delete files anyway", tint: Tokens.destructive), role: .destructive) { confirmGitHubDeletions = true }
+                .confirmationDialog("Delete these files?", isPresented: $confirmGitHubDeletions, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) { github.confirmDeletions() }
+                } message: {
+                    Text("Notes deleted here go to the vault's trash. Files deleted in GitHub stay in its history.")
+                }
         }
         if github.repo != nil {
-            actionRow("Sync now", icon: "Refresh") { github.syncSoon() }
+            actionRow("Sync now") { github.syncSoon() }
                 .disabled(github.status == .syncing)
         }
         if github.repo != nil || github.linkedRepo != nil {
-            Button(role: .destructive) { confirmGitHubDisconnect = true } label: {
-                destructiveLabel("Disconnect GitHub", icon: "CloudOff")
-            }
-            .confirmationDialog("Disconnect GitHub?", isPresented: $confirmGitHubDisconnect, titleVisibility: .visible) {
-                Button("Disconnect", role: .destructive) { github.disconnect() }
-            } message: {
-                Text("Your notes stay on this iPhone. Sync with the repository stops, and Kore forgets the GitHub sign-in.")
-            }
+            KoreButtonRow(row: KoreRow(title: "Disconnect GitHub"), role: .destructive) { confirmGitHubDisconnect = true }
+                .confirmationDialog("Disconnect GitHub?", isPresented: $confirmGitHubDisconnect, titleVisibility: .visible) {
+                    Button("Disconnect", role: .destructive) { github.disconnect() }
+                } message: {
+                    Text("Your notes stay on this iPhone. Sync with the repository stops, and Kore forgets the GitHub sign-in.")
+                }
         }
     }
 
@@ -409,28 +368,10 @@ struct SyncControls: View {
                 Text("\(github.tooLarge.count) \(github.tooLarge.count == 1 ? "file is" : "files are") over 25 MB and stay\(github.tooLarge.count == 1 ? "s" : "") on this iPhone.")
             }
         }
-        .font(.kore(.secondary))
     }
 
-    private func destructiveLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: Tokens.space3) {
-            Text(title)
-            Spacer()
-        }
-        .foregroundStyle(Color(token: icon == "Trash" ? Tokens.destructive : Tokens.text))
-        .frame(minHeight: KoreLayout.rowSingle)
-        .contentShape(Rectangle())
-    }
-
-    private func actionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Tokens.space3) {
-                Text(title).foregroundStyle(Color(token: Tokens.text))
-                Spacer()
-            }
-            .frame(minHeight: KoreLayout.rowSingle)
-            .contentShape(Rectangle())
-        }
+    private func actionRow(_ title: String, action: @escaping () -> Void) -> some View {
+        KoreButtonRow(row: KoreRow(title: title), action: action)
     }
 }
 
@@ -580,7 +521,7 @@ private struct SpaceMeter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Space used").foregroundStyle(Color(token: Tokens.text))
+                Text("Space used").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
                 Spacer()
                 Text("\(mb(storage.usedBytes)) of \(mb(storage.limitBytes))")
                     .font(.kore(.secondary))
@@ -595,11 +536,13 @@ private struct SpaceMeter: View {
                             .frame(width: max(box.size.width * share, box.size.width * 0.02))
                     }
             }
-            .frame(height: 6)
+            .frame(height: Tokens.space1 + 2)
             Text("\(isNearFull ? "Almost full. The free plan holds \(mb(storage.limitBytes)). " : "Free on your Cloudflare. ")On a busy day Cloudflare can pause sync until \(resetTime). Nothing is lost or charged, and sync picks up again by itself.")
                 .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
         }
+        .padding(.leading, KoreLayout.glyphSlot + KoreLayout.glyphGap)
+        .padding(.horizontal, Tokens.rowPadding)
         .padding(.vertical, Tokens.space2)
         .accessibilityElement(children: .combine)
     }
@@ -769,7 +712,7 @@ struct ConnectGitHubSheet: View {
 
     private func quietLink(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.kore(.secondary)).underline().foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: 44, alignment: .leading)
+            Text(title).font(.kore(.secondary)).underline().foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: KoreLayout.target, alignment: .leading)
         }
         .buttonStyle(.plain)
     }
@@ -783,7 +726,7 @@ struct ConnectGitHubSheet: View {
                     Text(copied ? "Code copied. Paste it on the GitHub page:" : "GitHub will ask for this one-time code:")
                         .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                     Text(code.userCode)
-                        .font(.system(size: 28, weight: .medium, design: .monospaced))
+                        .font(.system(.title, design: .monospaced, weight: .medium))
                         .tracking(4)
                         .foregroundStyle(Color(token: Tokens.text))
                         .textSelection(.enabled)
@@ -1094,7 +1037,7 @@ struct KoreCloudJoinSheet: View {
                         .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space4)
-                        .frame(minHeight: 36)
+                        .padding(.vertical, Tokens.space2)
                         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         .frame(minHeight: KoreLayout.rowSingle)
                         .contentShape(Rectangle())

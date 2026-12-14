@@ -82,7 +82,7 @@ struct NotePickerIcon: View {
 
     var body: some View {
         if let glyph = type?.glyph {
-            Text(glyph).font(.system(size: size * 0.85)).frame(width: size, height: size)
+            Text(glyph).font(.kore(.row)).frame(width: size, height: size)
         } else {
             KoreIcon(name: type?.symbol ?? "Note", size: size).foregroundStyle(Color(token: Tokens.textSecondary))
         }
@@ -160,7 +160,7 @@ struct LinkSelectionSheet: View {
                     }
                 }
                 .padding(.leading, Tokens.space3)
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.target)
                 .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                 .padding(.horizontal, KoreLayout.margin)
                 .padding(.bottom, Tokens.space1)

@@ -131,11 +131,11 @@ struct CardChips: View {
                         if chip.checked { KoreIcon(name: "Check", size: 12) }
                         Text(chip.text).lineLimit(1)
                     }
-                    .font(.inter(11, .medium))
+                    .font(.kore(.meta, .medium))
                     .foregroundStyle(Color(token: chip.color.map(Tokens.optionInk) ?? Tokens.textSecondary))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Tokens.radiusMd, style: .continuous)
                         .fill(Color(token: chip.color.map(Tokens.optionWash) ?? Tokens.surfaceHover)))
                 }
             }
@@ -152,7 +152,7 @@ private struct CardTitle: View {
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
             Text(title)
-                .font(.inter(15, .medium))
+                .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
                 .multilineTextAlignment(.leading)
                 .lineLimit(3)
@@ -172,11 +172,11 @@ struct GroupPill: View {
             }
             Text(label).lineLimit(1)
         }
-        .font(.inter(13, .medium))
+        .font(.kore(.secondary, .medium))
         .foregroundStyle(Color(token: color.map(Tokens.optionInk) ?? Tokens.textSecondary))
         .padding(.horizontal, 10)
         .padding(.vertical, 2)
-        .background(Capsule().fill(Color(token: color.map(Tokens.optionWash) ?? Tokens.surfaceActive)))
+        .background(Capsule().fill(Color(token: color.map(Tokens.optionWash) ?? Tokens.surfaceHover)))
     }
 }
 
@@ -227,26 +227,25 @@ struct TypeBoard: View {
             HStack(spacing: Tokens.space2) {
                 GroupPill(label: lane.label, color: lane.color)
                 Text("\(lane.rows.count)")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: Tokens.textMuted))
                 Spacer(minLength: 0)
                 Button { create(TypeBoardLayout.starting(lane, property: property)) } label: {
                     KoreIcon(name: "Plus", size: 16)
                         .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: 32, height: 32)
-                        .frame(width: 44, height: 44)
+                        .frame(width: KoreLayout.target, height: KoreLayout.target)
                         .contentShape(Circle())
                 }
-                .buttonStyle(PressScaleStyle())
+                .buttonStyle(KorePressStyle(shape: AnyShape(Circle())))
                 .accessibilityLabel("Add in \(lane.label)")
             }
             .padding(.leading, Tokens.space1)
             .padding(.trailing, -10)
-            .frame(height: 36)
+            .frame(minHeight: KoreLayout.target)
             if lane.rows.isEmpty && loaded {
                 Text("Nothing in \(lane.label)")
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Tokens.space4)
@@ -259,14 +258,14 @@ struct TypeBoard: View {
                     KoreIcon(name: "Plus", size: 16)
                     Text("New in \(lane.label)").lineLimit(1)
                 }
-                .font(.inter(14, .medium))
+                .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .padding(.horizontal, Tokens.space3)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface).opacity(0.5)))
                 .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
             }
-            .buttonStyle(RowPressStyle())
+            .buttonStyle(KorePressStyle())
             .accessibilityIdentifier("board-new-\(lane.label)")
         }
         .padding(.horizontal, 10)
@@ -288,7 +287,7 @@ struct TypeBoard: View {
                 .buttonStyle(.plain)
                 if openTasks > 0 {
                     Text("\(openTasks)")
-                        .font(.inter(11, .medium))
+                        .font(.kore(.meta, .medium))
                         .monospacedDigit()
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, 6)
@@ -372,26 +371,16 @@ struct TypeCalendar: View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             HStack(spacing: Tokens.space1) {
                 Text(Self.monthTitle.string(from: month))
-                    .font(.inter(17, .semibold))
+                    .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if showToday {
-                    Button {
+                    KorePill(title: "Today") {
                         Haptics.selection()
                         month = calendar.dateInterval(of: .month, for: today)!.start
                         selected = today
-                    } label: {
-                        Text("Today")
-                            .font(.inter(13, .medium))
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .padding(.horizontal, Tokens.space3)
-                            .frame(height: 32)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                            .frame(minHeight: 44)
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(PressScaleStyle())
                 }
                 monthButton("ChevronLeft", "Previous month", by: -1)
                 monthButton("ChevronRight", "Next month", by: 1)
@@ -400,7 +389,7 @@ struct TypeCalendar: View {
                 HStack(spacing: 0) {
                     ForEach(weekdays, id: \.self) { symbol in
                         Text(symbol)
-                            .font(.inter(11, .medium))
+                            .font(.kore(.meta, .medium))
                             .foregroundStyle(Color(token: Tokens.textMuted))
                             .frame(maxWidth: .infinity)
                     }
@@ -415,10 +404,10 @@ struct TypeCalendar: View {
             VStack(alignment: .leading, spacing: Tokens.space2) {
                 HStack(spacing: Tokens.space2) {
                     Text(Self.dayTitle.string(from: selected))
-                        .font(.inter(15, .semibold))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.text))
                     if !picked.isEmpty {
-                        Text("\(picked.count)").font(.inter(13)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
+                        Text("\(picked.count)").font(.kore(.secondary)).monospacedDigit().foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -435,25 +424,25 @@ struct TypeCalendar: View {
                         .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
                         .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
                     }
-                    .buttonStyle(RowPressStyle())
+                    .buttonStyle(KorePressStyle())
                 }
                 Button { create([property.key: .string(TypeLens.dayFormat.string(from: selected))]) } label: {
                     HStack(spacing: Tokens.space2) {
                         KoreIcon(name: "Plus", size: 16)
                         Text(picked.isEmpty ? "New on \(CardChips.shortDay.string(from: selected))" : "New")
                     }
-                    .font(.inter(14, .medium))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, Tokens.space3)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: KoreLayout.target, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(RowPressStyle())
+                .buttonStyle(KorePressStyle())
                 .accessibilityIdentifier("calendar-new")
             }
             if placed.undated > 0 {
                 Text(TypeCalendarLayout.undatedLine(placed.undated, field: property.name))
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.top, Tokens.space2)
             }
@@ -475,10 +464,10 @@ struct TypeCalendar: View {
         } label: {
             KoreIcon(name: icon, size: 18)
                 .foregroundStyle(Color(token: Tokens.textSecondary))
-                .frame(width: 44, height: 44)
+                .frame(width: KoreLayout.target, height: KoreLayout.target)
                 .contentShape(Circle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle(shape: AnyShape(Circle())))
         .accessibilityLabel(label)
     }
 
@@ -493,17 +482,16 @@ struct TypeCalendar: View {
         } label: {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.inter(15, isSelected || isToday ? .semibold : .regular))
+                    .font(.kore(.control, isSelected || isToday ? .medium : .regular))
                     .monospacedDigit()
                     .foregroundStyle(Color(token: isSelected ? Tokens.textOnAccent : isToday ? Tokens.accent : Tokens.text))
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(Color(token: Tokens.accentFill)).opacity(isSelected ? 1 : 0))
                 HStack(spacing: 3) {
-                    ForEach(0..<min(notes, 3), id: \.self) { _ in
-                        Circle().fill(Color(token: Tokens.accent)).frame(width: 4, height: 4)
+                    ForEach(0..<3, id: \.self) { slot in
+                        Circle().fill(Color(token: Tokens.accent)).frame(width: 4, height: 4).opacity(slot < notes ? 1 : 0)
                     }
                 }
-                .frame(height: 4)
             }
             .opacity(inMonth ? 1 : 0.5)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -570,25 +558,15 @@ struct TypeTimeline: View {
             HStack(spacing: Tokens.space2) {
                 zoomPicker
                 Spacer(minLength: 0)
-                Button {
+                KorePill(title: "Today") {
                     Haptics.selection()
                     withAnimation(.snappy) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
-                } label: {
-                    Text("Today")
-                        .font(.inter(13, .medium))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(height: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                        .frame(minHeight: 44)
-                        .contentShape(Capsule())
                 }
-                .buttonStyle(PressScaleStyle())
             }
             .padding(.horizontal, Tokens.screenMargin)
             if bars.isEmpty {
                 Text(TypeTimelineLayout.emptyLine(field: fields.start.name))
-                    .font(.inter(14))
+                    .font(.kore(.control))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .padding(.horizontal, Tokens.screenMargin)
             } else {
@@ -621,7 +599,7 @@ struct TypeTimeline: View {
             }
             if undated > 0 && !bars.isEmpty || undated > 0 && bars.isEmpty {
                 Text(TypeCalendarLayout.undatedLine(undated, field: fields.start.name))
-                    .font(.inter(13))
+                    .font(.kore(.secondary))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.horizontal, Tokens.screenMargin)
             }
@@ -635,29 +613,11 @@ struct TypeTimeline: View {
     }
 
     private var zoomPicker: some View {
-        HStack(spacing: 2) {
-            ForEach(SavedView.Zoom.allCases, id: \.self) { option in
-                Button {
-                    Haptics.selection()
-                    zoom = option
-                } label: {
-                    Text(option.label)
-                        .font(.inter(13, .medium))
-                        .foregroundStyle(Color(token: option == zoom ? Tokens.text : Tokens.textMuted))
-                        .padding(.horizontal, Tokens.space3)
-                        .frame(height: 32)
-                        .background(Capsule().fill(Color(token: Tokens.surface)).opacity(option == zoom ? 1 : 0))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(option == zoom ? [.isSelected] : [])
-            }
-        }
-        .padding(2)
-        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Timeline zoom")
+        KoreSegmented(
+            options: SavedView.Zoom.allCases.map { .init(value: $0, title: $0.label, label: $0.label) },
+            selection: Binding(get: { zoom }, set: { Haptics.selection(); zoom = $0 }))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Timeline zoom")
     }
 
     /// Month bands over the day (week zoom) or week-start ticks.
@@ -673,7 +633,7 @@ struct TypeTimeline: View {
                 let width = CGFloat(month.count) * dayWidth
                 let shift = min(max(0, offsetX - start), max(0, width - 120))
                 Text(Self.monthTitle.string(from: month.start))
-                    .font(.inter(12, .semibold))
+                    .font(.kore(.meta, .medium))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1)
                     .padding(.leading, 6 + shift)
@@ -685,10 +645,10 @@ struct TypeTimeline: View {
                 let weekend = calendar.isDateInWeekend(dates[i])
                 VStack(spacing: 0) {
                     Text(zoom == .week ? Self.narrowWeekday.string(from: dates[i]) : "")
-                        .font(.inter(10))
+                        .font(.kore(.meta))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                     Text("\(calendar.component(.day, from: dates[i]))")
-                        .font(.inter(11, .medium))
+                        .font(.kore(.meta, .medium))
                         .monospacedDigit()
                         .foregroundStyle(Color(token: weekend ? Tokens.textMuted : Tokens.textSecondary))
                 }
@@ -707,7 +667,7 @@ struct TypeTimeline: View {
         return HStack(spacing: Tokens.space2) {
             Button { open(row.note) } label: {
                 Text(inside ? title : "")
-                    .font(.inter(13, .medium))
+                    .font(.kore(.secondary, .medium))
                     .foregroundStyle(Color(token: Tokens.accentSoftText))
                     .lineLimit(1)
                     .padding(.horizontal, 10)
@@ -715,11 +675,11 @@ struct TypeTimeline: View {
                     .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.accentSoft)))
                     .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous))
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous))))
             .accessibilityLabel("\(title), \(span.startText) to \(span.endText)")
             if !inside {
                 Text(title)
-                    .font(.inter(13, .medium))
+                    .font(.kore(.secondary, .medium))
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .lineLimit(1)
                     .fixedSize()
@@ -764,15 +724,15 @@ struct TypeTimeline: View {
                 Text(title).lineLimit(1).frame(maxWidth: 120).fixedSize()
                 if trailing { KoreIcon(name: icon, size: 12) }
             }
-            .font(.inter(12, .medium))
+            .font(.kore(.meta, .medium))
             .foregroundStyle(Color(token: Tokens.accentSoftText))
             .padding(.horizontal, Tokens.space2)
-            .frame(height: 26)
+            .padding(.vertical, Tokens.space1)
             .background(Capsule().fill(Color(token: Tokens.accentSoft)))
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.target)
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(KorePressStyle())
         .accessibilityLabel("Scroll to \(title)")
     }
 }
@@ -799,7 +759,7 @@ struct TypeGallery: View {
                     LazyVStack(spacing: Tokens.space3) {
                         ForEach(Array(rows.enumerated()).filter { $0.offset % 2 == column }.map(\.element)) { row in
                             Button { open(row.note) } label: { card(row) }
-                                .buttonStyle(PressScaleStyle())
+                                .buttonStyle(KorePressStyle())
                                 .accessibilityLabel(row.note.displayTitle)
                         }
                     }
@@ -826,7 +786,7 @@ struct TypeGallery: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.note.displayTitle)
-                    .font(.inter(14, .semibold))
+                    .font(.kore(.control, .medium))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)

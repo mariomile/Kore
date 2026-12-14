@@ -55,7 +55,7 @@ struct KoreCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
-            Button("Toggle Context Panel") { session.showsInspector.toggle() }.keyboardShortcut("\\", modifiers: [.command, .shift])
+            Button("Toggle Context Panel") { session.toggleRail() }.keyboardShortcut("\\", modifiers: [.command, .shift])
         }
     }
 }

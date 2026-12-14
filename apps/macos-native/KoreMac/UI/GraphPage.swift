@@ -41,7 +41,7 @@ struct GraphPage: View {
     private var header: some View {
         HStack(spacing: MacTokens.space2) {
             Text("Graph")
-                .font(MacTokens.font(MacTokens.textBase, .semibold))
+                .font(MacTokens.headline)
                 .foregroundStyle(MacTokens.text)
                 .fixedSize()
             // The counts give way first when the page is narrow, so the

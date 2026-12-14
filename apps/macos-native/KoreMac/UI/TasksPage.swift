@@ -22,7 +22,7 @@ struct TasksPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Tasks")
-                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
                     .padding(.top, MacTokens.space4)
                     .padding(.bottom, MacTokens.space2)

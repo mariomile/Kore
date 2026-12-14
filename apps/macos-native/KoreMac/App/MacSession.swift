@@ -35,6 +35,15 @@ enum MacRoute: Hashable {
         default: false
         }
     }
+
+    /// Pages with nothing for the right rail to describe until something is
+    /// picked: the rail steps aside there by itself (design system 9).
+    var railIsEmpty: Bool {
+        switch self {
+        case .tasks, .graph, .canvases, .canvas, .memory, .insights, .trash, .file, .library, .base: true
+        default: false
+        }
+    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -59,11 +68,28 @@ final class MacSession {
     var showsInspector = UserDefaults.standard.object(forKey: "kore.mac.inspector") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsInspector, forKey: "kore.mac.inspector") }
     }
+    /// A page whose empty rail the user opened anyway with the toggle.
+    private var railOpenedOn: MacRoute?
+    /// The rail on screen: the user's choice, minus pages with nothing in it.
+    var railShown: Bool { showsInspector && (!route.railIsEmpty || railOpenedOn == route) }
+    /// ⇧⌘\ and the corner button: open or close the rail as it looks now.
+    /// On an empty page it opens for that page only and leaves the choice
+    /// everywhere else as it was.
+    func toggleRail() {
+        guard route.railIsEmpty else { showsInspector.toggle(); return }
+        if railShown { railOpenedOn = nil } else { railOpenedOn = route; showsInspector = true }
+    }
     var showsQuickOpen = false
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false
+
+    /// Settings (the card over the window) on one page.
+    func openSettings(_ page: SettingsSheet.Page) {
+        UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)
+        showsSettings = true
+    }
     /// Daily zoomed out to its month.
     var showsMonth = false
     /// The row picked on a notes table, read in the rail's preview.

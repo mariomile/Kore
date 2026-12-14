@@ -17,7 +17,7 @@ struct CanvasesPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 Text("Canvases")
-                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
                     .frame(height: 28)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: MacTokens.space4) {

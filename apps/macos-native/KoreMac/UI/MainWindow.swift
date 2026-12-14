@@ -16,7 +16,7 @@ struct MainWindow: View {
                     .frame(width: session.sidebarWidth)
                     .overlay(alignment: .trailing) {
                         ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
-                                     grows: 1, other: session.showsInspector ? session.railWidth : 0)
+                                     grows: 1, other: session.railShown ? session.railWidth : 0)
                             .offset(x: MacTokens.space1)
                     }
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -33,7 +33,7 @@ struct MainWindow: View {
                     .padding(.bottom, MacTokens.space2)
             }
             .frame(minWidth: 360)
-            if session.showsInspector {
+            if session.railShown {
                 ContextRail(route: session.route)
                     .frame(width: session.railWidth)
                     .background(MacTokens.surface)
@@ -53,7 +53,7 @@ struct MainWindow: View {
         .padding(.trailing, MacTokens.space2)
         // The context panel's toggle: the window's top-right corner, as Tauri.
         .overlay(alignment: .topTrailing) {
-            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.showsInspector.toggle() }
+            StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
                 .frame(height: MacTokens.titleBar)
                 .padding(.trailing, MacTokens.space2)
         }
@@ -67,7 +67,7 @@ struct MainWindow: View {
             }
         }
         .animation(MacTokens.swift, value: session.showsSidebar)
-        .animation(MacTokens.swift, value: session.showsInspector)
+        .animation(MacTokens.swift, value: session.railShown)
         .overlay {
             if session.showsSettings {
                 SettingsSheet()

@@ -59,7 +59,7 @@ struct CollectionPage: View {
                     TypeGlyph(type: type, size: 18)
                 }
                 Text(title)
-                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
             }
             // Tabs and tools on one line when they fit, the tools below the

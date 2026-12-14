@@ -32,7 +32,7 @@ struct TabStrip: View {
         }
         // The rail's toggle sits in the window's top-right corner (MainWindow);
         // with the rail closed the strip leaves it room.
-        .padding(.trailing, session.showsInspector ? 0 : 36)
+        .padding(.trailing, session.railShown ? 0 : 36)
         .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance)
     }
 }

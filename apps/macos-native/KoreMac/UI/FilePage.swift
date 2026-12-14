@@ -19,7 +19,7 @@ struct FilePage: View {
         VStack(spacing: 0) {
             HStack(spacing: MacTokens.space3) {
                 HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    Text(title).font(MacTokens.font(MacTokens.textBase, .semibold)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text).lineLimit(1)
                         .layoutPriority(1)
                     Text(path).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1).truncationMode(.middle)
                 }

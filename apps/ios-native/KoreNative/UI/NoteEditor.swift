@@ -599,6 +599,8 @@ struct NoteEditor: UIViewRepresentable {
             ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
             let disk = (try? vault.read(path)) ?? ""
             base = disk
+            // A private note never asks the web about its links (Kore's note pane).
+            styler.previewsAllowed = !NoteText.isPrivate(disk)
             crlf = disk.contains("\r\n")
             let stored = fromDisk(disk)
             seedText = stored.isEmpty ? seedProvider?() : nil
@@ -680,6 +682,12 @@ struct NoteEditor: UIViewRepresentable {
                 self.io.sync {}
                 self.retired = true
             }
+            NotificationCenter.default.addObserver(forName: .koreWriteAtEnd, object: nil, queue: .main) { [weak self] note in
+                guard let self, note.object as? String == self.path, let view = self.textView else { return }
+                view.selectedRange = NSRange(location: (view.textStorage.string as NSString).length, length: 0)
+                if !view.isFirstResponder { view.becomeFirstResponder() }
+                view.scrollRangeToVisible(view.selectedRange)
+            }
             NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
                 self.transformText { NoteText.addingTag($0, tag: tag) }
@@ -756,6 +764,8 @@ struct NoteEditor: UIViewRepresentable {
             let mine = view.textStorage.string
             let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
             base = disk
+            // A private note never asks the web about its links (Kore's note pane).
+            styler.previewsAllowed = !NoteText.isPrivate(disk)
             guard merged != mine else { return }
             let prefix = zip(mine.utf16, merged.utf16).prefix { $0 == $1 }.count
             let shift = (merged as NSString).length - (mine as NSString).length
@@ -2005,6 +2015,7 @@ struct NoteEditor: UIViewRepresentable {
             let head = String(text[..<body.startIndex])
             guard head != chrome.head else { return }
             chrome.head = head
+            styler.previewsAllowed = !NoteText.isPrivate(text)
             DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
         }
 
@@ -2850,7 +2861,9 @@ struct NoteEditor: UIViewRepresentable {
             let vault = self.vault, path = self.path, onSaved = self.onSaved
             io.async { [weak self] in
                 let start = DispatchTime.now().uptimeNanoseconds
-                let outcome = try? vault.save(text, to: path, base: base)
+                var failure: Error?
+                let outcome: Vault.SaveOutcome?
+                do { outcome = try vault.save(text, to: path, base: base) } catch { failure = error; outcome = nil }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
@@ -2860,6 +2873,11 @@ struct NoteEditor: UIViewRepresentable {
                         // next save compares against that and retries,
                         // instead of sending the typing to a conflict copy.
                         if self?.base == text { self?.base = base }
+                        // Said, as Tauri's note pane says it, never silent.
+                        // Short enough for the toast; the system's reason goes to the log.
+                        print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
+                        let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+                        IntentInbox.shared.notice = "Couldn\u{2019}t save \u{201C}\(name)\u{201D}. Your edits stay here and save on the next try."
                         return
                     }
                     MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }

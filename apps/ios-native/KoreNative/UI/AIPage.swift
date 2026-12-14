@@ -34,6 +34,12 @@ struct AIPage: View {
     @State private var managing: AIProviderConfig?
     @State private var editingSystemPrompt = false
     @State private var editingPrompt: PromptTarget?
+    @Environment(VaultStore.self) private var vaultStore
+    @Environment(\.closeSettings) private var closeSettings
+    @State private var profiles: [AgentProfile] = []
+    @State private var activeSlug = AgentProfiles.activeSlug
+    @State private var naming = false
+    @State private var newName = ""
 
     enum PromptTarget: Identifiable {
         case new
@@ -46,6 +52,7 @@ struct AIPage: View {
             PageIntro(page: .ai)
             Group {
                 models
+                personalities
                 howItWorks
                 prompts
                 audioMemos
@@ -72,6 +79,12 @@ struct AIPage: View {
             case .existing(let prompt): PromptSheet(prompt: prompt)
             }
         }
+        .alert("New personality", isPresented: $naming) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) { newName = "" }
+            Button("Create") { createPersonality() }
+        } message: { Text("A soul (who it is) and a memory (what it learns), as notes in agents/.") }
+        .onAppear(perform: loadPersonalities)
         .task {
             for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
         }
@@ -94,6 +107,89 @@ struct AIPage: View {
         } header: { SectionTitle(text: "Who answers") } footer: {
             Text("Keys stay in this device’s keychain and are never synced.").font(.inter(13))
         }
+    }
+
+    // MARK: Personalities
+
+    /// Tauri's Settings, AI in Kore, Personalities (ai-personalities-section):
+    /// who the AI is in a chat. One is active; its soul and memory ride into
+    /// every chat with a cloud model.
+    @ViewBuilder private var personalities: some View {
+        Section {
+            Button { activate(nil) } label: {
+                personalityRow(name: "Plain assistant", detail: "No soul, the default memory.", active: resolvedActive == nil)
+            }
+            .accessibilityIdentifier("personality-plain")
+            ForEach(profiles, id: \.slug) { profile in
+                Button { activate(profile) } label: {
+                    personalityRow(name: profile.name, detail: "agents/\(profile.slug)", active: resolvedActive?.slug == profile.slug)
+                }
+                .contextMenu {
+                    Button { open(profile.soulPath) } label: { Label("Edit soul", image: "Pencil") }
+                    Button { open(profile.memoryPath) } label: { Label("Open memory", image: "Book") }
+                    Button(role: .destructive) { remove(profile) } label: { Label("Delete", image: "Trash") }
+                }
+                .swipeActions {
+                    Button(role: .destructive) { remove(profile) } label: { Label("Delete", image: "Trash") }
+                    Button { open(profile.soulPath) } label: { Label("Soul", image: "Pencil") }
+                }
+                .accessibilityIdentifier("personality-\(profile.slug)")
+            }
+            Button { naming = true } label: {
+                row(icon: "Plus", label: "New personality", tint: Tokens.accent)
+            }
+            .accessibilityIdentifier("personality-new")
+        } header: { SectionTitle(text: "Personalities") } footer: {
+            Text("A soul (who it is, your note) and a memory (what it learns). The active one rides into every chat. Hold one to edit its soul or memory.").font(.inter(13))
+        }
+    }
+
+    private var resolvedActive: AgentProfile? { AgentProfiles.resolve(activeSlug, in: profiles) }
+
+    private func personalityRow(name: String, detail: String, active: Bool) -> some View {
+        HStack(spacing: Tokens.space3) {
+            KoreIcon(name: "Bot", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                Text(detail).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+            }
+            Spacer(minLength: Tokens.space2)
+            if active { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
+        }
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func loadPersonalities() {
+        profiles = AgentProfiles.list(in: vaultStore.vault)
+        activeSlug = AgentProfiles.activeSlug
+    }
+
+    private func activate(_ profile: AgentProfile?) {
+        AgentProfiles.activeSlug = profile?.slug
+        activeSlug = profile?.slug
+        Haptics.selection()
+    }
+
+    private func createPersonality() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        newName = ""
+        guard !name.isEmpty, let profile = try? AgentProfiles.create(named: name, in: vaultStore.vault) else { return }
+        loadPersonalities()
+        activate(profile)
+        open(profile.soulPath)
+    }
+
+    private func remove(_ profile: AgentProfile) {
+        AgentProfiles.remove(profile, in: vaultStore.vault)
+        loadPersonalities()
+    }
+
+    /// Soul and memory are plain notes: they open in the editor.
+    private func open(_ path: String) {
+        IntentInbox.shared.openPath = path
+        closeSettings()
     }
 
     // MARK: How it works

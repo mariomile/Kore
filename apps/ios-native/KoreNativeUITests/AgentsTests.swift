@@ -82,8 +82,8 @@ final class AgentsTests: XCTestCase {
         search.buttons["Clear text"].tap()
         p(0.6)
 
-        tapRow("Other AIs")
-        XCTAssertTrue(app.navigationBars["Other AIs"].waitForExistence(timeout: 4))
+        tapRow("Connect Agents")
+        XCTAssertTrue(app.navigationBars["Connect Agents"].waitForExistence(timeout: 4))
         for name in ["Claude", "ChatGPT", "Grok"] { XCTAssertTrue(app.staticTexts[name].exists, name) }
         shot("agents")
 

@@ -46,6 +46,17 @@ struct NoteDestination: View {
             FileRoute.of(note.path).screen
         } else {
             NoteEditorScreen(note: note)
+                // Handoff: the Mac's Kore Native offers to open this note.
+                .userActivity(NoteHandoff.type) { activity in
+                    activity.title = note.title
+                    activity.userInfo = ["path": note.path]
+                    activity.isEligibleForHandoff = true
+                }
         }
     }
+}
+
+/// Handoff with the Mac (Kore Native on macOS advertises and accepts the same type).
+enum NoteHandoff {
+    static let type = "app.kore.note"
 }

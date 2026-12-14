@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-14 — 0.222.0
+
+- Shipped #1016 type saves keep option colors, unchanged save byte-identical.
+
 ## 2026-12-14 — 0.221.0
 
 - Shipped #1014 Instinct logo in Connect Agents.

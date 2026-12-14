@@ -20,6 +20,10 @@ struct NotesPage: View {
     @AppStorage("kore.mac.notesSort") private var sort = "updated"
     @State private var tagged: [NoteSummary] = []
     @State private var filter = ""
+    /// All notes' Show pill (show-menu.tsx): everything, notes, no type, a
+    /// type, or one kind of loose file.
+    @AppStorage("kore.mac.notesShow") private var show = ShowMenu.everything
+    @State private var files: [VaultFile] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,6 +53,10 @@ struct NotesPage: View {
         }
         .task(id: scope) {
             if case .tag(let tag) = scope { tagged = await store.notes(tagged: tag) }
+            if scope == .all {
+                let vault = store.vault
+                files = await Task.detached(priority: .userInitiated) { vault.files() }.value
+            }
         }
     }
 
@@ -62,6 +70,7 @@ struct NotesPage: View {
             }
             SortMenu(sort: $sort)
             Spacer(minLength: MacTokens.space2)
+            if scope == .all { ShowMenu(show: $show, files: files) }
             LayoutToggle(layout: $layout)
             if case .tag(let tag) = scope {
                 // Tauri's tag settings: give the tag properties and it becomes a type.
@@ -85,11 +94,30 @@ struct NotesPage: View {
 
     private var scoped: [NoteSummary] {
         switch scope {
-        // Tauri's All notes is every non-daily note.
-        case .all: store.notes.filter { store.daily.date(of: $0.path) == nil }
+        // Tauri's All notes is every non-daily note, and the vault's files.
+        case .all: shown
         case .folder(let folder): store.notes.filter { $0.folder == folder }
         case .type(let key): store.notes(ofType: key)
         case .tag: tagged
+        }
+    }
+
+    /// All notes through the Show pill.
+    private var shown: [NoteSummary] {
+        let notes = store.notes.filter { store.daily.date(of: $0.path) == nil }
+        let asRows = { (files: [VaultFile]) in
+            files.map { NoteSummary(path: $0.path, title: $0.name, preview: "", modified: $0.modified, folder: $0.folder) }
+        }
+        switch show {
+        case ShowMenu.notes: return notes
+        case ShowMenu.noType: return notes.filter { store.types(of: $0.path).isEmpty }
+        case let value where value.hasPrefix(ShowMenu.typePrefix):
+            let key = String(value.dropFirst(ShowMenu.typePrefix.count))
+            return notes.filter { store.noteTags[$0.path]?.contains(key) == true }
+        case let value where value.hasPrefix(ShowMenu.filePrefix):
+            let kind = String(value.dropFirst(ShowMenu.filePrefix.count))
+            return asRows(files.filter { $0.kind.rawValue == kind })
+        default: return notes + asRows(files)
         }
     }
 
@@ -177,13 +205,13 @@ struct NotesTable: View {
 }
 
 /// Tauri's `grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,11rem)_6rem]`
-/// with `gap-4 pl-12 pr-7`: the free width goes to subject and types in
-/// equal shares up to their caps, and the snippet takes what is left, so a
-/// narrow page keeps titles readable and drops the snippet first.
+/// with `gap-4`: subject and types grow to their caps (240 and 176), and the
+/// snippet takes what is left, so a narrow page keeps titles readable and
+/// drops the snippet first.
 struct NotesGrid {
-    var subject: CGFloat = 360
+    var subject: CGFloat = 240
     var snippet: CGFloat = 0
-    var types: CGFloat = 120
+    var types: CGFloat = 176
     static let updated: CGFloat = 96
     static let gap: CGFloat = 16
 
@@ -191,8 +219,8 @@ struct NotesGrid {
     init(width: CGFloat) {
         let free = max(0, width - NotesTable.inset - NotesTable.trailing - NotesGrid.updated - 3 * NotesGrid.gap)
         // Titles first: the type column keeps what its chips need.
-        types = min(free / 3, 120)
-        subject = min(free - types, 360)
+        types = min(free / 3, 176)
+        subject = min(free - types, 240)
         snippet = max(0, free - types - subject)
     }
 }
@@ -239,7 +267,7 @@ private struct NoteTableRow: View {
                 .font(MacTokens.row)
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
-                .onTapGesture { session.go(.note(note.path)) },
+                .onTapGesture { session.openPath(note.path) },
             snippet: Text(note.preview)
                 .font(MacTokens.row)
                 .foregroundStyle(MacTokens.textSecondary)
@@ -254,7 +282,7 @@ private struct NoteTableRow: View {
         // Selected and hover are tones, a pill 8 past the text (§4, §11).
         .background(RowPill(fill: selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { session.go(.note(note.path)) }
+        .onTapGesture(count: 2) { session.openPath(note.path) }
         .onTapGesture { session.previewPath = selected ? nil : note.path }
         .onHover { hovering = $0 }
         .contextMenu { NoteMenu(note: note) }
@@ -342,6 +370,70 @@ struct SortMenu: View {
     }
 }
 
+/// All notes' one Show pill (show-menu.tsx): one choice, one list.
+struct ShowMenu: View {
+    static let everything = "everything", notes = "notes", noType = "no-type"
+    static let typePrefix = "type:", filePrefix = "file:"
+    @Binding var show: String
+    let files: [VaultFile]
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let kinds = VaultFile.Kind.allCases.filter { kind in files.contains { $0.kind == kind } }
+        Menu {
+            Picker("Show", selection: $show) {
+                Label("Everything", image: KoreIcon.asset("Layers", size: 16)).tag(Self.everything)
+                Label("Notes", image: KoreIcon.asset("Note", size: 16)).tag(Self.notes)
+                Label("No type", image: KoreIcon.asset("Circle", size: 16)).tag(Self.noType)
+            }
+            .pickerStyle(.inline)
+            if !store.types.isEmpty {
+                Picker("Types", selection: $show) {
+                    ForEach(store.types, id: \.key) { type in
+                        Text(type.name).badge(store.noteCount(ofType: type.key)).tag(Self.typePrefix + type.key)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            if !kinds.isEmpty {
+                Picker("Files", selection: $show) {
+                    ForEach(kinds) { kind in
+                        Label(kind.title, image: KoreIcon.asset(kind.icon, size: 16)).tag(Self.filePrefix + kind.rawValue)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: {
+            HStack(spacing: MacTokens.space1) {
+                Text(label)
+                KoreIcon(name: "ChevronDown", size: 12)
+            }
+            .font(MacTokens.font(MacTokens.textXs, .medium))
+            .foregroundStyle(show == Self.everything ? MacTokens.textSecondary : MacTokens.text)
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: 28)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Show")
+    }
+
+    private var label: String {
+        switch show {
+        case Self.notes: return "Notes"
+        case Self.noType: return "No type"
+        case let value where value.hasPrefix(Self.typePrefix):
+            return store.type(String(value.dropFirst(Self.typePrefix.count)))?.name ?? "Show"
+        case let value where value.hasPrefix(Self.filePrefix):
+            return VaultFile.Kind(rawValue: String(value.dropFirst(Self.filePrefix.count)))?.title ?? "Show"
+        default: return "Show"
+        }
+    }
+}
+
 /// A note as a card: title and a few lines of its text, on the surface ramp.
 struct NoteCard: View {
     let note: NoteSummary
@@ -349,7 +441,7 @@ struct NoteCard: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { session.go(.note(note.path)) } label: {
+        Button { session.openPath(note.path) } label: {
             VStack(alignment: .leading, spacing: MacTokens.space2) {
                 Text(note.displayTitle)
                     .font(MacTokens.font(MacTokens.textSm, .semibold))
@@ -414,7 +506,7 @@ struct NoteMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open") { session.go(.note(note.path)) }
+        Button("Open") { session.openPath(note.path) }
         Button("Open in New Tab") { session.newTab(.note(note.path)) }
         Button("Open in New Window") { openWindow(id: "note", value: note.path) }
         Button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } }

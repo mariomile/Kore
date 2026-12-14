@@ -348,27 +348,78 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         saving += 1
         Self.saves.async {
             let started = CACurrentMediaTime()
-            let result = Result { try vault.save(text, to: path, base: was) }
+            // As Kore's note session saves: edits on other lines merge in,
+            // the same lines changed two ways ask (Vault.saveEdit).
+            let result = Result { try vault.saveEdit(text, to: path, base: was) }
             let ms = (CACurrentMediaTime() - started) * 1000
             DispatchQueue.main.async { [weak self] in
                 Perf.shared.record("save", ms: ms)
-                self?.saving -= 1
+                guard let self else { return }
+                self.saving -= 1
                 switch result {
                 case .success(.saved):
-                    self?.modified = self?.mtime()
+                    self.modified = self.mtime()
                     saved(text)
-                    self?.refreshInkSoon()
-                case .success(.conflictCopy(let name)):
-                    print("[kore-mac] conflict_copy \(name)")
-                    // Theirs stays in the note; ours is in the copy. Show theirs.
-                    self?.base = was
-                    self?.reloadFromDisk()
+                    self.refreshInkSoon()
+                case .success(.merged(let merged)):
+                    // Their lines landed beside ours. Typed since? The next
+                    // save merges again from this base; else the page takes them.
+                    self.modified = self.mtime()
+                    if self.textView?.string == text, !self.dirty {
+                        self.base = merged
+                        self.set(merged)
+                    }
+                    saved(merged)
+                case .success(.clash(let theirs)):
+                    self.modified = self.mtime()
+                    saved(text)
+                    self.clash = (base: self.clash?.base ?? was, theirs: theirs)
+                    MainActor.assumeIsolated { NoteClashes.shared.raise(path) }
                 case .failure(let error):
                     print("[kore-mac] save_error \(error.localizedDescription)")
-                    self?.base = was
-                    self?.dirty = true
+                    if self.base == text { self.base = was }
+                    self.dirty = true
                 }
             }
+        }
+    }
+
+    /// The other side of a clash and the text both started from, while the
+    /// prompt asks. This side stays saved meanwhile.
+    private var clash: (base: String, theirs: String)?
+
+    /// The prompt's answer. Keep mine: the file already holds it. Load
+    /// theirs: their text replaces this page. Keep both: the clashing lines
+    /// twice, this side's first, as sync merges them.
+    func resolveClash(_ answer: ClashAnswer) {
+        MainActor.assumeIsolated { NoteClashes.shared.settle(path) }
+        guard let clash, let view = textView else { return }
+        self.clash = nil
+        switch answer {
+        case .mine:
+            break
+        case .theirs:
+            flush()
+            let (vault, path, theirs, saved) = (vault, path, clash.theirs, onSaved)
+            saving += 1
+            Self.saves.async {
+                let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.saving -= 1
+                    guard written else { return }
+                    self.base = theirs
+                    self.modified = self.mtime()
+                    self.set(theirs)
+                    saved(theirs)
+                }
+            }
+        case .both:
+            let mine = view.string
+            let both = NoteMerge.merge(base: clash.base, ours: mine, theirs: clash.theirs, newer: .ours)
+                ?? NoteMerge.keepBoth(base: clash.base, ours: mine, theirs: clash.theirs, newer: .ours)
+            guard both != mine else { return }
+            rewrite { _ in both }
         }
     }
 
@@ -459,6 +510,7 @@ extension Notification.Name {
 final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
+    func resolveClash(_ answer: ClashAnswer) { session?.resolveClash(answer) }
 }
 
 

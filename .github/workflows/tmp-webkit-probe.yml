@@ -63,3 +63,55 @@ jobs:
           (pnpm exec vite preview --outDir node_modules/.cache/perf-base --port 5198 --strictPort --host 127.0.0.1 &)
           for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
           for round in 1 2 3; do FLAGS=base OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; for r in 1 2; do FLAGS=base TOP=10 node e2e/webkit-probe/wk-long.mjs; done
+
+  probe-linux:
+    name: webkit probe (Linux)
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.62.1-noble
+    env:
+      HOME: /root
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the bench bundle
+        working-directory: apps/desktop
+        run: pnpm exec vite build --mode bench --minify false --outDir node_modules/.cache/perf-prof
+
+      - name: Machine
+        run: nproc; grep -m1 'model name' /proc/cpuinfo; git config --global --add safe.directory '*'
+
+      - name: Probe
+        working-directory: apps/desktop
+        run: |
+          (pnpm exec vite preview --outDir node_modules/.cache/perf-prof --port 5198 --strictPort --host 127.0.0.1 &)
+          for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
+          for round in 1 2 3; do FLAGS=inflow OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; for r in 1 2; do FLAGS=inflow TOP=10 node e2e/webkit-probe/wk-long.mjs; done
+
+      - name: Base (master) build and probe, same machine
+        working-directory: apps/desktop
+        run: |
+          pkill -f "vite preview" || true
+          git config --global --add safe.directory '*'
+          git -c protocol.version=2 fetch --depth 1 https://github.com/mariomile/Kore.git abdc3fa14f1324b71550be671b9cdb3b0edd02c4
+          git checkout abdc3fa14f1324b71550be671b9cdb3b0edd02c4 -- src
+          rm -f src/editor/note-fields-plugin.ts src/editor/note-fields-plugin.test.ts
+          pnpm exec vite build --mode bench --minify false --outDir node_modules/.cache/perf-base
+          (pnpm exec vite preview --outDir node_modules/.cache/perf-base --port 5198 --strictPort --host 127.0.0.1 &)
+          for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
+          for round in 1 2 3; do FLAGS=base OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; for r in 1 2; do FLAGS=base TOP=10 node e2e/webkit-probe/wk-long.mjs; done

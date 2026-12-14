@@ -115,6 +115,22 @@ struct CollectionPage: View {
                 }
             case .grid:
                 CollectionGrid(rows: rows, properties: properties)
+            case .calendar:
+                if let field = type.properties.first(where: { $0.key == view.start && $0.type == "date" }) ?? TypeLens.dateField(type.properties) {
+                    ScrollView { CollectionCalendar(rows: rows, field: field) }
+                } else {
+                    EmptyState(icon: "Calendar", title: "No date to place notes on", detail: "Add a date field to the type first.")
+                }
+            case .timeline:
+                if let fields = TypeLens.timelineFields(type.properties, start: view.start, end: view.end) {
+                    ScrollView {
+                        CollectionTimeline(rows: rows, fields: fields, zoom: view.zoom ?? .month) { level in
+                            try? state.change { $0.zoom = level }
+                        }
+                    }
+                } else {
+                    EmptyState(icon: "TimelineView", title: "No dates to draw", detail: "Add a date field to the type first.")
+                }
             default:
                 CollectionTable(rows: rows, properties: properties,
                                 group: view.tableGroup.flatMap { key in type.properties.first { $0.key == key } },
@@ -127,6 +143,15 @@ struct CollectionPage: View {
     private func laneField(_ view: SavedView) -> SchemaProperty? {
         if let key = view.group, let property = type.properties.first(where: { $0.key == key }) { return property }
         return type.properties.first { CollectionPage.laneKinds.contains($0.type) }
+    }
+
+    /// A board needs a field to lane by, a calendar or timeline a date.
+    static func fits(_ layout: SavedView.Layout, _ properties: [SchemaProperty]) -> Bool {
+        switch layout {
+        case .board: properties.contains { laneKinds.contains($0.type) }
+        case .calendar, .timeline: properties.contains { $0.type == "date" }
+        case .table, .grid: true
+        }
     }
 
     static let laneKinds: Set<String> = ["select", "status", "multiselect", "relation", "person", "checkbox"]
@@ -191,13 +216,13 @@ private struct ViewTabs: View {
                 }
             }
             Menu {
-                ForEach([SavedView.Layout.table, .board, .grid], id: \.self) { layout in
+                ForEach(SavedView.Layout.allCases, id: \.self) { layout in
                     Button {
                         try? state.add(layout)
                     } label: {
                         Label(layout.label, image: layout.icon)
                     }
-                    .disabled(layout == .board && !type.properties.contains { CollectionPage.laneKinds.contains($0.type) })
+                    .disabled(!CollectionPage.fits(layout, type.properties))
                 }
             } label: {
                 KoreIcon(name: "Plus", size: 14).foregroundStyle(MacTokens.textMuted)
@@ -362,7 +387,7 @@ private struct CollectionTools: View {
     private func moreMenu(_ view: SavedView) -> some View {
         Menu {
             Menu("Layout") {
-                ForEach([SavedView.Layout.table, .board, .grid], id: \.self) { layout in
+                ForEach(SavedView.Layout.allCases.filter { CollectionPage.fits($0, type.properties) }, id: \.self) { layout in
                     Toggle(layout.label, isOn: Binding(get: { view.view == layout }, set: { _ in try? state.setLayout(view.id, layout) }))
                 }
             }

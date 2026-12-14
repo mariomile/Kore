@@ -24,6 +24,8 @@ struct MacTypeEditor: View {
     @State private var pickingIcon = false
     @State private var failure: String?
     @State private var loaded = false
+    /// Renamed keys some notes still hold: Save asks whether to move them.
+    @State private var pendingMoves: [KeyMove]?
 
     private var isNew: Bool { editing.tag.isEmpty }
     private var folded: String { NoteType.fold(isNew ? name.trimmingCharacters(in: .whitespaces) : editing.tag) }
@@ -45,6 +47,14 @@ struct MacTypeEditor: View {
         .frame(width: 560, height: 600)
         .background(MacTokens.surface)
         .onAppear(perform: load)
+        .confirmationDialog("Move the stored values?", isPresented: Binding(get: { pendingMoves != nil }, set: { if !$0 { pendingMoves = nil } }), titleVisibility: .visible) {
+            Button("Save and move values") { let moves = pendingMoves ?? []; pendingMoves = nil; perform(moves) }
+            Button("Save without moving") { pendingMoves = nil; perform([]) }
+            Button("Back", role: .cancel) { pendingMoves = nil }
+        } message: {
+            Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
+                + ". Move the stored values to the new name, or keep them under the old one?")
+        }
     }
 
     // MARK: Pieces
@@ -246,15 +256,33 @@ struct MacTypeEditor: View {
         draft.properties.swapAt(from, to)
     }
 
+    /// Saves, or first asks what to do with values under renamed keys
+    /// (Tauri's planPropertyRenames).
     private func save() {
         guard canSave else { return }
+        let renames = draft.properties.compactMap { p in p.storedKey.flatMap { $0 != p.key ? (from: $0, to: p.key) : nil } }
+        let moves = store.vault.keyMoves(renames, among: store.notes.map(\.path))
+        guard moves.isEmpty else { pendingMoves = moves; return }
+        perform([])
+    }
+
+    /// Writes the definition, moves the chosen values to their new keys, then
+    /// carries renamed options onto the type's notes (Tauri's performSave).
+    private func perform(_ moves: [KeyMove]) {
         var definition = draft
         if isNew {
             definition.tag = folded
             if store.vault.typeDefinition(folded).needsConversion { definition.needsConversion = true }
         }
         do {
-            try store.vault.save(definition)
+            let vault = store.vault
+            try vault.save(definition)
+            store.noteChangedOnDisk(definition.path)
+            var written = try vault.moveValues(moves)
+            let options = definition.properties.map { p in OptionRenames(key: p.key, renames: p.optionRenames.map { OptionRename(from: $0.from, to: $0.to) }) }
+                .filter { !$0.renames.isEmpty }
+            written += try vault.renameOptions(options, ofType: definition.tag, among: store.notes.map(\.path))
+            for path in Set(written) { store.noteChangedOnDisk(path) }
             Task { await store.reloadTypes() }
             dismiss()
             if isNew { session.go(.type(folded)) }
@@ -341,7 +369,7 @@ private struct PropertyRow: View {
 
     private var options: some View {
         HStack(spacing: MacTokens.space1) {
-            ForEach(property.options, id: \.self) { option in
+            ForEach(Array(property.options.enumerated()), id: \.offset) { index, option in
                 let color = OptionColor.of(option, colors: property.colors)
                 HStack(spacing: 2) {
                     Menu {
@@ -352,13 +380,20 @@ private struct PropertyRow: View {
                             Divider()
                             Button("Automatic") { property.colors[option] = nil }
                         }
+                        Divider()
+                        Button("Rename…") {
+                            guard let next = FileActions.ask("Rename option", message: "Notes of this type that hold \u{201C}\(option)\u{201D} follow on Save.", initial: option, ok: "Rename")?
+                                .trimmingCharacters(in: .whitespaces), !next.isEmpty, next != option else { return }
+                            if let c = property.colors.removeValue(forKey: option) { property.colors[next] = c }
+                            property.renameOption(at: index, to: next)
+                        }
                     } label: {
                         Text(option).font(MacTokens.meta).foregroundStyle(MacTokens.optionInk(color))
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     .help("Color")
                     Button {
-                        property.options.removeAll { $0 == option }
+                        property.removeOption(at: index)
                         property.colors[option] = nil
                     } label: {
                         KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.optionInk(color))
@@ -375,7 +410,7 @@ private struct PropertyRow: View {
                 .frame(width: 100)
                 .onSubmit {
                     let option = newOption.trimmingCharacters(in: .whitespaces)
-                    if !option.isEmpty, !property.options.contains(option) { property.options.append(option) }
+                    if !option.isEmpty, !property.options.contains(option) { property.addOption(option) }
                     newOption = ""
                 }
             Spacer(minLength: 0)

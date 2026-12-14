@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@prosekit/pm/state'
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@prosekit/pm/state'
 import { ReplaceStep } from '@prosekit/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
 import { displayNoteTitle, foldKey } from '@kore/core'
@@ -33,7 +33,8 @@ interface InlineTitleState {
 
 const inlineTitleKey = new PluginKey<InlineTitleState>('kore-inline-title')
 
-function isBlankParagraph(node: ProseMirrorNode): boolean {
+/** A paragraph of whitespace only: a blank line, not content. */
+export function isBlankParagraph(node: ProseMirrorNode): boolean {
   if (node.type.name !== 'paragraph') {
     return false
   }
@@ -124,6 +125,12 @@ function replacesWholeDoc(tr: Transaction): boolean {
   return tr.steps.some(
     (step) => step instanceof ReplaceStep && step.from === 0 && step.to === tr.before.content.size,
   )
+}
+
+/** Whether the note's name is drawn as its title at the top. */
+export function inlineTitleShown(state: EditorState): boolean {
+  const decorations = inlineTitleKey.getState(state)?.decorations
+  return decorations !== undefined && decorations !== DecorationSet.empty
 }
 
 /** Judge the title line afresh against the host's current name. */

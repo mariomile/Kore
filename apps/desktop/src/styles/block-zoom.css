@@ -9,7 +9,7 @@
 
 /* The note's properties belong to its title, which the zoom hides: without
    this their slot keeps its divider at the top of the zoomed page. */
-.meowdown:has(> .kore-zoomed) > .kore-note-properties-slot {
+.kore-editor.kore-zoomed > .kore-note-properties-slot {
   display: none;
 }
 

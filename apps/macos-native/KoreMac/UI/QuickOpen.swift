@@ -66,9 +66,9 @@ struct QuickOpen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    Text(commandMode ? "COMMANDS" : query.isEmpty ? "RECENT" : "NOTES")
-                        .font(MacTokens.font(MacTokens.text2xs, .medium))
-                        .foregroundStyle(MacTokens.textMuted)
+                    Text(commandMode ? "Commands" : query.isEmpty ? "Recent" : "Notes")
+                        .font(MacTokens.secondary)
+                        .foregroundStyle(MacTokens.textSecondary)
                         .padding(.horizontal, MacTokens.space3)
                         .padding(.top, MacTokens.space3)
                         .padding(.bottom, MacTokens.space1)
@@ -202,25 +202,25 @@ private struct QuickRow: View {
             switch row {
             case .note(let note):
                 KoreIcon(name: note.displayTitle == note.title ? "Note" : "CalendarDays", size: 16)
-                    .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
-                Text(Self.title(note)).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(Self.title(note)).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
             case .create(let title):
                 KoreIcon(name: "NotePlus", size: 16).foregroundStyle(MacTokens.accent)
-                Text("Create “\(title)”").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Text("Create “\(title)”").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
             case .command(let command):
                 KoreIcon(name: command.icon, size: 16)
-                    .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
-                Text(command.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
+                Text(command.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, MacTokens.space3)
-        .frame(height: 32)
+        .frame(height: MacTokens.rowSingle + MacTokens.space1)
         .background {
             if selected {
-                RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.accentSoft)
+                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceActive)
                     .matchedGeometryEffect(id: "selection", in: selection)
             }
         }

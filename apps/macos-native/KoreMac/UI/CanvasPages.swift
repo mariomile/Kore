@@ -29,8 +29,8 @@ struct CanvasesPage: View {
                     Button { withAnimation(MacTokens.swift) { showsArchived.toggle() } } label: {
                         HStack(spacing: MacTokens.space2) {
                             KoreIcon(name: showsArchived ? "ChevronDown" : "ChevronRight", size: 14)
-                            Text("Archived").font(MacTokens.font(MacTokens.textSm, .medium))
-                            Text("\(archived.count)").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                            Text("Archived").font(MacTokens.row)
+                            Text("\(archived.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                         }
                         .foregroundStyle(MacTokens.textSecondary)
                     }
@@ -88,7 +88,7 @@ private struct NewCanvasCard: View {
                     }
                     .padding(6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("New canvas").font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    Text("New canvas").font(MacTokens.row).foregroundStyle(MacTokens.text)
                     Text("Blank board").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                 }
                 .padding(.horizontal, 14)
@@ -129,7 +129,7 @@ private struct CanvasTile: View {
                     .padding(6)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CanvasDocument.displayName(entry.path))
-                        .font(MacTokens.font(MacTokens.textSm, .semibold))
+                        .font(MacTokens.row)
                         .foregroundStyle(MacTokens.text)
                         .lineLimit(1)
                     HStack(spacing: MacTokens.space1) {
@@ -471,7 +471,7 @@ private struct CanvasCardView: View {
         case .text(let text):
             if editing {
                 TextEditor(text: $draft)
-                    .font(MacTokens.font(MacTokens.textSm))
+                    .font(MacTokens.row)
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -490,7 +490,7 @@ private struct CanvasCardView: View {
                     HStack(spacing: 6) {
                         KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textMuted)
                         Text(((file as NSString).lastPathComponent as NSString).deletingPathExtension)
-                            .font(MacTokens.font(MacTokens.textSm, .semibold))
+                            .font(MacTokens.row)
                             .foregroundStyle(MacTokens.text)
                             .lineLimit(1)
                     }
@@ -512,7 +512,7 @@ private struct CanvasCardView: View {
                     KoreIcon(name: "Paperclip", size: 16).foregroundStyle(MacTokens.textMuted)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CanvasDocument.isCanvas(file) ? CanvasDocument.displayName(file) : (file as NSString).lastPathComponent)
-                            .font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+                            .font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                         Text(CanvasDocument.isCanvas(file) ? "Canvas" : file).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                     }
                 }
@@ -523,7 +523,7 @@ private struct CanvasCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     KoreIcon(name: "Link", size: 14).foregroundStyle(MacTokens.textMuted)
-                    Text(URL(string: url)?.host() ?? url).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+                    Text(URL(string: url)?.host() ?? url).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 }
                 Text(url).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
             }

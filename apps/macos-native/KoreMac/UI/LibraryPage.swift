@@ -220,7 +220,7 @@ struct LibraryFilePage: View {
                 switch text {
                 case .none: EmptyView()
                 case .some(.none):
-                    Text("This file couldn’t be read.").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.destructive)
+                    Text("This file couldn’t be read.").font(MacTokens.row).foregroundStyle(MacTokens.destructive)
                 case .some(.some(let source)):
                     let (yaml, body) = NoteText.splitFrontmatter(source)
                     if let yaml, !yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

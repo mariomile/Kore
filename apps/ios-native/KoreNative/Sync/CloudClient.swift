@@ -246,6 +246,19 @@ struct CloudClient: Sendable {
         return (info.version, info.files == true)
     }
 
+    /// Takes this device off Kore Cloud's list (`DELETE /devices/<its own id>`,
+    /// Worker 0.8.8: 204, or 403 for any other id). Best effort and short:
+    /// the status, or nil when nothing answered in time.
+    func revokeSelf(timeout: TimeInterval = 4) async -> Int? {
+        let id = access.deviceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? access.deviceId
+        guard let url = URL(string: access.url + "/devices/" + id) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(access.key)", forHTTPHeaderField: "authorization")
+        request.setValue(Self.clientName, forHTTPHeaderField: "x-kore-client")
+        return try? await Self.send(request, host: access.host).1.statusCode
+    }
+
     func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
         var request = URLRequest(url: URL(string: access.url + path)!)
         request.httpMethod = method
@@ -281,10 +294,26 @@ struct CloudClient: Sendable {
     /// (the Mac's QR code), also as `korenative://pair?…`. Only https
     /// Workers, except a `wrangler dev` Worker on this machine in debug builds.
     static func parsePairingLink(_ raw: String) -> (url: String, code: String)? {
-        guard let link = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+        // Pasted from a message or a note, the link can sit inside other
+        // text, in quotes or angle brackets, or wrapped over several lines:
+        // from its start, join the pieces after it until they make a link.
+        let lower = raw.lowercased()
+        guard let start = ["kore://", "korenative://"].compactMap({ lower.range(of: $0)?.lowerBound }).min() else { return nil }
+        let pieces = raw[start...].split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        var joined = ""
+        for piece in pieces.prefix(8) {
+            joined += piece
+            let trimmed = joined.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’<>()[]{}.,;:!?"))
+            if let found = parseExactPairingLink(trimmed) { return found }
+        }
+        return nil
+    }
+
+    private static func parseExactPairingLink(_ raw: String) -> (url: String, code: String)? {
+        guard let link = URLComponents(string: raw),
               ["kore", "korenative"].contains(link.scheme?.lowercased() ?? ""), link.host?.lowercased() == "pair",
               let url = link.queryItems?.first(where: { $0.name == "url" })?.value,
-              let code = link.queryItems?.first(where: { $0.name == "code" })?.value,
+              let code = link.queryItems?.first(where: { $0.name == "code" })?.value?.lowercased(),
               code.range(of: "^[0-9a-f]{16,128}$", options: .regularExpression) != nil,
               let worker = URLComponents(string: url), let host = worker.host,
               worker.user == nil, worker.password == nil else { return nil }

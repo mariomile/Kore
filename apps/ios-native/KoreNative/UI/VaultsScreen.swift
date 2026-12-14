@@ -10,6 +10,7 @@ struct VaultsScreen: View {
     @State private var pending: String?
     @State private var error: String?
     @State private var creating: VaultEntry.Storage?
+    @State private var picking = false
     /// With Kore Cloud on, iCloud vaults are listed but closed (VaultSession refuses them too).
     @State private var cloudOn = KoreCloudSync.isOn
 
@@ -53,6 +54,23 @@ struct VaultsScreen: View {
             }
             .listRowSeparator(.hidden)
 
+            Section {
+                ForEach(storage.picked) { row($0) }
+                Button { picking = true } label: {
+                    Label { Text("Open a folder").foregroundStyle(Color(token: Tokens.accent)) } icon: {
+                        KoreIcon(name: "FolderOpen", size: 20).foregroundStyle(Color(token: Tokens.accent))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .disabled(busy)
+                .accessibilityIdentifier("open-folder-vault")
+            } header: { SectionTitle(text: "Files") } footer: {
+                Text(cloudOn ? "Any folder in Files works as a vault, as it is. With Kore Cloud on, a folder in iCloud Drive can't be used." : "Any folder in Files works as a vault, as it is: On My iPhone, a drive, or another app's storage.")
+                    .font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+
             if let error {
                 Section { VaultNotice(tone: .error, error).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
                     .listRowSeparator(.hidden)
@@ -65,6 +83,13 @@ struct VaultsScreen: View {
         .task { await session.refreshStorage() }
         .sheet(item: $creating) { kind in
             NewVaultSheet(storage: kind)
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            guard case let .success(url) = result else { return }
+            error = nil
+            Task {
+                do { try await session.openFolder(url) } catch { self.error = error.localizedDescription }
+            }
         }
         .accessibilityIdentifier("vaults")
     }

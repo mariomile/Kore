@@ -84,7 +84,7 @@ final class SyncTests: XCTestCase {
 
     /// Connects `mario-test/notes` with a pasted token and waits for the first sync.
     private func connect(shots: Bool) {
-        app.buttons["Connect GitHub"].firstMatch.tap()
+        app.buttons["sync-with-github"].firstMatch.tap()
         let existing = app.buttons["Use an existing repository"]
         XCTAssertTrue(existing.waitForExistence(timeout: 5))
         existing.tap()
@@ -131,7 +131,7 @@ final class SyncTests: XCTestCase {
         shot("7-confirm")
         app.buttons["Disconnect"].firstMatch.tap()
         wait(1.5)
-        XCTAssertTrue(app.buttons["Connect GitHub"].firstMatch.waitForExistence(timeout: 5))
+        headline(is: "Sync is off", timeout: 10)
         shot("8-disconnected")
     }
 

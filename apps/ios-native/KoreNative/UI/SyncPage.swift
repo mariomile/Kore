@@ -16,35 +16,36 @@ struct SyncPage: View {
     @State private var moving = false
 
     @State private var fleet: CloudDevices?
-    @State private var typed = ""
-    @State private var connecting = false
     @State private var error: String?
-    @State private var scanning = false
     @State private var connectingGitHub = false
     @State private var confirmCloudDisconnect = false
     @State private var confirmCloudDeletions = false
     @State private var confirmGitHubDeletions = false
     @State private var confirmGitHubDisconnect = false
-
-    private static let cloudAnchor = "kore-cloud", githubAnchor = "github"
+    @State private var joining: JoinStart?
+    @State private var switching: Method?
+    /// The method a new one takes over from once it connects.
+    @State private var replacing: Method?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                PageIntro(page: .sync)
-                Section { hero }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
-                Section {
-                    tiles { method in
-                        withAnimation { proxy.scrollTo(method == .github ? Self.githubAnchor : Self.cloudAnchor, anchor: .top) }
-                    }
+        List {
+            PageIntro(page: .sync)
+            Section { hero }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
+            // The cards are the way in: tap one and its own steps open.
+            Section {
+                tiles(pick: pick)
                     // The tiles span the card's width; the label stays on the content edge.
                     .listRowInsets(EdgeInsets())
-                } header: { SectionTitle(text: "Sync with") }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            } header: { SectionTitle(text: "Sync with") } footer: {
+                if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.").font(.inter(13)) }
+            }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            switch primary {
+            case .koreCloud:
                 if let fleet {
                     Section {
                         ForEach(fleet.devices) { device in deviceRow(device) }
@@ -52,37 +53,41 @@ struct SyncPage: View {
                     } header: { SectionTitle(text: "Devices") } footer: {
                         Text("Add an iPhone from Kore on your Mac.").font(.inter(13))
                     }
+                    .listRowSeparator(.hidden)
                 }
-                Section {
-                    if cloud.connected { cloudConnected } else { cloudNotConnected }
-                } header: { SectionTitle(text: "Kore Cloud") } footer: { cloudFooter }
-                    .id(Self.cloudAnchor)
+                Section { cloudConnected } header: { SectionTitle(text: "Kore Cloud") } footer: { cloudFooter }
                     .listRowSeparator(.hidden)
-                Section {
-                    githubRows
-                } header: { SectionTitle(text: "GitHub") } footer: { githubFooter }
-                    .id(Self.githubAnchor)
+            case .github:
+                Section { githubRows } header: { SectionTitle(text: "GitHub") } footer: { githubFooter }
                     .listRowSeparator(.hidden)
+            default:
+                EmptyView()
             }
-            .listSectionSeparator(.hidden)
-            .listRowSeparator(.hidden)
-            .font(.inter(15))
-            .koreList()
         }
+        .listSectionSeparator(.hidden)
+        .listRowSeparator(.hidden)
+        .font(.inter(15))
+        .koreList()
         .navigationTitle("Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $scanning) {
-            CodeScanner { found in
-                scanning = false
-                Task { await connect(found) }
-            }
-            .ignoresSafeArea()
+        .sheet(item: $joining) { start in
+            KoreCloudJoinSheet(start: start) { joining = nil }
         }
         .sheet(isPresented: $connectingGitHub) {
             ConnectGitHubSheet(github: github, resume: github.linkedRepo) { connectingGitHub = false }
         }
+        .confirmationDialog(switchTitle, isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } }), titleVisibility: .visible) {
+            Button("Switch") { if let to = switching { open(to, replacing: primary) } }
+        } message: { Text(switchMessage) }
         .task {
-            if let link, !cloud.connected { await connect(link) }
+            if let link, !cloud.connected { joining = JoinStart(link: link) }
+        }
+        // The method that just connected takes over from the one it replaces.
+        .onChange(of: cloud.connected) { _, on in
+            if on, replacing == .github { github.disconnect(); replacing = nil }
+        }
+        .onChange(of: github.connected) { _, on in
+            if on, replacing == .koreCloud { cloud.disconnect(); replacing = nil }
         }
         // The devices and the space: again after each sync (it moves them) and
         // every thirty seconds while the page is open.
@@ -93,6 +98,27 @@ struct SyncPage: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+    }
+
+    /// A tap on a card: the one already on does nothing, another asks first.
+    private func pick(_ method: Method) {
+        guard method != primary, method != .icloud else { return }
+        if primary == nil { open(method, replacing: nil) } else { switching = method }
+    }
+
+    private func open(_ method: Method, replacing: Method?) {
+        self.replacing = replacing
+        switch method {
+        case .koreCloud: joining = JoinStart(link: nil)
+        case .github: connectingGitHub = true
+        case .icloud: break
+        }
+    }
+
+    private var switchTitle: String { switching.map { "Sync with \(name($0)) instead?" } ?? "" }
+    private var switchMessage: String {
+        guard let primary else { return "" }
+        return "\(name(primary)) stops syncing this vault once \(switching.map(name) ?? "") is connected. Your notes stay on this iPhone."
     }
 
     // MARK: Which way carries the vault
@@ -212,7 +238,7 @@ struct SyncPage: View {
         HStack(alignment: .top, spacing: Tokens.space2) {
             tile(.koreCloud, note: "Instant", icon: "Cloud", pick: pick)
             tile(.github, note: "Your own repo", icon: "GithubMark", pick: pick)
-            tile(.icloud, note: "Apple only", icon: "ICloudMark", pick: pick)
+            tile(.icloud, note: cloud.connected ? "Off with Kore Cloud" : "Apple only", icon: "ICloudMark", pick: pick)
         }
         .padding(.bottom, Tokens.space2)
     }
@@ -256,6 +282,7 @@ struct SyncPage: View {
         .disabled(!enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name(method)), \(active ? "on" : note)")
+        .accessibilityIdentifier("sync-with-\(method)")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -305,48 +332,14 @@ struct SyncPage: View {
         }
     }
 
-    @ViewBuilder private var cloudNotConnected: some View {
-        if DataScannerViewController.isSupported {
-            actionRow("Scan the code on your Mac", icon: "Locate") { scanning = true }
-        }
-        actionRow("Paste link", icon: "Link") {
-            Task { await connect(UIPasteboard.general.string ?? "") }
-        }
-        TextField("kore://pair?…", text: $typed)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .keyboardType(.URL)
-            .submitLabel(.go)
-            .onSubmit { Task { await connect(typed) } }
-            .frame(minHeight: 44)
-    }
-
     @ViewBuilder private var cloudFooter: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if connecting {
-                HStack(spacing: Tokens.space2) { ProgressView(); Text("Connecting…") }
-            } else if let error {
+            if let error {
                 Text(error).foregroundStyle(Color(token: Tokens.destructive))
             }
-            if cloud.connected {
-                Text("Private notes and hidden folders stay on this iPhone. Attachments sync too once files are on in your Kore Cloud; one over 95 MB stays here.")
-            } else {
-                Text("On your Mac: Settings, Sync, Add iPhone. The code works once, for ten minutes. Private notes never leave this iPhone.")
-            }
+            Text("Private notes and hidden folders stay on this iPhone. Attachments sync too once files are on in your Kore Cloud; one over 95 MB stays here.")
         }
         .font(.inter(13))
-    }
-
-    private func connect(_ link: String) async {
-        error = nil
-        connecting = true
-        defer { connecting = false }
-        do {
-            try await session.connectCloud(link: link)
-            typed = ""
-        } catch {
-            self.error = error.localizedDescription
-        }
     }
 
     // MARK: GitHub
@@ -657,7 +650,7 @@ struct ConnectGitHubSheet: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space1, bottom: 0, trailing: Tokens.space1))
+                .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
                 switch wizard.step {
                 case .repo: repoStep
                 case .auth: authStep
@@ -974,5 +967,214 @@ struct ConnectGitHubSheet: View {
                 Section { secondary("Change repository") { wizard.backToRepo() } }.listRowBackground(Color.clear)
             }
         }
+    }
+}
+
+// MARK: - Joining Kore Cloud
+
+/// What opened the join steps: a pairing link that opened the app, or a tap
+/// on the Kore Cloud card.
+struct JoinStart: Identifiable {
+    let link: String?
+    let id = UUID()
+}
+
+/// Joining Kore Cloud, one step at a time (`KoreCloudPairing`): scan the
+/// Mac's code or paste its link, connecting, the first notes coming in, done.
+struct KoreCloudJoinSheet: View {
+    let start: JoinStart
+    let onDone: () -> Void
+
+    private enum Step: Equatable { case pick, connecting, pulling, done }
+
+    @Environment(KoreCloudSync.self) private var cloud
+    @Environment(VaultSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var step = Step.pick
+    @State private var typed = ""
+    @State private var error: String?
+    @State private var scanning = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(description).font(.inter(14)).foregroundStyle(Color(token: Tokens.textSecondary))
+                        .accessibilityIdentifier("join-description")
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
+                switch step {
+                case .pick: pickStep
+                case .connecting, .pulling: progressStep
+                case .done: doneStep
+                }
+            }
+            .listRowSeparator(.hidden)
+            .font(.inter(15))
+            .koreList()
+            .navigationTitle("Connect to Kore Cloud")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { finish() } label: { Label("Done", image: "Close") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .sheet(isPresented: $scanning) {
+            CodeScanner { found in
+                scanning = false
+                Task { await connect(found) }
+            }
+            .ignoresSafeArea()
+        }
+        .task { if let link = start.link { await connect(link) } }
+        // The first pull is over once Kore Cloud reports anything but syncing.
+        .onChange(of: cloud.status) { _, status in
+            guard step == .pulling else { return }
+            if case .synced = status { step = .done }
+            if case let .failed(message) = status { error = message; step = .done }
+            if case let .offline(message) = status { error = message; step = .done }
+            if case .paused = status { step = .done }
+        }
+    }
+
+    private var description: String {
+        switch step {
+        case .pick: "On your Mac: Settings, Sync, Add iPhone. Scan the code it shows, or paste the link it copies. The code works once, for ten minutes."
+        case .connecting: "Connecting to your Kore Cloud…"
+        case .pulling: "Bringing in your notes. You can close this: it carries on."
+        case .done: error == nil ? "This iPhone keeps the vault in sync with your Mac and your agents, the moment anything changes." : "Connected. Kore Cloud will try again on its own."
+        }
+    }
+
+    @ViewBuilder private var pickStep: some View {
+        if DataScannerViewController.isSupported {
+            Section {
+                Button { scanning = true } label: {
+                    HStack(spacing: Tokens.space3) {
+                        KoreIcon(name: "Locate", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                        Text("Scan the code on your Mac").foregroundStyle(Color(token: Tokens.text))
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("join-scan")
+            }
+        }
+        Section {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: "Link", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                TextField("Link from your Mac", text: $typed)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.go)
+                    .onSubmit { Task { await connect(typed) } }
+                    .accessibilityIdentifier("pairing-link")
+                Button {
+                    Task { await connect(typed.isEmpty ? Self.pasted : typed) }
+                } label: {
+                    Text(typed.isEmpty ? "Paste" : "Connect")
+                        .font(.inter(15, .medium))
+                        .foregroundStyle(Color(token: Tokens.accentSoftText))
+                        .padding(.horizontal, Tokens.space4)
+                        .frame(minHeight: 36)
+                        .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("pairing-paste")
+            }
+            .frame(minHeight: 44)
+        } footer: {
+            VStack(alignment: .leading, spacing: Tokens.space2) {
+                if let error {
+                    Text(error).foregroundStyle(Color(token: Tokens.destructive)).accessibilityIdentifier("join-error")
+                }
+                Text("Where a note differs, Kore Cloud's version is kept and this copy moves to the trash, so nothing is lost. Private notes never leave this iPhone.")
+            }
+            .font(.inter(13))
+        }
+    }
+
+    private var progressStep: some View {
+        Section {
+            HStack(spacing: Tokens.space3) {
+                ProgressView()
+                Text(step == .connecting ? "Connecting…" : "\(cloud.notesInSync.formatted()) notes in sync")
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("join-progress")
+                Spacer()
+            }
+            .frame(minHeight: 44)
+        }
+    }
+
+    private var doneStep: some View {
+        Group {
+            Section {
+                HStack(spacing: Tokens.space3) {
+                    ZStack {
+                        Circle().fill(Color(token: error == nil ? Tokens.accentSoft : Tokens.surfaceActive))
+                        KoreIcon(name: error == nil ? "Check" : "CloudOff", size: 20)
+                            .foregroundStyle(Color(token: error == nil ? Tokens.accentSoftText : Tokens.textSecondary))
+                    }
+                    .frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Kore Cloud is on").font(.inter(15, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                        Text(error ?? "\(cloud.notesInSync.formatted()) notes in sync")
+                            .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 56)
+                .accessibilityIdentifier("join-done")
+            }
+            Section {
+                Button { finish() } label: {
+                    Text("Done")
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(Color(token: Tokens.textOnAccent))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(Capsule().fill(Color(token: Tokens.accentFill)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle())
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .accessibilityIdentifier("join-finish")
+            }
+        }
+    }
+
+    /// The clipboard as text: a link copied on the Mac can arrive as a URL
+    /// item with no plain text.
+    private static var pasted: String {
+        UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString ?? ""
+    }
+
+    private func connect(_ link: String) async {
+        guard step == .pick else { return }
+        error = nil
+        step = .connecting
+        do {
+            try await session.connectCloud(link: link)
+            typed = ""
+            if case .synced = cloud.status { step = .done } else { step = .pulling }
+        } catch {
+            self.error = error.localizedDescription
+            step = .pick
+        }
+    }
+
+    private func finish() {
+        onDone()
+        dismiss()
     }
 }

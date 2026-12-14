@@ -1,0 +1,273 @@
+import Network
+import XCTest
+@testable import Kore_Native
+
+/// A Kore Cloud Worker over real HTTP on this machine (never a real one):
+/// enough of `/devices` and `/sync` for a phone to pair, pull its first
+/// notes and leave. `selfRevoke` is Worker 0.8.8, where a device may delete
+/// its own id; off, it answers 401 as older Workers do.
+final class FakeWorker: @unchecked Sendable {
+    struct Device { let id: String; let name: String; let kind: String; let key: String }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "fake-worker")
+    private let lock = NSLock()
+    private var _devices: [Device] = []
+    private var codes: Set<String> = []
+    private var _pushed: [(path: String, deleted: Bool)] = []
+    /// Every write a device pushed, and whether it was a deletion.
+    var pushed: [(path: String, deleted: Bool)] { lock.withLock { _pushed } }
+    let selfRevoke: Bool
+    /// The notes a first pull brings down.
+    let notes: [String: String]
+
+    init(selfRevoke: Bool, notes: [String: String] = ["Welcome from the Mac.md": "# Welcome\n\nWritten on the Mac.\n"]) throws {
+        self.selfRevoke = selfRevoke
+        self.notes = notes
+        listener = try NWListener(using: .tcp, on: .any)
+    }
+
+    var devices: [Device] { lock.withLock { _devices } }
+
+    /// Starts listening on 127.0.0.1; answers the Worker's base URL.
+    func start() async throws -> String {
+        listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
+        let ready = AsyncStream<UInt16> { continuation in
+            listener.stateUpdateHandler = { [weak self] state in
+                if case .ready = state, let port = self?.listener.port?.rawValue { continuation.yield(port); continuation.finish() }
+            }
+        }
+        listener.start(queue: queue)
+        for await port in ready { return "http://127.0.0.1:\(port)" }
+        throw URLError(.cannotConnectToHost)
+    }
+
+    func stop() { listener.cancel() }
+
+    /// A fresh pairing code, as `POST /devices/pair` makes one: 24 random bytes in hex.
+    func startPairing() -> String {
+        let code = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+        lock.withLock { _ = codes.insert(code) }
+        return code
+    }
+
+    // MARK: HTTP
+
+    private func serve(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        receive(connection, buffer: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, done, error in
+            guard let self else { return }
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            if let request = Self.parse(buffer) {
+                let (status, body) = self.answer(request)
+                var head = "HTTP/1.1 \(status) X\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
+                if !body.isEmpty { head += "Content-Type: application/json\r\n" }
+                connection.send(content: Data((head + "\r\n").utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+            } else if done || error != nil {
+                connection.cancel()
+            } else {
+                self.receive(connection, buffer: buffer)
+            }
+        }
+    }
+
+    private struct Request { let method: String; let path: String; let headers: [String: String]; let body: Data }
+
+    private static func parse(_ data: Data) -> Request? {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let head = String(decoding: data[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let start = head[0].split(separator: " ")
+        guard start.count >= 2 else { return nil }
+        var headers: [String: String] = [:]
+        for line in head.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        let length = Int(headers["content-length"] ?? "0") ?? 0
+        let body = data[end.upperBound...]
+        guard body.count >= length else { return nil }
+        return Request(method: String(start[0]), path: String(start[1]), headers: headers, body: Data(body.prefix(length)))
+    }
+
+    private func json(_ value: Any) -> Data { (try? JSONSerialization.data(withJSONObject: value)) ?? Data() }
+
+    private func answer(_ request: Request) -> (Int, Data) {
+        let key = request.headers["authorization"].map { String($0.dropFirst("Bearer ".count)) }
+        let caller = lock.withLock { _devices.first { $0.key == key } }
+        let path = request.path.split(separator: "?").first.map(String.init) ?? request.path
+        switch (request.method, path) {
+        case ("POST", "/devices/claim"):
+            let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+            guard let code = body?["code"] as? String, let name = body?["name"] as? String, let kind = body?["kind"] as? String else { return (400, Data()) }
+            guard lock.withLock({ codes.remove(code) }) != nil else { return (410, json(["error": "this code expired or was already used"])) }
+            let device = Device(id: UUID().uuidString.lowercased(), name: name, kind: kind, key: UUID().uuidString + UUID().uuidString)
+            lock.withLock { _devices.append(device) }
+            return (200, json(["device": ["id": device.id, "name": device.name], "key": device.key]))
+        case ("GET", "/info"):
+            return (200, json(["version": selfRevoke ? "0.8.8" : "0.8.7"]))
+        case _ where caller == nil:
+            return (401, json(["error": "unauthorized"]))
+        case ("GET", "/devices"):
+            let list = devices.map { ["id": $0.id, "name": $0.name, "kind": $0.kind, "createdAt": "2026-12-13T00:00:00Z", "lastSeenAt": "2026-12-13T00:00:00Z"] }
+            return (200, json(["devices": list, "storage": NSNull(), "files": NSNull()]))
+        case ("GET", "/sync/changes"):
+            let since = Int(request.path.components(separatedBy: "since=").last?.split(separator: "&").first ?? "0") ?? 0
+            let rows = notes.keys.sorted().enumerated().map { ($0.offset + 1, $0.element) }.filter { $0.0 > since }
+            let changes = rows.map { ["path": $0.1, "source": notes[$0.1]!, "version": 1, "seq": $0.0] as [String: Any] }
+            return (200, json(["changes": changes, "cursor": rows.last?.0 ?? since, "more": false]))
+        case ("POST", "/sync/push"):
+            let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+            let writes = body?["writes"] as? [[String: Any]] ?? []
+            lock.withLock { _pushed += writes.map { (path: $0["path"] as? String ?? "", deleted: $0["source"] is NSNull) } }
+            return (200, json(["results": writes.map { _ in ["status": "ok", "version": 1] }]))
+        case ("DELETE", _) where path.hasPrefix("/devices/"):
+            guard selfRevoke else { return (401, json(["error": "unauthorized"])) }
+            let id = String(path.dropFirst("/devices/".count)).removingPercentEncoding ?? ""
+            guard id == caller?.id else { return (403, json(["error": "forbidden"])) }
+            lock.withLock { _devices.removeAll { $0.id == id } }
+            return (204, Data())
+        default:
+            return (404, json(["error": "not found"]))
+        }
+    }
+}
+
+/// Pairing as Mario does it: the Mac's Add iPhone copies a link, Native takes
+/// it, joins, pulls its first notes, and on Disconnect leaves Kore Cloud's list.
+@MainActor
+final class PairingFlowTests: XCTestCase {
+    private let code = String(repeating: "0a1b2c3d", count: 6)
+
+    /// The link exactly as Tauri master makes it (`pairingLink`:
+    /// `kore://pair?` + URLSearchParams, which form-encodes the URL).
+    private func tauriLink(url: String, code: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "*-._")
+        let encoded = url.addingPercentEncoding(withAllowedCharacters: allowed)!
+        return "kore://pair?url=\(encoded)&code=\(code)"
+    }
+
+    func testEveryFormOfThePairingLinkParses() {
+        let worker = "https://kore-cloud.example.workers.dev"
+        let link = tauriLink(url: worker, code: code)
+        let forms = [
+            link,
+            "kore://pair?url=\(worker)&code=\(code)", // the URL left unencoded
+            "korenative://pair?url=\(worker)&code=\(code)", // Native's own scheme
+            "  \(link)\n", // whitespace around it
+            "Open this on your iPhone: \(link) (works once, for ten minutes).", // inside text
+            "<\(link)>", // in angle brackets, as some mail apps paste it
+            "“\(link)”", // in smart quotes
+            String(link.prefix(40)) + "\n" + String(link.dropFirst(40)), // wrapped over two lines
+            link.replacingOccurrences(of: code, with: code.uppercased()), // an upper-case code
+        ]
+        for form in forms {
+            let parsed = CloudClient.parsePairingLink(form)
+            XCTAssertEqual(parsed?.url, worker, "parses: \(form)")
+            XCTAssertEqual(parsed?.code, code, "code of: \(form)")
+        }
+        XCTAssertNil(CloudClient.parsePairingLink("kore://pair?url=http://kore.example&code=\(code)"), "a plain-http Worker off this machine")
+        XCTAssertNil(CloudClient.parsePairingLink("kore://pair?url=\(worker)&code=xyz"), "a code that isn't one")
+        XCTAssertNil(CloudClient.parsePairingLink("https://example.com/hello"), "not a pairing link")
+    }
+
+    private func store() throws -> (VaultStore, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pair-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return (VaultStore(vault: Vault(root: root), id: "device:Vaults/Pair-\(UUID().uuidString.prefix(6))"), root)
+    }
+
+    private func keepingPairing(_ body: () async throws -> Void) async rethrows {
+        let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")
+        defer {
+            CloudAccess.saved = saved
+            UserDefaults.standard.set(paired, forKey: "cloud.vault")
+        }
+        try await body()
+    }
+
+    /// Link from the Mac, connected, first pull done, Disconnect: the device
+    /// is gone from Kore Cloud's list (Worker 0.8.8).
+    func testPairPullAndDisconnectLeavesTheDeviceList() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            XCTAssertTrue(cloud.connected)
+            XCTAssertEqual(worker.devices.count, 1, "the phone joined")
+            let pulled = root.appendingPathComponent("Welcome from the Mac.md")
+            for _ in 0..<100 where !FileManager.default.fileExists(atPath: pulled.path) { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertEqual(try? String(contentsOf: pulled, encoding: .utf8), "# Welcome\n\nWritten on the Mac.\n", "the first pull came down")
+
+            let status = await cloud.disconnect()?.value
+            XCTAssertEqual(status, 204)
+            XCTAssertTrue(worker.devices.isEmpty, "the phone left Kore Cloud's list")
+            XCTAssertFalse(cloud.connected)
+            XCTAssertNil(CloudAccess.saved, "the key is forgotten here")
+        }
+    }
+
+    /// A folder opened from Files joins Kore Cloud with a sync record of its
+    /// own, from nothing: its notes go up, Kore Cloud's come down, and nothing
+    /// is deleted on either side.
+    func testAPickedFolderJoinsWithoutDeleting() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("picked-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            try "# Mine\n\nOnly in the folder.\n".write(to: root.appendingPathComponent("Mine.md"), atomically: true, encoding: .utf8)
+            let store = VaultStore(vault: Vault(root: root), id: "picked:\(UUID().uuidString)/Folder")
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            let pulled = root.appendingPathComponent("Welcome from the Mac.md")
+            for _ in 0..<100 where !(FileManager.default.fileExists(atPath: pulled.path) && worker.pushed.contains { $0.path == "Mine.md" }) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: pulled.path), "Kore Cloud's note came down")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("Mine.md").path), "the folder's note stayed")
+            XCTAssertTrue(worker.pushed.contains { $0.path == "Mine.md" && !$0.deleted }, "the folder's note went up")
+            XCTAssertFalse(worker.pushed.contains { $0.deleted }, "nothing was deleted")
+            cloud.disconnect()
+        }
+    }
+
+    /// An older Worker refuses a device deleting itself (401): Disconnect
+    /// still forgets everything here, and the Mac removes it from its list.
+    func testDisconnectOnAnOlderWorkerStillForgetsHere() async throws {
+        let worker = try FakeWorker(selfRevoke: false)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            let status = await cloud.disconnect()?.value
+            XCTAssertEqual(status, 401)
+            XCTAssertFalse(cloud.connected)
+            XCTAssertNil(CloudAccess.saved)
+            XCTAssertEqual(worker.devices.count, 1, "the older Worker still lists it")
+        }
+    }
+
+    /// No answer at all (the Worker is gone): Disconnect is not held up.
+    func testDisconnectWithNoWorkerIsQuick() async throws {
+        let access = CloudAccess(url: "http://127.0.0.1:9", key: "k", deviceId: "d", deviceName: "Phone")
+        let started = Date()
+        let status = await CloudClient(access: access).revokeSelf(timeout: 2)
+        XCTAssertNil(status)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+}

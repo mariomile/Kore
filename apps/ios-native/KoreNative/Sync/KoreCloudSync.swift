@@ -75,7 +75,7 @@ final class KoreCloudSync {
         self.store = store
         let paired = Self.pairedAccess(for: store.vaultID)
         access = paired?.access
-        if access != nil, Self.isICloud(store.vaultID) {
+        if access != nil, Self.isICloud(store.vaultID) || store.vaultID.hasPrefix(VaultEntry.Storage.picked.rawValue + ":") && PickedFolders.isICloud(store.vault.root) {
             status = .needsDeviceVault
         } else if paired?.adopted == true {
             // Joining now, as `connect` does: the starter notes stay here.
@@ -244,6 +244,15 @@ final class KoreCloudSync {
     }
 
     /// The agents that connected, for Settings, Other AIs.
+    /// The key an agent's sign-in takes from this device: its own device key,
+    /// which Kore Cloud's sign-in page accepts from Worker 0.8.8. Nil on an
+    /// older Worker, where the sign-in is approved from the Mac.
+    func keyForAgents() async -> String? {
+        guard let access, let version = await CloudClient(access: access).info()?.version else { return nil }
+        let parts = version.split(separator: ".").compactMap { Int($0) }
+        return parts.lexicographicallyPrecedes([0, 8, 8]) ? nil : access.key
+    }
+
     func agents() async throws -> [CloudAgent] {
         guard let access else { throw CloudError.http(401, "") }
         return try await CloudClient(access: access).agents()
@@ -389,9 +398,13 @@ final class KoreCloudSync {
         resume()
     }
 
-    /// Stops syncing and forgets the key. The notes stay on this iPhone; the
-    /// Mac can also remove the device from its list.
-    func disconnect() {
+    /// Stops syncing and forgets the key. The notes stay on this device.
+    /// Kore Cloud is asked to take the device off its list too (a Worker
+    /// before 0.8.8 refuses, and the Mac can remove it): best effort, after
+    /// everything here is already forgotten. The task answers its status.
+    @discardableResult
+    func disconnect() -> Task<Int?, Never>? {
+        let leaving = access.map { CloudClient(access: $0) }
         suspend()
         running?.cancel()
         running = nil
@@ -404,6 +417,8 @@ final class KoreCloudSync {
         access = nil
         status = .off
         notesInSync = 0
+        guard let leaving else { return nil }
+        return Task { await leaving.revokeSelf() }
     }
 }
 

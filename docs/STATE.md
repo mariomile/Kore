@@ -1,5 +1,13 @@
 # Kore working state
 
+## 2026-12-14: Kore Native 0.3.20 and 0.3.21, design system on the iPhone (branch claude/project-thread-8mb9ds, not master)
+
+- Shipped to TestFlight: 0.3.20 (202612140749), then 0.3.21 (202612140919). 0.3.20 made each settings row own its sheet (`UI/SheetRow.swift`) and fixed agent write-in timing. 0.3.21 applied `bench/spec/kore-native-design-system.md` to the screens: tokens generated from the CSS (`scripts/gen-tokens.mjs`, `KoreNative/Design/KoreTokens.gen.swift`, now read by Palette and Corners); components in `KoreNative/Design/KoreComponents.swift`; Notes home, All notes, folder, Sort and Filter sheets, Tasks, Settings and its pages, note, Daily and chat migrated.
+- Verified: release gate green (426 unit tests, 0 failures, settings reach in light and dark). Before and after shots of 13 screens in light and dark in `apps/ios-native/bench/screenshots/ds-before-after` (`KoreNativeUITests/DesignShotsTests`), reviewed side by side.
+- The gate now runs `gen-tokens --check` and `scripts/ds-ratchet.sh`, which counts raw sizes outside Design/ (baseline 656, from 1072; it only goes down).
+- Discoveries: a SwiftUI `.sheet` on a Group or a Section is copied onto every row, so no sheet opens; a sheet hosted on another row breaks once that row scrolls away. The tapped row must own its sheet.
+- Open: the Settings subpages are still system Lists (new fonts and glyphs, no KoreCard yet); the type-view sheets and the Link sheet are not fitted to their content.
+
 ## 2026-12-13: Native vs Tauri perf bench (branch kn-scroll)
 
 - Repeatable bench `apps/ios-native/bench/perf-vs-tauri.md` (+ `perf-vs-tauri.sh`, raw in `bench/raw/2026-12-13/`) on the synthetic 5,000-note vault. Native 0.3.14 (HEAD 0fca0fbc2, Release) vs Tauri master 0.212.0: Native wins RAM (71 vs 206 MB idle, 78 vs 304 MB peak) and list scroll, ties 300 KB scroll, launches about 15% faster; it loses note open (20 KB 210 vs 95 ms, 300 KB 923 vs about 700 ms) and search (about 280 vs 80 ms).

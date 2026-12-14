@@ -1,5 +1,11 @@
 # Kore working state
 
+## 2026-12-14 (later): Kore Native 0.3.22, Craft-style block selection, design system on every page (branch claude/project-thread-8mb9ds)
+
+- Shipped to TestFlight 0.3.22 (202612141139). Block selection: cards from the TextKit 2 layout fragments that follow every relayout (the cause of "2 selected, 1 highlighted": an edit while selecting reflowed the text and left the cards behind), syntax stays hidden while selecting, select circles in the gutter, tap toggles, hold-drag carries every selected block in order with one undo, count and Done in the action bar. Settings subpages, Memory, Versions, Recently deleted, Vaults, type and base pages, collection cards, canvases, chat drawer and onboarding on KorePage and KoreSection.
+- Verified: release gate green (434 unit tests including the new BlockSelectionTests, settings reach in light and dark). Before and after shots in `apps/ios-native/bench/screenshots/ds-before-after-2` and `bench/screenshots/selection`. Raw-size ratchet 424 (from 656).
+- Open: AI in Kore stays a List (its personality rows swipe). Onboarding has no shot (the shots test cannot reach it with a vault path). The stacked drag preview is covered by unit tests, not a screenshot.
+
 ## 2026-12-14: Kore Native 0.3.20 and 0.3.21, design system on the iPhone (branch claude/project-thread-8mb9ds, not master)
 
 - Shipped to TestFlight: 0.3.20 (202612140749), then 0.3.21 (202612140919). 0.3.20 made each settings row own its sheet (`UI/SheetRow.swift`) and fixed agent write-in timing. 0.3.21 applied `bench/spec/kore-native-design-system.md` to the screens: tokens generated from the CSS (`scripts/gen-tokens.mjs`, `KoreNative/Design/KoreTokens.gen.swift`, now read by Palette and Corners); components in `KoreNative/Design/KoreComponents.swift`; Notes home, All notes, folder, Sort and Filter sheets, Tasks, Settings and its pages, note, Daily and chat migrated.

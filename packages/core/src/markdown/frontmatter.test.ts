@@ -118,6 +118,48 @@ describe('upsertFrontmatter', () => {
     expect(upsertFrontmatter(source, {})).toBe(source)
   })
 
+  it('keeps every byte when the patch only repeats stored values', () => {
+    // Another app's layout (a flow map, quoting) must survive a save that
+    // changes nothing, even when the patch spells maps in another key order.
+    const source = [
+      '---',
+      'kore: tag',
+      'properties:',
+      '  - name: Status',
+      '    key: status',
+      '    type: select',
+      '    options:',
+      '      - Active',
+      '      - Done',
+      '    colors: { Active: green, Done: gray }',
+      'icon: "📚"',
+      '---',
+      '# Books',
+    ].join('\n')
+    const patch = {
+      kore: 'tag',
+      lore: undefined,
+      icon: '📚',
+      properties: [
+        {
+          type: 'select',
+          name: 'Status',
+          key: 'status',
+          options: ['Active', 'Done'],
+          colors: { Done: 'gray', Active: 'green' },
+        },
+      ],
+    }
+    expect(upsertFrontmatter(source, patch)).toBe(source)
+  })
+
+  it('rewrites a key whose value changed, leaving equal keys alone', () => {
+    const source = '---\nlist: { a: 1 }\nid: x\n---\n# Body'
+    expect(upsertFrontmatter(source, { list: { a: 1 }, id: 'y' })).toBe(
+      '---\nlist: { a: 1 }\nid: y\n---\n# Body',
+    )
+  })
+
   it('refuses to update invalid frontmatter rather than dropping bytes', () => {
     expect(() => upsertFrontmatter('---\nfoo: [unclosed\n---\nbody', { id: 'x' })).toThrow(
       /invalid YAML frontmatter/i,

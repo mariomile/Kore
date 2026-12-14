@@ -83,9 +83,22 @@ extension MacAppearance {
     nonisolated static let lineSpacingKey = "kore.mac.lineSpacing"
     nonisolated static let defaultBulletKey = "kore.mac.defaultBullet"
     nonisolated static let bulletAfterHeadingKey = "kore.mac.bulletAfterHeading"
-    nonisolated static let dateStyleKey = "kore.mac.dateFormat"
-    nonisolated static let timeStyleKey = "kore.mac.timeFormat"
-    nonisolated static let weekStartKey = "kore.mac.weekStart"
+    /// Date & time live under Kore's own setting names, the ones the shared
+    /// DatePrefs reads, so the day digest, task views and pickers agree.
+    nonisolated static let dateStyleKey = DatePrefs.dateFormatKey
+    nonisolated static let timeStyleKey = DatePrefs.timeFormatKey
+    nonisolated static let weekStartKey = DatePrefs.weekStartKey
+
+    /// Carries the first Mac builds' date keys over once.
+    nonisolated static func migrateDateKeys() {
+        let d = UserDefaults.standard
+        for (old, new) in [("kore.mac.dateFormat", dateStyleKey), ("kore.mac.timeFormat", timeStyleKey), ("kore.mac.weekStart", weekStartKey)] {
+            if let v = d.string(forKey: old) {
+                if d.string(forKey: new) == nil { d.set(v, forKey: new) }
+                d.removeObject(forKey: old)
+            }
+        }
+    }
     nonisolated static let focusModeKey = "kore.mac.focusMode"
     /// Focus mode: every paragraph but the caret's dimmed (View > Focus Mode).
     nonisolated static var focusMode: Bool { UserDefaults.standard.bool(forKey: focusModeKey) }

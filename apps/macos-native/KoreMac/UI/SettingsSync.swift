@@ -15,7 +15,8 @@ struct SyncSettings: View {
                     Text("Sync with").font(MacTokens.font(13, .medium)).foregroundStyle(MacTokens.textMuted)
                     HStack(spacing: MacTokens.space2) {
                         MethodTile(name: "Kore Cloud", note: "Instant", icon: "Cloud", active: session.cloud?.connected == true)
-                        MethodTile(name: "GitHub", note: "In the Kore app", icon: "GithubMark", active: false, enabled: false)
+                        MethodTile(name: "GitHub", note: GitBackup.shared.remote == nil ? "No repository" : "Backup",
+                                   icon: "GithubMark", active: GitBackup.shared.state != .off, enabled: GitBackup.shared.remote != nil)
                         MethodTile(name: "iCloud Drive", note: "Off with Kore Cloud", icon: "ICloudMark", active: false, enabled: false)
                     }
                 }
@@ -27,7 +28,56 @@ struct SyncSettings: View {
         } else {
             SettingsSection("Kore Cloud") { SettingsNote("Open a vault to sync it.") }
         }
+        GitBackupSection()
         BackupSection()
+    }
+}
+
+/// Git backup (Tauri's sync-section.tsx for a GitHub vault): the switch,
+/// the remote, the state, and Back up now.
+private struct GitBackupSection: View {
+    @State private var backup = GitBackup.shared
+    @State private var on = GitBackup.enabled
+
+    var body: some View {
+        if let remote = backup.remote {
+            SettingsSection("GitHub backup") {
+                SettingsSwitch("Back up to GitHub", "Every change is committed a minute after you stop typing and pushed to \(Self.short(remote)). Kore Cloud stays the way your devices sync.", isOn: $on)
+                    .onChange(of: on) {
+                        GitBackup.enabled = on
+                        if on { backup.soon(delay: 0) }
+                    }
+                if on {
+                    LabeledRow("Last backup", detail) {
+                        SettingsButton(title: backup.state == .saving ? "Backing up…" : "Back up now", icon: "Refresh",
+                                       disabled: backup.state == .saving) { Task { await backup.cycle() } }
+                    }
+                    if case .paused = backup.state {
+                        LabeledRow("Deletions held back", "Back up anyway sends the deletions to GitHub. Its history still keeps every note.") {
+                            SettingsButton(title: "Back up anyway", kind: .danger) { Task { await backup.cycle(allowDeletions: true) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var detail: String {
+        switch backup.state {
+        case .off: "Off"
+        case .saving: "Backing up now"
+        case .offline(let why), .paused(let why), .failed(let why): why
+        case .idle: backup.lastBackup.map { "Up to date, " + $0.formatted(.relative(presentation: .named)) } ?? "Up to date"
+        }
+    }
+
+    /// `github.com/owner/repo` from any remote spelling.
+    static func short(_ remote: String) -> String {
+        var text = remote.replacingOccurrences(of: "git@github.com:", with: "github.com/")
+        for prefix in ["https://", "http://", "ssh://git@"] where text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
+        if text.hasSuffix(".git") { text = String(text.dropLast(4)) }
+        if let at = text.firstIndex(of: "@"), text[..<at].contains(":") || !text[..<at].contains("/") { text = String(text[text.index(after: at)...]) }
+        return text
     }
 }
 

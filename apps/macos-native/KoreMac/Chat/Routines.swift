@@ -217,9 +217,8 @@ final class Routines {
         }
         let choice = ChatSettings.model
         if let host = HostEngines.find(choice.providerID) { return host.make(system, choice.model) }
-        if var config = AIStore.shared.providers.first(where: { $0.id.uuidString == choice.providerID }) ?? AIStore.shared.providers.first,
-           let key = AIStore.shared.apiKey(for: config) {
-            config.model = config.id.uuidString == choice.providerID ? choice.model : config.model
+        if var config = choice.config ?? AIStore.shared.providers.first, let key = AIStore.shared.apiKey(for: config) {
+            if choice.config != nil { config.model = choice.model }
             return ProviderEngine.make(config, key: key, system: system, effort: ChatSettings.effort)
         }
         return HostEngines.all.first.map { $0.make(system, $0.models.first?.id ?? "default") }

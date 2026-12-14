@@ -5,6 +5,14 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.7 (2026-12-14)
+
+### New
+- Other AIs: Claude, ChatGPT, Grok and Instinct have an Add button. Claude opens its connector dialog with Kore filled in, ChatGPT and Grok open their page with your Kore link copied, and Instinct gets a message to send.
+
+### Fixed
+- A note changed somewhere else while you type no longer makes a copy. Edits on different lines merge. If the same lines changed, a prompt asks: Keep mine, Load theirs or Keep both.
+
 ## 0.2.6 (2026-12-14)
 
 ### New

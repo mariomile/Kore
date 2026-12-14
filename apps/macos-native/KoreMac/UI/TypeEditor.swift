@@ -34,6 +34,7 @@ struct MacTypeEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MacTokens.space5) {
                     identity
+                    buildsOn
                     properties
                 }
                 .padding(.horizontal, MacTokens.space5)
@@ -52,6 +53,15 @@ struct MacTypeEditor: View {
         HStack {
             Text(isNew ? "New type" : "Edit type").font(MacTokens.headline).foregroundStyle(MacTokens.text)
             Spacer()
+            if !isNew {
+                Button("Rename…") {
+                    let tag = editing.tag
+                    dismiss()
+                    DispatchQueue.main.async { TagRename.run(tag, store: store, session: session) }
+                }
+                .buttonStyle(.plain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                .padding(.trailing, MacTokens.space2)
+            }
             Button { dismiss() } label: {
                 KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28).background(Circle().fill(MacTokens.surfaceHover))
@@ -100,6 +110,42 @@ struct MacTypeEditor: View {
         }
     }
 
+    /// `extends:` (tag-config-dialog's Builds on): the fields of the types
+    /// this one builds on come with it.
+    private var buildsOn: some View {
+        let others = store.types.filter { $0.key != folded }
+        return HStack(spacing: MacTokens.space2) {
+            Text("Builds on").font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+            ForEach(draft.parents, id: \.self) { parent in
+                HStack(spacing: 4) {
+                    Text(others.first { $0.key == parent }?.name ?? parent).font(MacTokens.meta).foregroundStyle(MacTokens.text)
+                    Button { draft.parents.removeAll { $0 == parent } } label: {
+                        KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, MacTokens.space2).frame(height: 22)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            }
+            Menu {
+                ForEach(others.filter { !draft.parents.contains($0.key) }) { type in
+                    Button(type.name) { draft.parents.append(type.key) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    KoreIcon(name: "Plus", size: 10)
+                    Text(draft.parents.isEmpty ? "Another type" : "Add").font(MacTokens.meta)
+                }
+                .foregroundStyle(MacTokens.textSecondary)
+                .padding(.horizontal, MacTokens.space2).frame(height: 22)
+                .background(Capsule().fill(MacTokens.surfaceHover))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .disabled(others.filter { !draft.parents.contains($0.key) }.isEmpty)
+            Spacer(minLength: 0)
+        }
+    }
+
     private var properties: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             HStack {
@@ -116,7 +162,7 @@ struct MacTypeEditor: View {
                 }
                 ForEach($draft.properties) { $property in
                     PropertyRow(property: $property, problem: TypeDefinition.problem(property, among: draft.properties),
-                                types: store.types, own: folded,
+                                types: store.types, own: folded, siblings: draft.properties,
                                 move: { move(property.id, by: $0) },
                                 remove: { draft.properties.removeAll { $0.id == property.id } })
                 }
@@ -224,6 +270,8 @@ private struct PropertyRow: View {
     let problem: String?
     let types: [NoteType]
     let own: String
+    /// The type's other properties (a rollup reads through one of its relations).
+    var siblings: [TypeProperty] = []
     let move: (Int) -> Void
     let remove: () -> Void
     @State private var hovering = false
@@ -255,6 +303,10 @@ private struct PropertyRow: View {
             }
             if property.hasOptions { options }
             if property.hasTarget { target }
+            if property.type == "formula" { formula }
+            if property.type == "rollup" { rollup }
+            if property.type == "reverse" { reverse }
+            if Self.defaultKinds.contains(property.type) { startsAs }
         }
         .padding(.horizontal, MacTokens.space3)
         .padding(.vertical, MacTokens.space2)
@@ -269,7 +321,7 @@ private struct PropertyRow: View {
                 Button(TypeKinds.label(kind)) { property.type = kind }
             }
             Divider()
-            ForEach(["created", "updated"], id: \.self) { kind in
+            ForEach(TypeKinds.more, id: \.self) { kind in
                 Button(TypeKinds.label(kind)) { property.type = kind }
             }
         } label: {
@@ -285,24 +337,37 @@ private struct PropertyRow: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        // Formula, rollup and reverse keep their settings from the note; the
-        // menu only offers kinds it can set up in full.
-        .disabled(["formula", "rollup", "reverse"].contains(property.type))
     }
 
     private var options: some View {
         HStack(spacing: MacTokens.space1) {
             ForEach(property.options, id: \.self) { option in
+                let color = OptionColor.of(option, colors: property.colors)
                 HStack(spacing: 2) {
-                    Text(option).font(MacTokens.meta).foregroundStyle(MacTokens.accentSoftText)
-                    Button { property.options.removeAll { $0 == option } } label: {
-                        KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.accentSoftText)
+                    Menu {
+                        ForEach(OptionColor.allCases, id: \.self) { pick in
+                            Toggle(pick.rawValue.capitalized, isOn: Binding(get: { color == pick }, set: { _ in property.colors[option] = pick.rawValue }))
+                        }
+                        if property.colors[option] != nil {
+                            Divider()
+                            Button("Automatic") { property.colors[option] = nil }
+                        }
+                    } label: {
+                        Text(option).font(MacTokens.meta).foregroundStyle(MacTokens.optionInk(color))
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .help("Color")
+                    Button {
+                        property.options.removeAll { $0 == option }
+                        property.colors[option] = nil
+                    } label: {
+                        KoreIcon(name: "Close", size: 10).foregroundStyle(MacTokens.optionInk(color))
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, MacTokens.space2)
                 .frame(height: 22)
-                .background(Capsule().fill(MacTokens.accentSoft))
+                .background(Capsule().fill(MacTokens.optionWash(color)))
             }
             TextField("", text: $newOption, prompt: Text("Add option").foregroundStyle(MacTokens.textMuted))
                 .textFieldStyle(.plain)
@@ -343,6 +408,84 @@ private struct PropertyRow: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, 22)
+    }
+
+    // MARK: Kind settings
+
+    /// Kinds a new note can start with a value of (tag-property-settings).
+    static let defaultKinds: Set<String> = ["text", "number", "checkbox", "date", "select", "status", "url", "email", "phone", "rating"]
+
+    private func line(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: MacTokens.space2) {
+            Text(label).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).frame(width: 64, alignment: .leading)
+            content()
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 22)
+    }
+
+    private func field(_ prompt: String, _ text: Binding<String>) -> some View {
+        TextField("", text: text, prompt: Text(prompt).foregroundStyle(MacTokens.textMuted))
+            .textFieldStyle(.plain).font(MacTokens.meta).foregroundStyle(MacTokens.text)
+            .padding(.horizontal, MacTokens.space2).frame(height: 22)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+    }
+
+    private func pill<Content: View>(_ title: String, @ViewBuilder _ items: () -> Content) -> some View {
+        Menu { items() } label: {
+            HStack(spacing: 4) {
+                Text(title).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: "ChevronDown", size: 10).foregroundStyle(MacTokens.textMuted)
+            }
+            .padding(.horizontal, MacTokens.space2).frame(height: 22)
+            .background(Capsule().fill(MacTokens.surfaceHover))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
+
+    private var formula: some View {
+        line("Formula") { field("prop(\"Price\") * 2", $property.formula) }
+    }
+
+    private var rollup: some View {
+        let relations = siblings.filter(\.hasTarget)
+        return line("Rollup") {
+            pill(relations.first { $0.key == property.rollupRelation }?.name ?? "Relation") {
+                ForEach(relations) { r in Button(r.name) { property.rollupRelation = r.key } }
+            }
+            field("Property", $property.rollupProperty).frame(width: 110)
+            pill(property.rollupAggregation.capitalized) {
+                ForEach(TypeKinds.aggregations, id: \.self) { a in Button(a.capitalized) { property.rollupAggregation = a } }
+            }
+        }
+    }
+
+    private var reverse: some View {
+        line("From") {
+            pill(types.first { $0.key == NoteType.fold(property.reverseTag) }?.name ?? "Type") {
+                ForEach(types) { t in Button(t.name) { property.reverseTag = t.key } }
+            }
+            field("Its relation", $property.reverseProperty).frame(width: 120)
+        }
+    }
+
+    private var startsAs: some View {
+        line("Starts as") {
+            switch property.type {
+            case "checkbox":
+                Toggle("", isOn: Binding(get: { property.defaultValue == "true" }, set: { property.defaultValue = $0 ? "true" : nil }))
+                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            case "select", "status":
+                pill(property.defaultValue ?? "Nothing") {
+                    Button("Nothing") { property.defaultValue = nil }
+                    ForEach(property.options, id: \.self) { o in Button(o) { property.defaultValue = o } }
+                }
+            default:
+                field(property.type == "date" ? "today, or YYYY-MM-DD" : "Empty",
+                      Binding(get: { property.defaultValue ?? "" }, set: { property.defaultValue = $0.isEmpty ? nil : $0 }))
+                    .frame(width: 180)
+            }
+        }
     }
 
     private func iconButton(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {

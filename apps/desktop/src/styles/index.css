@@ -1182,8 +1182,21 @@ html:root {
    becoming part of the Markdown. The title keeps its own bottom margin above
    them; the body starts right under their padding, the way it starts under a
    title with nothing between. */
+/* The fields are controls, not document content: the editor's document
+   styles (meowdown's list indents and markers, block spacing) stop at them,
+   so they look the same as anywhere else in the app. Declared in meowdown's
+   own sublayer, the one `revert-layer` rolls back. */
+@layer meowdown.editor {
+  .ProseMirror .kore-note-properties-slot,
+  .ProseMirror .kore-note-properties-slot * {
+    all: revert-layer;
+  }
+}
+/* The app's own type, not the editor's reading font and rhythm. */
 .kore-editor > .kore-note-properties-slot {
   padding-bottom: 1rem;
+  font-family: var(--font-sans);
+  line-height: 1.5;
 }
 .kore-editor > .kore-note-properties-slot + *,
 .kore-editor > .kore-note-properties-slot + .kore-membership-line + * {

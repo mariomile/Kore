@@ -4,6 +4,7 @@ import { definePlugin } from '@prosekit/core'
 import { useEditor, useExtension } from '@meowdown/react'
 import { NotePropertiesHeader } from '@/components/notes/note-properties-header'
 import { createNoteFieldsPlugin, noteFieldsShown, refreshNoteFields } from './note-fields-plugin'
+import { whenEditorMounted } from './when-editor-mounted'
 
 interface EditorNotePropertiesProps {
   /** Graph-relative path of the note whose typed fields are shown. */
@@ -43,7 +44,13 @@ export function EditorNoteProperties({ path }: EditorNotePropertiesProps): React
       subtree: true,
       attributeFilter: ['data-bare-properties'],
     })
+    // The view may have drawn before the header first rendered into the
+    // mount: draw once more with what it shows now.
+    const cancelMount = whenEditorMounted(editor, () => {
+      refreshNoteFields(editor.view)
+    })
     return () => {
+      cancelMount()
       watch.disconnect()
     }
   }, [editor, mount])

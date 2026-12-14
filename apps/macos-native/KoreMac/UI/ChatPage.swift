@@ -355,6 +355,8 @@ private struct ThinkingDots: View {
 /// quotes and code, with `[[Note]]` links that open the note.
 struct MacMarkdownText: View {
     let markdown: String
+    /// The body size: the chat's setting, or a preview's own.
+    var size = MacAppearance.chatSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
@@ -383,13 +385,13 @@ struct MacMarkdownText: View {
                 .padding(.top, MacTokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                Text(marker).font(MacTokens.font(MacAppearance.chatSize)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
-                Text(Self.inline(text)).font(MacTokens.font(MacAppearance.chatSize)).foregroundStyle(MacTokens.text).lineSpacing(4)
+                Text(marker).font(MacTokens.font(size)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
+                Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(4)
             }
             .padding(.leading, CGFloat(depth) * MacTokens.space4)
         case .quote(let text):
             Text(Self.inline(text))
-                .font(MacTokens.font(MacAppearance.chatSize))
+                .font(MacTokens.font(size))
                 .foregroundStyle(MacTokens.textSecondary)
                 .padding(.horizontal, MacTokens.space3)
                 .padding(.vertical, MacTokens.space2)
@@ -402,7 +404,7 @@ struct MacMarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
         case .paragraph(let text):
-            Text(Self.inline(text)).font(MacTokens.font(MacAppearance.chatSize)).foregroundStyle(MacTokens.text).lineSpacing(5)
+            Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.text).lineSpacing(5)
         }
     }
 

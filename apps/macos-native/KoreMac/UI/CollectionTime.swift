@@ -129,14 +129,25 @@ struct CollectionTimeline: View {
     let zoom: SavedView.Zoom
     let change: (SavedView.Zoom) -> Void
     @Environment(MacSession.self) private var session
+    /// Scrolled by offset, as the iPhone's TypeTimeline: opens with today a
+    /// quarter in, again on every zoom.
+    @State private var position = ScrollPosition(edge: .leading)
+    @State private var viewport: CGFloat = 0
 
     private static let labelWidth: CGFloat = 200
     private static let rowHeight: CGFloat = 32
+    private static let headerHeight: CGFloat = 24
+    private let calendar = Calendar.current
 
     var body: some View {
-        let scale = Scale(rows: rows, fields: fields, zoom: zoom)
-        let spans = scale.spans, undated = rows.count - spans.count
-        let calendar = Calendar.current, today = scale.today, origin = scale.origin, days = scale.days, width = scale.width
+        // The shared layout (Kore's timeline-layout.ts): bars, window, today.
+        let layoutFields = TypeTimelineLayout.Fields(start: fields.start, end: fields.end)
+        let bars = rows.compactMap { row in TypeTimelineLayout.span(row, layoutFields).map { (row, $0) } }
+        let today = calendar.startOfDay(for: .now)
+        let window = TypeTimelineLayout.window(bars.map(\.1), zoom: zoom, today: today, calendar: calendar)
+        let dayWidth = CGFloat(zoom.dayWidth)
+        let todayX = (CGFloat(days(window.start, today)) + 0.5) * dayWidth
+        let height = Self.headerHeight + CGFloat(bars.count) * Self.rowHeight
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             HStack(spacing: MacTokens.space1) {
                 ForEach(SavedView.Zoom.allCases, id: \.self) { level in
@@ -149,86 +160,80 @@ struct CollectionTimeline: View {
                     .buttonStyle(.plain)
                 }
                 Spacer(minLength: 0)
-            }
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 24)
-                    ForEach(spans, id: \.0.id) { row, _ in
-                        Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                            .frame(width: Self.labelWidth, height: Self.rowHeight, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture { session.go(.note(row.note.path)) }
-                    }
+                Button { withAnimation(MacTokens.swift) { position.scrollTo(x: max(0, todayX - viewport / 4)) } } label: {
+                    Text("Today").font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                        .padding(.horizontal, MacTokens.space3).frame(height: 28)
+                        .background(Capsule().fill(MacTokens.surfaceHover))
                 }
-                ScrollViewReader { reader in
+                .buttonStyle(.plain)
+            }
+            if bars.isEmpty {
+                Text(TypeTimelineLayout.emptyLine(field: fields.start.name)).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
+            } else {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: Self.headerHeight)
+                        ForEach(bars, id: \.0.id) { row, _ in
+                            Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                                .frame(width: Self.labelWidth, height: Self.rowHeight, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { session.go(.note(row.note.path)) }
+                        }
+                    }
                     ScrollView(.horizontal) {
-                        // Laid out with leading space, not offsets, so every
-                        // bar is a plain row the scroll view measures.
-                        VStack(alignment: .leading, spacing: 0) {
-                            ZStack(alignment: .topLeading) {
-                                ForEach(monthStarts(origin, days: days), id: \.self) { start in
-                                    Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
-                                        .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
-                                        .fixedSize()
-                                        .padding(.leading, scale.x(start))
-                                }
-                                Color.clear.frame(width: 1, height: 1).id("today").padding(.leading, scale.x(today))
+                        ZStack(alignment: .topLeading) {
+                            ForEach(monthStarts(window.start, days: window.days), id: \.self) { start in
+                                Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
+                                    .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                                    .fixedSize()
+                                    .offset(x: CGFloat(days(window.start, start)) * dayWidth)
                             }
-                            .frame(height: 24, alignment: .topLeading)
-                            ForEach(Array(spans.enumerated()), id: \.offset) { _, item in
-                                let row = item.0, span = item.1
-                                let length = CGFloat((calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1) * width
-                                Button { session.go(.note(row.note.path)) } label: {
-                                    Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
-                                        .lineLimit(1).padding(.horizontal, MacTokens.space2)
-                                        .frame(width: max(length, 8), height: 22, alignment: .leading)
-                                        .background(Capsule().fill(MacTokens.accentFill))
-                                }
-                                .buttonStyle(.plain)
-                                .help(row.note.displayTitle)
-                                .padding(.leading, scale.x(span.first))
-                                .frame(height: Self.rowHeight)
-                            }
-                        }
-                        .frame(width: CGFloat(days) * width, alignment: .topLeading)
-                        .overlay(alignment: .topLeading) {
-                            Capsule().fill(MacTokens.accent).frame(width: 2)
-                                .padding(.leading, scale.x(today) + width / 2 - 1)
+                            Rectangle().fill(MacTokens.accent).frame(width: 1.5, height: height)
+                                .offset(x: todayX)
                                 .allowsHitTesting(false)
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(bars, id: \.0.id) { row, span in
+                                    bar(row, span, x: CGFloat(days(window.start, span.first)) * dayWidth, dayWidth: dayWidth)
+                                }
+                            }
+                            .padding(.top, Self.headerHeight)
                         }
+                        .frame(width: CGFloat(window.days) * dayWidth, height: height, alignment: .topLeading)
                     }
-                    .scrollIndicators(.automatic)
-                    .onAppear { DispatchQueue.main.async { reader.scrollTo("today", anchor: .center) } }
-                    .onChange(of: zoom) { _, _ in reader.scrollTo("today", anchor: .center) }
+                    .scrollPosition($position)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
+                    .onAppear { position.scrollTo(x: max(0, todayX - viewport / 4)) }
+                    .onChange(of: viewport) { old, _ in if old == 0 { position.scrollTo(x: max(0, todayX - viewport / 4)) } }
+                    .onChange(of: zoom) { position.scrollTo(x: max(0, todayX - viewport / 4)) }
                 }
             }
+            let undated = rows.count - bars.count
             if undated > 0 {
-                Text("\(undated) without \(fields.start.name.lowercased())").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                Text(TypeCalendarLayout.undatedLine(undated, field: fields.start.name)).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
             }
         }
         .padding(.horizontal, NotesTable.inset)
         .padding(.top, MacTokens.space2)
     }
 
-    /// Where the days fall: the first day drawn, how many, points per day.
-    private struct Scale {
-        let spans: [(TypeRow, (first: Date, last: Date))]
-        let today: Date, origin: Date
-        let days: Int
-        let width: CGFloat
-
-        init(rows: [TypeRow], fields: (start: SchemaProperty, end: SchemaProperty?), zoom: SavedView.Zoom) {
-            let calendar = Calendar.current
-            spans = rows.compactMap { row in TypeLens.span(row, start: fields.start, end: fields.end).map { (row, $0) } }
-            today = calendar.startOfDay(for: Date())
-            let earliest = min(spans.map(\.1.first).min() ?? today, today)
-            let latest = max(spans.map(\.1.last).max() ?? today, today)
-            origin = calendar.date(byAdding: .day, value: -zoom.margin, to: earliest) ?? earliest
-            days = (calendar.dateComponents([.day], from: origin, to: latest).day ?? 0) + zoom.margin * 2
-            width = CGFloat(zoom.dayWidth)
+    private func bar(_ row: TypeRow, _ span: TypeTimelineLayout.Span, x: CGFloat, dayWidth: CGFloat) -> some View {
+        let length = max(CGFloat(span.days) * dayWidth, 8)
+        return HStack(spacing: 0) {
+            Color.clear.frame(width: x, height: 1)
+            Button { session.go(.note(row.note.path)) } label: {
+                Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
+                    .lineLimit(1).padding(.horizontal, MacTokens.space2)
+                    .frame(width: length, height: 22, alignment: .leading)
+                    .background(Capsule().fill(MacTokens.accentFill))
+            }
+            .buttonStyle(.plain)
+            .help(span.startText == span.endText ? "\(row.note.displayTitle), \(span.startText)" : "\(row.note.displayTitle), \(span.startText) to \(span.endText)")
         }
+        .frame(height: Self.rowHeight)
+    }
 
-        func x(_ date: Date) -> CGFloat { CGFloat(Calendar.current.dateComponents([.day], from: origin, to: date).day ?? 0) * width }
+    private func days(_ from: Date, _ to: Date) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
     }
 
     private func monthStarts(_ origin: Date, days: Int) -> [Date] {

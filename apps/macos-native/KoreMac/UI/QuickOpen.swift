@@ -19,17 +19,19 @@ struct QuickOpen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                MacTokens.surfaceApp.opacity(0.72)
+                // Tauri's bg-scrim/20: the window stays as it is, a shade darker.
+                MacTokens.scrim.opacity(0.2)
                     .ignoresSafeArea()
                     .onTapGesture { close() }
+                // max-w-4xl, h-[min(60vh,36rem)], pt-[12vh]; zoom-in-95 slide-in-from-top-2.
                 panel
-                    .frame(width: min(896, geo.size.width - 128), height: min(500, geo.size.height - 120))
-                    .scaleEffect(lifted ? 1 : 0.97, anchor: .top)
-                    .offset(y: lifted ? 0 : -6)
-                    .padding(.top, 82)
+                    .frame(width: min(896, geo.size.width - 64), height: min(576, geo.size.height * 0.6))
+                    .scaleEffect(lifted ? 1 : 0.95, anchor: .top)
+                    .offset(y: lifted ? 0 : -8)
+                    .padding(.top, geo.size.height * 0.12)
             }
         }
-        .onAppear { focused = true; refresh(); withAnimation(MacTokens.swift) { lifted = true } }
+        .onAppear { focused = true; refresh(); withAnimation(.easeOut(duration: 0.15)) { lifted = true } }
         .onChange(of: query) { _, _ in selected = 0; refresh() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(0, rows.count - 1)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }

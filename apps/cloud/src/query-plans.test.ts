@@ -58,6 +58,7 @@ describe('frequent queries', () => {
     await callTool(store, 'brief', { topic: 'kore cloud' }, OWNER)
     await callTool(store, 'create_note', { title: 'Plan', folder: 'Projects/acme' }, OWNER)
     await store.byTitle('Kore')
+    await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Kore.md' }, OWNER)
     await store.inFolder('System/memory/episodes', 3)
     await store.deletionPressure(60 * 60_000)
     await files.deletionPressure(60 * 60_000)

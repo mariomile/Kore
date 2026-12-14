@@ -5,6 +5,17 @@ export const SNAPSHOT_MINUTES = 10
 export const HISTORY_DAYS = 365
 
 /**
+ * SQL for the frontmatter block of a note source column: the text between a
+ * first line `---` and the next line starting `---`, or '' when the note has
+ * none. Tombstones (source '') have none.
+ */
+function frontmatterOf(column: string): string {
+  return `(CASE WHEN substr(${column}, 1, 3) = '---' AND substr(${column}, 4, 1) IN (char(10), char(13))
+    THEN substr(${column}, 4, max(instr(substr(${column}, 4), char(10) || '---') - 1, 0))
+    ELSE '' END)`
+}
+
+/**
  * Kore Cloud's D1 schema. One row per note, keyed by its graph-relative path,
  * holding the full Markdown source plus what search needs. `version` counts
  * writes to that note (compare-and-swap); `seq` orders every write across the
@@ -133,6 +144,40 @@ export const SCHEMA: readonly string[] = [
       UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
     END`,
   ]),
+  // The frontmatter of every live note, full-text indexed, so `move_note` finds
+  // notes whose path link to the moved note sits in frontmatter (`up:
+  // "[[a/b]]"`) without reading the vault: `notes_fts` indexes the body only.
+  // Contentless, so it stores tokens and no copy of the text. Rows exist only
+  // for notes with frontmatter, and a trigger deletes exactly the values it
+  // inserted, which a contentless table needs. Seeded once, like the counts.
+  `CREATE VIRTUAL TABLE IF NOT EXISTS notes_meta USING fts5(
+    meta, content='', tokenize='unicode61 remove_diacritics 2'
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_ai AFTER INSERT ON notes
+    WHEN ${frontmatterOf('new.source')} <> '' BEGIN
+    INSERT INTO notes_meta(rowid, meta) VALUES (new.id, ${frontmatterOf('new.source')});
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_ad AFTER DELETE ON notes
+    WHEN ${frontmatterOf('old.source')} <> '' BEGIN
+    INSERT INTO notes_meta(notes_meta, rowid, meta) VALUES ('delete', old.id, ${frontmatterOf('old.source')});
+  END`,
+  // One trigger, delete then insert: SQLite runs a table's triggers newest
+  // first, so two would re-add before they delete. Skipped when an edit leaves
+  // the frontmatter as it was, which is most edits.
+  `CREATE TRIGGER IF NOT EXISTS notes_meta_au AFTER UPDATE OF source ON notes
+    WHEN ${frontmatterOf('old.source')} <> ${frontmatterOf('new.source')} BEGIN
+    INSERT INTO notes_meta(notes_meta, rowid, meta)
+      SELECT 'delete', old.id, ${frontmatterOf('old.source')} WHERE ${frontmatterOf('old.source')} <> '';
+    INSERT INTO notes_meta(rowid, meta)
+      SELECT new.id, ${frontmatterOf('new.source')} WHERE ${frontmatterOf('new.source')} <> '';
+  END`,
+  // The seed reads the vault once per database, never again: the NOT EXISTS
+  // holds no column of `notes`, so SQLite checks it before the loop.
+  `INSERT INTO notes_meta(rowid, meta)
+     SELECT id, ${frontmatterOf('source')} FROM notes
+     WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'notes_meta')
+       AND ${frontmatterOf('source')} <> ''`,
+  `INSERT OR IGNORE INTO counters(name, value) VALUES ('notes_meta', 1)`,
   // The bytes of every blob, for the Settings meter (`GET /devices`, polled by
   // the Mac): a sum over `blobs` read one row per attachment on each call.
   // Seeded once like the counts above. Blobs are only ever added; the update

@@ -7,6 +7,11 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.23 (2026-12-14)
+
+### New
+- Instinct shows its own logo in Connect Agents, in its row and at the top of its sheet.
+
 ## 0.3.22 (2026-12-14)
 
 ### New

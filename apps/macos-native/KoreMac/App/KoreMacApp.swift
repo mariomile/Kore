@@ -46,6 +46,7 @@ struct KoreMacApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Fonts.register()
+        MacAppearance.migrateDateKeys()
         MacAppearance.applyTheme()
         MacReminders.install()
         _ = McpServers.shared
@@ -108,11 +109,16 @@ struct RootView: View {
 /// Due-task reminders on the Mac: the shared scheduler, off until Settings
 /// > Writing > Tasks turns it on (Tauri's `taskReminders`, false by default).
 enum MacReminders {
-    static let key = "kore.mac.taskReminders"
+    /// Kore's own setting name, the one the shared DatePrefs reads.
+    static let key = DatePrefs.taskRemindersKey
 
     static func install() {
+        let d = UserDefaults.standard
+        if d.object(forKey: "kore.mac.taskReminders") != nil {
+            if d.object(forKey: key) == nil { d.set(d.bool(forKey: "kore.mac.taskReminders"), forKey: key) }
+            d.removeObject(forKey: "kore.mac.taskReminders")
+        }
         TaskReminders.install()
-        TaskReminders.enabled = { UserDefaults.standard.bool(forKey: key) }
         TaskReminders.dailySummary = true
     }
 }

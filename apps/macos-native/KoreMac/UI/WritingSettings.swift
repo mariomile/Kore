@@ -218,24 +218,25 @@ private struct TemplatesSettings: View {
         }
     }
 
+    /// Tauri's note-templates.ts: slugged file names, the name as `title:`.
     private func save(_ template: NoteTemplates.Entry) async {
         guard let store = session.store else { return }
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         if template.path.isEmpty {
-            let folder = NoteTemplates.Layout.load(root: store.vault.root).folder
-            let path = "\(folder)/\(title.replacingOccurrences(of: "/", with: "-")).md"
-            _ = try? store.vault.save("# \(title)\n\n", to: path, base: "")
+            if let path = try? NoteTemplates.create(named: title, in: store.vault) { store.noteChangedOnDisk(path) }
+        } else if let path = try? NoteTemplates.rename(template.path, to: title, in: store.vault) {
+            store.noteChangedOnDisk(template.path)
             store.noteChangedOnDisk(path)
-        } else if let note = store.vault.summary(of: template.path) {
-            _ = try? await store.rename(note, to: title)
         }
+        store.onLocalChange?()
         templates = NoteTemplates.list(in: store.vault)
     }
 
     private func remove(_ template: NoteTemplates.Entry) async {
-        guard let store = session.store, let note = store.vault.summary(of: template.path) else { return }
-        _ = try? await store.trash(note)
+        guard let store = session.store else { return }
+        if (try? NoteTemplates.trash(template.path, in: store.vault)) != nil { store.noteChangedOnDisk(template.path) }
+        store.onLocalChange?()
         templates = NoteTemplates.list(in: store.vault)
     }
 }

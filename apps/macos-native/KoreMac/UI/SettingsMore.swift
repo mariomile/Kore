@@ -233,6 +233,9 @@ struct VaultSettings: View {
                 }
             }
         }
+        if let store = session.store, FileManager.default.fileExists(atPath: store.vault.root.appending(path: ".obsidian").path(percentEncoded: false)) {
+            ConvertSettings(store: store)
+        }
         if let root = session.store?.vault.root {
             SettingsSection("Danger zone") {
                 LabeledRow("Forget vault", "Kore Native stops opening this folder. Your notes stay where they are.") {

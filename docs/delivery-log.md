@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.219.0 (2026-12-14): #1011 Connect Agents in Settings.
 - 0.218.0 (2026-12-14): #1009 Disconnect a device from Kore Cloud, Worker 0.8.8.
 - 0.217.0 (2026-12-13): #1007 On this day and backlinks start collapsed.
 - 0.216.0 (2026-12-13): #1004 every agent named in Activity and While you were away.

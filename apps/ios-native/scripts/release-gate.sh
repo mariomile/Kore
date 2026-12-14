@@ -23,7 +23,7 @@ mkdir -p "$work/shots"
 cd "$here"
 xcodegen -q
 
-unit="PairingFlowTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests"
+unit="PairingFlowTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests TableEditTests TagToolsTests ChatFilesTests DateSuggestionsTests"
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "gate: unit ($unit)"

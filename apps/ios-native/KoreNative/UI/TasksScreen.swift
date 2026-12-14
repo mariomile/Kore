@@ -59,19 +59,23 @@ struct TasksScreen: View, Equatable {
                         }
                         .contextMenu {
                             Button { editing = task } label: { Label("Edit", image: "Pencil") }
-                            if !task.checked {
-                                Menu {
-                                    ForEach([2, 1, 0], id: \.self) { level in
-                                        Button { setPriority(level, of: task) } label: {
-                                            Label(TaskRow.priorityName(level), image: level == 0 ? "Close" : "Flag")
-                                        }
-                                    }
-                                } label: { Label("Priority", image: "Flag") }
+                            // Inline, the current level checked (Tauri's hold menu).
+                            Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
+                                if level != task.priority { setPriority(level, of: task) }
+                            })) {
+                                ForEach([(2, "High"), (1, "Medium"), (0, "None")], id: \.0) { level, name in
+                                    Label(name, image: "Flag").tag(level)
+                                }
                             }
-                            Button {
-                                Perf.shared.begin("note_open")
-                                openNote(store.note(for: task))
-                            } label: { Label("Open note", image: "Note") }
+                            .pickerStyle(.inline)
+                            if let day = TaskDates.daily(task.notePath, layout: store.daily) {
+                                Button { IntentInbox.shared.day = day } label: { Label("Open the day", image: "CalendarDays") }
+                            } else {
+                                Button {
+                                    Perf.shared.begin("note_open")
+                                    openNote(store.note(for: task))
+                                } label: { Label("Open \(task.noteTitle.isEmpty ? "note" : task.noteTitle)", image: "Note") }
+                            }
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                         .listRowSeparator(.hidden)
@@ -222,6 +226,11 @@ struct TasksScreen: View, Equatable {
         .task(id: store.revision) { await store.loadTasks() }
         .task(id: TaskReload(revision: store.revision, view: view, archived: filters.archived)) {
             if view == .done || filters.archived { await store.loadCompletedTasks() }
+        }
+        .onChange(of: IntentInbox.shared.newTask, initial: true) { _, asked in
+            guard asked else { return }
+            IntentInbox.shared.newTask = false
+            add(to: todayTarget)
         }
         .onAppear {
             // Done has no tab any more: its tasks are the Completed filter.

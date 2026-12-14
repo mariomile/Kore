@@ -41,7 +41,11 @@ struct AnthropicEngine: ChatEngine {
             photoBudget -= kept.count
             return kept
         }.reversed()
-        var messages: [[String: Any]] = zip(history, sentImages).compactMap { message, names in
+        // Files ride with every turn: text as `<attached-file>` blocks, PDFs as
+        // document blocks (newest first, within the request's byte budget).
+        let fileParts = ChatFileParts.parts(history, pdf: true)
+        var messages: [[String: Any]] = zip(history.indices, sentImages).compactMap { index, names in
+            let message = history[index]
             var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let dropped = (message.images?.count ?? 0) - names.count
             if dropped > 0 { text = ([dropped == 1 ? "(a photo)" : "(\(dropped) photos)"] + (text.isEmpty ? [] : [text])).joined(separator: " ") }
@@ -50,12 +54,19 @@ struct AnthropicEngine: ChatEngine {
                 guard let data = ChatImages.data(name) else { return nil }
                 return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": data.base64EncodedString()]]
             }
-            if images.isEmpty {
+            let documents: [[String: Any]] = fileParts[index].map { part in
+                switch part {
+                case .text(let words): ["type": "text", "text": words]
+                case .pdf(let name, let data): ["type": "document", "title": name, "source": ["type": "base64", "media_type": "application/pdf", "data": data.base64EncodedString()]]
+                }
+            }
+            let attachments = images + documents
+            if attachments.isEmpty {
                 guard !text.isEmpty else { return nil }
                 return ["role": message.role.rawValue, "content": text]
             }
             let words: [[String: Any]] = text.isEmpty ? [] : [["type": "text", "text": text]]
-            return ["role": message.role.rawValue, "content": images + words]
+            return ["role": message.role.rawValue, "content": attachments + words]
         }
         for _ in 0..<Self.maxRounds {
             try Task.checkCancellation()

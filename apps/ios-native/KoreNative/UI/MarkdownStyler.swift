@@ -230,7 +230,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.beginEditing()
         // A folded section opens and closes whole: the caret going in or out
         // of it restyles every line under its heading, not just the caret's.
-        let foldedSections = folded.isEmpty ? [] : HeadingFolds.sections(text).filter { folded.contains($0.key) }
+        let foldedSections = folded.isEmpty && !foldableCallout(text) ? [] : HeadingFolds.sections(text).filter { $0.isFolded(folded) }
         for offset in Set(offsets) {
             var line = text.paragraphRange(for: NSRange(location: min(max(0, offset), text.length - 1), length: 0))
             for section in foldedSections where NSLocationInRange(offset, section.body) {
@@ -297,6 +297,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// A heading line inside `range`: its fold chevron shows, which needs
     /// the note's sections. Anything else skips that walk over the whole
     /// note (a `#tag` near the edit used to start it on every key).
+    /// A callout with a fold marker somewhere in the note: its body may be
+    /// folded, so the pass needs the sections. A cheap scan for `]-`/`]+`.
+    private func foldableCallout(_ text: NSString) -> Bool {
+        text.range(of: "]-").location != NSNotFound || text.range(of: "]+").location != NSNotFound
+            ? !HeadingFolds.callouts(text).isEmpty : false
+    }
+
     private func headingIn(_ text: NSString, _ range: NSRange) -> Bool {
         guard !plainHeadings, text.length > 0 else { return false }
         var location = range.location
@@ -321,9 +328,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         storage.setAttributes(baseAttributes, range: range)
         // Sections cost a pass over the note: only when a heading is in
         // reach or something is folded.
-        let sections = folded.isEmpty && !headingIn(text, range) ? [] : HeadingFolds.sections(text)
+        let sections = folded.isEmpty && !headingIn(text, range) && !foldableCallout(text) ? [] : HeadingFolds.sections(text)
         // A folded section folds away, unless the caret went into it.
-        let hiddenBodies = sections.filter { folded.contains($0.key) && $0.body.length > 0 }
+        let hiddenBodies = sections.filter { $0.isFolded(folded) && $0.body.length > 0 }
             .map(\.body).filter { body in !(caret.map { NSLocationInRange($0, body) } ?? false) }
         var location = range.location
         let end = NSMaxRange(range)
@@ -350,8 +357,16 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
             } else if let card = EditorSyntax.xCard(text, line) {
                 styleCardLine(storage, text, content, line, card, active: active)
-            } else if let callout = EditorSyntax.callout(text, line) {
+            } else if var callout = EditorSyntax.callout(text, line) {
+                // A foldable callout's chevron, after its title; folded, the
+                // title is the callout's last line and closes the card.
+                let section = callout.first ? sections.first(where: { $0.line.location == line.location && $0.body.length > 0 }) : nil
+                let shut = section.map { hiddenBodies.contains($0.body) } ?? false
+                if shut { callout.last = true }
                 styleCalloutLine(storage, text, content, line, callout, active: active)
+                if let section {
+                    storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
+                }
             } else if let table = EditorSyntax.table(text, line) {
                 styleTableLine(storage, text, content, line, table, active: active)
             } else if content.length == 0 {
@@ -367,7 +382,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 // Every heading with something under it has its fold chevron,
                 // as Tauri's iPhone draws it; one with nothing to fold has none.
                 if !plainHeadings, let section = sections.first(where: { $0.line.location == line.location }),
-                   section.body.length > 0 || folded.contains(section.key) {
+                   section.body.length > 0 || section.isFolded(folded) {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: hiddenBodies.contains(section.body)), range: line)
                 }
             }

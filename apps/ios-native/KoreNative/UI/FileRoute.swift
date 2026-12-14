@@ -46,6 +46,8 @@ struct NoteDestination: View {
             FileRoute.of(note.path).screen
         } else {
             NoteEditorScreen(note: note)
+                // Pull down at the top of the page: search, as on Daily and Tasks.
+                .pullToSearch()
                 // Handoff: the Mac's Kore Native offers to open this note.
                 .userActivity(NoteHandoff.type) { activity in
                     activity.title = note.title

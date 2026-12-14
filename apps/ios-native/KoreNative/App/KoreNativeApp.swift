@@ -33,6 +33,8 @@ struct KoreNativeApp: App {
     @State private var chatToOpen: UUID?
     @State private var chatAskAbout: String?
     @State private var recentChats: [(id: UUID, title: String)] = []
+    /// The capture sheet's Task with nothing typed: a new task once it closes.
+    @State private var newTaskAsked = false
     @State private var dayJump: DayJump?
     @State private var tab = AppTab.daily
     /// Bumped by New, Daily: brings the Daily tab back to today.
@@ -147,12 +149,20 @@ struct KoreNativeApp: App {
                     NavigationStack { PerfSheet(source: store.source, count: store.notes.count) }
                         .presentationDetents([.medium, .large])
                 }
-                .sheet(isPresented: $showCapture) {
+                .sheet(isPresented: $showCapture, onDismiss: {
+                    // Asked once the capture sheet is gone: a sheet never
+                    // opens over one still closing.
+                    if newTaskAsked { newTaskAsked = false; inbox.newTask = true }
+                }) {
                     CaptureSheet(daily: {
                         tab = .daily
                         dailyPath = NavigationPath()
                         toToday += 1
-                    }, tasks: { tab = .tasks }, note: openNewNote, open: openNote(at:))
+                    }, tasks: {
+                        tab = .tasks
+                        tasksPath = NavigationPath()
+                        newTaskAsked = true
+                    }, note: openNewNote, open: openNote(at:))
                 }
                 .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
                     ChatScreen(openNote: { path in
@@ -377,20 +387,17 @@ struct KoreNativeApp: App {
             .transition(.move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
-    /// Holding a tab: Daily offers the last days with a note, All notes the
-    /// notes changed last. Tasks has no shortcuts.
+    /// Holding a tab: Daily offers the last six days, All notes the notes
+    /// opened last on this phone. Tasks has no shortcuts.
     private func quickItems(_ item: AppTab) -> [QuickItem] {
         guard store.loaded else { return [] }
         switch item {
         case .daily:
             let calendar = Calendar.current
             let today = calendar.startOfDay(for: .now)
-            let days = (1..<21).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-                .filter { store.exists(store.daily.path(for: $0)) }
-                .prefix(6)
-            return ([today] + days).map { day in
+            return (0..<6).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.map { day in
                 let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
-                    : day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+                    : day.formatted(.dateTime.weekday(.wide).month(.wide).day())
                 return QuickItem(title: title, icon: "CalendarDays") {
                     tab = .daily
                     dailyPath = NavigationPath()
@@ -398,7 +405,12 @@ struct KoreNativeApp: App {
                 }
             }
         case .all:
-            return store.notes.sorted { $0.modified > $1.modified }.prefix(6).map { note in
+            // Opened on this phone, latest first, as Tauri's noteOpens.
+            let notes = store.opens.sorted { $0.value > $1.value }
+                .compactMap { open in open.key.hasSuffix(".md") ? store.notes.first { $0.path == open.key } : nil }
+                .prefix(6)
+            guard !notes.isEmpty else { return [QuickItem(title: "No notes opened yet", icon: "Note", disabled: true) {}] }
+            return notes.map { note in
                 QuickItem(title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
             }
         case .tasks:
@@ -412,10 +424,10 @@ struct KoreNativeApp: App {
         Task.detached(priority: .utility) { await SemanticIndex.shared.update(notes, root: root) }
     }
 
-    /// The Chat button's long-press menu: the five latest chats.
+    /// The Chat button's long-press menu: the six latest chats.
     private func loadRecentChats() {
         let history = ChatHistory()
-        recentChats = history.conversations.prefix(5).map { ($0.id, $0.title) }
+        recentChats = history.conversations.prefix(6).map { ($0.id, $0.title) }
     }
 
     /// One tab's navigation stack: on screen only while its tab is, alive always.

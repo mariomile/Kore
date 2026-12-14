@@ -5,6 +5,17 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.8 (2026-12-14)
+
+### New
+- Kore's design system, applied across the app. Text is lighter. The sidebar, the page and the right panel line up on the same edges, and rows are 28 high.
+- All notes: one line per note, so full titles fit, and the type shows as a quiet grey chip.
+- The note's right panel: soft cards without borders. Properties show their real values: tags as chips, a status in its colour, a person as a link, a date in words and a yes/no as a box. Versions take one line each.
+- Tasks: the title, the count and the buttons share one line. The views are chips, and a due date is a chip that turns red once it has passed.
+- Daily: the date pill is flat, the day you're on is filled in the calendar, and the week fits on one line.
+- Settings: the same rows as the sidebar, and the card is only as tall as its page.
+- Appearance, Corners: Sharp, Small, Default or Round, for every card, row and button.
+
 ## 0.2.7 (2026-12-14)
 
 ### New

@@ -248,7 +248,7 @@ private struct MemoryEpisodeList: View {
                     MemoryAgentTile(agent: entry.agent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                        Text(subtitle).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                        Text(subtitle).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }

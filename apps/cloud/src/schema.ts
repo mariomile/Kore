@@ -133,6 +133,34 @@ export const SCHEMA: readonly string[] = [
       UPDATE counters SET value = value - 1 WHERE name = 'live:${table}';
     END`,
   ]),
+  // The bytes of every blob, for the Settings meter (`GET /devices`, polled by
+  // the Mac): a sum over `blobs` read one row per attachment on each call.
+  // Seeded once like the counts above. Blobs are only ever added; the update
+  // and delete triggers keep the total honest if a path ever resizes or removes one.
+  `INSERT INTO counters(name, value)
+     SELECT 'blob_bytes', (SELECT coalesce(sum(size), 0) FROM blobs)
+     WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'blob_bytes')`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ai AFTER INSERT ON blobs BEGIN
+    UPDATE counters SET value = value + new.size WHERE name = 'blob_bytes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_au AFTER UPDATE OF size ON blobs BEGIN
+    UPDATE counters SET value = value + new.size - old.size WHERE name = 'blob_bytes';
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS blobs_bytes_ad AFTER DELETE ON blobs BEGIN
+    UPDATE counters SET value = value - old.size WHERE name = 'blob_bytes';
+  END`,
+]
+
+/**
+ * Undoes the blob total for a rollback. Older Workers never read it, so a
+ * code-only rollback is safe without this; the next `SCHEMA` run rebuilds and
+ * refills it.
+ */
+export const BLOB_BYTES_ROLLBACK: readonly string[] = [
+  'DROP TRIGGER IF EXISTS blobs_bytes_ai',
+  'DROP TRIGGER IF EXISTS blobs_bytes_au',
+  'DROP TRIGGER IF EXISTS blobs_bytes_ad',
+  `DELETE FROM counters WHERE name = 'blob_bytes'`,
 ]
 
 /**

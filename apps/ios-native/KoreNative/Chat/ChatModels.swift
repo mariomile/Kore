@@ -69,6 +69,32 @@ struct Conversation: Codable, Hashable, Identifiable, Sendable {
     var updated = Date()
     var pinned = false
     var messages: [ChatMessage] = []
+
+    /// The transcript as a note body, as Kore's chatToMarkdown (core
+    /// ai/chat/export.ts): each question and the prose of its answer, turns
+    /// split by a rule; tool activity and errors are left out, photos counted.
+    var markdown: String {
+        var sections: [String] = []
+        var turn: [String] = []
+        for message in messages {
+            switch message.role {
+            case .user:
+                if !turn.isEmpty { sections.append(turn.joined(separator: "\n\n")); turn = [] }
+                var words = message.text
+                if let range = words.range(of: "\n\n(Attached notes: ") { words = String(words[..<range.lowerBound]) }
+                let count = message.images?.count ?? 0
+                let block = [words.trimmingCharacters(in: .whitespacesAndNewlines),
+                             count == 0 ? "" : "_[\(count) \(count == 1 ? "image" : "images") attached]_"]
+                    .filter { !$0.isEmpty }.joined(separator: "\n\n")
+                if !block.isEmpty { turn.append("**You:**\n\n" + block) }
+            case .assistant:
+                let prose = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !prose.isEmpty { turn.append("**Assistant:**\n\n" + prose) }
+            }
+        }
+        if !turn.isEmpty { sections.append(turn.joined(separator: "\n\n")) }
+        return sections.joined(separator: "\n\n---\n\n")
+    }
 }
 
 /// The model a chat uses: Apple's, which runs on the iPhone (free, offline,

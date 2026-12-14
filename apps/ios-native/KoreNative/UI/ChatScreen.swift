@@ -9,7 +9,9 @@ struct ChatScreen: View {
     /// Opens a note from a [[link]] or an activity row (the chat closes).
     let openNote: (String) -> Void
     /// A chat to open on arrival (the tab bar's quick list), else a new one.
-    var conversation: UUID? = nil
+    /// A binding, read when Chat opens: the cover's content is built with
+    /// the value from before the tap set it.
+    var conversation: Binding<UUID?> = .constant(nil)
     /// A note to ask about: a new chat opens with it attached (About this note).
     /// Read when Chat opens (a binding: the value set just before the cover
     /// presents, not the one its content was built with).
@@ -36,6 +38,8 @@ struct ChatScreen: View {
     @State private var shooting = false
     @State private var showMadeWithAI = false
     @State private var toast: String?
+    @State private var renamingCurrent = false
+    @State private var renameText = ""
     @State private var showAllPrompts = false
     @State private var addingProvider = false
     @FocusState private var composing: Bool
@@ -115,7 +119,7 @@ struct ChatScreen: View {
             }
         }
         .task {
-            if let conversation { chat.open(conversation) }
+            if let id = conversation.wrappedValue { chat.open(id) }
             if let path = askAbout.wrappedValue, let note = store.vault.summary(of: path) {
                 chat.newChat()
                 chat.attached = [note]
@@ -158,10 +162,7 @@ struct ChatScreen: View {
             }
             Spacer()
             if !chat.isEmpty {
-                Text(chat.current.title)
-                    .font(.inter(15, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
+                conversationMenu
                     .transition(.opacity)
                 Spacer()
             }
@@ -175,6 +176,51 @@ struct ChatScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.vertical, Tokens.space2)
         .animation(.snappy, value: chat.isEmpty)
+    }
+
+    /// The title opens the chat's menu, as Kore's (chat-conversation-menu.tsx):
+    /// recent chats to jump back to, then what acts on this one.
+    private var conversationMenu: some View {
+        let settled = !chat.streaming
+        let recent = chat.history.conversations.prefix(3)
+        return Menu {
+            Section("Recent chats") {
+                ForEach(Array(recent)) { conversation in
+                    Button { chat.open(conversation.id) } label: {
+                        if conversation.id == chat.current.id { Label(conversation.title, image: "Check") } else { Text(conversation.title) }
+                    }
+                }
+            }
+            Section("This chat") {
+                Button(action: newChat) { Label("New chat", image: "Plus") }.disabled(!settled)
+                Button { renameText = chat.current.title; renamingCurrent = true } label: { Label("Rename", image: "Pencil") }.disabled(!settled)
+                Button {
+                    UIPasteboard.general.string = chat.current.markdown
+                    Haptics.notify(.success)
+                    flash("Chat copied")
+                } label: { Label("Copy chat", image: "Copy") }.disabled(!settled)
+                Button(action: saveAsNote) { Label("Save as note", image: "NotePlus") }.disabled(!settled)
+                Button(role: .destructive) { chat.deleteCurrent() } label: { Label("Delete", image: "Trash") }.disabled(!settled)
+            }
+        } label: {
+            HStack(spacing: Tokens.space1) {
+                Text(chat.current.title)
+                    .font(.inter(15, .semibold))
+                    .foregroundStyle(Color(token: Tokens.text))
+                    .lineLimit(1)
+                KoreIcon(name: "ChevronDown", size: 14)
+                    .foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Chat menu")
+        .accessibilityIdentifier("chat-menu")
+        .alert("Rename chat", isPresented: $renamingCurrent) {
+            TextField("Title", text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { chat.rename(to: renameText) }
+        }
     }
 
     private func roundButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
@@ -303,7 +349,8 @@ struct ChatScreen: View {
                     ForEach(chat.current.messages) { message in
                         MessageView(message: message, streaming: chat.streaming && message.id == chat.current.messages.last?.id,
                                     openNote: openNote, retry: { chat.retry(vault: store.vault, onWrite: wrote) },
-                                    undo: { line in undo(line, in: message) })
+                                    undo: { line in undo(line, in: message) },
+                                    saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -524,10 +571,26 @@ struct ChatScreen: View {
     }
 
     private func saveAsNote() {
-        if let path = chat.saveAsNote(vault: store.vault) {
-            store.noteChangedOnDisk(path)
-            flash("Saved as a note")
+        // As Kore: the transcript becomes a regular note and opens; the chat stays in history.
+        guard let path = chat.saveAsNote(vault: store.vault) else {
+            Haptics.notify(.error)
+            flash("Couldn\u{2019}t save the chat as a note")
+            return
         }
+        store.noteChangedOnDisk(path)
+        Haptics.notify(.success)
+        openNote(path)
+    }
+
+    private func saveReply(_ id: UUID) {
+        guard let path = chat.saveReply(id, vault: store.vault) else {
+            Haptics.notify(.error)
+            flash("Couldn\u{2019}t save the reply as a note")
+            return
+        }
+        store.noteChangedOnDisk(path)
+        Haptics.notify(.success)
+        openNote(path)
     }
 
     private var micButton: some View {
@@ -638,6 +701,7 @@ private struct MessageView: View {
     let openNote: (String) -> Void
     let retry: () -> Void
     let undo: (ToolActivity) -> Void
+    let saveReply: () -> Void
 
     var body: some View {
         if message.role == .user {
@@ -681,6 +745,21 @@ private struct MessageView: View {
                 }
                 if !message.text.isEmpty {
                     MarkdownText(markdown: message.text, streaming: streaming)
+                    if !streaming {
+                        HStack(spacing: 0) {
+                            CopyReplyButton(text: message.text)
+                            Button(action: saveReply) {
+                                KoreIcon(name: "NotePlus", size: 16)
+                                    .foregroundStyle(Color(token: Tokens.textMuted))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.vertical, -10)
+                            .accessibilityLabel("Save reply as note")
+                            .accessibilityIdentifier("chat-save-reply")
+                        }
+                    }
                 } else if streaming {
                     ThinkingDots()
                 }
@@ -1308,5 +1387,34 @@ struct NotePicker: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Copy reply under a finished answer (Kore's chat-copy-button.tsx): the
+/// glyph turns to a check for a moment once the text is on the clipboard.
+private struct CopyReplyButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            Haptics.selection()
+            withAnimation(.snappy) { copied = true }
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(.snappy) { copied = false }
+            }
+        } label: {
+            KoreIcon(name: copied ? "Check" : "Copy", size: 16)
+                .foregroundStyle(Color(token: Tokens.textMuted))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, -14)
+        .padding(.vertical, -10)
+        .accessibilityLabel(copied ? "Copied" : "Copy reply")
+        .accessibilityIdentifier("chat-copy-reply")
     }
 }

@@ -44,6 +44,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     var folded: Set<String> = []
     /// The text's width, which pictures fit into.
     var contentWidth: CGFloat = 320
+    /// False in a `private: true` note: no link card, favicon or page title
+    /// is fetched for it (Kore's note pane turns previews off there).
+    var previewsAllowed = true
 
     private var body = Tokens.prose(Tokens.bodySize)
     private static let hidden: [NSAttributedString.Key: Any] = [
@@ -847,7 +850,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         } else {
             return false
         }
-        guard let preview = LinkPreviews.shared.preview(found.url) else { return false }
+        guard previewsAllowed, let preview = LinkPreviews.shared.preview(found.url) else { return false }
         let moments = preview.kind == .video && found.layout == .large
             ? EmbedSyntax.youtubeId(found.url).map { LinkLooks.moments(in: s.string, id: $0) } ?? [] : []
         // The fragment already starts at a list's indent: the card is drawn
@@ -1076,7 +1079,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
                 s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: at(NSRange(location: NSMaxRange(label) - 1, length: 1)))
                 var chip = DateChip(label: "", index: label.location, tone: .mention, length: label.length)
-                chip.favicon = LinkLooks.favicon(for: href)
+                chip.favicon = previewsAllowed ? LinkLooks.favicon(for: href) : nil
                 chip.letter = LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased()
                 chips.append(chip)
             }
@@ -1238,7 +1241,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if first { block = EmbedBlock(.web(WebSpec(key: key, source: .collection(fence), height: embeds.height(key) ?? 240)), width: contentWidth) }
         case .embed(.url(let url, let layout)):
             // The page's card; until its preview arrives the fence reads as code.
-            guard let preview = LinkPreviews.shared.preview(url) else { return false }
+            guard previewsAllowed, let preview = LinkPreviews.shared.preview(url) else { return false }
             if first { linkCard = LinkCard(url: url, preview: preview, width: contentWidth, indent: 0, layout: layout) }
         case .embed(.html(let html)):
             let key = "h:\(html.hashValue)"

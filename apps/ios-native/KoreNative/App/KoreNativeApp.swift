@@ -158,7 +158,7 @@ struct KoreNativeApp: App {
                     ChatScreen(openNote: { path in
                         showChat = false
                         openNote(at: path)
-                    }, conversation: chatToOpen, askAbout: $chatAskAbout)
+                    }, conversation: $chatToOpen, askAbout: $chatAskAbout)
                     .environment(store)
                     .environment(cloud)
                     .environment(github)

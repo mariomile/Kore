@@ -5,6 +5,13 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.9 (2026-12-14)
+
+### New
+- The design system now reaches every page: folders and types, chat, search, canvases, memory, library and files use the same lighter text as the rest of the app.
+- Search (⌘K): sentence-case section labels, and the selected result is a soft grey row instead of a purple one.
+- Folder and type tables: shorter rows with regular-weight titles.
+
 ## 0.2.8 (2026-12-14)
 
 ### New

@@ -21,6 +21,9 @@ struct MacEditor<Header: View>: NSViewRepresentable {
     var types: [NoteType] = []
     /// A note the slash menu's `/page` made.
     var onCreated: (String) -> Void = { _ in }
+    /// One row of a longer page (the continuous daily stream): the editor is
+    /// as tall as its text and the page around it scrolls.
+    var embedded = false
 
     func makeCoordinator() -> EditorSession { EditorSession(path: path, vault: vault) }
 
@@ -73,9 +76,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             session.footer = foot
         }
 
-        let scroll = NSScrollView()
+        let scroll = embedded ? EmbeddedScrollView() : NSScrollView()
+        if embedded {
+            scroll.contentView = PassthroughClipView()
+            text.minSize = .zero
+            text.embedded = true
+            session.embedded = true
+        }
         scroll.documentView = text
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = !embedded
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.scrollerStyle = .overlay
@@ -117,6 +126,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.textView?.layoutColumn()
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        guard embedded else { return nil }
+        return CGSize(width: proposal.width ?? 640, height: nsView.intrinsicContentSize.height)
+    }
+
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: EditorSession) {
         coordinator.flush()
         coordinator.stopWatching()
@@ -147,6 +161,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var modified: Date?
 
     private var revealWatch: NSObjectProtocol?
+    /// A row of the daily stream: an empty day stays empty, no starting bullet.
+    var embedded = false
 
     init(path: String, vault: Vault) {
         self.path = path
@@ -193,8 +209,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
-        set(text.isEmpty && MacAppearance.defaultBullet ? Self.startBullet : text)
-        if text.isEmpty, MacAppearance.defaultBullet { textView?.setSelectedRange(NSRange(location: 2, length: 0)) }
+        let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded
+        set(bullet ? Self.startBullet : text)
+        if embedded, let manager = textView?.textLayoutManager {
+            // A row is as tall as all of its text, so it lays it all out now.
+            manager.ensureLayout(for: manager.documentRange)
+            textView?.sizeToFit()
+        }
+        if bullet { textView?.setSelectedRange(NSRange(location: 2, length: 0)) }
         Perf.shared.end("note_open")
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
@@ -373,4 +395,38 @@ extension Notification.Name {
 final class EditorHandle {
     weak var session: EditorSession?
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }
+}
+
+
+/// The scroll view around an editor that is one row of a longer page: as tall
+/// as its text, with the wheel and the caret's scrolling passed to the page.
+final class EmbeddedScrollView: NSScrollView {
+    private var watch: NSObjectProtocol?
+
+    override var documentView: NSView? {
+        didSet {
+            if let watch { NotificationCenter.default.removeObserver(watch) }
+            guard let documentView else { return }
+            documentView.postsFrameChangedNotifications = true
+            watch = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: documentView, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.invalidateIntrinsicContentSize() }
+            }
+        }
+    }
+
+    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: max(64, documentView?.frame.height ?? 64))
+    }
+
+    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+}
+
+/// Never scrolls itself: a rect to show goes to the page's scroll view.
+final class PassthroughClipView: NSClipView {
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        guard let outer = enclosingScrollView?.superview else { return false }
+        return outer.scrollToVisible(convert(rect, to: outer))
+    }
 }

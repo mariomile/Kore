@@ -11,6 +11,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.defaultBulletKey) private var defaultBullet = true
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
+    @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
     @AppStorage(MacAppearance.dateStyleKey) private var dateStyle = DateStyle.mdy.rawValue
     @AppStorage(MacAppearance.timeStyleKey) private var timeStyle = TimeStyle.h12.rawValue
     @AppStorage(MacAppearance.weekStartKey) private var weekStart = WeekStart.monday.rawValue
@@ -25,6 +26,9 @@ struct WritingSettings: View {
             }
             SettingsField("Line spacing", "The vertical rhythm of note text.") {
                 OptionCards(LineSpacing.allCases, selected: $spacing, label: \.label, detail: \.detail)
+            }
+            SettingsField("Daily layout", "How your daily notes read.") {
+                OptionCards(DailyLayoutPref.allCases, selected: $dailyLayout, label: \.label, detail: \.detail)
             }
             SettingsSwitch("Full width", "Stretch note text across the window with a small edge margin.", isOn: $fullWidth)
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)

@@ -297,6 +297,8 @@ final class NoteTextView: UITextView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if [#selector(find(_:)), #selector(findAndReplace(_:)), #selector(findNext(_:)), #selector(findPrevious(_:))].contains(action) { return ownFind != nil }
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.hasImages { return true }
+        // A file copied in Files or Mail pastes into attachments.
+        if action == #selector(paste(_:)), isEditable, PastedFile.type(UIPasteboard.general.types) != nil { return true }
         // Rich text alone (a web copy with no plain text) pastes as Markdown.
         if action == #selector(paste(_:)), isEditable, UIPasteboard.general.contains(pasteboardTypes: ["public.html", "public.rtf"]) { return true }
         if onCommand != nil, action == #selector(toggleBoldface(_:)) || action == #selector(toggleItalics(_:)) { return isEditable }

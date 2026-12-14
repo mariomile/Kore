@@ -367,6 +367,9 @@ private struct DayPage: View {
             // A new daily notes folder moves the day's file.
             .id(path)
         }
+        .overlay(alignment: .bottom) {
+            if chrome.clash { ClashBanner(chrome: chrome) }
+        }
         // Again once the vault's notes have loaded (they may not have yet).
         .task(id: "\(path)|\(store.revision)|\(store.notes.count)") {
             chrome.onThisDayDate = day

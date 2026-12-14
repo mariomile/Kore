@@ -18,7 +18,7 @@ enum ActivityRuns {
     }
 
     /// The tools that change a note directly (Kore's proposal cards): never folded.
-    static let writes: Set<String> = ["add_to_today", "append_to_note", "edit_note", "create_note", "complete_task", "set_note_property"]
+    static let writes: Set<String> = ["add_to_today", "append_to_note", "edit_note", "create_note", "complete_task", "set_note_property", "set_note_type", "set_tag_icon", "set_tag_schema"]
 
     static func blocks(_ lines: [ToolActivity]) -> [Block] {
         var out: [Block] = []

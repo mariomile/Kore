@@ -73,6 +73,10 @@ struct AppleEngine: ChatEngine {
         if let count = last.images?.count, count > 0 {
             last.text += "\n\n(The user also sent \(count == 1 ? "a photo" : "\(count) photos"), which you can't see. Say so if it matters, and suggest a Claude model.)"
         }
+        // The model reads text only: attached files go in as their text, cut
+        // short for its small window (a PDF as what PDFKit finds in it).
+        let blocks = ChatFileParts.parts([last], pdf: false, textLimit: ChatFile.onDeviceTextChars)[0].compactMap(\.words)
+        if !blocks.isEmpty { last.text = (blocks + (last.text.isEmpty ? [] : [last.text])).joined(separator: "\n\n") }
         let earlier = history.dropLast().suffix(6).map { m in
             (m.role == .user ? "User: " : "Assistant: ") + String(m.text.prefix(1_200))
         }

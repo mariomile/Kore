@@ -15,6 +15,8 @@ final class ChatController {
     var attached: [NoteSummary] = []
     /// Photos the user added to the next message.
     var attachedImages: [ChatImage] = []
+    /// Files (PDF, text, Markdown, CSV, JSON) the user added to the next message.
+    var attachedFiles: [ChatFile] = []
     @ObservationIgnored private var replyTask: Task<Void, Never>?
 
     var isEmpty: Bool { current.messages.isEmpty }
@@ -24,6 +26,7 @@ final class ChatController {
         current = Conversation(title: "New chat")
         attached = []
         attachedImages = []
+        attachedFiles = []
     }
 
     /// Renames the open conversation (the chat menu's Rename).
@@ -47,24 +50,27 @@ final class ChatController {
         current = conversation
         attached = []
         attachedImages = []
+        attachedFiles = []
     }
 
     /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !attached.isEmpty || !attachedImages.isEmpty, !streaming else { return }
+        guard !words.isEmpty || !attached.isEmpty || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
         var question = words
         if !attached.isEmpty {
             // The model reads them with its tools; the user sees chips.
             question += "\n\n(Attached notes: " + attached.map { "[[\($0.displayTitle)]] (path: \($0.path))" }.joined(separator: ", ") + ")"
         }
         if current.messages.isEmpty {
-            current.title = Self.title(from: !words.isEmpty ? words : attached.first?.displayTitle ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
+            current.title = Self.title(from: !words.isEmpty ? words : attached.first?.displayTitle ?? attachedFiles.first?.name ?? (attachedImages.count == 1 ? "Photo" : "Photos"))
         }
         let images = attachedImages.compactMap(ChatImages.save)
-        current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images))
+        let files = attachedFiles.compactMap(ChatFiles.save)
+        current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files))
         attached = []
         attachedImages = []
+        attachedFiles = []
         respond(vault: vault, onWrite: onWrite)
     }
 

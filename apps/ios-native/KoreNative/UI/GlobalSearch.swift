@@ -161,7 +161,11 @@ struct GlobalSearchSheet: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(notes) { note in
-                        NoteRowButton(note: note, zoom: zoom, open: open) { NoteRow(note: note, highlight: typed, folderHint: hints[note.path]) }
+                        NoteRowButton(note: note, zoom: zoom, open: { note in
+                            // The note opens on the words that found it.
+                            IntentInbox.shared.anchor = typed.isEmpty ? nil : NoteAnchor(path: note.path, target: typed, find: true)
+                            open(note)
+                        }) { NoteRow(note: note, highlight: typed, folderHint: hints[note.path]) }
                     }
                 }
                 .padding(.horizontal, Tokens.screenMargin)

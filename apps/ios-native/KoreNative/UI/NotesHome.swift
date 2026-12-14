@@ -871,8 +871,8 @@ struct TypeNotesView: View {
     }
 }
 
-/// Filter on All notes: what to show, then Tag, Property, Linked to and
-/// Updated. Each filter opens its own picker; an active one clears with ×.
+/// Filter on All notes: what to show, then Tag, Property, Linked to,
+/// Linked by and Updated. Each filter opens its own picker; an active one clears with ×.
 struct NotesFilterSheet: View {
     struct Choice: Identifiable {
         let value: NoteListScreen.Show
@@ -888,6 +888,7 @@ struct NotesFilterSheet: View {
     let tags: [String]
     let property: String?
     let linkedTo: String?
+    var linkedBy: String? = nil
     let updated: String?
     let pick: (NoteListScreen.Picking) -> Void
     let clear: (NoteListScreen.Picking) -> Void
@@ -901,6 +902,7 @@ struct NotesFilterSheet: View {
                     filter(.tags, "Tag", icon: "Hash", value: tags.isEmpty ? nil : tags.map { "#" + $0 }.joined(separator: ", "))
                     filter(.property, "Property", icon: "Sliders", value: property)
                     filter(.linkedTo, "Linked to", icon: "WikiLink", value: linkedTo)
+                    filter(.linkedBy, "Linked by", icon: "WikiLink", value: linkedBy)
                     filter(.updated, "Updated", icon: "History", value: updated)
                 } header: { SectionTitle(text: "Filter by") }
                 if show != nil {
@@ -915,7 +917,7 @@ struct NotesFilterSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Reset") { reset() }
-                        .disabled((show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && updated == nil)
+                        .disabled((show?.wrappedValue ?? .notes) == .notes && tags.isEmpty && property == nil && linkedTo == nil && linkedBy == nil && updated == nil)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Label("Done", image: "Check") }

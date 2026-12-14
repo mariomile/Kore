@@ -55,6 +55,9 @@ enum ChromeSheet: Identifiable, Equatable {
     }
 }
 
+/// The conflict prompt's answers (Tauri's keepMine, loadTheirs, keepBoth).
+enum ClashChoice { case mine, theirs, both }
+
 /// What the page's header and footer show, kept current by the editor as the
 /// text changes, and the way back to the editor for every change they make.
 @Observable
@@ -91,6 +94,10 @@ final class NoteChromeModel {
     @ObservationIgnored var relayout: () -> Void = {}
     /// Opens the find bar over the note (Find in Note, from its menu).
     @ObservationIgnored var find: () -> Void = {}
+    /// The same lines changed here and on another device: the prompt shows.
+    var clash = false
+    /// What the prompt's choice does, in the editor.
+    @ObservationIgnored var resolveClash: (ClashChoice) -> Void = { _ in }
     /// The type, tags and fields sit under the note's own `#` title line
     /// rather than above the text.
     var fieldsBelowTitle = false

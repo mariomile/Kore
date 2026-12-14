@@ -100,8 +100,10 @@ private struct DayCell: View {
                 .background(Capsule().fill(today ? MacTokens.accentFill : .clear))
             ForEach(rows.prefix(3)) { row in
                 Button { session.go(.note(row.note.path)) } label: {
-                    Text(row.note.displayTitle).font(MacTokens.secondary).foregroundStyle(MacTokens.text).lineLimit(1)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                    // Narrow days still read the title: smaller type, two lines.
+                    Text(row.note.displayTitle).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.text)
+                        .lineLimit(2).truncationMode(.tail).multilineTextAlignment(.leading)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
                 }
@@ -158,33 +160,47 @@ struct CollectionTimeline: View {
                             .onTapGesture { session.go(.note(row.note.path)) }
                     }
                 }
-                ScrollView(.horizontal) {
-                    ZStack(alignment: .topLeading) {
-                        // Month starts along the top.
-                        ForEach(monthStarts(origin, days: days), id: \.self) { start in
-                            Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
-                                .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
-                                .offset(x: scale.x(start))
-                        }
-                        Capsule().fill(MacTokens.accent).frame(width: 2, height: 24 + CGFloat(spans.count) * Self.rowHeight)
-                            .offset(x: scale.x(today) + width / 2 - 1)
-                        ForEach(Array(spans.enumerated()), id: \.offset) { index, item in
-                            let row = item.0, span = item.1
-                            let length = CGFloat((calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1) * width
-                            Button { session.go(.note(row.note.path)) } label: {
-                                Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
-                                    .lineLimit(1).padding(.horizontal, MacTokens.space2)
-                                    .frame(width: max(length, 8), height: 22, alignment: .leading)
-                                    .background(Capsule().fill(MacTokens.accentFill))
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        // Laid out with leading space, not offsets, so every
+                        // bar is a plain row the scroll view measures.
+                        VStack(alignment: .leading, spacing: 0) {
+                            ZStack(alignment: .topLeading) {
+                                ForEach(monthStarts(origin, days: days), id: \.self) { start in
+                                    Text(start.formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
+                                        .font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
+                                        .fixedSize()
+                                        .padding(.leading, scale.x(start))
+                                }
+                                Color.clear.frame(width: 1, height: 1).padding(.leading, scale.x(today)).id("today")
                             }
-                            .buttonStyle(.plain)
-                            .help(row.note.displayTitle)
-                            .offset(x: scale.x(span.first), y: 24 + CGFloat(index) * Self.rowHeight + 5)
+                            .frame(height: 24, alignment: .topLeading)
+                            ForEach(Array(spans.enumerated()), id: \.offset) { _, item in
+                                let row = item.0, span = item.1
+                                let length = CGFloat((calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1) * width
+                                Button { session.go(.note(row.note.path)) } label: {
+                                    Text(length > 60 ? row.note.displayTitle : "").font(MacTokens.secondary).foregroundStyle(MacTokens.textOnAccent)
+                                        .lineLimit(1).padding(.horizontal, MacTokens.space2)
+                                        .frame(width: max(length, 8), height: 22, alignment: .leading)
+                                        .background(Capsule().fill(MacTokens.accentFill))
+                                }
+                                .buttonStyle(.plain)
+                                .help(row.note.displayTitle)
+                                .padding(.leading, scale.x(span.first))
+                                .frame(height: Self.rowHeight)
+                            }
+                        }
+                        .frame(width: CGFloat(days) * width, alignment: .topLeading)
+                        .overlay(alignment: .topLeading) {
+                            Capsule().fill(MacTokens.accent).frame(width: 2)
+                                .padding(.leading, scale.x(today) + width / 2 - 1)
+                                .allowsHitTesting(false)
                         }
                     }
-                    .frame(width: CGFloat(days) * width, height: 24 + CGFloat(spans.count) * Self.rowHeight, alignment: .topLeading)
+                    .scrollIndicators(.automatic)
+                    .onAppear { reader.scrollTo("today", anchor: .center) }
+                    .onChange(of: zoom) { _, _ in reader.scrollTo("today", anchor: .center) }
                 }
-                .scrollIndicators(.automatic)
             }
             if undated > 0 {
                 Text("\(undated) without \(fields.start.name.lowercased())").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)

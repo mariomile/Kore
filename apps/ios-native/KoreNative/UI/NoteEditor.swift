@@ -1001,10 +1001,19 @@ struct NoteEditor: UIViewRepresentable {
             if view.markedTextRange != nil {
                 bar.show([])
             } else if let query = linkQuery(in: view) {
-                var chips = noteChips(query.text) { [weak self] note in self?.complete(with: note) }
-                // No note by that name: one to make it, as Tauri's picker offers.
                 let name = query.text.trimmingCharacters(in: .whitespaces)
-                if !name.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                // A date phrase ("tomorrow", "next fri", "12/25") offers its
+                // daily notes first (core date-suggestions.ts).
+                let days = DateSuggestions.suggestions(name, context: .now())
+                var chips = days.map { day in
+                    let long = Self.longDay(day.date)
+                    return FormatBar.Suggestion(id: "day:" + day.date, title: day.phrase ?? long, icon: "Calendar", label: "Link to \(long)",
+                                                detail: day.phrase == nil ? nil : long) { [weak self] in self?.completeDay(day.date) }
+                }
+                chips += noteChips(query.text) { [weak self] note in self?.complete(with: note) }
+                // No note by that name: one to make it, as Tauri's picker
+                // offers, unless the words read as a date.
+                if !name.isEmpty, days.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
                     chips.append(.init(id: "new:" + name, title: name, icon: "NotePlus", label: "New note named \(name)",
                                        detail: "New note") { [weak self] in self?.completeWithNewNote(named: name) })
                 }
@@ -1089,6 +1098,25 @@ struct NoteEditor: UIViewRepresentable {
             Haptics.selection()
             bar?.show([])
             textViewDidChange(view)
+        }
+
+        /// Puts a daily-note link (`[[yyyy-MM-dd]]`, a date chip) in place of the query.
+        func completeDay(_ iso: String) {
+            guard let view = textView, let query = linkQuery(in: view) else { return }
+            let text = view.textStorage.string as NSString
+            let after = NSMaxRange(query.range)
+            let closed = after + 2 <= text.length && text.substring(with: NSRange(location: after, length: 2)) == "]]"
+            view.edit(query.range, closed ? iso : iso + "]]")
+            view.selectedRange = NSRange(location: query.range.location + (iso as NSString).length + 2, length: 0)
+            Haptics.selection()
+            bar?.show([])
+            textViewDidChange(view)
+        }
+
+        /// "Tuesday, December 15" for a `yyyy-MM-dd` day.
+        static func longDay(_ iso: String) -> String {
+            guard let date = TaskDates.iso.date(from: iso) else { return iso }
+            return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
         }
 
         /// Makes the note `[[name` asks for, at the vault's root as Tauri

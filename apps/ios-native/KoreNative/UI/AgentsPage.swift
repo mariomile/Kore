@@ -4,86 +4,15 @@ import SwiftUI
 /// your Kore link and key on top, then every agent Kore can join, each
 /// opening its own numbered steps, and what they know about you.
 struct AgentsPage: View {
-    /// How Kore gets into an agent (`AddKoreBy`, agent-destinations.tsx).
-    enum AddBy {
-        /// Its connector dialog with Kore filled in.
-        case install(url: (String) -> String, howTo: String)
-        /// A page of its own where the link is pasted.
-        case connector(url: String, howTo: String)
-        /// A message that asks the agent to add Kore itself.
-        case message
-        /// Lines to run or paste on the Mac, built from the link.
-        /// Tauri's RemoteCodingSteps (core cloud/agent-setup.ts); a nil value is a step with no button.
-        case mac([(text: String, label: String, value: ((String) -> String)?)])
-        /// Any other app: the link where it asks for a server URL.
-        case other
-    }
-
-    /// One row of the Agents list (`CLOUD_AGENTS`, `MAC_AGENTS`).
-    struct Destination: Identifiable {
-        let name: String
-        let detail: String
-        /// A brand mark; nil wears the generic plug.
-        let mark: String?
-        let addBy: AddBy
-        /// The sites it signs in from, and the name pattern for older grants.
-        var hosts: [String] = []
-        var matches: String?
-        var id: String { name }
-
-        func serves(_ agent: CloudAgent) -> Bool {
-            if let host = agent.host { return hosts.contains { host == $0 || host.hasSuffix(".\($0)") } }
-            return matches.map { agent.name.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } ?? false
-        }
-    }
-
-    /// Claude's Add custom connector dialog with Kore filled in (`claudeConnectorInstallUrl`).
-    static func claudeInstallURL(_ link: String) -> String {
-        var c = URLComponents(string: "https://claude.ai/customize/connectors")!
-        c.queryItems = [.init(name: "modal", value: "add-custom-connector"), .init(name: "connectorName", value: "Kore"), .init(name: "connectorUrl", value: link)]
-        return c.url!.absoluteString
-    }
-
-    /// The message that asks an agent to add Kore by itself (`agentSetupMessage`).
-    static func setupMessage(_ link: String) -> String {
-        "Add this remote MCP server and call it Kore: \(link). It uses streamable HTTP with OAuth sign-in."
-    }
-
-    static let known = [
-        Destination(name: "Claude", detail: "Web, desktop and iPhone", mark: "MarkClaude",
-                    addBy: .install(url: claudeInstallURL, howTo: "Claude opens Add custom connector with Kore filled in: press Add."),
-                    hosts: ["claude.ai", "claude.com"], matches: "claude"),
-        Destination(name: "ChatGPT", detail: "Web and app", mark: "MarkOpenAI",
-                    addBy: .connector(url: "https://chatgpt.com/plugins", howTo: "In ChatGPT, open Plugins, press +, choose Add custom MCP server and paste the link as the Server URL."),
-                    hosts: ["chatgpt.com", "openai.com"], matches: "chatgpt|openai"),
-        Destination(name: "Grok", detail: "Web and app", mark: "MarkGrok",
-                    addBy: .connector(url: "https://grok.com/connectors", howTo: "In Grok, open Connectors, choose New Connector, then Custom, and paste the link."),
-                    hosts: ["grok.com", "x.ai"], matches: "grok|xai"),
-        Destination(name: "Instinct", detail: "WhatsApp and iMessage", mark: nil, addBy: .message,
-                    hosts: ["instinct.com", "instinct.co"], matches: "instinct"),
-        Destination(name: "Claude Code", detail: "On your Mac", mark: "MarkClaude",
-                    addBy: .mac([
-                        (text: "On your computer, run this in Terminal.", label: "Copy command", value: { "claude mcp add --transport http kore \($0)" }),
-                        (text: "In Claude Code, type /mcp, choose kore and sign in.", label: "", value: nil),
-                    ]),
-                    matches: "claude code|claude-code"),
-        Destination(name: "Codex", detail: "On your Mac", mark: "MarkOpenAI",
-                    addBy: .mac([(text: "On your computer, run this in Terminal. It signs Codex in.", label: "Copy command",
-                                  value: { "codex mcp add kore --url \($0) && codex mcp login kore" })]),
-                    matches: "codex"),
-        Destination(name: "Cursor", detail: "On your Mac", mark: "MarkCursor",
-                    addBy: .mac([(text: "In Cursor, open Settings, then MCP, add a new server and paste this.", label: "Copy JSON",
-                                  value: { "{\n  \"mcpServers\": {\n    \"kore\": {\n      \"url\": \"\($0)\"\n    }\n  }\n}" })]),
-                    hosts: ["cursor.com", "cursor.sh"], matches: "cursor"),
-    ]
-    static let anyOther = Destination(name: "Any other app", detail: "Anything that supports MCP", mark: nil, addBy: .other)
+    /// The agents, from the shared list the Mac reads too (Sync/AgentDestination.swift).
+    static let known = AgentDestination.cloud + AgentDestination.mac
 
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(VaultStore.self) private var store
     @Environment(\.closeSettings) private var close
     @State private var agents: [CloudAgent]?
     @State private var deviceKey: String?
-    @State private var connecting: Destination?
+    @State private var connecting: AgentDestination?
 
     /// Agents Kore Cloud let in that are none of the known ones.
     private var others: [CloudAgent] {
@@ -100,9 +29,9 @@ struct AgentsPage: View {
                     agentRow(agent, connected: agents?.contains(where: agent.serves) == true)
                 }
                 ForEach(others) { agent in
-                    agentRow(Destination(name: agent.name, detail: agent.host ?? "Connected through Kore Cloud", mark: nil, addBy: .other, matches: NSRegularExpression.escapedPattern(for: agent.name)), connected: true)
+                    agentRow(AgentDestination(name: agent.name, detail: agent.host ?? "Connected through Kore Cloud", mark: nil, addBy: .other, matches: NSRegularExpression.escapedPattern(for: agent.name)), connected: true)
                 }
-                agentRow(Self.anyOther, connected: false)
+                agentRow(AgentDestination.anyOther, connected: false)
             } header: { SectionTitle(text: "Agents") }
             .listRowSeparator(.hidden)
             Section {
@@ -133,7 +62,7 @@ struct AgentsPage: View {
 
     // MARK: Rows
 
-    private func agentRow(_ agent: Destination, connected: Bool) -> some View {
+    private func agentRow(_ agent: AgentDestination, connected: Bool) -> some View {
         Button { connecting = agent } label: {
             HStack(spacing: Tokens.space3) {
                 AgentLogo(mark: agent.mark, size: 36)
@@ -253,7 +182,7 @@ private struct AgentLogo: View {
 /// connected (asked again every three seconds while open), numbered steps
 /// each with its own button, and the Kore link.
 private struct ConnectAgentSheet: View {
-    let agent: AgentsPage.Destination
+    let agent: AgentDestination
     let deviceKey: String?
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(\.dismiss) private var dismiss
@@ -338,8 +267,8 @@ private struct ConnectAgentSheet: View {
             return [Step(text: "Copy your Kore link.", label: "Copy link", action: .copy(link)),
                     Step(text: howTo, label: "Open \(agent.name)", action: .open(url)), keyStep]
         case .message:
-            return [Step(text: "Copy this message and send it to \(agent.name).", label: "Copy message", action: .copy(AgentsPage.setupMessage(link))), keyStep]
-        case let .mac(lines):
+            return [Step(text: "Copy this message and send it to \(agent.name).", label: "Copy message", action: .copy(AgentDestination.setupMessage(link))), keyStep]
+        case let .commands(lines):
             return lines.map { line in Step(text: line.text, label: line.label, action: line.value.map { .copy($0(link)) } ?? .none) } + [keyStep]
         case .other:
             // Tauri's OtherAppSteps; the JSON-with-header config needs the owner

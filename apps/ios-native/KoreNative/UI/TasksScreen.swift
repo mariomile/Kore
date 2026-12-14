@@ -415,7 +415,7 @@ struct TasksScreen: View, Equatable {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return DatePrefs.mobileDayTitle(day)
     }
 
     /// The header's icon and inks per group kind (task-group-presentation.tsx).
@@ -561,8 +561,7 @@ extension TaskRow {
 
     /// Tauri's compact date: "Jul 31", with the year only away from this one.
     static func shortDate(_ day: Date, now: Date = .now) -> String {
-        let sameYear = Calendar.current.isDate(day, equalTo: now, toGranularity: .year)
-        return sameYear ? day.formatted(.dateTime.month(.abbreviated).day()) : day.formatted(.dateTime.month(.abbreviated).day().year())
+        DatePrefs.shortDate(day, now: now)
     }
 
     static func dueLabel(_ day: Date) -> String {
@@ -570,7 +569,7 @@ extension TaskRow {
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInTomorrow(day) { return "Tomorrow" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return DatePrefs.weekdayShortDate(day)
     }
 }
 

@@ -110,7 +110,7 @@ struct DayEventsStrip: View {
     }
 
     private static func time(_ event: EKEvent) -> String {
-        event.startDate.formatted(date: .omitted, time: .shortened)
+        DatePrefs.time(event.startDate)
     }
 
     private func add(_ event: EKEvent) {
@@ -118,7 +118,7 @@ struct DayEventsStrip: View {
         // As Tauri: a blank title is "Meeting", never an empty note name.
         let title = Self.title(event) ?? "Meeting"
         let people = (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name)
-        let time = event.startDate.formatted(.dateTime.hour().minute()).lowercased().replacingOccurrences(of: " ", with: "")
+        let time = DatePrefs.time(event.startDate)
         let day = self.day
         pending = event.eventIdentifier
         Task {

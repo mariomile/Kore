@@ -184,19 +184,14 @@ struct NoteAboutSheet: View {
     /// "edited at 14:20", "edited yesterday", "edited Mon", "edited Dec 3".
     static func editedLabel(_ date: Date, now: Date = .now) -> String {
         let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) { return "edited at \(date.formatted(date: .omitted, time: .shortened))" }
+        if calendar.isDate(date, inSameDayAs: now) { return "edited at \(DatePrefs.time(date))" }
         return "edited \(recency(date, now: now).replacingOccurrences(of: "Yesterday", with: "yesterday"))"
     }
 
     /// Tauri's formatRecencyLabel: the time today, Yesterday, the weekday
     /// within a week, else the month and day.
     static func recency(_ date: Date, now: Date = .now) -> String {
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
-        if calendar.isDateInYesterday(date) || calendar.isDate(date, inSameDayAs: calendar.date(byAdding: .day, value: -1, to: now) ?? now) { return "Yesterday" }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-        if days < 7, days > 0 { return date.formatted(.dateTime.weekday(.abbreviated)) }
-        return date.formatted(.dateTime.month(.abbreviated).day())
+        DatePrefs.recency(date, now: now)
     }
 
     /// The slug as people say it: `claude` is Claude, `claude-code` is Claude Code.

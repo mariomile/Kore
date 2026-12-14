@@ -236,7 +236,7 @@ final class VaultToolsMoreTests: XCTestCase {
         try put("AGENTS.md", "---\ncyber_brain: \"0.5\"\n---\n# A\n")
         let brain = VaultTools(vault: Vault(root: root), allowPrivate: false)
         XCTAssertTrue(names(brain).isSuperset(of: Set(["remember", "forget", "open_loop", "update_loop", "close_loop", "record_decision", "log_episode"])))
-        XCTAssertEqual(names(brain).count, 11 + 5 + 7)
+        XCTAssertEqual(names(brain).count, VaultTools.baseDefinitions.count + VaultTools.moreDefinitions.count + VaultTools.tagDefinitions.count + VaultTools.memoryDefinitions.count)
         let out = try brain.run("open_loop", input: ["title": "Call Ada", "due": "2027-02-01"])
         XCTAssertTrue(out.text.contains("loop-call-ada"))
         XCTAssertEqual(out.activity.tool, "open_loop")

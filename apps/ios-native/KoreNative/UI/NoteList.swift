@@ -1520,18 +1520,7 @@ extension Date {
     /// the weekday this week ("Sat"), then the date ("12 Nov", with the year
     /// when it is not this one).
     var koreShort: String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(self) {
-            return formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)).minute()).lowercased().replacingOccurrences(of: " ", with: "")
-        }
-        if calendar.isDateInYesterday(self) { return "Yesterday" }
-        if let days = calendar.dateComponents([.day], from: self, to: .now).day, days < 7 {
-            return formatted(.dateTime.weekday(.abbreviated))
-        }
-        if calendar.isDate(self, equalTo: .now, toGranularity: .year) {
-            return formatted(.dateTime.day().month(.abbreviated))
-        }
-        return formatted(.dateTime.day().month(.abbreviated).year())
+        DatePrefs.recency(self)
     }
 }
 

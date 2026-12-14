@@ -31,7 +31,7 @@ extension NoteTemplates {
             title: title,
             date: layout.dateFormat.map { moment(day, $0) } ?? dayLabel(day),
             dateIso: isoDay(day),
-            time: moment(now, layout.timeFormat ?? "HH:mm"),
+            time: layout.timeFormat.map { moment(now, $0) } ?? DatePrefs.time(now),
             now: now
         )
         return expand(template, values)

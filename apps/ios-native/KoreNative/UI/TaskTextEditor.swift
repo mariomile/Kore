@@ -235,7 +235,7 @@ struct TaskTextEditor: UIViewRepresentable {
 
         private static func longDay(_ iso: String) -> String {
             guard let date = TaskDates.iso.date(from: iso) else { return iso }
-            return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+            return DatePrefs.mobileDayTitle(date)
         }
 
         private func completeLink(_ target: String) {

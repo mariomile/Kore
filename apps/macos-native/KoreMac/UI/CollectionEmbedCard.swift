@@ -112,7 +112,9 @@ struct CollectionEmbedCard: View {
             .frame(height: MacEmbedBlock.footHeight)
             .padding(.horizontal, MacTokens.space3)
         }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surfaceApp))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
             let vault = store.vault, paths = source.notes.map(\.path)
             values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value
@@ -129,10 +131,13 @@ private struct EmbedRow: View {
     var body: some View {
         HStack(spacing: MacTokens.space3) {
             Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 80, maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             ForEach(properties, id: \.key) { property in
                 CollectionCell(value: row.values[property.key], property: property)
-                    .frame(width: min(CollectionCell.width(property.type), 140), alignment: .leading)
+                    .lineLimit(1)
+                    .frame(minWidth: 0, maxWidth: min(CollectionCell.width(property.type), 130), alignment: .leading)
+                    .clipped()
             }
         }
         .padding(.horizontal, MacTokens.space3)

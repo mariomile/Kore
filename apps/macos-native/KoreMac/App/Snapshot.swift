@@ -45,6 +45,9 @@ extension MacSession {
             for (name, route) in pages {
                 if ["type", "board", "calendar", "timeline"].contains(name) {
                     UserDefaults.standard.set(name == "type" ? "all" : name, forKey: "kore.type.activeView.project")
+                    // The same page twice keeps its view: leave it so it reads the new one.
+                    go(.allNotes)
+                    try? await Task.sleep(for: .milliseconds(300))
                 }
                 go(route)
                 if route == .chat, chat.isEmpty, let store {

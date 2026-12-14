@@ -239,13 +239,17 @@ final class MacNoteTextView: NSTextView {
         // Full width (Settings > Writing) stretches the text to a small edge margin.
         let side = MacAppearance.fullWidth ? MacTokens.space8 : max(MacTokens.space8, (bounds.width - MacTokens.readingWidth) / 2)
         let width = max(0, bounds.width - 2 * side)
+        // The text's own height, from the inset in place now (view = text + 2 × inset).
+        let textHeight = max(0, bounds.height - 2 * textContainerInset.height)
         headerHeight = header.map { h -> CGFloat in
             h.frame = NSRect(x: side, y: MacTokens.space6, width: width, height: h.fittingSize.height)
             return h.frame.height + MacTokens.space6
         } ?? MacTokens.space6
         footerHeight = footer.map { f -> CGFloat in
             let height = f.fittingSize.height
-            f.frame = NSRect(x: side, y: max(headerHeight, bounds.height - height - MacTokens.space6), width: width, height: height)
+            // Hang the footer from the end of the text, never from the view's
+            // bottom: opening it grows it downwards, and the view follows.
+            f.frame = NSRect(x: side, y: headerHeight + textHeight + MacTokens.space6, width: width, height: height)
             return height + 2 * MacTokens.space6
         } ?? MacTokens.space6
         let inset = NSSize(width: side, height: (headerHeight + footerHeight) / 2)

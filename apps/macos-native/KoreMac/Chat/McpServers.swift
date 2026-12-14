@@ -3,7 +3,7 @@ import Observation
 
 /// MCP servers for the chat's agent CLIs (packages/core/src/ai/mcp.ts):
 /// external tools Claude Code and Codex may use in a vault run, set up in
-/// Settings > Other AIs. The shape is kept here; the env values (tokens) go
+/// Settings > Connect Agents. The shape is kept here; the env values (tokens) go
 /// to the Keychain under the Kore app's names (`mcp:<id>:<KEY>`) and reach
 /// the CLI through its environment, never its command line.
 struct McpServer: Codable, Identifiable, Hashable, Sendable {

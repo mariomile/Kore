@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings, as Tauri shows them (settings-modal.tsx + settings-screen.tsx):
 /// a card over the dimmed window, its pages listed on the left (Sync, AI in
-/// Kore, Other AIs, Connected apps · Appearance, Writing · Vault, About Kore),
+/// Kore, Connect Agents, Connected apps · Appearance, Writing · Vault, About Kore),
 /// the chosen page on the right with its title, one line on what it is for,
 /// and its sections, each a folding header over a sunken card.
 /// Escape, a click outside and the close button all put it away.
@@ -15,7 +15,7 @@ struct SettingsSheet: View {
             switch self {
             case .sync: "Sync"
             case .ai: "AI in Kore"
-            case .agents: "Other AIs"
+            case .agents: "Connect Agents"
             case .integrations: "Connected apps"
             case .appearance: "Appearance"
             case .writing: "Writing"

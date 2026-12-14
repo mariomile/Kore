@@ -55,7 +55,7 @@ struct ClaudeCodeEngine: ChatEngine {
             "--append-system-prompt", system + "\n\n" + Self.rules,
             "--settings", Self.settings(root: root, privatePaths: privatePaths, mcp: mcp.map(\.name)),
             // The user's global MCP servers never ride a vault run: only
-            // the ones set up in Settings > Other AIs.
+            // the ones set up in Settings > Connect Agents.
             "--strict-mcp-config",
         ]
         if let config = McpServers.claudeConfig(mcp) { args += ["--mcp-config", config] }

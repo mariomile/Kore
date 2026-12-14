@@ -34,13 +34,18 @@ final class ReachTests: XCTestCase {
 
     /// The page's scrolling container: a List, or a plain scroll view.
     private var page: XCUIElement {
-        app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
+        // The one in front: screens behind (Daily under Settings, a list
+        // under a sheet) keep their containers in the tree but take no tap.
+        let front = (app.collectionViews.allElementsBoundByIndex + app.scrollViews.allElementsBoundByIndex)
+            .filter { $0.exists && onScreen.intersects($0.frame) && $0.isHittable }
+        return front.last ?? app.scrollViews.firstMatch
     }
 
     /// The page's lowest row (a List cell, or a button in a scroll view) on screen.
     private func lastCell() -> XCUIElement? {
         guard page.exists else { return nil }
-        let rows = app.collectionViews.firstMatch.exists ? page.cells : page.buttons
+        let page = self.page
+        let rows = page.elementType == .collectionView ? page.cells : page.buttons
         return rows.allElementsBoundByIndex
             .filter { $0.exists && !$0.frame.isEmpty && $0.frame.minY >= onScreen.minY && $0.frame.maxY <= onScreen.maxY + 1 && $0.frame.height < onScreen.height / 2 }
             .max { $0.frame.maxY < $1.frame.maxY }
@@ -61,7 +66,7 @@ final class ReachTests: XCTestCase {
         if tabBar { XCTAssertLessThanOrEqual(last.frame.maxY, tabBarTop, "\(tag): the last row ends under the tab bar") }
         // A row with a control in it must take a tap; a row of text only has to be in view.
         let control = last.elementType == .button ? last : last.buttons.firstMatch
-        if control.exists { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap") }
+        if control.exists { XCTAssertTrue(control.isHittable, "\(tag): the last row takes no tap: \(control.debugDescription.prefix(300)) in \(page.elementType.rawValue)") }
         shot(tag)
     }
 
@@ -101,7 +106,9 @@ final class ReachTests: XCTestCase {
             reachBottom(page.lowercased().replacingOccurrences(of: " ", with: "-"))
             if page == "Connect Agents" {
                 open("Memory")
-                reachBottom("memory")
+                // The gate vault has no memory contract: an empty state, nothing to scroll.
+                XCTAssertTrue(app.staticTexts["Memory isn\u{2019}t set up in this vault"].waitForExistence(timeout: 5), "memory: no empty state")
+                shot("memory")
                 back()
                 toTop()
                 open("agent-Claude")

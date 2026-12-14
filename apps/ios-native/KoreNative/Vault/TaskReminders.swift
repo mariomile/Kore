@@ -19,12 +19,13 @@ enum TaskReminders {
 
     private static let presenter = Presenter()
 
-    /// The host's switch (the Mac's Settings > Writing > Due-task reminders);
-    /// the iPhone keeps them on.
-    nonisolated(unsafe) static var enabled: () -> Bool = { true }
+    /// The host's switch (Settings > Writing > Due-task reminders, the
+    /// `taskReminders` setting): off until turned on, as Kore's default.
+    nonisolated(unsafe) static var enabled: () -> Bool = { DatePrefs.taskReminders }
     /// Also one morning line with the date-only tasks due or overdue (the
-    /// desktop's daily summary); the Mac turns it on.
-    nonisolated(unsafe) static var dailySummary = false
+    /// desktop's daily summary): the same switch covers both, as Kore's
+    /// "Due-task reminders" describes.
+    nonisolated(unsafe) static var dailySummary = true
 
     static func install() {
         UNUserNotificationCenter.current().delegate = presenter

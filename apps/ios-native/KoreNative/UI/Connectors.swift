@@ -374,7 +374,7 @@ private struct ConnectedGroups: View {
                 .compactMap { $0 }.joined(separator: ", ")
         case nil: break
         }
-        if let last = s.lastSyncedAt { return "Last synced \(last.formatted(date: .abbreviated, time: .shortened))" }
+        if let last = s.lastSyncedAt { return "Last synced \(DatePrefs.dateTime(last))" }
         return s.enabled ? "Waiting for the first sync" : "Off"
     }
 }

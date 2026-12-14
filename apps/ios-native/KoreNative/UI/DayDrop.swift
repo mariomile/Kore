@@ -101,7 +101,7 @@ final class DayDrop {
         if Calendar.current.isDateInToday(day) { return "Today" }
         if Calendar.current.isDateInTomorrow(day) { return "Tomorrow" }
         if (-6...6).contains(days) { return day.formatted(Date.FormatStyle(locale: english).weekday(.wide)) }
-        return day.formatted(Date.FormatStyle(locale: english).month(.abbreviated).day())
+        return DatePrefs.shortDate(day)
     }
 
     /// The moving lines as they go into the day: indented as a top-level
@@ -129,6 +129,6 @@ final class DayDrop {
     /// The header while a block is carried: "Move to Fri, Dec 11", the
     /// weekday and compact date Tauri's strip shows.
     static func label(of day: Date) -> String {
-        day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.abbreviated).month(.abbreviated).day())
+        DatePrefs.weekdayShortDate(day)
     }
 }

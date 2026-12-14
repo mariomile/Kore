@@ -689,7 +689,7 @@ struct NoteEditor: UIViewRepresentable {
             // A daily note opened as a page (from its folder, a search) has
             // no Daily header above it: its date is its title, as on Tauri.
             if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
-                inlineName = day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+                inlineName = DatePrefs.mobileDayTitle(day)
             }
             if chrome.inlineName != inlineName { chrome.inlineName = inlineName }
             styler.demotesTitleLine = inlineName != nil
@@ -1316,7 +1316,7 @@ struct NoteEditor: UIViewRepresentable {
         /// "Tuesday, December 15" for a `yyyy-MM-dd` day.
         static func longDay(_ iso: String) -> String {
             guard let date = TaskDates.iso.date(from: iso) else { return iso }
-            return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+            return DatePrefs.mobileDayTitle(date)
         }
 
         /// Makes the note `[[name` asks for, at the vault's root as Tauri
@@ -1479,7 +1479,7 @@ struct NoteEditor: UIViewRepresentable {
                 let block = "> [!\(kind.uppercased())]\n> "
                 insertBlock(block, caret: (block as NSString).length, in: view)
             case .now:
-                insert(Self.clock.string(from: Date()) + " ", caretAfter: nil, in: view)
+                insert(DatePrefs.time(Date()) + " ", caretAfter: nil, in: view)
             case .divider:
                 // A blank line under text first: `---` right below a line would make it a heading.
                 insertBlock("---\n", caret: 4, gap: true, in: view)
@@ -1577,15 +1577,6 @@ struct NoteEditor: UIViewRepresentable {
                 view.selectedRange = NSRange(location: end + (lead as NSString).length + caret, length: 0)
             }
         }
-
-        private static let clock: DateFormatter = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            // The device's 12 or 24 hour clock, as Tauri's time format.
-            f.locale = Locale.current
-            f.timeStyle = .short
-            return f
-        }()
 
         /// `/page`: a new note linked from here, named by the words before
         /// the slash on this line (else "Untitled"), made where Tauri makes

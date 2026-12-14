@@ -407,7 +407,7 @@ struct KoreNativeApp: App {
             let today = calendar.startOfDay(for: .now)
             return (0..<6).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.map { day in
                 let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
-                    : day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+                    : DatePrefs.mobileDayTitle(day)
                 return QuickItem(title: title, icon: "CalendarDays") {
                     tab = .daily
                     dailyPath = NavigationPath()

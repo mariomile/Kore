@@ -285,7 +285,7 @@ enum MemoryFormat {
         return dayFormat.string(from: date)
     }
 
-    static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    static func time(_ date: Date) -> String { DatePrefs.time(date) }
 
     /// `claude-code` reads as `Claude Code`; an unknown slug as words.
     static func agentName(_ agent: String) -> String {

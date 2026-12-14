@@ -68,7 +68,7 @@ enum NoteTemplates {
         guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
         var found: [Entry] = []
         for case let url as URL in walker where url.pathExtension == "md" {
-            let path = layout.folder + "/" + url.path.dropFirst(base.path.count + 1)
+            let path = layout.folder + "/" + url.resolvingSymlinksInPath().path.dropFirst(base.resolvingSymlinksInPath().path.count + 1)
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             found.append(Entry(path: path, title: NoteText.summarize(text, fileName: url.deletingPathExtension().lastPathComponent).title))
         }
@@ -85,7 +85,7 @@ enum NoteTemplates {
             title: title,
             date: layout.dateFormat.map { moment(now, $0) } ?? dayLabel(now),
             dateIso: isoDay(now),
-            time: moment(now, layout.timeFormat ?? "HH:mm"),
+            time: layout.timeFormat.map { moment(now, $0) } ?? DatePrefs.time(now),
             now: now
         )
     }
@@ -189,15 +189,8 @@ enum NoteTemplates {
         return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
-    /// `Tue, June 9th, 2026`, Kore's default daily subject.
-    static func dayLabel(_ date: Date) -> String {
-        let c = Calendar.current.component(.day, from: date)
-        let suffix = (11...13).contains(c % 100) ? "th" : ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][c % 10]
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE, MMMM d"
-        return "\(f.string(from: date))\(suffix), \(Calendar.current.component(.year, from: date))"
-    }
+    /// `Tue, June 9th, 2026` in the date format setting, the daily subject.
+    static func dayLabel(_ date: Date) -> String { DatePrefs.dayLabel(date) }
 
     // MARK: Frontmatter
 

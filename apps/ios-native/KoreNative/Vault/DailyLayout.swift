@@ -54,7 +54,7 @@ struct DailyLayout: Sendable {
         return make(folder: folder, format: usable ? format : standardFormat, source: .obsidian)
     }
 
-    private static func make(folder: String, format: String, source: Source) -> DailyLayout {
+    static func make(folder: String, format: String, source: Source) -> DailyLayout {
         let trimmed = format.trimmingCharacters(in: .whitespaces)
         return DailyLayout(folder: normalize(folder) ?? "", format: trimmed, source: source, parts: parse(trimmed) ?? parse(standardFormat)!)
     }

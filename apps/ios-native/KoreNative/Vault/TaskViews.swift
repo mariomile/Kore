@@ -280,7 +280,7 @@ extension TaskView {
 
     static func dayTitle(_ day: Date) -> String {
         if Calendar.current.isDateInTomorrow(day) { return "Tomorrow" }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return DatePrefs.mobileDayTitle(day)
     }
 
     /// One group per project (task-views.ts `groupProjects`): a project's own

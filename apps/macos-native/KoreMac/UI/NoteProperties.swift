@@ -45,7 +45,6 @@ struct NoteProperties: View {
         }
         .font(MacTokens.row)
         .frame(minHeight: MacTokens.rowSingle)
-        .padding(.horizontal, MacTokens.space2)
         .contextMenu {
             Button("Remove \(label)") { set(key, nil) }
         }

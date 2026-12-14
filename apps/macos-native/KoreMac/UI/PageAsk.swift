@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// What "Ask about this page" scopes the conversation to (page-ask.tsx).
+@MainActor
 struct AskSubject {
     /// "note", "day" or "folder": the composer reads "Ask about this note".
     let noun: String

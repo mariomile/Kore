@@ -466,6 +466,10 @@ struct MacMarkdownText: View {
         return blocks
     }
 
+    /// `#tag`, as the editor finds it (a string: its class holds `/#`, which
+    /// would close a `#/…/#` literal).
+    nonisolated(unsafe) private static let hashtag = try! Regex(#"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
+
     /// Inline Markdown, `[[Note]]` and `[[Note|label]]` as `kore-note://` links.
     static func inline(_ text: String) -> AttributedString {
         let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
@@ -487,7 +491,7 @@ struct MacMarkdownText: View {
         }
         // `#tags` in the accent, as the editor draws them.
         let plain = String(out.characters)
-        for match in plain.matches(of: #/(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/#) {
+        for match in plain.matches(of: Self.hashtag) {
             let lower = plain.distance(from: plain.startIndex, to: match.range.lowerBound)
             let length = plain.distance(from: match.range.lowerBound, to: match.range.upperBound)
             let start = out.characters.index(out.startIndex, offsetBy: lower)

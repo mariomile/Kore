@@ -131,9 +131,7 @@ struct ChatScreen: View {
             }
         }
         .sheet(isPresented: $pickingNote) {
-            NotePicker { note in
-                if !chat.attached.contains(note) { chat.attached.append(note) }
-            }
+            ChatFocusSheet(initial: chat.attached) { chat.attached = $0 }
         }
         .onChange(of: dictation.text) { _, words in
             if dictation.listening { draft = words }
@@ -381,17 +379,18 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if chat.isEmpty, chat.attached.isEmpty, !steering {
-                // What the question runs over; a tap picks notes instead.
+            if (chat.isEmpty || !chat.attached.isEmpty) && !steering {
+                // What the question runs over: all notes, or the picked ones.
+                let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {
                     HStack(spacing: Tokens.space2) {
-                        KoreIcon(name: "Notebook", size: 16)
+                        KoreIcon(name: chat.attached.isEmpty ? "Notebook" : "Note", size: 16)
                             .foregroundStyle(Color(token: Tokens.text))
                             .frame(width: 30, height: 30)
                             .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surface)))
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("All notes").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                            Text(store.vault.root.lastPathComponent).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                            Text(scope.title).font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                            Text(scope.detail).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                         .lineLimit(1)
                         KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
@@ -403,7 +402,7 @@ struct ChatScreen: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Chat about all notes in \(store.vault.root.lastPathComponent). Change")
+                .accessibilityLabel(scope.spoken)
                 .accessibilityIdentifier("chat-scope")
             }
             if steering {
@@ -440,27 +439,6 @@ struct ChatScreen: View {
                     HStack(spacing: Tokens.space2) {
                         ForEach(chat.attachedFiles) { file in
                             ComposerFileChip(file: file) { chat.attachedFiles.removeAll { $0.id == file.id } }
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-            }
-            if !chat.attached.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: Tokens.space2) {
-                        ForEach(chat.attached) { note in
-                            HStack(spacing: Tokens.space1) {
-                                KoreIcon(name: "Note", size: 16)
-                                Text(note.displayTitle).font(.inter(13, .medium)).lineLimit(1)
-                                Button { chat.attached.removeAll { $0 == note } } label: {
-                                    KoreIcon(name: "Close", size: 14).frame(width: 44, height: 44).contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(note.displayTitle)")
-                            }
-                            .foregroundStyle(Color(token: Tokens.text))
-                            .padding(.leading, Tokens.space3)
-                            .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
                         }
                     }
                 }
@@ -753,6 +731,12 @@ private struct MessageView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: Tokens.space3) {
+                if let paths = message.sources, !paths.isEmpty {
+                    ChatContextSources(paths: paths, openNote: openNote)
+                }
+                if let thinking = message.thinking {
+                    ChatThinkingLine(thinking: thinking, live: streaming)
+                }
                 if !message.activity.isEmpty {
                     let blocks = ActivityRuns.blocks(message.activity)
                     VStack(alignment: .leading, spacing: Tokens.space1) {
@@ -785,7 +769,7 @@ private struct MessageView: View {
                             .accessibilityIdentifier("chat-save-reply")
                         }
                     }
-                } else if streaming {
+                } else if streaming, message.thinking == nil {
                     ThinkingDots()
                 }
                 if let error = message.error {
@@ -808,6 +792,19 @@ private struct MessageView: View {
     }
 
     private func activityRow(_ line: ToolActivity) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            activityHead(line)
+            // The hunk as a line diff, as Kore's edit card shows it.
+            if let changes = line.changes, !streaming {
+                ForEach(changes, id: \.path) { change in
+                    ChatDiffBlock(rows: ChatDiff.rows(before: change.before ?? "", after: change.after), dimmed: line.undone == true)
+                        .padding(.leading, Tokens.space1)
+                }
+            }
+        }
+    }
+
+    private func activityHead(_ line: ToolActivity) -> some View {
         HStack(spacing: Tokens.space2) {
             Button {
                 if let path = line.paths.first { openNote(path) }

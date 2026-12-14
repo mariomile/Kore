@@ -10,6 +10,7 @@ final class CodeHighlightTests: XCTestCase {
         XCTAssertEqual(CodeHighlight.language(ofOpener: "```Swift"), "swift")
         XCTAssertEqual(CodeHighlight.language(ofOpener: "```ts {1,3}"), "ts")
         XCTAssertEqual(CodeHighlight.language(ofOpener: "```"), "")
+        XCTAssertEqual(CodeHighlight.language(ofOpener: "```swift\n"), "swift")
     }
 
     func testSwiftLine() {
@@ -27,5 +28,19 @@ final class CodeHighlightTests: XCTestCase {
 
     func testJSONKeysAreStrings() {
         XCTAssertEqual(kinds("{\"a\": true, \"b\": 1}", "json"), ["\"a\":string", "true:keyword", "\"b\":string", "1:number"])
+    }
+}
+
+@MainActor
+final class CodeHighlightStylerTests: XCTestCase {
+    func testFenceLineIsColoured() {
+        let text = "# T\n\n```swift\nlet x = 1\n```\n"
+        let storage = NSTextStorage(string: text)
+        let styler = MarkdownStyler()
+        styler.restyleAll(storage)
+        let at = (text as NSString).range(of: "let").location
+        let colour = storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? UIColor
+        let t = UITraitCollection(userInterfaceStyle: .dark)
+        XCTAssertEqual(colour?.resolvedColor(with: t), Tokens.accent.resolvedColor(with: t))
     }
 }

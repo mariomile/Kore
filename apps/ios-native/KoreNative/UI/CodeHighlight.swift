@@ -14,7 +14,7 @@ enum CodeHighlight {
 
     /// The language a fence opener names (` ```swift ` reads "swift"), lowercased.
     static func language(ofOpener line: String) -> String {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") else { return "" }
         return String(trimmed.dropFirst(3)).split(whereSeparator: { $0 == " " || $0 == "{" }).first.map { String($0).lowercased() } ?? ""
     }

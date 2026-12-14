@@ -48,7 +48,7 @@ struct NoteHeader: View {
                         .padding(.bottom, Tokens.space3)
                 }
                 VStack(alignment: .leading, spacing: Tokens.space2) {
-                    if let glyph = appearance.glyph {
+                    if let glyph = appearance.glyph, !model.fieldsBelowTitle {
                         Text(glyph)
                             .font(.system(size: 48))
                             .accessibilityHidden(true)
@@ -863,6 +863,10 @@ final class NoteTextView: UITextView {
         /// The Tab and Shift-Tab keys: a list item sinks or lifts, a code
         /// line takes a tab, a table moves cell to cell, elsewhere nothing.
         case tab, shiftTab
+        /// The iPad keyboard's block commands (Tauri keymap.ts): Ask AI on the
+        /// selection, zoom in and out, move the branch, fold the heading,
+        /// turn the block into a page.
+        case askAI, zoomIn, zoomOut, moveBranch, foldHeading, makePage
     }
 
     var onCommand: ((Command) -> Void)?
@@ -897,6 +901,12 @@ final class NoteTextView: UITextView {
         ("\t", .shift, "Outdent", .shiftTab),
         (UIKeyCommand.inputUpArrow, .alternate, "Move Up", .moveUp),
         (UIKeyCommand.inputDownArrow, .alternate, "Move Down", .moveDown),
+        ("j", [.command, .shift], "Ask AI", .askAI),
+        (".", [.command, .shift], "Zoom In", .zoomIn),
+        (",", [.command, .shift], "Zoom Out", .zoomOut),
+        ("m", [.command, .shift], "Move to Note", .moveBranch),
+        ("\r", [.command, .alternate], "Fold Heading", .foldHeading),
+        ("p", [.command, .alternate], "Turn into Page", .makePage),
     ]
 
     override var keyCommands: [UIKeyCommand]? {

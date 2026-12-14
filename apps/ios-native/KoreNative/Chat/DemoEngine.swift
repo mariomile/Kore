@@ -60,7 +60,11 @@ struct DemoEngine: ChatEngine {
                         continuation.finish()
                         return
                     }
-                    try await Task.sleep(for: .seconds(2.4))
+                    // A reasoning summary first, as a thinking model streams one.
+                    for piece in ["**Reading your notes**\n\nLooking at what is open today. ", "**Planning the day**\n\nThe launch moved to Friday, so the brief comes first."] {
+                        continuation.yield(.reasoning(piece))
+                        try await Task.sleep(for: .milliseconds(1200))
+                    }
                     var chunk = ""
                     for (i, word) in Self.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
                         chunk += (i == 0 ? "" : " ") + word

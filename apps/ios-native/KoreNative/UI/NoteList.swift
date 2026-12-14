@@ -533,6 +533,7 @@ struct NoteListScreen: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if tags.count == 1, let tag = tags.first { tagSettingsButton(tag) }
         }
         .pushedBar()
         .padding(.bottom, Tokens.space3)
@@ -561,6 +562,17 @@ struct NoteListScreen: View {
         case .types:
             TypesListView { go(type: $0) }
         }
+    }
+
+    /// A tag page's gear, as Tauri's on every tag page: the tag's type
+    /// settings, which for a tag with no definition yet create it on Save.
+    private func tagSettingsButton(_ tag: String) -> some View {
+        let key = NoteType.fold(tag)
+        let type = store.type(key) ?? NoteType(tag: key, key: key, icon: nil, folder: nil, summary: nil, properties: [], path: "tags/" + key + ".md")
+        return Button { editingType = type } label: { glassLabel("Settings") }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("#\(key) settings")
+            .accessibilityIdentifier("tag-settings")
     }
 
     /// List or cards, sort, and Filter (with how many filters are on).

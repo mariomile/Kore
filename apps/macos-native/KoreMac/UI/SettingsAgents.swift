@@ -375,7 +375,7 @@ struct McpToolsSettings: View {
 
     var body: some View {
         SettingsSection("Tools") {
-            SettingsField("MCP servers", "Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to this Mac’s Keychain. To let your other AIs use this vault, see Other AIs.") {
+            SettingsField("MCP servers", "Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to this Mac’s Keychain. To let your other AIs use this vault, see Connect Agents.") {
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     ForEach(servers.all) { server in
                         HStack(spacing: MacTokens.space3) {

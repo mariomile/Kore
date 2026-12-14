@@ -223,7 +223,7 @@ private struct AddProvider: View {
     }
 }
 
-/// Settings > Other AIs (agents-section.tsx): the Kore link every agent adds,
+/// Settings > Connect Agents (agents-section.tsx): the Kore link every agent adds,
 /// the agents that reach Kore, then what they know about you.
 struct OtherAIsSettings: View {
     @Environment(MacSession.self) private var session

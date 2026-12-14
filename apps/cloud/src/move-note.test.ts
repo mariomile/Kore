@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fakeD1 } from './d1-fake'
+import { type FakeD1, fakeD1 } from './d1-fake'
 import { MAX_LINK_REWRITES, linkingNotes } from './move-note'
 import { NoteStore, type WriteOutcome, type WritePrecondition, type WriteRequest } from './store'
 import { callTool } from './tools'
 
 let store: NoteStore
+let fake: FakeD1
 
 beforeEach(async () => {
-  store = new NoteStore(fakeD1().binding)
+  fake = fakeD1()
+  store = new NoteStore(fake.binding)
   await store.ensureSchema()
 })
 
@@ -167,5 +169,48 @@ describe('move_note', () => {
     expect(runs).toContain('- skill: move_note\n')
     expect(runs).toContain('- write: b/x.md | (moved from a/x.md) | # X\n')
     expect(runs).toContain('- write: l.md | (links to a/x.md) | (links to b/x.md)\n')
+  })
+
+  it('finds a link that sits only in frontmatter, through edits and tombstones', async () => {
+    await seed({
+      'hub/deep.md': '# Deep\n',
+      'up.md': '---\nup: "[[hub/deep]]"\n---\n# Up\n\nNo body link.\n',
+      'prose.md': '# Prose\n\nThe folder hub/deep is mentioned, not linked.\n',
+      'gone.md': '---\nup: "[[hub/deep]]"\n---\n# Gone\n',
+    })
+    const gone = await store.get('gone.md')
+    await store.write({ path: 'gone.md', source: null, baseVersion: gone?.version ?? 0 })
+    // An edit replaces the indexed frontmatter: the old value no longer matches.
+    const up = await store.get('up.md')
+    await store.write({
+      path: 'up.md',
+      source: '---\nup: "[[hub/deep]]"\nstatus: live\n---\n# Up\n',
+      baseVersion: up?.version ?? 0,
+    })
+    expect((await store.mentioning('hub/deep.md', 10)).map(({ path }) => path)).toEqual(['up.md'])
+    fake.sqlite.prepare(`INSERT INTO notes_meta(notes_meta) VALUES ('integrity-check')`).run()
+
+    const moved = await move('hub/deep.md', 'archive/deep.md')
+    expect(moved.value).toMatchObject({ rewritten: ['up.md'], failed: [] })
+    expect((await store.get('up.md'))?.source).toContain('up: "[[archive/deep]]"')
+    expect(await store.mentioning('hub/deep.md', 10)).toEqual([])
+    fake.sqlite.prepare(`INSERT INTO notes_meta(notes_meta) VALUES ('integrity-check')`).run()
+  })
+
+  it('indexes the frontmatter of notes already stored when the index first appears', async () => {
+    await seed({ 'hub/deep.md': '# Deep\n', 'up.md': '---\nup: "[[hub/deep]]"\n---\n# Up\n' })
+    // A database from before the index: no table, no seed mark.
+    fake.sqlite.exec(
+      `DROP TABLE notes_meta; DELETE FROM counters WHERE name = 'notes_meta';
+       DROP TRIGGER notes_meta_ai; DROP TRIGGER notes_meta_ad; DROP TRIGGER notes_meta_au;`,
+    )
+    await store.ensureSchema()
+    expect((await store.mentioning('hub/deep.md', 10)).map(({ path }) => path)).toEqual(['up.md'])
+    // A second isolate's schema run does not index it twice.
+    await store.ensureSchema()
+    const rows = fake.sqlite
+      .prepare(`SELECT count(*) AS n FROM notes_meta WHERE notes_meta MATCH 'deep'`)
+      .get() as { n: number }
+    expect(rows.n).toBe(1)
   })
 })

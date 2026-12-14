@@ -8,22 +8,23 @@ import type { NoteStore, StoredNote, WriteRequest } from './store'
 /**
  * Most linking notes one move rewrites, in the same atomic batch as the move.
  * Each costs two parses of the note (find its links, then index it), about
- * 0.3 ms per KB, and the whole request must fit the 10 ms of CPU Workers Free
- * gives it. Measured locally on a real vault: 0.7 ms fixed and 4.1 ms per
- * linker at p95, so one rewrite stays near 5 ms, half the budget, the margin
- * for Cloudflare's slower cores. On Workers Paid raise it to 50.
+ * 0.3 ms per KB: measured locally on a real vault, 0.7 ms fixed and 4.1 ms
+ * per linker at p95. Five is the bound a push already gives unparsed writes
+ * (`MAX_UNPARSED_PUSH_WRITES`), and less than the ~32 ms the cyber-brain run
+ * log costs every write tool in a memory vault, so the cap is not what decides
+ * whether a request fits the CPU budget. The rest go to `failed` for edit_note.
  */
-export const MAX_LINK_REWRITES = 1
+export const MAX_LINK_REWRITES = 5
 
 /**
- * Candidates read per move. The source match stops at the limit, so this
- * bounds what a move returns however many notes link to the path; the ones
- * past the rewrite cap are named in `failed` so the agent can fix them.
+ * Candidates read per move, from the full-text indexes (`NoteStore.mentioning`):
+ * bounds what a move reads and returns however many notes link to the path;
+ * the ones past the rewrite cap are named in `failed` so the agent can fix them.
  */
 const MAX_CANDIDATES = 100
 
-/** "1 linking note", "50 linking notes": the cap in words, for the agent. */
-export const linkingNotes = `${MAX_LINK_REWRITES} linking ${MAX_LINK_REWRITES === 1 ? 'note' : 'notes'}`
+/** The cap in words, for the agent. */
+export const linkingNotes = `${MAX_LINK_REWRITES} linking notes`
 
 /** A linking note the move left pointing at the old path, and why. */
 export interface MoveFailure {

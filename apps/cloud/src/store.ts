@@ -406,23 +406,33 @@ export class NoteStore {
   }
 
   /**
-   * Live notes whose source spells `[[<path without .md>`, in any ASCII case:
-   * every note that may link to it by path, frontmatter links included (the
-   * search index leaves frontmatter out). A superset, since the spelling can
-   * begin a longer path, so callers confirm each one by parsing it. SQLite's
-   * LIKE folds ASCII case only, the same rule as `foldGraphPath`. It reads
-   * the live notes until `limit` match: no index can answer a substring.
+   * Live notes whose source spells `[[<path without .md>`, in any case: every
+   * note that may link to it by path, frontmatter links included. Two index
+   * lookups, never a walk of the vault: the path as an FTS phrase in the body
+   * (`notes_fts`) or the frontmatter (`notes_meta`), then the spelling checked
+   * on each hit, which drops prose that only names the path. A superset, since
+   * the spelling can begin a longer path, so callers confirm each one by parsing it.
    */
   async mentioning(path: string, limit: number): Promise<StoredNote[]> {
-    const spelled = path.replace(/\.md$/, '').replaceAll(/[\\%_]/g, (char) => `\\${char}`)
+    const stem = path.replace(/\.md$/, '')
+    if (!/[\p{L}\p{N}]/u.test(stem)) {
+      return []
+    }
+    const phrase = `"${stem.replaceAll('"', '""')}"`
     const { results } = await this.#db
       .prepare(
-        String.raw`SELECT ${ROW_COLUMNS} FROM notes
-         WHERE deleted = 0 AND source LIKE ?1 ESCAPE '\' LIMIT ?2`,
+        `SELECT ${ROW_COLUMNS} FROM notes WHERE id IN (
+           SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1
+           UNION SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?2
+         ) AND +deleted = 0 LIMIT ?3`,
       )
-      .bind(`%[[${spelled}%`, limit)
+      .bind(`text : ${phrase}`, phrase, limit * 2)
       .all<NoteRow>()
-    return results.map(toStored)
+    const spelled = `[[${stem}`.toLowerCase()
+    return results
+      .map(toStored)
+      .filter((note) => note.source.toLowerCase().includes(spelled))
+      .slice(0, limit)
   }
 
   /** Live note counts per top-level folder (`''` is the vault root); see {@link folderMap}. */

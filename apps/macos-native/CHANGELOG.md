@@ -5,6 +5,18 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.12 (2026-12-14)
+
+### New
+- Properties in the right sidebar are editable: every field of the note's types shows, empty ones too. Tick a checkbox, pick a select or status, toggle multi-select options, choose a date on a calendar, type text or numbers in place, and add a new property.
+- Images on a line of their own are drawn in the note (`![[photo.png]]` or `![](path)`, with a width when the embed gives one). Click the image to see the embed as typed.
+- Table cells edit in place: text, numbers, links, dates and multi-selects, beside checkboxes and selects.
+- Typing `[[` lists your notes as you type, newest first, with Create for a new name.
+- Rename and move notes from their menu. Folders get New note, New subfolder, Pin, Rename, Move and Move to Trash on right-click.
+
+### Fixed
+- Saving a type keeps the colors of its options.
+
 ## 0.2.11 (2026-12-14)
 
 ### New

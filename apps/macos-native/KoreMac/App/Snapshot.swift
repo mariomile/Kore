@@ -148,6 +148,21 @@ extension MacSession {
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-close-60.png"))
                 try? await Task.sleep(for: .milliseconds(500))
             }
+            // Dialogs: the same card, from any page (type editor, shortcuts).
+            if let window {
+                editingType = TypeEditing(tag: "project")
+                try? await Task.sleep(for: .milliseconds(60))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-dialog-open-60.png"))
+                try? await Task.sleep(for: .milliseconds(900))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-dialog-type.png"))
+                editingType = nil
+                try? await Task.sleep(for: .milliseconds(500))
+                showsShortcuts = true
+                try? await Task.sleep(for: .milliseconds(900))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-dialog-shortcuts.png"))
+                showsShortcuts = false
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             // Settings (⌘,), the card over the window as in Tauri, page by page.
             for page in SettingsSheet.Page.allCases {
                 UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)

@@ -1,0 +1,90 @@
+import SwiftUI
+
+/// Kore's dialog on Mac, as Tauri's Dialog (components/ui/dialog.tsx): a card
+/// over the whole window, which stays readable under a light scrim and a
+/// small blur, appearing in place (fade, 95 → 100%). Every dialog of the app
+/// goes through it, from any page, so they all look and move the same; the
+/// system sheet that drops from the title bar is never used.
+struct KoreDialogItem: Identifiable {
+    let id: UUID
+    let view: AnyView
+    let close: () -> Void
+}
+
+/// Puts the dialog away; what `dismiss` is to a system sheet.
+struct KoreDismiss {
+    var action: () -> Void = {}
+    func callAsFunction() { action() }
+}
+
+extension EnvironmentValues {
+    @Entry var koreDismiss = KoreDismiss()
+}
+
+extension View {
+    /// Shows `content` as a Kore dialog while `isPresented` is true.
+    func koreDialog<D: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> D) -> some View {
+        modifier(KoreDialogPresenter(shown: isPresented.wrappedValue, close: { isPresented.wrappedValue = false }, content: content))
+    }
+
+    /// Shows a Kore dialog for `item` while it is set.
+    func koreDialog<Item: Identifiable, D: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> D) -> some View {
+        modifier(KoreDialogPresenter(shown: item.wrappedValue != nil, key: item.wrappedValue.map { AnyHashable($0.id) }, close: { item.wrappedValue = nil },
+                                     content: { if let value = item.wrappedValue { content(value) } }))
+    }
+}
+
+private struct KoreDialogPresenter<D: View>: ViewModifier {
+    let shown: Bool
+    var key: AnyHashable? = nil
+    let close: () -> Void
+    @ViewBuilder let content: () -> D
+    @Environment(MacSession.self) private var session
+    @State private var id = UUID()
+
+    func body(content view: Content) -> some View {
+        view
+            .onChange(of: shown, initial: true) { _, _ in sync() }
+            .onChange(of: key) { _, _ in sync() }
+            .onDisappear { if session.dialog?.id == id { session.dialog = nil } }
+    }
+
+    private func sync() {
+        if shown {
+            let close = self.close
+            let body = content().environment(\.koreDismiss, KoreDismiss(action: close))
+            withAnimation(MacTokens.swift) { session.dialog = KoreDialogItem(id: id, view: AnyView(body), close: close) }
+        } else if session.dialog?.id == id {
+            withAnimation(MacTokens.swift) { session.dialog = nil }
+        }
+    }
+}
+
+/// The window-wide layer that draws the open dialog (MainWindow).
+struct KoreDialogLayer: View {
+    let item: KoreDialogItem
+    @State private var shown = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+                .contentShape(Rectangle())
+                .onTapGesture { item.close() }
+            item.view
+                .background(MacTokens.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
+                .padding(32)
+                .scaleEffect(shown || reduceMotion ? 1 : 0.95)
+                .opacity(shown ? 1 : 0)
+        }
+        .ignoresSafeArea()
+        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
+        .background {
+            Button("Close") { item.close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+        }
+    }
+}

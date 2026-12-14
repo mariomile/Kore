@@ -51,8 +51,8 @@ struct MainWindow: View {
             }
         }
         .padding(.trailing, MacTokens.space2)
-        // Under Settings the window blurs a little (Tauri's backdrop-blur-sm), still readable.
-        .blur(radius: session.showsSettings ? 4 : 0)
+        // Under Settings and dialogs the window blurs a little (Tauri's backdrop-blur-sm), still readable.
+        .blur(radius: session.showsSettings || session.dialog != nil ? 4 : 0)
         // The context panel's toggle: the window's top-right corner, as Tauri.
         .overlay(alignment: .topTrailing) {
             StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }
@@ -78,9 +78,15 @@ struct MainWindow: View {
         }
         .animation(MacTokens.swift, value: session.showsQuickOpen)
         .animation(MacTokens.swift, value: session.showsSettings)
-        .sheet(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
-        .sheet(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
-        .sheet(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .overlay {
+            if let dialog = session.dialog {
+                KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)
+            }
+        }
+        .animation(MacTokens.swift, value: session.dialog?.id)
+        .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
+        .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
+        .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
         .navigationTitle(session.vaultName)
     }
 }

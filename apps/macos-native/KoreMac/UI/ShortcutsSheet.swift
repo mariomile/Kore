@@ -3,7 +3,7 @@ import SwiftUI
 /// Keyboard shortcuts (Tauri's shortcuts dialog): every key Kore binds on
 /// this Mac, grouped as the menus group them, in pill keycaps.
 struct ShortcutsSheet: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.koreDismiss) private var dismiss
 
     private static let groups: [(String, [(String, String)])] = [
         ("Notes", [("New note", "⌘N"), ("New chat", "⇧⌘N"), ("Search or quick open", "⌘K"), ("Commands", "⌘K then >"),

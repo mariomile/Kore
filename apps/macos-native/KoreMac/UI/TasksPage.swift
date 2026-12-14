@@ -303,7 +303,7 @@ struct TaskRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { editing = true }
         .contextMenu { TaskMenu(task: task) { editing = true } }
-        .sheet(isPresented: $editing) { TaskEditor(task: task) { editing = false } }
+        .koreDialog(isPresented: $editing) { TaskEditor(task: task) { editing = false } }
     }
 
     /// The task's note: a daily note reads as its short date (`Dec 9`).

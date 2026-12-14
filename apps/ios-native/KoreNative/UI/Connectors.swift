@@ -7,14 +7,11 @@ import SwiftUI
 /// sources that bring meetings and highlights into the vault as notes.
 struct ConnectedAppsPage: View {
     var body: some View {
-        List {
-            PageIntro(page: .connected)
+        KorePage(intro: SettingsPage.connected.summary) {
             CalendarGroup()
             ContactsGroup()
             ConnectorsGroup()
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("Connected apps")
     }
 }
@@ -27,29 +24,22 @@ struct ContactsGroup: View {
     @State private var access = CNContactStore.authorizationStatus(for: .contacts)
 
     var body: some View {
-        Section {
-            Toggle("Suggest contacts", isOn: $contactsOn)
-                .tint(Color(token: Tokens.accent))
-                .frame(minHeight: KoreLayout.rowSingle)
+        KoreSection(label: "Contacts", footer: "Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.") {
+            KoreToggleRow(title: "Suggest contacts", isOn: $contactsOn)
                 .onChange(of: contactsOn) { _, on in if on { ask() } }
             if contactsOn, access == .denied || access == .restricted {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .contentShape(Rectangle())
-                }
+                openSettingsRow
             }
-        } header: { SectionTitle(text: "Contacts") } footer: {
-            Text("Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.").font(.kore(.secondary))
         }
-        .listRowSeparator(.hidden)
         .onChange(of: scenePhase) { _, _ in access = CNContactStore.authorizationStatus(for: .contacts) }
+    }
+
+    private var openSettingsRow: some View {
+        KoreButtonRow(row: KoreRow(title: "Open Settings", trailingView: AnyView(
+            KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+        ))) {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        }
     }
 
     private func ask() {
@@ -69,28 +59,17 @@ struct CalendarGroup: View {
     @State private var access = EKEventStore.authorizationStatus(for: .event)
 
     var body: some View {
-        Section {
-            Toggle("Show today's meetings", isOn: $calendarOn)
-                .tint(Color(token: Tokens.accent))
-                .frame(minHeight: KoreLayout.rowSingle)
+        KoreSection(label: "Calendar", footer: "Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.") {
+            KoreToggleRow(title: "Show today's meetings", isOn: $calendarOn)
                 .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
             if calendarOn, access != .fullAccess, access != .notDetermined {
-                Button {
+                KoreButtonRow(row: KoreRow(title: "Open Settings", trailingView: AnyView(
+                    KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                ))) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .contentShape(Rectangle())
                 }
             }
-        } header: { SectionTitle(text: "Calendar") } footer: {
-            Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.kore(.secondary))
         }
-        .listRowSeparator(.hidden)
         .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
     }
 
@@ -108,28 +87,19 @@ struct ConnectorsGroup: View {
     private let sync = ConnectorSync.shared
 
     var body: some View {
-        Section {
+        KoreSection(label: "Meetings and highlights", footer: "Meetings and highlights arrive as plain notes in your vault.") {
             ForEach(ConnectorDef.all, id: \.id) { def in
                 SheetRow { row(def) } sheet: { ConnectorSheet(id: def.id) }
+                    .buttonStyle(KorePressStyle())
                     .accessibilityIdentifier("connector-\(def.id.rawValue)")
             }
-        } header: { SectionTitle(text: "Meetings and highlights") } footer: {
-            Text("Meetings and highlights arrive as plain notes in your vault.").font(.kore(.secondary))
         }
-        .listRowSeparator(.hidden)
     }
 
     private func row(_ def: ConnectorDef) -> some View {
-        HStack(spacing: KoreLayout.glyphGap) {
-            ConnectorLogo(id: def.id, size: KoreLayout.glyphSlot)
-            Text(def.label).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-            Spacer(minLength: Tokens.space3)
-            Text(value(def.id)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-        }
-        .frame(minHeight: KoreLayout.rowSingle)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        KoreRow(leading: AnyView(ConnectorLogo(id: def.id, size: KoreLayout.glyphSlot)), title: def.label, accessory: .valueChevron(value(def.id)))
+            .padding(.horizontal, Tokens.rowPadding)
+            .accessibilityElement(children: .combine)
     }
 
     private func value(_ id: ConnectorID) -> String {

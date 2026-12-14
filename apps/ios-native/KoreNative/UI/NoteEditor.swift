@@ -473,7 +473,7 @@ struct NoteEditor: UIViewRepresentable {
         let holdLink = HoldLink(view: view)
         holdLink.carry = c.blockDrag
         holdLink.allows = { [weak c, weak view] range in
-            guard let c, let view else { return false }
+            guard let c, let view, c.blockSelector?.active != true else { return false }
             return c.linkable(range, in: view)
         }
         holdLink.candidates = { [weak c] words in c?.linkCandidates(words) ?? [] }
@@ -494,11 +494,24 @@ struct NoteEditor: UIViewRepresentable {
         }
         c.blockDrag?.skip = { [weak c, weak view, weak holdLink] point in
             guard let c, let view else { return false }
+            // Selecting, a hold on any block carries the selection.
+            if c.blockSelector?.active == true { return false }
             return c.linkSpot(at: point, in: view) != nil || holdLink?.claims(point) == true
         }
         let selector = BlockSelector(view: view, editor: c)
         selector.needsFocus = folder == nil
         c.blockSelector = selector
+        // A hold while blocks are selected carries them all (BlockSelector.group);
+        // a hold let go in place selects the block.
+        c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
+        c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
+        c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
+        // The page laid out again: the selected blocks' cards follow their blocks.
+        let laidOut = view.onChromeLaidOut
+        view.onChromeLaidOut = { [weak selector] in
+            laidOut?()
+            selector?.relayout()
+        }
 
         if let placeholder {
             let label = UILabel()
@@ -1108,7 +1121,12 @@ struct NoteEditor: UIViewRepresentable {
             // ticked, `1. ` made a heading) no selection change corrects it:
             // the caret's line stayed styled as away, its marks collapsed
             // under the caret (EditorFuzzTests seeds 5313666, 4474252).
-            moveCaret(to: textView.selectedRange.location, in: textView)
+            // Only with a caret: an edit made while reading or selecting blocks
+            // (a tick, a drag, Turn into) leaves a stale selection behind, and
+            // its line would show its Markdown with no caret on it.
+            if textView.isFirstResponder, blockSelector?.active != true {
+                moveCaret(to: textView.selectedRange.location, in: textView)
+            }
             updateSuggestions(in: textView)
             placeTitleLine()
             inkMarks?.textChanged()
@@ -3371,12 +3389,24 @@ extension NoteEditor.Coordinator: BlockEditing {
         return Array(found.prefix(60))
     }
 
-    /// Cuts the branch here and adds it to the end of `note`; links to its
-    /// block ids (`[[This#^id]]`) follow it to the new note (move-branch.ts).
-    func moveBranch(_ range: NSRange, to note: NoteSummary) {
-        guard let view = textView else { return }
-        var moved = (view.textStorage.string as NSString).substring(with: range)
-        if !moved.hasSuffix("\n") { moved += "\n" }
+    func hideCaretLine() {
+        guard let view = textView, let old = styler.caret else { return }
+        styler.caret = nil
+        styler.restyleLines(view.textStorage, at: [old])
+    }
+
+    func moveBranch(_ range: NSRange, to note: NoteSummary) { moveBranches([range], to: note) }
+
+    /// Cuts the branches here (in text order, not overlapping) and adds them,
+    /// in that order, to the end of `note`; links to their block ids
+    /// (`[[This#^id]]`) follow them to the new note (move-branch.ts).
+    func moveBranches(_ ranges: [NSRange], to note: NoteSummary) {
+        guard let view = textView, !ranges.isEmpty else { return }
+        let text = view.textStorage.string as NSString
+        let moved = ranges.map { range -> String in
+            let piece = text.substring(with: range)
+            return piece.hasSuffix("\n") ? piece : piece + "\n"
+        }.joined()
         do {
             let target = try vault.read(note.path)
             let joined = target.isEmpty || target.hasSuffix("\n") ? target + moved : target + "\n" + moved
@@ -3385,7 +3415,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        view.edit(range, "")
+        for range in ranges.reversed() { view.edit(range, "") }
         blocksEdited()
         flush()
         let ids = moved.matches(of: /\^([A-Za-z0-9-]+)\s*$/.anchorsMatchLineEndings()).map { String($0.1) }

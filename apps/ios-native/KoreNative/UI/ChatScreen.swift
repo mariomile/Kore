@@ -214,7 +214,7 @@ struct ChatScreen: View {
                 KoreIcon(name: "ChevronDown", size: 14)
                     .foregroundStyle(Color(token: Tokens.textMuted))
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: KoreLayout.target)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Chat menu")
@@ -323,7 +323,7 @@ struct ChatScreen: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Tokens.cardPadding)
-            .frame(minHeight: 48)
+            .frame(minHeight: KoreLayout.rowSingle)
             .contentShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
         }
         .buttonStyle(RowPressStyle())
@@ -357,7 +357,7 @@ struct ChatScreen: View {
                                     saveReply: { saveReply(message.id) })
                             .id(message.id)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(maxHeight: 1).id("end")
                 }
                 .padding(.horizontal, Tokens.space4)
                 .padding(.vertical, Tokens.space4)
@@ -465,9 +465,9 @@ struct ChatScreen: View {
                     }
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .padding(.horizontal, Tokens.space3)
-                    .frame(minHeight: 32)
+                    .padding(.vertical, Tokens.space2)
                     .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.target)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())
@@ -725,7 +725,7 @@ private struct MessageView: View {
                         .foregroundStyle(Color(token: Tokens.text))
                         .padding(.horizontal, Tokens.space4)
                         .padding(.vertical, Tokens.space3)
-                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(token: Tokens.surface)))
+                        .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
                         .textSelection(.enabled)
                 }
             }
@@ -782,7 +782,7 @@ private struct MessageView: View {
                         Button("Retry", action: retry)
                             .font(.kore(.control, .semibold))
                             .foregroundStyle(Color(token: Tokens.accent))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: KoreLayout.target)
                     }
                     .foregroundStyle(Color(token: Tokens.textSecondary))
                     .padding(.horizontal, Tokens.space3)
@@ -817,7 +817,7 @@ private struct MessageView: View {
                         .strikethrough(line.undone == true)
                 }
                 .foregroundStyle(Color(token: line.failed || line.undone == true ? Tokens.textMuted : Tokens.textSecondary))
-                .frame(minHeight: 28)
+                .padding(.vertical, Tokens.space1)
             }
             .buttonStyle(.plain)
             .disabled(line.paths.count != 1)
@@ -833,7 +833,7 @@ private struct MessageView: View {
                         }
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space3)
-                        .frame(minHeight: 28)
+                        .padding(.vertical, Tokens.space1)
                         .background(Capsule().fill(Color(token: Tokens.surface)))
                         .contentShape(Rectangle().inset(by: -8))
                     }
@@ -881,7 +881,7 @@ struct ActivityFold<Row: View>: View {
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
                 }
                 .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: 44)
+                .frame(minHeight: KoreLayout.target)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -916,7 +916,7 @@ struct FailedToolRow: View {
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 14)
                 }
                 .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(minHeight: 28)
+                .padding(.vertical, Tokens.space1)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -952,7 +952,7 @@ private struct ThinkingDots: View {
                     .animation(.easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: on)
             }
         }
-        .frame(height: 24)
+        .frame(minHeight: KoreLayout.glyphSlot)
         .onAppear { on = true }
         .accessibilityLabel("Thinking")
     }
@@ -1171,7 +1171,7 @@ private struct ChatDrawer: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Chats")
                 .font(.kore(.title))
-                .kerning(-0.02 * 28)
+                .kerning(Tokens.trackingSnug * 28)
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.horizontal, Tokens.screenMargin)
                 .padding(.top, Tokens.space4)
@@ -1179,27 +1179,21 @@ private struct ChatDrawer: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if query.isEmpty {
-                        Button(action: madeWithAI) {
-                            HStack(spacing: Tokens.space3) {
-                                KoreIcon(name: "Sparkles", size: 20).foregroundStyle(Color(token: Tokens.accent))
-                                Text("Made with AI").font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                Spacer(minLength: 0)
-                                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                        KoreCard {
+                            Button(action: madeWithAI) {
+                                KoreRow(glyph: "Sparkles", title: "Made with AI", accessory: .chevron).padding(.horizontal, Tokens.rowPadding)
                             }
-                            .padding(.horizontal, Tokens.cardPadding)
-                            .frame(minHeight: 48)
-                            .contentShape(Rectangle())
+                            .buttonStyle(KorePressStyle())
                         }
-                        .buttonStyle(RowPressStyle())
                         .padding(.horizontal, Tokens.screenMargin)
                     }
                     let pinned = filter(chat.history.pinned), recents = filter(chat.history.recents)
                     if !pinned.isEmpty {
-                        SectionTitle(text: "Pinned").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space3)
+                        SectionLabel(text: "Pinned").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space3)
                         ForEach(pinned) { row($0) }
                     }
                     if !recents.isEmpty {
-                        SectionTitle(text: "Recents").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space4)
+                        SectionLabel(text: "Recents").padding(.horizontal, Tokens.sectionInset).padding(.top, Tokens.space4)
                         ForEach(recents) { row($0) }
                     }
                     if pinned.isEmpty && recents.isEmpty {
@@ -1213,29 +1207,21 @@ private struct ChatDrawer: View {
             }
             .scrollIndicators(.hidden)
             HStack(spacing: Tokens.space2) {
-                Button { showSettings = true } label: {
-                    KoreIcon(name: "Settings", size: 22)
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressScaleStyle())
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Chat settings")
+                KoreIconButton(icon: "Settings", label: "Chat settings", tint: Tokens.textSecondary) { showSettings = true }
                 HStack(spacing: Tokens.space2) {
                     KoreIcon(name: "Search", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
                     TextField("Search", text: $query).font(.kore(.control))
                 }
                 .padding(.horizontal, Tokens.space4)
-                .frame(height: 44)
+                .frame(minHeight: KoreLayout.target)
                 .glassEffect(.regular, in: .capsule)
                 Button(action: newChat) {
                     KoreIcon(name: "Pencil", size: 22)
                         .foregroundStyle(Color(token: Tokens.surface))
-                        .frame(width: 44, height: 44)
+                        .frame(width: KoreLayout.target, height: KoreLayout.target)
                         .background(Circle().fill(Color(token: Tokens.text)))
                 }
-                .buttonStyle(PressScaleStyle())
+                .buttonStyle(KorePressStyle(shape: AnyShape(Circle())))
                 .accessibilityLabel("New chat")
             }
             .padding(.horizontal, Tokens.space4)
@@ -1243,7 +1229,7 @@ private struct ChatDrawer: View {
         }
         .frame(maxWidth: 340, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
-        .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 28, topTrailingRadius: 28, style: .continuous))
+        .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: Tokens.radius2xl * 2, topTrailingRadius: Tokens.radius2xl * 2, style: .continuous))
         .shadow(color: .black.opacity(0.12), radius: 24, x: 8)
         .sheet(isPresented: $showSettings) {
             NavigationStack { AIPage() }
@@ -1269,20 +1255,21 @@ private struct ChatDrawer: View {
         } label: {
             HStack(spacing: Tokens.space3) {
                 Text(conversation.title)
-                    .font(.kore(.row, selected ? .semibold : .regular))
+                    .font(.kore(.row))
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(conversation.updated.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
                     .font(.kore(.meta))
                     .foregroundStyle(Color(token: Tokens.textMuted))
+                if selected { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
             }
             .padding(.horizontal, Tokens.cardPadding)
-            .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: selected ? Tokens.surfaceActive : .clear)))
+            .frame(minHeight: KoreLayout.rowSingle)
             .contentShape(Rectangle())
         }
-        .buttonStyle(RowPressStyle())
+        .buttonStyle(KorePressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.horizontal, Tokens.screenMargin)
         .contextMenu {
             Button { chat.history.setPinned(!conversation.pinned, conversation.id) } label: {
@@ -1339,7 +1326,7 @@ private struct ModelPicker: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, Tokens.space4)
-                            .frame(minHeight: 60)
+                            .frame(minHeight: KoreLayout.rowDouble)
                             .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
                         }
                         .buttonStyle(RowPressStyle())
@@ -1350,7 +1337,7 @@ private struct ModelPicker: View {
             if showsEffort { EffortSlider(effort: $chat.effort) }
         }
         .padding(.horizontal, Tokens.space4)
-        .presentationDetents([.height(showsEffort ? 620 : 560), .large])
+        .koreFittedDetent(showsEffort ? 620 : 560)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .animation(.snappy, value: chat.model)
@@ -1428,7 +1415,7 @@ private struct EffortSlider: View {
                     if stops[i] != effort { effort = stops[i] }
                 })
             }
-            .frame(height: 44)
+            .frame(minHeight: KoreLayout.target)
             Text("Higher effort means more thorough answers, but they take longer.")
                 .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
@@ -1476,7 +1463,7 @@ struct NotePicker: View {
                             }
                         }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.target)
                 }
                 .listRowSeparator(.hidden)
             }
@@ -1551,7 +1538,7 @@ private struct ChatNoteCard: View {
                 KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
             }
             .padding(.horizontal, Tokens.space4)
-            .frame(minHeight: 56)
+            .frame(minHeight: KoreLayout.rowDouble)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
             .contentShape(Rectangle())
         }

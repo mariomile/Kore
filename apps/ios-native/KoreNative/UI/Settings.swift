@@ -59,10 +59,16 @@ enum SettingsPage: Hashable, Identifiable {
 extension View {
     /// The Collection page header (spec 7.2): the glass back stays, the one-line
     /// title sits on the left, not centred.
-    func koreCollectionTitle(_ title: String) -> some View {
+    /// `withBack`: the page hides the system back, and Kore's history back
+    /// goes first, in the same toolbar, so the title always follows it.
+    func koreCollectionTitle(_ title: String, withBack: Bool = false) -> some View {
         navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(withBack)
             .toolbar {
+                if withBack {
+                    ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
+                }
                 // Left, beside the glass back (spec 7.2), not the system's centred title.
                 ToolbarItem(placement: .topBarLeading) {
                     Text(title)
@@ -388,7 +394,7 @@ struct SettingsSheet: View {
                                 KoreIcon(name: section.page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
                             }
                             .badge(Text(section.page.title))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: KoreLayout.rowSingle)
                         }
                     }
                 }
@@ -396,27 +402,42 @@ struct SettingsSheet: View {
             }
             ForEach(SettingsSection.inline(results), id: \.self) { section in
                 switch section {
-                case .status, .backup: SyncControls()
+                case .status, .backup: hosted { SyncControls() }
                 case .graph:
-                    VaultStoredGroup()
-                    VaultManageGroup()
-                case .search: VaultSearchGroup()
-                case .agents: AgentsGroup()
-                case .memory: MemoryGroup()
-                case .appearance: AppearanceControls()
-                case .calendar: CalendarGroup(); ContactsGroup()
+                    hosted {
+                        VaultStoredGroup()
+                        VaultManageGroup()
+                    }
+                case .search: hosted { VaultSearchGroup() }
+                case .agents: hosted { AgentsGroup() }
+                case .memory: hosted { MemoryGroup() }
+                case .appearance: hosted { AppearanceControls() }
+                case .calendar: hosted { CalendarGroup(); ContactsGroup() }
                 case .editor:
-                    EditorControls()
-                    DailyNotesGroup()
-                case .links: LinksControls()
+                    hosted {
+                        EditorControls()
+                        DailyNotesGroup()
+                    }
+                case .links: hosted { LinksControls() }
+                // The AI groups keep their list sections (the personalities swipe).
                 case .ai: AIGroup(part: .answers)
                 case .prompts: AIGroup(part: .prompts)
                 case .audio: AIGroup(part: .audio)
-                case .connectors: ConnectorsGroup()
-                case .about: AboutGroup()
+                case .connectors: hosted { ConnectorsGroup() }
+                case .about: hosted { AboutGroup() }
                 }
             }
         }
+    }
+
+    /// A page group drawn in a search list: a clear row on the card margin, so
+    /// the group looks as it does on its own page.
+    private func hosted<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        content()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .padding(.bottom, Tokens.space6)
     }
 
     @ViewBuilder private func destination(_ page: SettingsPage) -> some View {
@@ -440,22 +461,14 @@ private struct WritingPage: View {
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
 
     var body: some View {
-        List {
-            PageIntro(page: .writing)
+        KorePage(intro: SettingsPage.writing.summary) {
             EditorControls()
             LinksControls()
             DailyNotesGroup()
-            Section {
-                Toggle("Open on folders", isOn: $openOnFolders)
-                    .frame(minHeight: 44)
-            } header: { SectionTitle(text: "Notes") } footer: {
-                Text("The second tab shows your folders first. Every note is one tap away.").font(.kore(.secondary))
+            KoreSection(label: "Notes", footer: "The second tab shows your folders first. Every note is one tap away.") {
+                KoreToggleRow(title: "Open on folders", isOn: $openOnFolders)
             }
-            .tint(Color(token: Tokens.accent))
-            .listRowSeparator(.hidden)
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("Writing")
     }
 }
@@ -469,28 +482,17 @@ private struct EditorControls: View {
     @State private var spellCheck = EditorPrefs.spellCheck
 
     var body: some View {
-        Group {
-            Section {
-                Toggle("Smooth caret animation", isOn: $smoothCaret)
-                    .onChange(of: smoothCaret) { _, on in EditorPrefs.smoothCaret = on }
-                    .frame(minHeight: 44)
-                Toggle("Start with a bullet", isOn: $startWithBullet)
-                    .onChange(of: startWithBullet) { _, on in EditorPrefs.startWithBullet = on }
-                    .frame(minHeight: 44)
-                Toggle("Bullet after a heading", isOn: $bulletAfterHeading)
-                    .onChange(of: bulletAfterHeading) { _, on in EditorPrefs.bulletAfterHeading = on }
-                    .frame(minHeight: 44)
-                Toggle("Autocorrect", isOn: $autocorrect)
-                    .onChange(of: autocorrect) { _, on in EditorPrefs.autocorrect = on }
-                    .frame(minHeight: 44)
-                Toggle("Check spelling", isOn: $spellCheck)
-                    .onChange(of: spellCheck) { _, on in EditorPrefs.spellCheck = on }
-                    .frame(minHeight: 44)
-            } header: { SectionTitle(text: "Editor") } footer: {
-                Text("Notes you open next use these.").font(.kore(.secondary))
-            }
-            .tint(Color(token: Tokens.accent))
-            .listRowSeparator(.hidden)
+        KoreSection(label: "Editor", footer: "Notes you open next use these.") {
+            KoreToggleRow(title: "Smooth caret animation", isOn: $smoothCaret)
+                .onChange(of: smoothCaret) { _, on in EditorPrefs.smoothCaret = on }
+            KoreToggleRow(title: "Start with a bullet", isOn: $startWithBullet)
+                .onChange(of: startWithBullet) { _, on in EditorPrefs.startWithBullet = on }
+            KoreToggleRow(title: "Bullet after a heading", isOn: $bulletAfterHeading)
+                .onChange(of: bulletAfterHeading) { _, on in EditorPrefs.bulletAfterHeading = on }
+            KoreToggleRow(title: "Autocorrect", isOn: $autocorrect)
+                .onChange(of: autocorrect) { _, on in EditorPrefs.autocorrect = on }
+            KoreToggleRow(title: "Check spelling", isOn: $spellCheck)
+                .onChange(of: spellCheck) { _, on in EditorPrefs.spellCheck = on }
         }
     }
 }
@@ -501,17 +503,13 @@ private struct LinksControls: View {
     @AppStorage("links.x") private var xLook = LinkLook.preview.rawValue
     @AppStorage("links.other") private var otherLook = LinkLook.card.rawValue
 
+    private static let looks = LinkLook.allCases.map { (value: $0.rawValue, title: $0.title) }
+
     var body: some View {
-        Group {
-            Section {
-                linkPicker("YouTube videos", selection: $youtubeLook)
-                linkPicker("X posts", selection: $xLook)
-                linkPicker("Other links", selection: $otherLook)
-            } header: { SectionTitle(text: "Links") } footer: {
-                Text("How a link you paste on its own line reads. Hold any link to change it.").font(.kore(.secondary))
-            }
-            .tint(Color(token: Tokens.accent))
-            .listRowSeparator(.hidden)
+        KoreSection(label: "Links", footer: "How a link you paste on its own line reads. Hold any link to change it.") {
+            KoreMenuRow(title: "YouTube videos", options: Self.looks, selection: $youtubeLook)
+            KoreMenuRow(title: "X posts", options: Self.looks, selection: $xLook)
+            KoreMenuRow(title: "Other links", options: Self.looks, selection: $otherLook)
         }
     }
 }
@@ -527,12 +525,9 @@ struct AboutPage: View {
     }
 
     var body: some View {
-        List {
-            PageIntro(page: .about)
+        KorePage(intro: SettingsPage.about.summary) {
             AboutGroup()
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("About Kore")
     }
 }
@@ -546,33 +541,19 @@ struct AboutGroup: View {
     private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
 
     var body: some View {
-        Section {
-            LabeledContent("Notes", value: "\(store.notes.count)")
-            LabeledContent("Version", value: AboutPage.version)
-            Button { openURL(Self.privacyPolicy) } label: {
-                HStack(spacing: Tokens.space3) {
-                    Text("Privacy Policy").foregroundStyle(Color(token: Tokens.text))
-                    Spacer()
-                    KoreIcon(name: "ExternalLink", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
+        KoreSection(label: "About Kore Native", footer: "An experiment: a native iPhone Kore next to the main app.") {
+            KoreValueRow(title: "Notes", value: "\(store.notes.count)")
+            KoreValueRow(title: "Version", value: AboutPage.version)
+            KoreButtonRow(row: KoreRow(title: "Privacy Policy", trailingView: AnyView(
+                KoreIcon(name: "ExternalLink", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+            ))) { openURL(Self.privacyPolicy) }
             SheetRow {
-                HStack(spacing: Tokens.space3) {
-                    Text("What's new").foregroundStyle(Color(token: Tokens.text))
-                    Spacer()
-                    KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                KoreRow(title: "What's new", accessory: .chevron).padding(.horizontal, Tokens.rowPadding)
             } sheet: { WhatsNewView() }
+            .buttonStyle(KorePressStyle())
             .accessibilityIdentifier("settings-whats-new")
-            NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
-        } header: { SectionTitle(text: "About Kore Native") } footer: {
-            Text("An experiment: a native iPhone Kore next to the main app.").font(.kore(.secondary))
+            KoreLinkRow(row: KoreRow(title: "Timings", accessory: .chevron)) { PerfSheet(source: store.source, count: store.notes.count) }
         }
-        .listRowSeparator(.hidden)
     }
 }
 
@@ -583,12 +564,9 @@ struct AboutGroup: View {
 /// accent repaint this sheet at once; the pages under it follow on close.
 private struct AppearancePage: View {
     var body: some View {
-        List {
-            PageIntro(page: .appearance)
+        KorePage(intro: SettingsPage.appearance.summary) {
             AppearanceControls()
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("Appearance")
     }
 }
@@ -606,59 +584,55 @@ private struct AppearanceControls: View {
 
     var body: some View {
         Group {
-            Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Tokens.space2)], spacing: Tokens.space2) {
+            KoreSection(label: "Theme") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: KoreLayout.target * 2 + Tokens.space3), spacing: Tokens.space2)], spacing: Tokens.space2) {
                     ForEach(ThemeChoice.allCases) { choice in themeChip(choice) }
                 }
+                .padding(.horizontal, Tokens.rowPadding)
                 .padding(.vertical, Tokens.space1)
-            } header: { SectionTitle(text: "Theme") }
-            .listRowSeparator(.hidden)
-            Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], spacing: 0) {
+            }
+            KoreSection(label: "Accent color") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: KoreLayout.target), spacing: 0)], spacing: 0) {
                     ForEach(AccentChoice.allCases) { choice in swatch(choice) }
                 }
-            } header: { SectionTitle(text: "Accent color") }
-            .listRowSeparator(.hidden)
-            Section {
+                .padding(.horizontal, Tokens.rowPadding)
+            }
+            KoreSection(label: "Text and shape", footer: "Notes you open next use the text settings. Note text also follows the iPhone's text size (Settings, Display & Brightness). Corners reach every page when Settings closes.") {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
-                    Text("Text size")
+                    Text("Text size").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
                     KoreSegmented(
                         options: EditorPrefs.choices.map { .init(value: $0.size, title: $0.title, label: $0.title) },
                         selection: $textSize, fullWidth: true
                     )
                     .onChange(of: textSize) { _, size in EditorPrefs.textSize = size; signal.apply() }
                 }
+                .padding(.horizontal, Tokens.rowPadding)
                 .padding(.vertical, Tokens.space2)
                 picker("Font", selection: $font, options: FontChoice.allCases) { Appearance.font = $0 }
                 picker("Line spacing", selection: $spacing, options: SpacingChoice.allCases) { Appearance.spacing = $0 }
                 picker("Corners", selection: $corners, options: CornerChoice.allCases) { Appearance.corners = $0 }
-            } header: { SectionTitle(text: "Text and shape") } footer: {
-                Text("Notes you open next use the text settings. Note text also follows the iPhone's text size (Settings, Display & Brightness). Corners reach every page when Settings closes.").font(.kore(.secondary))
             }
-            .listRowSeparator(.hidden)
-            Section {
-                Toggle("Haptic feedback", isOn: $haptics)
+            KoreSection {
+                KoreToggleRow(title: "Haptic feedback", isOn: $haptics)
                     .onChange(of: haptics) { _, on in
                         Appearance.haptics = on
                         signal.apply()
                         Haptics.selection()
                     }
-                    .frame(minHeight: 44)
             }
-            .tint(Color(token: Tokens.accent))
-            .listRowSeparator(.hidden)
         }
     }
 
     private func picker<T: AppearanceChoice>(_ title: String, selection: Binding<T>, options: [T], set: @escaping (T) -> Void) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            Text(title)
+            Text(title).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
             KoreSegmented(
                 options: options.map { .init(value: $0, title: $0.title, label: $0.title) },
                 selection: selection, fullWidth: true
             )
             .onChange(of: selection.wrappedValue) { _, value in set(value); signal.apply() }
         }
+        .padding(.horizontal, Tokens.rowPadding)
         .padding(.vertical, Tokens.space2)
     }
 
@@ -737,26 +711,18 @@ private struct DailyNotesGroup: View {
     @Environment(VaultStore.self) private var store
     var body: some View {
         let layout = store.daily
-        Section {
+        KoreSection(label: "Daily notes", footer: "\(layout.source.label). Today: \(layout.path(for: Date()))") {
             SheetRow { row("Folder", layout.folder.isEmpty ? "Vault root" : layout.folder) } sheet: { DailyNotesSheet() }
+                .buttonStyle(KorePressStyle())
                 .accessibilityIdentifier("daily-folder")
             SheetRow { row("File name", layout.format) } sheet: { DailyNotesSheet() }
+                .buttonStyle(KorePressStyle())
                 .accessibilityIdentifier("daily-format")
-        } header: { SectionTitle(text: "Daily notes") } footer: {
-            Text("\(layout.source.label). Today: \(layout.path(for: Date()))").font(.kore(.secondary))
         }
-        .listRowSeparator(.hidden)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
-        HStack(spacing: Tokens.space3) {
-            Text(title).foregroundStyle(Color(token: Tokens.text))
-            Spacer(minLength: Tokens.space3)
-            Text(value).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1).truncationMode(.middle)
-            KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        KoreRow(title: title, accessory: .valueChevron(value)).padding(.horizontal, Tokens.rowPadding)
     }
 }
 
@@ -825,11 +791,99 @@ private struct DailyNotesSheet: View {
     }
 }
 
-/// One site's default look for a pasted link: a menu of the four looks.
-private func linkPicker(_ title: String, selection: Binding<String>) -> some View {
-    Picker(title, selection: selection) {
-        ForEach(LinkLook.allCases, id: \.rawValue) { look in Text(look.title).tag(look.rawValue) }
+// MARK: - Page parts
+
+/// A KoreRow that runs an action: the row press, its content on the 32 column.
+struct KoreButtonRow: View {
+    let row: KoreRow
+    var role: ButtonRole? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: role, action: action) { row.padding(.horizontal, Tokens.rowPadding) }
+            .buttonStyle(KorePressStyle())
     }
-    .pickerStyle(.menu)
-    .frame(minHeight: 44)
+}
+
+/// A read-only row: a title and its value on the trailing edge.
+struct KoreValueRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        KoreRow(title: title, accessory: .value(value))
+            .padding(.horizontal, Tokens.rowPadding)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// A choice from a few: a row with the chosen value and a chevron down, the
+/// options in a system menu.
+struct KoreMenuRow<Value: Hashable>: View {
+    var glyph: String? = nil
+    let title: String
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+
+    private var current: String { options.first { $0.value == selection }?.title ?? "" }
+
+    var body: some View {
+        KoreRow(glyph: glyph, title: title, trailingView: AnyView(
+            Menu {
+                Picker(title, selection: $selection) {
+                    ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
+                }
+            } label: {
+                HStack(spacing: Tokens.space1) {
+                    Text(current).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
+                    KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                .frame(minHeight: KoreLayout.target)
+                .contentShape(Rectangle())
+            }
+        ))
+        .padding(.horizontal, Tokens.rowPadding)
+    }
+}
+
+/// A KoreSection whose footer is a view (a second line, an error, something a
+/// test reads by identifier), and which can go without the card (a row of tiles).
+struct KoreFootedSection<Content: View, Footer: View>: View {
+    var label: String? = nil
+    var card = true
+    @ViewBuilder var content: () -> Content
+    private let footer: Footer?
+
+    init(label: String? = nil, card: Bool = true, @ViewBuilder content: @escaping () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.label = label
+        self.card = card
+        self.content = content
+        self.footer = footer()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.space2) {
+            if card {
+                KoreSection(label: label, content: content)
+            } else {
+                if let label { SectionLabel(text: label).padding(.horizontal, KoreLayout.cardContent) }
+                content()
+            }
+            if let footer {
+                footer
+                    .font(.kore(.secondary))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .padding(.horizontal, KoreLayout.cardContent)
+            }
+        }
+    }
+}
+
+extension KoreFootedSection where Footer == EmptyView {
+    init(label: String? = nil, card: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+        self.label = label
+        self.card = card
+        self.content = content
+        self.footer = nil
+    }
 }

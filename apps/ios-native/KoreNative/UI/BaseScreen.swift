@@ -19,18 +19,7 @@ struct BaseScreen: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Color(token: Tokens.surfaceApp))
-            .navigationTitle(BaseFile.displayName(path))
-            .navigationBarBackButtonHidden(true)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { BackHistoryButton() }
-                ToolbarItem(placement: .principal) {
-                    Text(BaseFile.displayName(path))
-                        .font(.inter(16, .semibold))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                }
-            }
+            .koreCollectionTitle(BaseFile.displayName(path), withBack: true)
             .task(id: path) {
                 let page = BasePage(path: path, store: store)
                 page.onFailure = writeFailed
@@ -45,7 +34,7 @@ struct BaseScreen: View {
         if let page, let database = page.database, let state = page.state, let type = page.type {
             ready(page, database, state, type)
         } else if page?.failed == true {
-            Text("Couldn’t open this base.").font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text("Couldn’t open this base.").font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
                 .padding(.top, 80)
                 .accessibilityIdentifier("base-error")
         } else {
@@ -92,52 +81,10 @@ struct BaseScreen: View {
     }
 
     private func viewBar(view: SavedView, shown: SavedView.Layout, filters: Int) -> some View {
-        HStack(spacing: Tokens.space2) {
-            Button {
-                Haptics.selection()
-                sheet = .views
-            } label: {
-                HStack(spacing: 6) {
-                    KoreIcon(name: shown.icon, size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    Text(view.name)
-                        .font(.inter(14, .medium))
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .lineLimit(1)
-                    KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
-                }
-                .padding(.leading, Tokens.space3)
-                .padding(.trailing, 10)
-                .frame(height: 36)
-                .background(Capsule().fill(Color(token: Tokens.surfaceActive)))
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("View: \(view.name)")
-            .accessibilityIdentifier("base-views")
-            Spacer(minLength: 0)
-            Button {
-                Haptics.selection()
-                sheet = .options
-            } label: {
-                let lit = view.narrowed || filters > 0
-                HStack(spacing: 4) {
-                    KoreIcon(name: "Sliders", size: 18)
-                    if filters > 0 {
-                        Text("\(filters)").font(.inter(13, .semibold)).monospacedDigit()
-                    }
-                }
-                .foregroundStyle(Color(token: lit ? Tokens.accentSoftText : Tokens.textMuted))
-                .padding(.horizontal, filters == 0 ? 0 : 10)
-                .frame(minWidth: 36, minHeight: 36)
-                .background(Capsule().fill(Color(token: lit ? Tokens.accentSoft : Tokens.surfaceActive)))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Capsule())
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel(filters == 0 ? "View options" : "View options, \(filters) \(filters == 1 ? "filter" : "filters")")
-            .accessibilityIdentifier("base-options")
-        }
+        TypeViewBar(
+            viewName: view.name, layoutIcon: shown.icon, filters: filters, lit: view.narrowed || filters > 0,
+            viewsID: "base-views", optionsID: "base-options",
+            openViews: { sheet = .views }, openOptions: { sheet = .options })
     }
 }
 

@@ -6,14 +6,11 @@ import SwiftUI
 /// The three groups are views of their own: Settings search shows them in place.
 struct VaultPage: View {
     var body: some View {
-        List {
-            PageIntro(page: .vault)
+        KorePage(intro: SettingsPage.vault.summary) {
             VaultStoredGroup()
             VaultSearchGroup()
             VaultManageGroup()
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle("Vault")
     }
 }
@@ -27,30 +24,18 @@ struct VaultStoredGroup: View {
 
     var body: some View {
         Group {
-            Section {
-                NavigationLink {
+            KoreSection(footer: "Tap to open another vault or make a new one.") {
+                KoreLinkRow(row: KoreRow(glyph: "Folder", title: store.vault.root.lastPathComponent, accessory: .valueChevron(entry?.storageLabel ?? ""))) {
                     VaultsScreen()
-                } label: {
-                    HStack(spacing: KoreLayout.glyphGap) {
-                        KoreGlyph(name: "Folder")
-                        Text(store.vault.root.lastPathComponent).lineLimit(1)
-                        Spacer(minLength: Tokens.space2)
-                        Text(entry?.storageLabel ?? "").font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                    }
-                    .frame(minHeight: KoreLayout.rowSingle)
                 }
                 .accessibilityIdentifier("vault-row")
-            } footer: {
-                Text("Tap to open another vault or make a new one.").font(.kore(.secondary))
             }
-            .listRowSeparator(.hidden)
 
-            Section {
-                LabeledContent("Notes", value: "\(store.notes.count)").frame(minHeight: KoreLayout.rowSingle)
-                LabeledContent("Stored in", value: entry?.storageLabel ?? "").frame(minHeight: KoreLayout.rowSingle)
-                LabeledContent("List from", value: store.source == .index ? "Kore index" : "Folder walk").frame(minHeight: KoreLayout.rowSingle)
+            KoreSection {
+                KoreValueRow(title: "Notes", value: "\(store.notes.count)")
+                KoreValueRow(title: "Stored in", value: entry?.storageLabel ?? "")
+                KoreValueRow(title: "List from", value: store.source == .index ? "Kore index" : "Folder walk")
             }
-            .listRowSeparator(.hidden)
 
             if let icloud = session.icloud { ICloudSection(icloud: icloud) }
         }
@@ -65,46 +50,30 @@ struct VaultSearchGroup: View {
     @State private var semanticStatus: String?
 
     var body: some View {
-        Group {
-            Section {
-                Toggle("Semantic search", isOn: $semantic)
-                    .tint(Color(token: Tokens.accent))
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .onChange(of: semantic) { _, on in
-                        SemanticPrefs.enabled = on
-                        if on { Task { await SemanticIndex.shared.update(store.notes, root: store.vault.root); await refreshStatus() } }
-                        else { semanticStatus = nil }
-                    }
-                    .accessibilityIdentifier("semantic-search")
-                if semantic, let semanticStatus {
-                    LabeledContent("Status", value: semanticStatus).frame(minHeight: KoreLayout.rowSingle)
+        KoreSection(label: "Search", footer: "Find notes by meaning in search and chat, in any language. It runs on this iPhone. Kore reads your notes again and refreshes search when you reload; your notes are never changed.") {
+            KoreToggleRow(title: "Semantic search", isOn: $semantic)
+                .onChange(of: semantic) { _, on in
+                    SemanticPrefs.enabled = on
+                    if on { Task { await SemanticIndex.shared.update(store.notes, root: store.vault.root); await refreshStatus() } }
+                    else { semanticStatus = nil }
                 }
-                Button {
-                    guard !reloading else { return }
-                    reloading = true
-                    Task {
-                        await store.load()
-                        let notes = store.notes, root = store.vault.root
-                        await SemanticIndex.shared.update(notes, root: root)
-                        reloading = false
-                    }
-                } label: {
-                    HStack(spacing: Tokens.space3) {
-                        Text(reloading ? "Reloading…" : "Reload notes").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        if reloading { ProgressView() }
-                    }
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .contentShape(Rectangle())
-                }
-                .disabled(reloading)
-            } header: { SectionTitle(text: "Search") } footer: {
-                Text("Find notes by meaning in search and chat, in any language. It runs on this iPhone. Kore reads your notes again and refreshes search when you reload; your notes are never changed.")
-                    .font(.kore(.secondary))
+                .accessibilityIdentifier("semantic-search")
+            if semantic, let semanticStatus {
+                KoreValueRow(title: "Status", value: semanticStatus)
             }
-            .listRowSeparator(.hidden)
-            .task(id: semantic) { await refreshStatus() }
+            KoreButtonRow(row: KoreRow(title: reloading ? "Reloading…" : "Reload notes", trailingView: reloading ? AnyView(ProgressView()) : nil)) {
+                guard !reloading else { return }
+                reloading = true
+                Task {
+                    await store.load()
+                    let notes = store.notes, root = store.vault.root
+                    await SemanticIndex.shared.update(notes, root: root)
+                    reloading = false
+                }
+            }
+            .disabled(reloading)
         }
+        .task(id: semantic) { await refreshStatus() }
     }
 
     /// "Ready, N notes", or "Indexing…" while the first pass runs.
@@ -133,55 +102,34 @@ struct VaultManageGroup: View {
         Group {
             if store.vault.isObsidian { compat }
 
-            Section {
-                Button(role: .destructive) { deleting = true } label: {
-                    HStack(spacing: KoreLayout.glyphGap) {
-                        KoreGlyph(name: "Trash", tint: Tokens.destructive)
-                        Text("Delete vault")
-                        Spacer()
-                    }
-                    .foregroundStyle(Color(token: Tokens.destructive))
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("delete-vault")
-            } header: { SectionTitle(text: "Danger zone") } footer: {
-                Text(entry?.storage == .icloud
-                     ? "Moves the vault and everything in it to the trash, on every device that uses it."
-                     : "Moves the vault and everything in it to the trash.")
-                    .font(.kore(.secondary))
+            KoreSection(label: "Danger zone", footer: entry?.storage == .icloud
+                        ? "Moves the vault and everything in it to the trash, on every device that uses it."
+                        : "Moves the vault and everything in it to the trash.") {
+                // The sheet sits on the row that opens it, not on the section.
+                KoreButtonRow(row: KoreRow(glyph: "Trash", title: "Delete vault", tint: Tokens.destructive, glyphTint: Tokens.destructive), role: .destructive) { deleting = true }
+                    .accessibilityIdentifier("delete-vault")
+                    .sheet(isPresented: $deleting) { DeleteVaultSheet() }
             }
-            .listRowSeparator(.hidden)
-            .sheet(isPresented: $deleting) { DeleteVaultSheet() }
         }
     }
 
     // MARK: Obsidian compatibility
 
     @ViewBuilder private var compat: some View {
-        Section {
+        KoreSection(label: "Obsidian compatibility", footer: report.map { "Read \($0.scanned) notes\($0.skipped > 0 ? ", skipped \($0.skipped) not on this iPhone yet" : ""). Nothing here changes a file." }
+                    ?? "This vault has Obsidian settings. Check what it holds that Kore doesn’t draw yet: plugin blocks, Templater commands, some diagrams.") {
             if let report {
                 if report.groups.isEmpty {
-                    Label { Text("Nothing Kore draws differently") } icon: { KoreIcon(name: "CheckCircle", size: 20).foregroundStyle(Color(token: Tokens.success)) }
-                        .frame(minHeight: KoreLayout.rowSingle)
+                    KoreRow(title: "Nothing Kore draws differently", accessory: .check)
+                        .padding(.horizontal, Tokens.rowPadding)
                 }
                 ForEach(report.groups) { group in
-                    NavigationLink {
+                    KoreLinkRow(row: KoreRow(title: group.label, subtitle: group.hint, accessory: .valueChevron("\(group.notes.count)"))) {
                         CompatGroupPage(group: group)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(group.label).font(.kore(.control, .medium))
-                                Spacer(minLength: Tokens.space2)
-                                Text("\(group.notes.count)").foregroundStyle(Color(token: Tokens.textMuted))
-                            }
-                            Text(group.hint).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
-                        }
-                        .padding(.vertical, Tokens.space2)
                     }
                 }
             }
-            Button {
+            KoreButtonRow(row: KoreRow(title: report == nil ? "Check this vault" : "Check again", trailingView: scanning ? AnyView(ProgressView()) : nil)) {
                 guard !scanning else { return }
                 scanning = true
                 let vault = store.vault, paths = store.notes.map(\.path)
@@ -189,22 +137,9 @@ struct VaultManageGroup: View {
                     report = await Task.detached(priority: .userInitiated) { vault.compatReport(of: paths) }.value
                     scanning = false
                 }
-            } label: {
-                HStack(spacing: Tokens.space3) {
-                    Text(report == nil ? "Check this vault" : "Check again").foregroundStyle(Color(token: Tokens.text))
-                    Spacer()
-                    if scanning { ProgressView() }
-                }
-                .frame(minHeight: KoreLayout.rowSingle)
-                .contentShape(Rectangle())
             }
             .disabled(scanning)
-        } header: { SectionTitle(text: "Obsidian compatibility") } footer: {
-            Text(report.map { "Read \($0.scanned) notes\($0.skipped > 0 ? ", skipped \($0.skipped) not on this iPhone yet" : ""). Nothing here changes a file." }
-                 ?? "This vault has Obsidian settings. Check what it holds that Kore doesn’t draw yet: plugin blocks, Templater commands, some diagrams.")
-                .font(.kore(.secondary))
         }
-        .listRowSeparator(.hidden)
     }
 }
 
@@ -212,22 +147,14 @@ struct VaultManageGroup: View {
 private struct CompatGroupPage: View {
     let group: VaultCompatGroup
     var body: some View {
-        List {
-            Section {
+        KorePage {
+            KoreSection(footer: group.hint) {
                 ForEach(group.notes) { note in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(note.title + (note.details.isEmpty ? "" : " · " + note.details.joined(separator: ", ")))
-                            .font(.kore(.control, .medium))
-                            .lineLimit(1)
-                        Text(note.path).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
+                    KoreRow(title: note.title + (note.details.isEmpty ? "" : " · " + note.details.joined(separator: ", ")), subtitle: note.path)
+                        .padding(.horizontal, Tokens.rowPadding)
                 }
-            } footer: { Text(group.hint).font(.kore(.secondary)) }
-            .listRowSeparator(.hidden)
+            }
         }
-        .font(.kore(.row))
-        .koreList()
         .koreCollectionTitle(group.label)
     }
 }
@@ -245,28 +172,14 @@ private struct ICloudSection: View {
     }
 
     var body: some View {
-        Section {
-            HStack(spacing: KoreLayout.glyphGap) {
-                if icloud.pending > 0 || icloud.checking { ProgressView().frame(width: KoreLayout.glyphSlot) } else { KoreGlyph(name: "Cloud") }
-                Text(status).foregroundStyle(Color(token: Tokens.text))
-                Spacer()
-            }
-            .frame(minHeight: KoreLayout.rowSingle)
-            .accessibilityIdentifier("icloud-status")
-            Button { icloud.refreshNow() } label: {
-                HStack(spacing: KoreLayout.glyphGap) {
-                    KoreGlyph(name: "Refresh")
-                    Text("Check now").foregroundStyle(Color(token: Tokens.text))
-                    Spacer()
-                }
-                .frame(minHeight: KoreLayout.rowSingle)
-                .contentShape(Rectangle())
-            }
-            .disabled(icloud.checking)
-        } header: { SectionTitle(text: "iCloud Drive") } footer: {
-            Text("Kore asks iCloud for notes edited on your other devices each time you open it.").font(.kore(.secondary))
+        KoreSection(label: "iCloud Drive", footer: "Kore asks iCloud for notes edited on your other devices each time you open it.") {
+            KoreRow(leading: icloud.pending > 0 || icloud.checking ? AnyView(ProgressView()) : AnyView(KoreGlyph(name: "Cloud")), title: status)
+                .padding(.horizontal, Tokens.rowPadding)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("icloud-status")
+            KoreButtonRow(row: KoreRow(glyph: "Refresh", title: "Check now")) { icloud.refreshNow() }
+                .disabled(icloud.checking)
         }
-        .listRowSeparator(.hidden)
     }
 }
 

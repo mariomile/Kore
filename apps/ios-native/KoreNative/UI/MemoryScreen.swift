@@ -38,8 +38,7 @@ struct MemoryScreen: View {
             }
         }
         .background(Color(token: Tokens.surfaceApp))
-        .navigationTitle("Memory")
-        .navigationBarTitleDisplayMode(.inline)
+        .koreCollectionTitle("Memory")
         .task(id: store.revision) { await load() }
     }
 
@@ -59,36 +58,27 @@ struct MemoryScreen: View {
 
     @ViewBuilder private func content(_ config: CyberBrainConfig, _ overview: MemoryOverview) -> some View {
         let current = shown(overview)
-        List {
-            Section {
-                Picker("Memory views", selection: Binding(get: { current }, set: { view = $0 })) {
-                    Text("Episodes \(overview.episodes.count)").tag(View_.episodes)
-                    Text("Overview").tag(View_.overview)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: Tokens.space1, leading: 0, bottom: Tokens.space1, trailing: 0))
-            }
-            .listRowSeparator(.hidden)
+        KorePage {
+            KoreSegmented(
+                options: [
+                    .init(value: View_.episodes, title: "Episodes \(overview.episodes.count)", label: "Episodes"),
+                    .init(value: View_.overview, title: "Overview", label: "Overview"),
+                ],
+                selection: Binding(get: { current }, set: { view = $0 }),
+                fullWidth: true
+            )
             if current == .overview {
                 MemoryOverviewSections(data: overview)
             } else if overview.episodes.isEmpty {
-                Section {
-                    MemoryEmpty(
-                        title: "No episodes yet",
-                        detail: config.writesEpisodes
-                            ? "Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed."
-                            : "This vault runs cyber-brain \(config.version). Agents write one episode per working session from 0.3: update the vault’s kit to start.")
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                }
+                MemoryEmpty(
+                    title: "No episodes yet",
+                    detail: config.writesEpisodes
+                        ? "Each agent writes one at the end of a working session: what it did, what it learned, and every line it changed."
+                        : "This vault runs cyber-brain \(config.version). Agents write one episode per working session from 0.3: update the vault’s kit to start.")
             } else {
                 EpisodeList(episodes: overview.episodes, config: config)
             }
         }
-        .font(.inter(15))
-        .koreList()
     }
 }
 
@@ -99,8 +89,8 @@ private struct MemoryEmpty: View {
     var body: some View {
         VStack(spacing: Tokens.space3) {
             KoreIcon(name: "Bot", size: 32).foregroundStyle(Color(token: Tokens.textMuted))
-            Text(title).font(.inter(17, .semibold)).foregroundStyle(Color(token: Tokens.text)).multilineTextAlignment(.center)
-            Text(detail).font(.inter(15)).foregroundStyle(Color(token: Tokens.textSecondary)).multilineTextAlignment(.center)
+            Text(title).font(.kore(.headline)).foregroundStyle(Color(token: Tokens.text)).multilineTextAlignment(.center)
+            Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).multilineTextAlignment(.center)
         }
         .padding(.horizontal, Tokens.space6)
         .padding(.vertical, Tokens.space6)
@@ -113,6 +103,8 @@ private struct MemoryEmpty: View {
 /// A row that opens the vault file it came from, in the app.
 private struct FileButton<Label: View>: View {
     let path: String
+    /// A row in a card: its content on the 32 column and the row press.
+    var inCard = false
     @ViewBuilder let label: () -> Label
     @Environment(\.closeSettings) private var close
 
@@ -120,8 +112,8 @@ private struct FileButton<Label: View>: View {
         Button {
             IntentInbox.shared.openPath = path
             close()
-        } label: { label().contentShape(Rectangle()) }
-            .buttonStyle(.plain)
+        } label: { label().padding(.horizontal, inCard ? Tokens.rowPadding : 0).contentShape(Rectangle()) }
+            .buttonStyle(KorePressStyle())
             .accessibilityHint("Opens the note")
     }
 }
@@ -141,55 +133,55 @@ private struct MemoryOverviewSections: View {
     }
 
     private func muted(_ text: String) -> some View {
-        Text(text).font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minHeight: 44, alignment: .leading)
+        Text(text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
+            .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
+            .padding(.horizontal, Tokens.rowPadding)
     }
 
     private func meta(_ text: String) -> some View {
-        Text(text).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+        Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
     }
 
-    @ViewBuilder private var nowSection: some View {
-        Section {
+    private var nowSection: some View {
+        KoreSection(label: "Now") {
             if let now = data.now {
-                FileButton(path: now.path) {
-                    Text(now.body).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).lineLimit(6)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                FileButton(path: now.path, inCard: true) {
+                    Text(now.body).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(6)
+                        .frame(maxWidth: .infinity, minHeight: KoreLayout.rowSingle, alignment: .leading)
                 }
             } else { muted("NOW.md is empty.") }
-        } header: { SectionTitle(text: "Now") }
-            .listRowSeparator(.hidden)
+        }
     }
 
     private var transitSection: some View {
-        Section {
+        KoreSection(label: "In transit", count: data.transit.count) {
             ForEach(Array(data.transit.prefix(20).enumerated()), id: \.offset) { _, entry in
-                FileButton(path: entry.path) {
+                FileButton(path: entry.path, inCard: true) {
                     HStack(alignment: .top, spacing: Tokens.space3) {
-                        Text(entry.kind).font(.inter(12, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
-                            .padding(.horizontal, Tokens.space2).frame(height: 22)
+                        Text(entry.kind).font(.kore(.meta, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+                            .padding(.horizontal, Tokens.space2).padding(.vertical, Tokens.space1)
                             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.text).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(entry.text).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             meta(entry.agent + (entry.target != "?" ? " → \(entry.target)" : ""))
                         }
                         Spacer(minLength: Tokens.space2)
                         meta(entry.since ?? "")
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowDouble)
                 }
             }
-        } header: { SectionTitle(text: "In transit (\(data.transit.count))") }
-            .listRowSeparator(.hidden)
+        }
     }
 
     private var loopsSection: some View {
-        Section {
+        KoreSection(label: "Open loops", count: data.openLoops.count, footer: data.closedLoops > 0 ? "\(data.closedLoops) closed, not archived yet" : nil) {
             if data.openLoops.isEmpty { muted("No open loops.") }
             ForEach(data.openLoops, id: \.id) { loop in
-                FileButton(path: data.loopsPath) {
+                FileButton(path: data.loopsPath, inCard: true) {
                     HStack(alignment: .top, spacing: Tokens.space3) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(loop.title).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(loop.title).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             if let state = loop.state, state != "open" { meta(state) }
                         }
                         Spacer(minLength: Tokens.space2)
@@ -197,82 +189,77 @@ private struct MemoryOverviewSections: View {
                              + (loop.owner.map { $0 != "user" ? "\($0) · " : "" } ?? "")
                              + (loop.resurface ?? loop.opened ?? ""))
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                 }
             }
-        } header: { SectionTitle(text: "Open loops (\(data.openLoops.count))") } footer: {
-            if data.closedLoops > 0 { Text("\(data.closedLoops) closed, not archived yet").font(.inter(13)) }
         }
-        .listRowSeparator(.hidden)
     }
 
     private var decisionsSection: some View {
-        Section {
+        KoreSection(label: "Decisions", count: data.decisions.count) {
             if data.decisions.isEmpty { muted("No decisions recorded.") }
             ForEach(data.decisions.prefix(20), id: \.path) { decision in
-                FileButton(path: decision.path) {
+                FileButton(path: decision.path, inCard: true) {
                     HStack(alignment: .top, spacing: Tokens.space3) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(decision.title).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(decision.title).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             if !decision.description.isEmpty { meta(decision.description) }
                         }
                         Spacer(minLength: Tokens.space2)
                         meta(decision.date ?? "")
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                 }
             }
-        } header: { SectionTitle(text: "Decisions (\(data.decisions.count))") }
-            .listRowSeparator(.hidden)
+        }
     }
 
     private var exclusionsSection: some View {
-        Section {
+        KoreSection(label: "Exclusions", count: data.exclusions.count) {
             ForEach(data.exclusions, id: \.topic) { exclusion in
-                FileButton(path: data.exclusionsPath) {
+                FileButton(path: data.exclusionsPath, inCard: true) {
                     HStack(alignment: .top, spacing: Tokens.space3) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(exclusion.topic).font(.inter(15)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(exclusion.topic).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             if let reason = exclusion.reason { meta(reason) }
                         }
                         Spacer(minLength: Tokens.space2)
                         meta(exclusion.since ?? "")
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: KoreLayout.rowSingle)
                 }
             }
-        } header: { SectionTitle(text: "Exclusions (\(data.exclusions.count))") }
-            .listRowSeparator(.hidden)
+        }
     }
 
     private var runsSection: some View {
-        Section {
+        KoreSection(label: "Recent memory writes") {
             if data.runs.isEmpty { muted("No agent has written memory yet.") }
             ForEach(data.runs, id: \.key) { run in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                        (Text(run.agent).font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
-                         + Text(" \(run.skill)").font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)))
+                        (Text(run.agent).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
+                         + Text(" \(run.skill)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)))
                             .lineLimit(1)
                         Spacer(minLength: Tokens.space2)
                         meta(String(run.at.prefix(16)).replacingOccurrences(of: "T", with: " ") + (run.commit.map { " · \($0.prefix(7))" } ?? ""))
                     }
-                    Text(run.summary).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+                    Text(run.summary).font(.kore(.control)).foregroundStyle(Color(token: Tokens.text))
                     ForEach(run.writes, id: \.path) { write in
                         FileButton(path: write.path) {
                             HStack(spacing: Tokens.space2) {
                                 KoreIcon(name: "Note", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                                Text(MemoryText.stem(write.path)).font(.inter(15)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
+                                Text(MemoryText.stem(write.path)).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: KoreLayout.rowSingle)
                         }
                     }
                 }
-                .padding(.vertical, Tokens.space1)
+                .padding(.horizontal, Tokens.rowPadding)
+                .padding(.vertical, Tokens.space2)
             }
-        } header: { SectionTitle(text: "Recent memory writes") }
-            .listRowSeparator(.hidden)
+        }
     }
 }
 
@@ -326,23 +313,16 @@ private struct EpisodeList: View {
 
     var body: some View {
         ForEach(groups, id: \.label) { group in
-            Section {
+            KoreSection(label: group.label) {
                 ForEach(group.episodes) { entry in
-                    NavigationLink {
+                    KoreLinkRow(row: KoreRow(
+                        leading: AnyView(AgentTile(agent: entry.agent, size: KoreLayout.glyphSlot)),
+                        title: entry.title, subtitle: subtitle(entry.episode), accessory: .chevron
+                    )) {
                         EpisodeDetail(entry: entry, config: config)
-                    } label: {
-                        HStack(spacing: Tokens.space3) {
-                            AgentTile(agent: entry.agent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.title).font(.inter(17)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                                Text(subtitle(entry.episode)).font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                            }
-                        }
-                        .frame(minHeight: 64, alignment: .leading)
                     }
                 }
-            } header: { SectionTitle(text: group.label) }
-                .listRowSeparator(.hidden)
+            }
         }
     }
 
@@ -370,7 +350,7 @@ private struct EpisodeDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(episode.title)
-                    .font(.inter(28, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                    .font(.kore(.title)).foregroundStyle(Color(token: Tokens.text))
                     .tracking(Tokens.trackingSnug * 28)
                     .fixedSize(horizontal: false, vertical: true)
                 metaLine.padding(.top, Tokens.space2)
@@ -378,22 +358,22 @@ private struct EpisodeDetail: View {
                     HStack(spacing: Tokens.space2) {
                         KoreIcon(name: "History", size: 18)
                         let count = episode.runKeys.count
-                        Text("Put together from \(count == 1 ? "1 run" : "\(count) runs"): no episode written").font(.inter(13))
+                        Text("Put together from \(count == 1 ? "1 run" : "\(count) runs"): no episode written").font(.kore(.secondary))
                     }
                     .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .padding(.horizontal, Tokens.space3).frame(minHeight: 32)
+                    .padding(.horizontal, Tokens.space3).padding(.vertical, Tokens.space2)
                     .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                     .padding(.top, Tokens.space3)
                 }
                 if !episode.summary.isEmpty {
-                    Text(episode.summary).font(.inter(17)).lineSpacing(5).foregroundStyle(Color(token: Tokens.text))
+                    Text(episode.summary).font(.kore(.body)).lineSpacing(5).foregroundStyle(Color(token: Tokens.text))
                         .padding(.top, Tokens.space4)
                 }
                 if !episode.learned.isEmpty { learned }
                 if !changes.isEmpty { changesView }
                 if entry.recorded == .episode {
                     Text("To undo this episode, open Memory in Kore on your Mac.")
-                        .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.top, Tokens.space6)
                 }
             }
@@ -414,22 +394,22 @@ private struct EpisodeDetail: View {
             AgentTile(agent: episode.agent, size: 22)
             Text(([MemoryFormat.agentName(episode.agent)] + parts).joined(separator: " · "))
         }
-        .font(.inter(15)).foregroundStyle(Color(token: Tokens.textMuted))
+        .font(.kore(.control)).foregroundStyle(Color(token: Tokens.textMuted))
         .accessibilityElement(children: .combine)
     }
 
     private var learned: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text("What it learned").font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text("What it learned").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
             VStack(alignment: .leading, spacing: Tokens.space4) {
                 ForEach(episode.learned, id: \.text) { fact in
                     VStack(alignment: .leading, spacing: Tokens.space2) {
-                        Text(fact.text).font(.inter(17)).foregroundStyle(Color(token: Tokens.text))
+                        Text(fact.text).font(.kore(.body)).foregroundStyle(Color(token: Tokens.text))
                         if let note = fact.note {
                             if let target = path(for: note) { FileButton(path: target) { NoteChip(label: note) } } else { NoteChip(label: note) }
                         } else {
                             Text(fact.queued ? "Waiting for the nightly dream" : "No note yet")
-                                .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+                                .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
                         }
                     }
                 }
@@ -440,7 +420,7 @@ private struct EpisodeDetail: View {
 
     private var changesView: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text("Changes").font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.textMuted))
+            Text("Changes").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
             ForEach(changes, id: \.path) { change in FileChangeCard(change: change) }
         }
         .padding(.top, Tokens.space6)
@@ -453,12 +433,13 @@ private struct NoteChip: View {
     var body: some View {
         HStack(spacing: Tokens.space2) {
             KoreIcon(name: "Note", size: 18)
-            Text(label).font(.inter(13)).lineLimit(1)
+            Text(label).font(.kore(.secondary)).lineLimit(1)
         }
         .foregroundStyle(Color(token: Tokens.textSecondary))
         .padding(.horizontal, Tokens.space3)
-        .frame(minHeight: 44)
-        .background(Capsule().fill(Color(token: Tokens.surfaceHover)).frame(height: 32))
+        .padding(.vertical, Tokens.space2)
+        .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
+        .frame(minHeight: KoreLayout.target)
     }
 }
 
@@ -471,23 +452,23 @@ private struct FileChangeCard: View {
         VStack(alignment: .leading, spacing: Tokens.space1) {
             HStack(spacing: Tokens.space2) {
                 FileButton(path: change.path) {
-                    Text(change.path).font(.inter(13, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1).truncationMode(.middle)
-                        .frame(minHeight: 44, alignment: .leading)
+                    Text(change.path).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1).truncationMode(.middle)
+                        .frame(minHeight: KoreLayout.target, alignment: .leading)
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: Tokens.space2) {
                     if change.added > 0 { Text("+\(change.added)").foregroundStyle(Color(token: Tokens.success)) }
                     if change.removed > 0 { Text("−\(change.removed)").foregroundStyle(Color(token: Tokens.destructive)) }
                 }
-                .font(.inter(12, .medium))
+                .font(.kore(.meta, .medium))
             }
             .padding(.horizontal, Tokens.space2)
             ForEach(Array(change.lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .top, spacing: Tokens.space2) {
-                    Text(line.added ? "+" : "−").font(.inter(13, .medium))
+                    Text(line.added ? "+" : "−").font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: line.added ? Tokens.success : Tokens.destructive))
                         .accessibilityLabel(line.added ? "added" : "removed")
-                    Text(line.text).font(.inter(13))
+                    Text(line.text).font(.kore(.secondary))
                         .foregroundStyle(Color(token: line.added ? Tokens.text : Tokens.textSecondary))
                         .strikethrough(!line.added)
                     Spacer(minLength: 0)

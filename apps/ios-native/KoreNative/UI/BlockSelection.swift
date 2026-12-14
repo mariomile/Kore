@@ -3,11 +3,12 @@ import UIKit
 
 // Craft-style block handling, as the Kore iPhone app has it
 // (editor/block-swipe.tsx, mobile/block-action-bar.tsx): swipe a block left
-// and it follows the finger, ticks past the commit point and shows selected;
-// the action bar takes the tab bar's place. Swipe right completes a task or
-// nests the block under the one above. While blocks are selected the keyboard
-// stays down and a tap on a block adds it to the selection or drops it.
-// Reordering stays the hold-and-drag (BlockDrag).
+// (or hold it and let go) and it shows selected; the action bar takes the
+// tab bar's place. Swipe right completes a task or nests the block under the
+// one above. While blocks are selected the page slides right and every block
+// shows a round circle in the gutter, the keyboard stays down and a tap on a
+// block adds it to the selection or drops it. A hold-and-drag (BlockDrag)
+// carries every selected block at once.
 
 /// What a block reads as, as the Turn into sheet offers it.
 enum BlockKind: Hashable {
@@ -40,8 +41,8 @@ enum BlockKind: Hashable {
     func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
-    /// Moves the text at `range` (a branch) to the end of `note`.
-    func moveBranch(_ range: NSRange, to note: NoteSummary)
+    /// Moves the text at `ranges` (branches, in text order) to the end of `note`, in that order.
+    func moveBranches(_ ranges: [NSRange], to note: NoteSummary)
     /// The text changed under the editor: restyle, save, refresh.
     func blocksEdited()
     func notes(matching query: String) -> [NoteSummary]
@@ -51,6 +52,8 @@ enum BlockKind: Hashable {
     func makePage(at location: Int)
     /// Asks the AI about the text of the blocks starting at `starts`.
     func askAI(blocks starts: [Int])
+    /// No line is the caret's while blocks are selected: its Markdown hides.
+    func hideCaretLine()
 }
 
 /// "The editor with selected blocks", for the action bar (block-selection-store.ts).
@@ -101,9 +104,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// is down; the block swipe waits for the editor to have focus.
     var needsFocus = false
 
-    /// The selected blocks' starts, top to bottom.
+    /// The selected blocks' starts, top to bottom. No start lies inside
+    /// another selected block: every start is one card and one count.
     private(set) var starts: [Int] = []
     private var tints: [UIView] = []
+    /// The select circles in the gutter, by the line start they belong to.
+    private var circles: [Int: SelectCircle] = [:]
+    private var scrollWatch: NSKeyValueObservation?
+    private var sizeWatch: NSKeyValueObservation?
+    /// How far the page has slid right to make room for the circles.
+    private(set) var gutter: CGFloat = 0
     private let pan = UIPanGestureRecognizer()
 
     // Swipe constants (block-swipe-gestures.ts).
@@ -112,7 +122,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private static let followMax: CGFloat = 88
     private static let resistance: CGFloat = 0.3
 
-    private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, mark: SwipeMark, committed: Bool)?
+    private var swipe: (range: NSRange, rect: CGRect, snapshot: UIView, cover: UIView, committed: Bool)?
 
     var active: Bool { !starts.isEmpty }
 
@@ -182,20 +192,16 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func begin(at point: CGPoint, in view: NoteTextView) {
         guard let line = blockLine(at: point), let editor else { return }
         let range = editor.blockRange(at: line.location)
-        // The whole card's height, so a selected block's card slides away
+        // The whole band's height, so a selected block's card slides away
         // entire: never its top and bottom edges left behind as strips.
-        let rect = cardRect(of: range, in: view)
+        let rect = bandRect(of: range, in: view)
         guard let snapshot = view.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
         let cover = UIView(frame: rect)
         cover.backgroundColor = view.backgroundColor
         snapshot.frame = rect
         view.addSubview(cover)
         view.addSubview(snapshot)
-        // A selected block's ring starts filled: the swipe takes it away.
-        let mark = SwipeMark(selected: index(of: range.location) != nil)
-        mark.center = CGPoint(x: rect.maxX, y: rect.minY + 4 + min(rect.height - 8, 44) / 2)
-        view.addSubview(mark)
-        swipe = (range, rect, snapshot, cover, mark, false)
+        swipe = (range, rect, snapshot, cover, false)
     }
 
     private func follow(_ dx: CGFloat) {
@@ -204,8 +210,6 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let shown = travel <= Self.commit ? travel : min(Self.followMax, Self.commit + (travel - Self.commit) * Self.resistance)
         current.snapshot.frame.origin.x = current.rect.minX + (dx < 0 ? -shown : shown)
         let committed = current.committed ? travel > Self.uncommit : travel >= Self.commit
-        // Only a selecting swipe (to the left) uncovers the ring.
-        current.mark.update(travel: dx < 0 ? shown : 0, committed: dx < 0 && committed, at: current.rect.maxX)
         if committed != current.committed {
             Haptics.impact(committed ? .medium : .light)
             current.committed = committed
@@ -219,11 +223,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         let selecting = commit && current.committed && dx < 0
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0) {
             current.snapshot.frame = current.rect
-            current.mark.alpha = 0
         } completion: { _ in
             current.snapshot.removeFromSuperview()
             current.cover.removeFromSuperview()
-            current.mark.removeFromSuperview()
             // Once the block is back in place, so its card shows whole at
             // once: never as strips around a sliding copy of the line.
             if selecting { self.swiped(current.range.location) }
@@ -271,43 +273,72 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         return starts.firstIndex { NSLocationInRange(location, editor.blockRange(at: $0)) || $0 == location }
     }
 
-    /// Adds the block at `location` (a swipe), the keyboard going down.
+    /// Whether the block at `location` is selected (it, or a block holding it).
+    func isSelected(_ location: Int) -> Bool { index(of: location) != nil }
+
+    /// Puts the block starting at `start` in the selection; selected blocks
+    /// inside it leave, as it carries them.
+    private func add(_ start: Int) {
+        guard let editor else { return }
+        let range = editor.blockRange(at: start)
+        starts.removeAll { NSLocationInRange($0, range) }
+        starts.append(start)
+        starts.sort()
+    }
+
+    /// Adds the block at `location` (a swipe, a hold), the keyboard going down.
     func select(_ location: Int) {
         guard let view else { return }
         let start = (view.textStorage.string as NSString).lineRange(for: NSRange(location: location, length: 0)).location
-        guard !starts.contains(start) else { return }
+        guard index(of: start) == nil else { return }
         if view.isFirstResponder {
             // The keyboard going down must not move the page: the block stays
             // where the finger left it (Tauri's page keeps still too).
-            let anchor = view.convert(cardRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
+            let anchor = view.convert(bandRect(of: NSRange(location: start, length: 0), in: view), to: nil).minY
             _ = view.resignFirstResponder()
             hold(start, at: anchor)
         }
-        starts.append(start)
-        starts.sort()
+        add(start)
         Haptics.impact(starts.count == 1 ? .medium : .light)
         refresh()
     }
 
-    /// A tap while selecting: a selected block leaves, another block joins
-    /// (as on Tauri), and a tap off the blocks clears them all, as Done does.
+    /// A tap while selecting: on a circle (its 44 pt target) or on a block,
+    /// that block joins or leaves; off the blocks the selection ends, as Done does.
     func toggle(at point: CGPoint) {
-        // The margins beside the text column are blank page too.
-        let inColumn = view.map { point.x >= $0.textContainerInset.left - Tokens.space2 && point.x <= $0.bounds.width - $0.textContainerInset.right + Tokens.space2 } ?? false
-        guard inColumn, let line = blockLine(at: point) else {
+        guard let line = circleLine(at: point) ?? blockLine(at: point)?.location else {
             Haptics.selection()
             clear()
             return
         }
-        if let index = index(of: line.location) {
+        if let index = index(of: line) {
             starts.remove(at: index)
             Haptics.selection()
         } else {
-            starts.append(line.location)
-            starts.sort()
+            add(line)
             Haptics.impact(.light)
         }
         refresh()
+    }
+
+    /// The new starts of the selected blocks after a drag moved them.
+    func moved(to newStarts: [Int]) {
+        starts = []
+        for start in newStarts { add(start) }
+        refresh()
+    }
+
+    /// The blocks a hold on `range` carries: every selected block, in text
+    /// order, the held one joining when it was not selected yet. Nil when
+    /// nothing is selected (the block moves alone).
+    func group(holding range: NSRange) -> [NSRange]? {
+        guard active, let editor else { return nil }
+        if index(of: range.location) == nil {
+            add(range.location)
+            Haptics.impact(.light)
+            refresh()
+        }
+        return starts.map { editor.blockRange(at: $0) }
     }
 
     /// Bottom inset added so a block held in place can sit lower than a
@@ -335,7 +366,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             held = nil
             return
         }
-        let now = view.convert(cardRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
+        let now = view.convert(bandRect(of: NSRange(location: held.start, length: 0), in: view), to: nil).minY
         let delta = now - held.anchor
         guard abs(delta) > 0.25 else { return }
         let y = view.contentOffset.y + delta
@@ -353,25 +384,34 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         refresh()
     }
 
-    /// Redraws the tints and tells the bar what the selection allows.
+    /// Redraws the cards and the circles and tells the bar what the selection allows.
     func refresh() {
         guard let view, let editor else { return }
         let length = view.textStorage.length
-        starts = starts.filter { $0 < max(length, 1) }
+        // A start inside another selected block is that block's: one card, one count.
+        var kept: [Int] = []
+        for start in Set(starts.filter { $0 < max(length, 1) }).sorted() {
+            if let last = kept.last, NSLocationInRange(start, editor.blockRange(at: last)) { continue }
+            kept.append(start)
+        }
+        starts = kept
         let shown = Set(tints.map(\.tag))
-        let kept = Set(starts.map { $0 + 1 })
+        let keep = Set(starts.map { $0 + 1 })
         // A card that leaves fades out whole, as a new one fades in.
         for tint in tints {
-            guard !kept.contains(tint.tag) else { tint.removeFromSuperview(); continue }
+            guard !keep.contains(tint.tag) else { tint.removeFromSuperview(); continue }
             let fade = UIViewPropertyAnimator(duration: Tokens.durationBase, timingParameters: Tokens.easeSwift)
             fade.addAnimations { tint.alpha = 0 }
             fade.addCompletion { _ in tint.removeFromSuperview() }
             fade.startAnimation()
         }
         tints = []
-        // No caret, no keyboard and no text selection while blocks are selected.
+        // No caret, no keyboard and no text selection while blocks are selected,
+        // and no line shows its Markdown as the caret's.
         view.isEditable = !active
         view.isSelectable = !active
+        if active { editor.hideCaretLine() }
+        slide(open: active, in: view)
         guard active else {
             if heldInset > 0 {
                 view.contentInset.bottom -= heldInset
@@ -381,9 +421,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             return
         }
         for start in starts {
-            let tint = UIView(frame: cardRect(of: editor.blockRange(at: start), in: view).insetBy(dx: Tokens.space2, dy: 0))
-            tint.backgroundColor = Tokens.accentSoft
-            tint.layer.cornerRadius = 10
+            let tint = UIView(frame: cardRect(of: editor.blockRange(at: start), in: view))
+            tint.backgroundColor = Tokens.surfaceHover
+            tint.layer.cornerRadius = Tokens.radiusXl
             tint.layer.cornerCurve = .continuous
             tint.isUserInteractionEnabled = false
             tint.accessibilityIdentifier = "selected-block"
@@ -399,6 +439,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                 fade.startAnimation()
             }
         }
+        placeCircles(in: view)
         BlockSelectionModel.shared.publish(state(in: view), from: self)
     }
 
@@ -427,6 +468,112 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      date: dates.count == 1 ? dates.first ?? nil : nil)
+    }
+
+    /// The page laid out again under the cards (its header, a line that
+    /// wrapped anew, the type size): every card and circle goes back on its
+    /// block, never left where the block used to be.
+    func relayout() {
+        guard active, let view, let editor else { return }
+        for tint in tints {
+            let start = tint.tag - 1
+            guard starts.contains(start) else { continue }
+            tint.frame = cardRect(of: editor.blockRange(at: start), in: view)
+        }
+        placeCircles(in: view)
+    }
+
+    // MARK: The gutter and its circles
+
+    /// Selecting, the page slides right by its own right margin, so the
+    /// circles get a column at the left and the text column still ends on
+    /// screen. It moves as a scroll does (the bounds' origin): no line
+    /// wraps again and every subview moves with the text.
+    private func slide(open: Bool, in view: NoteTextView) {
+        let target = open ? view.textContainerInset.right + view.textContainer.lineFragmentPadding : 0
+        guard target != gutter else { return }
+        let grow = target - gutter
+        gutter = target
+        view.contentInset.left += grow
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        let move = { view.contentOffset.x = -view.adjustedContentInset.left }
+        if reduce { move() } else { UIView.animate(springDuration: 0.3, bounce: 0.1, animations: move) }
+        if open {
+            // A drag of the page keeps the column: the offset stays put sideways
+            // and the circles follow the lines coming on screen.
+            scrollWatch = view.observe(\.contentOffset, options: [.new]) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.gutter > 0 else { return }
+                    let x = -view.adjustedContentInset.left
+                    if abs(view.contentOffset.x - x) > 0.5 { view.contentOffset.x = x }
+                    self.placeCircles(in: view)
+                }
+            }
+            // The text laid out anew (a line's syntax, the header): cards follow.
+            sizeWatch = view.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.relayout() }
+            }
+        } else {
+            scrollWatch = nil
+            sizeWatch = nil
+            for (_, circle) in circles { circle.leave(animated: !reduce) }
+            circles = [:]
+        }
+    }
+
+    /// One circle per block line on screen (and a screen beyond), each on
+    /// its line's first row, filled when its block is selected.
+    private func placeCircles(in view: NoteTextView) {
+        guard active, let editor else { return }
+        let text = view.textStorage.string as NSString
+        guard text.length > 0 else { return }
+        let reach = view.bounds.height
+        let top = view.contentOffset.y - reach, bottom = view.contentOffset.y + view.bounds.height + reach
+        // From the paragraph at the reach's top (the note's start above the text).
+        var location = 0
+        if top > view.textContainerInset.top, let layout = view.textLayoutManager, let content = layout.textContentManager,
+           let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: top - view.textContainerInset.top)) {
+            location = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        }
+        let front = frontmatterEnd(text) ?? 0
+        let selected = starts.map { editor.blockRange(at: $0) }
+        var seen = Set<Int>()
+        let x = (textLeft(view) - Tokens.space1 - gutter) / 2
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(line)
+            guard line.location >= front,
+                  !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let row = firstRow(of: line.location, in: view), row.height > 2 else { continue }
+            if row.minY > bottom { break }
+            seen.insert(line.location)
+            let circle = circles[line.location] ?? {
+                let made = SelectCircle()
+                made.onActivate = { [weak self] in self?.toggle(line: line.location) }
+                view.addSubview(made)
+                circles[line.location] = made
+                made.enter(animated: !UIAccessibility.isReduceMotionEnabled)
+                return made
+            }()
+            circle.center = CGPoint(x: x, y: row.midY)
+            circle.on = selected.contains { NSLocationInRange(line.location, $0) }
+        }
+        for (start, circle) in circles where !seen.contains(start) {
+            circle.removeFromSuperview()
+            circles[start] = nil
+        }
+    }
+
+    /// VoiceOver activating a circle.
+    private func toggle(line start: Int) {
+        if let index = index(of: start) { starts.remove(at: index) } else { add(start) }
+        Haptics.selection()
+        refresh()
+    }
+
+    /// The line whose circle's 44 pt target holds `point`.
+    private func circleLine(at point: CGPoint) -> Int? {
+        circles.first { $0.value.frame.contains(point) }?.key
     }
 
     // MARK: Commands (block-selection-commands.ts)
@@ -576,27 +723,35 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         Haptics.impact(.medium)
     }
 
-    /// Moves the first selected block, with its children (a heading with its
-    /// section), to the end of `note`.
+    /// Moves the selected blocks, each with its children (a heading with its
+    /// section), to the end of `note`, in their order here.
     func moveToNote(_ note: NoteSummary) {
-        guard let view, let editor, let first = starts.first else { return }
-        var range = editor.blockRange(at: first)
+        guard let view, let editor, !starts.isEmpty else { return }
         let text = view.textStorage.string as NSString
-        let head = text.substring(with: text.lineRange(for: NSRange(location: first, length: 0)))
-        if let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) {
-            let level = head[hashes].count
-            var end = NSMaxRange(range)
-            while end < text.length {
-                let next = text.lineRange(for: NSRange(location: end, length: 0))
-                let line = text.substring(with: next)
-                if let h = line.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), line[h].count <= level { break }
-                end = NSMaxRange(next)
+        let ranges = starts.map { start -> NSRange in
+            var range = editor.blockRange(at: start)
+            let head = text.substring(with: text.lineRange(for: NSRange(location: start, length: 0)))
+            if let hashes = head.range(of: #"^#{1,6}(?= )"#, options: .regularExpression) {
+                let level = head[hashes].count
+                var end = NSMaxRange(range)
+                while end < text.length {
+                    let next = text.lineRange(for: NSRange(location: end, length: 0))
+                    let line = text.substring(with: next)
+                    if let h = line.range(of: #"^#{1,6}(?= )"#, options: .regularExpression), line[h].count <= level { break }
+                    end = NSMaxRange(next)
+                }
+                range = NSRange(location: range.location, length: end - range.location)
             }
-            range = NSRange(location: range.location, length: end - range.location)
+            return range
+        }
+        // A section that already holds a later selected block takes it along once.
+        var spans: [NSRange] = []
+        for range in ranges.sorted(by: { $0.location < $1.location }) {
+            if let last = spans.last, range.location < NSMaxRange(last) { spans[spans.count - 1] = NSUnionRange(last, range) } else { spans.append(range) }
         }
         starts = []
         refresh()
-        editor.moveBranch(range, to: note)
+        editor.moveBranches(spans, to: note)
     }
 
     func notes(matching query: String) -> [NoteSummary] { editor?.notes(matching: query) ?? [] }
@@ -647,90 +802,145 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         return NSMaxRange(text.lineRange(for: NSRange(location: rest.location + 1, length: 0)))
     }
 
-    /// The rows `range` covers, the text column's full width.
-    /// The band a selected block's card fills, full width: the swipe's
-    /// copy and cover use it whole, the card insets it at the sides.
-    private func cardRect(of range: NSRange, in view: UITextView) -> CGRect {
+    /// The band `range` covers, the view's full width: the swipe's copy and
+    /// cover use it whole.
+    private func bandRect(of range: NSRange, in view: UITextView) -> CGRect {
         rect(of: range, in: view).insetBy(dx: 0, dy: -2)
     }
 
+    /// A selected block's card: the band, at the text column's sides
+    /// (Tokens.space2 outside them, as the lifted card of a drag), and kept
+    /// on screen while the page has slid right for the circles.
+    func cardRect(of range: NSRange, in view: UITextView) -> CGRect {
+        // The rows and a little room, never into the next block's card.
+        let band = rect(of: range, in: view)
+        let pad = view.textContainer.lineFragmentPadding
+        let left = textLeft(view) - (gutter > 0 ? Tokens.space1 : Tokens.space2)
+        let right = min(view.bounds.width - view.textContainerInset.right - pad + Tokens.space2, view.bounds.width - gutter - Tokens.space1)
+        return CGRect(x: left, y: band.minY, width: right - left, height: band.height)
+    }
+
+    /// Where the text column starts, in the view.
+    private func textLeft(_ view: UITextView) -> CGFloat { view.textContainerInset.left + view.textContainer.lineFragmentPadding }
+
+    /// The first row of the line at `location`, from its layout: the text's own
+    /// height, whatever its hidden syntax.
+    private func firstRow(of location: Int, in view: UITextView) -> CGRect? {
+        guard let layout = view.textLayoutManager, let content = layout.textContentManager,
+              let at = content.location(content.documentRange.location, offsetBy: location),
+              let fragment = layout.textLayoutFragment(for: at) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let line = fragment.textLineFragments.first?.typographicBounds ?? CGRect(origin: .zero, size: frame.size)
+        return CGRect(x: 0, y: frame.minY + line.minY + view.textContainerInset.top, width: view.bounds.width, height: line.height)
+    }
+
+    /// The rows `range` covers: from its first line's top to its last line's
+    /// bottom, as the layout lays them out.
     private func rect(of range: NSRange, in view: UITextView) -> CGRect {
-        let start = view.position(from: view.beginningOfDocument, offset: range.location) ?? view.beginningOfDocument
-        var endOffset = NSMaxRange(range)
         let text = view.textStorage.string as NSString
-        if endOffset > range.location, endOffset <= text.length, text.substring(with: NSRange(location: endOffset - 1, length: 1)) == "\n" { endOffset -= 1 }
-        let end = view.position(from: view.beginningOfDocument, offset: endOffset) ?? start
-        var top = view.caretRect(for: start).minY
-        // A card (a page, an embedded note) is drawn in room reserved above its line.
-        if range.location < text.length, view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) != nil,
-           let style = view.textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle {
-            top -= style.paragraphSpacingBefore
+        guard let layout = view.textLayoutManager, let content = layout.textContentManager, text.length > 0,
+              let first = content.location(content.documentRange.location, offsetBy: min(range.location, text.length - 1)),
+              let head = layout.textLayoutFragment(for: first) else {
+            return CGRect(x: 0, y: 0, width: view.bounds.width, height: 20)
         }
-        let bottom = max(view.caretRect(for: end).maxY, top + 20)
+        var lastOffset = max(range.location, NSMaxRange(range) - 1)
+        if lastOffset > range.location, text.character(at: lastOffset) == 10 { lastOffset -= 1 }
+        lastOffset = min(lastOffset, text.length - 1)
+        let tail = content.location(content.documentRange.location, offsetBy: lastOffset).flatMap { layout.textLayoutFragment(for: $0) } ?? head
+        let inset = view.textContainerInset.top
+        var top = head.layoutFragmentFrame.minY + (head.textLineFragments.first?.typographicBounds.minY ?? 0) + inset
+        // A card (a page, an embedded note) is drawn in room reserved above its line.
+        if range.location < text.length, view.textStorage.attribute(.koreBlock, at: range.location, effectiveRange: nil) != nil {
+            top = head.layoutFragmentFrame.minY + inset
+        }
+        let lastLine = tail.textLineFragments.last?.typographicBounds
+        let bottom = max(tail.layoutFragmentFrame.minY + (lastLine?.maxY ?? tail.layoutFragmentFrame.height) + inset, top + 20)
         return CGRect(x: 0, y: top - 2, width: view.bounds.width, height: bottom - top + 4)
     }
 }
 
-// MARK: - The swipe mark
+// MARK: - The select circle
 
-/// The ring a selecting swipe uncovers beside its block (block-swipe-mark.ts):
-/// empty, it fills with the accent and a check at the commit point; on a
-/// selected block it starts filled and empties there.
-private final class SwipeMark: UIView {
-    private let selected: Bool
+/// The round mark in the gutter while selecting (Craft): an empty ring, or
+/// the accent filled with a check when its block is selected. 22 pt to the
+/// eye, 44 pt to the finger.
+final class SelectCircle: UIView {
+    static let size: CGFloat = 22
+    private let ring = UIView()
     private let check = UIImageView(image: UIImage(named: KoreIcon.asset("Check", size: 14))?.withRenderingMode(.alwaysTemplate))
-    private var shownFilled: Bool?
+    var onActivate: (() -> Void)?
 
-    /// Travel before the ring shows; its size at first showing.
-    private static let showFrom: CGFloat = 8
-    private static let minScale: CGFloat = 0.6
-    private static let commit: CGFloat = 44
+    var on = false {
+        didSet {
+            guard on != oldValue else { return }
+            let animator = UIViewPropertyAnimator(duration: Tokens.durationFast, timingParameters: Tokens.easeSwift)
+            animator.addAnimations { self.paint() }
+            animator.startAnimation()
+        }
+    }
 
-    init(selected: Bool) {
-        self.selected = selected
-        super.init(frame: CGRect(x: 0, y: 0, width: 24, height: 24))
-        layer.cornerRadius = 12
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: KoreLayout.target, height: KoreLayout.target))
         isUserInteractionEnabled = false
-        alpha = 0
+        ring.frame = bounds.insetBy(dx: (KoreLayout.target - Self.size) / 2, dy: (KoreLayout.target - Self.size) / 2)
+        ring.layer.cornerRadius = Self.size / 2
+        ring.isUserInteractionEnabled = false
+        addSubview(ring)
         check.tintColor = Tokens.textOnAccent
-        check.frame = bounds.insetBy(dx: 5, dy: 5)
-        addSubview(check)
-        accessibilityIdentifier = "swipe-mark"
-        paint(filled: selected, animated: false)
+        check.frame = ring.bounds.insetBy(dx: 4, dy: 4)
+        ring.addSubview(check)
+        isAccessibilityElement = true
+        accessibilityLabel = "Select block"
+        accessibilityIdentifier = "block-select-circle"
+        paint()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (circle: SelectCircle, _) in circle.paint() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Centred in the strip the block uncovered at the right edge `edge`.
-    func update(travel: CGFloat, committed: Bool, at edge: CGFloat) {
-        let progress = min(1, max(0, (travel - Self.showFrom) / (Self.commit - Self.showFrom)))
-        center.x = edge - travel / 2
-        alpha = progress
-        let scale = Self.minScale + (1 - Self.minScale) * (committed ? 1 : progress)
-        transform = CGAffineTransform(scaleX: scale, y: scale)
-        paint(filled: selected != committed, animated: true)
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { on ? [.button, .selected] : .button }
+        set {}
     }
 
-    private func paint(filled: Bool, animated: Bool) {
-        guard filled != shownFilled else { return }
-        shownFilled = filled
-        let apply = {
-            self.backgroundColor = filled ? Tokens.accentFill : .clear
-            self.layer.borderWidth = filled ? 0 : 2
-            self.layer.borderColor = Tokens.textMuted.resolvedColor(with: self.traitCollection).cgColor
-            self.check.alpha = filled ? 1 : 0
+    override func accessibilityActivate() -> Bool {
+        onActivate?()
+        return true
+    }
+
+
+    private func paint() {
+        ring.backgroundColor = on ? Tokens.accentFill : .clear
+        ring.layer.borderWidth = on ? 0 : 1.5
+        ring.layer.borderColor = Tokens.textMuted.resolvedColor(with: traitCollection).cgColor
+        check.alpha = on ? 1 : 0
+    }
+
+    /// In with a short spring, from a little smaller.
+    func enter(animated: Bool) {
+        guard animated else { return }
+        alpha = 0
+        transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        UIView.animate(springDuration: 0.3, bounce: 0.2) {
+            self.alpha = 1
+            self.transform = .identity
         }
-        guard animated else { apply(); return }
-        let animator = UIViewPropertyAnimator(duration: Tokens.durationFast, timingParameters: Tokens.easeSwift)
-        animator.addAnimations(apply)
-        animator.startAnimation()
+    }
+
+    func leave(animated: Bool) {
+        guard animated else { return removeFromSuperview() }
+        UIView.animate(springDuration: 0.25, bounce: 0, animations: {
+            self.alpha = 0
+            self.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        }, completion: { _ in self.removeFromSuperview() })
     }
 }
 
 // MARK: - The action bar
 
-/// Takes the tab bar's place while blocks are selected: the verbs in the wide
-/// capsule, Done where the "+" sits (mobile/block-action-bar.tsx).
+/// Takes the tab bar's place while blocks are selected: how many and Done
+/// above, the verbs in the wide capsule below (mobile/block-action-bar.tsx).
+/// A swipe down on it ends the selection, as Done does.
 struct BlockActionBar: View {
     @State private var model = BlockSelectionModel.shared
     @State private var sheet: Sheet?
@@ -743,47 +953,55 @@ struct BlockActionBar: View {
 
     var body: some View {
         let state = model.state
-        GlassEffectContainer(spacing: Tokens.space4) {
-            HStack(spacing: Tokens.space3) {
+        // Close enough to read as one bar, apart enough never to melt into one.
+        GlassEffectContainer(spacing: Tokens.space1) {
+            VStack(spacing: Tokens.space2) {
+                HStack(spacing: Tokens.space3) {
+                    Text("\(state.count) selected")
+                        .font(.kore(.control, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, Tokens.space4)
+                        .frame(minHeight: KoreLayout.target)
+                        .glassEffect(.regular, in: .capsule)
+                        .accessibilityIdentifier("block-selection-count")
+                    Spacer(minLength: 0)
+                    Button { model.owner?.clear() } label: {
+                        Text("Done")
+                            .font(.kore(.control, .semibold))
+                            .foregroundStyle(Color(token: Tokens.accent))
+                            .padding(.horizontal, Tokens.space4)
+                            .frame(minHeight: KoreLayout.target)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
+                }
                 HStack(spacing: 0) {
                     button("Turn into", icon: "Replace") { sheet = .turn }
                     button("Date", icon: "CalendarClock", disabled: state.hasPage) { sheet = .date }
-                    button("Move", icon: "FolderMove", disabled: state.count != 1) { sheet = .move }
-                    button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", disabled: state.count != 1) { model.owner?.zoom() }
+                    button("Move", icon: "FolderMove") { sheet = .move }
+                    // Zoom opens one block as its page: with more selected it
+                    // says so instead of doing nothing.
+                    button(state.isPage ? "Open" : "Zoom", icon: state.isPage ? "Note" : "Locate", dimmed: state.count != 1,
+                           hint: "Zooms into one block. Select only one to zoom.") {
+                        if state.count == 1 { model.owner?.zoom() } else { IntentInbox.shared.notice = "Zoom opens one block. Select only one to zoom into it." }
+                    }
                     button("Ask AI", icon: "Sparkles") { model.owner?.askAI() }
                     button("Delete", icon: "Trash", danger: true) { model.owner?.remove() }
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)
-
-                Button { model.owner?.clear() } label: {
-                    KoreIcon(name: "Check", size: 18)
-                        .foregroundStyle(Color(token: Tokens.textOnAccent))
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color(token: Tokens.accentFill)))
-                        .frame(width: 48, height: 48)
-                        .overlay(alignment: .topTrailing) {
-                            if state.count > 1 {
-                                Text("\(state.count)")
-                                    .font(.inter(11, .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color(token: Tokens.surface))
-                                    .padding(.horizontal, 5)
-                                    .frame(minWidth: 20, minHeight: 20)
-                                    .background(Capsule().fill(Color(token: Tokens.text)))
-                                    .offset(x: 2, y: -2)
-                            }
-                        }
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressScaleStyle())
-                .padding(Tokens.space1)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .accessibilityLabel(state.count == 1 ? "Done, 1 block selected" : "Done, \(state.count) blocks selected")
             }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: state.count)
         }
         .padding(.horizontal, Tokens.space4)
         .padding(.bottom, Tokens.space1)
+        .gesture(DragGesture(minimumDistance: Tokens.space3).onEnded { drag in
+            if drag.translation.height > Tokens.space6, abs(drag.translation.height) > abs(drag.translation.width) { model.owner?.clear() }
+        })
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .turn: TurnIntoSheet(model: model)
@@ -793,7 +1011,8 @@ struct BlockActionBar: View {
         }
     }
 
-    private func button(_ title: String, icon: String, disabled: Bool = false, danger: Bool = false, action: @escaping () -> Void) -> some View {
+    /// `dimmed` reads as unavailable and still answers a tap (with why).
+    private func button(_ title: String, icon: String, disabled: Bool = false, dimmed: Bool = false, hint: String? = nil, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.selection()
             action()
@@ -808,8 +1027,9 @@ struct BlockActionBar: View {
         }
         .buttonStyle(PressScaleStyle())
         .disabled(disabled)
-        .opacity(disabled ? 0.3 : 1)
+        .opacity(disabled || dimmed ? 0.3 : 1)
         .accessibilityLabel(title)
+        .accessibilityHint(dimmed ? hint ?? "" : "")
     }
 }
 

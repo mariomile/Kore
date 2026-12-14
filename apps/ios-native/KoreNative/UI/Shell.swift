@@ -309,7 +309,7 @@ struct CaptureSheet: View {
         }
         // Siri, the widget or a quick action asked while the sheet was already open.
         .onChange(of: IntentInbox.shared.record) { startRecordingIfAsked() }
-        .presentationDetents([.height(recording ? 250 : 150)])
+        .koreFittedDetent(recording ? 250 : 150)
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
     }

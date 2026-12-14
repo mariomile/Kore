@@ -1096,6 +1096,14 @@ struct NoteEditor: UIViewRepresentable {
                                                 detail: day.phrase == nil ? nil : long) { [weak self] in self?.completeDay(day.date) }
                 }
                 chips += noteChips(query.text) { [weak self] note in self?.complete(with: note) }
+                // Apple Contacts with no note of that name yet (Tauri's link menu).
+                let notes = suggest(name)
+                chips += ContactSuggestions.matches(name).filter { contact in
+                    !notes.contains { $0.title.caseInsensitiveCompare(contact.fullName) == .orderedSame }
+                }.map { contact in
+                    .init(id: "contact:" + contact.fullName, title: contact.fullName, icon: "Sym-user", label: "Link to \(contact.fullName), from Contacts",
+                          detail: contact.emails.first ?? contact.phones.first ?? "Contact") { [weak self] in self?.completeWithContact(contact) }
+                }
                 // No note by that name: one to make it, as Tauri's picker
                 // offers, unless the words read as a date.
                 if !name.isEmpty, days.isEmpty, !suggest(name).contains(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
@@ -1206,6 +1214,19 @@ struct NoteEditor: UIViewRepresentable {
 
         /// Makes the note `[[name` asks for, at the vault's root as Tauri
         /// does, and links it.
+        /// A contact's person note, born with their details as bullets, then linked.
+        func completeWithContact(_ contact: ContactSuggestions.Match) {
+            guard let path = try? vault.createNote(named: contact.fullName) else { return }
+            let details = ContactSuggestions.details(contact)
+            if !details.isEmpty, let text = try? vault.read(path) {
+                let joined = text.hasSuffix("\n") || text.isEmpty ? text : text + "\n"
+                _ = try? vault.save(joined + (joined.isEmpty ? "" : "\n") + details + "\n", to: path, base: text)
+            }
+            guard let note = vault.summary(of: path) else { return }
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            complete(with: note)
+        }
+
         func completeWithNewNote(named name: String) {
             guard let path = try? vault.createNote(named: name), let note = vault.summary(of: path) else { return }
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)

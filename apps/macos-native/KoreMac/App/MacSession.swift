@@ -127,7 +127,10 @@ final class MacSession {
         cloud?.suspend()
         let cloud = KoreCloudSync(store: store)
         self.cloud = cloud
-        store.onLocalChange = { [weak cloud] in cloud?.localChanged() }
+        store.onLocalChange = { [weak cloud] in
+            cloud?.localChanged()
+            GitBackup.shared.noteSaved()
+        }
         Task {
             await store.load()
             resumeCloud()
@@ -135,9 +138,11 @@ final class MacSession {
             // them itself while it is open.
             ConnectorSync.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             Routines.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
+            GitBackup.shared.holds = { [weak self] in self?.koreAppRunning ?? false }
             if ProcessInfo.processInfo.arguments.contains("-KoreSnapshot") == false {
                 ConnectorSync.shared.attach(store)
                 Routines.shared.attach(store)
+                GitBackup.shared.attach(store)
             }
         }
     }

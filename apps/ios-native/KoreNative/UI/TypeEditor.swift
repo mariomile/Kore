@@ -21,6 +21,10 @@ struct TypeEditorSheet: View {
     @State private var advanced: Bool?
     /// The typed tags this one may build on (not itself, not one that builds on it).
     @State private var candidates: [String] = []
+    /// Renamed keys some notes still hold: the save asks whether to move them.
+    @State private var pendingMoves: [KeyMove]?
+    /// "Save and show notes" was the save that asked.
+    @State private var showAfterSave = false
 
     init(type: NoteType, definition: TypeDefinition, saved: @escaping () -> Void, showNotes: @escaping () -> Void = {}) {
         self.type = type
@@ -31,7 +35,7 @@ struct TypeEditorSheet: View {
     }
 
     private var dirty: Bool { draft != original }
-    private var canSave: Bool { draft.isValid && (dirty || draft.needsConversion) }
+    private var canSave: Bool { draft.isValid && (dirty || draft.needsConversion || draft.isNew) }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -134,6 +138,14 @@ struct TypeEditorSheet: View {
             .confirmationDialog("Discard edits?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { dismiss() }
                 Button("Keep editing", role: .cancel) {}
+            }
+            .confirmationDialog("Move the stored values?", isPresented: Binding(get: { pendingMoves != nil }, set: { if !$0 { pendingMoves = nil } }), titleVisibility: .visible) {
+                Button("Save and move values") { finish(pendingMoves ?? []) }
+                Button("Save without moving") { finish([]) }
+                Button("Back", role: .cancel) { pendingMoves = nil; showAfterSave = false }
+            } message: {
+                Text((pendingMoves ?? []).map { "\($0.from) \u{2192} \($0.to) (\($0.paths.count) \($0.paths.count == 1 ? "note" : "notes"))" }.joined(separator: " \u{00B7} ")
+                    + ". Move the stored values to the new name, or keep them under the old one?")
             }
             .alert("Couldn't save the \(type.name) type", isPresented: $failed) {
                 Button("OK", role: .cancel) {}
@@ -238,13 +250,42 @@ struct TypeEditorSheet: View {
     }
 
     private func save() {
+        showAfterSave = false
         _ = write()
     }
 
-    /// Writes the definition, closes the sheet; false when it could not.
+    /// Saves, or first asks what to do with values under renamed keys
+    /// (Tauri's planPropertyRenames): false when it did not save now.
     @discardableResult private func write() -> Bool {
+        let renames = draft.properties.compactMap { p in p.storedKey.flatMap { $0 != p.key ? (from: $0, to: p.key) : nil } }
+        let moves = store.vault.keyMoves(renames, among: store.notes.map(\.path))
+        guard moves.isEmpty else {
+            pendingMoves = moves
+            return false
+        }
+        return perform([])
+    }
+
+    /// The answer to the move question.
+    private func finish(_ moves: [KeyMove]) {
+        pendingMoves = nil
+        if perform(moves), showAfterSave { showNotes() }
+        showAfterSave = false
+    }
+
+    /// Writes the definition, moves the chosen values to their new keys, then
+    /// carries renamed options onto the type's notes, as Tauri's performSave;
+    /// closes the sheet. False when it could not.
+    private func perform(_ moves: [KeyMove]) -> Bool {
+        let vault = store.vault
         do {
-            try store.vault.save(draft)
+            try vault.save(draft)
+            store.noteChangedOnDisk(draft.path)
+            var written = try vault.moveValues(moves)
+            let options = draft.properties.map { p in OptionRenames(key: p.key, renames: p.optionRenames.map { OptionRename(from: $0.from, to: $0.to) }) }
+                .filter { !$0.renames.isEmpty }
+            written += try vault.renameOptions(options, ofType: type.tag, among: store.notes.map(\.path))
+            for path in Set(written) { store.noteChangedOnDisk(path) }
             Haptics.notify(.success)
             saved()
             dismiss()
@@ -259,8 +300,10 @@ struct TypeEditorSheet: View {
     /// "Save and show notes": saves when there is something to save, then
     /// opens the type's notes.
     private func saveAndShow() {
-        if dirty || draft.needsConversion {
+        if dirty || draft.needsConversion || draft.isNew {
+            showAfterSave = true
             guard write() else { return }
+            showAfterSave = false
         } else {
             dismiss()
         }
@@ -393,10 +436,10 @@ struct TypeFieldPage: View {
         Section {
             ForEach(property.options.indices, id: \.self) { i in
                 HStack {
-                    TextField("Option", text: Binding(get: { property.options[safe: i] ?? "" }, set: { if property.options.indices.contains(i) { property.options[i] = $0 } }))
+                    TextField("Option", text: Binding(get: { property.options[safe: i] ?? "" }, set: { property.renameOption(at: i, to: $0) }))
                         .font(.inter(16))
                     Button {
-                        property.options.remove(at: i)
+                        property.removeOption(at: i)
                     } label: {
                         KoreIcon(name: "Close", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
                             .frame(width: 44, height: 44).contentShape(Circle())
@@ -407,14 +450,14 @@ struct TypeFieldPage: View {
                 .listRowBackground(Color(token: Tokens.surface))
                 .listRowSeparator(.hidden)
             }
-            .onMove { property.options.move(fromOffsets: $0, toOffset: $1) }
+            .onMove { property.moveOptions(fromOffsets: $0, toOffset: $1) }
             TextField("Add an option", text: $newOption)
                 .font(.inter(16))
                 .submitLabel(.done)
                 .frame(minHeight: 44)
                 .onSubmit {
                     let option = newOption.trimmingCharacters(in: .whitespaces)
-                    if !option.isEmpty, !property.options.contains(option) { property.options.append(option) }
+                    if !option.isEmpty, !property.options.contains(option) { property.addOption(option) }
                     newOption = ""
                 }
                 .accessibilityIdentifier("type-add-option")

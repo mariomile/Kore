@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-14 — 0.220.0
+
+- Shipped #895 cheap storage meter + background device poll pause (Worker 0.8.9).
+
 ## 2026-12-14 — 0.219.0
 
 - Shipped #1011 Settings Connect Agents (iPhone connects via own key).

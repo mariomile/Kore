@@ -418,11 +418,17 @@ struct NoteMenu: View {
         Button("Rename…") { FileActions.rename(note, store: store, session: session) }
         MoveToMenu(current: note.folder) { FileActions.move(note, to: $0, store: store, session: session) }
         Divider()
+        let locked = FileActions.isPrivate(note, store: store)
+        Button(locked ? "Make not private" : "Make private") { FileActions.setPrivate(!locked, note, store: store, session: session) }
+        Button("Attach file…") { FileActions.attach(to: note, store: store, session: session) }
+        Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) }
         Button("Copy link") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
         }
+        Button("Copy deep link") { FileActions.copyDeepLink(note) }
+        Button("Export as HTML…") { FileActions.exportHTML(note, store: store) }
         Divider()
         Button("Move to Trash", role: .destructive) { Task { _ = try? await store.trash(note) } }
     }

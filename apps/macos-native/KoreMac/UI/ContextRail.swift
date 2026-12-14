@@ -513,6 +513,7 @@ struct RailRow: View {
 private struct NoteActions: View {
     let note: NoteSummary
     @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
 
     var body: some View {
         RailSection(title: "Note actions") {
@@ -524,6 +525,13 @@ private struct NoteActions: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("[[\(note.displayTitle)]]", forType: .string)
             }
+            let locked = FileActions.isPrivate(note, store: store)
+            action("Lock", locked ? "Make not private" : "Make private") {
+                FileActions.setPrivate(!locked, note, store: store, session: session)
+            }
+            action("Paperclip", "Attach file") { FileActions.attach(to: note, store: store, session: session) }
+            action("Pencil", "Rename") { FileActions.rename(note, store: store, session: session) }
+            action("Share", "Export as HTML") { FileActions.exportHTML(note, store: store) }
         }
     }
 

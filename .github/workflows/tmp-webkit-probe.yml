@@ -50,7 +50,7 @@ jobs:
         run: |
           (pnpm exec vite preview --outDir node_modules/.cache/perf-prof --port 5198 --strictPort --host 127.0.0.1 &)
           for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
-          for round in 1 2 3; do FLAGS=inflow OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; FLAGS=inflow TOP=10 node e2e/webkit-probe/wk-long.mjs
+          for round in 1 2 3; do FLAGS=inflow OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; for r in 1 2; do FLAGS=inflow TOP=10 node e2e/webkit-probe/wk-long.mjs; done
 
       - name: Base (master) build and probe, same machine
         working-directory: apps/desktop
@@ -62,4 +62,4 @@ jobs:
           pnpm exec vite build --mode bench --minify false --outDir node_modules/.cache/perf-base
           (pnpm exec vite preview --outDir node_modules/.cache/perf-base --port 5198 --strictPort --host 127.0.0.1 &)
           for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
-          for round in 1 2 3; do FLAGS=base OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; FLAGS=base TOP=10 node e2e/webkit-probe/wk-long.mjs
+          for round in 1 2 3; do FLAGS=base OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; for r in 1 2; do FLAGS=base TOP=10 node e2e/webkit-probe/wk-long.mjs; done

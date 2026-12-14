@@ -1,6 +1,8 @@
 import { Schema, type Node as ProseMirrorNode } from '@prosekit/pm/model'
+import { EditorState } from '@prosekit/pm/state'
+import type { DecorationSet } from '@prosekit/pm/view'
 import { describe, expect, it } from 'vitest'
-import { isTagOnlyParagraph, placeNoteFields } from './note-fields-plugin'
+import { createNoteFieldsPlugin, isTagOnlyParagraph, placeNoteFields } from './note-fields-plugin'
 
 const schema = new Schema({
   nodes: {
@@ -75,5 +77,28 @@ describe('placeNoteFields', () => {
 
   it('draws nothing when the fields show nothing', () => {
     expect(placeNoteFields(doc(h1('Project')), { inlineTitle: false, shown: 'none' })).toBeNull()
+  })
+})
+
+describe('createNoteFieldsPlugin', () => {
+  it('keeps one decoration set while the body is typed in, a new one when the title moves', () => {
+    // The state never reads the element; the view mounts it (node tests have no DOM).
+    const plugin = createNoteFieldsPlugin({
+      mount: {} as HTMLElement,
+      shown: { current: 'fields' },
+    })
+    const decorations = (state: EditorState): DecorationSet =>
+      plugin.props.decorations!.call(plugin, state) as DecorationSet
+    const opened = EditorState.create({
+      doc: doc(h1('Project'), p(text('Body'))),
+      plugins: [plugin],
+    })
+    const first = decorations(opened)
+
+    const typed = opened.apply(opened.tr.insertText(' more', opened.doc.content.size - 1))
+    expect(decorations(typed)).toBe(first)
+
+    const retitled = typed.apply(typed.tr.insertText('New ', 1))
+    expect(decorations(retitled)).not.toBe(first)
   })
 })

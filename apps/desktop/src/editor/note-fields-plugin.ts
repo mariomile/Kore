@@ -135,6 +135,21 @@ export function showNoteFields(view: EditorView, shown: NotePropertiesShown): vo
   view.dispatch(view.state.tr.setMeta(noteFieldsKey, { shown }).setMeta('addToHistory', false))
 }
 
+function samePlacement(
+  left: NoteFieldsPlacement | null,
+  right: NoteFieldsPlacement | null,
+): boolean {
+  if (left === null || right === null) return left === right
+  return (
+    left.pos === right.pos &&
+    left.membership.length === right.membership.length &&
+    left.membership.every(
+      (range, index) =>
+        range.from === right.membership[index]?.from && range.to === right.membership[index]?.to,
+    )
+  )
+}
+
 function decorate(
   doc: ProseMirrorNode,
   mount: HTMLElement,
@@ -167,12 +182,15 @@ export function createNoteFieldsPlugin({
   shown,
 }: NoteFieldsOptions): Plugin<NoteFieldsState> {
   // The view asks for decorations on every update, the caret's included:
-  // they are built again only when the document, the drawn name or what the
-  // fields show changed.
+  // the placement is worked out again only when the document, the drawn name
+  // or what the fields show changed, and a placement that did not move keeps
+  // the same set (its decorations all sit at the top level, so it still
+  // fits), which the view then skips comparing.
   let built: {
     readonly doc: ProseMirrorNode
     readonly inlineTitle: boolean
     readonly state: NoteFieldsState
+    readonly placement: NoteFieldsPlacement | null
     readonly decorations: DecorationSet
   } | null = null
   return new Plugin<NoteFieldsState>({
@@ -192,12 +210,11 @@ export function createNoteFieldsPlugin({
           built.state !== fields
         ) {
           const placement = placeNoteFields(state.doc, { inlineTitle, shown: fields.shown })
-          built = {
-            doc: state.doc,
-            inlineTitle,
-            state: fields,
-            decorations: decorate(state.doc, mount, placement),
-          }
+          const decorations =
+            built !== null && samePlacement(built.placement, placement)
+              ? built.decorations
+              : decorate(state.doc, mount, placement)
+          built = { doc: state.doc, inlineTitle, state: fields, placement, decorations }
         }
         return built.decorations
       },

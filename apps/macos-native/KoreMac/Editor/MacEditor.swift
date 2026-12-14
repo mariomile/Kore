@@ -68,6 +68,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             guard let text else { return }
             AISelection.show(in: text, vault: session.vault)
         }
+        session.selectionBar.view = text
+        text.onLinkMenu = { session.selectionBar.showLinkPicker() }
 
         let host = ColumnHost(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]
@@ -154,6 +156,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let styler = MacMarkdownStyler()
     let layout = MacEditorLayout()
     let slash: MacSlashController
+    /// The pill under a selection: marks, Link, Ask AI.
+    lazy var selectionBar = SelectionBar(vault: vault)
     weak var textView: MacNoteTextView?
     var header: NSView?
     var footer: NSView?
@@ -293,6 +297,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
         slash.update()
+        selectionBar.update()
     }
 
     func textDidEndEditing(_ notification: Notification) {

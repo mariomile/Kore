@@ -202,6 +202,9 @@ final class MacNoteTextView: NSTextView {
     var onToggleTask: ((Int) -> Void)?
     /// ⌘⇧J: the AI menu on the selection.
     var onAIMenu: (() -> Void)?
+    /// ⌘K with text selected: link it to a note or a web address. Returns
+    /// false with nothing selected, so ⌘K keeps its usual meaning.
+    var onLinkMenu: (() -> Bool)?
     /// The header (title, properties) drawn above the text, inside the scroll.
     var header: NSView? {
         didSet { oldValue?.removeFromSuperview(); if let header { addSubview(header) }; layoutColumn() }
@@ -455,6 +458,7 @@ final class MacNoteTextView: NSTextView {
             case "b": wrap("**"); return true
             case "i": wrap("*"); return true
             case "e": wrap("`"); return true
+            case "k" where selectedRange().length > 0: if onLinkMenu?() == true { return true }
             case "\r": toggleTaskAtCaret(); return true
             default: break
             }

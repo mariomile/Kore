@@ -106,20 +106,18 @@ struct CalendarGroup: View {
 
 /// Readwise, Granola and the other sources (the `connectors` search section).
 struct ConnectorsGroup: View {
-    @State private var sheet: ConnectorID?
     private let sync = ConnectorSync.shared
 
     var body: some View {
         Section {
             ForEach(ConnectorDef.all, id: \.id) { def in
-                Button { sheet = def.id } label: { row(def) }
+                SheetRow { row(def) } sheet: { ConnectorSheet(id: def.id) }
                     .accessibilityIdentifier("connector-\(def.id.rawValue)")
             }
         } header: { SectionTitle(text: "Meetings and highlights") } footer: {
             Text("Meetings and highlights arrive as plain notes in your vault.").font(.inter(13))
         }
         .listRowSeparator(.hidden)
-        .sheet(item: $sheet) { id in ConnectorSheet(id: id) }
     }
 
     private func row(_ def: ConnectorDef) -> some View {

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Rename, move and folder actions on Mac (Tauri's note-context-menu.tsx and
 /// folders/folder-dialogs.tsx), over the shared VaultStore operations, so
@@ -130,5 +131,86 @@ struct MoveToMenu: View {
             guard let excluding else { return !folder.hasPrefix(".") }
             return folder != excluding && !folder.hasPrefix(excluding + "/") && !folder.hasPrefix(".")
         }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}
+
+// MARK: Note actions (note-context-menu)
+
+extension FileActions {
+    /// Changes a note's text: through its open editor when it is the one in
+    /// front (the caret and the save loop stay one), else on disk.
+    static func edit(_ path: String, store: VaultStore, session: MacSession, _ change: @escaping (String) -> String) {
+        if session.livePath == path, let handle = session.liveHandle {
+            handle.rewrite(change)
+            return
+        }
+        let vault = store.vault
+        do {
+            let text = try vault.read(path)
+            let next = change(text)
+            guard next != text else { return }
+            _ = try vault.save(next, to: path, base: text)
+            store.noteChangedOnDisk(path)
+        } catch { fail(error, doing: "change the note") }
+    }
+
+    static func isPrivate(_ note: NoteSummary, store: VaultStore) -> Bool {
+        (try? store.vault.read(note.path)).map(NoteText.isPrivate) ?? false
+    }
+
+    /// `private: true`: the note never leaves this Mac (Kore Cloud, agents).
+    static func setPrivate(_ on: Bool, _ note: NoteSummary, store: VaultStore, session: MacSession) {
+        edit(note.path, store: store, session: session) { NoteText.settingProperty($0, key: "private", value: on ? .bool(true) : nil) }
+    }
+
+    /// Picks files, keeps them in the vault, embeds them at the note's end.
+    static func attach(to note: NoteSummary, store: VaultStore, session: MacSession) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = "Attach"
+        guard panel.runModal() == .OK else { return }
+        var embeds: [String] = []
+        for url in panel.urls {
+            do {
+                let data = try Data(contentsOf: url)
+                embeds.append("![[\(try store.vault.saveAttachment(data, named: url.lastPathComponent))]]")
+            } catch { fail(error, doing: "attach \(url.lastPathComponent)") }
+        }
+        guard !embeds.isEmpty else { return }
+        edit(note.path, store: store, session: session) { text in
+            (text.hasSuffix("\n") || text.isEmpty ? text : text + "\n") + "\n" + embeds.joined(separator: "\n") + "\n"
+        }
+    }
+
+    /// `korenativemac://open?path=…`: opens the note from anywhere on this Mac.
+    static func copyDeepLink(_ note: NoteSummary) {
+        var parts = URLComponents()
+        parts.scheme = "korenativemac"
+        parts.host = "open"
+        parts.queryItems = [URLQueryItem(name: "path", value: note.path)]
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(parts.url?.absoluteString ?? "", forType: .string)
+    }
+
+    /// The note as a standalone HTML page, saved where the person picks.
+    static func exportHTML(_ note: NoteSummary, store: VaultStore) {
+        guard let text = try? store.vault.read(note.path) else { return }
+        let body = String(NoteText.splitFrontmatter(text).1)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = note.displayTitle + ".html"
+        panel.allowedContentTypes = [.html]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
+        let rendered = (try? NSAttributedString(markdown: body, options: options)) ?? NSAttributedString(string: body)
+        do {
+            let data = try rendered.data(from: NSRange(location: 0, length: rendered.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.html, .title: note.displayTitle])
+            try data.write(to: url)
+        } catch { fail(error, doing: "export the note") }
+    }
+
+    /// A note picked at random, opened (note-action-commands' random note).
+    static func openRandom(store: VaultStore, session: MacSession) {
+        if let note = store.notes.randomElement() { session.go(.note(note.path)) }
     }
 }

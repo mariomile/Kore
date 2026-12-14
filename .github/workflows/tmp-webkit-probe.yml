@@ -1,0 +1,53 @@
+# TEMPORARY (never merged): WebKit timings for long notes on a real Mac.
+
+name: tmp webkit probe
+
+on:
+  push:
+    branches: [claude/project-thread-yu1w0k]
+    paths:
+      - apps/desktop/e2e/webkit-probe/**
+      - .github/workflows/tmp-webkit-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: webkit probe (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright
+        run: pnpm --filter @kore/desktop exec playwright install webkit
+
+      - name: Build the bench bundle
+        working-directory: apps/desktop
+        run: pnpm exec vite build --mode bench --minify false --outDir node_modules/.cache/perf-prof
+
+      - name: Machine
+        run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+
+      - name: Probe
+        working-directory: apps/desktop
+        run: |
+          (pnpm exec vite preview --outDir node_modules/.cache/perf-prof --port 5198 --strictPort --host 127.0.0.1 &)
+          for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
+          node e2e/webkit-probe/wk-long.mjs

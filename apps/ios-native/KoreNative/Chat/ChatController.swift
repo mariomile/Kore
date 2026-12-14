@@ -26,6 +26,21 @@ final class ChatController {
         attachedImages = []
     }
 
+    /// Renames the open conversation (the chat menu's Rename).
+    func rename(to title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        current.title = t
+        history.rename(current.id, to: t)
+    }
+
+    /// Deletes the open conversation and starts a new one.
+    func deleteCurrent() {
+        let id = current.id
+        newChat()
+        history.delete(id)
+    }
+
     func open(_ id: UUID) {
         guard let conversation = history.conversation(id) else { return }
         stop()
@@ -146,15 +161,26 @@ final class ChatController {
     /// Saves the conversation as a note in the vault and returns its path.
     func saveAsNote(vault: Vault) -> String? {
         guard !current.messages.isEmpty else { return nil }
-        let body = current.messages.map { message -> String in
-            message.role == .user ? "**You:** " + message.text : message.text
-        }.joined(separator: "\n\n")
-        let path = try? vault.createNote(named: current.title, body: body)
+        // Kore names it "Chat <dash> title"; a middle dot keeps it a safe file name.
+        let path = try? vault.createNote(named: "Chat \u{00B7} " + current.title, body: current.markdown)
         if let path { noteChanged(path) }
         return path
     }
 
-    private static func title(from text: String) -> String {
+    /// Saves one reply as a note titled after the question it answers
+    /// (Kore's chat-save-note-button.tsx); the chat stays as it is.
+    func saveReply(_ id: UUID, vault: Vault) -> String? {
+        guard let index = current.messages.firstIndex(where: { $0.id == id }) else { return nil }
+        let question = current.messages[..<index].last { $0.role == .user }?.text ?? current.title
+        var words = question
+        if let range = words.range(of: "\n\n(Attached notes: ") { words = String(words[..<range.lowerBound]) }
+        let title = Self.title(from: words.isEmpty ? current.title : words)
+        let path = try? vault.createNote(named: title, body: current.messages[index].text)
+        if let path { noteChanged(path) }
+        return path
+    }
+
+    static func title(from text: String) -> String {
         let line = text.split(separator: "\n").first.map(String.init) ?? text
         return line.count > 48 ? String(line.prefix(47)) + "…" : line
     }

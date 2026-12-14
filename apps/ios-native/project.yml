@@ -17,8 +17,8 @@ settings:
     # The widget and share extensions' version must match the app's. Every
     # TestFlight upload goes through scripts/testflight.sh <version>, which
     # raises MARKETING_VERSION and sets a UTC date-based build number.
-    MARKETING_VERSION: '0.3.15'
-    CURRENT_PROJECT_VERSION: '202612132343'
+    MARKETING_VERSION: '0.3.16'
+    CURRENT_PROJECT_VERSION: '202612140129'
 targets:
   KoreNative:
     type: application
@@ -51,6 +51,9 @@ targets:
     info:
       path: KoreNative/Info.plist
       properties:
+        # Handoff with Kore Native on the Mac: the note open on one device
+        # offered on the other (userInfo "path", vault-relative).
+        NSUserActivityTypes: [app.kore.note]
         UIAppFonts:
           - Inter-Regular.ttf
           - Inter-Medium.ttf
@@ -79,7 +82,7 @@ targets:
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
-            CFBundleURLSchemes: [korenative]
+            CFBundleURLSchemes: [korenative, kore]
         # The same iCloud Drive container as the Kore iPhone app, so a vault
         # opens in both and shows as "Kore" in Files.
         NSUbiquitousContainers:

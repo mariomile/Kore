@@ -7,6 +7,35 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.17 (2026-12-14)
+
+### New
+- Personalities, in Settings, AI in Kore: pick the plain assistant or one of your agents, make a new one, and hold it to edit its soul or memory. The one you pick rides into every chat.
+- The chat title opens its menu: your recent chats, then New chat, Rename, Copy chat, Save as note and Delete.
+- Under every answer: Copy reply, and Save reply as note, titled after your question.
+- Handoff with Kore on the Mac: the note open on one shows up on the other, ready to continue.
+- Kore links work on the iPhone: kore://today, a day, a search, a note by its title, and kore://append, checkbox or task to add a line to today.
+- Double tap Daily to write at the end of today, Notes to search all notes, Tasks to search your tasks.
+
+### Fixed
+- Coming back to Kore on a new day, or keeping it open past midnight, lands on today.
+- A note that can't be saved says so, and keeps your typing until the next save works.
+- Connect Agents shows the same steps and commands as Kore on the Mac for Claude Code, Codex, Cursor and any other app.
+- Opening a chat from the Chat button's list opens that chat, not an empty one.
+- A private note never fetches link previews or site icons.
+
+## 0.3.16 (2026-12-14)
+
+### New
+- Sync starts from its cards: tap Kore Cloud or GitHub and its own steps open. For Kore Cloud, scan the code or paste the link, then watch your notes come in. Switching from one to the other asks first.
+- Connect Agents (it was Other AIs): tap Claude, ChatGPT, Grok, Instinct, Claude Code, Codex, Cursor or any other app for numbered steps, each with its own button to open the app or copy the link, command or message, and see when it is connected.
+- Open any folder in Files as a vault, from the first screen or Settings, Vault: On My iPhone, a drive, or another app's storage. Kore keeps reaching it across launches, and asks for it again if it moves out of reach.
+
+### Fixed
+- Every page scrolls to its last row, clear of the tab bar: Connect GitHub on Sync and the last agents are reachable again.
+- A pairing link pasted from a message, in quotes, or split over two lines is accepted.
+- Disconnecting this iPhone from Kore Cloud takes it off the Mac's device list too.
+
 ## 0.3.15 (2026-12-13)
 
 ### New

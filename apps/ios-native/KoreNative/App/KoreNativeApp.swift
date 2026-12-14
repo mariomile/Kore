@@ -27,6 +27,8 @@ struct KoreNativeApp: App {
     @State private var showSyncSettings = false
     /// Global search, opened by pulling down from the top of a root screen.
     @State private var showSearch = false
+    /// What a `kore://search?q=` link opens the search with.
+    @State private var searchSeed = ""
     /// A chat picked from the Chat button's long-press menu.
     @State private var chatToOpen: UUID?
     @State private var chatAskAbout: String?
@@ -35,6 +37,8 @@ struct KoreNativeApp: App {
     @State private var tab = AppTab.daily
     /// Bumped by New, Daily: brings the Daily tab back to today.
     @State private var toToday = 0
+    /// The calendar day the app was last in front on (wake to today).
+    @State private var lastSeenDay = Calendar.current.startOfDay(for: .now)
     @State private var inbox = IntentInbox.shared
     @State private var keyboard = KeyboardWatch()
     /// The tab bar slides away while you scroll down a page.
@@ -154,7 +158,7 @@ struct KoreNativeApp: App {
                     ChatScreen(openNote: { path in
                         showChat = false
                         openNote(at: path)
-                    }, conversation: chatToOpen, askAbout: $chatAskAbout)
+                    }, conversation: $chatToOpen, askAbout: $chatAskAbout)
                     .environment(store)
                     .environment(cloud)
                     .environment(github)
@@ -191,7 +195,7 @@ struct KoreNativeApp: App {
                 .animation(.snappy, value: inbox.notice)
                 .sheet(item: $whatsNewSince) { since in WhatsNewView(since: since.version) }
                 .fullScreenCover(isPresented: $showSearch) {
-                    GlobalSearchSheet { note in
+                    GlobalSearchSheet(seed: $searchSeed) { note in
                         showSearch = false
                         openNote(at: note.path)
                     }
@@ -233,6 +237,11 @@ struct KoreNativeApp: App {
                     }
                 }
                 .onOpenURL(perform: open)
+                // Handoff from the Mac: the note it had open, by vault path.
+                .onContinueUserActivity(NoteHandoff.type) { activity in
+                    guard let path = activity.userInfo?["path"] as? String else { return }
+                    if store.loaded { openNote(at: path) } else { inbox.openPath = path }
+                }
                 // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
                 .onChange(of: inbox.openPath) { _, target in
                     guard let target, store.loaded else { return }
@@ -313,7 +322,8 @@ struct KoreNativeApp: App {
 
             // Pings miss a suspended app: catch up on what the widget did.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Self.applyOutsideChanges() }
+                if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
+                if phase == .background { lastSeenDay = Calendar.current.startOfDay(for: .now) }
                 guard store.loaded else { return }
                 if phase == .active {
                     cloud.resume()
@@ -360,7 +370,7 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tab, reselect: popToRoot, chat: { chatToOpen = nil; chatAskAbout = nil; showChat = true }, new: { showCapture = true },
+        KoreTabBar(tab: $tab, reselect: popToRoot, doubleTap: doubleTap, chat: { chatToOpen = nil; chatAskAbout = nil; showChat = true }, new: { showCapture = true },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(title: chat.title, icon: "Chat") { chatToOpen = chat.id; chatAskAbout = nil; showChat = true }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { showSyncSettings = true })
@@ -415,7 +425,7 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen }
         }
             .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
             .accessibilityHidden(tab != item)
@@ -428,13 +438,107 @@ struct KoreNativeApp: App {
                 .navigationDestination(for: FileRoute.self) { $0.screen }
         }
             .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }))
-            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { showSearch = true })
+            .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
             .accessibilityHidden(tab != .all)
     }
 
     /// Tapping the tab you are on goes back to its first screen.
+    /// Tauri's double tap on a tab: Daily lands on today with the caret at
+    /// its end, Notes opens All notes searching, Tasks focuses its search.
+    private func doubleTap(_ item: AppTab) {
+        switch item {
+        case .daily:
+            tab = .daily
+            dailyPath = NavigationPath()
+            toToday += 1
+            let path = store.daily.path(for: .now)
+            // After the pager settles on today and its editor is built.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                NotificationCenter.default.post(name: .koreWriteAtEnd, object: path)
+            }
+        case .all:
+            tab = .all
+            allPath = NavigationPath([NoteListScreen.Place(focusSearch: true)])
+        case .tasks:
+            tab = .tasks
+            tasksPath = NavigationPath()
+            NotificationCenter.default.post(name: .koreFocusTaskSearch, object: nil)
+        }
+    }
+
+    /// Tauri's wake to today: back in the foreground on a later calendar day
+    /// than the app was last seen on, it opens on today.
+    private func wakeToToday() {
+        let today = Calendar.current.startOfDay(for: .now)
+        defer { lastSeenDay = today }
+        guard today > lastSeenDay else { return }
+        tab = .daily
+        dailyPath = NavigationPath()
+        toToday += 1
+    }
+
+    /// `kore://daily/<date>`, `search?q=`, `note/<target>` and the write
+    /// links `append`, `checkbox`, `task?text=`; false hands the link to the
+    /// verbs both schemes share (`today`, `tasks`, `pair`).
+    private func openKoreLink(_ url: URL, _ items: [URLQueryItem]) -> Bool {
+        let argument = String(url.path.drop(while: { $0 == "/" }))
+        switch url.host?.lowercased() {
+        case "daily":
+            guard let day = Self.isoDay(argument) else { return true }
+            tab = .daily
+            dailyPath = NavigationPath()
+            dayJump = DayJump(day: day)
+        case "search":
+            guard argument.isEmpty, let query = items.first(where: { $0.name == "q" })?.value else { return true }
+            searchSeed = query
+            showSearch = true
+        case "note":
+            guard !argument.isEmpty else { return true }
+            if let day = Self.isoDay(argument) {
+                tab = .daily
+                dailyPath = NavigationPath()
+                dayJump = DayJump(day: day)
+            } else if let note = store.resolve(argument) {
+                openNote(at: note.path)
+            } else {
+                inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(argument)\u{201D}"
+            }
+        case "append", "checkbox", "task":
+            // One line, folded: a link can never add headings or frontmatter.
+            let text = (items.first(where: { $0.name == "text" })?.value ?? "")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard argument.isEmpty, !text.isEmpty, text.count <= 10_000 else { return true }
+            let marker = ["append": "- ", "checkbox": "- [ ] ", "task": "+ [ ] "][url.host!.lowercased()]!
+            let path = store.daily.path(for: .now)
+            do {
+                try store.vault.append(marker + text, to: path)
+                NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+                noteChanged(path)
+                Haptics.notify(.success)
+                inbox.notice = "Added to today\u{2019}s daily"
+            } catch {
+                inbox.notice = error.localizedDescription
+            }
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// A strict `YYYY-MM-DD` (Tauri's isIsoDate): a real calendar day, nothing else.
+    private static func isoDay(_ text: String) -> Date? {
+        guard text.count == 10 else { return nil }
+        let format = DateFormatter()
+        format.calendar = Calendar(identifier: .gregorian)
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        format.isLenient = false
+        guard let day = format.date(from: text), format.string(from: day) == text else { return nil }
+        return day
+    }
+
     private func popToRoot(_ item: AppTab) {
         switch item {
         case .daily: dailyPath = NavigationPath()
@@ -466,7 +570,10 @@ struct KoreNativeApp: App {
     /// prints the timing summary.
     private func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        switch url.host {
+        // Tauri's `kore://` grammar (lib/deep-links/parse.ts): a link from
+        // outside is untrusted, so anything it doesn't name does nothing.
+        if url.scheme?.lowercased() == "kore", openKoreLink(url, items) { return }
+        switch url.host?.lowercased() {
         case "open":
             guard let target = items.first(where: { $0.name == "path" })?.value else { return }
             openNote(at: target)

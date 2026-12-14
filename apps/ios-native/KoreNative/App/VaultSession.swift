@@ -26,6 +26,8 @@ final class VaultSession {
         var documents: URL?
         var icloud: [VaultEntry] = []
         var device: [VaultEntry] = []
+        /// Folders opened from Files.
+        var picked: [VaultEntry] = []
         /// True until the iCloud container answered once: "no iCloud" is only
         /// honest after that.
         var resolving = true
@@ -42,6 +44,9 @@ final class VaultSession {
     private(set) var storage = Storage()
     /// Keeps an iCloud vault fresh while the app is open; nil for other storage.
     private(set) var icloud: ICloudRefresh?
+    /// A vault opened from Files that Kore could not reach at launch: the
+    /// first-run screen asks for the folder again.
+    var lostFolder: VaultEntry?
 
     init() {
         let blank = Self.blankStore()
@@ -60,6 +65,8 @@ final class VaultSession {
             } else if let root = VaultLibrary.root(of: saved, documents: nil), FileManager.default.fileExists(atPath: root.path) {
                 activate(saved, root: root)
             } else {
+                // A folder from Files that moved out of reach: say so, and offer it again.
+                if saved.storage == .picked { lostFolder = saved }
                 chooseVault()
             }
         } else if let first = VaultLibrary.deviceVaults().first, let root = VaultLibrary.root(of: first, documents: nil) {
@@ -142,7 +149,7 @@ final class VaultSession {
         storage.device = VaultLibrary.deviceVaults()
         let documents = await Task.detached(priority: .userInitiated) { ICloudContainer.documentsRoot() }.value
         let found = await Task.detached(priority: .userInitiated) { documents.map(VaultLibrary.icloudVaults(in:)) ?? [] }.value
-        storage = Storage(documents: documents, icloud: found, device: VaultLibrary.deviceVaults(), resolving: false)
+        storage = Storage(documents: documents, icloud: found, device: VaultLibrary.deviceVaults(), picked: PickedFolders.all(), resolving: false)
     }
 
     /// The unavailable screen's Try again.
@@ -158,9 +165,33 @@ final class VaultSession {
     func switchTo(_ target: VaultEntry) async throws {
         guard target.id != entry?.id else { return }
         if target.storage == .icloud, KoreCloudSync.isOn { throw VaultLibraryError.icloudWithKoreCloud }
+        if target.storage == .picked {
+            let root = try PickedFolders.open(target)
+            if KoreCloudSync.isOn, PickedFolders.isICloud(root) { throw VaultLibraryError.icloudWithKoreCloud }
+            return activate(target, root: root)
+        }
         let documents = try await documents(for: target.storage)
         guard let root = VaultLibrary.root(of: target, documents: documents) else { throw VaultLibraryError.icloudUnavailable }
         activate(target, root: root)
+    }
+
+    /// Opens a folder picked in Files as a vault, as it is: nothing is copied
+    /// or seeded, and it keeps its own sync record from scratch, so a first
+    /// sync only pulls and merges. A folder iCloud Drive keeps is refused
+    /// while Kore Cloud is on.
+    func openFolder(_ url: URL) async throws {
+        if KoreCloudSync.isOn, PickedFolders.isICloud(url) { throw VaultLibraryError.icloudWithKoreCloud }
+        let entry = try PickedFolders.add(url)
+        if let lost = lostFolder, lost.id != entry.id { PickedFolders.forget(lost) }
+        lostFolder = nil
+        let root = try PickedFolders.open(entry)
+        activate(entry, root: root)
+    }
+
+    /// True when the open vault is kept by iCloud Drive, as an iCloud vault
+    /// or a folder from Files inside it.
+    private var openIsICloud: Bool {
+        entry?.storage == .icloud || entry?.storage == .picked && PickedFolders.isICloud(store.vault.root)
     }
 
     /// A new, empty vault with the starter notes, opened at once.
@@ -182,7 +213,7 @@ final class VaultSession {
     /// with a new, empty vault on this iPhone instead, and opens it for Kore
     /// Cloud to fill; the iCloud folder is left as it is.
     func connectCloud(link: String) async throws {
-        guard entry?.storage == .icloud else { return try await cloud.connect(link: link) }
+        guard openIsICloud else { return try await cloud.connect(link: link) }
         let (created, root) = try newCloudVault()
         do {
             try await KoreCloudSync.claim(link: link)

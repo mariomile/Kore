@@ -45,7 +45,7 @@ final class SettingsShotsTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         p(1.0)
         shot("home")
-        for (title, tag) in [("Sync", "sync"), ("AI in Kore", "ai"), ("Other AIs", "agents"), ("Connected apps", "connected"),
+        for (title, tag) in [("Sync", "sync"), ("AI in Kore", "ai"), ("Connect Agents", "agents"), ("Connected apps", "connected"),
                              ("Appearance", "appearance"), ("Writing", "writing"), ("About Kore", "about")] {
             tapRow(title)
             shot(tag)

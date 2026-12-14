@@ -17,6 +17,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var caret: Int?
     /// The note's first `# ` line is its title, drawn at `--text-subject`.
     var titleFromFirstHeading = true
+    /// The file an image embed names (the vault's attachment lookup).
+    var imageURL: ((String) -> URL?)?
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
@@ -300,6 +302,19 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)
             }
+            return
+        }
+
+        // An image on a line of its own is drawn as the picture (Tauri's
+        // image node); the caret on it shows the embed as typed.
+        if !active, let embed = MacImages.embed(raw), let url = imageURL?(embed.source),
+           let natural = MacImages.shared.size(url) {
+            let column = MacTokens.readingWidth
+            let size = MacImages.fitted(natural, width: embed.width, column: column)
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = size.height; p.maximumLineHeight = size.height
+            p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
+            s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macImage: MacImageEmbed(url: url, size: size)], range: content)
             return
         }
 
@@ -663,6 +678,8 @@ extension NSAttributedString.Key {
     static let macBlock = NSAttributedString.Key("app.kore.mac.block")
     /// A link card's address, on a line that is only that link.
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
+    /// An image embed on a line that is only that embed.
+    static let macImage = NSAttributedString.Key("app.kore.mac.image")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

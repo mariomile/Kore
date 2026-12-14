@@ -12,7 +12,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
     @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
-    @AppStorage(AgentInk.showAllKey) private var lineAuthors = false
+    @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
     @AppStorage(MacAppearance.dateStyleKey) private var dateStyle = DateStyle.mdy.rawValue
     @AppStorage(MacAppearance.timeStyleKey) private var timeStyle = TimeStyle.h12.rawValue
     @AppStorage(MacAppearance.weekStartKey) private var weekStart = WeekStart.monday.rawValue
@@ -63,6 +63,27 @@ struct WritingSettings: View {
 
         DailyNotesSettings()
         TemplatesSettings()
+        TaskRemindersSettings()
+    }
+}
+
+// MARK: Tasks
+
+/// Settings > Writing > Tasks (tasks-section.tsx): reminders for due tasks.
+private struct TaskRemindersSettings: View {
+    @Environment(MacSession.self) private var session
+    @AppStorage(MacReminders.key) private var on = false
+
+    var body: some View {
+        SettingsSection("Tasks") {
+            SettingsSwitch("Due-task reminders", "A morning summary of date-only due and overdue tasks, plus a notification at the @HH:MM on a timed task.", isOn: $on)
+        }
+        .onChange(of: on) { _, now in
+            Task {
+                if now { await TaskReminders.requestIfNeeded() }
+                await session.store?.loadTasks()
+            }
+        }
     }
 }
 

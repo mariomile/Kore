@@ -19,6 +19,13 @@ enum TaskReminders {
 
     private static let presenter = Presenter()
 
+    /// The host's switch (the Mac's Settings > Writing > Due-task reminders);
+    /// the iPhone keeps them on.
+    nonisolated(unsafe) static var enabled: () -> Bool = { true }
+    /// Also one morning line with the date-only tasks due or overdue (the
+    /// desktop's daily summary); the Mac turns it on.
+    nonisolated(unsafe) static var dailySummary = false
+
     static func install() {
         UNUserNotificationCenter.current().delegate = presenter
     }
@@ -43,6 +50,11 @@ enum TaskReminders {
         #endif
         let calendar = Calendar.current
         let now = Date()
+        guard enabled() else {
+            let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+            center.removePendingNotificationRequests(withIdentifiers: stale)
+            return
+        }
         let due: [(fire: Date, task: TaskItem, time: String)] = tasks.compactMap { task in
             guard let day = task.due, let time = task.dueTime else { return nil }
             let hm = time.split(separator: ":").compactMap { Int($0) }
@@ -65,6 +77,24 @@ enum TaskReminders {
             )
             try? await center.add(request)
         }
+        if dailySummary { await scheduleSummary(tasks, center: center, now: now) }
+    }
+
+    /// Tomorrow at 9:00 (today, if it is still before 9): how many date-only
+    /// tasks are due by then.
+    private static func scheduleSummary(_ tasks: [TaskItem], center: UNUserNotificationCenter, now: Date) async {
+        let calendar = Calendar.current
+        guard var fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now) else { return }
+        if fire <= now { fire = calendar.date(byAdding: .day, value: 1, to: fire) ?? fire }
+        let open = tasks.filter { !$0.checked && $0.dueTime == nil && ($0.due.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: fire) } ?? false) }
+        guard !open.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        content.title = open.count == 1 ? "1 task due" : "\(open.count) tasks due"
+        content.body = open.prefix(3).map { $0.words.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
+        content.sound = .default
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        try? await center.add(UNNotificationRequest(identifier: prefix + "summary", content: content,
+                                                    trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
     }
 
     /// `label · 15:00`, or `Open task at 15:00` for a task without words

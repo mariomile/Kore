@@ -234,6 +234,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    static let cardHeight: CGFloat = 64
+
+    /// The address of a line that is nothing but one http(s) link.
+    static func cardURL(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://"), !trimmed.contains(" "),
+              let url = URL(string: trimmed), url.host != nil else { return nil }
+        return trimmed
+    }
+
     private func isActive(_ line: NSRange) -> Bool {
         // Settings > Writing > Markdown syntax: Hide never shows the marks,
         // Show always does, Hybrid only on the caret's line.
@@ -290,6 +300,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 s.addAttribute(.paragraphStyle, value: p, range: line)
             }
+            return
+        }
+
+        // A link on a line of its own reads as a card (links-storage.md: the
+        // bare address is the card look); the caret on it shows the address.
+        if !active, let url = Self.cardURL(raw) {
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = Self.cardHeight; p.maximumLineHeight = Self.cardHeight
+            p.paragraphSpacing = blockGap
+            s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macCard: url, .macURL: url], range: content)
             return
         }
 
@@ -641,6 +661,8 @@ extension NSAttributedString.Key {
     static let macTag = NSAttributedString.Key("app.kore.mac.tag")
     /// On a callout's lines: the tinted block `MacMarkerFragment` draws.
     static let macBlock = NSAttributedString.Key("app.kore.mac.block")
+    /// A link card's address, on a line that is only that link.
+    static let macCard = NSAttributedString.Key("app.kore.mac.card")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

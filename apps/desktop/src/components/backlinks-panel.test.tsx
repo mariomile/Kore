@@ -56,6 +56,8 @@ function renderPanel(path: string) {
 
 beforeEach(() => {
   window.sessionStorage.clear()
+  // The section starts collapsed; most cases exercise the opened snippets.
+  window.sessionStorage.setItem('kore.backlinks-expanded', 'true')
   getBacklinksWithContext.mockReset()
   getBacklinksPage.mockClear()
   resolveOrCreateNoteWithTitle.mockReset()
@@ -89,6 +91,25 @@ describe('BacklinksPanel', () => {
     ])
     const view = await renderPanel('notes/roadmap.md')
     await expect.element(view.getByText('Incoming backlink (1)')).toBeInTheDocument()
+    await view.unmount()
+  })
+
+  it('starts collapsed in a fresh session: source titles only, no snippets', async () => {
+    window.sessionStorage.removeItem('kore.backlinks-expanded')
+    getBacklinksWithContext.mockResolvedValue([
+      {
+        sourcePath: 'notes/meeting.md',
+        sourceTitle: 'Meeting Notes',
+        snippet: 'discussed [[Roadmap]] follow-ups',
+        posFrom: 12,
+        tasks: [],
+      },
+    ])
+    const view = await renderPanel('notes/roadmap.md')
+    const header = view.getByRole('button', { name: /Incoming backlink \(1\)/ })
+    await expect.element(header).toHaveAttribute('aria-expanded', 'false')
+    await expect.element(view.getByText('Meeting Notes')).toBeInTheDocument()
+    expect(view.getByText(/discussed/).query()).toBeNull()
     await view.unmount()
   })
 

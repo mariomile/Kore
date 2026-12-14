@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeD1 } from './d1-fake'
+import { BLOB_BYTES_ROLLBACK } from './schema'
 import { NoteStore, ftsQuery } from './store'
 
 let store: NoteStore
@@ -229,6 +230,33 @@ describe('NoteStore deletion pressure', () => {
     })
   })
 
+  it('counts a moved note once: its tombstone leaves, the new path joins, and it is no deletion', async () => {
+    const db = fakeD1().binding
+    const clocked = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
+    await clocked.ensureSchema()
+    await clocked.writeMany(
+      ['a', 'b', 'c'].map((name) => ({ path: `old/${name}.md`, source: '# N\n', baseVersion: 0 })),
+    )
+    for (const name of ['a', 'b']) {
+      await clocked.write({
+        path: `old/${name}.md`,
+        source: null,
+        baseVersion: 1,
+        movedTo: `new/${name}.md`,
+      })
+      await clocked.write({ path: `new/${name}.md`, source: '# N\n', baseVersion: 0 })
+    }
+    const recount = await db
+      .prepare('SELECT count(*) AS n FROM notes WHERE deleted = 0')
+      .first<{ n: number }>()
+    expect(recount?.n).toBe(3)
+    expect(await clocked.deletionPressure(60 * 60_000)).toEqual({
+      live: 3,
+      recentlyDeleted: 0,
+      held: false,
+    })
+  })
+
   it('seeds the count once from a vault stored before the counter existed', async () => {
     const db = fakeD1().binding
     const older = new NoteStore(db, () => '2026-11-09T10:00:00.000Z')
@@ -244,6 +272,45 @@ describe('NoteStore deletion pressure', () => {
       recentlyDeleted: 0,
       held: false,
     })
+  })
+})
+
+describe('blob byte total', () => {
+  it('stays equal to a recount, is filled once, and is rebuilt after a rollback', async () => {
+    const fake = fakeD1()
+    const tallied = new NoteStore(fake.binding)
+    await tallied.ensureSchema()
+    const total = (): number =>
+      (
+        fake.sqlite.prepare(`SELECT value FROM counters WHERE name = 'blob_bytes'`).get() as {
+          value: number
+        }
+      ).value
+    const recount = (): number =>
+      (fake.sqlite.prepare('SELECT coalesce(sum(size), 0) AS n FROM blobs').get() as { n: number })
+        .n
+    const add = fake.sqlite.prepare(
+      `INSERT OR IGNORE INTO blobs(hash, size, stored_at) VALUES (?, ?, 'x')`,
+    )
+    expect(total()).toBe(0)
+    add.run('h1', 40)
+    add.run('h1', 40)
+    add.run('h2', 2)
+    expect(total()).toBe(42)
+    fake.sqlite.prepare(`UPDATE blobs SET size = 10 WHERE hash = 'h1'`).run()
+    expect(total()).toBe(12)
+    fake.sqlite.prepare(`DELETE FROM blobs WHERE hash = 'h2'`).run()
+    expect(total()).toBe(10)
+    expect(total()).toBe(recount())
+    // A Worker without the triggers keeps adding blobs; the next schema run counts them once.
+    await fake.binding.batch(
+      BLOB_BYTES_ROLLBACK.map((statement) => fake.binding.prepare(statement)),
+    )
+    add.run('h3', 8)
+    await tallied.ensureSchema()
+    await tallied.ensureSchema()
+    expect(total()).toBe(18)
+    expect(total()).toBe(recount())
   })
 })
 

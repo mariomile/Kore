@@ -15,11 +15,11 @@ interface AgentsKoreLinkProps {
 }
 
 /**
- * The top of the Agents page: the one link every agent adds, and the key
+ * The top of the Connect Agents page: the one link every agent adds, and the key
  * Kore's approval page asks for. Any app that takes an MCP server by URL
- * needs only these two, so they stand above the list. The key shows where
- * this device holds it (the Mac that set Kore Cloud up); without Kore Cloud
- * the card offers to set it up. The page around it supplies the card.
+ * needs only these two, so they stand above the list. On a paired iPhone the
+ * key is the phone's own, which the approval page takes too; without Kore
+ * Cloud the card offers to set it up. The page around it supplies the card.
  */
 export function AgentsKoreLink({ connection, onSetUp }: AgentsKoreLinkProps): ReactElement | null {
   const [error, setError] = useState<string | null>(null)
@@ -56,16 +56,9 @@ export function AgentsKoreLink({ connection, onSetUp }: AgentsKoreLinkProps): Re
               onError={setError}
             />
           </Field>
-          {connection.ownerKey !== null ? (
-            <Field label="Key" value={KEY_MASK}>
-              <CopyButton text={connection.ownerKey} label="Copy key" onError={setError} />
-            </Field>
-          ) : (
-            <p className="px-1 text-xs text-text-muted">
-              Paste the link in any app that supports MCP. Its sign-in asks for your key, which is
-              in Kore on your Mac.
-            </p>
-          )}
+          <Field label="Key" value={KEY_MASK}>
+            <CopyButton text={connection.key} label="Copy key" onError={setError} />
+          </Field>
         </>
       ) : onSetUp === undefined ? (
         <p className="px-1 text-xs text-text-muted">Set up Kore Cloud from Kore on your Mac.</p>

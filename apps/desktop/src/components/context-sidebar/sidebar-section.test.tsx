@@ -25,6 +25,21 @@ describe('SidebarSection', () => {
     await view.unmount()
   })
 
+  it('starts closed when defaultOpen is false, until the session opens it', async () => {
+    const closed = await render(
+      <SidebarSection storageKey="probe" title="Probe" defaultOpen={false}>
+        <p>section body</p>
+      </SidebarSection>,
+    )
+    const header = closed.getByRole('button', { name: /Probe/ })
+    await expect.element(header).toHaveAttribute('aria-expanded', 'false')
+    expect(closed.getByText('section body').query()).toBeNull()
+    await userEvent.click(header)
+    await expect.element(closed.getByText('section body')).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('kore.context-sidebar.probe')).toBe('open')
+    await closed.unmount()
+  })
+
   it('collapses on header click, unmounting the children', async () => {
     const view = await renderSection()
     const header = view.getByRole('button', { name: /Probe/ })

@@ -419,6 +419,21 @@ export class KoreCloud implements CloudSyncApi, CloudFileApi {
     })
   }
 
+  /**
+   * Take a device off this Kore Cloud: its key stops working at once. The
+   * owner removes any device; a paired device only itself (Worker 0.8.8).
+   * One already gone counts as removed.
+   */
+  async removeDevice(id: string): Promise<void> {
+    const response = await this.#fetch(`${this.#url}/devices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${this.#key}` },
+    })
+    if (!response.ok && response.status !== 404) {
+      throw new Error(`Kore Cloud could not remove the device (HTTP ${response.status})`)
+    }
+  }
+
   /** The agents approved on the consent page, newest first. */
   async agents(): Promise<KoreCloudAgent[]> {
     const { agents } = await this.#request<{ agents: KoreCloudAgent[] }>('/agents')

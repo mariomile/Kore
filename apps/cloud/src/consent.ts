@@ -1,12 +1,14 @@
 import { MAX_AGENT_NAME, cleanAgentName } from './caller'
+import { DeviceRegistry } from './devices'
 import type { Env } from './worker'
 
 /**
  * The one page a person sees in Kore Cloud: when an agent (Claude, ChatGPT)
  * connects, it opens `/authorize`, and the vault's owner approves it by
- * typing the owner key from Kore's Settings, names it and picks what it may
- * do. There are no accounts: holding
- * the key is being the owner.
+ * typing the owner key from Kore's Settings (or the key of a paired device,
+ * so an agent can be connected from the iPhone), names it and picks what it
+ * may do. There are no accounts: holding a key is being the owner, and a
+ * paired device already reads and writes every note through sync.
  */
 
 /** The bearer token of a request, or null. */
@@ -74,6 +76,14 @@ button.secondary{background:transparent;color:var(--fg);border:1px solid var(--l
   )
 }
 
+/** The owner key, or a paired device's key. */
+async function mayApprove(key: string, env: Env): Promise<boolean> {
+  return (
+    (await accessKeyMatches(key, env.KORE_OWNER_KEY)) ||
+    (await new DeviceRegistry(env.DB).authenticate(key)) !== null
+  )
+}
+
 /** `GET /authorize` shows the approval form; `POST` checks the key and completes the grant. */
 export async function handleAuthorize(request: Request, env: Env): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER
@@ -101,7 +111,7 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
 <input id="agent" name="agent" value="${escapeHtml(cleanAgentName(details.clientName, 'Agent'))}" maxlength="${MAX_AGENT_NAME}" required>
 <label class="choice"><input type="radio" name="access" value="write" checked> Read and add to notes</label>
 <label class="choice"><input type="radio" name="access" value="read"> Read only</label>
-<input type="password" name="key" placeholder="Kore owner key" autocomplete="current-password" required autofocus>
+<input type="password" name="key" placeholder="Your Kore key" autocomplete="current-password" required autofocus>
 <button name="decision" value="approve">Allow</button>
 <button class="secondary" name="decision" value="deny" formnovalidate>Deny</button>
 </form>`)
@@ -121,9 +131,9 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
     const denied = await oauth.denyConsent(request, handle)
     return new Response(null, { status: 302, headers: denied.headers })
   }
-  if (!(await accessKeyMatches(form.get('key') ?? '', env.KORE_OWNER_KEY))) {
+  if (!(await mayApprove(form.get('key') ?? '', env))) {
     return consentPage(
-      '<h1>That key is not right</h1><p class="muted">Start again from the agent and type the owner key from Kore\'s Settings.</p>',
+      '<h1>That key is not right</h1><p class="muted">Start again from the agent and paste the key from Kore\'s Settings, Connect Agents.</p>',
       401,
     )
   }

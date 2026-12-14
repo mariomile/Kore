@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::error::AppResult;
 
-use super::activity::{trailers, Trailer};
+use super::activity::{owner_identity, trailers, GitIdentity, Trailer};
 use super::history::{blob_in_chain, folder_chain, parent_chain, FolderChain, MAX_WALKED_COMMITS};
 
 /// A run of consecutive lines last changed by the same commit.
@@ -45,6 +45,8 @@ pub struct Blame {
     pub hunks: Vec<BlameHunk>,
     /// Keyed by full commit id.
     pub commits: BTreeMap<String, BlameCommit>,
+    /// Who the repository commits the owner's own work as.
+    pub owner: Option<GitIdentity>,
 }
 
 /// The history walk for one committed version of a note: which commit last
@@ -129,7 +131,10 @@ pub(super) fn blame(root: &Path, rel_path: &str, content: &str) -> AppResult<Bla
     };
     let text = repo.find_blob(blob)?;
     let shown = map_lines(text.content(), content.as_bytes())?;
-    Ok(assemble(&committed, &shown))
+    Ok(Blame {
+        owner: owner_identity(&repo),
+        ..assemble(&committed, &shown)
+    })
 }
 
 fn uncommitted(content: &str) -> Blame {
@@ -144,6 +149,7 @@ fn uncommitted(content: &str) -> Blame {
             .into_iter()
             .collect(),
         commits: BTreeMap::new(),
+        owner: None,
     }
 }
 
@@ -429,7 +435,11 @@ fn assemble(committed: &Committed, shown: &[Option<usize>]) -> Blame {
             }),
         }
     }
-    Blame { hunks, commits }
+    Blame {
+        hunks,
+        commits,
+        owner: None,
+    }
 }
 
 fn describe(commit: &git2::Commit<'_>) -> BlameCommit {

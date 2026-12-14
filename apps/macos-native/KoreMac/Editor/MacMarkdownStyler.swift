@@ -17,6 +17,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var caret: Int?
     /// The note's first `# ` line is its title, drawn at `--text-subject`.
     var titleFromFirstHeading = true
+    /// Room under the title heading for the note's properties (Tauri's
+    /// editor-note-properties slot between the H1 and the body).
+    var titleGap: CGFloat = 0
     /// The file an image embed names (the vault's attachment lookup).
     var imageURL: ((String) -> URL?)?
     /// The room a collection fence's card takes (its rows are the vault's).
@@ -126,6 +129,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         style(textStorage, in: range)
+    }
+
+    /// Styles the title line again (its gap changed).
+    func restyleTitle(_ storage: NSTextStorage) {
+        let text = storage.string as NSString
+        let start = frontmatter.map(NSMaxRange) ?? 0
+        guard start < text.length else { return }
+        style(storage, in: text.paragraphRange(for: NSRange(location: start, length: 0)))
     }
 
     func restyleAll(_ storage: NSTextStorage) {
@@ -446,7 +457,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let size: CGFloat = ((isTitle ? MacTokens.textSubject : [MacTokens.text2xl, MacTokens.textXl, MacTokens.textLg, MacTokens.textBase, MacTokens.textBase, MacTokens.textBase][level - 1]) * MacAppearance.textScale).rounded()
             let font = MacAppearance.noteFont(size, isTitle ? .semibold : (level <= 3 ? .semibold : .semibold))
             s.addAttributes([.font: font, .kern: (isTitle ? -0.02 : MacTokens.trackingSnug) * size,
-                             .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 : 4, spacing: 4)], range: content)
+                             .paragraphStyle: paragraph(before: isTitle ? 0 : MacTokens.space3, after: isTitle ? MacTokens.space4 + titleGap : 4, spacing: 4)], range: content)
             let marker = NSRange(location: content.location, length: min(markerLength, content.length))
             if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
             styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - marker.length), active: active, base: font)

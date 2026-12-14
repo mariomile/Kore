@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The open note's properties in the rail, editable as in Tauri's
-/// properties panel: every field its types declare (empty ones too, so a
-/// value can be set), then the loose keys of its frontmatter. Each edit
-/// goes through the live editor, so the text, the caret and the save loop
-/// stay one.
+/// The open note's tags and properties under its title, editable as in
+/// Tauri's note-properties-header: the Tags row, every field its types
+/// declare (empty ones too, so a value can be set), then the loose keys of
+/// its frontmatter. Each edit goes through the live editor, so the text, the
+/// caret and the save loop stay one.
 struct NoteProperties: View {
     let path: String
     let text: String
-    /// Under the note's title, as Tauri's frontmatter panel (not in the rail).
-    var inline = false
-    /// Inline only: whether the pointer is on the title (reveals "Add tag").
+    /// Whether the pointer is on the title (reveals "Add tag").
     var reveal = true
+    @State private var hoveringAdd = false
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
 
@@ -23,14 +22,15 @@ struct NoteProperties: View {
         let order = NoteText.frontmatterValues(text).map(\.key).filter { !Self.chrome.contains($0) }
         let fields = Self.unique(store.types(of: path).flatMap(\.properties))
         let loose = order.filter { key in !fields.contains { $0.key == key } }
-        if inline {
-            let tags = store.noteTags[path] ?? []
+        let tags = store.noteTags[path] ?? []
+        Group {
             if tags.isEmpty, fields.isEmpty, loose.isEmpty {
                 // A plain note stays a title and a body: a quiet "Add tag"
                 // shows while the pointer is on the title, holding its height
                 // so the body never shifts (Tauri's bare properties).
                 TagAdder(carried: tags, label: "Add tag", add: addTag)
-                    .opacity(reveal ? 1 : 0)
+                    .opacity(reveal || hoveringAdd ? 1 : 0.001)
+                    .onHover { hoveringAdd = $0 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     if !tags.isEmpty {
@@ -62,27 +62,13 @@ struct NoteProperties: View {
                 }
                 .padding(.bottom, MacTokens.space2)
             }
-        } else if !fields.isEmpty || !loose.isEmpty || session.livePath == path {
-            RailSection(title: "Properties") {
-                ForEach(fields, id: \.key) { field in
-                    row(label: field.name, key: field.key) {
-                        PropertyEditor(key: field.key, field: field, value: values[field.key], set: set)
-                    }
-                }
-                ForEach(loose, id: \.self) { key in
-                    row(label: RailProperty.label(key), key: key) {
-                        PropertyEditor(key: key, field: nil, value: values[key], set: set)
-                    }
-                }
-                RailRow(title: "Add property") { addProperty() }
-            }
         }
     }
 
     private func row(label: String, key: String, removable: Bool = true, @ViewBuilder editor: () -> some View) -> some View {
         HStack(alignment: .center, spacing: MacTokens.space3) {
             Text(label).foregroundStyle(MacTokens.textSecondary)
-                .frame(width: inline ? 128 : 80, alignment: .leading).lineLimit(1)
+                .frame(width: 128, alignment: .leading).lineLimit(1)
             editor()
             Spacer(minLength: 0)
         }

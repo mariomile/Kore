@@ -223,6 +223,13 @@ final class MacNoteTextView: NSTextView {
     var footer: NSView? {
         didSet { oldValue?.removeFromSuperview(); if let footer { addSubview(footer) }; layoutColumn() }
     }
+    /// The note's properties, laid between its title heading and its body.
+    var titleAccessory: NSView? {
+        didSet { oldValue?.removeFromSuperview(); if let titleAccessory { addSubview(titleAccessory) }; placeEmbedsSoon() }
+    }
+    /// The room the title heading should keep under it for the accessory.
+    var onTitleGap: ((CGFloat) -> Void)?
+    private var titleGapAsked: CGFloat = 0
     private var headerHeight: CGFloat = MacTokens.space6
     private var footerHeight: CGFloat = MacTokens.space6
 
@@ -300,6 +307,33 @@ final class MacNoteTextView: NSTextView {
             view.removeFromSuperview()
             embedViews[id] = nil
         }
+        placeTitleAccessory(width: width, padding: padding)
+    }
+
+    /// Puts the properties under the title heading, and asks the title for
+    /// exactly their height (plus a gap) of room.
+    private func placeTitleAccessory(width: CGFloat, padding: CGFloat) {
+        guard let accessory = titleAccessory, let storage = textStorage,
+              let manager = textLayoutManager, let content = manager.textContentManager else { return }
+        let text = storage.string as NSString
+        let start = MacMarkdownStyler.frontmatterRange(text).map(NSMaxRange) ?? 0
+        let line = text.paragraphRange(for: NSRange(location: min(start, text.length), length: 0))
+        let heading = start < text.length && text.substring(with: line).hasPrefix("# ")
+        let height = heading ? accessory.fittingSize.height : 0
+        accessory.isHidden = height < 1
+        let gap = height < 1 ? 0 : height + MacTokens.space4
+        if gap != titleGapAsked {
+            titleGapAsked = gap
+            onTitleGap?(gap)
+        }
+        guard height >= 1, let location = content.location(content.documentRange.location, offsetBy: line.location) else { return }
+        manager.ensureLayout(for: NSTextRange(location: location))
+        guard let fragment = manager.textLayoutFragment(for: location) else { return }
+        let bottom = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
+        let frame = NSRect(x: textContainerOrigin.x + padding,
+                           y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + bottom + MacTokens.space4,
+                           width: width, height: height)
+        if accessory.frame != frame { accessory.frame = frame }
     }
 
     /// Puts the caret on the fence's first field, which shows it as typed.

@@ -304,8 +304,9 @@ struct PageTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
-            if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit() }
+            // The title never gives way; the count does, first.
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
+            if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit().layoutPriority(-1) }
         }
         .lineLimit(1)
     }

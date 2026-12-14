@@ -100,9 +100,9 @@ private struct DayCell: View {
                 .background(Capsule().fill(today ? MacTokens.accentFill : .clear))
             ForEach(rows.prefix(3)) { row in
                 Button { session.go(.note(row.note.path)) } label: {
-                    // Narrow days still read the title: smaller type, two lines.
+                    // Narrow days still read the title's start: smaller type.
                     Text(row.note.displayTitle).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.text)
-                        .lineLimit(2).truncationMode(.tail).multilineTextAlignment(.leading)
+                        .lineLimit(1).truncationMode(.tail)
                         .padding(.horizontal, 4).padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
@@ -172,7 +172,7 @@ struct CollectionTimeline: View {
                                         .fixedSize()
                                         .padding(.leading, scale.x(start))
                                 }
-                                Color.clear.frame(width: 1, height: 1).padding(.leading, scale.x(today)).id("today")
+                                Color.clear.frame(width: 1, height: 1).id("today").padding(.leading, scale.x(today))
                             }
                             .frame(height: 24, alignment: .topLeading)
                             ForEach(Array(spans.enumerated()), id: \.offset) { _, item in
@@ -198,7 +198,7 @@ struct CollectionTimeline: View {
                         }
                     }
                     .scrollIndicators(.automatic)
-                    .onAppear { reader.scrollTo("today", anchor: .center) }
+                    .onAppear { DispatchQueue.main.async { reader.scrollTo("today", anchor: .center) } }
                     .onChange(of: zoom) { _, _ in reader.scrollTo("today", anchor: .center) }
                 }
             }

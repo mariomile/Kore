@@ -5,6 +5,27 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.13 (2026-12-14)
+
+### New
+- Collections embedded in a note (a `collection` block) show as a live table card with the type's rows. Code shows the block as typed.
+- Calendar and Timeline views for types: a month grid of notes by date, and bars across weeks, months or quarters with a line for today.
+- Tasks: type "tomorrow 3pm p1" in Quick Add and Kore sets the due date, time and priority. Filter by priority and due date, double-click a task to edit it, right-click for Due, Priority, Make a bullet and Delete.
+- Note menu: Make private, Attach file, Copy deep link, Export as HTML, Open in New Tab and Open in New Window.
+- Fold a heading's section with ⌥⌘[ and unfold with ⌥⌘]. Focus mode (⌃⇧⌘F) dims everything but the paragraph you're writing.
+- The command palette has every command with its shortcut, and Help > Keyboard Shortcuts (⌘/) lists them all.
+- Rename a tag everywhere, from the tag's page or the type editor.
+- The type editor sets option colors, starting values, formulas, rollups and reverse relations, and the types a type builds on. Renaming an option updates the notes that use it; renaming a property offers to move the stored values.
+- Settings > Vault converts an Obsidian vault to Kore's layout into a new copy, with a preview first.
+- "Other AIs" is now "Connect Agents".
+
+### Fixed
+- Settings opens as a card over the window, as in Kore for Mac: the app stays visible under a light veil and the card appears in place instead of growing from below.
+- Every dialog (type editor, shortcuts, What's new, task editing, versions, meetings) is the same card over the window, instead of a sheet dropping from the title bar.
+- ⌘K no longer washes out the window behind it.
+- Date format, week start and task reminders are one setting everywhere in the app.
+- Saving a type keeps every line you didn't change.
+
 ## 0.2.12 (2026-12-14)
 
 ### New

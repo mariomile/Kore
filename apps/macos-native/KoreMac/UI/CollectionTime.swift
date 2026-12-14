@@ -134,7 +134,7 @@ struct CollectionTimeline: View {
     @State private var position = ScrollPosition(edge: .leading)
     @State private var viewport: CGFloat = 0
 
-    private static let labelWidth: CGFloat = 200
+    private static let labelWidth: CGFloat = 160
     private static let rowHeight: CGFloat = 32
     private static let headerHeight: CGFloat = 24
     private let calendar = Calendar.current

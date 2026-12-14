@@ -37,6 +37,7 @@ struct DailyStream: View {
                             .onAppear { if Calendar.current.isDate(date, inSameDayAs: day) { focused = date } }
                     }
                 }
+                .padding(.top, MacTokens.space8)
                 .padding(.bottom, 240)
             }
             .scrollIndicators(.automatic)

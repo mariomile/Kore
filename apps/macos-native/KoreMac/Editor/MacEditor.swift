@@ -220,6 +220,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         Perf.shared.end("note_open")
         NotificationCenter.default.post(name: .koreEditorLoaded, object: path)
         startWatching()
+        refreshInk()
     }
 
     private func set(_ text: String) {
@@ -332,6 +333,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 case .success(.saved):
                     self?.modified = self?.mtime()
                     saved(text)
+                    self?.refreshInkSoon()
                 case .success(.conflictCopy(let name)):
                     print("[kore-mac] conflict_copy \(name)")
                     // Theirs stays in the note; ours is in the copy. Show theirs.
@@ -357,6 +359,44 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         storage.replaceCharacters(in: all, with: new)
         view.didChangeText()
         flush()
+    }
+
+    // MARK: Who wrote each line
+
+    private var inkWork: DispatchWorkItem?
+    private static let blames = DispatchQueue(label: "app.kore.native.mac.blame", qos: .utility)
+
+    /// Blames again once the typing settles (Tauri waits 2 s).
+    private func refreshInkSoon() {
+        inkWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refreshInk() }
+        inkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+    }
+
+    /// Washes the lines an agent wrote, off the main thread.
+    func refreshInk() {
+        guard let text = textView?.string, !text.isEmpty else { return }
+        let (path, root, showAll) = (path, vault.root, AgentInk.showAll)
+        Self.blames.async {
+            let lines = AgentInk.lines(of: path, content: text, root: root, showAll: showAll)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let view = self.textView, let storage = view.textStorage, view.string == text else { return }
+                let had = !self.styler.overlays.isEmpty
+                guard had || !lines.isEmpty else { return }
+                let ns = text as NSString
+                var starts: [Int] = [0]
+                ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byParagraphs, .substringNotRequired]) { _, _, enclosing, _ in
+                    starts.append(NSMaxRange(enclosing))
+                }
+                self.styler.overlays = lines.compactMap { line in
+                    guard line.index + 1 < starts.count else { return nil }
+                    let range = NSRange(location: starts[line.index], length: starts[line.index + 1] - starts[line.index])
+                    return (range, [.backgroundColor: AgentInk.wash(line), .toolTip: "Written by \(line.agent)"])
+                }
+                self.styler.restyleAll(storage)
+            }
+        }
     }
 
     // MARK: Writes from elsewhere

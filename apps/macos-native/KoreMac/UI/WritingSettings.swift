@@ -12,6 +12,7 @@ struct WritingSettings: View {
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
     @AppStorage(QuickEntry.enabledKey) private var quickEntry = true
     @AppStorage(DailyLayoutPref.key) private var dailyLayout = DailyLayoutPref.page.rawValue
+    @AppStorage(AgentInk.showAllKey) private var lineAuthors = false
     @AppStorage(MacAppearance.dateStyleKey) private var dateStyle = DateStyle.mdy.rawValue
     @AppStorage(MacAppearance.timeStyleKey) private var timeStyle = TimeStyle.h12.rawValue
     @AppStorage(MacAppearance.weekStartKey) private var weekStart = WeekStart.monday.rawValue
@@ -31,12 +32,14 @@ struct WritingSettings: View {
                 OptionCards(DailyLayoutPref.allCases, selected: $dailyLayout, label: \.label, detail: \.detail)
             }
             SettingsSwitch("Full width", "Stretch note text across the window with a small edge margin.", isOn: $fullWidth)
+            SettingsSwitch("Show who wrote each line", "Tint what each agent last wrote in its own color. Without it, an agent’s lines stay tinted for a day after it writes.", isOn: $lineAuthors)
             SettingsSwitch("Check spelling", "Underline misspelled words while you type.", isOn: $spellCheck)
             SettingsSwitch("Start with a bullet", "New and empty notes open with a single bullet point, ready to type.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", "Pressing Return at the end of a heading starts a new bullet.", isOn: $bulletAfterHeading)
             SettingsSwitch("Quick Entry ⇧⌘/", "Open a focused window from anywhere and add a line to today’s note.", isOn: $quickEntry)
         }
         .onChange(of: marks) { _, _ in MacAppearance.changed() }
+        .onChange(of: lineAuthors) { _, _ in MacAppearance.changed() }
         .onChange(of: font) { _, _ in MacAppearance.changed() }
         .onChange(of: spacing) { _, _ in MacAppearance.changed() }
         .onChange(of: fullWidth) { _, _ in MacAppearance.changed() }

@@ -42,6 +42,9 @@ enum NoteGit {
         return run("/usr/bin/git", ["show", "\(commit):\(lines[i + 1])"], in: root)
     }
 
+    /// One Git command in the vault; nil when it fails.
+    static func git(_ args: [String], in root: URL) -> String? { run("/usr/bin/git", args, in: root) }
+
     private static func run(_ tool: String, _ args: [String], in dir: URL?) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

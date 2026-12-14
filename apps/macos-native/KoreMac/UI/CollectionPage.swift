@@ -536,7 +536,7 @@ struct OptionBadge: View {
 // MARK: Table
 
 /// The table (collection-table.tsx): a header of field names with their
-/// glyphs, a row per note, hairlines between cells, `+ New`, then the
+/// glyphs, a row per note (no gridlines: rows separate by tone), `+ New`, then the
 /// counts. A select or a checkbox changes in place; any other cell opens the
 /// note.
 private struct CollectionTable: View {
@@ -548,7 +548,7 @@ private struct CollectionTable: View {
     @Environment(MacSession.self) private var session
 
     static let titleWidth: CGFloat = 272
-    /// A table row: the single row plus room for its gridline (§3).
+    /// A table row: the single row plus a little air (§3).
     static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
 
     var body: some View {
@@ -586,7 +586,6 @@ private struct CollectionTable: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .overlay(alignment: .bottom) { hairline }
                 line {
                     Text("\(rows.count) note\(rows.count == 1 ? "" : "s")")
                         .padding(.leading, NotesTable.inset)
@@ -611,8 +610,6 @@ private struct CollectionTable: View {
 
     private var totalWidth: CGFloat { Self.titleWidth + properties.reduce(0) { $0 + CollectionCell.width($1.type) } }
 
-    private var hairline: some View { Rectangle().fill(MacTokens.border).frame(height: 1) }
-
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 0, content: content)
     }
@@ -626,9 +623,6 @@ private struct CollectionTable: View {
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
-        .overlay(alignment: .trailing) { Rectangle().fill(MacTokens.border).frame(width: 1) }
-        .overlay(alignment: .bottom) { hairline }
-        .overlay(alignment: .top) { hairline }
     }
 
     private func row(_ row: TypeRow) -> some View {
@@ -649,7 +643,7 @@ private struct CollectionRow: View {
         HStack(spacing: 0) {
             Text(row.note.displayTitle)
                 .font(MacTokens.row)
-                .foregroundStyle(selected ? MacTokens.accent : MacTokens.text)
+                .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
                 .padding(.leading, NotesTable.inset)
                 .padding(.trailing, 10)
@@ -657,17 +651,17 @@ private struct CollectionRow: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { session.go(.note(row.note.path)) }
-                .overlay(alignment: .trailing) { Rectangle().fill(MacTokens.border).frame(width: 1) }
             ForEach(properties, id: \.key) { property in
                 cell(property)
                     .padding(.horizontal, 10)
                     .frame(width: CollectionCell.width(property.type), alignment: .leading)
                     .frame(maxHeight: .infinity)
-                    .overlay(alignment: .trailing) { Rectangle().fill(MacTokens.border).frame(width: 1) }
             }
         }
-        .background(selected ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : .clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(MacTokens.border).frame(height: 1) }
+        // Craft rows: no gridlines, state is a rounded tone reaching 8 past the title.
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+            .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear)
+            .padding(.leading, NotesTable.inset - MacTokens.space2))
         .contentShape(Rectangle())
         .onTapGesture { session.previewPath = selected ? nil : row.note.path }
         .onHover { hovering = $0 }

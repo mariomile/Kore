@@ -60,7 +60,9 @@ struct NoteEditorScreen: View {
                 }
             }
             .onAppear {
+                PerfBench.lap("screen_appear")
                 configureChrome()
+                PerfBench.lap("chrome_configured")
             }
             .task(id: "\(note.path)|\(store.revision)") {
                 let vault = store.vault, path = note.path
@@ -308,6 +310,8 @@ struct NoteEditor: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> NoteTextView {
+        PerfBench.lap("make_view")
+        PerfBench.stamp("editor_make")
         let view = NoteTextView(usingTextLayoutManager: true)
         let c = context.coordinator
         ScrollProbe.log("make_view \(path)")
@@ -525,6 +529,7 @@ struct NoteEditor: UIViewRepresentable {
         }
 
         c.textView = view
+        PerfBench.lap("view_built")
         c.load()
         c.observeDiskChanges()
         return view
@@ -674,6 +679,7 @@ struct NoteEditor: UIViewRepresentable {
             guard let view = textView else { return }
             ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
             let disk = (try? vault.read(path)) ?? ""
+            PerfBench.lap("read")
             base = disk
             // A private note never asks the web about its links (Kore's note pane).
             styler.previewsAllowed = !NoteText.isPrivate(disk)
@@ -699,7 +705,9 @@ struct NoteEditor: UIViewRepresentable {
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: text, attributes: styler.baseAttributes))
             styler.restyleAll(storage)
+            PerfBench.lap("styled")
             storage.endEditing()
+            PerfBench.lap("edited")
             if page?.holdsHeight == true, let layout = view.textLayoutManager, let content = layout.textContentManager {
                 // A reload, the page scrolled: the real height, not an estimate.
                 layout.ensureLayout(for: content.documentRange)
@@ -711,10 +719,14 @@ struct NoteEditor: UIViewRepresentable {
             placeTitleLine()
             placeholder?.isHidden = !text.isEmpty
             view.setNeedsLayout()
+            PerfBench.lap("placed")
             refreshProperties(text)
+            PerfBench.lap("properties")
             refreshOutline()
             inkMarks?.refresh()
             guardWritingTools(text, in: view)
+            PerfBench.lap("load_done")
+            PerfBench.stamp("editor_loaded")
             if text == "# " {
                 view.selectedRange = NSRange(location: 2, length: 0)
                 view.becomeFirstResponder()
@@ -736,8 +748,16 @@ struct NoteEditor: UIViewRepresentable {
             arrived = true
             // First frame on screen: the next runloop turn, after layout and commit.
             DispatchQueue.main.async { [weak self] in
+                PerfBench.lap("next_turn")
                 view.layoutIfNeeded()
+                PerfBench.lap("laid_out")
+                // The frame itself as well: the display refresh after it was committed.
+                let opened = Perf.shared.elapsed("note_open").map { DispatchTime.now().uptimeNanoseconds - UInt64($0 * 1_000_000) }
                 Perf.shared.end("note_open")
+                if let opened {
+                    PerfBench.afterNextFrame { Perf.shared.record("note_open_frame", ms: Double(DispatchTime.now().uptimeNanoseconds - opened) / 1_000_000) }
+                }
+                PerfBench.launchMark("launch_first_note")
                 self?.revealAnchor(in: view)
                 self?.liveMarks?.appeared()
             }

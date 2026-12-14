@@ -3,9 +3,13 @@ import SwiftUI
 /// Opens the global search sheet: pulling down from the top of a root screen
 /// (Spotlight's gesture, Kore's mobile/pull-to-search.tsx) does. Absent while
 /// the keyboard is up, as Kore's is off while typing.
-struct OpenSearchAction {
+struct OpenSearchAction: Equatable {
     let run: () -> Void
     func callAsFunction() { run() }
+    /// The app installs one, and every one opens the same sheet: equal, so
+    /// a redraw of the app's root does not redraw every screen that reads it
+    /// (see `OpenNoteAction.stack`).
+    static func == (_: Self, _: Self) -> Bool { true }
 }
 
 extension EnvironmentValues {
@@ -189,14 +193,22 @@ struct GlobalSearchSheet: View {
             if !seed.isEmpty { query = seed; seed = "" }
             focused = true
         }
+        // Another `korenative://search?q=` while the sheet is open.
+        .onChange(of: seed) { _, next in
+            if !next.isEmpty { query = next; seed = "" }
+        }
         .task(id: typed) {
             store.cancelSearch()
             guard !typed.isEmpty else { results = nil; return }
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
+            // From the words changing to the first frame showing their results.
+            Perf.shared.begin("search_results")
+            // Straight away, as All notes' search: a newer keystroke cancels
+            // this task and interrupts its query inside SQLite.
             let found = await store.lookup(typed).notes
             guard !Task.isCancelled else { return }
+            PerfBench.lap("looked_up", of: "search_results")
             results = found
+            PerfBench.afterNextFrame { Perf.shared.end("search_results") }
         }
     }
 

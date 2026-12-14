@@ -66,6 +66,9 @@ targets:
         NSCalendarsFullAccessUsageDescription: Kore shows today's events on your daily note and makes meeting notes from them.
         NSCameraUsageDescription: Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.
         ITSAppUsesNonExemptEncryption: false
+        # ProMotion for the app's own frames too (display links, SwiftUI and
+        # Core Animation animations): without it iPhone caps them at 60 Hz.
+        CADisableMinimumFrameDurationOnPhone: true
         # The recording Live Activity, and a memo that keeps recording while
         # you are in another app or the screen is locked.
         NSSupportsLiveActivities: true

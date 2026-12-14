@@ -9,8 +9,17 @@
 #    the sync suites, the editor suites and the fuzzers.
 # 2. UI, in light and then dark: every Settings page and the pages it pushes
 #    scroll to their last row, clear of the tab bar, and it takes a tap.
+# 3. Perf: no median over its budget in bench/perf-budgets.json
+#    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
 set -eu
+
+# One toolchain for every run (macos-app-skills build): the Xcode in
+# /Applications unless DEVELOPER_DIR names another, checked before any work,
+# and logged so a result says which Xcode made it.
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+[ -d "$DEVELOPER_DIR" ] || { echo "no Xcode at $DEVELOPER_DIR: set DEVELOPER_DIR" >&2; exit 1; }
+echo "toolchain: $(xcodebuild -version | tr '\n' ' ')"
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -44,6 +53,12 @@ for scheme in light dark; do
     || { grep -E "error|XCTAssert|failed" "$work/reach-$scheme.log" | tail -30; echo "gate: settings reach $scheme FAILED ($work/reach-$scheme.log)" >&2; exit 1; }
   grep -q "Executed 1 test, with 0 failures" "$work/reach-$scheme.log" || { echo "gate: settings reach $scheme ran no test" >&2; exit 1; }
 done
+# 3. Perf: the "Tutto istantaneo" budgets (bench/instant.md): a Release
+#    build (build-perf, incremental) on the synthetic 5k vault.
+echo "gate: perf budgets (bench/perf-budgets.json)"
+"$heavy" "$here/scripts/perf-gate.sh" "$udid" > "$work/perf.log" 2>&1 \
+  || { tail -30 "$work/perf.log"; echo "gate: perf FAILED ($work/perf.log)" >&2; exit 1; }
+grep -E "^\||perf: green" "$work/perf.log"
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"

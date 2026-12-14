@@ -1,0 +1,92 @@
+{
+  "device": "iPhone 17 Pro simulator (9C39DD6E-A4E2-4167-AF0B-FF90F3026110), Release build",
+  "noise": 0.15,
+  "note": "Simulator numbers: compare runs with each other and with Tauri on the same simulator, never with iPhone timings (bench/instant.md). budget is what the gate enforces; target is the goal. scripts/perf-gate.sh --lower only ever lowers a budget.",
+  "metrics": {
+    "launchFirstFrame": {
+      "label": "Cold launch, process start to first frame",
+      "budget": 2143.1,
+      "target": 500
+    },
+    "launchAfterMain": {
+      "label": "Cold launch, main() to first frame (the part the app runs)",
+      "budget": 500,
+      "target": 500
+    },
+    "launchInteractive": {
+      "label": "Cold launch, process start to Today's note on screen",
+      "budget": 2143.2,
+      "target": 500
+    },
+    "launchList": {
+      "label": "Cold launch, process start to the note list loaded",
+      "budget": 2173.6
+    },
+    "noteOpenSmall": {
+      "label": "Note open, small note",
+      "budget": 144.8,
+      "target": 50
+    },
+    "noteOpen20k": {
+      "label": "Note open, 20 KB",
+      "budget": 137.1,
+      "target": 50
+    },
+    "noteOpen300k": {
+      "label": "Note open, 300 KB",
+      "budget": 594.0,
+      "target": 50
+    },
+    "search": {
+      "label": "Search, words changed to results on screen",
+      "budget": 30,
+      "target": 30
+    },
+    "scrollFrameP95": {
+      "label": "Scroll 300 KB note, 95th percentile frame",
+      "budget": 19.2,
+      "target": 8.4
+    },
+    "scrollStallMax": {
+      "label": "Scroll 300 KB note, longest main-thread stretch",
+      "budget": 50,
+      "target": 50
+    },
+    "typeFrameP95": {
+      "label": "Typing 300 KB note, 95th percentile frame",
+      "budget": 45.0,
+      "target": 8.4
+    },
+    "typeStallMax": {
+      "label": "Typing 300 KB note, longest main-thread stretch",
+      "budget": 50,
+      "target": 50
+    },
+    "keystrokeWorkP95": {
+      "label": "Typing 300 KB note, main-thread work per key, 95th percentile",
+      "budget": 18.4,
+      "target": 8.4
+    },
+    "memoryIdleMb": {
+      "label": "Memory, idle after launch",
+      "unit": "MB",
+      "budget": 80.5
+    },
+    "memoryPeakMb": {
+      "label": "Memory, peak during the session",
+      "unit": "MB",
+      "budget": 111.6
+    },
+    "cpuIdlePct": {
+      "label": "CPU, 10 s idle after launch",
+      "unit": "%",
+      "budget": 1,
+      "target": 1
+    },
+    "cpuTypingSeconds": {
+      "label": "CPU seconds, typing 120 keys and deleting them",
+      "unit": "s",
+      "budget": 6.1
+    }
+  }
+}

@@ -45,17 +45,16 @@ struct DailyPage: View {
 }
 
 /// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
-/// bold at the note-subject size, accent on today, a hairline under it.
+/// the note title's role, accent on today. No hairline (§5).
 struct DayHeader: View {
     let day: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
             Text(Self.label(day))
-                .font(MacTokens.font(MacTokens.textSubject, .bold))
+                .font(MacTokens.title)
                 .kerning(-0.02 * MacTokens.textSubject)
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
-            Rectangle().fill(MacTokens.border).frame(height: 1)
         }
         .padding(.top, MacTokens.space4)
         .padding(.bottom, MacTokens.space4)
@@ -77,17 +76,13 @@ struct DatePill: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: openMonth) {
-                KoreIcon(name: "Calendar", size: 14)
-                    .foregroundStyle(MacTokens.textMuted)
+                KoreIcon(name: "Calendar", size: 16)
+                    .foregroundStyle(MacTokens.textSecondary)
                     .frame(width: 26, height: 26)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .help("Month view · pinch in")
-            .padding(2)
-            .background(Capsule().fill(MacTokens.surface))
-            .overlay(Capsule().strokeBorder(MacTokens.border))
-            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
             PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
                        labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },
                        previousHelp: "Previous day  ⌥⌘←", nextHelp: "Next day  ⌥⌘→",

@@ -22,10 +22,12 @@ struct VersionPreview: Equatable {
 struct VersionWriterTile: View {
     let writer: VersionWriter
     var selected = false
+    /// A plain glyph in a rail row (§5), the disc only where it stands alone.
+    var plain = false
 
     var body: some View {
         ZStack {
-            Circle().fill(selected ? MacTokens.surface : MacTokens.surfaceHover)
+            if !plain { Circle().fill(selected ? MacTokens.surface : MacTokens.surfaceHover) }
             switch writer {
             case .agent(let name):
                 if let mark = Self.mark(name) {
@@ -40,7 +42,7 @@ struct VersionWriterTile: View {
                 KoreIcon(name: "Cloud", size: 16).foregroundStyle(MacTokens.textSecondary)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: plain ? 20 : 28, height: plain ? 20 : 28)
         .accessibilityHidden(true)
     }
 
@@ -78,11 +80,11 @@ struct CloudVersionsSection: View {
                     .foregroundStyle(MacTokens.textMuted)
                     .padding(.vertical, 3)
             } else {
-                VStack(alignment: .leading, spacing: MacTokens.space3) {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
                     ForEach(NoteVersions.byDay(entries)) { group in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(group.label)
-                                .font(MacTokens.font(MacTokens.textXs))
+                                .font(MacTokens.secondary)
                                 .foregroundStyle(MacTokens.textMuted)
                                 .padding(.bottom, 2)
                             ForEach(group.entries) { entry in
@@ -150,29 +152,25 @@ private struct VersionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: MacTokens.space3) {
-                VersionWriterTile(writer: entry.writer, selected: selected)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.writer.label)
-                        .font(MacTokens.font(MacTokens.textSm, .medium))
-                        .foregroundStyle(MacTokens.text)
-                    Text(entry.summary)
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textMuted)
-                }
-                .lineLimit(1)
+            // One line: who, then when; what changed rests in the tooltip.
+            HStack(spacing: MacTokens.space2) {
+                VersionWriterTile(writer: entry.writer, selected: selected, plain: true)
+                Text(entry.writer.label)
+                    .font(MacTokens.row)
+                    .foregroundStyle(MacTokens.text)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(entry.isCurrent ? "Now" : NoteVersions.clock(entry.date))
-                    .font(MacTokens.font(MacTokens.textXs))
+                    .font(MacTokens.meta)
                     .monospacedDigit()
                     .foregroundStyle(MacTokens.textMuted)
             }
             .padding(.horizontal, MacTokens.space2)
-            .padding(.vertical, 6)
-            .frame(minHeight: 44)
+            .frame(height: MacTokens.rowSingle)
+            .help(entry.summary)
             .background(
-                RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                    .fill(selected ? MacTokens.surfaceHover : hovering ? MacTokens.surfaceHover.opacity(0.6) : .clear))
+                RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+                    .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceActive.opacity(0.6) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(KorePress(scale: 0.98))

@@ -21,26 +21,20 @@ struct TasksPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Tasks")
-                    .font(MacTokens.headline)
-                    .foregroundStyle(MacTokens.text)
-                    .padding(.top, MacTokens.space4)
-                    .padding(.bottom, MacTokens.space2)
-                ScrollView(.horizontal) { views }
-                    .scrollIndicators(.never)
-                    .background(Capsule().fill(MacTokens.surfaceHover))
-                    .clipShape(Capsule())
+                // One line: title and count, then search, layout and + (mock "Tasks").
                 HStack(spacing: MacTokens.space1) {
-                    if searching {
-                        FilterField(text: $filter)
-                    }
-                    Spacer()
+                    PageTitle("Tasks", count: "\(openCount) open")
+                    if searching { FilterField(text: $filter).padding(.leading, MacTokens.space3) }
+                    Spacer(minLength: MacTokens.space2)
                     StripButton(icon: "Search", help: "Search tasks") { searching.toggle(); if !searching { filter = "" } }
                     LayoutToggle(layout: $layout, icons: ("List", "BoardView"), values: ("list", "board"))
                         .padding(.horizontal, MacTokens.space1)
                     StripButton(icon: "Plus", help: "New task") { adding = true }
                 }
-                .frame(height: 40)
+                .frame(height: 56)
+                ScrollView(.horizontal) { views }
+                    .scrollIndicators(.never)
+                    .padding(.bottom, MacTokens.space2)
                 if adding {
                     NewTaskField(text: $draft, commit: addTask, cancel: { adding = false; draft = "" })
                 }
@@ -94,31 +88,32 @@ struct TasksPage: View {
         }
     }
 
-    /// The segmented pill of views, each with its count.
+    /// The views as filled chips, the active one in the accent's soft tone
+    /// (§4 active filter chips), each with its count.
     private var views: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: MacTokens.space2) {
             ForEach(TaskView.allCases) { v in
                 let count = v == .done ? 0 : groups(for: v).reduce(0) { $0 + $1.tasks.count }
+                let on = v == view
                 Button { withAnimation(MacTokens.swift) { viewName = v.rawValue } } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: MacTokens.space1) {
                         Text(v.title)
-                            .foregroundStyle(v == view ? MacTokens.text : MacTokens.textSecondary)
-                        if count > 0 {
-                            Text("\(count)").foregroundStyle(MacTokens.textMuted).monospacedDigit()
-                        }
+                        if count > 0 { Text("\(count)").opacity(0.7).monospacedDigit() }
                     }
-                    .font(MacTokens.font(MacTokens.textSm, v == view ? .medium : .regular))
+                    .font(MacTokens.control)
+                    .foregroundStyle(on ? MacTokens.accentSoftText : MacTokens.textSecondary)
                     .padding(.horizontal, MacTokens.space3)
-                    .frame(height: 26)
-                    .background(Capsule().fill(v == view ? MacTokens.surface : .clear)
-                        .shadow(color: .black.opacity(v == view ? 0.06 : 0), radius: 1, y: 1))
+                    .frame(height: MacTokens.rowSingle)
+                    .background(Capsule().fill(on ? MacTokens.accentSoft : MacTokens.surfaceHover))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(2)
     }
+
+    /// Every open task, for the header's count.
+    private var openCount: Int { (store.tasks ?? []).filter { !$0.checked }.count }
 
     /// A new task lands at the end of today's daily note, as Tauri's quick add.
     private func addTask() {
@@ -179,8 +174,12 @@ private struct GroupHeader: View {
         } label: {
             HStack(spacing: MacTokens.space3) {
                 KoreIcon(name: icon, size: 16)
-                Text(group.title).font(MacTokens.font(MacTokens.textSm, .medium))
-                    .foregroundStyle(group.title == "Today" ? MacTokens.text : tint)
+                // A section label: secondary, count after a space (§5).
+                HStack(spacing: MacTokens.space1) {
+                    Text(group.title).foregroundStyle(group.title == "Overdue" ? MacTokens.destructive : MacTokens.textSecondary)
+                    Text("\(group.tasks.count)").foregroundStyle(MacTokens.textMuted).monospacedDigit()
+                }
+                .font(MacTokens.row)
                 Spacer()
                 if group.title == "Today" {
                     Button(action: add) {
@@ -188,14 +187,14 @@ private struct GroupHeader: View {
                             KoreIcon(name: "Plus", size: 12)
                             Text("Add")
                         }
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textSecondary)
+                        .font(MacTokens.row)
+                        .foregroundStyle(MacTokens.accent)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .foregroundStyle(tint)
-            .frame(height: 36)
+            .frame(height: MacTokens.rowSingle + MacTokens.space2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -246,10 +245,11 @@ struct TaskRow: View {
             }
             .buttonStyle(KorePress(scale: 0.88))
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-            Text(Self.styled(task.words.isEmpty ? task.text : task.words, due: task.due))
-                .font(MacTokens.font(MacTokens.textSm))
+            Text(task.words.isEmpty ? task.text : task.words)
+                .font(MacTokens.row)
                 .foregroundStyle(done ? MacTokens.textMuted : MacTokens.text)
                 .strikethrough(done, color: MacTokens.textMuted)
+            if let due = task.due { DueChip(due: due, done: done) }
             Spacer(minLength: MacTokens.space4)
             Button { session.go(.note(task.notePath)) } label: {
                 HStack(spacing: MacTokens.space1) {
@@ -263,7 +263,7 @@ struct TaskRow: View {
             .help(store.note(for: task).displayTitle)
         }
         .padding(.leading, CGFloat(task.depth) * MacTokens.space6)
-        .padding(.vertical, 9)
+        .frame(minHeight: MacTokens.rowSingle)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
@@ -275,15 +275,22 @@ struct TaskRow: View {
         return note.displayTitle
     }
 
-    /// A due date written in the task reads in the accent, as a date link does.
-    static func styled(_ words: String, due: Date?) -> AttributedString {
-        var out = AttributedString(words)
-        if let due {
-            var stamp = AttributedString(" " + MacSession.dayFormatter.string(from: due))
-            stamp.foregroundColor = MacTokens.accent
-            out += stamp
-        }
-        return out
+}
+
+/// A task's due date as a chip ("Fri, Dec 11"), red once it is past, as
+/// the note's date chips and the iPhone read (mock "Tasks").
+struct DueChip: View {
+    let due: Date
+    var done = false
+
+    var body: some View {
+        let overdue = !done && Calendar.current.startOfDay(for: due) < Calendar.current.startOfDay(for: Date())
+        Text(due.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+            .font(MacTokens.meta)
+            .foregroundStyle(overdue ? MacTokens.destructive : MacTokens.textSecondary)
+            .padding(.horizontal, MacTokens.space2)
+            .frame(height: 20)
+            .background(Capsule().fill(overdue ? MacTokens.destructive.opacity(0.12) : MacTokens.surfaceHover))
     }
 }
 
@@ -299,12 +306,12 @@ private struct NewTaskField: View {
             Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1.25).frame(width: 16, height: 16)
             TextField("New task", text: $text)
                 .textFieldStyle(.plain)
-                .font(MacTokens.font(MacTokens.textSm))
+                .font(MacTokens.row)
                 .focused($focused)
                 .onSubmit(commit)
                 .onExitCommand(perform: cancel)
         }
-        .padding(.vertical, 9)
+        .frame(height: MacTokens.rowSingle)
         .onAppear { focused = true }
     }
 }

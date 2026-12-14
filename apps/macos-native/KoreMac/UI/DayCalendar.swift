@@ -96,12 +96,14 @@ private struct DayCell: View {
     var body: some View {
         Button(action: action) {
             Text("\(Calendar.current.component(.day, from: date))")
-                .font(MacTokens.font(MacTokens.textSm, open ? .semibold : .regular))
-                .foregroundStyle(inMonth ? MacTokens.text : MacTokens.textMuted.opacity(0.6))
+                .font(MacTokens.font(MacTokens.textXs, open ? .semibold : .regular))
+                .foregroundStyle(open ? MacTokens.textOnAccent : inMonth ? MacTokens.text : MacTokens.textMuted.opacity(0.6))
+                .monospacedDigit()
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                    .fill(open ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
+                .frame(height: MacTokens.rowSingle)
+                // The open day is the accent's one solid mark (§4 today).
+                .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+                    .fill(open ? MacTokens.accentFill : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -120,18 +122,20 @@ struct WeekCard: View {
         Button { session.go(.note(week.path)) } label: {
             HStack(spacing: MacTokens.space3) {
                 KoreIcon(name: "Calendar", size: 16).foregroundStyle(MacTokens.textSecondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(week.title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                // One line: the week, then its days and state in meta.
+                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+                    Text(week.title).font(MacTokens.row).foregroundStyle(MacTokens.text)
                     Text("\(week.range) · \(store.exists(week.path) ? "Planned" : "Not started")")
-                        .font(MacTokens.font(MacTokens.textXs))
+                        .font(MacTokens.meta)
                         .foregroundStyle(MacTokens.textMuted)
                 }
+                .lineLimit(1)
                 Spacer(minLength: 0)
                 KoreIcon(name: "ChevronRight", size: 14).foregroundStyle(MacTokens.textMuted)
             }
-            .padding(.horizontal, MacTokens.space4)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: MacTokens.rowDouble - MacTokens.space1)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous)
                 .fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .contentShape(Rectangle())
         }

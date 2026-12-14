@@ -17,20 +17,19 @@ struct PeriodPill: View {
         HStack(spacing: 0) {
             chevron("ChevronLeft", previousHelp, onPrevious)
             Button(action: onLabel) {
+                // The day in a filled pill, the chevrons plain (mock "Daily").
                 Text(label)
-                    .font(MacTokens.font(MacTokens.textXs, .medium))
-                    .foregroundStyle(labelDisabled ? MacTokens.textMuted : MacTokens.textSecondary)
-                    .padding(.horizontal, 6)
+                    .font(MacTokens.control)
+                    .foregroundStyle(labelDisabled ? MacTokens.textSecondary : MacTokens.text)
+                    .padding(.horizontal, MacTokens.space3)
+                    .frame(height: MacTokens.rowSingle)
+                    .background(Capsule().fill(MacTokens.surfaceHover))
             }
             .buttonStyle(.plain)
             .disabled(labelDisabled)
             .help(labelDisabled ? "" : labelHelp)
             chevron("ChevronRight", nextHelp, onNext)
         }
-        .padding(2)
-        .background(Capsule().fill(MacTokens.surface))
-        .overlay(Capsule().strokeBorder(MacTokens.border))
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
     }
 
     private func chevron(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {

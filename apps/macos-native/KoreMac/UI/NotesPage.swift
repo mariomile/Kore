@@ -57,10 +57,7 @@ struct NotesPage: View {
             if case .folder = scope {
                 FilterField(text: $filter)
             } else {
-                Text(title)
-                    .font(MacTokens.headline)
-                    .foregroundStyle(MacTokens.text)
-                    .lineLimit(1)
+                PageTitle(title, count: "\(notes.count) note\(notes.count == 1 ? "" : "s")")
                     .padding(.trailing, MacTokens.space2)
             }
             SortMenu(sort: $sort)
@@ -124,8 +121,9 @@ struct NotesTable: View {
     @Environment(VaultStore.self) private var store
 
     /// The table's gutter (`pl-12`), where a row's select dot sits.
-    static let inset: CGFloat = 48
-    static let trailing: CGFloat = 28
+    /// Page content sits 32 from both page edges (design system §11).
+    static let inset: CGFloat = MacTokens.pageGutter
+    static let trailing: CGFloat = MacTokens.pageGutter
 
     var body: some View {
         GeometryReader { geo in
@@ -150,12 +148,11 @@ struct NotesTable: View {
             Entry.folder(folder, store.notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)
         } + notes.map(Entry.note)
         return VStack(spacing: 0) {
-            NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Types"), updated: Text("Updated"))
-                .font(MacTokens.font(MacTokens.textXs, .medium))
+            NotesTable.columns(subject: Text("Subject"), snippet: Text("Snippet"), types: Text("Type"), updated: Text("Updated"))
+                .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
-                .padding(.vertical, MacTokens.space3)
-            Rectangle().fill(MacTokens.border).frame(height: 1)
-            RowTable(items: entries, rowHeight: 48, bottomInset: MacTokens.space6,
+                .padding(.vertical, MacTokens.space2)
+            RowTable(items: entries, rowHeight: MacTokens.rowSingle, bottomInset: MacTokens.space6,
                      environment: { [session, store] row in
                          AnyView(row.environment(session).environment(store).environment(\.notesGrid, grid))
                      }) { entry in
@@ -234,30 +231,23 @@ private struct NoteTableRow: View {
         let selected = session.previewPath == note.path
         NotesTable.columns(
             subject: Text(note.displayTitle)
-                .font(MacTokens.font(MacTokens.textXs, .medium))
-                .foregroundStyle(selected ? MacTokens.accent : MacTokens.text)
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
                 .onTapGesture { session.go(.note(note.path)) },
             snippet: Text(note.preview)
-                .font(MacTokens.font(MacTokens.textXs))
-                .foregroundStyle(selected ? MacTokens.accent : MacTokens.textSecondary)
+                .font(MacTokens.row)
+                .foregroundStyle(MacTokens.textSecondary)
                 .lineLimit(1),
-            types: TagChips(tags: store.noteTags[note.path] ?? []),
+            types: TagChips(tags: store.noteTags[note.path] ?? [], neutral: true),
             updated: Text(RelativeDay.recency(note.modified))
-                .font(MacTokens.font(MacTokens.textXs))
+                .font(MacTokens.meta)
                 .foregroundStyle(MacTokens.textSecondary)
                 .monospacedDigit()
         )
-        .frame(height: 48)
-        .background(selected ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : .clear)
-        .overlay(alignment: .leading) {
-            Circle()
-                .strokeBorder(MacTokens.accent, lineWidth: selected ? 0 : 1)
-                .background(Circle().fill(selected ? MacTokens.accent : .clear))
-                .frame(width: 8, height: 8)
-                .frame(width: NotesTable.inset)
-                .opacity(selected || hovering ? 1 : 0)
-        }
+        .frame(height: MacTokens.rowSingle)
+        // Selected and hover are tones, a pill 8 past the text (§4, §11).
+        .background(RowPill(fill: selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { session.go(.note(note.path)) }
         .onTapGesture { session.previewPath = selected ? nil : note.path }
@@ -277,14 +267,14 @@ private struct FolderTableRow: View {
         NotesTable.columns(
             subject: HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Folder", size: 16).foregroundStyle(MacTokens.textSecondary)
-                Text((folder as NSString).lastPathComponent).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Text((folder as NSString).lastPathComponent).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             },
-            snippet: Text("\(count) note\(count == 1 ? "" : "s")").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted),
+            snippet: Text("\(count) note\(count == 1 ? "" : "s")").font(MacTokens.row).foregroundStyle(MacTokens.textMuted),
             types: EmptyView(),
             updated: EmptyView()
         )
-        .frame(height: 48)
-        .background(hovering ? MacTokens.surfaceHover : .clear)
+        .frame(height: MacTokens.rowSingle)
+        .background(RowPill(fill: hovering ? MacTokens.surfaceHover : .clear))
         .contentShape(Rectangle())
         .onTapGesture { session.go(.folder(folder)) }
         .onHover { hovering = $0 }
@@ -296,18 +286,20 @@ private struct FolderTableRow: View {
 struct TagChips: View {
     let tags: [String]
     var max = 2
+    /// A type column's chips: neutral tone, never a colour (§11 type chips).
+    var neutral = false
 
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             ForEach(Array(tags.prefix(max)), id: \.self) { tag in
                 let color = OptionColor.hashed(tag)
                 Text(tag.split(separator: "/").last.map(String.init) ?? tag)
-                    .font(MacTokens.font(MacTokens.text2xs, .medium))
-                    .foregroundStyle(MacTokens.optionInk(color))
+                    .font(MacTokens.meta)
+                    .foregroundStyle(neutral ? MacTokens.textSecondary : MacTokens.optionInk(color))
                     .lineLimit(1)
                     .padding(.horizontal, MacTokens.space2)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(MacTokens.optionWash(color)))
+                    .background(Capsule().fill(neutral ? MacTokens.surfaceHover : MacTokens.optionWash(color)))
             }
             if tags.count > max {
                 Text("+\(tags.count - max)").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)

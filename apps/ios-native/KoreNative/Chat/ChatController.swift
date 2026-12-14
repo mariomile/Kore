@@ -71,7 +71,12 @@ final class ChatController {
     private func respond(vault: Vault, onWrite: @escaping (String) -> Void) {
         let engine: ChatEngine
         let today = Date.now.formatted(date: .complete, time: .omitted)
-        let system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil)
+        let memoryKit = !model.onDevice && VaultTools(vault: vault, allowPrivate: false).memory != nil
+        var system = ChatSettings.systemPrompt(today: today, onDevice: model.onDevice, memory: memoryKit)
+        // The active personality's soul and the agents' shared memory
+        // (agents/). The on-device model's small window keeps only its brief.
+        let agent = model.onDevice ? [] : AgentProfiles.promptLines(vault: vault, profile: AgentProfiles.active(vault), canEdit: true, memoryKit: memoryKit)
+        if !agent.isEmpty { system += "\n" + agent.joined(separator: "\n") }
         if DemoEngine.on {
             engine = DemoEngine()
         } else if model.onDevice {

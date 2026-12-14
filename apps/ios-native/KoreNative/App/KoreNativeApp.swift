@@ -237,6 +237,11 @@ struct KoreNativeApp: App {
                     }
                 }
                 .onOpenURL(perform: open)
+                // Handoff from the Mac: the note it had open, by vault path.
+                .onContinueUserActivity(NoteHandoff.type) { activity in
+                    guard let path = activity.userInfo?["path"] as? String else { return }
+                    if store.loaded { openNote(at: path) } else { inbox.openPath = path }
+                }
                 // Open Note: Siri, a Shortcut, or a Kore note tapped in Spotlight.
                 .onChange(of: inbox.openPath) { _, target in
                     guard let target, store.loaded else { return }

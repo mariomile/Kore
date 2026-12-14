@@ -112,6 +112,10 @@ enum MacTokens {
         return font
     }
 
+    static func resetFonts() {
+        fontLock.lock(); swiftFonts.removeAll(); fontLock.unlock()
+    }
+
     static func interItalic(_ size: CGFloat) -> NSFont {
         NSFont(name: "InterVariableItalic-TextItalic", size: size)
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
@@ -121,6 +125,8 @@ enum MacTokens {
 
     /// SwiftUI's view of the same cuts.
     static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
+        // Settings > Appearance > Text size > Interface steps every cut.
+        let size = (size * MacAppearance.uiScale).rounded(.toNearestOrAwayFromZero)
         let key = FontKey(size: size, weight: weight)
         fontLock.lock()
         if let cached = swiftFonts[key] { fontLock.unlock(); return cached }
@@ -191,7 +197,7 @@ enum MacTokens {
     /// The note column's measure (Tauri's reading width, 42rem).
     static let readingWidth: CGFloat = 672
     /// A sidebar row's height (`h-7`) and its icon (`size-4`).
-    static let sidebarRow: CGFloat = 28
+    static var sidebarRow: CGFloat { MacAppearance.density.sidebarRow }
     static let sidebarIcon: CGFloat = 16
     /// The window's columns as Tauri draws them: the sidebar (`--sidebar-width`
     /// with its 8 pt gutter), the context rail, and the title bar's line,

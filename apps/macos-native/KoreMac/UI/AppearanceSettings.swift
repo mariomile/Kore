@@ -8,6 +8,17 @@ struct AppearanceSettings: View {
     @AppStorage(MacAppearance.accentKey) private var accent = KoreAccent.indigo.rawValue
     @AppStorage(MacAppearance.textSizeKey) private var textSize = NoteTextSize.medium.rawValue
     @AppStorage(MacGlass.key) private var glass = false
+    @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
+    @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
+    @AppStorage(UIDensity.key) private var density = UIDensity.default.rawValue
+    @AppStorage(MacAppearance.hapticsKey) private var haptics = true
+
+    private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            Text(title).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
+            content()
+        }
+    }
 
     var body: some View {
         SettingsSection("Appearance") {
@@ -26,12 +37,35 @@ struct AppearanceSettings: View {
                     MacAppearance.changed()
                 }
             }
-            SettingsField("Text size", "The reading size of your notes.") {
-                OptionCards(NoteTextSize.allCases, selected: Binding(get: { textSize }, set: {
-                    textSize = $0
-                    MacAppearance.changed()
+            SettingsField("Text size", "How big type renders: the interface, the note editor, and the AI chat each get their own step.") {
+                VStack(alignment: .leading, spacing: MacTokens.space3) {
+                    row("Interface") {
+                        OptionCards(UITextSize.allCases, selected: Binding(get: { uiText }, set: {
+                            uiText = $0
+                            MacAppearance.scaleChanged()
+                        }), columns: 3, label: \.label)
+                    }
+                    row("Notes") {
+                        OptionCards(NoteTextSize.allCases, selected: Binding(get: { textSize }, set: {
+                            textSize = $0
+                            MacAppearance.changed()
+                        }), columns: 3, label: \.label)
+                    }
+                    row("Chat") {
+                        OptionCards(ChatTextSize.allCases, selected: Binding(get: { chatText }, set: {
+                            chatText = $0
+                            MacAppearance.scaleChanged()
+                        }), columns: 3, label: \.label)
+                    }
+                }
+            }
+            SettingsField("Density", "How tightly rows are packed in the sidebar.") {
+                OptionCards(UIDensity.allCases, selected: Binding(get: { density }, set: {
+                    density = $0
+                    MacAppearance.scaleChanged()
                 }), columns: 3, label: \.label)
             }
+            SettingsSwitch("Haptic feedback", "Trackpad knocks when a switch flips. Needs a Force Touch trackpad.", isOn: $haptics)
         }
     }
 }

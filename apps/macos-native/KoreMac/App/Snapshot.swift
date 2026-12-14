@@ -132,6 +132,22 @@ extension MacSession {
                     Routines.shared.add(routine)
                 }
             }
+            // Settings opening and closing, frame by frame: the card must
+            // appear in place over a still-readable window, never slide.
+            if let window {
+                showsSettings = true
+                var last = 0
+                for ms in [0, 50, 100, 200] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-open-\(ms).png"))
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(60))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-close-60.png"))
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             // Settings (⌘,), the card over the window as in Tauri, page by page.
             for page in SettingsSheet.Page.allCases {
                 UserDefaults.standard.set(page.rawValue, forKey: SettingsSheet.pageKey)

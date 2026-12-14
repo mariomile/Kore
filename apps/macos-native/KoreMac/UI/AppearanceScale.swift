@@ -29,18 +29,30 @@ enum UIDensity: String, CaseIterable, Identifiable {
     nonisolated static let key = "kore.mac.uiDensity"
 }
 
+/// Settings > Appearance > Corners (Tauri's corners): one radius ramp for
+/// every card, row and chip, from the shared generated tokens.
+enum UICorners: String, CaseIterable, Identifiable {
+    case sharp, small, `default`, round
+    var id: String { rawValue }
+    var label: String { rawValue == "default" ? "Default" : rawValue.capitalized }
+    var ramp: KoreTokensGen.Corners { KoreTokensGen.Corners(rawValue: rawValue) ?? .standard }
+    nonisolated static let key = "kore.mac.corners"
+}
+
 extension MacAppearance {
     nonisolated static let hapticsKey = "kore.mac.haptics"
 
     nonisolated(unsafe) static var uiScale: CGFloat = stored(UITextSize.key, UITextSize.default).scale
     nonisolated(unsafe) static var chatSize: CGFloat = stored(ChatTextSize.key, ChatTextSize.medium).size
     nonisolated(unsafe) static var density: UIDensity = stored(UIDensity.key, UIDensity.default)
+    nonisolated(unsafe) static var corners: KoreTokensGen.Corners = stored(UICorners.key, UICorners.default).ramp
 
     /// After an Interface, Chat or Density pick.
     @MainActor static func scaleChanged() {
         uiScale = stored(UITextSize.key, UITextSize.default).scale
         chatSize = stored(ChatTextSize.key, ChatTextSize.medium).size
         density = stored(UIDensity.key, UIDensity.default)
+        corners = stored(UICorners.key, UICorners.default).ramp
         MacTokens.resetFonts()
         changed()
     }

@@ -31,6 +31,12 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
+        text.makeEmbed = { block, edit in
+            MainActor.assumeIsolated {
+                guard let session = MacSession.current, let store = session.store else { return NSView() }
+                return NSHostingView(rootView: CollectionEmbedCard(block: block, edit: edit).environment(store).environment(session))
+            }
+        }
         session.slash.textView = text
         session.links.textView = text
         text.delegate = session
@@ -191,6 +197,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         links = MacLinkCompleter(vault: vault)
         super.init()
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
+        styler.embedHeight = { fence in
+            MainActor.assumeIsolated {
+                guard let session = MacSession.current, let store = session.store else { return MacEmbedBlock.height(rows: 1) }
+                return MacEmbedBlock.height(rows: CollectionEmbedSource.resolve(fence, in: store, session: session).notes.count)
+            }
+        }
         // An image's thumbnail is ready: draw the lines that show it.
         imageWatch = NotificationCenter.default.addObserver(forName: MacImages.loaded, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? URL else { return }
@@ -281,6 +293,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let length = (text as NSString).length
         view.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         view.undoManager?.removeAllActions()
+        view.placeEmbedsSoon()
         onText(text)
     }
 
@@ -288,6 +301,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        textView?.placeEmbedsSoon()
         scheduleSave()
         scheduleText()
         slash.update()
@@ -313,6 +327,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
+        view.placeEmbedsSoon()
         slash.update()
         links.update()
         selectionBar.update()
@@ -321,6 +336,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidEndEditing(_ notification: Notification) {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
+        textView?.placeEmbedsSoon()
         slash.hide()
         links.hide()
         flush()

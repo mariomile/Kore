@@ -19,6 +19,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var titleFromFirstHeading = true
     /// The file an image embed names (the vault's attachment lookup).
     var imageURL: ((String) -> URL?)?
+    /// The room a collection fence's card takes (its rows are the vault's).
+    var embedHeight: ((CollectionFence) -> CGFloat)?
+    private var embeds: [String: MacEmbedBlock] = [:]
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
@@ -169,6 +172,12 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let fm = frontmatter, (was.map { NSIntersectionRange($0, fm).length > 0 } ?? false) || (now.map { NSIntersectionRange($0, fm).length > 0 } ?? false) {
             style(storage, in: fm)
         }
+        // A fence's card turns to its code (and back) as a whole.
+        for l in [was, now].compactMap({ $0 }) {
+            if let fence = fences.first(where: { NSIntersectionRange($0, l).length > 0 }), NSMaxRange(fence) <= text.length {
+                style(storage, in: fence)
+            }
+        }
         if let was { style(storage, in: was) }
         if let now { style(storage, in: now) }
         storage.endEditing()
@@ -184,6 +193,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     // MARK: Blocks
+
+    /// The card a ` ```collection ` fence stands for, nil for other code.
+    private func embed(_ fence: NSRange, _ text: NSString) -> MacEmbedBlock? {
+        guard NSMaxRange(fence) <= text.length else { return nil }
+        let raw = text.substring(with: fence)
+        var lines = raw.components(separatedBy: "\n")
+        guard let opener = lines.first?.trimmingCharacters(in: .whitespaces),
+              opener == "```collection" || opener == "~~~collection" else { return nil }
+        lines.removeFirst()
+        if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.isEmpty { lines.removeLast() }
+        if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.hasPrefix("```") || last.hasPrefix("~~~") { lines.removeLast() } else { return nil }
+        let body = lines.joined(separator: "\n")
+        guard let parsed = CollectionFence.parse(body) else { return nil }
+        let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
+        if let known = embeds[body], known.height == height { return known }
+        let block = MacEmbedBlock(body: body, fence: parsed, height: height)
+        embeds[body] = block
+        return block
+    }
 
     static func frontmatterRange(_ text: NSString) -> NSRange? {
         guard text.hasPrefix("---\n") || text.hasPrefix("---\r\n") else { return nil }
@@ -278,6 +306,25 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             } else {
                 var hide = Self.hidden
                 let p = NSMutableParagraphStyle()
+                p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+                hide[.paragraphStyle] = p
+                s.addAttributes(hide, range: line)
+            }
+            return
+        }
+
+        // A collection fence reads as its live card (editor/collection-embed);
+        // the caret inside it shows the fence as typed.
+        if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
+           !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
+           let block = embed(fence, text) {
+            let p = NSMutableParagraphStyle()
+            if line.location == fence.location {
+                p.minimumLineHeight = block.height; p.maximumLineHeight = block.height
+                p.paragraphSpacing = blockGap; p.paragraphSpacingBefore = blockGap
+                s.addAttributes([.foregroundColor: NSColor.clear, .paragraphStyle: p, .macEmbed: block], range: line)
+            } else {
+                var hide = Self.hidden
                 p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
                 hide[.paragraphStyle] = p
                 s.addAttributes(hide, range: line)
@@ -680,6 +727,8 @@ extension NSAttributedString.Key {
     static let macCard = NSAttributedString.Key("app.kore.mac.card")
     /// An image embed on a line that is only that embed.
     static let macImage = NSAttributedString.Key("app.kore.mac.image")
+    /// A collection fence's first line: the card the text view lays over it.
+    static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

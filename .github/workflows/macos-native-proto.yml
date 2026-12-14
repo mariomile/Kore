@@ -63,7 +63,7 @@ jobs:
           chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
           png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
           (root / "attachments").mkdir(exist_ok=True); (root / "attachments" / "atlas.png").write_bytes(png)
-          note = root / "Projects" / "Project Atlas.md"; text = note.read_text() + "\n![[atlas.png]]\n"
+          note = root / "Projects" / "Project Atlas.md"; text = note.read_text() + "\n```collection\ntag: project\n```\n\n![[atlas.png]]\n"
           head = "icon: 🚀\ncover: attachments/atlas.png\n"
           note.write_text("---\n" + head + text[4:] if text.startswith("---\n") else "---\n" + head + "---\n" + text)
           PY

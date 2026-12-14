@@ -113,7 +113,7 @@ final class AIResultModel {
     var text = ""
     var error: String?
     var working = false
-    private var task: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var task: Task<Void, Never>?
 
     init(prompt: AIPrompt) { self.prompt = prompt }
 

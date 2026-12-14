@@ -31,8 +31,12 @@ function rpc(body: unknown, token: string) {
 
 let registered = 0
 
-/** The whole OAuth sign-in an agent like Claude does; returns its access token. */
-async function connectAgent(choice: { name: string; access: 'read' | 'write' }): Promise<string> {
+/** The whole OAuth sign-in an agent like Claude does, approved with `key`; returns its access token. */
+async function connectAgent(choice: {
+  name: string
+  access: 'read' | 'write'
+  key?: string
+}): Promise<string> {
   const registration = (await (
     await fetchWorker('/oauth/register', {
       method: 'POST',
@@ -78,7 +82,7 @@ async function connectAgent(choice: { name: string; access: 'read' | 'write' }):
       }),
     })
   expect((await submit('wrong')).status).toBe(401)
-  const approved = await submit(KEY)
+  const approved = await submit(choice.key ?? KEY)
   expect(approved.status).toBe(302)
   const location = new URL(approved.headers.get('location') ?? '')
   expect(`${location.origin}${location.pathname}`).toBe(REDIRECT)
@@ -179,6 +183,22 @@ describe('Kore Cloud Worker', () => {
       await fetchWorker('/sync/changes?since=0', { headers: { authorization: `Bearer ${KEY}` } })
     ).json()) as { changes: { path: string; author: string | null }[] }
     expect(feed.changes.at(-1)).toMatchObject({ path: 'notes/pricing.md', author: 'Claude phone' })
+  })
+
+  it('lets a paired phone approve an agent with its own key', async () => {
+    const owner = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }
+    const { code } = (await (
+      await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+    ).json()) as { code: string }
+    const { key } = (await (
+      await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name: 'iPhone', kind: 'iphone' }),
+      })
+    ).json()) as { key: string }
+    const token = await connectAgent({ name: 'From the phone', access: 'write', key })
+    expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, token)).status).toBe(200)
   })
 
   it('keeps a read-only agent away from write tools', async () => {
@@ -331,6 +351,40 @@ describe('devices', () => {
     const revoke = await fetchWorker(`/devices/${device.id}`, { method: 'DELETE', headers: owner })
     expect(revoke.status).toBe(204)
     expect((await fetchWorker('/sync/changes?since=0', { headers: phone })).status).toBe(401)
+  })
+
+  it('lets a paired device disconnect itself, and only itself', async () => {
+    const join = async (name: string) => {
+      const pair = await fetchWorker('/devices/pair', { method: 'POST', headers: owner })
+      const { code } = (await pair.json()) as { code: string }
+      const claim = await fetchWorker('/devices/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, name, kind: 'iphone' }),
+      })
+      return (await claim.json()) as { key: string; device: { id: string } }
+    }
+    const phone = await join('iPhone')
+    const ipad = await join('iPad')
+    const asPhone = { authorization: `Bearer ${phone.key}` }
+
+    const other = await fetchWorker(`/devices/${ipad.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(other.status).toBe(403)
+    const self = await fetchWorker(`/devices/${phone.device.id}`, {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(self.status).toBe(204)
+    expect((await fetchWorker('/sync/changes?since=0', { headers: asPhone })).status).toBe(401)
+    const listed = (await (await fetchWorker('/devices', { headers: owner })).json()) as {
+      devices: { id: string }[]
+    }
+    expect(listed.devices.map((entry) => entry.id)).not.toContain(phone.device.id)
+    expect(listed.devices.map((entry) => entry.id)).toContain(ipad.device.id)
+    expect((await fetchWorker(`/devices/${ipad.device.id}`, { method: 'DELETE' })).status).toBe(401)
   })
 
   it('refuses a malformed claim and anonymous listing', async () => {

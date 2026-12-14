@@ -43,3 +43,21 @@ export function remoteMcpConfigJson(connectorUrl: string, ownerKey: string): str
   }
   return JSON.stringify(config, null, 2)
 }
+
+/**
+ * The coding agents' own ways to add Kore Cloud by its link, for setting
+ * them up from a device that doesn't run them (the iPhone). Each signs in
+ * with OAuth, so no key lands in a config file: Kore's approval page asks
+ * for it once.
+ */
+export function remoteCodingAgentSetup(connectorUrl: string): {
+  claudeCodeCommand: string
+  codexCommand: string
+  cursorJson: string
+} {
+  return {
+    claudeCodeCommand: `claude mcp add --transport http kore ${connectorUrl}`,
+    codexCommand: `codex mcp add kore --url ${connectorUrl} && codex mcp login kore`,
+    cursorJson: JSON.stringify({ mcpServers: { kore: { url: connectorUrl } } }, null, 2),
+  }
+}

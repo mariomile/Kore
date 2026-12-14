@@ -159,7 +159,7 @@ describe('MobileSettings', () => {
     for (const title of [
       'Sync',
       'AI in Kore',
-      'Other AIs',
+      'Connect Agents',
       'Connected apps',
       'Appearance',
       'Writing',

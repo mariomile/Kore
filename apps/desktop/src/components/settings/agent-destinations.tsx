@@ -1,7 +1,7 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { siClaude, siCursor } from 'simple-icons'
 import { claudeConnectorInstallUrl, type KoreCloudAgent } from '@kore/core'
-import { Check, Terminal } from '@/components/icons'
+import { Check, ChevronRight, Terminal } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { BrandMark, GROK_PATH, OPENAI_PATH } from './provider-brands'
 
@@ -95,18 +95,35 @@ export const CLOUD_AGENTS: readonly CloudAgentDestination[] = [
 ]
 
 /**
- * The coding agents that run on the Mac and start `kore mcp` themselves.
- * Claude Desktop is left out: Claude's row already reaches it through the
- * connector, and its local config stays under Advanced.
+ * The coding agents. On the Mac they start `kore mcp` themselves; set up
+ * from the iPhone they reach Kore Cloud by its link instead. Claude Desktop
+ * is left out: Claude's row already reaches it through the connector, and
+ * its local config stays under Advanced.
  */
 export const MAC_AGENTS = [
-  { id: 'claude-code', name: 'Claude Code', path: siClaude.path },
-  { id: 'cursor', name: 'Cursor', path: siCursor.path },
-  { id: 'codex', name: 'Codex', path: OPENAI_PATH },
+  { id: 'claude-code', name: 'Claude Code', path: siClaude.path, matches: /claude.?code/i },
+  { id: 'cursor', name: 'Cursor', path: siCursor.path, matches: /cursor/i },
+  { id: 'codex', name: 'Codex', path: OPENAI_PATH, matches: /codex/i },
 ] as const
+
+export type MacAgent = (typeof MAC_AGENTS)[number]
 
 function servesHost(destination: CloudAgentDestination, host: string): boolean {
   return destination.hosts.some((site) => host === site || host.endsWith(`.${site}`))
+}
+
+/** Coding agents sign in to Kore Cloud from the computer they run on. */
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * The coding agent a Kore Cloud agent is, by its name: they sign in from
+ * the computer they run on, so their site says nothing.
+ */
+export function codingAgentOf(agent: KoreCloudAgent): MacAgent | undefined {
+  const host = agent.host ?? null
+  return host === null || LOOPBACK.has(host)
+    ? MAC_AGENTS.find((app) => app.matches.test(agent.name))
+    : undefined
 }
 
 /**
@@ -115,9 +132,29 @@ function servesHost(destination: CloudAgentDestination, host: string): boolean {
  * for agents approved before Kore Cloud recorded the site.
  */
 export function cloudAgentOf(agent: KoreCloudAgent): CloudAgentDestination | undefined {
+  if (codingAgentOf(agent) !== undefined) {
+    return undefined
+  }
   const host = agent.host ?? null
   return CLOUD_AGENTS.find((destination) =>
     host !== null ? servesHost(destination, host) : destination.matches.test(agent.name),
+  )
+}
+
+/** The Kore Cloud agents that are this coding agent (none while the list is unknown). */
+export function codingGrantsOf(
+  app: MacAgent,
+  agents: readonly KoreCloudAgent[] | null,
+): KoreCloudAgent[] {
+  return agents?.filter((agent) => codingAgentOf(agent) === app) ?? []
+}
+
+/** The Kore Cloud agents Kore has no row for, each listed under its own name. */
+export function unknownAgents(agents: readonly KoreCloudAgent[] | null): KoreCloudAgent[] {
+  return (
+    agents?.filter(
+      (agent) => cloudAgentOf(agent) === undefined && codingAgentOf(agent) === undefined,
+    ) ?? []
   )
 }
 
@@ -170,36 +207,44 @@ export function ConnectedPill(): ReactElement {
 }
 
 /**
- * One destination in the "Add Kore to" list: its mark, name, a short line,
- * and its one control. Shared by the Mac's Agents page and the iPhone's.
+ * One agent in the Connect Agents list: its mark, name, a short line, and
+ * whether it has Kore. The whole row opens its connect steps. Shared by the
+ * Mac's page and the iPhone's.
  */
 export function AgentRow({
   name,
   detail,
   path,
-  error = null,
-  action,
+  connected,
+  onPress,
 }: {
   name: string
   detail: string
   path: string | null
-  error?: string | null
-  action?: ReactNode
+  connected: boolean
+  onPress: () => void
 }): ReactElement {
   return (
-    <li
-      aria-label={name}
-      className="flex min-h-14 items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-hover"
-    >
-      <AgentMark path={path} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium text-text">{name}</span>
-        <span className="truncate text-xs text-text-muted">{detail}</span>
-        {error !== null ? <span className="text-xs text-destructive">{error}</span> : null}
-      </span>
-      {action !== undefined ? (
-        <span className="flex shrink-0 items-center gap-1">{action}</span>
-      ) : null}
+    <li aria-label={name}>
+      <button
+        type="button"
+        onClick={onPress}
+        className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none active:bg-surface-active"
+      >
+        <AgentMark path={path} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-medium text-text">{name}</span>
+          <span className="truncate text-xs text-text-muted">{detail}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {connected ? (
+            <ConnectedPill />
+          ) : (
+            <span className="text-xs font-medium text-text-secondary">Connect</span>
+          )}
+          <ChevronRight aria-hidden className="size-4 text-text-muted" />
+        </span>
+      </button>
     </li>
   )
 }

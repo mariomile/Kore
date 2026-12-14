@@ -242,7 +242,7 @@ private struct QuickRow: View {
 enum PaletteCommand: String, CaseIterable, Hashable {
     case today, allNotes, tasks, graph, chat, canvases, memory, insights, newNote, newCanvas
     case newType, randomNote, trash, newTab, closeTab, back, forward, nextDay, previousDay
-    case toggleSidebar, toggleRail, settings, connectAgents, appearance, whatsNew, shortcuts
+    case toggleSidebar, toggleRail, focusMode, settings, connectAgents, appearance, whatsNew, shortcuts
     case copyLink, copyDeepLink, makePrivate, attachFile, exportHTML, renameNote, pinNote
 
     static let all = allCases
@@ -270,6 +270,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .previousDay: "Previous day"
         case .toggleSidebar: "Toggle sidebar"
         case .toggleRail: "Toggle right sidebar"
+        case .focusMode: "Toggle focus mode"
         case .settings: "Settings"
         case .connectAgents: "Connect Agents"
         case .appearance: "Appearance"
@@ -307,6 +308,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .settings: "⌘,"
         case .toggleSidebar: "⌘\\"
         case .toggleRail: "⇧⌘\\"
+        case .focusMode: "⌃⇧⌘F"
         default: nil
         }
     }
@@ -330,6 +332,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .back, .forward: ["history", "navigate"]
         case .nextDay, .previousDay: ["day", "daily", "tomorrow", "yesterday"]
         case .toggleSidebar, .toggleRail: ["sidebar", "panel", "inspector", "hide", "show"]
+        case .focusMode: ["focus", "zen", "dim", "writing"]
         case .settings: ["preferences", "options"]
         case .connectAgents: ["agents", "mcp", "claude", "codex", "other ai"]
         case .appearance: ["theme", "dark", "light", "font", "accent"]
@@ -365,6 +368,7 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .nextDay: "ChevronRight"
         case .previousDay: "ChevronLeft"
         case .toggleSidebar, .toggleRail: "PanelLeft"
+        case .focusMode: "Pencil"
         case .settings, .appearance: "Settings"
         case .connectAgents: "Bot"
         case .whatsNew: "Info"
@@ -405,6 +409,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
         case .previousDay: session.stepDay(-1)
         case .toggleSidebar: session.showsSidebar.toggle()
         case .toggleRail: session.toggleRail()
+        case .focusMode:
+            UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
+            NotificationCenter.default.post(name: .koreFocusMode, object: nil)
         case .settings: session.showsSettings = true
         case .connectAgents: session.openSettings(.agents)
         case .appearance: session.openSettings(.appearance)

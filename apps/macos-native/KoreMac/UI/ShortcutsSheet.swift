@@ -13,7 +13,8 @@ struct ShortcutsSheet: View {
         ("Tabs and panels", [("New tab", "⇧⌘T"), ("Close tab", "⌘W"), ("Next tab", "⌃⇥"), ("Previous tab", "⌃⇧⇥"),
                              ("Toggle sidebar", "⌘\\"), ("Toggle right sidebar", "⇧⌘\\"), ("Settings", "⌘,")]),
         ("Writing", [("Bold", "⌘B"), ("Italic", "⌘I"), ("Link the selection", "⌘K"), ("Toggle a task", "⌘↩"),
-                     ("Slash menu", "/"), ("Link a note", "[["), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
+                     ("Slash menu", "/"), ("Link a note", "[["), ("Fold section", "⌥⌘["), ("Unfold section", "⌥⌘]"),
+                     ("Focus mode", "⌃⇧⌘F"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")]),
     ]
 
     var body: some View {

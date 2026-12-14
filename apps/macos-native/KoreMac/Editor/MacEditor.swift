@@ -31,6 +31,16 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
+        text.onFold = { [weak session, weak text] open in
+            guard let session, let text, let storage = text.textStorage else { return }
+            session.styler.toggleFold(at: text.selectedRange().location, in: storage, open: open)
+            text.placeEmbedsSoon()
+        }
+        text.onUnfoldAll = { [weak session, weak text] in
+            guard let session, let text, let storage = text.textStorage else { return }
+            session.styler.unfoldAll(in: storage)
+            text.placeEmbedsSoon()
+        }
         text.makeEmbed = { block, edit in
             MainActor.assumeIsolated {
                 guard let session = MacSession.current, let store = session.store else { return NSView() }
@@ -187,6 +197,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
     private var imageWatch: NSObjectProtocol?
+    private var focusWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
 
@@ -213,6 +224,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let offset = note.userInfo?["offset"] as? Int else { return }
             MainActor.assumeIsolated { self?.reveal(offset) }
         }
+        focusWatch = NotificationCenter.default.addObserver(forName: .koreFocusMode, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.textView?.updateFocusVeil() }
+        }
         // A link card's title arrived: lay out again the lines that show it.
         previewWatch = NotificationCenter.default.addObserver(forName: LinkPreviews.changed, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? String else { return }
@@ -238,6 +252,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
         if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
         if let imageWatch { NotificationCenter.default.removeObserver(imageWatch) }
+        if let focusWatch { NotificationCenter.default.removeObserver(focusWatch) }
     }
 
     private func reveal(_ offset: Int) {
@@ -302,6 +317,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         dirty = true
         textView?.placeEmbedsSoon()
+        textView?.updateFocusVeil()
         scheduleSave()
         scheduleText()
         slash.update()
@@ -328,6 +344,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
+        view.updateFocusVeil()
         slash.update()
         links.update()
         selectionBar.update()
@@ -337,6 +354,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
         textView?.placeEmbedsSoon()
+        textView?.updateFocusVeil()
         slash.hide()
         links.hide()
         flush()
@@ -557,6 +575,8 @@ extension Notification.Name {
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
     /// Scroll a note's editor (object: its path) to `userInfo["offset"]`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
+    /// Focus mode was turned on or off (View > Focus Mode).
+    static let koreFocusMode = Notification.Name("kore.mac.focusMode")
 }
 
 /// The page's way into its editor: set by the editor when it is made.

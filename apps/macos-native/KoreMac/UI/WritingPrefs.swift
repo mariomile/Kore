@@ -86,6 +86,9 @@ extension MacAppearance {
     nonisolated static let dateStyleKey = "kore.mac.dateFormat"
     nonisolated static let timeStyleKey = "kore.mac.timeFormat"
     nonisolated static let weekStartKey = "kore.mac.weekStart"
+    nonisolated static let focusModeKey = "kore.mac.focusMode"
+    /// Focus mode: every paragraph but the caret's dimmed (View > Focus Mode).
+    nonisolated static var focusMode: Bool { UserDefaults.standard.bool(forKey: focusModeKey) }
 
     nonisolated static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
         T(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? fallback

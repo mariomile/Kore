@@ -57,6 +57,11 @@ struct KoreCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Toggle Sidebar") { session.showsSidebar.toggle() }.keyboardShortcut("\\")
             Button("Toggle Context Panel") { session.toggleRail() }.keyboardShortcut("\\", modifiers: [.command, .shift])
+            Button(MacAppearance.focusMode ? "Leave Focus Mode" : "Focus Mode") {
+                UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
+                NotificationCenter.default.post(name: .koreFocusMode, object: nil)
+            }
+            .keyboardShortcut("f", modifiers: [.command, .control, .shift])
         }
     }
 }

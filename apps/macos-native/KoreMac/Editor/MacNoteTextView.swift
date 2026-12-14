@@ -238,6 +238,79 @@ final class MacNoteTextView: NSTextView {
         _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
     }
 
+    // MARK: Collection embeds
+
+    /// Makes the card a collection fence stands for; `edit` shows the fence as typed.
+    var makeEmbed: ((MacEmbedBlock, @escaping () -> Void) -> NSView)?
+    private var embedViews: [ObjectIdentifier: NSView] = [:]
+    private var placing = false
+    private var scrollWatch: NSObjectProtocol?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
+        guard let clip = enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        // TextKit lays the text out as it scrolls into view: the cards follow.
+        scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placeEmbeds() }
+        }
+    }
+
+    /// Places the cards once the edit or caret move in progress is laid out.
+    func placeEmbedsSoon() {
+        guard !placing else { return }
+        placing = true
+        DispatchQueue.main.async { [weak self] in
+            self?.placing = false
+            self?.placeEmbeds()
+        }
+    }
+
+    /// Lays each collection card over the line its fence keeps for it.
+    func placeEmbeds() {
+        guard let storage = textStorage, let manager = textLayoutManager, let content = manager.textContentManager else { return }
+        var seen = Set<ObjectIdentifier>()
+        let padding = textContainer?.lineFragmentPadding ?? 0
+        let width = max(0, (textContainer?.size.width ?? bounds.width) - 2 * padding)
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let block = value as? MacEmbedBlock, seen.insert(ObjectIdentifier(block)).inserted,
+                  let location = content.location(content.documentRange.location, offsetBy: range.location) else { return }
+            manager.ensureLayout(for: NSTextRange(location: location))
+            guard let fragment = manager.textLayoutFragment(for: location) else { return }
+            let lineTop = fragment.textLineFragments.first?.typographicBounds.minY ?? 0
+            let id = ObjectIdentifier(block)
+            let card: NSView
+            if let made = embedViews[id] { card = made } else {
+                guard let made = makeEmbed?(block, { [weak self, weak block] in if let block { self?.editEmbed(block) } }) else { return }
+                addSubview(made)
+                embedViews[id] = made
+                card = made
+            }
+            let frame = NSRect(x: textContainerOrigin.x + padding, y: textContainerOrigin.y + fragment.layoutFragmentFrame.minY + lineTop,
+                               width: width, height: block.height)
+            if card.frame != frame { card.frame = frame }
+        }
+        for (id, view) in embedViews where !seen.contains(id) {
+            view.removeFromSuperview()
+            embedViews[id] = nil
+        }
+    }
+
+    /// Puts the caret on the fence's first field, which shows it as typed.
+    private func editEmbed(_ block: MacEmbedBlock) {
+        guard let storage = textStorage else { return }
+        var start: Int?
+        storage.enumerateAttribute(.macEmbed, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            if (value as? MacEmbedBlock) === block { start = range.location; stop.pointee = true }
+        }
+        guard let start else { return }
+        let text = string as NSString
+        let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: min(NSMaxRange(opener), text.length), length: 0))
+    }
+
     override var textContainerOrigin: NSPoint {
         NSPoint(x: textContainerInset.width, y: headerHeight)
     }
@@ -266,6 +339,7 @@ final class MacNoteTextView: NSTextView {
             // The text's height moved: let the view resize, which places the footer again.
             DispatchQueue.main.async { [weak self] in self?.sizeToFit() }
         }
+        placeEmbedsSoon()
     }
 
     // MARK: Link hover (Tauri's wiki-link-hover-preview)

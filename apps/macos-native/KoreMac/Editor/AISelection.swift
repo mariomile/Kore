@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The editor's AI menu (Tauri's ⌘⇧J): select text, pick a prompt (yours,
-/// then the built-ins, shared AIPrompts), read the answer in a card under
+/// then the built-ins, shared Chat/AIPrompts.swift), read the answer in a card under
 /// the selection, then Replace or Insert below. Nothing touches the note
 /// until you choose, and the change is one Undo.
 @MainActor
@@ -23,8 +23,15 @@ enum AISelection {
         let header = NSMenuItem(title: "Ask AI about the selection", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
-        let saved = AIPrompts.saved
-        for (index, prompt) in AIPrompts.all().enumerated() {
+        guard !NoteText.isPrivate(view.string) else {
+            let alert = NSAlert()
+            alert.messageText = "This note is private"
+            alert.informativeText = "Its content is never sent to an AI."
+            alert.runModal()
+            return
+        }
+        let saved = AIStore.shared.prompts
+        for (index, prompt) in AIBuiltIns.filtered(saved: saved, query: "").enumerated() {
             if index == saved.count, !saved.isEmpty { menu.addItem(.separator()) }
             let item = NSMenuItem(title: prompt.label, action: #selector(Target.pick(_:)), keyEquivalent: "")
             item.target = Target.shared
@@ -47,10 +54,13 @@ enum AISelection {
 
     fileprivate final class Pick: NSObject {
         let prompt: AIPrompt, range: NSRange, selection: String
+        /// The text under `range` as picked, to find it again after edits.
+        let original: String
         weak var view: MacNoteTextView?
         let vault: Vault
         init(prompt: AIPrompt, range: NSRange, selection: String, view: MacNoteTextView, vault: Vault) {
             self.prompt = prompt; self.range = range; self.selection = selection; self.view = view; self.vault = vault
+            original = (view.string as NSString).substring(with: range)
         }
     }
 
@@ -84,15 +94,14 @@ enum AISelection {
 
     private static func apply(_ pick: Pick, _ result: String, replace: Bool) {
         popover?.close()
-        guard let view = pick.view, NSMaxRange(pick.range) <= (view.string as NSString).length else { return }
-        let answer = result.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty else { return }
-        let target = replace ? pick.range : NSRange(location: NSMaxRange(pick.range), length: 0)
-        let insert = replace ? answer : "\n\n" + answer
-        guard view.shouldChangeText(in: target, replacementString: insert) else { return }
-        view.textStorage?.replaceCharacters(in: target, with: insert)
+        guard let view = pick.view, !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let range = SelectionEdit.locate(pick.original, near: pick.range, in: view.string)
+        else { return }
+        let edit = SelectionEdit.edit(in: view.string, range: range, result: result, mode: replace ? .replace : .append)
+        guard view.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        view.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
         view.didChangeText()
-        view.setSelectedRange(NSRange(location: target.location + (insert as NSString).length, length: 0))
+        view.setSelectedRange(NSRange(location: edit.range.location + (edit.replacement as NSString).length, length: 0))
         view.window?.makeFirstResponder(view)
     }
 }
@@ -108,23 +117,38 @@ final class AIResultModel {
 
     init(prompt: AIPrompt) { self.prompt = prompt }
 
+    /// The default provider streams one answer; without one, the chat's agent CLI.
     func start(_ selection: String, vault: Vault) {
         task?.cancel()
         text = ""
         error = nil
-        guard let engine = MacChatEngine.make(system: AIPrompts.system, profile: nil, vault: vault, preferAPI: true) else {
+        let rendered = AIBuiltIns.render(prompt.body, selection: selection)
+        let stream: AsyncThrowingStream<String, Error>
+        if let config = AIStore.shared.defaultProvider, AIStore.shared.apiKey(for: config) != nil || config.provider == .chatgpt {
+            stream = LLM.stream(config, system: LLMWire.transformSystemPrompt, prompt: rendered)
+        } else if let engine = MacChatEngine.make(system: LLMWire.transformSystemPrompt + " Do not use any tools.", profile: nil, vault: vault) {
+            let replies = engine.reply(to: [ChatMessage(role: .user, text: rendered)], tools: VaultTools(vault: vault, allowPrivate: false))
+            stream = AsyncThrowingStream { continuation in
+                let inner = Task {
+                    do {
+                        for try await event in replies { if case .text(let chunk) = event { continuation.yield(chunk) } }
+                        continuation.finish()
+                    } catch { continuation.finish(throwing: error) }
+                }
+                continuation.onTermination = { _ in inner.cancel() }
+            }
+        } else {
             error = "Install Claude Code or Codex, or add a provider in Settings > AI in Kore."
             return
         }
         working = true
-        let asked = [ChatMessage(role: .user, text: AIPrompts.render(prompt.body, selection: selection))]
-        let tools = VaultTools(vault: vault, allowPrivate: false)
         task = Task { [weak self] in
             do {
-                for try await event in engine.reply(to: asked, tools: tools) {
+                for try await chunk in stream {
                     guard let self, !Task.isCancelled else { break }
-                    if case .text(let chunk) = event { self.text += chunk }
+                    self.text += chunk
                 }
+            } catch is CancellationError {
             } catch {
                 self?.error = error.localizedDescription
             }

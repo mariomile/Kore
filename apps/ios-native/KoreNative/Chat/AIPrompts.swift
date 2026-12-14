@@ -1,153 +1,86 @@
 import Foundation
 
-/// The editor's AI menu (packages/core/src/ai/selection-prompts.ts): the
-/// user's saved prompts, then the built-in set, each run on the selection.
-/// A body names the selection with `{{selectedText}}`; one without it gets
-/// the selection appended as context. Saved prompts are kept per device.
-struct AIPrompt: Codable, Identifiable, Hashable, Sendable {
-    enum Mode: String, Codable, Sendable { case replace, append }
-    var id: String
-    var label: String
-    var body: String
-    var mode: Mode
+// The editor's AI menu on a selection (Tauri's editor/ai-menu and
+// ai/selection-prompts.ts), the part both apps share: the built-in prompts,
+// rendering a prompt on the selection, and where an accepted answer goes.
+// Saved prompts are AIStore.prompts. The iPhone's sheet is UI/AskAI.swift,
+// the Mac's popover KoreMac/Editor/AISelection.swift.
+
+/// The built-in prompt set (`BUILT_IN_AI_PROMPTS`), with the same bodies.
+enum AIBuiltIns {
+    private static let filler = "Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags."
+
+    private static func prompt(_ slug: String, _ label: String, _ mode: AIPrompt.Mode, _ body: String) -> AIPrompt {
+        AIPrompt(id: "built-in:\(slug)", label: label, body: body, mode: mode)
+    }
+
+    private static let quoted = "\"\"\"\n{{selectedText}}\n\"\"\""
+
+    static let all: [AIPrompt] = [
+        prompt("fix-grammar", "Fix spelling and grammar", .replace, "Correct the text in triple quotes below into standard English and fix the grammar. Make your best effort; change nothing that is already correct.\n\n\(quoted)\n\nDo not return anything other than the corrected text. \(filler)"),
+        prompt("copy-editor", "Act as a copy editor", .replace, "Act as a copy editor. Go through the text in triple quotes below. Edit it for spelling mistakes, grammar issues, punctuation, and generally for readability and flow. Format the text into appropriately sized paragraphs. Make your best effort.\n\n\(quoted)\n\nReturn only the edited text. If in doubt, or you can't make edits, just return the original text. \(filler)"),
+        prompt("rephrase", "Rephrase my writing", .replace, "Rewrite the text in triple quotes below in your own words. Rephrase the text, keeping the meaning.\n\n\(quoted)\n\nDo not return anything other than the rephrased text. \(filler)"),
+        prompt("simplify", "Simplify and condense my writing", .replace, "The following text in triple quotes below has already been written:\n\n\(quoted)\n\nSimplify and condense the writing. Do not return anything other than the simplified writing. \(filler)"),
+        prompt("format-paragraphs", "Format paragraphs", .replace, "Format the text in triple quotes below into paragraphs.\n\n\(quoted)\n\nDo not return anything other than the formatted text. \(filler)"),
+        prompt("short-summary", "Write a short summary", .append, "Summarize the text in triple quotes below but keep it concise. Summarize using plain and simple language and keep the same tense.\n\n\(quoted)\n\nDo not return anything other than the summary. \(filler)"),
+        prompt("takeaways", "List key takeaways", .append, "My notes are below in triple quotes:\n\n\(quoted)\n\nWrite a Markdown list (using dashes) of key takeaways from my notes. Write at least 3 items. Do not return anything other than the list. \(filler)"),
+        prompt("action-items", "List action items", .append, "My note is below in triple quotes:\n\n\(quoted)\n\nWrite a todo list of action items from my note using the following format:\n\n- [ ] <first action item>\n- [ ] <second action item>\n\nOnly include actions actually implied by the note. Do not return anything other than the todo list. \(filler)"),
+        prompt("points-to-document", "Points to document", .replace, "Turn the points in triple quotes below into a quick document on the subject. Try to be as pithy and straightforward as possible. Bold key arguments. Use Markdown to cleanly format the output.\n\n\(quoted)\n\nDo not return anything other than the document. \(filler)"),
+        prompt("continuation", "Write the next paragraph", .append, "The following text in triple quotes below has already been written:\n\n\(quoted)\n\nWrite the next paragraph, keeping the same voice and style. Stay on the same topic. Write at least 3 sentences. Do not repeat the existing text. \(filler)"),
+        prompt("backlinks", "Decorate my writing with backlinks", .replace, "Decorate the text in triple quotes below with backlinks. Keep the original text, but surround each person name, company name, place, and project with double square brackets, so a person named Jerry becomes [[Jerry]]. If it starts with a capital letter, backlink it. Do not include actions or verbs.\n\n\(quoted)\n\nDo not return anything other than the decorated text. \(filler)"),
+    ]
+
+    private static let placeholder = try! NSRegularExpression(pattern: #"\{\{\s*selectedText\s*\}\}"#)
+
+    /// `renderSelectionPrompt`: every `{{selectedText}}` is replaced by the
+    /// selection, verbatim; a body without one gets the selection appended
+    /// as fenced context.
+    static func render(_ body: String, selection: String) -> String {
+        let whole = NSRange(body.startIndex..., in: body)
+        let matches = placeholder.matches(in: body, range: whole)
+        guard !matches.isEmpty else {
+            return "\(body)\n\nUse the following text in triple quotes as context for your response:\n\"\"\"\n\(selection)\n\"\"\""
+        }
+        var out = body as NSString
+        for match in matches.reversed() { out = out.replacingCharacters(in: match.range, with: selection) as NSString }
+        return out as String
+    }
+
+    /// The menu's order: the user's saved prompts, then the built-ins, filtered on the label.
+    static func filtered(saved: [AIPrompt], query: String) -> [AIPrompt] {
+        let all = saved + Self.all
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return needle.isEmpty ? all : all.filter { $0.label.lowercased().contains(needle) }
+    }
 }
 
-enum AIPrompts {
-    static let key = "chat.prompts"
-
-    static var saved: [AIPrompt] {
-        get { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AIPrompt].self, from: $0) } ?? [] }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
-    }
-
-    /// Saved first, then the built-ins, filtered on the label.
-    static func all(matching query: String = "") -> [AIPrompt] {
-        let list = saved + builtIn
-        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return needle.isEmpty ? list : list.filter { $0.label.lowercased().contains(needle) }
-    }
-
-    /// Saved prompts that stand on their own, offered as chat starters.
-    static var chatStarters: [AIPrompt] { saved.filter { $0.body.range(of: placeholder, options: .regularExpression) == nil } }
-
-    static let placeholder = #"\{\{\s*selectedText\s*\}\}"#
-
-    static func render(_ body: String, selection: String) -> String {
-        guard body.range(of: placeholder, options: .regularExpression) != nil else {
-            return body + "\n\nUse the following text in triple quotes as context for your response:\n\"\"\"\n" + selection + "\n\"\"\""
+/// Where an accepted result goes in the note, as a pure edit.
+enum SelectionEdit {
+    /// The range to change and what to put there: the selection replaced
+    /// (its outer spaces kept), or the result below the selection's last line.
+    static func edit(in text: String, range: NSRange, result: String, mode: AIPrompt.Mode) -> (range: NSRange, replacement: String) {
+        let ns = text as NSString
+        let answer = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch mode {
+        case .replace:
+            let selected = ns.substring(with: range)
+            let lead = String(selected.prefix { $0 == " " || $0 == "\t" })
+            let trail = String(selected.reversed().prefix { $0 == " " || $0 == "\t" || $0 == "\n" }.reversed())
+            return (range, lead + answer + trail)
+        case .append:
+            let line = ns.lineRange(for: NSRange(location: NSMaxRange(range), length: 0))
+            var end = NSMaxRange(line)
+            if end > line.location, ns.substring(with: NSRange(location: end - 1, length: 1)) == "\n" { end -= 1 }
+            return (NSRange(location: end, length: 0), "\n\n" + answer)
         }
-        let regex = try? NSRegularExpression(pattern: placeholder)
-        return regex?.stringByReplacingMatches(in: body, range: NSRange(body.startIndex..., in: body),
-                                               withTemplate: NSRegularExpression.escapedTemplate(for: selection)) ?? body
     }
 
-    /// The brief a selection run gets: the text it returns goes into the note as is.
-    static let system = "You transform text in the user's notes. Return only the requested text, in Markdown, with no preamble and no quotes around it. Do not use any tools."
-
-    static let builtIn: [AIPrompt] = [
-        AIPrompt(id: "built-in:fix-grammar", label: "Fix spelling and grammar", body: #"""
-Correct the text in triple quotes below into standard English and fix the grammar. Make your best effort; change nothing that is already correct.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the corrected text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:copy-editor", label: "Act as a copy editor", body: #"""
-Act as a copy editor. Go through the text in triple quotes below. Edit it for spelling mistakes, grammar issues, punctuation, and generally for readability and flow. Format the text into appropriately sized paragraphs. Make your best effort.
-
-"""
-{{selectedText}}
-"""
-
-Return only the edited text. If in doubt, or you can't make edits, just return the original text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:rephrase", label: "Rephrase my writing", body: #"""
-Rewrite the text in triple quotes below in your own words. Rephrase the text, keeping the meaning.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the rephrased text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:simplify", label: "Simplify and condense my writing", body: #"""
-The following text in triple quotes below has already been written:
-
-"""
-{{selectedText}}
-"""
-
-Simplify and condense the writing. Do not return anything other than the simplified writing. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:format-paragraphs", label: "Format paragraphs", body: #"""
-Format the text in triple quotes below into paragraphs.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the formatted text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:short-summary", label: "Write a short summary", body: #"""
-Summarize the text in triple quotes below but keep it concise. Summarize using plain and simple language and keep the same tense.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the summary. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .append),
-        AIPrompt(id: "built-in:takeaways", label: "List key takeaways", body: #"""
-My notes are below in triple quotes:
-
-"""
-{{selectedText}}
-"""
-
-Write a Markdown list (using dashes) of key takeaways from my notes. Write at least 3 items. Do not return anything other than the list. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .append),
-        AIPrompt(id: "built-in:action-items", label: "List action items", body: #"""
-My note is below in triple quotes:
-
-"""
-{{selectedText}}
-"""
-
-Write a todo list of action items from my note using the following format:
-
-- [ ] <first action item>
-- [ ] <second action item>
-
-Only include actions actually implied by the note. Do not return anything other than the todo list. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .append),
-        AIPrompt(id: "built-in:points-to-document", label: "Points to document", body: #"""
-Turn the points in triple quotes below into a quick document on the subject. Try to be as pithy and straightforward as possible. Bold key arguments. Use Markdown to cleanly format the output.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the document. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-        AIPrompt(id: "built-in:continuation", label: "Write the next paragraph", body: #"""
-The following text in triple quotes below has already been written:
-
-"""
-{{selectedText}}
-"""
-
-Write the next paragraph, keeping the same voice and style. Stay on the same topic. Write at least 3 sentences. Do not repeat the existing text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .append),
-        AIPrompt(id: "built-in:backlinks", label: "Decorate my writing with backlinks", body: #"""
-Decorate the text in triple quotes below with backlinks. Keep the original text, but surround each person name, company name, place, and project with double square brackets — so a person named Jerry becomes [[Jerry]]. If it starts with a capital letter, backlink it. Do not include actions or verbs.
-
-"""
-{{selectedText}}
-"""
-
-Do not return anything other than the decorated text. Do not wrap the response in quotes. Do not translate the text. Preserve the original Markdown formatting, including [[wikilinks]] and #tags.
-"""#, mode: .replace),
-    ]
+    /// The selection where it is now: its range if the text there still
+    /// matches, else its first occurrence; nil when it is gone.
+    static func locate(_ selected: String, near range: NSRange, in text: String) -> NSRange? {
+        let ns = text as NSString
+        if NSMaxRange(range) <= ns.length, ns.substring(with: range) == selected { return range }
+        let found = ns.range(of: selected)
+        return found.location == NSNotFound ? nil : found
+    }
 }

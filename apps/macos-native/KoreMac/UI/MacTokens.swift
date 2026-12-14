@@ -40,6 +40,8 @@ enum MacTokens {
 
     static func color(_ ink: Ink) -> Color { Color(nsColor: ns(ink)) }
 
+    /// `--scrim`: black in every theme; its strength is an opacity step.
+    static let scrim = Color.black
     static let surface = color(.surface)
     static let surfaceApp = color(.surfaceApp)
     static let surfaceHover = color(.surfaceHover)

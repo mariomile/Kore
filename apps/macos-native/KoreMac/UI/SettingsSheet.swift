@@ -62,25 +62,28 @@ struct SettingsSheet: View {
     @AppStorage(SettingsSheet.pageKey) private var stored = Page.sync.rawValue
 
     private var page: Page { Page(rawValue: stored) ?? .sync }
-    /// The page's own height: the card is as tall as what it shows (§11).
-    @State private var contentHeight: CGFloat = 0
+    /// The card appears in place (Tauri's dialog zoom-in 95 → 100 with a fade).
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                // Tauri's overlay: a light scrim with the window blurred under it.
-                Rectangle().fill(.ultraThinMaterial)
-                    .overlay(Color.black.opacity(0.22))
+                // Tauri's overlay: bg-scrim/25 (50 in dark) with a 4 pt blur,
+                // so the app stays readable under it.
+                Veil()
                     .contentShape(Rectangle())
                     .onTapGesture { close() }
+                // A fixed size, as Tauri's h-[min(740px,100vh-4rem)]: the card
+                // never grows or shrinks with the page it shows.
                 card
-                    .frame(width: min(1100, proxy.size.width - 64),
-                           height: min(740, proxy.size.height - 64, max(Self.minHeight, contentHeight)))
-                    .animation(MacTokens.swift, value: contentHeight)
-                    .transition(.scale(scale: 0.98).combined(with: .opacity))
+                    .frame(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.95)
+                    .opacity(shown ? 1 : 0)
             }
         }
         .ignoresSafeArea()
+        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
         .background {
             // Escape puts Settings away wherever the focus is.
             Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
@@ -105,7 +108,6 @@ struct SettingsSheet: View {
                 .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
                 .padding(.vertical, MacTokens.pageGutter)
                 .frame(maxWidth: .infinity)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollIndicators(.automatic)
             .background(MacTokens.surface)
@@ -116,8 +118,15 @@ struct SettingsSheet: View {
         .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
     }
 
-    /// The page list's own height, so a short page never cuts it.
-    static let minHeight: CGFloat = 420
+    /// The scrim under the card: a light tint, never a material that
+    /// washes the app out.
+    private struct Veil: View {
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            // The 4 pt blur is on the window's content (MainWindow), not here.
+            MacTokens.scrim.opacity(scheme == .dark ? 0.5 : 0.25)
+        }
+    }
 
     private var navigator: some View {
         VStack(alignment: .leading, spacing: 0) {

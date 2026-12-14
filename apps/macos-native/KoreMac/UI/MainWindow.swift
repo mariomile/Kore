@@ -51,6 +51,8 @@ struct MainWindow: View {
             }
         }
         .padding(.trailing, MacTokens.space2)
+        // Under Settings the window blurs a little (Tauri's backdrop-blur-sm), still readable.
+        .blur(radius: session.showsSettings ? 4 : 0)
         // The context panel's toggle: the window's top-right corner, as Tauri.
         .overlay(alignment: .topTrailing) {
             StripButton(icon: "PanelLeft", mirrored: true, help: "Toggle context panel  ⇧⌘\\") { session.toggleRail() }

@@ -82,6 +82,8 @@ final class MacSession {
     var showsQuickOpen = false
     /// The What's new sheet, from About Kore or the Help menu.
     var showsWhatsNew = false
+    /// Help > Keyboard Shortcuts, and the palette's command.
+    var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
     var editingType: TypeEditing?
     /// Settings, a card over the window as in Tauri (⌘,).

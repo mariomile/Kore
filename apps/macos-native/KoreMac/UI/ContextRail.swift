@@ -86,23 +86,7 @@ private struct NoteRail: View {
                     }
                 }
                 NoteOutline(path: path, text: text, title: note?.title)
-                // icon, cover and cover_y are the page's chrome (the note header), not properties.
-                let values = NoteText.frontmatterValues(text).filter { !["icon", "cover", "cover_y"].contains($0.key) }
-                if !values.isEmpty {
-                    let fields = store.types(of: path).flatMap(\.properties)
-                    RailSection(title: "Properties") {
-                        ForEach(values, id: \.key) { item in
-                            HStack(alignment: .center, spacing: MacTokens.space3) {
-                                Text(RailProperty.label(item.key)).foregroundStyle(MacTokens.textSecondary)
-                                    .frame(width: 80, alignment: .leading).lineLimit(1)
-                                RailProperty(value: item.value, field: fields.first { $0.key == item.key }, key: item.key)
-                                Spacer(minLength: 0)
-                            }
-                            .font(MacTokens.row)
-                            .frame(minHeight: MacTokens.rowSingle)
-                        }
-                    }
-                }
+                NoteProperties(path: path, text: text)
                 NoteHistorySection(path: path)
                 if let note { NoteActions(note: note) }
             }

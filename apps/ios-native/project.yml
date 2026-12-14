@@ -125,6 +125,8 @@ targets:
             BaseFileEdit.swift,
           ]
       - path: KoreNative/Intents
+      # CaptureIntents carries an agent show request; the type is shared.
+      - KoreNative/Sync/AgentShowRequest.swift
       - KoreNative/UI/Theme.swift
       - KoreNative/UI/Appearance.swift
       - KoreNative/UI/Icons.swift

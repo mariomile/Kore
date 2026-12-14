@@ -439,8 +439,9 @@ enum PaletteCommand: String, CaseIterable, Hashable {
 /// The palette's right side: the note's title and its first lines, read.
 struct NotePreview: View {
     let note: NoteSummary
+    @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
-    @State private var lines: [String] = []
+    @State private var markdown: String = ""
 
     var body: some View {
         ScrollView {
@@ -449,29 +450,34 @@ struct NotePreview: View {
                     .font(MacTokens.font(MacTokens.text2xl, .bold))
                     .foregroundStyle(MacTokens.text)
                     .padding(.bottom, MacTokens.space2)
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    if line.hasPrefix("• ") {
-                        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                            Circle().fill(MacTokens.textMuted).frame(width: 5, height: 5)
-                            Text(ContextRail.readable(String(line.dropFirst(2))))
-                        }
-                    } else {
-                        Text(ContextRail.readable(line))
-                    }
-                }
-                .font(MacTokens.font(MacTokens.textSm))
-                .foregroundStyle(MacTokens.text)
+                // The note rendered, as Tauri's preview: headings, lists,
+                // tasks, quotes, code and links, never raw Markdown marks.
+                MacMarkdownText(markdown: markdown, size: MacTokens.textSm)
             }
             .padding(.horizontal, MacTokens.space5)
             .padding(.vertical, MacTokens.space6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.never)
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "kore-note" else { return .systemAction }
+            session.openLink(url.host(percentEncoded: false).map { $0 + url.path(percentEncoded: false) } ?? url.path(percentEncoded: false))
+            return .handled
+        })
         .task {
-            let vault = store.vault, path = note.path
-            let text = await Task.detached { (try? vault.read(path)) ?? "" }.value
-            lines = Self.readable(text, title: note.title)
+            let vault = store.vault, path = note.path, title = note.title
+            markdown = await Task.detached { Self.previewBody((try? vault.read(path)) ?? "", title: title) }.value
         }
+    }
+
+    /// The body without frontmatter or its title heading, its first 60 lines.
+    nonisolated static func previewBody(_ text: String, title: String) -> String {
+        var body = Substring(text)
+        if body.hasPrefix("---"), let end = body.dropFirst(3).range(of: "\n---") { body = body[end.upperBound...] }
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).prefix(60).map(String.init)
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        if let first = lines.first, first.trimmingCharacters(in: .whitespaces) == "# " + title { lines.removeFirst() }
+        return lines.joined(separator: "\n")
     }
 
     /// The body's lines without frontmatter, its title heading or Markdown marks.

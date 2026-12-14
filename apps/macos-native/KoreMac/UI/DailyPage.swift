@@ -56,6 +56,7 @@ struct DayHeader: View {
                 .kerning(-0.02 * MacTokens.textSubject)
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)
         .padding(.bottom, MacTokens.space4)
     }

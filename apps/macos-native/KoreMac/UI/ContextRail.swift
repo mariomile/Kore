@@ -565,11 +565,9 @@ private struct RailEmpty: View {
 
     var body: some View {
         VStack(spacing: MacTokens.space2) {
-            KoreIcon(name: icon, size: 18)
+            KoreIcon(name: icon, size: 20)
                 .foregroundStyle(MacTokens.textSecondary)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(MacTokens.surfaceHover))
-                .padding(.bottom, MacTokens.space2)
+                .padding(.bottom, MacTokens.space1)
             Text(title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
             Text(detail).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).multilineTextAlignment(.center)
         }

@@ -41,6 +41,7 @@ export {
 export {
   agentSetupMessage,
   claudeConnectorInstallUrl,
+  remoteCodingAgentSetup,
   remoteMcpConfigJson,
 } from './cloud/agent-setup'
 export {

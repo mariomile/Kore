@@ -57,6 +57,8 @@ function renderSection(path: string) {
 beforeEach(async () => {
   await page.viewport(375, 700)
   window.sessionStorage.clear()
+  // The section starts collapsed; most cases exercise the opened snippets.
+  window.sessionStorage.setItem('kore.backlinks-expanded', 'true')
   getBacklinksWithContext.mockReset()
   getBacklinksPage.mockClear()
 })

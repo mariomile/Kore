@@ -15,11 +15,15 @@ import {
   type SyncStorage,
 } from '@kore/core'
 import { providerFetch } from '@/lib/provider-fetch'
+import { windowInUse } from '@/lib/window-in-use'
 import { useCloudSync } from '@/providers/cloud-sync-provider'
 import { useGraph } from '@/providers/graph-provider'
 import { useSyncContext } from '@/providers/sync-provider'
 
-/** How often the device list is asked for again while Settings shows it. */
+/**
+ * How often the device list is asked for again while Settings shows it and
+ * the window is in use ({@link windowInUse}); focusing it refreshes at once.
+ */
 const DEVICES_REFRESH_MS = 30_000
 
 /**
@@ -51,7 +55,11 @@ export function useSyncControls(): SyncControls | null {
     if (access === null) {
       return
     }
-    const timer = window.setInterval(refreshDevices, DEVICES_REFRESH_MS)
+    const timer = window.setInterval(() => {
+      if (windowInUse()) {
+        refreshDevices()
+      }
+    }, DEVICES_REFRESH_MS)
     window.addEventListener('focus', refreshDevices)
     return () => {
       window.clearInterval(timer)
@@ -95,6 +103,17 @@ export function useSyncControls(): SyncControls | null {
     return { payload: pairingLink({ url: access.url, code }), expiresAt: Date.parse(expiresAt) }
   }, [access])
 
+  const removeDevice = useCallback(
+    async (id: string) => {
+      if (access?.role !== 'owner') {
+        throw new Error('Only the Mac that set up Kore Cloud can remove a device.')
+      }
+      await koreCloud(access).removeDevice(id)
+      refreshDevices()
+    },
+    [access, refreshDevices],
+  )
+
   return useMemo(() => {
     if (graph === null) {
       return null
@@ -115,12 +134,24 @@ export function useSyncControls(): SyncControls | null {
         await (primary === 'kore-cloud' ? cloud?.confirmDeletions() : git?.confirmDeletions())
       },
       startPairing,
+      removeDevice: access?.role === 'owner' ? removeDevice : null,
       refreshDevices,
       connectLink: async () => {
         throw new Error('Connect links for agents are not available yet.')
       },
     }
-  }, [graph, primary, status, cloud, git, fleet, startPairing, refreshDevices])
+  }, [
+    graph,
+    primary,
+    status,
+    cloud,
+    git,
+    fleet,
+    access,
+    startPairing,
+    removeDevice,
+    refreshDevices,
+  ])
 }
 
 /**

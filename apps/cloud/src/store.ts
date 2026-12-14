@@ -322,7 +322,9 @@ export class NoteStore {
   async byTitle(title: string): Promise<StoredNote | null> {
     const row = await this.#db
       .prepare(
-        `SELECT ${ROW_COLUMNS} FROM notes WHERE title = ?1 COLLATE NOCASE AND deleted = 0
+        // `+deleted` keeps the planner on `notes_title`: on `deleted` it would
+        // pick `notes_updated` and walk every live note for one title.
+        `SELECT ${ROW_COLUMNS} FROM notes WHERE title = ?1 COLLATE NOCASE AND +deleted = 0
          ORDER BY updated_at DESC LIMIT 1`,
       )
       .bind(title)

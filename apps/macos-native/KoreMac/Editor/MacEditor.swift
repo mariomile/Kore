@@ -64,6 +64,10 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             LinkPeek.shared.show(target, at: rect, in: text)
         }
         text.onToggleTask = { start in session.toggleTask(lineStart: start) }
+        text.onAIMenu = { [weak text] in
+            guard let text else { return }
+            AISelection.show(in: text, vault: session.vault)
+        }
 
         let host = NSHostingView(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]

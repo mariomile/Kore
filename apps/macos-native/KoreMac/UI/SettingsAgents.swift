@@ -360,3 +360,178 @@ private struct RoutineEditor: View {
     /// Every half hour, as a menu.
     static let times: [String] = (0..<48).map { String(format: "%02d:%02d", $0 / 2, ($0 % 2) * 30) }
 }
+
+/// Settings > AI in Kore > Tools (Tauri's mcp-section.tsx): MCP servers the
+/// chat's Claude Code and Codex runs may use. Tokens go to the Keychain.
+struct McpToolsSettings: View {
+    @State private var servers = McpServers.shared
+    @State private var adding = false
+    @State private var name = ""
+    @State private var remote = false
+    @State private var command = ""
+    @State private var url = ""
+    @State private var envKey = ""
+    @State private var envValue = ""
+
+    var body: some View {
+        SettingsSection("Tools") {
+            SettingsField("MCP servers", "Tools Kore’s chat and automations can use, from MCP servers you add. Tokens go to this Mac’s Keychain. To let your other AIs use this vault, see Other AIs.") {
+                VStack(alignment: .leading, spacing: MacTokens.space2) {
+                    ForEach(servers.all) { server in
+                        HStack(spacing: MacTokens.space3) {
+                            KoreIcon(name: "Plug", size: 16).foregroundStyle(MacTokens.textMuted)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(server.name).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text)
+                                Text(Self.detail(server)).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                            }
+                            Spacer(minLength: MacTokens.space2)
+                            Toggle(server.name, isOn: Binding(get: { server.enabled }, set: { servers.setEnabled(server.id, $0) }))
+                                .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(MacTokens.accentFill)
+                            Button { servers.remove(server.id) } label: {
+                                KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
+                                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).help("Delete \(server.name)")
+                        }
+                        .padding(MacTokens.space3)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+                    }
+                    if adding { form } else {
+                        SettingsButton(title: "Add MCP server", icon: "Plus") { adding = true }
+                    }
+                }
+            }
+        }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack(spacing: MacTokens.space2) {
+                SettingsTextField(placeholder: "Name, like linear", text: $name, width: 180)
+                SettingsMenu(selection: Binding(get: { remote ? "http" : "stdio" }, set: { remote = $0 == "http" }),
+                             options: [("stdio", "Command"), ("http", "Remote URL")], width: 140)
+            }
+            if remote {
+                SettingsTextField(placeholder: "https://mcp.example.com/mcp", text: $url, mono: true, width: 420)
+            } else {
+                SettingsTextField(placeholder: "npx -y @modelcontextprotocol/server-github", text: $command, mono: true, width: 420)
+            }
+            HStack(spacing: MacTokens.space2) {
+                SettingsTextField(placeholder: "Env variable (optional)", text: $envKey, mono: true, width: 180)
+                SettingsTextField(placeholder: "Its value", text: $envValue, width: 232, secure: true)
+            }
+            HStack(spacing: MacTokens.space2) {
+                Spacer()
+                SettingsButton(title: "Cancel", kind: .link) { reset() }
+                SettingsButton(title: "Add", kind: .primary, disabled: !valid) { add() }
+            }
+        }
+        .padding(MacTokens.space3)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surface))
+    }
+
+    private var valid: Bool {
+        let slug = McpServer.slug(name)
+        return !slug.isEmpty && !servers.all.contains { $0.name == slug }
+            && (remote ? url.hasPrefix("http") : !command.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    private func add() {
+        let words = command.split(separator: " ").map(String.init)
+        let key = envKey.trimmingCharacters(in: .whitespaces)
+        let server = McpServer(name: McpServer.slug(name),
+                               transport: remote ? .http(url: url.trimmingCharacters(in: .whitespaces)) : .stdio(command: words.first ?? "", args: Array(words.dropFirst())),
+                               envKeys: key.isEmpty ? [] : [key])
+        servers.add(server, secrets: key.isEmpty ? [:] : [key: envValue])
+        reset()
+    }
+
+    private func reset() {
+        adding = false
+        name = ""; command = ""; url = ""; envKey = ""; envValue = ""; remote = false
+    }
+
+    static func detail(_ server: McpServer) -> String {
+        let reach: String = switch server.transport {
+        case .stdio(let command, let args): ([command] + args).joined(separator: " ")
+        case .http(let url): url
+        }
+        return reach + (server.envKeys.isEmpty ? "" : " · \(server.envKeys.joined(separator: ", ")) in Keychain")
+    }
+}
+
+/// Settings > AI in Kore > Prompts (Tauri's ai-prompts-section.tsx): your
+/// own prompts, listed before the built-ins in the editor's ⌘⇧J menu.
+struct PromptsSettings: View {
+    @State private var prompts = AIPrompts.saved
+    @State private var editing: AIPrompt?
+
+    var body: some View {
+        SettingsSection("Prompts") {
+            if prompts.isEmpty && editing == nil {
+                SettingsNote("No saved prompts. Select text in a note and press ⌘⇧J to run the built-in prompts; prompts you save here appear before them.")
+            }
+            ForEach(prompts) { prompt in
+                if editing?.id == prompt.id {
+                    editor
+                } else {
+                    LabeledRow(prompt.label, prompt.mode == .replace ? "Replaces the selection" : "Adds below the selection") {
+                        HStack(spacing: MacTokens.space2) {
+                            SettingsButton(title: "Edit", kind: .link) { editing = prompt }
+                            Button { prompts.removeAll { $0.id == prompt.id }; AIPrompts.saved = prompts } label: {
+                                KoreIcon(name: "Trash", size: 14).foregroundStyle(MacTokens.textMuted)
+                                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).help("Delete \(prompt.label)")
+                        }
+                    }
+                }
+            }
+            if let editing, !prompts.contains(where: { $0.id == editing.id }) { editor }
+            if editing == nil {
+                SettingsButton(title: "Add prompt", icon: "Plus", kind: .link) {
+                    editing = AIPrompt(id: UUID().uuidString, label: "", body: "", mode: .replace)
+                }
+                .padding(.horizontal, MacTokens.space4 + 4).padding(.vertical, 10)
+            }
+        }
+    }
+
+    @ViewBuilder private var editor: some View {
+        if let draft = editing {
+            VStack(alignment: .leading, spacing: MacTokens.space2) {
+                SettingsTextField(placeholder: "Name, like Translate to Italian", text: Binding(get: { editing?.label ?? "" }, set: { editing?.label = $0 }), width: 320)
+                TextEditor(text: Binding(get: { editing?.body ?? "" }, set: { editing?.body = $0 }))
+                    .font(MacTokens.font(MacTokens.textSm))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(height: 110)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTokens.surfaceApp))
+                    .overlay(alignment: .topLeading) {
+                        if draft.body.isEmpty {
+                            Text("Translate {{selectedText}} to Italian.")
+                                .font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                                .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
+                        }
+                    }
+                HStack(spacing: MacTokens.space2) {
+                    SettingsMenu(selection: Binding(get: { editing?.mode.rawValue ?? "replace" }, set: { editing?.mode = AIPrompt.Mode(rawValue: $0) ?? .replace }),
+                                 options: [("replace", "Replaces the selection"), ("append", "Adds below")], width: 200)
+                    Spacer()
+                    SettingsButton(title: "Cancel", kind: .link) { editing = nil }
+                    SettingsButton(title: "Save", kind: .primary,
+                                   disabled: draft.label.trimmingCharacters(in: .whitespaces).isEmpty || draft.body.trimmingCharacters(in: .whitespaces).isEmpty) {
+                        if let index = prompts.firstIndex(where: { $0.id == draft.id }) { prompts[index] = draft } else { prompts.append(draft) }
+                        AIPrompts.saved = prompts
+                        editing = nil
+                    }
+                }
+                Text("{{selectedText}} stands for the selection; without it, the selection is sent after your prompt.")
+                    .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+            }
+            .padding(MacTokens.space3)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTokens.surface))
+            .padding(.horizontal, MacTokens.space2).padding(.bottom, MacTokens.space2)
+        }
+    }
+}

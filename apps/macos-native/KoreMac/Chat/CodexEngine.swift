@@ -36,13 +36,14 @@ struct CodexEngine: ChatEngine {
 
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
+        let mcp = McpServers.resolved()
         let prompt = "<instructions>\n\(system)\n\n\(Self.rules)\n</instructions>\n\n\(AgentCLI.prompt(history))"
         return AgentCLI.stream(
             name: "codex",
             missing: Self.missing,
-            arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)),
+            arguments: Self.arguments(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault)) + McpServers.codexArgs(mcp.servers),
             root: root,
-            environment: Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:],
+            environment: mcp.env.merging(Self.isolatedHome().map { ["CODEX_HOME": $0] } ?? [:]) { $1 },
             input: Self.handshake(root: root, model: model == "default" ? nil : model) + "\n",
             keepStdinOpen: true,
             friendly: Self.friendly,

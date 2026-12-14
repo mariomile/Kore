@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Fonts.register()
         MacAppearance.applyTheme()
         MacReminders.install()
+        _ = McpServers.shared
     }
 
     private let services = KoreServices()

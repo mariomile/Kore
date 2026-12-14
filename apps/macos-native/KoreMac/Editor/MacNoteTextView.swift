@@ -200,6 +200,8 @@ final class MacNoteTextView: NSTextView {
 
     var onLink: ((String) -> Void)?
     var onToggleTask: ((Int) -> Void)?
+    /// ⌘⇧J: the AI menu on the selection.
+    var onAIMenu: (() -> Void)?
     /// The header (title, properties) drawn above the text, inside the scroll.
     var header: NSView? {
         didSet { oldValue?.removeFromSuperview(); if let header { addSubview(header) }; layoutColumn() }
@@ -456,6 +458,7 @@ final class MacNoteTextView: NSTextView {
             switch key {
             case "x": wrap("~~"); return true
             case "h": wrap("=="); return true
+            case "j": onAIMenu?(); return onAIMenu != nil
             default: break
             }
         }

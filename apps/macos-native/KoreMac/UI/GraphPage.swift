@@ -74,31 +74,7 @@ struct GraphPage: View {
             let fit = fitting(map, in: size)
             let query = highlight.trimmingCharacters(in: .whitespaces).lowercased()
             Canvas { context, _ in
-                let point = { (i: Int) -> CGPoint in place(map.nodes[i].position, fit) }
-                let lit = { (i: Int) -> Bool in query.isEmpty || map.nodes[i].title.lowercased().contains(query) }
-                var lines = Path()
-                for edge in map.edges {
-                    lines.move(to: point(edge.0))
-                    lines.addLine(to: point(edge.1))
-                }
-                context.stroke(lines, with: .color(MacTokens.textMuted.opacity(query.isEmpty ? 0.55 : 0.2)), lineWidth: 1)
-                let showsAll = map.nodes.count <= 160 || zoom > 1.6
-                for (i, node) in map.nodes.enumerated() {
-                    let p = point(i)
-                    let r = node.radius * min(1.6, max(0.8, zoom))
-                    let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-                    let on = lit(i)
-                    context.fill(dot, with: .color(color(node).opacity(on ? 1 : 0.2)))
-                    if hovered == i {
-                        context.stroke(Path(ellipseIn: CGRect(x: p.x - r - 3, y: p.y - r - 3, width: 2 * r + 6, height: 2 * r + 6)),
-                                       with: .color(MacTokens.accent), lineWidth: 1.5)
-                    }
-                    guard showsAll || hovered == i || node.degree >= 3 || (!query.isEmpty && on) else { continue }
-                    let label = Text(node.title)
-                        .font(MacTokens.font(MacTokens.text2xs, hovered == i ? .semibold : .medium))
-                        .foregroundStyle(MacTokens.textSecondary.opacity(on ? 1 : 0.35))
-                    context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 3), anchor: .top)
-                }
+                GraphDrawing.draw(map, in: &context, place: { place($0, fit) }, zoom: zoom, hovered: hovered, query: query)
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
@@ -119,11 +95,6 @@ struct GraphPage: View {
         }
     }
 
-    private func color(_ node: GraphMap.Node) -> Color {
-        guard let tag = node.tag else { return MacTokens.textMuted }
-        return MacTokens.optionDot(OptionColor.hashed(tag))
-    }
-
     /// The layout's unit square onto the canvas, with room for labels.
     private struct Fit { let scale: CGFloat; let origin: CGPoint }
 
@@ -139,9 +110,51 @@ struct GraphPage: View {
     }
 
     private func nearest(_ map: GraphMap, to at: CGPoint, _ fit: Fit) -> Int? {
+        GraphDrawing.nearest(map, to: at) { place($0, fit) }
+    }
+}
+
+/// A graph map drawn on a canvas: the full Graph page and the rail's local
+/// graph draw the same dots, lines and names.
+enum GraphDrawing {
+    static func draw(_ map: GraphMap, in context: inout GraphicsContext, place: (CGPoint) -> CGPoint,
+                     zoom: CGFloat, hovered: Int?, query: String, labelsAll: Bool = false) {
+        let point = { (i: Int) -> CGPoint in place(map.nodes[i].position) }
+        let lit = { (i: Int) -> Bool in query.isEmpty || map.nodes[i].title.lowercased().contains(query) }
+        var lines = Path()
+        for edge in map.edges {
+            lines.move(to: point(edge.0))
+            lines.addLine(to: point(edge.1))
+        }
+        context.stroke(lines, with: .color(MacTokens.textMuted.opacity(query.isEmpty ? 0.55 : 0.2)), lineWidth: 1)
+        let showsAll = labelsAll || map.nodes.count <= 160 || zoom > 1.6
+        for (i, node) in map.nodes.enumerated() {
+            let p = point(i)
+            let r = node.radius * min(1.6, max(0.8, zoom))
+            let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+            let on = lit(i)
+            context.fill(dot, with: .color(color(node).opacity(on ? 1 : 0.2)))
+            if hovered == i || node.emphasis {
+                context.stroke(Path(ellipseIn: CGRect(x: p.x - r - 3, y: p.y - r - 3, width: 2 * r + 6, height: 2 * r + 6)),
+                               with: .color(MacTokens.accent), lineWidth: 1.5)
+            }
+            guard showsAll || hovered == i || node.degree >= 3 || (!query.isEmpty && on) else { continue }
+            let label = Text(node.title)
+                .font(MacTokens.font(MacTokens.text2xs, hovered == i || node.emphasis ? .semibold : .medium))
+                .foregroundStyle((node.emphasis ? MacTokens.text : MacTokens.textSecondary).opacity(on ? 1 : 0.35))
+            context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 3), anchor: .top)
+        }
+    }
+
+    static func color(_ node: GraphMap.Node) -> Color {
+        guard let tag = node.tag else { return MacTokens.textMuted }
+        return MacTokens.optionDot(OptionColor.hashed(tag))
+    }
+
+    static func nearest(_ map: GraphMap, to at: CGPoint, place: (CGPoint) -> CGPoint) -> Int? {
         var best: (Int, CGFloat)?
         for (i, node) in map.nodes.enumerated() {
-            let p = place(node.position, fit)
+            let p = place(node.position)
             let d = hypot(p.x - at.x, p.y - at.y)
             if d <= max(10, node.radius + 6), d < (best?.1 ?? .infinity) { best = (i, d) }
         }
@@ -156,6 +169,8 @@ struct GraphMap: Sendable {
         let title: String
         let tag: String?
         var degree = 0
+        /// The local graph's centre note, ringed and named in full ink.
+        var emphasis = false
         var position = CGPoint.zero
         var radius: CGFloat { 3.5 + min(4, CGFloat(degree).squareRoot() * 1.6) }
     }
@@ -169,7 +184,8 @@ struct GraphMap: Sendable {
     private static let link = try! NSRegularExpression(pattern: #"\[\[([^\]|#\n]+)"#)
     private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)"#)
 
-    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault, layout laysOut: Bool = true) -> GraphMap {
+    /// `[[target]]` (lowercased file name, path, title or alias) → note index.
+    static func resolver(_ notes: [NoteSummary]) -> [String: Int] {
         var index: [String: Int] = [:]
         for (i, note) in notes.enumerated() {
             let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
@@ -178,6 +194,11 @@ struct GraphMap: Sendable {
             index[note.title.lowercased()] = index[note.title.lowercased()] ?? i
             for alias in note.aliases { index[alias.lowercased()] = index[alias.lowercased()] ?? i }
         }
+        return index
+    }
+
+    static func build(notes: [NoteSummary], tags: [String: [String]], vault: Vault, layout laysOut: Bool = true) -> GraphMap {
+        let index = resolver(notes)
         var nodes: [Node] = []
         var seen = Set<Int64>()
         var edges: [(Int, Int)] = []
@@ -207,7 +228,7 @@ struct GraphMap: Sendable {
 
     /// Fruchterman–Reingold from a sunflower start, in the unit square; a
     /// big vault keeps the sunflower and only lets its links pull.
-    private static func layout(_ nodes: inout [Node], _ edges: [(Int, Int)]) {
+    static func layout(_ nodes: inout [Node], _ edges: [(Int, Int)]) {
         let n = nodes.count
         guard n > 0 else { return }
         let golden = CGFloat.pi * (3 - 5.0.squareRoot())

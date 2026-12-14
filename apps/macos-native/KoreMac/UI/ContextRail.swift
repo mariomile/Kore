@@ -27,7 +27,29 @@ private struct RailContent: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        details.frame(maxHeight: .infinity)
+        if let subject, session.askingOn == subject.key {
+            PageAskPanel(subject: subject)
+                .frame(maxHeight: .infinity)
+                .transition(.opacity)
+        } else {
+            VStack(spacing: 0) {
+                details.frame(maxHeight: .infinity)
+                if let subject { AskComposer(subject: subject) }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// What the page's "Ask about this …" focuses on; nil where there is
+    /// nothing to ask about (context-sidebar.tsx askSubjectFor).
+    private var subject: AskSubject? {
+        switch route {
+        case .note(let path): AskSubject.note(path, store: store)
+        case .today: AskSubject.day(Date(), store: store)
+        case .day(let day): AskSubject.day(day, store: store)
+        case .folder(let folder): AskSubject.folder(folder)
+        default: nil
+        }
     }
 
     @ViewBuilder private var details: some View {

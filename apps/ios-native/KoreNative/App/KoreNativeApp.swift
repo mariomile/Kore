@@ -230,6 +230,7 @@ struct KoreNativeApp: App {
                     store.onLocalChange = { [cloud, github] in cloud.localChanged(); github.localChanged() }
                     cloud.resume()
                     session.icloud?.start()
+                    startAgentFeed()
                     ConnectorSync.shared.attach(store)
                     github.resume()
                     loadRecentChats()
@@ -335,6 +336,7 @@ struct KoreNativeApp: App {
                 if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
                 if phase == .background { lastSeenDay = Calendar.current.startOfDay(for: .now) }
                 guard store.loaded else { return }
+                if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }
                 if phase == .active {
                     cloud.resume()
                     github.resume()
@@ -489,6 +491,21 @@ struct KoreNativeApp: App {
         tab = .daily
         dailyPath = NavigationPath()
         toToday += 1
+    }
+
+    /// Agents' `open_note` requests, from the vault's activity log: the note
+    /// opens (or is already open) and the editor lights the passages.
+    private func startAgentFeed() {
+        let feed = AgentActivityFeed.shared
+        feed.onShow = { request in
+            IntentInbox.shared.show = request
+            if feed.visiblePath == request.path {
+                NotificationCenter.default.post(name: .koreAgentShow, object: request.path)
+            } else {
+                IntentInbox.shared.openPath = request.path
+            }
+        }
+        feed.start(root: store.vault.root)
     }
 
     /// `kore://daily/<date>`, `search?q=`, `note/<target>` and the write

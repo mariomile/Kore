@@ -125,7 +125,7 @@ struct AnthropicEngine: ChatEngine {
             "max_tokens": 32_000,
             "stream": true,
             "system": system,
-            "thinking": ["type": "adaptive"],
+            "thinking": ["type": "adaptive", "display": "summarized"],
             "output_config": ["effort": effort.rawValue],
             "tools": tools.definitions,
             "messages": messages,
@@ -162,8 +162,10 @@ struct AnthropicEngine: ChatEngine {
                     blocks[index]?["text"] = before + text
                     out.yield(.text(text))
                 case "thinking_delta":
+                    let piece = delta["thinking"] as? String ?? ""
                     let before = blocks[index]?["thinking"] as? String ?? ""
-                    blocks[index]?["thinking"] = before + (delta["thinking"] as? String ?? "")
+                    blocks[index]?["thinking"] = before + piece
+                    if !piece.isEmpty { out.yield(.reasoning(piece)) }
                 case "signature_delta":
                     blocks[index]?["signature"] = delta["signature"]
                 case "input_json_delta":

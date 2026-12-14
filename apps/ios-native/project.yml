@@ -205,6 +205,8 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: ShareViewController
           NSExtensionAttributes:
+            # Safari runs this script in the page: title, selection, description.
+            NSExtensionJavaScriptPreprocessingFile: ExtensionClass
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsWebPageWithMaxCount: 1

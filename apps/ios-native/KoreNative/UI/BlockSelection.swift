@@ -47,6 +47,8 @@ enum BlockKind: Hashable {
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)
+    /// Turns the block at `location` into a page (a bullet ending in `^page-…`).
+    func makePage(at location: Int)
     /// Asks the AI about the text of the blocks starting at `starts`.
     func askAI(blocks starts: [Int])
 }
@@ -606,6 +608,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         editor.zoomBlock(at: start)
     }
 
+    /// Turn into: Page, for the one selected block.
+    func makePage() {
+        guard let editor, starts.count == 1, let start = starts.first else { return }
+        clear()
+        editor.makePage(at: start)
+    }
+
     func askAI() {
         guard let editor else { return }
         let picked = starts
@@ -779,7 +788,7 @@ struct BlockActionBar: View {
             switch sheet {
             case .turn: TurnIntoSheet(model: model)
             case .date: BlockDateSheet(model: model)
-            case .move: MoveBlockSheet(model: model)
+            case .move: MoveBlockSheet(notes: { model.owner?.notes(matching: $0) ?? [] }, pick: { model.owner?.moveToNote($0) })
             }
         }
     }
@@ -833,12 +842,13 @@ private struct TurnIntoSheet: View {
                 segment("Heading", .heading, font: .inter(15, .bold))
                 segment("Text", .text, font: .inter(15))
                 segment("Quote", .quote, font: .system(size: 15, design: .serif).italic())
+                pageSegment
             }
             .padding(Tokens.space1)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
             HStack(spacing: Tokens.space2) {
-                wide("To-do", icon: "Circle", pressed: state.kind == .task) { set(.task) }
-                wide("Bulleted list", icon: "List", pressed: state.kind == .bullet) { set(.bullet) }
+                wide("To-do", icon: "Circle", pressed: !state.isPage && state.kind == .task) { set(.task) }
+                wide("Bulleted list", icon: "List", pressed: !state.isPage && state.kind == .bullet) { set(.bullet) }
             }
             // Position steps keep the sheet open: a block often moves more than one place.
             HStack(spacing: Tokens.space2) {
@@ -866,8 +876,32 @@ private struct TurnIntoSheet: View {
         dismiss()
     }
 
+    /// Page: the block becomes a page of this note (one block at a time).
+    private var pageSegment: some View {
+        let pressed = model.state.isPage
+        let single = model.state.count == 1
+        return Button {
+            Haptics.selection()
+            model.owner?.makePage()
+            dismiss()
+        } label: {
+            HStack(spacing: Tokens.space1) {
+                KoreIcon(name: "Note", size: 16)
+                Text("Page").font(.inter(15))
+            }
+            .foregroundStyle(Color(token: Tokens.text).opacity(pressed ? 1 : 0.8))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(pressed ? Color(token: Tokens.surfaceApp) : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!single)
+        .opacity(single ? 1 : 0.3)
+        .accessibilityAddTraits(pressed ? .isSelected : [])
+    }
+
     private func segment(_ title: String, _ kind: BlockKind, font: Font) -> some View {
-        let pressed = model.state.kind == kind
+        let pressed = !model.state.isPage && model.state.kind == kind
         return Button { set(kind) } label: {
             Text(title)
                 .font(font)
@@ -1001,16 +1035,17 @@ private struct BlockDateSheet: View {
 }
 
 /// Move to…: the block (with its children) leaves this note for the end of the picked one.
-private struct MoveBlockSheet: View {
-    let model: BlockSelectionModel
+struct MoveBlockSheet: View {
+    let notes: (String) -> [NoteSummary]
+    let pick: (NoteSummary) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     var body: some View {
         NavigationStack {
-            List(model.owner?.notes(matching: query) ?? []) { note in
+            List(notes(query)) { note in
                 Button {
-                    model.owner?.moveToNote(note)
+                    pick(note)
                     dismiss()
                 } label: {
                     HStack(spacing: Tokens.space3) {

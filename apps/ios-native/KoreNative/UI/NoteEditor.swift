@@ -22,6 +22,8 @@ struct NoteEditorScreen: View {
     @State private var chrome = NoteChromeModel()
     @State private var showAbout = false
     @State private var showVersions = false
+    /// The file's text while it carries conflict markers.
+    @State private var conflicted: String?
     /// An earlier version over the page (Kore Cloud's Versions).
     @State private var versionPreview: VersionPreview?
     @Environment(KoreCloudSync.self) private var cloud
@@ -61,6 +63,14 @@ struct NoteEditorScreen: View {
             .onAppear {
                 configureChrome()
             }
+            .task(id: "\(note.path)|\(store.revision)") {
+                let vault = store.vault, path = note.path
+                let found = await Task.detached(priority: .userInitiated) { () -> String? in
+                    guard let text = try? vault.read(path), ConflictMarkers.present(in: text) else { return nil }
+                    return text
+                }.value
+                if found != conflicted { conflicted = found }
+            }
             .task {
                 // After the page is on screen: the lists sorted by last
                 // opened redraw for it, and that work must not delay the note.
@@ -77,10 +87,34 @@ struct NoteEditorScreen: View {
             }
     }
 
+    /// A file that already holds git conflict markers (from the Mac or
+    /// another tool) opens as Tauri's protected view: both sides, and what
+    /// to keep. The editor would not round-trip the markers.
+    @ViewBuilder private var editorOrConflict: some View {
+        if let conflicted {
+            ConflictNoteView(text: conflicted, path: note.path) { resolved in
+                store.didSave(path: note.path, text: resolved)
+                withAnimation(.snappy) { self.conflicted = nil }
+            }
+            .environment(store)
+        } else {
+            NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
+                store.didSave(path: note.path, text: text)
+            }, onTitleSettled: { title in
+                // The page was left with a new title line: the file takes it.
+                let vault = store.vault, note = note
+                guard !NoteTemplates.isTemplate(note.path, in: vault),
+                      let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
+                          let folder = (note.path as NSString).deletingLastPathComponent
+                          return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
+                      }) else { return }
+                Task { _ = try? await store.rename(note, to: stem) }
+            })
+        }
+    }
+
     private var page: some View {
-        NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
-            store.didSave(path: note.path, text: text)
-        })
+        editorOrConflict
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
         // On-screen awareness: "summarize this", "share this" mean this note.
@@ -265,8 +299,14 @@ struct NoteEditor: UIViewRepresentable {
     /// shown, never written until the note is edited.
     var seed: (() -> String?)? = nil
     let onSaved: (String, Vault.SaveOutcome) -> Void
+    /// The note page was left with a changed title line (the words).
+    var onTitleSettled: ((String) -> Void)? = nil
 
-    func makeCoordinator() -> Coordinator { Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved) }
+    func makeCoordinator() -> Coordinator {
+        let c = Coordinator(path: path, vault: vault, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
+        c.onTitleSettled = onTitleSettled
+        return c
+    }
 
     func makeUIView(context: Context) -> NoteTextView {
         let view = NoteTextView(usingTextLayoutManager: true)
@@ -313,6 +353,7 @@ struct NoteEditor: UIViewRepresentable {
             }
             if let folder {
                 c.chrome.isPage = true
+                c.styler.hidesTagMembership = true
                 c.chrome.relayout = { [weak view] in
                     guard let view, view.window != nil else { return }
                     view.chromeChanged()
@@ -409,6 +450,10 @@ struct NoteEditor: UIViewRepresentable {
             MainActor.assumeIsolated { FocusMode.light(view, active: FocusMode.shared.active) }
         }
         c.blockDrag = BlockDrag(view: view) { [weak c] in c?.didMoveBlock() }
+        let tags = TagActionsMenu(view: view)
+        tags.open = { [weak c] tag in c?.openTagFromMenu(tag) }
+        tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
+        c.tagMenu = tags
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view else { return nil }
@@ -440,6 +485,8 @@ struct NoteEditor: UIViewRepresentable {
         c.holdLink = holdLink
         let ink = AgentInkMarks(view: view, path: path, vault: vault, styler: c.styler)
         c.inkMarks = ink
+        let live = AgentLiveMarks(view: view, path: path)
+        c.liveMarks = live
         // The away card in the day's header can grow or go: measure again.
         view.onChromeLaidOut = { [weak ink] in ink?.place() }
         DispatchQueue.main.async { [weak ink] in ink?.refresh() }
@@ -488,7 +535,9 @@ struct NoteEditor: UIViewRepresentable {
     static func dismantleUIView(_ view: NoteTextView, coordinator: Coordinator) {
         view.webEmbeds?.tearDown()
         coordinator.hideSlash()
+        coordinator.liveMarks?.disappeared()
         coordinator.flush()
+        coordinator.settleTitle()
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, PHPickerViewControllerDelegate {
@@ -532,12 +581,14 @@ struct NoteEditor: UIViewRepresentable {
         var linkLooks: LinkLookMenu?
         var holdLink: HoldLink?
         var inkMarks: AgentInkMarks?
+        var liveMarks: AgentLiveMarks?
         /// The YouTube preview playing in this note, if any.
         var player: InlinePlayer?
         /// Where the playing video's preview line was last found.
         private var playerLine = 0
 
         deinit {
+            CaretMemory.flush()
             player?.stop()
             if let sizeObserver { NotificationCenter.default.removeObserver(sizeObserver) }
         }
@@ -591,6 +642,22 @@ struct NoteEditor: UIViewRepresentable {
             self.onSaved = onSaved
         }
 
+        /// The note has opened once: later loads (a reload from disk) keep the caret.
+        private var arrived = false
+        /// The title line's words when the note opened, and what to do with
+        /// a different one when the page is left.
+        private var titleAtOpen: String?
+        var onTitleSettled: ((String) -> Void)?
+
+        /// The page is going away: a title line that changed names the file.
+        func settleTitle() {
+            guard let onTitleSettled, !retired, chrome.inlineName == nil, vault.naming.daily.date(of: path) == nil,
+                  let text = textView?.textStorage.string, let title = TitleRename.title(of: text),
+                  NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
+            // After the save in flight: the queue is serial.
+            io.async { DispatchQueue.main.async { onTitleSettled(title) } }
+        }
+
         func load() {
             guard let view = textView else { return }
             ScrollProbe.log("note_load \(path) offset=\(view.contentOffset.y)")
@@ -642,12 +709,25 @@ struct NoteEditor: UIViewRepresentable {
             } else if text != stored, seedText == nil {
                 // The seeded bullet: the caret waits inside it.
                 view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+            } else if !arrived, seedText == nil, !text.isEmpty {
+                // Back in a note: the caret where it was left, else the end of
+                // its title line (a daily note has none: it starts at the top).
+                let length = (text as NSString).length
+                if let saved = CaretMemory.saved(path) {
+                    view.selectedRange = CaretMemory.clamped(saved, to: length)
+                } else if chrome.inlineName == nil, let line = styler.titleLineRange(in: text as NSString) {
+                    view.selectedRange = NSRange(location: CaretMemory.titleEnd(of: line, in: text as NSString), length: 0)
+                }
+                moveCaret(to: view.selectedRange.location, in: view)
             }
+            if !arrived { titleAtOpen = TitleRename.title(of: text) }
+            arrived = true
             // First frame on screen: the next runloop turn, after layout and commit.
             DispatchQueue.main.async { [weak self] in
                 view.layoutIfNeeded()
                 Perf.shared.end("note_open")
                 self?.revealAnchor(in: view)
+                self?.liveMarks?.appeared()
             }
         }
 
@@ -701,6 +781,7 @@ struct NoteEditor: UIViewRepresentable {
             // Leaving the app saves what is typed now, not 400 ms later: the
             // system may suspend or kill it before the timer fires.
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                CaretMemory.flush()
                 guard let self, self.pendingSave != nil else { return }
                 let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
                 self.flush()
@@ -1032,6 +1113,7 @@ struct NoteEditor: UIViewRepresentable {
             updateSuggestions(in: textView)
             placeTitleLine()
             inkMarks?.textChanged()
+            liveMarks?.typed()
             scheduleSave()
         }
 
@@ -1043,6 +1125,14 @@ struct NoteEditor: UIViewRepresentable {
             let line = chrome.inlineName == nil ? styler.titleLineRange(in: view.textStorage.string as NSString) : nil
             if view.titleLine != line { view.titleLine = line }
             if chrome.fieldsBelowTitle != (line != nil) { chrome.fieldsBelowTitle = line != nil }
+            placeTitleIcon()
+        }
+
+        /// The note's icon sits in its own `#` title line when it has one,
+        /// above the text otherwise (Tauri's note-title-icon).
+        private func placeTitleIcon() {
+            guard let view = textView else { return }
+            styler.setTitleGlyph(chrome.fieldsBelowTitle ? chrome.appearance.glyph : nil, in: view.textStorage)
         }
 
         // MARK: Link suggestions
@@ -1583,6 +1673,43 @@ struct NoteEditor: UIViewRepresentable {
             fragment(at: point, in: view).flatMap { $0.fragment.linkCardURL(at: $0.point) }
         }
 
+        /// Cmd-Shift-J: Ask AI about the selected words.
+        private func askAIOnSelection(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            let range = view.selectedRange
+            guard range.length > 0, NSMaxRange(range) <= text.length, AskAI.available(text: text as String) else { Haptics.notify(.warning); return }
+            askAI(text.substring(with: range), range: range, in: view)
+        }
+
+        /// Cmd-Option-Return: folds the heading the caret is on or under.
+        private func foldHeadingAtCaret(in view: UITextView) {
+            let caret = view.selectedRange.location
+            let sections = HeadingFolds.sections(view.textStorage.string as NSString)
+                .filter { NSLocationInRange(caret, $0.line) || NSLocationInRange(caret, $0.body) || caret == NSMaxRange($0.body) && caret == view.textStorage.length }
+            guard let inner = sections.max(by: { $0.line.location < $1.line.location }) else { Haptics.notify(.warning); return }
+            toggleFold(inner.key, in: view)
+        }
+
+        /// Cmd-Shift-M: the branch at the caret (a heading with its section, a
+        /// list item with its children, else the block) to another note.
+        private func moveBranchOfCaret(in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            guard text.length > 0 else { return }
+            let location = min(view.selectedRange.location, text.length - 1)
+            let head = text.substring(with: text.lineRange(for: NSRange(location: location, length: 0)))
+            let range = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
+                ? BlockZoomPath.zoomRange(in: text, at: location)
+                : blockRange(at: location)
+            guard let range, range.length > 0 else { return }
+            view.endEditing(true)
+            let sheet = MoveBlockSheet(notes: { [weak self] in self?.notes(matching: $0) ?? [] }, pick: { [weak self] note in self?.moveBranch(range, to: note) })
+            let host = UIHostingController(rootView: sheet)
+            host.modalPresentationStyle = .pageSheet
+            var top = view.window?.rootViewController
+            while let presented = top?.presentedViewController { top = presented }
+            top?.present(host, animated: true)
+        }
+
         /// Folds or unfolds a heading's section, remembered for this note.
         private func toggleFold(_ key: String, in view: UITextView) {
             if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
@@ -1884,6 +2011,7 @@ struct NoteEditor: UIViewRepresentable {
                 Haptics.notify(.error)
                 return
             }
+            warnIfLarge((path as NSString).lastPathComponent, bytes: data.count)
             let text = view.textStorage.string as NSString
             let at = view.selectedRange.location
             let before = at > 0 ? text.character(at: at - 1) : 10
@@ -2167,6 +2295,7 @@ struct NoteEditor: UIViewRepresentable {
             let head = String(text[..<body.startIndex])
             guard head != chrome.head else { return }
             chrome.head = head
+            placeTitleIcon()
             styler.previewsAllowed = !NoteText.isPrivate(text)
             DispatchQueue.main.async { [weak self] in (self?.textView as? NoteTextView)?.chromeChanged() }
         }
@@ -2233,6 +2362,12 @@ struct NoteEditor: UIViewRepresentable {
             }
             switch command {
             case .tab, .shiftTab: return
+            case .askAI: askAIOnSelection(in: view); return
+            case .zoomIn: zoomBlock(at: view.selectedRange.location); return
+            case .zoomOut: zoomUp(); return
+            case .moveBranch: moveBranchOfCaret(in: view); return
+            case .foldHeading: foldHeadingAtCaret(in: view); return
+            case .makePage: makePage(at: view.selectedRange.location); return
             case .format(let kind): format(kind, in: view); return
             case .link: linkSelection(in: view); return
             case .heading(let level): setBlockPrefix(level == 0 ? "" : String(repeating: "#", count: level) + " ", in: view)
@@ -2605,6 +2740,7 @@ struct NoteEditor: UIViewRepresentable {
                 bar?.setActive(Set(tools.filter { $0.0.isApplied(in: text, selection: selected) }.map(\.1)))
             }
             guard textView.isFirstResponder else { return }
+            CaretMemory.remember(textView.selectedRange, for: path)
             // The caret never rests inside a hidden list marker.
             let selection = textView.selectedRange
             defer { lastSelection = textView.selectedRange }
@@ -2802,6 +2938,25 @@ struct NoteEditor: UIViewRepresentable {
             return NSRange(location: markerEnd - 3, length: 1)
         }
 
+        /// The line start of the bullet or numbered item whose marker `point` is on.
+        private func bulletMarker(at point: CGPoint, in view: UITextView) -> Int? {
+            guard let position = view.closestPosition(to: point) else { return nil }
+            let text = view.textStorage.string as NSString
+            guard text.length > 0 else { return nil }
+            let offset = view.offset(from: view.beginningOfDocument, to: position)
+            let line = text.lineRange(for: NSRange(location: min(offset, text.length - 1), length: 0))
+            let lineText = text.substring(with: line)
+            guard let m = lineText.range(of: #"^[ \t]*([-*+]|\d+\.) (?!\[[ xX]\] )"#, options: .regularExpression) else { return nil }
+            let indent = lineText.prefix { $0 == " " || $0 == "\t" }.count
+            let textStart = line.location + (String(lineText[m]) as NSString).length
+            guard let a = view.position(from: view.beginningOfDocument, offset: line.location + indent),
+                  let b = view.position(from: view.beginningOfDocument, offset: textStart) else { return nil }
+            let left = view.caretRect(for: a)
+            let right = view.caretRect(for: b)
+            guard abs(point.y - left.midY) < max(left.height, 20) / 2 + 6 else { return nil }
+            return point.x >= left.minX - 10 && point.x < max(right.minX, left.minX + 26) + 2 ? line.location : nil
+        }
+
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let view = textView else { return }
             let point = g.location(in: view)
@@ -2866,9 +3021,23 @@ struct NoteEditor: UIViewRepresentable {
                 return
             }
             if let tag = link(at: point, in: view, key: .koreTag) {
-                flush()
-                Haptics.selection()
-                IntentInbox.shared.tag = tag
+                // A daily note asks first (Tauri's tag actions menu); any
+                // other note goes straight to the tag.
+                if vault.naming.daily.date(of: path) != nil {
+                    Haptics.selection()
+                    let line = tagLine(at: point, in: view)
+                    tagMenu?.show(tag: tag, canConvert: line != nil, at: point)
+                    taggedLine = line
+                    return
+                }
+                openTag(tag)
+                return
+            }
+            if let start = bulletMarker(at: point, in: view) {
+                // A tap on a bullet or number zooms into the item (Tauri's
+                // tap-to-zoom; a to-do's box keeps ticking).
+                Haptics.impact(.light)
+                zoomBlock(at: start)
                 return
             }
             guard let box = checkbox(at: point, in: view) else { return }
@@ -2881,6 +3050,59 @@ struct NoteEditor: UIViewRepresentable {
                 Haptics.notify(.success)
             }
             scheduleSave()
+        }
+
+        // MARK: Tag actions
+
+        var tagMenu: TagActionsMenu?
+        /// The line the tag menu was opened on, without its newline.
+        private var taggedLine: NSRange?
+
+        func openTagFromMenu(_ tag: String) { openTag(tag) }
+        func convertTaggedLineFromMenu(_ tag: String) { convertTaggedLine(tag) }
+
+        private func openTag(_ tag: String) {
+            flush()
+            Haptics.selection()
+            IntentInbox.shared.tag = tag
+        }
+
+        private func tagLine(at point: CGPoint, in view: UITextView) -> NSRange? {
+            guard let position = view.closestPosition(to: point) else { return nil }
+            let text = view.textStorage.string as NSString
+            guard text.length > 0 else { return nil }
+            let offset = min(view.offset(from: view.beginningOfDocument, to: position), text.length - 1)
+            var line = text.lineRange(for: NSRange(location: offset, length: 0))
+            while line.length > 0, text.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
+            return line
+        }
+
+        /// "Turn this line into a #tag note": the line's words name a new
+        /// note that carries the tag; the line becomes a link to it and keeps
+        /// the tag, so the day stays in the collection. Then the note opens.
+        private func convertTaggedLine(_ tag: String) {
+            guard let view = textView, let line = taggedLine, NSMaxRange(line) <= view.textStorage.length else { return }
+            let text = view.textStorage.string as NSString
+            let converted = TagLineConversion.convert(line: text.substring(with: line), tag: tag)
+            guard let created = try? vault.createLinkedNote(titled: converted.title) else {
+                Haptics.notify(.error)
+                return
+            }
+            // The tag lives in the new note's Type field, never as a body line.
+            if let source = try? vault.read(created) {
+                let tagged = NoteText.settingProperty(source, key: "tags", value: .list([tag]))
+                try? tagged.write(to: vault.url(for: created), atomically: true, encoding: .utf8)
+            }
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: created)
+            // A name already taken got a numbered file: the link names the file.
+            let stem = ((created as NSString).lastPathComponent as NSString).deletingPathExtension
+            let free = stem == Vault.slug(converted.title) || stem == Vault.titleStem(converted.title)
+            let target = free ? converted.title : stem
+            let replacement = free ? converted.replacement : converted.replacement.replacingOccurrences(of: "[[\(converted.title)]]", with: "[[\(stem)|\(converted.title)]]")
+            view.edit(line, replacement)
+            Haptics.notify(.success)
+            flush()
+            onOpenLink(target)
         }
 
         // MARK: Ask AI
@@ -3128,6 +3350,11 @@ extension NoteEditor.Coordinator: BlockEditing {
         apply(action)
         let text = view.textStorage.string as NSString
         return text.lineRange(for: NSRange(location: min(view.selectedRange.location, max(0, text.length - 1)), length: 0)).location
+    }
+
+    func makePage(at location: Int) {
+        guard let view = textView else { return }
+        togglePage(in: view, at: location)
     }
 
     func blocksEdited() {

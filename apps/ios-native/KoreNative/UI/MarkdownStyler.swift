@@ -39,6 +39,73 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// Where embedded pictures come from; nil draws embeds as their syntax.
     var images: EditorImages?
+    /// The Type field above shows the note's tags as chips, so a leading or
+    /// trailing paragraph of only `#tags` collapses (Tauri's
+    /// tag-membership-paragraph). Set where the fields are drawn.
+    var hidesTagMembership = false
+    /// Those paragraphs in the text now; open while the caret is in one.
+    private var membership: [NSRange] = []
+    /// The text holds only these tags, as `#a #b`: the membership line.
+    static func isTagOnly(_ paragraph: String) -> Bool {
+        // Kore's tag: `#` after the start or a space, then a letter first.
+        let ns = paragraph as NSString
+        let all = NSRange(location: 0, length: ns.length)
+        guard membershipTag.firstMatch(in: paragraph, range: all) != nil else { return false }
+        return membershipTag.stringByReplacingMatches(in: paragraph, range: all, withTemplate: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private static let membershipTag = try! NSRegularExpression(pattern: #"(^|\s)#\p{L}[\p{L}\p{N}/_-]*"#)
+
+    /// The paragraph under the title (or the first one with no title) and
+    /// the last one: the only two places a membership line can sit.
+    func membershipCandidates(_ text: NSString) -> [NSRange] {
+        func blank(_ line: NSRange) -> Bool {
+            text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        func paragraph(from start: Int) -> NSRange? {
+            var location = start
+            while location < text.length {
+                let line = text.lineRange(for: NSRange(location: location, length: 0))
+                if !blank(line) { break }
+                location = NSMaxRange(line)
+            }
+            guard location < text.length else { return nil }
+            var end = location
+            while end < text.length {
+                let line = text.lineRange(for: NSRange(location: end, length: 0))
+                if blank(line) { break }
+                end = NSMaxRange(line)
+            }
+            return NSRange(location: location, length: end - location)
+        }
+        var found: [NSRange] = []
+        let from = blocks.frontmatter.map { NSMaxRange($0) } ?? 0
+        guard from < text.length else { return [] }
+        let afterTitle = titleLineRange(in: text).map { NSMaxRange($0) } ?? from
+        if let lead = paragraph(from: afterTitle) { found.append(lead) }
+        var end = text.length
+        while end > from {
+            let line = text.lineRange(for: NSRange(location: end - 1, length: 0))
+            if !blank(line) { break }
+            end = line.location
+        }
+        if end > from {
+            var start = end
+            while start > from {
+                let line = text.lineRange(for: NSRange(location: start - 1, length: 0))
+                if blank(line) { break }
+                start = line.location
+            }
+            let last = NSRange(location: start, length: end - start)
+            if last != found.first { found.append(last) }
+        }
+        return found.filter { range in
+            range.location >= from
+                && !blocks.fences.contains { NSIntersectionRange($0, range).length > 0 }
+                && !blocks.widgets.contains { NSIntersectionRange($0.range, range).length > 0 }
+        }
+    }
+
     /// The headings folded in this note, by `HeadingFolds.key`: their
     /// sections fold away behind the chevron (Tauri's heading-fold plugin).
     var folded: Set<String> = []
@@ -259,6 +326,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// key (80 ms a key on a long note).
     private(set) var titleRoom: CGFloat = 0
 
+    /// The note's icon, drawn at the start of its `#` title line, left of
+    /// the title text (Tauri's note-title-icon); nil when the note has none
+    /// or its title is not the text's own line.
+    private(set) var titleGlyph: String?
+
+    func setTitleGlyph(_ glyph: String?, in storage: NSTextStorage) {
+        guard glyph != titleGlyph else { return }
+        titleGlyph = glyph
+        guard let line = titleLineRange(in: storage.string as NSString) else { return }
+        storage.beginEditing()
+        style(storage, in: line)
+        storage.endEditing()
+    }
+
     func setTitleRoom(_ height: CGFloat, in storage: NSTextStorage) {
         guard height != titleRoom else { return }
         titleRoom = height
@@ -343,6 +424,17 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     private func style(_ storage: NSTextStorage, in range: NSRange) {
         let text = storage.string as NSString
         guard text.length > 0, range.length > 0 else { return }
+        guard hidesTagMembership else { membership = []; styleRange(storage, in: range); return }
+        let candidates = membershipCandidates(text)
+        membership = candidates.filter { Self.isTagOnly(text.substring(with: $0)) }
+        styleRange(storage, in: range)
+        // An edit can make a paragraph the first or last one, or stop it
+        // being so: those two are always looked at again.
+        for extra in candidates where NSIntersectionRange(extra, range).length == 0 { styleRange(storage, in: extra) }
+    }
+
+    private func styleRange(_ storage: NSTextStorage, in range: NSRange) {
+        let text = storage.string as NSString
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
@@ -363,6 +455,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 storage.addAttributes(Self.hidden, range: line)
                 storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
             } else if hiddenBodies.contains(where: { NSLocationInRange(line.location, $0) }) {
+                collapse(storage, line)
+            } else if let tags = membership.first(where: { NSLocationInRange(line.location, $0) }),
+                      !(caret.map { $0 >= tags.location && $0 <= NSMaxRange(tags) } ?? false) {
                 collapse(storage, line)
             } else if let widget = blocks.widgets.first(where: { NSIntersectionRange($0.range, line).length > 0 }), styleWidget(storage, text, line, widget) {
                 // A card stands for this fence or page.
@@ -706,6 +801,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             p.paragraphSpacingBefore = title ? 0 : (1.25 * size).rounded()
             p.paragraphSpacing = title && level == 1 && titleRoom > 0 ? titleRoom : (0.4 * size).rounded()
             p.lineHeightMultiple = (level == 1 ? 1.2 : 1.25) * size / Tokens.prose(size, weight).lineHeight
+            var icon: TitleIcon?
+            if title, level == 1, let titleGlyph {
+                icon = TitleIcon(glyph: titleGlyph, size: size)
+                p.firstLineHeadIndent = icon!.room
+            }
+            if let icon { s.addAttribute(.koreTitleIcon, value: icon, range: line) }
             s.addAttributes([
                 .font: Tokens.prose(size, weight),
                 .kern: (level == 1 ? -0.02 : Tokens.trackingSnug) * size,
@@ -1316,7 +1417,22 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         } else if let embed = EmbedSyntax.noteEmbed(lineText) {
             block = EmbedBlock(.note(embeds.note(embed), target: embed.target, heading: embed.heading), width: contentWidth)
         } else if let file = EmbedSyntax.fileEmbed(lineText) {
-            block = EmbedBlock(.file((file as NSString).lastPathComponent), width: contentWidth)
+            let name = (file as NSString).lastPathComponent
+            switch VaultMedia.kind(file) {
+            case .video?, .audio?:
+                let video = VaultMedia.kind(file) == .video
+                let key = "m:\(file)"
+                if let url = images?.fileURL(file) {
+                    let height = video ? (embeds.height(key) ?? (contentWidth * 9 / 16).rounded()) : MediaCard.audioHeight
+                    block = EmbedBlock(.web(WebSpec(key: key, source: .media(url, video: video, title: name), height: height)), width: contentWidth)
+                } else {
+                    block = EmbedBlock(.file(name), width: contentWidth)
+                }
+            case .pdf?:
+                block = EmbedBlock(.pdf(title: VaultMedia.pdfName(file), file: file, stage: images?.pdfUndrawable(file) != true), width: contentWidth)
+            case nil:
+                block = EmbedBlock(.file(name), width: contentWidth)
+            }
         } else if let frame = EmbedSyntax.iframe(lineText) {
             let key = "i:\(frame.url)"
             let host = URL(string: frame.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? frame.url
@@ -1490,6 +1606,7 @@ extension NSAttributedString.Key {
     static let koreFold = NSAttributedString.Key("app.kore.fold")
     /// On an X post's byline, away from the caret: the byline drawn instead of its text.
     static let koreByline = NSAttributedString.Key("app.kore.byline")
+    static let koreTitleIcon = NSAttributedString.Key("app.kore.titleicon")
     /// On a `#tag`: the tag without its `#`.
     static let koreTag = NSAttributedString.Key("app.kore.tag")
     /// On a paragraph with `[[YYYY-MM-DD]]` links: the chips drawn for them.
@@ -1635,7 +1752,8 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let block = first[.koreBlock] as? EmbedBlock
             let fold = first[.koreFold] as? FoldMark
             let byline = first[.koreByline] as? XByline
-            if marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
+            let titleIcon = first[.koreTitleIcon] as? TitleIcon
+            if titleIcon != nil || marker != nil || images != nil || card != nil || linkCard != nil || chips != nil || block != nil || fold != nil || byline != nil {
                 let fragment = MarkerFragment(textElement: textElement, range: range)
                 fragment.marker = marker
                 fragment.images = images
@@ -1645,6 +1763,7 @@ final class EditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 fragment.chips = chips
                 fragment.fold = fold
                 fragment.byline = byline
+                fragment.titleIcon = titleIcon
                 fragment.host = host
                 return fragment
             }
@@ -1667,6 +1786,7 @@ final class MarkerFragment: NSTextLayoutFragment {
     var chips: DateChips?
     var fold: FoldMark?
     var byline: XByline?
+    var titleIcon: TitleIcon?
     weak var host: UITextView?
 
     private static let box: CGFloat = 17
@@ -1831,6 +1951,14 @@ final class MarkerFragment: NSTextLayoutFragment {
             UIGraphicsPopContext()
         }
         super.draw(at: point, in: context)
+        if let titleIcon, let line = textLineFragments.first {
+            UIGraphicsPushContext(context)
+            let bounds = line.typographicBounds
+            let size = titleIcon.glyphSize
+            NSAttributedString(string: titleIcon.glyph, attributes: [.font: UIFont.systemFont(ofSize: titleIcon.size * 0.85)])
+                .draw(at: CGPoint(x: point.x + bounds.minX, y: point.y + bounds.midY - size.height / 2))
+            UIGraphicsPopContext()
+        }
         if let byline, let line = textLineFragments.first {
             UIGraphicsPushContext(context)
             let bounds = line.typographicBounds
@@ -1860,7 +1988,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         }
         if let block, let frame = blockFrame {
             UIGraphicsPushContext(context)
-            block.draw(at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), traits: host?.traitCollection ?? UITraitCollection.current)
+            block.draw(at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), images: (host as? NoteTextView)?.images, traits: host?.traitCollection ?? UITraitCollection.current)
             UIGraphicsPopContext()
         }
         if chips != nil {
@@ -2052,3 +2180,20 @@ final class LazyWalks {
     var found: [Int: Item?] = [:]
 }
 
+
+
+/// The note icon at the start of the title line: the glyph and the room its
+/// line keeps for it.
+final class TitleIcon: NSObject {
+    let glyph: String
+    let size: CGFloat
+
+    init(glyph: String, size: CGFloat) {
+        self.glyph = glyph
+        self.size = size
+    }
+
+    var glyphSize: CGSize { NSAttributedString(string: glyph, attributes: [.font: UIFont.systemFont(ofSize: size * 0.85)]).size() }
+    /// The glyph's width and a gap, as the line's first-line indent.
+    var room: CGFloat { ceil(glyphSize.width) + Tokens.space2 }
+}

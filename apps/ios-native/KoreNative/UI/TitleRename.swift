@@ -1,0 +1,32 @@
+import Foundation
+
+/// A note whose `# ` title line was edited takes the title for its file name
+/// when it is left, and the links to it follow (Tauri's settled-title rename:
+/// title-rename.ts, use-inline-title-rename.ts). A fresh note still named
+/// "Untitled" is the same case, its first title.
+enum TitleRename {
+    /// The words of the note's `# ` title line, as the page names it; nil without one.
+    static func title(of text: String) -> String? {
+        let body = NoteText.splitFrontmatter(text).1
+        guard let line = body.split(separator: "\n", omittingEmptySubsequences: true)
+            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        let first = line.trimmingCharacters(in: .whitespaces)
+        guard first == "#" || first.hasPrefix("# ") else { return nil }
+        let words = NoteNaming.display(String(first.dropFirst())).trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? nil : words
+    }
+
+    /// The file name for `title`, by the vault's rule: a slug, or the title
+    /// itself in a vault that names files after titles. Nil when the file
+    /// already has it. A name another file has gets `-2` (` 2`), as new notes do.
+    static func stem(for title: String, currentStem: String, byFileName: Bool, taken: (String) -> Bool) -> String? {
+        let wanted = byFileName ? Vault.titleStem(title) : Vault.slug(title)
+        guard NoteNaming.fold(wanted) != NoteNaming.fold(currentStem) else { return nil }
+        var stem = wanted, n = 2
+        while taken(stem) {
+            stem = byFileName ? "\(wanted) \(n)" : "\(wanted)-\(n)"
+            n += 1
+        }
+        return stem
+    }
+}

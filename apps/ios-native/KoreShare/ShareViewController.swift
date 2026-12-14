@@ -45,6 +45,8 @@ final class ShareModel {
     enum Status: Equatable { case loading, ready, saving, saved, failed(String) }
 
     var content: Content?
+    /// What Safari's script read from the page (selection, description).
+    var page: SharedPage?
     var thought = ""
     var status = Status.loading
     /// Files shared beyond `SharedFile.maxFiles`.
@@ -111,6 +113,9 @@ final class ShareModel {
         let pageTitle = items.lazy.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }
             .map(Self.oneLine).first { !$0.isEmpty }
 
+        // Safari's script hands over the page's title, selection and description.
+        page = await Self.sharedPage(providers)
+
         // Photos and files, unless the share is really a web page that
         // carries a preview image: a link is what the user meant then.
         let isWebPage = providers.contains { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) && !$0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
@@ -122,6 +127,8 @@ final class ShareModel {
         filesLeftOut = max(0, fileProviders.count - SharedFile.maxFiles)
         if !files.isEmpty {
             content = .files(files)
+        } else if let page {
+            content = .link(page.url, title: page.title.isEmpty ? pageTitle ?? page.url.host() ?? page.url.absoluteString : Self.oneLine(page.title))
         } else if let url = await Self.firstURL(providers) {
             content = .link(url, title: pageTitle ?? url.host() ?? url.absoluteString)
         } else if let text = await Self.firstText(providers) {
@@ -135,12 +142,22 @@ final class ShareModel {
         notes = await list.value
         destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
         if destination == .new { newTitle = suggestedTitle }
-        if case .link(let url, _) = content { look = ShareLook.remembered(for: .of(url)) }
+        if case .link(let url, _) = content { look = ShareLook.remembered(for: .of(url), quoting: page?.quotable != nil) }
         if content != nil {
             status = .ready
         } else {
             status = .failed(fileProviders.isEmpty ? "Kore can't save this kind of item." : "Kore can't save files over 100 MB.")
         }
+    }
+
+    private static func sharedPage(_ providers: [NSItemProvider]) async -> SharedPage? {
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
+            let item: NSSecureCoding? = await withCheckedContinuation { done in
+                provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in done.resume(returning: item) }
+            }
+            if let page = SharedPage.parse(item) { return page }
+        }
+        return nil
     }
 
     private static func firstURL(_ providers: [NSItemProvider]) async -> URL? {
@@ -197,12 +214,13 @@ final class ShareModel {
         let thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
         let destination = destination
         let look = look
+        let quote = page?.quotable
         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let vault = Vault.resolve()
         Task.detached(priority: .userInitiated) {
             let outcome: Status
             do {
-                for path in try Self.write(content, look: look, thought: thought, to: destination, newTitle: title, in: vault) { VaultChangeSignal.post(path) }
+                for path in try Self.write(content, look: look, thought: thought, quote: quote, to: destination, newTitle: title, in: vault) { VaultChangeSignal.post(path) }
                 WidgetCenter.shared.reloadAllTimelines()
                 outcome = .saved
             } catch {
@@ -226,7 +244,7 @@ final class ShareModel {
     }
 
     /// Writes the share where it goes; returns the paths it changed.
-    nonisolated private static func write(_ content: Content, look: ShareLook, thought: String, to destination: ShareDestination, newTitle: String, in vault: Vault) throws -> [String] {
+    nonisolated private static func write(_ content: Content, look: ShareLook, thought: String, quote: String?, to destination: ShareDestination, newTitle: String, in vault: Vault) throws -> [String] {
         let today = vault.todayPath()
         let path: String
         switch destination {
@@ -242,7 +260,7 @@ final class ShareModel {
             let label = oneLine(title).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
             // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
             let address = link.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-            let line = look.markdown(address: address, label: label, thought: thought)
+            let line = look.markdown(address: address, label: label, thought: thought, quote: quote)
             text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
         case .text(let words):
             let lines = words.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)

@@ -568,7 +568,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Shell | Double-tap Daily tab: jump to today and focus today's editor with caret at end (capture gesture) | mobile-shell.tsx:129 | present (0.3.17) | reselect only pops the stack; no double-tap handling (grep: none in App/ or Shell.swift) | medium |
 | Shell | Double-tap Notes tab: open All notes with the search field focused | mobile-shell.tsx:116 | present (0.3.17) | no double-tap handler | low |
 | Shell | Double-tap Tasks tab: focus the search field | mobile-shell.tsx:125 | present (0.3.17) | no double-tap handler | low |
-| Shell | Hold Daily tab: menu "Recent days" (Today, Yesterday, 4 more calendar days) | tab-hold-menu.tsx:85 | different |  | low |
+| Shell | Hold Daily tab: menu "Recent days" (Today, Yesterday, 4 more calendar days) | tab-hold-menu.tsx:85 | present | N/App/KoreNativeApp.swift quickItems: Today, Yesterday, 4 more days, "Monday, December 14" as Tauri mdy | low |
 | Shell | Hold Notes tab: "Recently opened" notes (this phone's open history), "No notes opened yet" empty row | tab-hold-menu.tsx:113 | present (0.3.19) | the notes opened on this phone, with a disabled "No notes opened yet" row | medium |
 | Shell | Hold Chat button: "Recent chats" (6), opens that conversation | tab-hold-menu.tsx:150 | present | Shell.swift recentChats Menu (5 chats, loadRecentChats) | low |
 | Shell | Tasks tab has no hold menu | mobile-tab-bar.tsx:138 | present | quickItems(.tasks) returns [] | low |
@@ -719,7 +719,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Settings: Appearance | Accent swatches (16 presets, custom is desktop-only) | settings-appearance-group.tsx:107 | present | Settings.swift swatch (AccentChoice 16) | medium |
 | Settings: Appearance | Text size (Small/Medium/Large), Font (Sans/Serif/System/Mono), Line spacing, Corners | settings-appearance-group.tsx:113-136 | different | Label text sizes | low |
 | Settings: Appearance | Haptic feedback switch | settings-appearance-group.tsx:137 | present | Settings.swift:560 | low |
-| Settings: Appearance | Settings stored in the shared settings document (same keys as Mac) | components/settings (useSettings) | different | Store in shared settings document | low |
+| Settings: Appearance | Settings stored in the shared settings document (same keys as Mac) | components/settings (useSettings) | n/a | Tauri keeps settings.json per device in app config (src-tauri/src/settings.rs:24), not shared; native UserDefaults is the same scope | low |
 | Settings: Writing | Editor switches: Smooth caret, Start with a bullet, Bullet after a heading | screens/settings.tsx:285-301 | present | Settings.swift WritingPage | low |
 | Settings: Writing | Daily notes: Folder and File name rows open a sheet, source footer + "Today: ..." | settings-daily-notes-group.tsx:19-25 | present | Settings.swift DailyNotesGroup / DailyNotesSheet | medium |
 | Settings: Writing | Daily sheet: validation warning, Save, "Use what Kore finds" | settings-daily-notes-group.tsx:63-95 | present | Settings.swift DailyNotesSheet | medium |
@@ -828,7 +828,7 @@ Method notes:
 | Editor: constructs | Callouts `> [!note]` as a tinted card with the kind's icon and title, all kinds | `D/editor/callout-plugin.ts:1`, `D/editor/use-callout-slash-items.ts:29` | present | `N/UI/MarkdownStyler.swift:466-510`, `N/UI/EditorSyntax.swift:112` | medium |
 | Editor: constructs | Callout fold marker `[!note]-` / `+` collapses or opens the callout body (state kept per callout) | `D/editor/callout-plugin.ts:1` (collapsed state) | present (0.3.19) | `-` starts folded, `+` open, tap the chevron (`HeadingFolds.callouts`) | low |
 | Editor: constructs | Fenced code blocks as a mono card, content protected from list and paste rules | Meowdown | present | `N/UI/MarkdownStyler.swift:332-390`, paste guard `N/UI/NoteEditor.swift:1672` | medium |
-| Editor: constructs | Per-language syntax colouring in code blocks | Meowdown (not verifiable locally) | missing | Per-language highlighting in code blocks | low |
+| Editor: constructs | Per-language syntax colouring in code blocks | Meowdown (not verifiable locally) | present | N/UI/CodeHighlight.swift: keywords, strings, comments, numbers by the fence language (0.3.20) | low |
 | Editor: constructs | GFM tables drawn as a grid card (header row, aligned columns, separator row folded) | Meowdown table | present | `N/UI/MarkdownStyler.swift:511-600` | medium |
 | Editor: constructs | Table editing: add or remove rows and columns, move between cells | Meowdown table (controls not verifiable locally) | present | UI/TableEdit.swift:7-70 add row above/below, column left/right, delete row/column; menu NoteEditor.swift:2871,2900 | medium |
 | Editor: constructs | Wiki links `[[Note\|alias]]` styled as links, tap opens the note | `D/editor/use-wiki-link-navigation.ts:17` | present | `N/UI/MarkdownStyler.swift:940`, `N/UI/NoteEditor.swift:2640-2700` | high |
@@ -890,7 +890,7 @@ Method notes:
 | Editor: input | `[[` suggestions: ranked notes with type icon, `Type · Folder` second line | `D/editor/use-editor-autocomplete.tsx:18`, `D/editor/note-picker-row.tsx` | present | `N/UI/NoteEditor.swift:986-1015`, `N/UI/NotePickerRows.swift`, aliases in `N/Vault/VaultStore.swift:441-451` | high |
 | Editor: input | `[[` "Create "title"" row when nothing matches | `D/editor/use-editor-autocomplete.tsx:132` | present | `N/UI/NoteEditor.swift:996-1000` | medium |
 | Editor: input | `[[` accepts date phrases ("tomorrow", "next friday") as daily-note links | `D/editor/wiki-autocomplete-entries.ts:58` | present (0.3.18) | `DateSuggestions` | medium |
-| Editor: input | `[[` offers Apple Contacts, creating a person note from the address book | `D/editor/use-editor-autocomplete.tsx:9`, `D/editor/wiki-autocomplete-entries.ts:11` | missing | Contacts-backed wiki autocomplete | low |
+| Editor: input | `[[` offers Apple Contacts, creating a person note from the address book | `D/editor/use-editor-autocomplete.tsx:9`, `D/editor/wiki-autocomplete-entries.ts:11` | present | N/UI/ContactSuggestions.swift + NoteEditor completeWithContact; switch in Connected apps, off by default as Tauri (0.3.20) | low |
 | Editor: input | `[[` picks the shortest unique link when two notes share a name | `D/editor/use-editor-autocomplete.tsx:63` | present | `N/UI/NoteEditor.swift:1067-1080` | low |
 | Editor: input | `#tag` suggestions, most used first | `D/editor/use-editor-autocomplete.tsx:17` | present | `N/UI/NoteEditor.swift:972-985,1003-1007` | medium |
 | Editor: input | `@` note mention autocomplete | `D/hooks/use-note-mention-autocomplete.ts` | present | `N/UI/NoteEditor.swift:1026-1052` | low |

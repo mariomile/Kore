@@ -28,6 +28,7 @@ struct NotePage: View {
                   onText: { text in
                       session.livePath = path
                       session.liveText = text
+                      session.liveHandle = handle
                       let opens = NotePage.opensWithHeading(text)
                       if opens != opensWithTitle { opensWithTitle = opens }
                       let look = NoteAppearance(text)

@@ -99,6 +99,8 @@ final class MacSession {
     /// The open page's text as typed, for the inspector (outline, words).
     var liveText = ""
     var livePath = ""
+    /// The open note's editor, so the rail's property edits go through it.
+    @ObservationIgnored weak var liveHandle: EditorHandle?
     /// An earlier Kore Cloud version picked in the rail's Versions, shown in its note's page.
     var versionPreview: VersionPreview?
     /// Incoming backlinks and On this day start folded each session; opened

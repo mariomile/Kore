@@ -100,6 +100,8 @@ final class MacSession {
     var showsMonth = false
     /// The row picked on a notes table, read in the rail's preview.
     var previewPath: String?
+    /// The page whose rail is a conversation about it (AskSubject.key).
+    var askingOn: String?
     /// The open page's text as typed, for the inspector (outline, words).
     var liveText = ""
     var livePath = ""

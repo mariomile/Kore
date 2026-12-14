@@ -74,6 +74,17 @@ extension MacSession {
             try? await Task.sleep(for: .milliseconds(1800))
             if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-month.png")) }
             showsMonth = false
+            if let note, let store, let subject = AskSubject.note(note, store: store) {
+                // "Ask about this note" in the rail, one question answered.
+                go(.note(note))
+                subject.start(chat)
+                askingOn = subject.key
+                chat.send("Summarize this note", vault: store.vault) { _ in }
+                try? await Task.sleep(for: .seconds(5))
+                if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
+                askingOn = nil
+                chat.newChat()
+            }
             if VersionsDemo.on, let note, let store {
                 // Kore Cloud's Versions in the rail, one of them open in the page; then Recently deleted.
                 go(.note(note))

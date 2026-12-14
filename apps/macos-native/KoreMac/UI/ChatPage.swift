@@ -109,8 +109,6 @@ struct ChatMessages: View {
 struct ChatComposer: View {
     let chat: ChatController
     var placeholder = "Ask Kore anything, @ for context"
-    /// Said before every question (a folder's "Ask about" names itself here).
-    var preface = ""
     @Environment(VaultStore.self) private var store
     @State private var draft = ""
     @State private var picking = false
@@ -208,7 +206,7 @@ struct ChatComposer: View {
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !chat.attached.isEmpty else { return }
         draft = ""
-        chat.send(preface.isEmpty || words.isEmpty ? words : preface + words, vault: store.vault) { store.noteChangedOnDisk($0) }
+        chat.send(words, vault: store.vault) { store.noteChangedOnDisk($0) }
     }
 }
 

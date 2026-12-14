@@ -56,7 +56,7 @@ struct TypedNoteHeader: View {
                 FlowLayout(spacing: 6) {
                     ForEach(Array(types.enumerated()), id: \.element.id) { index, type in
                         Text("# \(type.name.lowercased())")
-                            .font(.inter(13, .medium))
+                            .font(.kore(.secondary, .medium))
                             .foregroundStyle(Color(token: Tokens.text))
                             .lineLimit(1)
                             .padding(.horizontal, 10)
@@ -86,7 +86,7 @@ struct TypedNoteHeader: View {
                 Circle().fill(Color(token: Tokens.optionDot(color))).frame(width: 6, height: 6)
                 Text(item.text).lineLimit(1)
             }
-            .font(.inter(13, .medium))
+            .font(.kore(.secondary, .medium))
             .foregroundStyle(Color(token: Tokens.optionInk(color)))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -96,7 +96,7 @@ struct TypedNoteHeader: View {
             OptionBadge(option: item.text, colors: item.colors).frame(maxWidth: 160, alignment: .leading)
         default:
             Text(item.text)
-                .font(.inter(13))
+                .font(.kore(.secondary))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)
                 .frame(maxWidth: 144, alignment: .leading)
@@ -139,7 +139,7 @@ struct TypedNoteHeader: View {
                             Text("#").foregroundStyle(Color(token: Tokens.textMuted))
                             Text(tag).lineLimit(1)
                         }
-                        .font(.inter(15, .medium))
+                        .font(.kore(.control, .medium))
                         .foregroundStyle(Color(token: Tokens.textSecondary))
                         .padding(.horizontal, Tokens.space3)
                         .frame(minHeight: 36)
@@ -216,7 +216,7 @@ struct TypedNoteHeader: View {
         return HStack(spacing: Tokens.space2) {
             KoreIcon(name: type.symbol ?? "Sym-widget", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
             Text(type.summary ?? "A \(type.name.lowercased()).")
-                .font(.inter(14))
+                .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)
             Spacer(minLength: Tokens.space1)
@@ -228,7 +228,7 @@ struct TypedNoteHeader: View {
                     KoreIcon(name: "FolderMove", size: 16)
                     Text("Move to \(name)").lineLimit(1)
                 }
-                .font(.inter(15, .medium))
+                .font(.kore(.control, .medium))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.horizontal, Tokens.space3)
                 .frame(minHeight: 36)
@@ -249,7 +249,7 @@ struct TypedNoteHeader: View {
             KoreIcon(name: "Lock", size: 14).foregroundStyle(Color(token: Tokens.textSecondary))
             Text("Private").foregroundStyle(Color(token: Tokens.text))
         }
-        .font(.inter(13, .medium))
+        .font(.kore(.secondary, .medium))
         .padding(.horizontal, Tokens.space3)
         .frame(minHeight: 32)
         .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
@@ -289,7 +289,7 @@ struct TypedFieldsCard: View {
                             KoreIcon(name: type.symbol ?? "Sym-widget", size: 14)
                             Text(type.name)
                         }
-                        .font(.inter(13, .medium))
+                        .font(.kore(.secondary, .medium))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                         .padding(.top, index == 0 ? 0 : Tokens.space3)
                         .padding(.bottom, Tokens.space1)
@@ -337,7 +337,7 @@ struct TypedFieldsCard: View {
                     KoreIcon(name: field.icon, size: 16)
                     Text(field.name).lineLimit(1)
                 }
-                .font(.inter(15))
+                .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .frame(width: NoteFieldList.labelWidth, height: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -360,7 +360,7 @@ struct TypedFieldsCard: View {
                 KoreIcon(name: icon, size: 16).rotationEffect(.degrees(turned ? 90 : 0))
                 Text(title)
             }
-            .font(.inter(14, .medium))
+            .font(.kore(.control, .medium))
             .foregroundStyle(Color(token: Tokens.textMuted))
             .padding(.horizontal, Tokens.space2)
             .frame(minHeight: 44)
@@ -400,11 +400,11 @@ struct TypePickerSheet: View {
                         dismiss()
                     } label: {
                         HStack(spacing: Tokens.space3) {
-                            PlaceIcon(symbol: type.symbol ?? "Sym-widget", glyph: type.glyph, size: 36)
+                            KoreGlyph(name: type.symbol ?? "Sym-widget")
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(type.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text(type.name).font(.kore(.row, .medium)).foregroundStyle(Color(token: Tokens.text))
                                 Text("\(type.properties.count) fields" + (type.homeFolder.map { " · in \($0)" } ?? ""))
-                                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
                             }
                             Spacer()
                             if has { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }

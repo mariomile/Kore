@@ -7,6 +7,20 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.21 (2026-12-14)
+
+### New
+- Kore Native now follows Kore's design system screen by screen: one set of colours, type sizes, spacing and corners, read from the same token files as the Mac.
+- Notes home: rows show a plain icon instead of a grey tile, text lines up on one edge, and the Pinned and Types labels carry their count and Edit.
+- Notes, Folders and Types switch with a plain segmented control; All notes and a folder open with a back button and the title on the left, with the count beside it.
+- Note rows: a lighter date, and type chips in neutral grey so only tags carry the accent.
+- Sort and Filter sheets fit their content, keep a close or done button in the corner, and mark the choice with a check instead of a coloured row.
+- Tasks: date chips are filled pills, group labels line up with the task text, and the task sheet uses cards with 44 pt rows. Only overdue dates are red.
+- Settings: titles sit on the left, search is a button in the header, and the rows are plain icons in cards. Appearance uses one segmented control for text size, font, spacing and corners.
+- Sync, AI, Agents and Connected apps: logos and icons share one column, active choices show a check, and only Delete is red.
+- Note page and Daily: titles are semibold, the Daily header sits on the 16 pt margin, and backlinks drop the grey disc.
+- Chat: the empty state shows the Kore mark without a tile, and the composer sits on the 16 pt margin.
+
 ## 0.3.20 (2026-12-14)
 
 ### New

@@ -14,19 +14,13 @@ private struct PageRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Tokens.space2) {
-                Text(label).font(.inter(16, .medium)).foregroundStyle(Color(token: disabled ? Tokens.textMuted : Tokens.text))
-                Spacer(minLength: Tokens.space2)
-                Text(detail).font(.inter(14, .medium)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
-                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            KoreRow(title: label, accessory: detail.isEmpty ? .chevron : .valueChevron(detail),
+                    tint: disabled ? Tokens.textMuted : Tokens.text)
+                .padding(.horizontal, Tokens.rowPadding)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KorePressStyle())
         .disabled(disabled)
-        // A 44 pt row, as Tauri's sheet rows: no extra inset above or below.
-        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.space5, bottom: 0, trailing: Tokens.space5))
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
         .listRowSeparator(.hidden)
         .listRowBackground(Color(token: Tokens.surface))
         .accessibilityValue(detail)
@@ -37,7 +31,7 @@ private struct Footer: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
+        Text(text).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted))
     }
 }
 
@@ -45,20 +39,11 @@ private struct Footer: View {
 private struct RowIconButton: View {
     let icon: String
     let label: String
-    var tint: UIColor = Tokens.textMuted
+    var tint: UIColor = Tokens.textSecondary
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            KoreIcon(name: icon, size: 16)
-                .foregroundStyle(Color(token: tint))
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Color(token: Tokens.surfaceActive)))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        KoreIconButton(icon: icon, label: label, kind: .content, tint: tint, action: action)
     }
 }
 
@@ -93,19 +78,21 @@ struct TypeViewsSheet: View {
                 }
                 Section {
                     Button { path.append(.new) } label: {
-                        HStack(spacing: Tokens.space2) {
-                            KoreIcon(name: "Plus", size: 20).foregroundStyle(Color(token: Tokens.accent))
+                        HStack(spacing: KoreLayout.glyphGap) {
+                            KoreGlyph(name: "Plus", tint: Tokens.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("New view").font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                                Text("New view").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
                                 Text(available.map(\.label).joined(separator: ", "))
-                                    .font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(minHeight: 44)
+                        .padding(.horizontal, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowDouble)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KorePressStyle())
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(token: Tokens.surface))
                     .accessibilityIdentifier("views-new")
@@ -133,23 +120,18 @@ struct TypeViewsSheet: View {
                 state.show(view.id)
                 dismiss()
             } label: {
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: view.view.icon, size: 20).foregroundStyle(Color(token: chosen ? Tokens.accent : Tokens.textSecondary))
-                    Text(view.name).font(.inter(16, chosen ? .semibold : .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
-                    Spacer(minLength: Tokens.space2)
-                    if chosen { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                KoreRow(glyph: view.view.icon, title: view.name, accessory: chosen ? .check : .none)
+                    .padding(.leading, Tokens.rowPadding)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KorePressStyle())
             .accessibilityAddTraits(chosen ? .isSelected : [])
             if view.id != SavedView.liveID {
                 RowIconButton(icon: "MoreHorizontal", label: "Edit \(view.name)") { path.append(.edit(view.id)) }
             }
         }
+        .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.rowPadding))
         .listRowSeparator(.hidden)
-        .listRowBackground(Color(token: chosen ? Tokens.accentSoft : Tokens.surface))
+        .listRowBackground(Color(token: Tokens.surface))
     }
 
     private var newPage: some View {
@@ -165,18 +147,11 @@ struct TypeViewsSheet: View {
                             failed("Couldn't save the new view.")
                         }
                     } label: {
-                        HStack(spacing: Tokens.space2) {
-                            KoreIcon(name: layout.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(layout.label).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
-                                Text(layout.summary).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted))
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        KoreRow(glyph: layout.icon, title: layout.label, subtitle: layout.summary)
+                            .padding(.horizontal, Tokens.rowPadding)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KorePressStyle())
+                    .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(token: Tokens.surface))
                 }
@@ -207,12 +182,12 @@ private struct TypeViewEditPage: View {
                 Section {
                     HStack(spacing: Tokens.space2) {
                         TextField("View name", text: $name)
-                            .font(.inter(16, .medium))
+                            .font(.kore(.row))
                             .submitLabel(.done)
                             .onSubmit(save)
                             .accessibilityIdentifier("view-name")
                         Button("Save", action: save)
-                            .font(.inter(15, .semibold))
+                            .font(.kore(.control, .medium))
                             .tint(Color(token: Tokens.accent))
                             .disabled(trimmed.isEmpty || trimmed == view.name)
                     }
@@ -234,7 +209,7 @@ private struct TypeViewEditPage: View {
                             do { try state.delete(id); done() } catch { failed("Couldn't delete the view.") }
                         } label: {
                             Label("Delete view", image: "Trash")
-                                .font(.inter(16, .medium))
+                                .font(.kore(.row))
                                 .frame(minHeight: 44)
                         }
                         .foregroundStyle(Color(token: Tokens.destructive))
@@ -371,7 +346,7 @@ struct TypeViewOptionsSheet: View {
                     ForEach(Array(view.filters.enumerated()), id: \.offset) { _, filter in
                         HStack(spacing: Tokens.space2) {
                             Text(TypeLens.label(filter, properties: properties))
-                                .font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(2)
+                                .font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(2)
                             Spacer(minLength: Tokens.space2)
                             RowIconButton(icon: "Close", label: "Remove \(TypeLens.label(filter, properties: properties))") {
                                 Haptics.selection()
@@ -407,7 +382,7 @@ struct TypeViewOptionsSheet: View {
                         Haptics.notify(.warning)
                         change { $0.filters = []; $0.match = .all }
                     } label: {
-                        Text("Clear filters").font(.inter(16, .medium)).frame(minHeight: 44)
+                        Text("Clear filters").font(.kore(.row)).frame(minHeight: 44)
                     }
                     .foregroundStyle(Color(token: Tokens.destructive))
                     .listRowSeparator(.hidden)
@@ -443,18 +418,18 @@ struct TypeViewOptionsSheet: View {
                     ForEach(view.sorts, id: \.key) { sort in
                         HStack(spacing: Tokens.space2) {
                             Text(TypeLens.sortName(sort.key, properties: properties))
-                                .font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                                .font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             Spacer(minLength: Tokens.space2)
                             Button {
                                 Haptics.selection()
                                 change { v in if let i = v.sorts.firstIndex(of: sort) { v.sorts[i].ascending.toggle() } }
                             } label: {
                                 Text(sort.ascending ? "Ascending" : "Descending")
-                                    .font(.inter(13, .medium))
-                                    .foregroundStyle(Color(token: Tokens.accentSoftText))
+                                    .font(.kore(.secondary, .medium))
+                                    .foregroundStyle(Color(token: Tokens.textSecondary))
                                     .padding(.horizontal, Tokens.space3)
                                     .frame(height: 32)
-                                    .background(Capsule().fill(Color(token: Tokens.accentSoft)))
+                                    .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
                                     .frame(minHeight: 44)
                                     .contentShape(Capsule())
                             }
@@ -477,7 +452,7 @@ struct TypeViewOptionsSheet: View {
                 Section {
                     ForEach(rest, id: \.key) { field in
                         HStack(spacing: Tokens.space2) {
-                            Text(field.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                            Text(field.name).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                             Spacer(minLength: Tokens.space2)
                             RowIconButton(icon: "Plus", label: "Sort by \(field.name)", tint: Tokens.accent) {
                                 Haptics.selection()
@@ -534,9 +509,9 @@ struct TypeViewOptionsSheet: View {
                         Haptics.selection()
                         state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
                     })) {
-                        HStack(spacing: Tokens.space2) {
-                            KoreIcon(name: TypeTable.icon(property.type), size: 18).foregroundStyle(Color(token: Tokens.textSecondary))
-                            Text(property.name).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text))
+                        HStack(spacing: KoreLayout.glyphGap) {
+                            KoreGlyph(name: TypeTable.icon(property.type))
+                            Text(property.name).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
                         }
                     }
                     .tint(Color(token: Tokens.accent))
@@ -592,7 +567,7 @@ private struct TypeFieldFilterPage: View {
                                 if colored {
                                     Circle().fill(Color(token: Tokens.optionDot(OptionColor.of(value, colors: property.colors)))).frame(width: 8, height: 8)
                                 }
-                                Text(value).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                                Text(value).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
                                 Spacer(minLength: Tokens.space2)
                                 if filters.contains(filter) { KoreIcon(name: "Check", size: 18).foregroundStyle(Color(token: Tokens.accent)) }
                             }
@@ -601,7 +576,7 @@ private struct TypeFieldFilterPage: View {
                         }
                         .buttonStyle(.plain)
                         .listRowSeparator(.hidden)
-                        .listRowBackground(Color(token: filters.contains(filter) ? Tokens.accentSoft : Tokens.surface))
+                        .listRowBackground(Color(token: Tokens.surface))
                     }
                 } header: { SectionTitle(text: "Is") } footer: {
                     if values.count > 1 { Footer("Pick several to show any of them.") }
@@ -630,14 +605,14 @@ private struct TypeFieldFilterPage: View {
 
     private func condition(_ op: ViewFilter.Operator) -> some View {
         HStack(spacing: Tokens.space2) {
-            Text(label(op)).font(.inter(16, .medium)).foregroundStyle(Color(token: Tokens.text)).fixedSize()
+            Text(label(op)).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).fixedSize()
             if isDate {
                 DatePicker(label(op), selection: Binding(get: { days[op] ?? .now }, set: { days[op] = $0 }), displayedComponents: .date)
                     .labelsHidden()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 TextField("Value", text: Binding(get: { drafts[op] ?? "" }, set: { drafts[op] = $0 }))
-                    .font(.inter(16))
+                    .font(.kore(.row))
                     .multilineTextAlignment(.trailing)
                     .keyboardType(op == .contains ? .default : .decimalPad)
                     .submitLabel(.done)

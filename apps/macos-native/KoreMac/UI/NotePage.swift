@@ -37,6 +37,12 @@ struct NotePage: View {
                   types: store.types,
                   onCreated: { store.noteChangedOnDisk($0) })
             .navigationTitle(summary.displayTitle)
+            .overlay(alignment: .bottom) {
+                if NoteClashes.shared.open.contains(path) {
+                    ClashBanner { handle.resolveClash($0) }
+                }
+            }
+            .animation(MacTokens.swift, value: NoteClashes.shared.open.contains(path))
             // Handoff: the iPhone's Kore Native offers this note in its app
             // switcher (type and key agreed with the iPhone app).
             .userActivity(Handoff.noteType) { activity in

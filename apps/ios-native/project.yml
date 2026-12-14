@@ -97,6 +97,7 @@ targets:
     platform: iOS
     sources:
       - path: KoreWidgets
+      - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
         excludes:
           [
@@ -155,6 +156,7 @@ targets:
     platform: iOS
     sources:
       - path: KoreShare
+      - path: KoreNative/Sync/NoteMerge.swift
       - path: KoreNative/Vault
         excludes:
           [

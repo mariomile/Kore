@@ -89,16 +89,6 @@ final class IntentInbox {
     var show: AgentShowRequest?
 }
 
-/// An agent putting a note in front of the user (`open_note`): the note
-/// opens and the passages it names are lit.
-struct AgentShowRequest: Equatable, Sendable {
-    let id: Int
-    let agent: String
-    let path: String
-    let passages: [String]
-    let atMs: Int64
-}
-
 /// The spot a link names inside a note: a heading's text, or `^id` for a block.
 struct NoteAnchor: Equatable {
     let path: String

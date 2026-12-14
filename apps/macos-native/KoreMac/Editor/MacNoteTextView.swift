@@ -213,6 +213,16 @@ final class MacNoteTextView: NSTextView {
 
     /// The text starts under the header; the inset's height is split so the
     /// view's height (text + 2 × inset) leaves room for header and footer.
+    /// One row of a longer page: showing the caret scrolls that page.
+    var embedded = false
+
+    override func scrollRangeToVisible(_ range: NSRange) {
+        guard embedded else { return super.scrollRangeToVisible(range) }
+        guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
+              let outer = enclosingScrollView?.superview else { return }
+        _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
+    }
+
     override var textContainerOrigin: NSPoint {
         NSPoint(x: textContainerInset.width, y: headerHeight)
     }

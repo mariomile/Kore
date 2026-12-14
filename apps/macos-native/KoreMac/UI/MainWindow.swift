@@ -226,13 +226,23 @@ private struct KeptPages: NSViewRepresentable {
     }
 }
 
+/// The daily route, as Settings > Writing > Daily layout asks.
+struct DailyView: View {
+    let day: Date
+    @AppStorage(DailyLayoutPref.key) private var layout = DailyLayoutPref.page.rawValue
+
+    var body: some View {
+        if layout == DailyLayoutPref.stream.rawValue { DailyStream(day: day) } else { DailyPage(day: day) }
+    }
+}
+
 struct PageView: View {
     let route: MacRoute
 
     var body: some View {
         switch route {
-        case .today: DailyPage(day: Date())
-        case .day(let day): DailyPage(day: day)
+        case .today: DailyView(day: Date())
+        case .day(let day): DailyView(day: day)
         case .allNotes: NotesPage(scope: .all)
         case .tasks: TasksPage()
         case .graph: GraphPage()

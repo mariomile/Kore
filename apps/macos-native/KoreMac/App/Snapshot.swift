@@ -55,6 +55,16 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-\(name).png")) }
             }
+            // The continuous daily layout (Settings > Writing).
+            UserDefaults.standard.set(DailyLayoutPref.stream.rawValue, forKey: DailyLayoutPref.key)
+            go(.allNotes)
+            try? await Task.sleep(for: .milliseconds(400))
+            go(.today)
+            try? await Task.sleep(for: .milliseconds(1800))
+            if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-stream.png")) }
+            UserDefaults.standard.set(DailyLayoutPref.page.rawValue, forKey: DailyLayoutPref.key)
+            go(.allNotes)
+            try? await Task.sleep(for: .milliseconds(400))
             // Daily zoomed out to its month.
             go(.today)
             showsMonth = true

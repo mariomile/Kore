@@ -69,7 +69,7 @@ struct DayHeader: View {
 
 /// The floating date pill (daily-date-pill.tsx): the month view's way in
 /// for a mouse (a trackpad pinches in), then previous day, the day, next day.
-private struct DatePill: View {
+struct DatePill: View {
     let day: Date
     let openMonth: () -> Void
     @Environment(MacSession.self) private var session

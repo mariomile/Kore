@@ -415,6 +415,9 @@ struct NoteMenu: View {
         Button("Open") { session.go(.note(note.path)) }
         Button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } }
         Divider()
+        Button("Rename…") { FileActions.rename(note, store: store, session: session) }
+        MoveToMenu(current: note.folder) { FileActions.move(note, to: $0, store: store, session: session) }
+        Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.vault.url(for: note.path)]) }
         Button("Copy link") {
             NSPasteboard.general.clearContents()

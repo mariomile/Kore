@@ -19,6 +19,9 @@ struct TypeProperty: Equatable, Identifiable {
     var key: String
     var type: String
     var options: [String] = []
+    /// `colors:`, a palette name per option (`{ Active: green }`), kept as
+    /// Tauri wrote it so a save from Native never drops it.
+    var colors: [String: String] = [:]
     /// relation, relations, person: the folded tag key, empty for any note.
     var target = ""
     /// reverse: the type and the property on it that points here.
@@ -36,7 +39,7 @@ struct TypeProperty: Equatable, Identifiable {
     var storedKey: String?
 
     static func == (a: Self, b: Self) -> Bool {
-        a.name == b.name && a.key == b.key && a.type == b.type && a.options == b.options && a.target == b.target
+        a.name == b.name && a.key == b.key && a.type == b.type && a.options == b.options && a.colors == b.colors && a.target == b.target
             && a.reverseTag == b.reverseTag && a.reverseProperty == b.reverseProperty && a.rollupRelation == b.rollupRelation
             && a.rollupProperty == b.rollupProperty && a.rollupAggregation == b.rollupAggregation && a.formula == b.formula
             && a.defaultValue == b.defaultValue
@@ -154,6 +157,7 @@ extension TypeDefinition {
             guard let map = item as? [String: Any], let key = string(map["key"]), let type = string(map["type"]) else { return nil }
             var p = TypeProperty(name: string(map["name"]) ?? key, key: key, type: type, storedKey: key)
             p.options = (map["options"] as? [Any])?.compactMap(string) ?? []
+            p.colors = ((map["colors"] as? [String: Any]) ?? [:]).compactMapValues(string)
             p.target = NoteType.fold(string(map["target"]) ?? "")
             if let r = map["reverse"] as? [String: Any] {
                 p.reverseTag = NoteType.fold(string(r["tag"]) ?? "")
@@ -197,6 +201,11 @@ extension TypeDefinition {
             lines.append("    key: " + q(p.key))
             lines.append("    type: " + p.type)
             if p.hasOptions, !p.options.isEmpty { lines.append("    options: [" + p.options.map(f).joined(separator: ", ") + "]") }
+            // Colors follow the options, in their order; one for an option that is gone is dropped.
+            let colored = p.hasOptions ? p.options.filter { p.colors[$0] != nil } : []
+            if !colored.isEmpty {
+                lines.append("    colors: { " + colored.map { f($0) + ": " + f(p.colors[$0]!) }.joined(separator: ", ") + " }")
+            }
             if p.hasTarget, !p.target.isEmpty { lines.append("    target: " + q(p.target)) }
             if p.type == "rollup", !p.rollupRelation.isEmpty || !p.rollupProperty.isEmpty {
                 lines.append("    rollup: { relation: \(f(p.rollupRelation)), property: \(f(p.rollupProperty)), aggregation: \(p.rollupAggregation) }")

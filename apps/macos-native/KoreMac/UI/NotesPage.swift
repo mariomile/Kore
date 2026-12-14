@@ -411,9 +411,12 @@ struct NoteMenu: View {
     let note: NoteSummary
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Button("Open") { session.go(.note(note.path)) }
+        Button("Open in New Tab") { session.newTab(.note(note.path)) }
+        Button("Open in New Window") { openWindow(id: "note", value: note.path) }
         Button(note.pinned ? "Unpin" : "Pin") { Task { await store.setPinned(!note.pinned, note: note) } }
         Divider()
         Button("Rename…") { FileActions.rename(note, store: store, session: session) }

@@ -105,7 +105,7 @@ private struct GitHistorySection: View {
             let path = path
             versions = await Task.detached(priority: .utility) { NoteGit.history(of: path, in: root) }.value
         }
-        .sheet(item: $opened) { version in
+        .koreDialog(item: $opened) { version in
             NoteHistorySheet(path: path, versions: versions, picked: version)
         }
     }
@@ -118,7 +118,7 @@ private struct NoteHistorySheet: View {
     let versions: [NoteVersion]
     @State var picked: NoteVersion
     @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.koreDismiss) private var dismiss
     @State private var text: String?
 
     var body: some View {

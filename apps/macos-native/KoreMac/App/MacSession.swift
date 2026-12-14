@@ -86,6 +86,8 @@ final class MacSession {
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
     var editingType: TypeEditing?
+    /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
+    var dialog: KoreDialogItem?
     /// Settings, a card over the window as in Tauri (⌘,).
     var showsSettings = false
 

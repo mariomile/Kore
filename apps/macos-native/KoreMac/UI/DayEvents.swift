@@ -76,7 +76,7 @@ struct DayEventsSection: View {
             }
         }
         .task(id: day) { calendar.show(day) }
-        .sheet(item: Binding(get: { pending.map(PendingEvent.init) }, set: { if $0 == nil { pending = nil } })) { item in
+        .koreDialog(item: Binding(get: { pending.map(PendingEvent.init) }, set: { if $0 == nil { pending = nil } })) { item in
             AddMeetingSheet(day: day, event: item.event) { note in
                 pending = nil
                 if let note { session.go(.note(note)) }

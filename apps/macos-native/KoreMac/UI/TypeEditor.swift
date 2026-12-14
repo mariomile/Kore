@@ -17,7 +17,7 @@ struct MacTypeEditor: View {
     let editing: TypeEditing
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.koreDismiss) private var dismiss
     @State private var name = ""
     @State private var draft = TypeDefinition(tag: "", properties: [], isNew: true)
     @State private var original = TypeDefinition(tag: "", properties: [], isNew: true)

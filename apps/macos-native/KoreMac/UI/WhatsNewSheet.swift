@@ -4,7 +4,7 @@ import SwiftUI
 /// one rounded card per release, newest first, its changes grouped as New,
 /// Faster and Fixed, in a tall sheet. Parsing is the iPhone's Changelog.
 struct WhatsNewSheet: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.koreDismiss) private var dismiss
     @State private var limit = 8
     private let current = WhatsNew.version
     private let releases = WhatsNew.releases

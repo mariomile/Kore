@@ -45,7 +45,7 @@ struct MemoryPage: View {
     private func header(_ config: CyberBrainConfig?, _ overview: MemoryOverview?) -> some View {
         HStack(spacing: MacTokens.space3) {
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                Text("Memory").font(MacTokens.font(MacTokens.textBase, .semibold)).foregroundStyle(MacTokens.text).fixedSize()
+                Text("Memory").font(MacTokens.headline).foregroundStyle(MacTokens.text).fixedSize()
                 if let config {
                     ViewThatFits(in: .horizontal) {
                         Text("What your agents did and learned, written as notes in this vault · cyber-brain \(config.version)")

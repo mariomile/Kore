@@ -58,7 +58,7 @@ struct NotesPage: View {
                 FilterField(text: $filter)
             } else {
                 Text(title)
-                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
                     .padding(.trailing, MacTokens.space2)

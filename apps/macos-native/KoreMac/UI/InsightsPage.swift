@@ -19,7 +19,7 @@ struct InsightsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Insights")
-                    .font(MacTokens.font(MacTokens.textBase, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
                     .frame(height: 28)
                     .padding(.bottom, MacTokens.space4)
@@ -120,8 +120,8 @@ struct InsightsPage: View {
         .padding(.horizontal, MacTokens.space3)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surface))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
+        // Design system §9: surfaceHover tone, radius xl, no border.
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

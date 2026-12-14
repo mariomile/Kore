@@ -205,7 +205,7 @@ struct LibraryFilePage: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: MacTokens.space1) {
                     Text(Library.title(path))
-                        .font(MacTokens.font(MacTokens.text2xl, .semibold))
+                        .font(MacTokens.headline)
                         .foregroundStyle(MacTokens.text)
                     HStack(spacing: 6) {
                         KoreIcon(name: "Lock", size: 12)

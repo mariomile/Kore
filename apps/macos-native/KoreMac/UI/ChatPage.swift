@@ -50,7 +50,7 @@ struct ChatPage: View {
                 }
                 .disabled(chat.isEmpty)
                 Divider()
-                SettingsLink { Text("AI settings…") }
+                Button("AI settings…") { MacSession.current?.openSettings(.ai) }
             } label: {
                 KoreIcon(name: "Sliders").foregroundStyle(MacTokens.textSecondary)
             }
@@ -491,7 +491,7 @@ private struct ModelMenu: View {
                 pick(.apple, "Apple Intelligence (on this Mac)")
             }
             Divider()
-            SettingsLink { Text("Add a provider…") }
+            Button("Add a provider…") { MacSession.current?.openSettings(.ai) }
         } label: {
             HStack(spacing: MacTokens.space1) {
                 if let logo = chat.model.logo {

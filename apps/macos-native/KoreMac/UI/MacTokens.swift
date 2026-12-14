@@ -136,6 +136,15 @@ enum MacTokens {
         return font
     }
 
+    /// The design system's type roles (kore-native-design-system.md §2):
+    /// pages name a role, never a size.
+    static var title: Font { font(textSubject, .semibold) }
+    static var headline: Font { font(textSm, .semibold) }
+    static var row: Font { font(textXs) }
+    static var control: Font { font(textXs) }
+    static var secondary: Font { font(text2xs) }
+    static var meta: Font { font(text2xs) }
+
     /// `--text-2xs` … `--text-subject` (px = pt on the Mac).
     static let text2xs: CGFloat = 12
     static let textXs: CGFloat = 13

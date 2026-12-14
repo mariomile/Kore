@@ -41,12 +41,12 @@ export const SETTINGS_GROUPS = [
   },
   {
     id: 'agents',
-    title: 'Other AIs',
+    title: 'Connect Agents',
     description:
-      'Give your other AIs your Kore memory. Notes marked private never leave your devices.',
+      'Give your agents your Kore memory. Notes marked private never leave your devices.',
     sections: [
       // macOS only: the Kore link on top, then one list of agents with their status.
-      { id: 'agents', title: 'Add Kore to' },
+      { id: 'agents', title: 'Agents' },
       // The About you profile and the shared memory every AI reads and keeps.
       { id: 'agent-knowledge', title: 'What they know about you' },
       // macOS only, folded by default — skills, MCP config, remote access, repo.

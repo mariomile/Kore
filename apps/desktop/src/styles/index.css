@@ -1177,22 +1177,17 @@ html:root {
   @apply text-2xl;
 }
 
-/* Typed note fields live below the editable H1 without becoming part of the
-   Markdown document. The host slot is an editor sibling; its measured height
-   extends the title's normal bottom margin so the body continues beneath it. */
-.kore-note-properties-host {
-  position: relative;
-}
-.kore-note-properties-slot {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  left: 0;
-  visibility: hidden;
+/* Typed note fields sit between the title and the body inside the editor's
+   flow (`editor/note-fields-plugin.ts` places them as a widget), without
+   becoming part of the Markdown. The title keeps its own bottom margin above
+   them; the body starts right under their padding, the way it starts under a
+   title with nothing between. */
+.kore-editor > .kore-note-properties-slot {
   padding-bottom: 1rem;
 }
-.kore-note-properties-slot[data-positioned='true'] {
-  visibility: visible;
+.kore-editor > .kore-note-properties-slot + *,
+.kore-editor > .kore-note-properties-slot + .kore-membership-line + * {
+  margin-top: 0;
 }
 .kore-note-properties-slot > [aria-label='Properties'] {
   margin-bottom: 0;
@@ -1201,13 +1196,13 @@ html:root {
    while the title is hovered, the control is hovered or focused, or its picker
    is open. The slot's bottom padding shrinks so a fresh note keeps its title
    and body close together. */
-.kore-note-properties-slot:has([data-bare-properties]) {
+.kore-editor > .kore-note-properties-slot:has(> [data-bare-properties]) {
   padding-bottom: 0.25rem;
 }
 .kore-note-add-type {
   opacity: 0;
 }
-.kore-note-properties-host:has(h1:first-child:hover) .kore-note-add-type,
+.kore-editor > :is(h1, .kore-inline-title):hover + .kore-note-properties-slot .kore-note-add-type,
 .kore-note-add-type:hover,
 .kore-note-add-type:focus-visible,
 .kore-note-add-type[data-popup-open] {
@@ -1219,19 +1214,19 @@ html:root {
     opacity: 1;
   }
 }
-.kore-editor.kore-editor-has-properties > h1:first-child {
-  margin-bottom: calc(0.4em + var(--kore-note-properties-space, 0px));
-}
-/* A typed note with no title line shows its fields above the body. */
-.kore-editor.kore-editor-properties-top {
-  padding-top: var(--kore-note-properties-space, 0px);
-}
 
-/* Membership `#tag` lines sit in Type above the body. Leading or trailing
-   tag-only paragraphs are collapsed from editor-note-properties via a
-   stylesheet on the meowdown host (nth-child). CSS `:has` cannot tell a
-   tag-only line from a sentence that mentions a tag, and a class on the
-   ProseMirror node is stripped on the next view flush. */
+/* Membership `#tag` lines sit in Type above the body, so a leading or
+   trailing tag-only paragraph collapses while the fields show (the plugin
+   decorates it). */
+.kore-editor > .kore-membership-line {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* Screen titles (Notes, a folder, a tag, Tasks) are bar titles: the size of
    the controls beside them, on one row, so only the note subject is big
@@ -2222,9 +2217,7 @@ html[data-sidebar-resizing] aside {
     opacity: 0;
     pointer-events: none;
   }
-  :root[data-mobile-platform='ios']
-    .kore-note-properties-host:has(.ProseMirror-focused)
-    .kore-note-add-type {
+  :root[data-mobile-platform='ios'] .ProseMirror-focused .kore-note-add-type {
     opacity: 1;
     pointer-events: auto;
   }

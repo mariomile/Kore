@@ -1,0 +1,70 @@
+import { Schema, type Node as ProseMirrorNode } from '@prosekit/pm/model'
+import { describe, expect, it } from 'vitest'
+import { isTagOnlyParagraph, placeNoteFields } from './note-fields-plugin'
+
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { group: 'block', content: 'inline*' },
+    heading: { group: 'block', content: 'inline*', attrs: { level: { default: 1 } } },
+    image: { group: 'inline', inline: true },
+    text: { group: 'inline' },
+  },
+  marks: { mdTag: {} },
+})
+
+const tag = (name: string): ProseMirrorNode => schema.text(name, [schema.mark('mdTag')])
+const text = (value: string): ProseMirrorNode => schema.text(value)
+const p = (...inline: ProseMirrorNode[]): ProseMirrorNode => schema.node('paragraph', null, inline)
+const h1 = (title: string): ProseMirrorNode => schema.node('heading', { level: 1 }, [text(title)])
+const doc = (...blocks: ProseMirrorNode[]): ProseMirrorNode => schema.node('doc', null, blocks)
+
+const fields = { inlineTitle: false, shown: 'fields' } as const
+
+describe('isTagOnlyParagraph', () => {
+  it('accepts a paragraph of only tags and spaces', () => {
+    expect(isTagOnlyParagraph(p(tag('#project')))).toBe(true)
+    expect(isTagOnlyParagraph(p(tag('#project'), text(' '), tag('#person')))).toBe(true)
+  })
+
+  it('rejects a sentence that mentions a tag, and lines without one', () => {
+    expect(isTagOnlyParagraph(p(text('See also '), tag('#project'), text(' later')))).toBe(false)
+    expect(isTagOnlyParagraph(p(text('   ')))).toBe(false)
+    expect(isTagOnlyParagraph(p(tag('#project'), schema.node('image')))).toBe(false)
+    expect(isTagOnlyParagraph(h1('#project'))).toBe(false)
+  })
+})
+
+describe('placeNoteFields', () => {
+  it('goes right under the title line, collapsing a membership line there', () => {
+    const note = doc(h1('Project'), p(tag('#project')), p(text('Body')))
+    const under = note.child(0).nodeSize
+    expect(placeNoteFields(note, fields)).toEqual({ pos: under, membership: [under] })
+  })
+
+  it('goes under a title behind blank lines', () => {
+    const note = doc(p(), p(text('  ')), h1('Project'), p(text('Body')))
+    const under = note.child(0).nodeSize + note.child(1).nodeSize + note.child(2).nodeSize
+    expect(placeNoteFields(note, fields)?.pos).toBe(under)
+  })
+
+  it('goes under the drawn name, at the top', () => {
+    const note = doc(p(tag('#project')), p(text('Body')))
+    expect(placeNoteFields(note, { inlineTitle: true, shown: 'bare' })).toEqual({
+      pos: 0,
+      membership: [0],
+    })
+  })
+
+  it('goes above the body of a note with no title, unless it only offers a type', () => {
+    const note = doc(p(), p(tag('#project')), p(text('Body')), p(tag('#later')))
+    const first = note.child(0).nodeSize
+    const last = note.content.size - note.lastChild!.nodeSize
+    expect(placeNoteFields(note, fields)).toEqual({ pos: 0, membership: [first, last] })
+    expect(placeNoteFields(note, { inlineTitle: false, shown: 'bare' })).toBeNull()
+  })
+
+  it('draws nothing when the fields show nothing', () => {
+    expect(placeNoteFields(doc(h1('Project')), { inlineTitle: false, shown: 'none' })).toBeNull()
+  })
+})

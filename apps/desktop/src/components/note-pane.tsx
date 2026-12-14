@@ -756,12 +756,7 @@ export function NotePaneComponent({
       >
         {/* A row page's fields sit directly under its editable title. Daily
             notes are a stream, so a typed tag mention grows no field header. */}
-        {!dailyNote ? (
-          <EditorNoteProperties
-            path={path}
-            {...(gutterClassName !== undefined ? { className: gutterClassName } : {})}
-          />
-        ) : null}
+        {!dailyNote ? <EditorNoteProperties path={path} /> : null}
         <EditorAiKeymap onTrigger={aiMenu.openMenu} />
         <CalloutHighlighter />
         <CollectionFenceGuard />

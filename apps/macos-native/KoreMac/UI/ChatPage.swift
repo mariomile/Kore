@@ -466,9 +466,10 @@ struct MacMarkdownText: View {
         return blocks
     }
 
-    /// `#tag`, as the editor finds it (a string: its class holds `/#`, which
-    /// would close a `#/…/#` literal).
-    nonisolated(unsafe) private static let hashtag = try! Regex(#"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
+    /// `#tag`, as the editor finds it, and a bare ISO day (both look behind,
+    /// which Swift's Regex can't).
+    nonisolated(unsafe) private static let hashtag = try! NSRegularExpression(pattern: #"(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*"#)
+    nonisolated(unsafe) private static let isoDay = try! NSRegularExpression(pattern: #"(?<![\w/\[-])\d{4}-\d{2}-\d{2}(?![\w-])"#)
 
     /// Inline Markdown, `[[Note]]` and `[[Note|label]]` as `kore-note://` links.
     static func inline(_ text: String) -> AttributedString {
@@ -479,9 +480,10 @@ struct MacMarkdownText: View {
             return "[\(label)](kore-note://\(encoded))"
         }
         // A bare `2026-12-15` reads as Tauri's date chip and opens its day.
-        let dated = linked.replacing(#/(?<![\w/\[-])(\d{4}-\d{2}-\d{2})(?![\w-])/#) { match in
-            guard let day = MacMarkdownStyler.isoDay(String(match.1)) else { return String(match.0) }
-            return "[\(MacMarkdownStyler.chipLabel(day))](kore-note://\(match.1))"
+        var dated = linked
+        for match in isoDay.matches(in: linked, range: NSRange(linked.startIndex..., in: linked)).reversed() {
+            guard let range = Range(match.range, in: dated), let day = MacMarkdownStyler.isoDay(String(dated[range])) else { continue }
+            dated.replaceSubrange(range, with: "[\(MacMarkdownStyler.chipLabel(day))](kore-note://\(dated[range]))")
         }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var out = (try? AttributedString(markdown: dated, options: options)) ?? AttributedString(text)
@@ -491,9 +493,10 @@ struct MacMarkdownText: View {
         }
         // `#tags` in the accent, as the editor draws them.
         let plain = String(out.characters)
-        for match in plain.matches(of: Self.hashtag) {
-            let lower = plain.distance(from: plain.startIndex, to: match.range.lowerBound)
-            let length = plain.distance(from: match.range.lowerBound, to: match.range.upperBound)
+        for match in hashtag.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+            guard let range = Range(match.range, in: plain) else { continue }
+            let lower = plain.distance(from: plain.startIndex, to: range.lowerBound)
+            let length = plain.distance(from: range.lowerBound, to: range.upperBound)
             let start = out.characters.index(out.startIndex, offsetBy: lower)
             let end = out.characters.index(start, offsetBy: length)
             out[start..<end].foregroundColor = MacTokens.accent

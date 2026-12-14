@@ -958,6 +958,9 @@ struct MarkdownText: View {
 
     private enum Block {
         case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
+        /// Kore's read-only reply view also draws these (chat-turn.tsx):
+        /// a horizontal rule, a table, an image, and a `::note{path}` card.
+        case rule, table([String], [[String]]), image(URL, String), note(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -992,6 +995,35 @@ struct MarkdownText: View {
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
             StreamingText(text: Self.inline(text), animate: animates).font(.inter(16)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(4)
+        case .rule:
+            // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
+            Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Tokens.space2)
+        case .table(let header, let rows):
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: Tokens.space4, verticalSpacing: Tokens.space2) {
+                    GridRow {
+                        ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
+                            Text(Self.inline(cell)).font(.inter(14, .semibold)).foregroundStyle(Color(token: Tokens.textSecondary))
+                        }
+                    }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        GridRow {
+                            ForEach(0..<header.count, id: \.self) { i in
+                                Text(Self.inline(i < row.count ? row[i] : "")).font(.inter(15)).foregroundStyle(Color(token: Tokens.text))
+                            }
+                        }
+                    }
+                }
+                .padding(Tokens.space3)
+            }
+            .scrollIndicators(.hidden)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+        case .image(let url, let alt):
+            ReplyImage(url: url, alt: alt)
+        case .note(let path):
+            ChatNoteCard(path: path)
         }
     }
 
@@ -1002,7 +1034,11 @@ struct MarkdownText: View {
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         }
-        for raw in source.components(separatedBy: "\n") {
+        let lines = source.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count {
+            let raw = lines[index]
+            index += 1
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") {
                 if let open = code { blocks.append(.code(open.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
@@ -1010,6 +1046,30 @@ struct MarkdownText: View {
             }
             if code != nil { code?.append(raw); continue }
             if line.isEmpty { flush(); continue }
+            // A ::note{path} line of its own becomes a card (core note-directives.ts);
+            // an unsafe path stays as text.
+            if let match = line.wholeMatch(of: /::note\{path="([^"]+)"\}/), Self.safeNotePath(String(match.1)) {
+                flush(); blocks.append(.note(String(match.1))); continue
+            }
+            if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {
+                flush(); blocks.append(.rule); continue
+            }
+            if let match = line.wholeMatch(of: /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/), let url = URL(string: String(match.2)) {
+                flush(); blocks.append(.image(url, String(match.1))); continue
+            }
+            // A table: a | row, then its | --- | divider.
+            if line.hasPrefix("|"), index < lines.count, Self.isTableDivider(lines[index]) {
+                flush()
+                let header = Self.cells(line)
+                index += 1
+                var rows: [[String]] = []
+                while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).hasPrefix("|") {
+                    rows.append(Self.cells(lines[index]))
+                    index += 1
+                }
+                blocks.append(.table(header, rows))
+                continue
+            }
             let indent = raw.prefix(while: { $0 == " " || $0 == "\t" }).count / 2
             if let level = ["# ", "## ", "### ", "#### "].firstIndex(where: { line.hasPrefix($0) }) {
                 flush(); blocks.append(.heading(String(line.dropFirst(level + 2)), level + 1))
@@ -1028,6 +1088,26 @@ struct MarkdownText: View {
         if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
         flush()
         return blocks
+    }
+
+    private static func cells(_ line: String) -> [String] {
+        var row = line.trimmingCharacters(in: .whitespaces)
+        if row.hasPrefix("|") { row.removeFirst() }
+        if row.hasSuffix("|") { row.removeLast() }
+        return row.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    private static func isTableDivider(_ line: String) -> Bool {
+        let row = line.trimmingCharacters(in: .whitespaces)
+        return row.hasPrefix("|") && row.contains("-") && row.allSatisfy { "|-: ".contains($0) }
+    }
+
+    /// A plain vault-relative Markdown path, as core's isSafeNoteDirectivePath.
+    static func safeNotePath(_ path: String) -> Bool {
+        guard !path.isEmpty, path.count <= 512, !path.hasPrefix("/"), !path.contains("\\"),
+              path.range(of: #"^[A-Za-z]:"#, options: .regularExpression) == nil else { return false }
+        let segments = path.components(separatedBy: "/")
+        return !segments.contains { $0.isEmpty || $0 == "." || $0 == ".." } && path.lowercased().hasSuffix(".md")
     }
 
     /// Inline Markdown, with `[[Note]]` and `[[Note|label]]` turned into
@@ -1416,5 +1496,69 @@ private struct CopyReplyButton: View {
         .padding(.vertical, -10)
         .accessibilityLabel(copied ? "Copied" : "Copy reply")
         .accessibilityIdentifier("chat-copy-reply")
+    }
+}
+
+/// A note an answer points at (`::note{path}`), as Kore's chat-note-card.tsx:
+/// the note's live title over its folder; a tap opens it through the chat's
+/// link handler.
+private struct ChatNoteCard: View {
+    let path: String
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let note = store.vault.summary(of: path)
+        let folder = (path as NSString).deletingLastPathComponent
+        Button {
+            let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? path
+            if let url = URL(string: "kore-note://" + encoded) { openURL(url) }
+        } label: {
+            HStack(spacing: Tokens.space3) {
+                KoreIcon(name: "Note", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension)
+                        .font(.inter(15, .medium)).foregroundStyle(Color(token: Tokens.text)).lineLimit(1)
+                    if !folder.isEmpty {
+                        Text(folder).font(.inter(13)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+            }
+            .padding(.horizontal, Tokens.space4)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Open \(note?.displayTitle ?? path)")
+    }
+}
+
+/// An image in a reply, never drawn larger than it is (a favicon stays a
+/// favicon), with rounded corners.
+private struct ReplyImage: View {
+    let url: URL
+    let alt: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, 360))
+                    .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous)
+                    .fill(Color(token: Tokens.surface)).frame(height: 160)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(alt.isEmpty ? "Image" : alt)
+        .task(id: url) {
+            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+            image = UIImage(data: data)
+        }
     }
 }

@@ -50,4 +50,4 @@ jobs:
         run: |
           (pnpm exec vite preview --outDir node_modules/.cache/perf-prof --port 5198 --strictPort --host 127.0.0.1 &)
           for i in $(seq 60); do curl -s 127.0.0.1:5198 >/dev/null && break; sleep 1; done
-          node e2e/webkit-probe/wk-long.mjs
+          for round in 1 2 3; do for f in base defer skip; do FLAGS=$f OPENS_ONLY=1 TOP=10 node e2e/webkit-probe/wk-long.mjs; done; done

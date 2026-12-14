@@ -181,8 +181,12 @@ export function EditorNoteProperties({ path, className }: EditorNotePropertiesPr
         subtree: true,
         attributeFilter: ['data-bare-properties'],
       })
+      // TEMPORARY probe flags (never merged)
+      const probe = (window as unknown as { __probeFlags?: string }).__probeFlags ?? ''
+      if (probe.includes('skip')) return
       arrange()
-      place()
+      if (probe.includes('defer')) schedulePlace()
+      else place()
     })
 
     return () => {

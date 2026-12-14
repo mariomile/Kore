@@ -8,9 +8,11 @@ const CHROME = process.env.ENGINE === 'chromium'
 const prof = CHROME ? async (fn) => { await fn(); return { records: [], samples: [] } } : profile
 
 const TOP = Number(process.env.TOP ?? 16)
+const FLAGS = process.env.FLAGS ?? ''
 const browser = await (CHROME ? chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }) : webkit.launch())
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
+await page.addInitScript((f) => { window.__probeFlags = f }, FLAGS)
 page.setDefaultTimeout(60000)
 await openVault(page)
 
@@ -65,7 +67,7 @@ const pick = (target) => sizes.reduce((best, s) => (Math.abs(s.n - target) < Mat
 const pickN = (target, n) => [...sizes].sort((a, b) => Math.abs(a.n - target) - Math.abs(b.n - target)).slice(0, n)
 const synth = HOSTS.map((p) => sizes.find((s) => s.p === p))
 const targets = [pick(4000), ...synth, sizes.at(-1)]
-const openSets = [pickN(4000, 3), pickN(14000, 3), [synth[0]], [synth[1]], [sizes.at(-1)]]
+const openSets = process.env.OPENS_ONLY ? [[synth[1]], [sizes.at(-1)]] : [pickN(4000, 3), pickN(14000, 3), [synth[0]], [synth[1]], [sizes.at(-1)]]
 console.log('notes:', JSON.stringify(targets))
 
 const open = (p) => page.evaluate(async (path) => {
@@ -92,9 +94,10 @@ for (const set of openSets) {
     if (i === set.length - 1) res = await prof(async () => { times.push(await open(t.p)); await settled(page) })
     else { times.push(await open(t.p)); await settled(page) }
   }
-  report(`cold open ~${set[0].n} chars`, res, { sizes: set.map((t) => t.n), times, gaps: await frameGaps() })
+  report(`cold open ~${set[0].n} chars [${FLAGS || 'base'}]`, res, { sizes: set.map((t) => t.n), times, gaps: await frameGaps() })
 }
 
+if (process.env.OPENS_ONLY) { await browser.close(); process.exit(0) }
 // 2. Scroll each long note with the caret inside, like reading after writing.
 for (const t of targets.slice(1)) {
   await open(t.p); await settled(page)

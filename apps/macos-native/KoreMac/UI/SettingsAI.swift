@@ -253,8 +253,10 @@ struct OtherAIsSettings: View {
             }
             ForEach(AgentDestination.cloud) { agent in
                 row(agent.name, agent.detail, mark: agent.mark) {
-                    if cloudAgents?.contains(where: agent.serves) == true { SettingsPill(text: "Connected") } else {
-                        Text(session.cloud?.connected == true ? "Add it from \(agent.name)" : "Needs Kore Cloud")
+                    if cloudAgents?.contains(where: agent.serves) == true { SettingsPill(text: "Connected") }
+                    else if let link = session.cloud?.connectorURL { addButton(agent, link: link) }
+                    else {
+                        Text("Needs Kore Cloud")
                             .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
                     }
                 }
@@ -318,6 +320,31 @@ struct OtherAIsSettings: View {
         .padding(.horizontal, MacTokens.space4)
         .padding(.vertical, 10)
         .contentShape(Rectangle())
+    }
+
+    /// How Kore gets into this agent (the shared `AgentDestination.AddBy`):
+    /// its dialog with Kore filled in, its page with the link on the
+    /// clipboard, or the words to send it.
+    @ViewBuilder private func addButton(_ agent: AgentDestination, link: String) -> some View {
+        switch agent.addBy {
+        case .install(let url, _):
+            SettingsButton(title: "Add") { open(url(link)) }
+        case .connector(let url, _):
+            SettingsButton(title: copied == link ? "Link copied" : "Add") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link, forType: .string)
+                copied = link
+                open(url)
+            }
+        case .message:
+            copyButton(AgentDestination.setupMessage(link), label: "Copy message")
+        case .commands, .other:
+            copyButton(link, label: "Copy link")
+        }
+    }
+
+    private func open(_ url: String) {
+        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
     }
 
     private func copyButton(_ text: String, label: String) -> some View {

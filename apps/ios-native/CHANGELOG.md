@@ -7,6 +7,15 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.18 (2026-12-14)
+
+### New
+- Type a day after [[ and Kore offers its daily note: tomorrow, next friday, in 3 days, 12/25, dec 25. Pick it to link that day.
+- Chat answers show tables, note cards you can tap to open the note, images and dividers, as they do on the Mac.
+
+### Fixed
+- Connect Agents lists the same agents in the same order as Kore on the Mac.
+
 ## 0.3.17 (2026-12-14)
 
 ### New

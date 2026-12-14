@@ -204,10 +204,12 @@ enum MacTokens {
     static let space8: CGFloat = 32
     static let space10: CGFloat = 40
     static let space12: CGFloat = 48
-    static let radius: CGFloat = 8
-    static let radiusLg: CGFloat = 8
-    static let radiusXl: CGFloat = 12
-    static let radius2xl: CGFloat = 16
+    /// The radius ramp follows Settings > Appearance > Corners (Default:
+    /// 8, 12, 16). Concentric: a row 8 sits 4 inside a tone card 12 (§11).
+    static var radius: CGFloat { CGFloat(MacAppearance.corners.lg) }
+    static var radiusLg: CGFloat { CGFloat(MacAppearance.corners.lg) }
+    static var radiusXl: CGFloat { CGFloat(MacAppearance.corners.xl) }
+    static var radius2xl: CGFloat { CGFloat(MacAppearance.corners.xl2) }
 
     /// The note column's measure (Tauri's reading width, 42rem).
     static let readingWidth: CGFloat = 672

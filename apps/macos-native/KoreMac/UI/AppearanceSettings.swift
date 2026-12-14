@@ -11,6 +11,7 @@ struct AppearanceSettings: View {
     @AppStorage(UITextSize.key) private var uiText = UITextSize.default.rawValue
     @AppStorage(ChatTextSize.key) private var chatText = ChatTextSize.medium.rawValue
     @AppStorage(UIDensity.key) private var density = UIDensity.default.rawValue
+    @AppStorage(UICorners.key) private var corners = UICorners.default.rawValue
     @AppStorage(MacAppearance.hapticsKey) private var haptics = true
 
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -64,6 +65,12 @@ struct AppearanceSettings: View {
                     density = $0
                     MacAppearance.scaleChanged()
                 }), columns: 3, label: \.label)
+            }
+            SettingsField("Corners", "How round cards, rows and buttons are.") {
+                OptionCards(UICorners.allCases, selected: Binding(get: { corners }, set: {
+                    corners = $0
+                    MacAppearance.scaleChanged()
+                }), columns: 4, label: \.label)
             }
             SettingsSwitch("Haptic feedback", "Trackpad knocks when a switch flips. Needs a Force Touch trackpad.", isOn: $haptics)
         }

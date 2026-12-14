@@ -35,6 +35,8 @@ struct KoreNativeApp: App {
     @State private var recentChats: [(id: UUID, title: String)] = []
     /// The capture sheet's Task with nothing typed: a new task once it closes.
     @State private var newTaskAsked = false
+    /// A task captured with text: its edit sheet opens once the capture sheet is gone.
+    @State private var capturedTask: TaskItem?
     @State private var dayJump: DayJump?
     @State private var tab = AppTab.daily
     /// Bumped by New, Daily: brings the Daily tab back to today.
@@ -130,6 +132,7 @@ struct KoreNativeApp: App {
                 .overlay(alignment: .bottom) {
                     if !keyboard.visible, !blocks.active {
                         VStack(spacing: Tokens.space2) {
+                            OperationsPills()
                             FirstReadPill(progress: store.firstReadShown)
                             AudioMemoPill()
                         }
@@ -153,6 +156,7 @@ struct KoreNativeApp: App {
                     // Asked once the capture sheet is gone: a sheet never
                     // opens over one still closing.
                     if newTaskAsked { newTaskAsked = false; inbox.newTask = true }
+                    if let task = capturedTask { capturedTask = nil; inbox.editTask = task }
                 }) {
                     CaptureSheet(daily: {
                         tab = .daily
@@ -162,7 +166,11 @@ struct KoreNativeApp: App {
                         tab = .tasks
                         tasksPath = NavigationPath()
                         newTaskAsked = true
-                    }, note: openNewNote, open: openNote(at:))
+                    }, note: openNewNote, open: openNote(at:), created: { task in
+                        tab = .tasks
+                        tasksPath = NavigationPath()
+                        capturedTask = task
+                    })
                 }
                 .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
                     ChatScreen(openNote: { path in

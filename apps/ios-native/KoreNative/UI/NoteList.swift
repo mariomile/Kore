@@ -49,7 +49,6 @@ struct NoteListScreen: View {
     /// The type whose settings sheet is open.
     @State private var editingType: NoteType?
     /// A write from the page that failed, said at the bottom.
-    @State private var writeFailure: String?
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
     @State private var placed = false
@@ -81,7 +80,6 @@ struct NoteListScreen: View {
     @State private var renamed = ""
     @State private var movingFolder = false
     @State private var trashing = false
-    @State private var folderError: String?
     /// Folders open in the tree.
     @State private var expanded: Set<String> = []
     /// Folders whose subfolders' notes stay off their page, one per line
@@ -420,20 +418,14 @@ struct NoteListScreen: View {
             Button("Create") { createFolder() }
         }
         .sheet(isPresented: $sorting) { SortSheet(sort: $sort) }
-        .environment(\.writeFailed) { message in writeFailure = message }
-        .overlay(alignment: .bottom) {
-            if let writeFailure {
-                GlassToast(text: writeFailure, icon: "AlertTriangle")
-                    .padding(.bottom, 96)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .task(id: writeFailure) { try? await Task.sleep(for: .seconds(3)); self.writeFailure = nil }
-            }
-        }
-        .animation(.snappy, value: writeFailure)
+        .environment(\.writeFailed) { message in Operations.shared.fail(message) }
         .sheet(item: $editingType) { type in
-            TypeEditorSheet(type: type, definition: store.vault.typeDefinition(type.tag)) {
+            TypeEditorSheet(type: type, definition: store.vault.typeDefinition(type.tag), saved: {
                 Task { await store.reloadTypes() }
-            }
+            }, showNotes: {
+                // Already on the type's page: its notes are what shows behind the sheet.
+                if typeKey != type.tag { go(type: type.tag) }
+            })
         }
         .sheet(isPresented: $folderActions, onDismiss: runFolderAction) {
             FolderActionsSheet(folder: folder ?? "", fixed: folder.map { $0.isEmpty || isProtected($0) } ?? true, pinned: folder.map(store.isPinned(folder:)) ?? false, includeSubfolders: includeSubfolders) { folderAction = $0 }
@@ -461,11 +453,6 @@ struct NoteListScreen: View {
             Button("Move to Trash", role: .destructive) { trashFolder() }
         } message: {
             Text("The folder and its notes move to the vault's trash, where you can still find them.")
-        }
-        .alert("Couldn't change the folder", isPresented: Binding(get: { folderError != nil }, set: { if !$0 { folderError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(folderError ?? "")
         }
     }
 
@@ -872,7 +859,7 @@ struct NoteListScreen: View {
                 withAnimation(.snappy) { folder = destination }
                 includeSubfolders.wrappedValue = included
             } catch {
-                folderError = error.localizedDescription
+                Operations.shared.fail("Moving folder", error.localizedDescription)
             }
         }
     }
@@ -884,7 +871,7 @@ struct NoteListScreen: View {
                 try await store.trashFolder(current)
                 back()
             } catch {
-                folderError = error.localizedDescription
+                Operations.shared.fail("Trashing folder", error.localizedDescription)
             }
         }
     }

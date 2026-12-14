@@ -213,6 +213,8 @@ extension Font {
 /// Settings, Editor: the note text's size and the keyboard's help.
 enum EditorPrefs {
     static let sizes: [CGFloat] = [15, 17, 19, 21]
+    /// What Settings offers, named as Tauri names its three sizes.
+    static let choices: [(size: CGFloat, title: String)] = [(15, "Small"), (17, "Medium"), (19, "Large")]
 
     static var textSize: CGFloat {
         get {

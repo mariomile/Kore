@@ -110,7 +110,14 @@ enum TaskText {
 }
 
 extension Vault {
-    enum TaskError: Error { case stale }
+    enum TaskError: Error { case stale, unreadable }
+
+    /// `openTasks`, refusing when the vault folder itself cannot be read
+    /// (an empty list would then pass for a vault with nothing to do).
+    func scanTasks(fresh: Set<String>) throws -> [TaskItem] {
+        guard FileManager.default.isReadableFile(atPath: root.path) else { throw TaskError.unreadable }
+        return openTasks(fresh: fresh)
+    }
 
     /// Open tasks, newest note first. From the index's `tasks` table
     /// (migration 0011) when there is one; notes saved since the index was

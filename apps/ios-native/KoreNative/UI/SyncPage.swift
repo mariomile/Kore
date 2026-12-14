@@ -10,6 +10,26 @@ struct SyncPage: View {
     /// A pairing link that opened the app (`korenative://pair?…`): joins at once.
     var link: String? = nil
 
+    var body: some View {
+        List {
+            PageIntro(page: .sync)
+            SyncControls(link: link)
+        }
+        .listSectionSeparator(.hidden)
+        .listRowSeparator(.hidden)
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Sync")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Everything on the Sync page under its intro, so Settings search can show it
+/// in place (the `status` and `backup` search sections).
+struct SyncControls: View {
+    /// A pairing link that opened the app (`korenative://pair?…`): joins at once.
+    var link: String? = nil
+
     @Environment(KoreCloudSync.self) private var cloud
     @Environment(GitHubSync.self) private var github
     @Environment(VaultSession.self) private var session
@@ -28,8 +48,7 @@ struct SyncPage: View {
     @State private var replacing: Method?
 
     var body: some View {
-        List {
-            PageIntro(page: .sync)
+        Group {
             Section { hero }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -66,10 +85,6 @@ struct SyncPage: View {
         }
         .listSectionSeparator(.hidden)
         .listRowSeparator(.hidden)
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Sync")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $joining) { start in
             KoreCloudJoinSheet(start: start) { joining = nil }
         }

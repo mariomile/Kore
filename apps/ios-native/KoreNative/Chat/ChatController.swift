@@ -56,7 +56,7 @@ final class ChatController {
     /// Sends `text` (and the attached notes) and streams the reply in.
     func send(_ text: String, vault: Vault, onWrite: @escaping (String) -> Void) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !attached.isEmpty || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
+        guard !words.isEmpty || (current.messages.isEmpty && !attached.isEmpty) || !attachedImages.isEmpty || !attachedFiles.isEmpty, !streaming else { return }
         var question = words
         if !attached.isEmpty {
             // The model reads them with its tools; the user sees chips.
@@ -68,7 +68,8 @@ final class ChatController {
         let images = attachedImages.compactMap(ChatImages.save)
         let files = attachedFiles.compactMap(ChatFiles.save)
         current.messages.append(ChatMessage(role: .user, text: question, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files))
-        attached = []
+        // The picked notes stay the chat's focus for the whole conversation,
+        // as Tauri's focusNotes; photos and files ride one message.
         attachedImages = []
         attachedFiles = []
         respond(vault: vault, onWrite: onWrite)

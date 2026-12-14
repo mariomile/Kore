@@ -4,12 +4,25 @@ import SwiftUI
 /// your Kore link and key on top, then every agent Kore can join, each
 /// opening its own numbered steps, and what they know about you.
 struct AgentsPage: View {
+    var body: some View {
+        List {
+            PageIntro(page: .agents)
+            AgentsGroup()
+            MemoryGroup()
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Connect Agents")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The Kore link and the agents (the `agents` search section).
+struct AgentsGroup: View {
     /// The agents, from the shared list the Mac reads too (Sync/AgentDestination.swift).
     static let known = AgentDestination.cloud + AgentDestination.mac
 
     @Environment(KoreCloudSync.self) private var cloud
-    @Environment(VaultStore.self) private var store
-    @Environment(\.closeSettings) private var close
     @State private var agents: [CloudAgent]?
     @State private var deviceKey: String?
     @State private var connecting: AgentDestination?
@@ -20,8 +33,7 @@ struct AgentsPage: View {
     }
 
     var body: some View {
-        List {
-            PageIntro(page: .agents)
+        Group {
             Section { KoreLinkCard(link: cloud.connectorURL, key: deviceKey) }
                 .listRowSeparator(.hidden)
             Section {
@@ -34,25 +46,7 @@ struct AgentsPage: View {
                 agentRow(AgentDestination.anyOther, connected: false)
             } header: { SectionTitle(text: "Agents") }
             .listRowSeparator(.hidden)
-            Section {
-                Button { openAboutYou() } label: {
-                    knowledgeRow(icon: "User", title: "About you", detail: "Who you are and how you work. Your AIs keep it current.")
-                }
-                .accessibilityIdentifier("about-you")
-                NavigationLink {
-                    MemoryScreen()
-                } label: {
-                    knowledgeRow(icon: "Book", title: "Memory", detail: "Facts, open loops and sessions your AIs save on their own.")
-                }
-            } header: { SectionTitle(text: "What they know about you") } footer: {
-                Text("Kept as notes in your vault. Your AIs read them and keep them current.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Connect Agents")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $connecting) { agent in ConnectAgentSheet(agent: agent, deviceKey: deviceKey) }
         .task(id: cloud.connected) {
             agents = cloud.connected ? try? await cloud.agents() : nil
@@ -79,6 +73,29 @@ struct AgentsPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("agent-\(agent.name)")
+    }
+}
+
+/// What the agents know about you: About you and Memory (the `memory` search section).
+struct MemoryGroup: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.closeSettings) private var close
+
+    var body: some View {
+        Section {
+            Button { openAboutYou() } label: {
+                knowledgeRow(icon: "User", title: "About you", detail: "Who you are and how you work. Your AIs keep it current.")
+            }
+            .accessibilityIdentifier("about-you")
+            NavigationLink {
+                MemoryScreen()
+            } label: {
+                knowledgeRow(icon: "Book", title: "Memory", detail: "Facts, open loops and sessions your AIs save on their own.")
+            }
+        } header: { SectionTitle(text: "What they know about you") } footer: {
+            Text("Kept as notes in your vault. Your AIs read them and keep them current.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
     }
 
     private func knowledgeRow(icon: String, title: String, detail: String) -> some View {

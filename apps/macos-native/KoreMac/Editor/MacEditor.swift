@@ -32,6 +32,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let text = MacNoteTextView(usingTextLayoutManager: true)
         session.textView = text
         session.slash.textView = text
+        session.links.textView = text
         text.delegate = session
         text.isRichText = false
         text.importsGraphics = false
@@ -105,6 +106,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.onText = onText
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.slash.onCreated = onCreated
+        session.links.onCreated = onCreated
         session.slash.title = { [weak text] in
             let first = (text?.string ?? "").split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
             return first.hasPrefix("# ") ? String(first.dropFirst(2)) : ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -124,6 +126,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         session.slash.types = types.map { .collection($0.tag, $0.name) }
         session.slash.onCreated = onCreated
+        session.links.onCreated = onCreated
         session.onLink = onLink
         session.onSaved = onSaved
         session.onText = onText
@@ -145,6 +148,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         coordinator.flush()
         coordinator.stopWatching()
         coordinator.slash.hide()
+        coordinator.links.hide()
     }
 }
 
@@ -156,6 +160,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     let styler = MacMarkdownStyler()
     let layout = MacEditorLayout()
     let slash: MacSlashController
+    /// `[[`: the vault's notes under the caret.
+    let links: MacLinkCompleter
     /// The pill under a selection: marks, Link, Ask AI.
     lazy var selectionBar = SelectionBar(vault: vault)
     weak var textView: MacNoteTextView?
@@ -181,6 +187,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         self.path = path
         self.vault = vault
         slash = MacSlashController(vault: vault)
+        links = MacLinkCompleter(vault: vault)
         super.init()
         // The rail's outline: a click brings that heading to the top.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
@@ -275,6 +282,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         scheduleSave()
         scheduleText()
         slash.update()
+        links.update()
     }
 
     /// The page's copy of the text (outline, words, the title row) follows
@@ -297,6 +305,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
         slash.update()
+        links.update()
         selectionBar.update()
     }
 
@@ -304,10 +313,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         styler.moveCaret(to: nil, in: storage)
         slash.hide()
+        links.hide()
         flush()
     }
 
-    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool { slash.handle(commandSelector) }
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        slash.handle(commandSelector) || links.handle(commandSelector)
+    }
 
     /// Ticks or unticks the task whose line starts at `lineStart`.
     func toggleTask(lineStart: Int) {

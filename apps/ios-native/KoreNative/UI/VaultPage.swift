@@ -127,12 +127,16 @@ struct VaultManageGroup: View {
     @State private var report: VaultCompatReport?
     @State private var scanning = false
     @State private var deleting = false
+    /// Convert to Kore layout sits between the compatibility report and the
+    /// danger zone, as on the Mac; Settings search shows it as its own section.
+    var withConvert = true
 
     private var entry: VaultEntry? { session.entry }
 
     var body: some View {
         Group {
             if store.vault.isObsidian { compat }
+            if withConvert, store.vault.isObsidian { ConvertControls() }
 
             Section {
                 Button(role: .destructive) { deleting = true } label: {

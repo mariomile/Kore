@@ -22,7 +22,7 @@ enum DateSuggestions {
         /// Typed slash dates read day first ("23/2").
         var dayFirst: Bool
 
-        static func now(calendar: Calendar = .current, locale: Locale = .current) -> Context {
+        static func now(calendar: Calendar = DatePrefs.calendar, locale: Locale = .current) -> Context {
             let parts = calendar.dateComponents([.year, .month, .day], from: Date())
             let today = String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
             let pattern = DateFormatter.dateFormat(fromTemplate: "Md", options: 0, locale: locale) ?? "M/d"

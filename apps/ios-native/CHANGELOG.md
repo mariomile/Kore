@@ -7,6 +7,55 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.23 (2026-12-14)
+
+### New
+- Instinct shows its own logo in Connect Agents, in its row and at the top of its sheet.
+- Create a type from any tag page: the gear opens the type editor, and Save writes the tag's definition note as the Mac does.
+- Note templates in Settings, Writing: make, rename and delete the templates the / menu inserts.
+- Date & time in Settings, Writing: date format, first day of the week and 12 or 24 hour time, used across Today, the calendar, tasks, events and note lists.
+- Due-task reminders can be turned on and off in Settings, Writing. They start off, as on the Mac.
+- Automations in Settings, AI in Kore: add the Memory curator and Weekly review, or write your own. They run from the Mac app.
+- Convert to Kore layout in Settings, Vault, for vaults that come from Obsidian: preview which folders become daily notes, attachments and templates.
+
+### Fixed
+- Saving a type no longer wipes its option colours, and leaves every line you did not change exactly as it was.
+- Renaming an option updates that value in every note of the type.
+- Renaming a property offers to move its values to the new name, as the Mac does.
+
+## 0.3.22 (2026-12-14)
+
+### New
+- Selecting blocks works like Craft: every block shows a round circle on the left, and a tap selects or clears it. While selecting, a tap never starts typing.
+- Hold and drag any selected block to move all the selected blocks together, in their order, even when they are apart. One undo puts them all back.
+- The selection count and Done sit in the action bar instead of the round check at the bottom right. A swipe down or a tap on empty space also ends the selection.
+- Move works with several blocks selected. Zoom explains that it opens one block at a time.
+- Settings pages (Writing, About, Appearance, Sync, Connect Agents, Connected apps, Vault, Vaults) use the design system's cards: one card per group, plain icons in one column, values on the right.
+- Memory, Versions and Recently deleted use the same cards, Memory switches Episodes and Overview with the plain segmented control, and Versions opens as a fitted sheet.
+- Type pages, bases and collection cards: one view bar with a filled pill for the view and a round options button. Chips are neutral and the press style is the same everywhere.
+- Canvases and bases open with the title on the left, beside the back button.
+- The chat drawer groups Pinned and Recents under plain labels, and marks the open chat with a check.
+- Onboarding sits on the 16 pt margin, with one filled primary button.
+
+### Fixed
+- Selecting two blocks now highlights both: a highlight no longer stays behind where a block used to be after an edit.
+- The selection highlight is one clean rounded fill that covers the whole block, with no second band over its first line.
+- The title's # no longer shows while blocks are selected.
+
+## 0.3.21 (2026-12-14)
+
+### New
+- Kore Native now follows Kore's design system screen by screen: one set of colours, type sizes, spacing and corners, read from the same token files as the Mac.
+- Notes home: rows show a plain icon instead of a grey tile, text lines up on one edge, and the Pinned and Types labels carry their count and Edit.
+- Notes, Folders and Types switch with a plain segmented control; All notes and a folder open with a back button and the title on the left, with the count beside it.
+- Note rows: a lighter date, and type chips in neutral grey so only tags carry the accent.
+- Sort and Filter sheets fit their content, keep a close or done button in the corner, and mark the choice with a check instead of a coloured row.
+- Tasks: date chips are filled pills, group labels line up with the task text, and the task sheet uses cards with 44 pt rows. Only overdue dates are red.
+- Settings: titles sit on the left, search is a button in the header, and the rows are plain icons in cards. Appearance uses one segmented control for text size, font, spacing and corners.
+- Sync, AI, Agents and Connected apps: logos and icons share one column, active choices show a check, and only Delete is red.
+- Note page and Daily: titles are semibold, the Daily header sits on the 16 pt margin, and backlinks drop the grey disc.
+- Chat: the empty state shows the Kore mark without a tile, and the composer sits on the 16 pt margin.
+
 ## 0.3.20 (2026-12-14)
 
 ### New

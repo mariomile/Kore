@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.11 (2026-12-14)
+
+### New
+- Types: make a new one from the + beside Types in the sidebar, edit one from the gear on its page or its right-click menu, and turn a tag into a type from the gear on the tag's page. Name, icon, properties, their kind, options and the type a relation points at, then Save.
+- Select text and a pill shows under it: bold, italic, strikethrough, highlight, code, Link and Ask AI. Link (or ⌘K) finds a note or takes a web address.
+- Instinct wears its real logo in Connect Agents.
+
+### Fixed
+- Opening Incoming backlinks no longer jumps over the end of the note.
+
 ## 0.2.10 (2026-12-14)
 
 ### New

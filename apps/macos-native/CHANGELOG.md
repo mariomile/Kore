@@ -5,6 +5,23 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.14 (2026-12-14)
+
+### New
+- A note's tags and properties sit under its title, as in Kore for Mac, with "Add a property" and a quiet "Add tag" on plain notes.
+- "Ask about this note", "Ask about this day" and "Ask about this folder" at the foot of the right sidebar start a chat about that page, right there.
+- Local graph in a note's sidebar: the notes it links to and from, one or two steps out, with tags on request.
+- Mondays show "Week 51 · Dec 14 – 20" over the date, which opens the week's note. A line under the date separates it from the day's note.
+- All notes has a Show menu: everything, notes only, notes with no type, one type, or one kind of file (PDFs, images, web pages, canvases, bases). Files now appear in All notes.
+- Previews in ⌘K and the sidebar show the note as written: headings, tasks, callouts, date chips, tags and links.
+
+### Faster
+- Search answers on every keystroke and note opens redraw less (shared with Kore Native for iPhone).
+
+### Fixed
+- Page titles in the notes toolbar are never cut down to dots on a narrow window.
+- The notes table gives titles and types Kore for Mac's widths, so snippets have room.
+
 ## 0.2.13 (2026-12-14)
 
 ### New

@@ -475,7 +475,9 @@ struct MacMarkdownText: View {
     static func inline(_ text: String) -> AttributedString {
         let linked = text.replacing(#/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/#) { match in
             let target = String(match.1)
-            let label = match.2.map(String.init) ?? target
+            // `[[2026-12-15]]` reads as its date chip, as in the editor.
+            let label = match.2.map(String.init)
+                ?? MacMarkdownStyler.isoDay(target).map(MacMarkdownStyler.chipLabel) ?? target
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
             return "[\(label)](kore-note://\(encoded))"
         }

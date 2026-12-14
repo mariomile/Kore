@@ -680,6 +680,12 @@ struct NoteEditor: UIViewRepresentable {
                 self.io.sync {}
                 self.retired = true
             }
+            NotificationCenter.default.addObserver(forName: .koreWriteAtEnd, object: nil, queue: .main) { [weak self] note in
+                guard let self, note.object as? String == self.path, let view = self.textView else { return }
+                view.selectedRange = NSRange(location: (view.textStorage.string as NSString).length, length: 0)
+                if !view.isFirstResponder { view.becomeFirstResponder() }
+                view.scrollRangeToVisible(view.selectedRange)
+            }
             NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
                 self.transformText { NoteText.addingTag($0, tag: tag) }

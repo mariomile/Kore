@@ -79,7 +79,7 @@ targets:
         NSPhotoLibraryUsageDescription: Kore shows your latest photos in the chat's + menu, so you can send one in a tap.
         CFBundleURLTypes:
           - CFBundleURLName: app.kore.native.proto
-            CFBundleURLSchemes: [korenative]
+            CFBundleURLSchemes: [korenative, kore]
         # The same iCloud Drive container as the Kore iPhone app, so a vault
         # opens in both and shows as "Kore" in Files.
         NSUbiquitousContainers:

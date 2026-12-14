@@ -129,6 +129,9 @@ private struct PullPan: UIGestureRecognizerRepresentable {
 /// a result closes the sheet and the note opens; Cancel leaves the screen
 /// underneath as it was (mobile/global-search-sheet.tsx).
 struct GlobalSearchSheet: View {
+    /// A query to start from (a `kore://search?q=` link), taken once. A
+    /// binding: the cover is built before the App's state settles.
+    @Binding var seed: String
     let open: (NoteSummary) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -178,7 +181,10 @@ struct GlobalSearchSheet: View {
             }
         }
         .background(Color(token: Tokens.surfaceApp))
-        .onAppear { focused = true }
+        .onAppear {
+            if !seed.isEmpty { query = seed; seed = "" }
+            focused = true
+        }
         .task(id: typed) {
             store.cancelSearch()
             guard !typed.isEmpty else { results = nil; return }

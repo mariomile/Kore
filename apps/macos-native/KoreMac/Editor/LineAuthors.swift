@@ -5,7 +5,7 @@ import AppKit
 /// commit's `Kore-Agent` trailer. An agent's lines get a light wash in that
 /// agent's own hue: for a day after the run (agent ink), or always with
 /// Settings > Writing > Show who wrote each line. The owner's lines stay plain.
-enum AgentInk {
+enum LineAuthors {
     static let showAllKey = "kore.mac.lineAuthors"
     static var showAll: Bool { UserDefaults.standard.bool(forKey: showAllKey) }
     /// How long a run stays inked (AGENT_INK_WINDOW_MS).

@@ -161,6 +161,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var modified: Date?
 
     private var revealWatch: NSObjectProtocol?
+    private var previewWatch: NSObjectProtocol?
     /// A row of the daily stream: an empty day stays empty, no starting bullet.
     var embedded = false
 
@@ -174,10 +175,29 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             guard let offset = note.userInfo?["offset"] as? Int else { return }
             MainActor.assumeIsolated { self?.reveal(offset) }
         }
+        // A link card's title arrived: lay out again the lines that show it.
+        previewWatch = NotificationCenter.default.addObserver(forName: LinkPreviews.changed, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? String else { return }
+            MainActor.assumeIsolated { self?.relayoutCards(of: url) }
+        }
+    }
+
+    private func relayoutCards(of url: String) {
+        guard let view = textView, let storage = view.textStorage,
+              let manager = view.textLayoutManager, let content = manager.textContentManager else { return }
+        storage.enumerateAttribute(.macCard, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard (value as? String) == url,
+                  let start = content.location(content.documentRange.location, offsetBy: range.location),
+                  let end = content.location(start, offsetBy: range.length),
+                  let textRange = NSTextRange(location: start, end: end) else { return }
+            manager.invalidateLayout(for: textRange)
+        }
+        view.needsDisplay = true
     }
 
     deinit {
         if let revealWatch { NotificationCenter.default.removeObserver(revealWatch) }
+        if let previewWatch { NotificationCenter.default.removeObserver(previewWatch) }
     }
 
     private func reveal(_ offset: Int) {
@@ -377,9 +397,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Washes the lines an agent wrote, off the main thread.
     func refreshInk() {
         guard let text = textView?.string, !text.isEmpty else { return }
-        let (path, root, showAll) = (path, vault.root, AgentInk.showAll)
+        let (path, root, showAll) = (path, vault.root, LineAuthors.showAll)
         Self.blames.async {
-            let lines = AgentInk.lines(of: path, content: text, root: root, showAll: showAll)
+            let lines = LineAuthors.lines(of: path, content: text, root: root, showAll: showAll)
             DispatchQueue.main.async { [weak self] in
                 guard let self, let view = self.textView, let storage = view.textStorage, view.string == text else { return }
                 let had = !self.styler.overlays.isEmpty
@@ -392,7 +412,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 self.styler.overlays = lines.compactMap { line in
                     guard line.index + 1 < starts.count else { return nil }
                     let range = NSRange(location: starts[line.index], length: starts[line.index + 1] - starts[line.index])
-                    return (range, [.backgroundColor: AgentInk.wash(line), .toolTip: "Written by \(line.agent)"])
+                    return (range, [.backgroundColor: LineAuthors.wash(line), .toolTip: "Written by \(line.agent)"])
                 }
                 self.styler.restyleAll(storage)
             }

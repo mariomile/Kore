@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Fonts.register()
         MacAppearance.applyTheme()
+        MacReminders.install()
     }
 
     private let services = KoreServices()
@@ -93,5 +94,18 @@ struct RootView: View {
         .task { await session.snapshotIfAsked() }
         .task { await Bench.runIfAsked(session) }
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in look += 1 }
+    }
+}
+
+
+/// Due-task reminders on the Mac: the shared scheduler, off until Settings
+/// > Writing > Tasks turns it on (Tauri's `taskReminders`, false by default).
+enum MacReminders {
+    static let key = "kore.mac.taskReminders"
+
+    static func install() {
+        TaskReminders.install()
+        TaskReminders.enabled = { UserDefaults.standard.bool(forKey: key) }
+        TaskReminders.dailySummary = true
     }
 }

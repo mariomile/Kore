@@ -69,12 +69,24 @@ enum DatePrefs {
 
     // MARK: Formatting
 
+    /// One formatter per pattern, made once: a list row asked for its date
+    /// built a new DateFormatter each time, and a search result list paid
+    /// for dozens of them per keystroke. Formatting from many threads is
+    /// safe; the cache itself is locked.
     private static func formatter(_ pattern: String) -> DateFormatter {
+        formattersLock.lock()
+        defer { formattersLock.unlock() }
+        if let made = formatters[pattern] { return made }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        // What a new formatter would use now, also after the zone changes.
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = pattern
+        formatters[pattern] = f
         return f
     }
+    private static var formatters: [String: DateFormatter] = [:]
+    private static let formattersLock = NSLock()
 
     private static func ordinal(_ day: Int) -> String {
         let suffix = (11...13).contains(day % 100) ? "th" : ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][day % 10]

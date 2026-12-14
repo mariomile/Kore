@@ -114,6 +114,9 @@ final class VaultSession {
         phase = .ready
         WidgetCenter.shared.reloadAllTimelines()
         print("[kore-native] vault_open \(entry.id)")
+        #if os(iOS)
+        PerfBench.stamp("vault_ready")
+        #endif
     }
 
     /// The vault remembered from the last launch, which lives in iCloud: wait

@@ -36,6 +36,11 @@ final class Perf {
         record(name, ms: Double(DispatchTime.now().uptimeNanoseconds - started.start) / 1_000_000)
     }
 
+    /// Milliseconds since `name` began, while it runs.
+    func elapsed(_ name: String) -> Double? {
+        open[name].map { Double(DispatchTime.now().uptimeNanoseconds - $0.start) / 1_000_000 }
+    }
+
     func record(_ name: String, ms: Double) {
         print(String(format: "[kore-native] %@ %.2f", name, ms))
         samples.append(Sample(name: name, ms: ms))

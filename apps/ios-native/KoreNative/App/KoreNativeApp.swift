@@ -71,10 +71,13 @@ struct KoreNativeApp: App {
     }
 
     init() {
+        if PerfBench.on { Perf.shared.record("launch_main", ms: Perf.msSinceProcessStart()) }
         BackgroundSync.register()
         VaultChangeSignal.observe(Self.applyOutsideChanges)
         TaskReminders.install()
         ScrollProbe.startSyncNotices()
+        PerfBench.start()
+        PerfBench.stamp("init_done")
     }
 
     struct PairLink: Identifiable { let url: String; var id: String { url } }
@@ -143,6 +146,7 @@ struct KoreNativeApp: App {
                 // Another vault: every screen and sheet is rebuilt on it.
                 .id(session.generation)
                 .animation(.snappy, value: keyboard.visible)
+                .onAppear { PerfBench.stamp("root_appear"); PerfBench.launchMark("launch_first_frame") }
                 // Under the keyboard too: while it slides away nothing behind
                 // the pages may show through.
                 .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
@@ -446,7 +450,7 @@ struct KoreNativeApp: App {
             root().background(SwipeBack().frame(width: 0, height: 0))
                 .navigationDestination(for: FileRoute.self) { $0.screen }
         }
-            .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }))
+            .environment(\.openNote, OpenNoteAction(push: { path.wrappedValue.append($0) }, route: { path.wrappedValue.append($0) }, stack: "\(item)"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
             .opacity(tab == item ? 1 : 0)
             .allowsHitTesting(tab == item)
@@ -459,7 +463,7 @@ struct KoreNativeApp: App {
             root().background(SwipeBack().frame(width: 0, height: 0))
                 .navigationDestination(for: FileRoute.self) { $0.screen }
         }
-            .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }))
+            .environment(\.openNote, OpenNoteAction(push: { allPath.append($0) }, route: { allPath.append($0) }, stack: "notes"))
             .environment(\.openSearch, keyboard.visible ? nil : OpenSearchAction { searchSeed = ""; showSearch = true })
             .opacity(tab == .all ? 1 : 0)
             .allowsHitTesting(tab == .all)
@@ -655,6 +659,13 @@ struct KoreNativeApp: App {
             inbox.record = true
         case "perf":
             showPerf = true
+        case "search":
+            // The global search sheet on these words, as `kore://search?q=` opens it.
+            guard let query = items.first(where: { $0.name == "q" })?.value else { return }
+            searchSeed = query
+            showSearch = true
+        case "bench":
+            PerfBench.run(items)
         case "report":
             for row in Perf.shared.summary() {
                 print(String(format: "[kore-native] summary %@ n=%d median=%.2f p95=%.2f", row.name, row.count, row.median, row.p95))

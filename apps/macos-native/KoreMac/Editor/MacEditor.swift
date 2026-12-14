@@ -435,8 +435,15 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard new != old else { return }
         let all = NSRange(location: 0, length: (old as NSString).length)
         guard view.shouldChangeText(in: all, replacementString: new) else { return }
+        // Replacing everything drops the caret at the start, inside the
+        // frontmatter, which then unfolds as raw `---` text. Keep it where it
+        // was: the rewrite (icon, cover, a property) changes the top only.
+        let was = view.selectedRange()
+        let delta = (new as NSString).length - (old as NSString).length
         storage.replaceCharacters(in: all, with: new)
         view.didChangeText()
+        let at = min((new as NSString).length, max(0, was.location + delta))
+        view.setSelectedRange(NSRange(location: at, length: 0))
         flush()
     }
 

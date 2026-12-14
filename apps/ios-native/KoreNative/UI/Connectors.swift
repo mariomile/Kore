@@ -1,3 +1,4 @@
+import Contacts
 import EventKit
 import SwiftUI
 
@@ -9,6 +10,8 @@ struct ConnectedAppsPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(CalendarPrefs.key) private var calendarOn = true
     @State private var access = EKEventStore.authorizationStatus(for: .event)
+    @AppStorage(ContactSuggestions.key) private var contactsOn = false
+    @State private var contactsAccess = CNContactStore.authorizationStatus(for: .contacts)
     @State private var sheet: ConnectorID?
     private let sync = ConnectorSync.shared
 
@@ -38,6 +41,28 @@ struct ConnectedAppsPage: View {
             }
             .listRowSeparator(.hidden)
             Section {
+                Toggle("Suggest contacts", isOn: $contactsOn)
+                    .tint(Color(token: Tokens.accent))
+                    .frame(minHeight: 44)
+                    .onChange(of: contactsOn) { _, on in if on { askForContacts() } }
+                if contactsOn, contactsAccess == .denied || contactsAccess == .restricted {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        HStack(spacing: Tokens.space3) {
+                            KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                            Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                }
+            } header: { SectionTitle(text: "Contacts") } footer: {
+                Text("Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.").font(.inter(13))
+            }
+            .listRowSeparator(.hidden)
+            Section {
                 ForEach(ConnectorDef.all, id: \.id) { def in
                     Button { sheet = def.id } label: { row(def) }
                         .accessibilityIdentifier("connector-\(def.id.rawValue)")
@@ -51,7 +76,10 @@ struct ConnectedAppsPage: View {
         .koreList()
         .navigationTitle("Connected apps")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
+        .onChange(of: scenePhase) { _, _ in
+            access = EKEventStore.authorizationStatus(for: .event)
+            contactsAccess = CNContactStore.authorizationStatus(for: .contacts)
+        }
         .sheet(item: $sheet) { id in ConnectorSheet(id: id) }
     }
 
@@ -60,6 +88,14 @@ struct ConnectedAppsPage: View {
         Task {
             _ = try? await EKEventStore().requestFullAccessToEvents()
             access = EKEventStore.authorizationStatus(for: .event)
+        }
+    }
+
+    private func askForContacts() {
+        guard contactsAccess == .notDetermined else { return }
+        Task {
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
+            contactsAccess = CNContactStore.authorizationStatus(for: .contacts)
         }
     }
 

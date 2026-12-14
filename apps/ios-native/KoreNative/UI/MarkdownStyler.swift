@@ -304,6 +304,27 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         text.range(of: "[!").location != NSNotFound && !HeadingFolds.callouts(text).isEmpty
     }
 
+    /// Keywords, strings, comments and numbers in a fenced code line, by the
+    /// language its opener names (Tauri colours code blocks the same way).
+    private func colourCode(_ storage: NSTextStorage, _ text: NSString, fence: NSRange, line: NSRange) {
+        let opener = text.lineRange(for: NSRange(location: fence.location, length: 0))
+        guard line.location != opener.location else { return }
+        let content = text.substring(with: line).trimmingCharacters(in: .newlines)
+        let trimmed = content.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.hasPrefix("```"), !trimmed.hasPrefix("~~~") else { return }
+        let language = CodeHighlight.language(ofOpener: text.substring(with: opener))
+        for span in CodeHighlight.spans(content, language: language) {
+            let color: UIColor
+            switch span.kind {
+            case .keyword: color = Tokens.accent
+            case .string: color = Tokens.success
+            case .comment: color = Tokens.textMuted
+            case .number: color = Tokens.warning
+            }
+            storage.addAttribute(.foregroundColor, value: color, range: NSRange(location: line.location + span.range.location, length: span.range.length))
+        }
+    }
+
     private func headingIn(_ text: NSString, _ range: NSRange) -> Bool {
         guard !plainHeadings, text.length > 0 else { return false }
         var location = range.location
@@ -353,8 +374,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                     storage.addAttributes(Self.hidden, range: line)
                     storage.addAttribute(.paragraphStyle, value: collapsedParagraph, range: line)
                 }
-            } else if blocks.fences.contains(where: { NSIntersectionRange($0, line).length > 0 }) {
+            } else if let fence = blocks.fences.first(where: { NSIntersectionRange($0, line).length > 0 }) {
                 storage.addAttributes([.font: Tokens.mono(15), .foregroundColor: Tokens.textSecondary], range: line)
+                colourCode(storage, text, fence: fence, line: line)
             } else if let card = EditorSyntax.xCard(text, line) {
                 styleCardLine(storage, text, content, line, card, active: active)
             } else if var callout = EditorSyntax.callout(text, line) {

@@ -176,15 +176,15 @@ struct Shelf<Content: View>: View {
             Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
                     Text(title)
-                        .font(MacTokens.font(MacTokens.textXs))
-                        .foregroundStyle(MacTokens.textMuted)
+                        .font(MacTokens.secondary)
+                        .foregroundStyle(MacTokens.textSecondary)
                     KoreIcon(name: open ? "ChevronDown" : "ChevronRight", size: 12)
                         .foregroundStyle(MacTokens.textMuted)
                         .opacity(hovering || !open ? 1 : 0)
                     Spacer()
                 }
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 28)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: MacTokens.rowSingle)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -224,7 +224,7 @@ struct SidebarRow: View {
                 .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
                 Text(label)
-                    .font(MacTokens.font(MacTokens.textSm))
+                    .font(MacTokens.row)
                     .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -236,7 +236,7 @@ struct SidebarRow: View {
                         .monospacedDigit()
                 }
             }
-            .padding(.leading, MacTokens.space3 + CGFloat(depth) * MacTokens.space4)
+            .padding(.leading, MacTokens.space2 + CGFloat(depth) * MacTokens.space4)
             .padding(.trailing, MacTokens.space3)
             .frame(height: MacTokens.sidebarRow)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
@@ -325,7 +325,7 @@ struct SearchPill: View {
             HStack(spacing: MacTokens.space2) {
                 KoreIcon(name: "Search", size: 14)
                 Text("Search")
-                    .font(MacTokens.font(MacTokens.textSm))
+                    .font(MacTokens.row)
                     .lineLimit(1)
                     .fixedSize()
                 // A narrow sidebar drops the shortcut before the word.
@@ -368,13 +368,13 @@ private struct VaultFooter: View {
                         .fill(MacTokens.accentFill)
                         .frame(width: 14, height: 14)
                     Text(session.vaultName)
-                        .font(MacTokens.font(MacTokens.textSm))
+                        .font(MacTokens.row)
                         .foregroundStyle(MacTokens.text)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, MacTokens.space3)
-                .frame(height: 32)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: MacTokens.rowSingle)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }

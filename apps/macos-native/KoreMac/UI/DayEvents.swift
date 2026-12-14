@@ -58,12 +58,11 @@ struct DayEventsSection: View {
                 RailSection(title: "Events") {
                     Button { Task { await calendar.requestAccess() } } label: {
                         HStack(spacing: MacTokens.space2) {
-                            KoreIcon(name: "Calendar", size: 14)
-                            Text("Show your calendar's meetings").font(MacTokens.font(MacTokens.textXs, .medium))
+                            KoreIcon(name: "Calendar", size: 16).foregroundStyle(MacTokens.textSecondary)
+                            Text("Show your calendar's meetings").font(MacTokens.row).foregroundStyle(MacTokens.text)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(MacTokens.textSecondary)
-                        .padding(.vertical, 5)
+                        .frame(minHeight: MacTokens.rowSingle + MacTokens.space1)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

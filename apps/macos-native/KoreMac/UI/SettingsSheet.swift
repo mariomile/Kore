@@ -62,6 +62,8 @@ struct SettingsSheet: View {
     @AppStorage(SettingsSheet.pageKey) private var stored = Page.sync.rawValue
 
     private var page: Page { Page(rawValue: stored) ?? .sync }
+    /// The page's own height: the card is as tall as what it shows (§11).
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -72,7 +74,9 @@ struct SettingsSheet: View {
                     .contentShape(Rectangle())
                     .onTapGesture { close() }
                 card
-                    .frame(width: min(1100, proxy.size.width - 64), height: min(740, proxy.size.height - 64))
+                    .frame(width: min(1100, proxy.size.width - 64),
+                           height: min(740, proxy.size.height - 64, max(Self.minHeight, contentHeight)))
+                    .animation(MacTokens.swift, value: contentHeight)
                     .transition(.scale(scale: 0.98).combined(with: .opacity))
             }
         }
@@ -88,9 +92,9 @@ struct SettingsSheet: View {
             navigator
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(page.title).font(MacTokens.font(MacTokens.textXl, .semibold)).kerning(-0.2).foregroundStyle(MacTokens.text)
-                        Text(page.detail).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textSecondary)
+                    VStack(alignment: .leading, spacing: MacTokens.space2) {
+                        Text(page.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+                        Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
                             .frame(maxWidth: 576, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -98,9 +102,10 @@ struct SettingsSheet: View {
                     content.id(page)
                 }
                 .frame(maxWidth: 672, alignment: .leading)
-                .padding(.horizontal, 48)
-                .padding(.vertical, 36)
+                .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
+                .padding(.vertical, MacTokens.pageGutter)
                 .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollIndicators(.automatic)
             .background(MacTokens.surface)
@@ -111,10 +116,13 @@ struct SettingsSheet: View {
         .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
     }
 
+    /// The page list's own height, so a short page never cuts it.
+    static let minHeight: CGFloat = 420
+
     private var navigator: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Settings").font(MacTokens.font(15, .semibold)).foregroundStyle(MacTokens.text)
+                Text("Settings").font(MacTokens.headline).foregroundStyle(MacTokens.text)
                 Spacer()
                 Button { close() } label: {
                     KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted)
@@ -164,15 +172,17 @@ struct SettingsSheet: View {
 
         var body: some View {
             Button(action: action) {
-                HStack(spacing: 10) {
+                // The main sidebar's row: 28, 13, glyph in ink when chosen (§9).
+                HStack(spacing: MacTokens.space2) {
                     KoreIcon(name: page.icon, size: 16).foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
-                    Text(page.title).font(MacTokens.font(MacTokens.textSm, lit ? .medium : .regular))
-                        .foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
+                        .frame(width: 20)
+                    Text(page.title).font(MacTokens.row)
+                        .foregroundStyle(MacTokens.text)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
+                .padding(.horizontal, MacTokens.space2)
+                .frame(height: MacTokens.rowSingle)
+                .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
                     .fill(lit ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }

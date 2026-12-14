@@ -70,18 +70,18 @@ private struct NoteRail: View {
                            subtitle: note.map { RailHeader.edited($0.modified) })
                 let tasks = (store.tasks ?? []).filter { $0.notePath == path }
                 if !tasks.isEmpty {
-                    RailSection(title: "Tasks") {
+                    RailSection(title: "Tasks", count: tasks.count) {
                         ForEach(tasks) { task in
                             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                                Circle().strokeBorder(MacTokens.textMuted, lineWidth: 1).frame(width: 12, height: 12)
+                                Circle().strokeBorder(MacTokens.textSecondary, lineWidth: 1.25).frame(width: 14, height: 14)
                                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                                 Text(task.words.isEmpty ? task.text : task.words)
-                                    .font(MacTokens.font(MacTokens.textXs))
-                                    .foregroundStyle(MacTokens.textSecondary)
+                                    .font(MacTokens.row)
+                                    .foregroundStyle(MacTokens.text)
                                     .lineLimit(2)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.vertical, 3)
+                            .frame(minHeight: MacTokens.rowSingle)
                         }
                     }
                 }
@@ -89,15 +89,17 @@ private struct NoteRail: View {
                 // icon, cover and cover_y are the page's chrome (the note header), not properties.
                 let values = NoteText.frontmatterValues(text).filter { !["icon", "cover", "cover_y"].contains($0.key) }
                 if !values.isEmpty {
+                    let fields = store.types(of: path).flatMap(\.properties)
                     RailSection(title: "Properties") {
                         ForEach(values, id: \.key) { item in
-                            HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
-                                Text(item.key).foregroundStyle(MacTokens.textMuted).frame(width: 88, alignment: .leading).lineLimit(1)
-                                Text(item.value.text).foregroundStyle(MacTokens.text).lineLimit(3).textSelection(.enabled)
+                            HStack(alignment: .center, spacing: MacTokens.space3) {
+                                Text(RailProperty.label(item.key)).foregroundStyle(MacTokens.textSecondary)
+                                    .frame(width: 80, alignment: .leading).lineLimit(1)
+                                RailProperty(value: item.value, field: fields.first { $0.key == item.key }, key: item.key)
                                 Spacer(minLength: 0)
                             }
-                            .font(MacTokens.font(MacTokens.textXs))
-                            .padding(.vertical, 3)
+                            .font(MacTokens.row)
+                            .frame(minHeight: MacTokens.rowSingle)
                         }
                     }
                 }
@@ -331,24 +333,27 @@ struct RailHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            // A plain glyph, no tile (§5: discs only for avatars and logos).
             KoreIcon(name: icon, size: 16)
                 .foregroundStyle(MacTokens.textSecondary)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(MacTokens.surfaceHover))
-            VStack(alignment: .leading, spacing: 0) {
+                .frame(width: 20)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(MacTokens.font(MacTokens.textSm, .semibold))
+                    .font(MacTokens.headline)
                     .foregroundStyle(MacTokens.text)
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .font(MacTokens.font(MacTokens.text2xs))
+                        .font(MacTokens.secondary)
                         .foregroundStyle(MacTokens.textMuted)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, MacTokens.space4)
         .padding(.top, 14)
         .padding(.bottom, 6)
@@ -358,32 +363,107 @@ struct RailHeader: View {
     static func edited(_ date: Date) -> String {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) {
-            return "edited at " + RelativeDay.recency(date)
+            return "Edited at " + RelativeDay.recency(date)
         }
-        if calendar.isDateInYesterday(date) { return "edited yesterday" }
-        return "edited " + date.formatted(.dateTime.month(.abbreviated).day())
+        if calendar.isDateInYesterday(date) { return "Edited yesterday" }
+        return "Edited " + date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 
 /// A rail section (sidebar-section.tsx): a muted title over a quiet card.
 struct RailSection<Content: View>: View {
     let title: String
+    var count: Int? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Text(title)
-                .font(MacTokens.font(MacTokens.textXs))
-                .foregroundStyle(MacTokens.textMuted)
-                .padding(.horizontal, MacTokens.space4)
+            HStack(spacing: MacTokens.space1) {
+                Text(title).foregroundStyle(MacTokens.textSecondary)
+                if let count { Text("\(count)").foregroundStyle(MacTokens.textMuted).monospacedDigit() }
+            }
+            .font(MacTokens.secondary)
+            .padding(.horizontal, MacTokens.space4)
             VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, MacTokens.space4)
-                .padding(.vertical, MacTokens.space2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
-                .padding(.horizontal, MacTokens.space2)
+                .railTone()
         }
     }
+}
+
+extension View {
+    /// A rail card: the surface's tone, radius 12, content 12 inside (§11).
+    func railTone() -> some View {
+        padding(.horizontal, MacTokens.space3)
+            .padding(.vertical, MacTokens.space1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+            .padding(.horizontal, MacTokens.space2)
+    }
+}
+
+/// A property's value as Kore shows it: tags as tag chips, a select in its
+/// colour, a [[link]] as a link, a date in words, a yes/no as a box.
+struct RailProperty: View {
+    let value: FrontmatterValue
+    let field: SchemaProperty?
+    let key: String
+    @Environment(MacSession.self) private var session
+
+    static func label(_ key: String) -> String { key.prefix(1).uppercased() + key.dropFirst() }
+
+    var body: some View {
+        switch value {
+        case .bool(let on):
+            ZStack {
+                Circle().strokeBorder(on ? .clear : MacTokens.textSecondary, lineWidth: 1.25)
+                if on { Circle().fill(MacTokens.accentFill); KoreIcon(name: "Check", size: 10).foregroundStyle(MacTokens.textOnAccent) }
+            }
+            .frame(width: 14, height: 14)
+        case .list(let items) where key == "tags":
+            chips(items.map { "#" + $0 })
+        case .list(let items):
+            if field.map({ ["select", "multiselect", "status"].contains($0.type) }) == true {
+                HStack(spacing: MacTokens.space1) { ForEach(items, id: \.self) { OptionBadge(option: $0, colors: field?.colors ?? [:]) } }
+            } else {
+                Text(items.joined(separator: ", ")).foregroundStyle(MacTokens.text).lineLimit(2)
+            }
+        case .string(let text) where key == "tags":
+            chips(text.split(separator: ",").map { "#" + $0.trimmingCharacters(in: .whitespaces) })
+        case .string(let text):
+            if let field, ["select", "status"].contains(field.type), !text.isEmpty {
+                OptionBadge(option: text, colors: field.colors)
+            } else if text.hasPrefix("[["), text.hasSuffix("]]") {
+                let target = String(text.dropFirst(2).dropLast(2)).components(separatedBy: "|")
+                Button { session.openLink(target[0]) } label: {
+                    Text(target.last ?? target[0]).foregroundStyle(MacTokens.accent).lineLimit(1)
+                }
+                .buttonStyle(.plain)
+            } else if let day = Self.isoDay.date(from: text) {
+                Text(day.formatted(.dateTime.day().month(.abbreviated).year())).foregroundStyle(MacTokens.text)
+            } else {
+                Text(text).foregroundStyle(MacTokens.text).lineLimit(3).textSelection(.enabled)
+            }
+        case .number:
+            Text(value.text).foregroundStyle(MacTokens.text).monospacedDigit()
+        }
+    }
+
+    private func chips(_ tags: [String]) -> some View {
+        HStack(spacing: MacTokens.space1) {
+            ForEach(tags, id: \.self) { tag in
+                Text(tag).font(MacTokens.control).foregroundStyle(MacTokens.accentSoftText)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacTokens.accentSoft))
+            }
+        }
+    }
+
+    private static let isoDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 }
 
 /// A rail card whose header folds it (On this day, Tauri #1007).
@@ -402,7 +482,7 @@ struct FoldingRailSection<Content: View>: View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
                 HStack(spacing: MacTokens.space1) {
-                    Text(title).font(MacTokens.font(MacTokens.textXs))
+                    Text(title).font(MacTokens.secondary)
                     KoreIcon(name: "ChevronDown", size: 12)
                         .rotationEffect(.degrees(open ? 0 : -90))
                     Spacer(minLength: 0)
@@ -415,11 +495,7 @@ struct FoldingRailSection<Content: View>: View {
             .padding(.horizontal, MacTokens.space4)
             if open {
                 VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, MacTokens.space4)
-                    .padding(.vertical, MacTokens.space2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
-                    .padding(.horizontal, MacTokens.space2)
+                    .railTone()
                     .transition(.opacity)
             }
         }
@@ -436,11 +512,11 @@ struct RailRow: View {
     var body: some View {
         Button(action: action) {
             HStack {
-                Text(title).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
-                if let trailing { Text(trailing).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted) }
+                if let trailing { Text(trailing).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted) }
             }
-            .padding(.vertical, 5)
+            .frame(minHeight: MacTokens.rowSingle)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

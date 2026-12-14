@@ -18,11 +18,8 @@ struct InsightsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Insights")
-                    .font(MacTokens.headline)
-                    .foregroundStyle(MacTokens.text)
-                    .frame(height: 28)
-                    .padding(.bottom, MacTokens.space4)
+                PageTitle("Insights", count: "\(store.notes.count) notes")
+                    .frame(height: 56)
                 totals
                 section("Writing activity") { heatmap }
                 if !linked.isEmpty {
@@ -30,7 +27,7 @@ struct InsightsPage: View {
                         VStack(spacing: 0) {
                             ForEach(linked, id: \.path) { note in
                                 InsightRow(action: { session.go(.note(note.path)) }) {
-                                    Text(note.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                                    Text(note.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                                     Spacer(minLength: MacTokens.space3)
                                     Text("\(note.links) \(note.links == 1 ? "link" : "links")")
                                         .font(MacTokens.font(MacTokens.textXs)).monospacedDigit().foregroundStyle(MacTokens.textMuted)

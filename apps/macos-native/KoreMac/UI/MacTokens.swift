@@ -189,6 +189,12 @@ enum MacTokens {
 
     // MARK: Space and shape (4px grid, house radius 8)
 
+    /// Page content's distance from both page edges (§11).
+    static let pageGutter: CGFloat = 32
+    /// Rows: single 28, two-line 44 (§3).
+    static let rowSingle: CGFloat = 28
+    static let rowDouble: CGFloat = 44
+
     static let space1: CGFloat = 4
     static let space2: CGFloat = 8
     static let space3: CGFloat = 12
@@ -268,5 +274,35 @@ extension NSImage {
             rect.fill(using: .sourceAtop)
             return true
         }
+    }
+}
+
+/// A list row's tone (hover, selected): a pill that reaches 8 past the
+/// row's text on both sides, so the text never moves (§11). Rows inside a
+/// tone card use radius 8 (card 12, inset 4).
+struct RowPill: View {
+    var fill: Color
+    var inset: CGFloat = MacTokens.pageGutter - MacTokens.space2
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
+            .fill(fill)
+            .padding(.horizontal, inset)
+    }
+}
+
+/// A collection page's header title: headline, then the count in meta
+/// muted on the same line (§9: "Notes 18 notes", "Tasks 5 open").
+struct PageTitle: View {
+    let title: String
+    var count: String? = nil
+    init(_ title: String, count: String? = nil) { self.title = title; self.count = count }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+            Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            if let count { Text(count).font(MacTokens.control).foregroundStyle(MacTokens.textMuted).monospacedDigit() }
+        }
+        .lineLimit(1)
     }
 }

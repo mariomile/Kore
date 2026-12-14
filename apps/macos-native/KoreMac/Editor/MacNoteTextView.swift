@@ -12,6 +12,11 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 card.url = url
                 return card
             }
+            var folded = false
+            string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
+                if value != nil { folded = true; stop.pointee = true }
+            }
+            if folded { return MacFoldedFragment(textElement: textElement, range: textElement.elementRange) }
             if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
                 let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
                 image.embed = embed
@@ -541,6 +546,10 @@ final class MacNoteTextView: NSTextView {
             case "\r": toggleTaskAtCaret(); return true
             default: break
             }
+        } else if flags == [.command, .option], key == "[" || key == "]" {
+            // ⌥⌘[ folds the heading's section, ⌥⌘] opens it (heading-fold-plugin).
+            onFold?(key == "]")
+            return true
         } else if flags == [.command, .shift] {
             switch key {
             case "x": wrap("~~"); return true
@@ -550,6 +559,65 @@ final class MacNoteTextView: NSTextView {
             }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// Folds (false) or opens (true) the caret's heading section.
+    var onFold: ((Bool) -> Void)?
+    var onUnfoldAll: (() -> Void)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        menu.insertItem(.separator(), at: 0)
+        let all = NSMenuItem(title: "Unfold All Sections", action: #selector(unfoldAllAction), keyEquivalent: "")
+        all.target = self
+        menu.insertItem(all, at: 0)
+        let open = NSMenuItem(title: "Unfold Section", action: #selector(unfoldAction), keyEquivalent: "]")
+        open.keyEquivalentModifierMask = [.command, .option]; open.target = self
+        menu.insertItem(open, at: 0)
+        let fold = NSMenuItem(title: "Fold Section", action: #selector(foldAction), keyEquivalent: "[")
+        fold.keyEquivalentModifierMask = [.command, .option]; fold.target = self
+        menu.insertItem(fold, at: 0)
+        return menu
+    }
+
+    @objc private func foldAction() { onFold?(false) }
+    @objc private func unfoldAction() { onFold?(true) }
+    @objc private func unfoldAllAction() { onUnfoldAll?() }
+
+    // MARK: Focus mode (focus-mode-plugin)
+
+    private lazy var veil: FocusVeil = {
+        let v = FocusVeil()
+        v.autoresizingMask = [.width, .height]
+        return v
+    }()
+
+    /// Dims every paragraph but the caret's, while the editor has focus.
+    func updateFocusVeil() {
+        guard MacAppearance.focusMode, window?.firstResponder === self,
+              let manager = textLayoutManager, let content = manager.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: min(selectedRange().location, (string as NSString).length)) else {
+            if veil.superview != nil { veil.removeFromSuperview() }
+            return
+        }
+        let text = string as NSString
+        let paragraph = text.paragraphRange(for: NSRange(location: min(selectedRange().location, text.length), length: 0))
+        var hole = NSRect.zero
+        manager.ensureLayout(for: NSTextRange(location: location))
+        if let start = content.location(content.documentRange.location, offsetBy: paragraph.location),
+           let end = content.location(start, offsetBy: paragraph.length),
+           let range = NSTextRange(location: start, end: end) {
+            manager.enumerateTextLayoutFragments(from: range.location, options: [.ensuresLayout]) { fragment in
+                guard fragment.rangeInElement.location.compare(range.endLocation) == .orderedAscending else { return false }
+                hole = hole == .zero ? fragment.layoutFragmentFrame : hole.union(fragment.layoutFragmentFrame)
+                return true
+            }
+        }
+        hole = hole.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        hole = NSRect(x: 0, y: hole.minY - 2, width: bounds.width, height: hole.height + 4)
+        if veil.superview == nil { veil.frame = bounds; addSubview(veil) }
+        veil.hole = hole
+        veil.color = backgroundColor
     }
 
     /// ⌘↩ ticks the task on the caret's line, or makes the line a task.
@@ -627,5 +695,43 @@ final class MacLinkCardFragment: NSTextLayoutFragment {
             (text as NSString).draw(with: CGRect(x: left, y: y, width: room, height: rowHeight), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
             y += rowHeight
         }
+    }
+}
+
+
+/// A folded heading: the heading, then a "…" pill saying its section is shut.
+final class MacFoldedFragment: NSTextLayoutFragment {
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        super.draw(at: point, in: context)
+        guard let line = textLineFragments.last else { return }
+        let bounds = line.typographicBounds
+        let pill = CGRect(x: point.x + bounds.maxX + 8, y: point.y + bounds.midY - 9, width: 30, height: 18)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        defer { NSGraphicsContext.current = previous }
+        MacTokens.ns(.surfaceHover).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textXs, .medium), .foregroundColor: MacTokens.ns(.textSecondary)]
+        let dots = "…" as NSString
+        let size = dots.size(withAttributes: attrs)
+        dots.draw(at: CGPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attrs)
+    }
+}
+
+/// The veil focus mode lays over the text, open over the caret's paragraph.
+final class FocusVeil: NSView {
+    var hole: NSRect = .zero { didSet { if hole != oldValue { needsDisplay = true } } }
+    var color: NSColor = .textBackgroundColor
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(rect: bounds)
+        path.append(NSBezierPath(rect: hole).reversed)
+        color.withAlphaComponent(0.7).setFill()
+        path.fill()
     }
 }

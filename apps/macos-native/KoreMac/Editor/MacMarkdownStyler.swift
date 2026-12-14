@@ -22,6 +22,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The room a collection fence's card takes (its rows are the vault's).
     var embedHeight: ((CollectionFence) -> CGFloat)?
     private var embeds: [String: MacEmbedBlock] = [:]
+    /// Headings folded shut (heading-fold-plugin), by their line as typed.
+    var foldedHeadings: Set<String> = []
+    private var foldRanges: [NSRange] = []
     /// Attributes laid over the styling wherever it lands (a version's diff
     /// washes): kept through every restyle and tail slice.
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
@@ -129,6 +132,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = storage.string as NSString
         frontmatter = Self.frontmatterRange(text)
         fences = Self.fenceRanges(text, from: frontmatter.map(NSMaxRange) ?? 0)
+        foldRanges = foldedHeadings.isEmpty ? [] : Self.foldRanges(text, folded: foldedHeadings, fences: fences)
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))
         tailRun += 1
@@ -185,14 +189,64 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
 
     private func shiftBlocks(at location: Int, by delta: Int) {
         guard delta != 0 else { return }
-        fences = fences.map { r in
+        func shift(_ r: NSRange) -> NSRange {
             if r.location >= location { return NSRange(location: r.location + delta, length: r.length) }
             if NSMaxRange(r) >= location { return NSRange(location: r.location, length: max(0, r.length + delta)) }
             return r
         }
+        fences = fences.map(shift)
+        foldRanges = foldRanges.map(shift)
     }
 
     // MARK: Blocks
+
+    /// Each folded heading's section: the lines after it up to the next
+    /// heading of its level or higher (code fences do not end it).
+    static func foldRanges(_ text: NSString, folded: Set<String>, fences: [NSRange]) -> [NSRange] {
+        var ranges: [NSRange] = []
+        var open: (start: Int, level: Int)?
+        var i = 0
+        while i < text.length {
+            let line = text.paragraphRange(for: NSRange(location: i, length: 0))
+            let inFence = fences.contains { NSIntersectionRange($0, line).length > 0 }
+            let raw = text.substring(with: trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
+            if !inFence, let level = headingLevel(raw) {
+                if let o = open, level <= o.level {
+                    if line.location > o.start { ranges.append(NSRange(location: o.start, length: line.location - o.start)) }
+                    open = nil
+                }
+                if open == nil, folded.contains(raw) { open = (NSMaxRange(line), level) }
+            }
+            i = NSMaxRange(line)
+            if line.length == 0 { break }
+        }
+        if let o = open, o.start < text.length { ranges.append(NSRange(location: o.start, length: text.length - o.start)) }
+        return ranges
+    }
+
+    /// Folds or opens the section of the heading at `offset` (or the one it sits under).
+    func toggleFold(at offset: Int, in storage: NSTextStorage, open: Bool? = nil) {
+        let text = storage.string as NSString
+        var at = min(offset, text.length)
+        while true {
+            let line = text.paragraphRange(for: NSRange(location: at, length: 0))
+            let raw = text.substring(with: Self.trimmingNewline(line, text)).trimmingCharacters(in: .whitespaces)
+            if Self.headingLevel(raw) != nil {
+                let shut = foldedHeadings.contains(raw)
+                if open == true || (open == nil && shut) { foldedHeadings.remove(raw) } else { foldedHeadings.insert(raw) }
+                break
+            }
+            guard line.location > 0 else { return }
+            at = line.location - 1
+        }
+        storage.beginEditing(); restyleAll(storage); storage.endEditing()
+    }
+
+    func unfoldAll(in storage: NSTextStorage) {
+        guard !foldedHeadings.isEmpty else { return }
+        foldedHeadings = []
+        storage.beginEditing(); restyleAll(storage); storage.endEditing()
+    }
 
     /// The card a ` ```collection ` fence stands for, nil for other code.
     private func embed(_ fence: NSRange, _ text: NSString) -> MacEmbedBlock? {
@@ -313,6 +367,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
 
+        // Under a folded heading: the section stays in the file, out of sight.
+        if !foldRanges.isEmpty, foldRanges.contains(where: { NSIntersectionRange($0, line).length > 0 && line.location >= $0.location }) {
+            var hide = Self.hidden
+            let p = NSMutableParagraphStyle()
+            p.minimumLineHeight = 0.01; p.maximumLineHeight = 0.01; p.paragraphSpacing = 0
+            hide[.paragraphStyle] = p
+            s.addAttributes(hide, range: line)
+            return
+        }
+
         // A collection fence reads as its live card (editor/collection-embed);
         // the caret inside it shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
@@ -386,6 +450,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             let marker = NSRange(location: content.location, length: min(markerLength, content.length))
             if active { s.addAttributes(muted, range: marker) } else { s.addAttributes(Self.hidden, range: marker) }
             styleInline(s, text, NSRange(location: NSMaxRange(marker), length: content.length - marker.length), active: active, base: font)
+            if foldedHeadings.contains(raw.trimmingCharacters(in: .whitespaces)) { s.addAttribute(.macFolded, value: true, range: content) }
             return
         }
 
@@ -729,6 +794,8 @@ extension NSAttributedString.Key {
     static let macImage = NSAttributedString.Key("app.kore.mac.image")
     /// A collection fence's first line: the card the text view lays over it.
     static let macEmbed = NSAttributedString.Key("app.kore.mac.embed")
+    /// On a folded heading: the fragment draws the "…" pill after it.
+    static let macFolded = NSAttributedString.Key("app.kore.mac.folded")
     /// On a tag or a date: the pill `MacMarkerFragment` draws behind it.
     static let macChip = NSAttributedString.Key("app.kore.mac.chip")
     /// On a chip that reads as another text (a linked day): the label drawn in it.

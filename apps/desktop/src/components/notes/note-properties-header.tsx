@@ -1,5 +1,4 @@
 import type { ReactElement } from 'react'
-import { isTemplatePath } from '@kore/core'
 import { useNoteTypedProperties } from '@/lib/tags/use-note-typed-properties'
 import { Plus } from '@/components/icons'
 import { useAddNoteTag } from '@/lib/tags/use-add-note-tag'
@@ -7,6 +6,7 @@ import { isMobileSurface } from '@/lib/platform-surface'
 import { NoteFieldList } from './note-field-list'
 import { NoteFieldSummary } from './note-field-summary'
 import { NoteTypePicker } from './note-type-picker'
+import { notePropertiesShown } from './note-properties-shown'
 
 interface NotePropertiesHeaderProps {
   /** Graph-relative path of the note the pane is editing. */
@@ -32,20 +32,17 @@ interface NotePropertiesHeaderProps {
 export function NotePropertiesHeader({ path }: NotePropertiesHeaderProps): ReactElement | null {
   const addTag = useAddNoteTag()
   const fields = useNoteTypedProperties(path)
-  const { tags, properties } = fields
+  const shown = notePropertiesShown(path, fields)
 
-  if (isTemplatePath(path)) {
+  if (shown === 'none') {
     return null
   }
 
-  if (tags.length === 0 && properties.length === 0) {
-    // On a phone a plain note stays a clean sheet (title + body): tags are
-    // added via the keyboard toolbar's `#` button or `⋯ → Tags` (TDR 0005
-    // Amendment I). On desktop a quiet hover-only "Add tag" sits under the
-    // title while keeping its height so the body never shifts.
-    if (isMobileSurface()) {
-      return null
-    }
+  if (shown === 'bare') {
+    // On desktop a quiet hover-only "Add tag" sits under the title while
+    // keeping its height so the body never shifts (a phone shows none: tags
+    // are added via the keyboard toolbar's `#` button or `⋯ → Tags`, TDR
+    // 0005 Amendment I).
     return (
       <section aria-label="Properties" data-bare-properties="" className="mb-0">
         <NoteTypePicker

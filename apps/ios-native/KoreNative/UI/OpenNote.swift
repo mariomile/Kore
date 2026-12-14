@@ -2,10 +2,18 @@ import SwiftUI
 
 /// Pushes a note on the navigation stack the caller lives in. Each tab's
 /// stack installs its own, so a link opens in the tab you tapped it in.
-struct OpenNoteAction {
+struct OpenNoteAction: Equatable {
     let push: (NoteSummary) -> Void
     /// Pushes a file's own screen: a `.canvas` board, a `.base` database.
     var route: (FileRoute) -> Void = { _ in }
+    /// The tab stack it pushes on. Two actions of the same stack are the
+    /// same action: the app rebuilds them each time its root redraws (a
+    /// note opened, a tab switched), and a new closure every time made
+    /// every screen that reads `openNote` redraw too, the Tasks list in all
+    /// its rows (300 ms a note open on Projects).
+    var stack: String?
+
+    static func == (a: Self, b: Self) -> Bool { a.stack != nil && a.stack == b.stack }
     func callAsFunction(_ note: NoteSummary) { push(note) }
 
     /// Opens a tapped `[[link]]`. A date (a chip) opens that day in Daily;

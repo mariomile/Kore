@@ -17,6 +17,7 @@ Commit first, then run the gate, then upload. The gate uses the agreed simulator
 | 3 | Editor suites | `EditorKeys`, `EditorUIRowsA`, `EditorUIRowsB`, `EditorIME`, `CollectionFence`, `EditorContent` | Any test fails |
 | 4 | Fuzzers | `EditorFuzz`, `FuzzShrink` | Any test fails |
 | 5 | Settings reach, light then dark | `KoreNativeUITests/ReachTests` | See below |
+| 6 | Perf budgets, on the synthetic 5k vault | `scripts/perf-gate.sh`, `bench/perf-budgets.json` | A median (best of two attempts) is over its budget: launch, note open, search, scroll, typing, memory, CPU. See [instant.md](instant.md) |
 
 Check 5 covers Settings home, then each page: Sync, AI in Kore, Connect Agents (with Memory and the Connect Claude sheet), Connected apps, Appearance, Writing, About Kore, and Vault. It scrolls each one to the bottom. It fails if the last row ends under the floating tab bar, or if that row doesn't take a tap. It also checks that the Sync page's Kore Cloud card opens its join steps with a working Paste button. A screenshot of each page's bottom goes to `$TMPDIR/kore-native-gate/shots/gate-<page>-<scheme>.png`.
 

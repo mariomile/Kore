@@ -49,15 +49,48 @@ struct SyncControls: View {
 
     var body: some View {
         Group {
-            Section { hero }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
+            Section {
+                hero
+                    // The devices and the space: again after each sync (it moves them) and
+                    // every thirty seconds while the page is open.
+                    .task(id: cloud.status) {
+                        guard cloud.connected else { fleet = nil; return }
+                        while !Task.isCancelled {
+                            fleet = try? await cloud.devices()
+                            try? await Task.sleep(for: .seconds(30))
+                        }
+                    }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: Tokens.space2, leading: Tokens.cardPadding, bottom: 0, trailing: Tokens.cardPadding))
             // The cards are the way in: tap one and its own steps open.
             Section {
                 tiles(pick: pick)
                     // The tiles span the card's width; the label stays on the content edge.
                     .listRowInsets(EdgeInsets())
+                    // On the row that opens them: a Group or a Section hands its
+                    // modifiers to every row inside (the copies fought), and a
+                    // row that scrolled away under a pushed page stops presenting.
+                    .sheet(item: $joining) { start in
+                        KoreCloudJoinSheet(start: start) { joining = nil }
+                    }
+                    .sheet(isPresented: $connectingGitHub) {
+                        ConnectGitHubSheet(github: github, resume: github.linkedRepo) { connectingGitHub = false }
+                    }
+                    .confirmationDialog(switchTitle, isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } }), titleVisibility: .visible) {
+                        Button("Switch") { if let to = switching { open(to, replacing: primary) } }
+                    } message: { Text(switchMessage) }
+                    .task {
+                        if let link, !cloud.connected { joining = JoinStart(link: link) }
+                    }
+                    // The method that just connected takes over from the one it replaces.
+                    .onChange(of: cloud.connected) { _, on in
+                        if on, replacing == .github { github.disconnect(); replacing = nil }
+                    }
+                    .onChange(of: github.connected) { _, on in
+                        if on, replacing == .koreCloud { cloud.disconnect(); replacing = nil }
+                    }
             } header: { SectionTitle(text: "Sync with") } footer: {
                 if cloud.connected { Text("iCloud Drive is off while Kore Cloud is on: Kore Cloud keeps your notes on this iPhone.").font(.inter(13)) }
             }
@@ -85,34 +118,6 @@ struct SyncControls: View {
         }
         .listSectionSeparator(.hidden)
         .listRowSeparator(.hidden)
-        .sheet(item: $joining) { start in
-            KoreCloudJoinSheet(start: start) { joining = nil }
-        }
-        .sheet(isPresented: $connectingGitHub) {
-            ConnectGitHubSheet(github: github, resume: github.linkedRepo) { connectingGitHub = false }
-        }
-        .confirmationDialog(switchTitle, isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } }), titleVisibility: .visible) {
-            Button("Switch") { if let to = switching { open(to, replacing: primary) } }
-        } message: { Text(switchMessage) }
-        .task {
-            if let link, !cloud.connected { joining = JoinStart(link: link) }
-        }
-        // The method that just connected takes over from the one it replaces.
-        .onChange(of: cloud.connected) { _, on in
-            if on, replacing == .github { github.disconnect(); replacing = nil }
-        }
-        .onChange(of: github.connected) { _, on in
-            if on, replacing == .koreCloud { cloud.disconnect(); replacing = nil }
-        }
-        // The devices and the space: again after each sync (it moves them) and
-        // every thirty seconds while the page is open.
-        .task(id: cloud.status) {
-            guard cloud.connected else { fleet = nil; return }
-            while !Task.isCancelled {
-                fleet = try? await cloud.devices()
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
     }
 
     /// A tap on a card: the one already on does nothing, another asks first.

@@ -548,7 +548,6 @@ struct AboutPage: View {
 struct AboutGroup: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openURL) private var openURL
-    @State private var showWhatsNew = false
 
     /// `PRIVACY_POLICY_URL` (mobile/legal-urls.ts).
     private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
@@ -566,7 +565,7 @@ struct AboutGroup: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            Button { showWhatsNew = true } label: {
+            SheetRow {
                 HStack(spacing: Tokens.space3) {
                     Text("What's new").foregroundStyle(Color(token: Tokens.text))
                     Spacer()
@@ -574,14 +573,13 @@ struct AboutGroup: View {
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
-            }
+            } sheet: { WhatsNewView() }
             .accessibilityIdentifier("settings-whats-new")
             NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
         } header: { SectionTitle(text: "About Kore Native") } footer: {
             Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))
         }
         .listRowSeparator(.hidden)
-        .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
     }
 }
 
@@ -748,20 +746,17 @@ private struct ThemeDot: View {
 /// and the Mac open the same note for today.
 private struct DailyNotesGroup: View {
     @Environment(VaultStore.self) private var store
-    @State private var editing = false
-
     var body: some View {
         let layout = store.daily
         Section {
-            Button { editing = true } label: { row("Folder", layout.folder.isEmpty ? "Vault root" : layout.folder) }
+            SheetRow { row("Folder", layout.folder.isEmpty ? "Vault root" : layout.folder) } sheet: { DailyNotesSheet() }
                 .accessibilityIdentifier("daily-folder")
-            Button { editing = true } label: { row("File name", layout.format) }
+            SheetRow { row("File name", layout.format) } sheet: { DailyNotesSheet() }
                 .accessibilityIdentifier("daily-format")
         } header: { SectionTitle(text: "Daily notes") } footer: {
             Text("\(layout.source.label). Today: \(layout.path(for: Date()))").font(.inter(13))
         }
         .listRowSeparator(.hidden)
-        .sheet(isPresented: $editing) { DailyNotesSheet() }
     }
 
     private func row(_ title: String, _ value: String) -> some View {

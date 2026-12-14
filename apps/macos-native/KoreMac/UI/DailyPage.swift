@@ -45,16 +45,25 @@ struct DailyPage: View {
 }
 
 /// The day's subject (daily-day-heading.tsx): `Sat, December 12th, 2026`,
-/// the note title's role, accent on today. No hairline (§5).
+/// the note title's role, accent on today, a hairline under it as Tauri.
 struct DayHeader: View {
     let day: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space3) {
+        VStack(alignment: .leading, spacing: 0) {
+            // Each week opens from its first day: a quiet eyebrow over
+            // Monday's subject, the only week marker (daily-day-heading.tsx).
+            if Calendar(identifier: .iso8601).component(.weekday, from: day) == 2 {
+                WeekEyebrow(week: IsoWeek(date: day))
+                    .padding(.bottom, MacTokens.space2)
+            }
             Text(Self.label(day))
                 .font(MacTokens.title)
                 .kerning(-0.02 * MacTokens.textSubject)
                 .foregroundStyle(Calendar.current.isDateInToday(day) ? MacTokens.accent : MacTokens.text)
+                .padding(.bottom, MacTokens.space3)
+            // The hairline under the date belongs to the content column.
+            Rectangle().fill(MacTokens.border).frame(height: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, MacTokens.space4)
@@ -64,6 +73,34 @@ struct DayHeader: View {
     /// Kore's day label: the weekday, then the date per Settings > Writing.
     static func label(_ day: Date) -> String {
         DateDisplay.dailyTitle(day)
+    }
+}
+
+/// `Week 51 · Dec 14 – 20, 2026 ›` over Monday's date: opens the week's note.
+private struct WeekEyebrow: View {
+    let week: IsoWeek
+    @Environment(MacSession.self) private var session
+    @State private var hovering = false
+
+    var body: some View {
+        Button { session.go(.note(week.path)) } label: {
+            HStack(spacing: 6) {
+                Text(week.title).foregroundStyle(hovering ? MacTokens.text : MacTokens.textSecondary)
+                Text("·")
+                Text(week.range)
+                KoreIcon(name: "ChevronRight", size: 12).opacity(0.6)
+            }
+            .font(MacTokens.font(MacTokens.text2xs, .medium))
+            .foregroundStyle(hovering ? MacTokens.text : MacTokens.textMuted)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? MacTokens.surfaceHover : .clear))
+            .padding(.horizontal, -6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Open week \(week.week)")
     }
 }
 

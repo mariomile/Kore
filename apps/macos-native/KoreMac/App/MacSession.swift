@@ -359,6 +359,11 @@ final class MacSession {
         return true
     }
 
+    /// A row of a notes list: a note opens as a note, a file as its page.
+    func openPath(_ path: String) {
+        if !openFile(path) { go(.note(path)) }
+    }
+
     /// ⌥⌘← and ⌥⌘→ on a day page.
     func stepDay(_ days: Int) {
         let current: Date

@@ -11,6 +11,13 @@
 # Needs Xcode signed in to the team's Apple Account.
 set -eu
 
+# One toolchain for every run (macos-app-skills build): the Xcode in
+# /Applications unless DEVELOPER_DIR names another, checked before any work,
+# and logged so a result says which Xcode made it.
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+[ -d "$DEVELOPER_DIR" ] || { echo "no Xcode at $DEVELOPER_DIR: set DEVELOPER_DIR" >&2; exit 1; }
+echo "toolchain: $(xcodebuild -version | tr '\n' ' ')"
+
 version="${1:?usage: testflight.sh <marketing version, e.g. 0.2.0>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$here/../.." && pwd)"

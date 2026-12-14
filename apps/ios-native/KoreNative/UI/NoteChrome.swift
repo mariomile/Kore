@@ -710,7 +710,9 @@ final class NoteTextView: UITextView {
         } else if measuredKey != key {
             footerStale = false
             ScrollProbe.log(String(format: "ensure_layout edits=%d usage_before=%.0f", editGeneration, layout.usageBoundsForTextContainer.maxY))
+            PerfBench.lap("ensure_layout")
             layout.ensureLayout(for: content.documentRange)
+            PerfBench.lap("ensured_layout")
             measuredKey = key
         }
         var end: CGFloat?

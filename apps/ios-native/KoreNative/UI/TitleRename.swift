@@ -7,9 +7,17 @@ import Foundation
 enum TitleRename {
     /// The words of the note's `# ` title line, as the page names it; nil without one.
     static func title(of text: String) -> String? {
-        let body = NoteText.splitFrontmatter(text).1
-        guard let line = body.split(separator: "\n", omittingEmptySubsequences: true)
-            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        // Line by line from the top, never the whole note split at once: a
+        // page leaving or opening a 300 KB note paid for every line of it.
+        var rest = NoteText.splitFrontmatter(text).1
+        var found: Substring?
+        while !rest.isEmpty {
+            let end = rest.firstIndex(of: "\n") ?? rest.endIndex
+            let candidate = rest[rest.startIndex..<end]
+            rest = end == rest.endIndex ? rest[end...] : rest[rest.index(after: end)...]
+            if !candidate.trimmingCharacters(in: .whitespaces).isEmpty { found = candidate; break }
+        }
+        guard let line = found else { return nil }
         let first = line.trimmingCharacters(in: .whitespaces)
         guard first == "#" || first.hasPrefix("# ") else { return nil }
         let words = NoteNaming.display(String(first.dropFirst())).trimmingCharacters(in: .whitespaces)

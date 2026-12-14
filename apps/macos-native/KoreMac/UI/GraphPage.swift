@@ -117,7 +117,7 @@ struct GraphPage: View {
 /// A graph map drawn on a canvas: the full Graph page and the rail's local
 /// graph draw the same dots, lines and names.
 enum GraphDrawing {
-    static func draw(_ map: GraphMap, in context: inout GraphicsContext, place: (CGPoint) -> CGPoint,
+    static func draw(_ map: GraphMap, in context: inout GraphicsContext, place: @escaping (CGPoint) -> CGPoint,
                      zoom: CGFloat, hovered: Int?, query: String, labelsAll: Bool = false) {
         let point = { (i: Int) -> CGPoint in place(map.nodes[i].position) }
         let lit = { (i: Int) -> Bool in query.isEmpty || map.nodes[i].title.lowercased().contains(query) }

@@ -71,7 +71,7 @@ struct MemoryPage: View {
                 let lit = shown(overview) == entry
                 Button { view = entry } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(entry == .episodes ? "Episodes" : "Overview").font(MacTokens.font(MacTokens.textXs, .medium))
+                        Text(entry == .episodes ? "Episodes" : "Overview").font(MacTokens.secondary)
                         if entry == .episodes {
                             Text("\(overview.episodes.count)").font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
                         }
@@ -123,7 +123,7 @@ struct MemoryPage: View {
                                             Button { selected = nil } label: {
                                                 HStack(spacing: 4) {
                                                     KoreIcon(name: "ChevronLeft", size: 14)
-                                                    Text("Episodes").font(MacTokens.font(MacTokens.textXs, .medium))
+                                                    Text("Episodes").font(MacTokens.secondary)
                                                 }
                                                 .foregroundStyle(MacTokens.textSecondary)
                                             }
@@ -224,7 +224,7 @@ private struct MemoryEpisodeList: View {
         VStack(alignment: .leading, spacing: MacTokens.space5) {
             ForEach(groups, id: \.label) { group in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(group.label).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textMuted)
+                    Text(group.label).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
                         .padding(.horizontal, MacTokens.space3)
                     VStack(spacing: 2) {
                         ForEach(group.episodes) { entry in
@@ -247,7 +247,7 @@ private struct MemoryEpisodeList: View {
                 HStack(spacing: MacTokens.space3) {
                     MemoryAgentTile(agent: entry.agent)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.title).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
+                        Text(entry.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                         Text(subtitle).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -309,7 +309,7 @@ private struct MemoryEpisodeDetail: View {
                     VStack(alignment: .leading, spacing: MacTokens.space4) {
                         ForEach(episode.learned, id: \.text) { fact in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(fact.text).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                                Text(fact.text).font(MacTokens.row).foregroundStyle(MacTokens.text)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if let note = fact.note {
                                     NoteChip(label: note, path: changes.first { MemoryText.stem($0.path) == note }?.path)
@@ -341,7 +341,7 @@ private struct MemoryEpisodeDetail: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            Text(title).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textMuted)
+            Text(title).font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
             content()
         }
         .padding(.top, 28)
@@ -378,7 +378,7 @@ private struct FileChangeCard: View {
         VStack(alignment: .leading, spacing: MacTokens.space1) {
             HStack(spacing: MacTokens.space2) {
                 Button { session.go(.note(change.path)) } label: {
-                    Text(change.path).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
+                    Text(change.path).font(MacTokens.secondary).foregroundStyle(MacTokens.text)
                         .lineLimit(1).truncationMode(.middle)
                 }
                 .buttonStyle(.plain)
@@ -392,7 +392,7 @@ private struct FileChangeCard: View {
             .padding(.horizontal, 6).padding(.vertical, 4)
             ForEach(Array(change.lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .top, spacing: MacTokens.space2) {
-                    Text(line.added ? "+" : "−").font(MacTokens.font(MacTokens.textXs, .medium))
+                    Text(line.added ? "+" : "−").font(MacTokens.secondary)
                         .foregroundStyle(line.added ? MacTokens.success : MacTokens.destructive)
                     Text(line.text).font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(line.added ? MacTokens.text : MacTokens.textSecondary)
@@ -419,7 +419,7 @@ private struct MemoryOverviewSections: View {
             section("Now") {
                 if let now = data.now {
                     MemoryRow(path: now.path) {
-                        Text(now.body).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(6)
+                        Text(now.body).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(6)
                     }
                 } else { muted("NOW.md is empty.") }
             }
@@ -486,14 +486,14 @@ private struct MemoryOverviewSections: View {
                 ForEach(data.runs, id: \.key) { run in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                            (Text(run.agent).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                            (Text(run.agent).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
                              + Text(" \(run.skill)").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted))
                                 .lineLimit(1)
                             Spacer(minLength: MacTokens.space2)
                             meta(String(run.at.prefix(16)).replacingOccurrences(of: "T", with: " ") + (run.commit.map { " · \($0.prefix(7))" } ?? ""))
                         }
                         .padding(.horizontal, 10)
-                        Text(run.summary).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text)
+                        Text(run.summary).font(MacTokens.row).foregroundStyle(MacTokens.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 10)
                         ForEach(run.writes, id: \.path) { write in
@@ -522,7 +522,7 @@ private struct MemoryOverviewSections: View {
 
     private func lines(_ title: String, _ detail: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+            Text(title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
             if let detail { meta(detail) }
         }
     }
@@ -532,6 +532,6 @@ private struct MemoryOverviewSections: View {
     }
 
     private func muted(_ text: String) -> some View {
-        Text(text).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).padding(.horizontal, 10).padding(.top, MacTokens.space1)
+        Text(text).font(MacTokens.row).foregroundStyle(MacTokens.textMuted).padding(.horizontal, 10).padding(.top, MacTokens.space1)
     }
 }

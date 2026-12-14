@@ -36,7 +36,7 @@ struct ChatPage: View {
                 ChatList(chat: chat) { showsChats = false }
             }
             Text(chat.current.title)
-                .font(MacTokens.font(MacTokens.textSm))
+                .font(MacTokens.row)
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
@@ -141,7 +141,7 @@ struct ChatComposer: View {
                     }
                     TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
                         .textFieldStyle(.plain)
-                        .font(MacTokens.font(MacTokens.textSm))
+                        .font(MacTokens.font(MacAppearance.chatSize))
                         .foregroundStyle(MacTokens.text)
                         .lineLimit(1...10)
                         .focused($focused)
@@ -541,7 +541,7 @@ private struct ChatList: View {
                 } label: {
                     HStack(spacing: MacTokens.space1) {
                         KoreIcon(name: "Plus", size: 14)
-                        Text("New chat").font(MacTokens.font(MacTokens.textXs, .medium))
+                        Text("New chat").font(MacTokens.secondary)
                     }
                     .foregroundStyle(MacTokens.accent)
                     .padding(.horizontal, MacTokens.space2)
@@ -606,7 +606,7 @@ private struct ChatListRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: MacTokens.space2) {
-                Text(conversation.title).font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.text).lineLimit(1)
+                Text(conversation.title).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
                 Spacer(minLength: MacTokens.space2)
                 Text(RelativeDay.recency(conversation.updated)).font(MacTokens.font(MacTokens.text2xs)).foregroundStyle(MacTokens.textMuted)
             }

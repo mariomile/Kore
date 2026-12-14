@@ -223,7 +223,7 @@ private struct ViewTab: View {
     var body: some View {
         HStack(spacing: MacTokens.space2) {
             KoreIcon(name: view.view.icon, size: 14)
-            Text(view.name).font(MacTokens.font(MacTokens.textSm, selected ? .medium : .regular)).lineLimit(1).fixedSize()
+            Text(view.name).font(MacTokens.control).lineLimit(1).fixedSize()
             if selected && closable {
                 Button(action: close) {
                     KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted)
@@ -394,7 +394,7 @@ private struct ToolLabel: View {
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             KoreIcon(name: icon, size: 16)
-            if let text { Text(text).font(MacTokens.font(MacTokens.textXs, .medium)).lineLimit(1) }
+            if let text { Text(text).font(MacTokens.secondary).lineLimit(1) }
         }
         .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
         .padding(.horizontal, text == nil ? 0 : MacTokens.space2)
@@ -434,7 +434,7 @@ struct CollectionCell: View {
                         KoreIcon(name: "Note", size: 12).foregroundStyle(MacTokens.textMuted)
                         Text(TypeLens.linkLabel(item)).lineLimit(1)
                     }
-                    .font(MacTokens.font(MacTokens.textXs, .medium))
+                    .font(MacTokens.secondary)
                     .foregroundStyle(MacTokens.text)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -443,7 +443,7 @@ struct CollectionCell: View {
             }
         default:
             Text(Self.text(value, property.type))
-                .font(MacTokens.font(MacTokens.textXs))
+                .font(MacTokens.secondary)
                 .foregroundStyle(MacTokens.textSecondary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -523,7 +523,7 @@ struct OptionBadge: View {
     var body: some View {
         let color = OptionColor.of(option, colors: colors)
         Text(option)
-            .font(MacTokens.font(MacTokens.textXs, .medium))
+            .font(MacTokens.secondary)
             .foregroundStyle(MacTokens.optionInk(color))
             .lineLimit(1)
             .padding(.horizontal, 6)
@@ -548,7 +548,8 @@ private struct CollectionTable: View {
     @Environment(MacSession.self) private var session
 
     static let titleWidth: CGFloat = 272
-    static let rowHeight: CGFloat = 38
+    /// A table row: the single row plus room for its gridline (§3).
+    static let rowHeight: CGFloat = MacTokens.rowSingle + MacTokens.space1
 
     var body: some View {
         GeometryReader { frame in
@@ -562,9 +563,9 @@ private struct CollectionTable: View {
                     ForEach(TypeLens.groups(rows, by: group)) { lane in
                         HStack(spacing: MacTokens.space2) {
                             if let option = lane.option { OptionBadge(option: option, colors: group.colors) } else {
-                                Text(lane.label).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.textSecondary)
+                                Text(lane.label).font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
                             }
-                            Text("\(lane.rows.count)").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                            Text("\(lane.rows.count)").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted)
                         }
                         .padding(.leading, NotesTable.inset)
                         .frame(height: 44, alignment: .bottom)
@@ -577,7 +578,7 @@ private struct CollectionTable: View {
                 Button(action: create) {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "Plus", size: 14)
-                        Text("New").font(MacTokens.font(MacTokens.textSm))
+                        Text("New").font(MacTokens.row)
                     }
                     .foregroundStyle(MacTokens.textMuted)
                     .padding(.leading, NotesTable.inset)
@@ -597,7 +598,7 @@ private struct CollectionTable: View {
                             .frame(width: CollectionCell.width(property.type), alignment: .leading)
                     }
                 }
-                .font(MacTokens.font(MacTokens.textSm))
+                .font(MacTokens.row)
                 .foregroundStyle(MacTokens.textMuted)
                 .frame(height: Self.rowHeight)
             }
@@ -621,7 +622,7 @@ private struct CollectionTable: View {
             KoreIcon(name: icon, size: 14)
             Text(name).lineLimit(1)
         }
-        .font(MacTokens.font(MacTokens.textXs, .medium))
+        .font(MacTokens.secondary)
         .foregroundStyle(MacTokens.textSecondary)
         .padding(.leading, lead ? NotesTable.inset : 10)
         .frame(width: width, height: 36, alignment: .leading)
@@ -647,7 +648,7 @@ private struct CollectionRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(row.note.displayTitle)
-                .font(MacTokens.font(MacTokens.textSm, .medium))
+                .font(MacTokens.row)
                 .foregroundStyle(selected ? MacTokens.accent : MacTokens.text)
                 .lineLimit(1)
                 .padding(.leading, NotesTable.inset)
@@ -746,9 +747,9 @@ private struct CollectionLane: View {
                 if let option = column.option {
                     Circle().fill(MacTokens.optionDot(OptionColor.of(option, colors: field.colors))).frame(width: 7, height: 7)
                 }
-                Text(column.label).font(MacTokens.font(MacTokens.textSm, .medium)).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                Text(column.label).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
-                Text("\(column.rows.count)").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
+                Text("\(column.rows.count)").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
                 Button {
                     create(TypeLens.laneValue(column, property: field).map { [field.key: $0] } ?? [:])
                 } label: {
@@ -798,7 +799,7 @@ private struct CollectionCard: View {
         let shown = properties.filter { row.values[$0.key] != nil && !(CollectionCell.text(row.values[$0.key], $0.type).isEmpty && $0.type != "checkbox") }
         VStack(alignment: .leading, spacing: 6) {
             Text(row.note.displayTitle)
-                .font(MacTokens.font(MacTokens.textSm, .medium))
+                .font(MacTokens.row)
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(2)
             ForEach(shown.prefix(3), id: \.key) { property in

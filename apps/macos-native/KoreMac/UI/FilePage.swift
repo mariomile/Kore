@@ -37,7 +37,7 @@ struct FilePage: View {
                     HStack(spacing: 6) {
                         KoreIcon(name: "ExternalLink", size: 14).foregroundStyle(MacTokens.textMuted)
                         Text(kind == .web ? "Open in browser" : kind == .pdf ? "Open in Preview" : "Open")
-                            .font(MacTokens.font(MacTokens.textXs, .medium))
+                            .font(MacTokens.secondary)
                     }
                     .foregroundStyle(MacTokens.textSecondary)
                     .padding(.horizontal, MacTokens.space3)
@@ -91,7 +91,7 @@ struct PillToggle: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, label in
                 Button { pick(i) } label: {
-                    Text(label).font(MacTokens.font(MacTokens.textXs, .medium))
+                    Text(label).font(MacTokens.secondary)
                         .foregroundStyle(i == selected ? MacTokens.text : MacTokens.textMuted)
                         .padding(.horizontal, 10).frame(height: 24)
                         .background(Capsule().fill(i == selected ? MacTokens.surface : .clear)

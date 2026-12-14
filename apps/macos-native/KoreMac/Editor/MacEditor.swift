@@ -69,13 +69,17 @@ struct MacEditor<Header: View>: NSViewRepresentable {
             AISelection.show(in: text, vault: session.vault)
         }
 
-        let host = NSHostingView(rootView: header)
+        let host = ColumnHost(rootView: header)
         host.sizingOptions = [.intrinsicContentSize]
+        // An icon or a cover changes the header's height after SwiftUI lays it
+        // out: place the text under it again, or the icon lands on the text.
+        host.onResize = { [weak text] in text?.layoutColumn() }
         text.header = host
         session.header = host
         if let footer {
-            let foot = NSHostingView(rootView: footer)
+            let foot = ColumnHost(rootView: footer)
             foot.sizingOptions = [.intrinsicContentSize]
+            foot.onResize = { [weak text] in text?.layoutColumn() }
             text.footer = foot
             session.footer = foot
         }
@@ -544,5 +548,24 @@ final class PassthroughClipView: NSClipView {
     override func scrollToVisible(_ rect: NSRect) -> Bool {
         guard let outer = enclosingScrollView?.superview else { return false }
         return outer.scrollToVisible(convert(rect, to: outer))
+    }
+}
+
+
+/// A hosting view that tells the text view when its SwiftUI content changes
+/// height, so the column is laid out again on the next turn of the run loop.
+final class ColumnHost<Content: View>: NSHostingView<Content> {
+    var onResize: (() -> Void)?
+    private var pending = false
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        guard !pending, onResize != nil else { return }
+        pending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pending = false
+            self.onResize?()
+        }
     }
 }

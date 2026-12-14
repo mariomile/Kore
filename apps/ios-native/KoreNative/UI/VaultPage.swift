@@ -104,8 +104,8 @@ struct VaultSearchGroup: View {
                     .font(.inter(13))
             }
             .listRowSeparator(.hidden)
+            .task(id: semantic) { await refreshStatus() }
         }
-        .task(id: semantic) { await refreshStatus() }
     }
 
     /// "Ready, N notes", or "Indexing…" while the first pass runs.
@@ -153,8 +153,8 @@ struct VaultManageGroup: View {
                     .font(.inter(13))
             }
             .listRowSeparator(.hidden)
+            .sheet(isPresented: $deleting) { DeleteVaultSheet() }
         }
-        .sheet(isPresented: $deleting) { DeleteVaultSheet() }
     }
 
     // MARK: Obsidian compatibility

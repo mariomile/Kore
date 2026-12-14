@@ -36,7 +36,9 @@ final class AgentLiveMarks {
             MainActor.assumeIsolated { if target == self?.path { self?.live(agent: event.agent, lines: event.lines) } }
         })
         observers.append(center.addObserver(forName: .koreAgentInkChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cloudWrites() }
+            // After the editor has taken the change and laid it out: asking
+            // for line rects first laid the page out with the old room.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.cloudWrites() } }
         })
     }
 

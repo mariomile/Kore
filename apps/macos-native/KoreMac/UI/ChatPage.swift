@@ -371,7 +371,7 @@ struct MacMarkdownText: View {
     }
 
     enum Block {
-        case heading(String, Int), bullet(String, Int, String), quote(String), code(String), paragraph(String)
+        case heading(String, Int), bullet(String, Int, String), quote(String), callout(String, String), code(String), paragraph(String)
         var isBullet: Bool { if case .bullet = self { true } else { false } }
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
@@ -397,6 +397,18 @@ struct MacMarkdownText: View {
                 .padding(.vertical, MacTokens.space2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
+        case .callout(let title, let text):
+            // An Obsidian callout (`> [!tip] Title`): its title over its words.
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                Text(Self.inline(title)).font(MacTokens.font(size, .semibold)).foregroundStyle(MacTokens.text)
+                if !text.isEmpty {
+                    Text(Self.inline(text)).font(MacTokens.font(size)).foregroundStyle(MacTokens.textSecondary)
+                }
+            }
+            .padding(.horizontal, MacTokens.space3)
+            .padding(.vertical, MacTokens.space2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
         case .code(let text):
             ScrollView(.horizontal) {
                 Text(text).font(Font(MacTokens.mono(12.5))).foregroundStyle(MacTokens.text).padding(MacTokens.space3)
@@ -430,8 +442,21 @@ struct MacMarkdownText: View {
                 flush(); blocks.append(.bullet(String(line.dropFirst(2)), indent, "•"))
             } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty, line[line.index(after: dot)...].hasPrefix(" ") {
                 flush(); blocks.append(.bullet(String(line[line.index(dot, offsetBy: 2)...]), indent, String(line[...dot])))
-            } else if line.hasPrefix("> ") {
-                flush(); blocks.append(.quote(String(line.dropFirst(2))))
+            } else if line.hasPrefix(">") {
+                // Consecutive `>` lines are one quote; `[!kind] Title` makes it a callout.
+                flush()
+                let words = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
+                switch blocks.last {
+                case .quote(let open)?: blocks[blocks.count - 1] = .quote(open + "\n" + words)
+                case .callout(let title, let open)?: blocks[blocks.count - 1] = .callout(title, open.isEmpty ? words : open + "\n" + words)
+                default:
+                    if let match = words.firstMatch(of: #/^\[!(\w+)\][+-]?\s*(.*)$/#) {
+                        let title = String(match.2)
+                        blocks.append(.callout(title.isEmpty ? String(match.1).capitalized : title, ""))
+                    } else {
+                        blocks.append(.quote(words))
+                    }
+                }
             } else {
                 paragraph.append(line)
             }
@@ -449,11 +474,25 @@ struct MacMarkdownText: View {
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? target
             return "[\(label)](kore-note://\(encoded))"
         }
+        // A bare `2026-12-15` reads as Tauri's date chip and opens its day.
+        let dated = linked.replacing(#/(?<![\w/\[-])(\d{4}-\d{2}-\d{2})(?![\w-])/#) { match in
+            guard let day = MacMarkdownStyler.isoDay(String(match.1)) else { return String(match.0) }
+            return "[\(MacMarkdownStyler.chipLabel(day))](kore-note://\(match.1))"
+        }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var out = (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(text)
+        var out = (try? AttributedString(markdown: dated, options: options)) ?? AttributedString(text)
         for run in out.runs where run.link != nil {
             out[run.range].foregroundColor = MacTokens.accent
             out[run.range].underlineStyle = nil
+        }
+        // `#tags` in the accent, as the editor draws them.
+        let plain = String(out.characters)
+        for match in plain.matches(of: #/(?<![\w/#&])#[\p{L}\p{N}_][\p{L}\p{N}_/-]*/#) {
+            let lower = plain.distance(from: plain.startIndex, to: match.range.lowerBound)
+            let length = plain.distance(from: match.range.lowerBound, to: match.range.upperBound)
+            let start = out.characters.index(out.startIndex, offsetBy: lower)
+            let end = out.characters.index(start, offsetBy: length)
+            out[start..<end].foregroundColor = MacTokens.accent
         }
         return out
     }

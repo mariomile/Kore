@@ -65,6 +65,9 @@ struct NoteListScreen: View {
     @State private var updated: UpdatedRange?
     @State private var linkedTo: NoteSummary?
     @State private var linked: Set<String>?
+    /// Linked by: the notes this one links to.
+    @State private var linkedBy: NoteSummary?
+    @State private var linkedFrom: Set<String>?
     @State private var files: [VaultFile] = []
     @State private var preview: URL?
     @State private var picking: Picking?
@@ -102,8 +105,50 @@ struct NoteListScreen: View {
     enum Show: Hashable {
         case both, notes, files, noType
         case type(String)
+        /// Only files of one kind, no notes.
+        case kind(FileKind)
 
-        var withFiles: Bool { self == .both || self == .files }
+        var withFiles: Bool {
+            switch self {
+            case .both, .files, .kind: true
+            default: false
+            }
+        }
+        /// Files only: the notes stay out of the list.
+        var onlyFiles: Bool {
+            switch self {
+            case .files, .kind: true
+            default: false
+            }
+        }
+    }
+
+    /// Core's file filters (FILE_KIND_FILTERS), over the vault's loose files.
+    enum FileKind: String, CaseIterable, Hashable {
+        case pdf, image, html, media, views, other
+
+        var title: String {
+            switch self {
+            case .pdf: "PDFs"
+            case .image: "Images"
+            case .html: "HTML pages"
+            case .media: "Audio and video"
+            case .views: "Bases and canvases"
+            case .other: "Other files"
+            }
+        }
+
+        static let mediaExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "aiff", "flac", "ogg", "oga", "opus", "mp4", "mov", "m4v", "webm", "mkv"]
+
+        init(_ file: VaultFile) {
+            switch file.kind {
+            case .pdf: self = .pdf
+            case .image: self = .image
+            case .web: self = .html
+            case .canvas, .base: self = .views
+            case .other: self = Self.mediaExtensions.contains((file.path as NSString).pathExtension.lowercased()) ? .media : .other
+            }
+        }
     }
     /// A page of the tab, pushed as its own card: All notes (with its
     /// search focused, or filtered by tags), a folder, a type.
@@ -161,7 +206,7 @@ struct NoteListScreen: View {
             }
         }
     }
-    enum Picking: String, Identifiable { case tags, property, linkedTo, updated; var id: String { rawValue } }
+    enum Picking: String, Identifiable { case tags, property, linkedTo, linkedBy, updated; var id: String { rawValue } }
 
     /// The Updated filter's range: a preset or a custom from and to, the last
     /// day counting whole.
@@ -318,6 +363,11 @@ struct NoteListScreen: View {
             tagFacets = await store.tags() ?? []
         }
         .task(id: linkedTo?.path) { await loadLinked() }
+        .task(id: linkedBy?.path) {
+            guard let path = linkedBy?.path else { linkedFrom = nil; return }
+            let vault = store.vault
+            linkedFrom = await Task.detached(priority: .userInitiated) { vault.outgoingLinks(of: path) }.value
+        }
         .task(id: FileReload(revision: store.revision, wanted: wantsFiles)) {
             guard wantsFiles else { return }
             let vault = store.vault
@@ -341,12 +391,14 @@ struct NoteListScreen: View {
                 UpdatedPicker(current: updated, count: { count(updatedIn: $0) }) { updated = $0 }
             case .linkedTo:
                 NotePicker(title: "Linked to") { linkedTo = $0 }
+            case .linkedBy:
+                NotePicker(title: "Linked by") { linkedBy = $0 }
             }
         }
         .sheet(isPresented: $filtering) {
             NotesFilterSheet(show: Binding(get: { show ?? defaultShow }, set: { show = $0 == defaultShow ? nil : $0 }),
                              choices: showChoices,
-                             tags: tags, property: property, linkedTo: linkedTo?.displayTitle, updated: updated?.label,
+                             tags: tags, property: property, linkedTo: linkedTo?.displayTitle, linkedBy: linkedBy?.displayTitle, updated: updated?.label,
                              pick: { kind in
                                  filtering = false
                                  DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { picking = kind }
@@ -356,6 +408,7 @@ struct NoteListScreen: View {
                                  case .tags: tags = []
                                  case .property: property = nil
                                  case .linkedTo: linkedTo = nil
+                                 case .linkedBy: linkedBy = nil
                                  case .updated: updated = nil
                                  }
                              },
@@ -502,7 +555,7 @@ struct NoteListScreen: View {
             if let pending = ParsedSearchQuery.pendingTag(in: query) {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
-            if (show ?? defaultShow) != .files {
+            if !(show ?? defaultShow).onlyFiles {
                 noteList(notes)
                 if !relatedShown.isEmpty { relatedList }
             }
@@ -555,6 +608,10 @@ struct NoteListScreen: View {
                 .init(value: .noType, title: "No type", count: store.notes.filter { store.types(of: $0.path).isEmpty }.count)]
             + store.types.map { .init(value: .type($0.key), title: $0.name, count: store.notes(ofType: $0.key).count) }
             + [.init(value: .files, title: "Files")]
+            + FileKind.allCases.compactMap { kind in
+                let count = files.filter { FileKind($0) == kind }.count
+                return count == 0 ? nil : .init(value: .kind(kind), title: kind.title, count: count)
+            }
     }
 
     // MARK: Folder page
@@ -569,7 +626,7 @@ struct NoteListScreen: View {
         }
         .padding(.bottom, Tokens.space3)
         subfolders(of: current)
-        if (show ?? defaultShow) != .files {
+        if !(show ?? defaultShow).onlyFiles {
             noteList(notes)
             if !relatedShown.isEmpty { relatedList }
         }
@@ -1047,7 +1104,7 @@ struct NoteListScreen: View {
 
     /// The Filter chip's count. On All notes the Show pill is its own control.
     private var filterCount: Int {
-        [show != nil, !tags.isEmpty, property != nil, linkedTo != nil, updated != nil].filter { $0 }.count
+        [show != nil, !tags.isEmpty, property != nil, linkedTo != nil, linkedBy != nil, updated != nil].filter { $0 }.count
     }
 
     private func resetFilters() {
@@ -1056,6 +1113,7 @@ struct NoteListScreen: View {
         property = nil
         updated = nil
         linkedTo = nil
+        linkedBy = nil
     }
 
     /// Every field a type declares, then any other key the notes use, for the Property filter.
@@ -1086,6 +1144,7 @@ struct NoteListScreen: View {
         if let tagged { notes = notes.filter { tagged.contains($0.path) } }
         if let withProperty { notes = notes.filter { withProperty.contains($0.path) } }
         if let linked { notes = notes.filter { linked.contains($0.path) } }
+        if let linkedFrom { notes = notes.filter { linkedFrom.contains($0.path) } }
         if let updated { notes = notes.filter { updated.contains($0.modified) } }
         // Search keeps the index's ranking; the list follows the sort, pinned notes on top.
         if !searching {
@@ -1117,8 +1176,10 @@ struct NoteListScreen: View {
     private var filesShown: [VaultFile] {
         guard !home || folder != nil, typeKey == nil, (show ?? defaultShow).withFiles else { return [] }
         let typed = query.trimmingCharacters(in: .whitespaces)
+        let kind: FileKind? = if case .kind(let picked) = show ?? defaultShow { picked } else { nil }
         return files.filter { file in
             (folder.map { file.folder == $0 } ?? true)
+                && (kind.map { FileKind(file) == $0 } ?? true)
                 && (typed.isEmpty || file.name.localizedStandardContains(typed))
                 && (updated.map { $0.contains(file.modified) } ?? true)
         }
@@ -1174,7 +1235,7 @@ struct NoteListScreen: View {
         let reading = store.firstReadShown
         guard store.loaded || (reading != nil && !typed.isEmpty), typeKey == nil, !(home && folder == nil && !searching), segment == .notes || folder != nil else { return nil }
         if let folder, store.type(homedIn: folder) != nil { return nil }
-        guard notes.isEmpty || (show ?? defaultShow) == .files, files.isEmpty else { return nil }
+        guard notes.isEmpty || (show ?? defaultShow).onlyFiles, files.isEmpty else { return nil }
         if !typed.isEmpty {
             // No word matches, but notes close in meaning: those show instead.
             guard store.searchResults != nil, relatedShown.isEmpty else { return nil }
@@ -1182,7 +1243,7 @@ struct NoteListScreen: View {
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
         }
-        if (show ?? defaultShow) == .files {
+        if (show ?? defaultShow).onlyFiles {
             return EmptyState(title: "No files", icon: "Paperclip", message: "Files you add to the vault show here.")
         }
         if let folder {

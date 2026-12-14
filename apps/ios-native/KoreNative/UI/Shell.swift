@@ -16,6 +16,15 @@ enum AppTab: Hashable, CaseIterable {
         }
     }
 
+    /// The heading of the menu a held tab shows (Tauri's tab-hold-menu).
+    var holdTitle: String {
+        switch self {
+        case .daily: "Recent days"
+        case .all: "Recently opened"
+        case .tasks: ""
+        }
+    }
+
     var icon: String {
         switch self {
         case .daily: "NoteEdit"
@@ -30,6 +39,8 @@ struct QuickItem: Identifiable {
     let id = UUID()
     let title: String
     let icon: String
+    /// The empty row ("No notes opened yet"): shown, never tappable.
+    var disabled = false
     let action: () -> Void
 }
 
@@ -93,7 +104,7 @@ struct KoreTabBar: View {
                         } else {
                             // A tap opens the tab; holding it shows its shortcuts.
                             Menu {
-                                quickButtons(items)
+                                Section(item.holdTitle) { quickButtons(items) }
                             } label: {
                                 tabLabel(item)
                             } primaryAction: {
@@ -123,7 +134,13 @@ struct KoreTabBar: View {
 
                 pair {
                     Menu {
-                        quickButtons(recentChats)
+                        Section("Recent chats") {
+                            if recentChats.isEmpty {
+                                Button("No past chats") {}.disabled(true)
+                            } else {
+                                quickButtons(recentChats)
+                            }
+                        }
                     } label: {
                         KoreIcon(name: "Chat", size: 26)
                             .foregroundStyle(Color(token: Tokens.textSecondary))
@@ -136,7 +153,7 @@ struct KoreTabBar: View {
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .accessibilityLabel("Chat")
-                    .accessibilityHint(recentChats.isEmpty ? "" : "Hold for recent chats")
+                    .accessibilityHint("Hold for recent chats")
                     Button(action: new) {
                         KoreIcon(name: "Plus", size: 26)
                             .foregroundStyle(Color(token: Tokens.surface))
@@ -185,6 +202,7 @@ struct KoreTabBar: View {
     @ViewBuilder private func quickButtons(_ items: [QuickItem]) -> some View {
         ForEach(items) { item in
             Button(action: item.action) { Label(item.title, image: item.icon) }
+                .disabled(item.disabled)
         }
     }
 }

@@ -32,6 +32,10 @@ struct OpenNoteAction {
         switch LinkOpening.plan(listed: listed?.path, onDisk: onDisk, firstReadDone: store.loaded) {
         case .open(let path):
             Perf.shared.begin("note_open")
+            // `[[Note#Heading]]`, `[[Note#^id]]`: the editor scrolls there.
+            let spot = link.split(separator: "#", maxSplits: 1).dropFirst().first
+                .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, target: spot)
             push(listed ?? store.summary(at: path))
         case .download(let path):
             IntentInbox.shared.notice = "Downloading “\(target)” from iCloud…"

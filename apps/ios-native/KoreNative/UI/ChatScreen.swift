@@ -110,11 +110,15 @@ struct ChatScreen: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importingFiles, allowedContentTypes: ChatFile.pickerTypes, allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
             Task { @MainActor in
                 for url in urls.prefix(5) {
-                    if let photo = await ChatImage.make(file: url) { chat.attachedImages.append(photo) }
+                    if ChatFile.isImage(url) {
+                        if let photo = await ChatImage.make(file: url) { chat.attachedImages.append(photo) }
+                    } else {
+                        do { chat.attachedFiles.append(try await ChatFile.make(file: url)) } catch { flash(error.localizedDescription) }
+                    }
                 }
             }
         }
@@ -372,30 +376,35 @@ struct ChatScreen: View {
 
     /// A typed message while a reply streams redirects it (Kore's steering).
     private var steering: Bool {
-        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && chat.attachedImages.isEmpty
+        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            if chat.isEmpty, !steering {
-                // What the question runs over: a label, not a control.
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "Notebook", size: 16)
-                        .foregroundStyle(Color(token: Tokens.text))
-                        .frame(width: 30, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(token: Tokens.surface)))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("All notes").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
-                        Text(store.vault.root.lastPathComponent).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+            if chat.isEmpty, chat.attached.isEmpty, !steering {
+                // What the question runs over; a tap picks notes instead.
+                Button { composing = false; pickingNote = true } label: {
+                    HStack(spacing: Tokens.space2) {
+                        KoreIcon(name: "Notebook", size: 16)
+                            .foregroundStyle(Color(token: Tokens.text))
+                            .frame(width: 30, height: 30)
+                            .background(RoundedRectangle(cornerRadius: Tokens.radiusLg, style: .continuous).fill(Color(token: Tokens.surface)))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("All notes").font(.inter(13, .semibold)).foregroundStyle(Color(token: Tokens.text))
+                            Text(store.vault.root.lastPathComponent).font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
+                        }
+                        .lineLimit(1)
+                        KoreIcon(name: "ChevronDown", size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                     }
-                    .lineLimit(1)
+                    .padding(.vertical, Tokens.space1)
+                    .padding(.leading, Tokens.space1)
+                    .padding(.trailing, Tokens.space3)
+                    .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, Tokens.space1)
-                .padding(.leading, Tokens.space1)
-                .padding(.trailing, Tokens.space3)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(token: Tokens.surfaceHover)))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Context: all notes in \(store.vault.root.lastPathComponent)")
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Chat about all notes in \(store.vault.root.lastPathComponent). Change")
+                .accessibilityIdentifier("chat-scope")
             }
             if steering {
                 Text("Steering, sent to the current reply").font(.inter(12)).foregroundStyle(Color(token: Tokens.textMuted))
@@ -425,6 +434,16 @@ struct ChatScreen: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
+            }
+            if !chat.attachedFiles.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Tokens.space2) {
+                        ForEach(chat.attachedFiles) { file in
+                            ComposerFileChip(file: file) { chat.attachedFiles.removeAll { $0.id == file.id } }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
             }
             if !chat.attached.isEmpty {
                 ScrollView(.horizontal) {
@@ -500,6 +519,7 @@ struct ChatScreen: View {
         .animation(.easeInOut(duration: 0.45), value: thinking)
         .animation(.snappy, value: chat.attached)
         .animation(.snappy, value: chat.attachedImages)
+        .animation(.snappy, value: chat.attachedFiles)
     }
 
     /// Waiting for the first words of a reply.
@@ -620,7 +640,7 @@ struct ChatScreen: View {
     }
 
     private var sendButton: some View {
-        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty
+        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
             if steering {
                 chat.stop()
@@ -706,6 +726,11 @@ private struct MessageView: View {
     var body: some View {
         if message.role == .user {
             VStack(alignment: .trailing, spacing: Tokens.space2) {
+                if let files = message.files, !files.isEmpty {
+                    VStack(alignment: .trailing, spacing: Tokens.space2) {
+                        ForEach(files, id: \.file) { SentFileChip(ref: $0) }
+                    }
+                }
                 if let images = message.images, !images.isEmpty {
                     HStack(spacing: Tokens.space2) {
                         ForEach(images, id: \.self) { name in

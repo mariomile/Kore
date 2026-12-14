@@ -74,6 +74,20 @@ final class IntentInbox {
     var tag: String?
     /// A day a note's date link or chip points at: that day in Daily.
     var day: Date?
+    /// Tasks opens its new-task sheet for today (the capture sheet's Task
+    /// with nothing typed).
+    var newTask = false
     /// A short notice at the bottom of the screen (a link that can't open yet).
     var notice: String?
+    /// Where a `[[Note#Heading]]` or `[[Note#^block]]` link lands: the
+    /// note's editor scrolls there once it has laid the note out.
+    var anchor: NoteAnchor?
+}
+
+/// The spot a link names inside a note: a heading's text, or `^id` for a block.
+struct NoteAnchor: Equatable {
+    let path: String
+    let target: String
+    /// Words a search matched, not a heading: the page shows where they are.
+    var find = false
 }

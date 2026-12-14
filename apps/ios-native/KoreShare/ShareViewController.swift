@@ -50,6 +50,9 @@ final class ShareModel {
     /// Files shared beyond `SharedFile.maxFiles`.
     var filesLeftOut = 0
 
+    /// How a shared link is written: the last look picked for its kind.
+    var look = ShareLook.card
+
     // Where it goes.
     var destination = ShareDestination.daily
     var picking = false
@@ -132,6 +135,7 @@ final class ShareModel {
         notes = await list.value
         destination = choosesDestination ? ShareDestination.remembered(in: notes) : .daily
         if destination == .new { newTitle = suggestedTitle }
+        if case .link(let url, _) = content { look = ShareLook.remembered(for: .of(url)) }
         if content != nil {
             status = .ready
         } else {
@@ -192,12 +196,13 @@ final class ShareModel {
         status = .saving
         let thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
         let destination = destination
+        let look = look
         let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let vault = Vault.resolve()
         Task.detached(priority: .userInitiated) {
             let outcome: Status
             do {
-                for path in try Self.write(content, thought: thought, to: destination, newTitle: title, in: vault) { VaultChangeSignal.post(path) }
+                for path in try Self.write(content, look: look, thought: thought, to: destination, newTitle: title, in: vault) { VaultChangeSignal.post(path) }
                 WidgetCenter.shared.reloadAllTimelines()
                 outcome = .saved
             } catch {
@@ -221,7 +226,7 @@ final class ShareModel {
     }
 
     /// Writes the share where it goes; returns the paths it changed.
-    nonisolated private static func write(_ content: Content, thought: String, to destination: ShareDestination, newTitle: String, in vault: Vault) throws -> [String] {
+    nonisolated private static func write(_ content: Content, look: ShareLook, thought: String, to destination: ShareDestination, newTitle: String, in vault: Vault) throws -> [String] {
         let today = vault.todayPath()
         let path: String
         switch destination {
@@ -237,7 +242,7 @@ final class ShareModel {
             let label = oneLine(title).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
             // A ")" in the address (Wikipedia's "Foo_(bar)") would end the link early.
             let address = link.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-            let line = "- [\(label)](\(address))" + note
+            let line = look.markdown(address: address, label: label, thought: thought)
             text = destination == .daily ? Vault.appending(line, underHeading: linksHeading, in: text) : append(line, to: text)
         case .text(let words):
             let lines = words.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
@@ -309,6 +314,7 @@ struct ShareCard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
                     preview
+                    if case .link(let url, _) = model.content, model.status != .loading { ShareHow(model: model, url: url) }
                     TextField("Add a thought", text: Binding(get: { model.thought }, set: { model.thought = $0 }), axis: .vertical)
                         .font(.inter(16))
                         .lineLimit(1...4)

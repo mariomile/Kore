@@ -175,6 +175,28 @@ enum NoteText {
     }
 
     /// Strips the Markdown a list row should not show.
+    /// The note's prose as one plain run, for the Today widget's latest
+    /// lines: no frontmatter, headings, code or task lines (those are the
+    /// widget's task rows), at most `limit` characters (core daily-widget.ts).
+    static func prose(_ text: String, limit: Int = 320) -> String {
+        var parts: [String] = []
+        var inFence = false
+        var count = 0
+        for rawLine in splitFrontmatter(text).1.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") { inFence.toggle(); continue }
+            if inFence || line.isEmpty || line.hasPrefix("#") { continue }
+            if line.range(of: #"^(?:[-*+]|\d+[.)])\s+\[[ xX]\]"#, options: .regularExpression) != nil { continue }
+            let words = plain(line)
+            guard !words.isEmpty else { continue }
+            parts.append(words)
+            count += words.count + 1
+            if count >= limit { break }
+        }
+        let joined = parts.joined(separator: " ")
+        return joined.count > limit ? String(joined.prefix(limit - 1)) + "\u{2026}" : joined
+    }
+
     private static func plain(_ line: String) -> String {
         var s = line
         for prefix in ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "> "] where s.hasPrefix(prefix) {

@@ -28,16 +28,19 @@ struct TodayWidget: Widget {
         StaticConfiguration(kind: TodayWidgetKind.name, provider: TodayProvider()) { entry in
             TodayView(entry: entry)
                 .containerBackground(Color(token: Tokens.surface), for: .widget)
+                .widgetURL(URL(string: "korenative://today"))
         }
         .configurationDisplayName("Today")
-        .description("Today's tasks from your Kore vault. Tap one to mark it done.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        .description("Today's daily note: open tasks and the latest lines. Tap a task to mark it done.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
     }
 }
 
 struct TodayEntry: TimelineEntry {
     let date: Date
     let tasks: [TaskItem]
+    /// Today's latest lines, without the tasks; possibly empty.
+    var preview = ""
 }
 
 struct TodayProvider: TimelineProvider {
@@ -58,7 +61,8 @@ struct TodayProvider: TimelineProvider {
 
     private func entry() -> TodayEntry {
         let vault = Vault.resolve()
-        return TodayEntry(date: .now, tasks: vault.tasks(in: vault.todayPath()))
+        let path = vault.todayPath()
+        return TodayEntry(date: .now, tasks: vault.tasks(in: path), preview: NoteText.prose((try? vault.read(path)) ?? ""))
     }
 }
 
@@ -74,8 +78,14 @@ struct TodayView: View {
         }
     }
 
-    /// How many tasks fit: three in a small widget, four in a medium one.
-    private var limit: Int { family == .systemSmall ? 3 : 4 }
+    /// How many tasks fit: three in a small or medium widget, eight in a large one.
+    private var limit: Int { family == .systemLarge ? 8 : 3 }
+
+    /// How many lines of today's note show under the tasks.
+    private var previewLines: Int {
+        if family == .systemLarge { return 8 }
+        return entry.tasks.isEmpty ? 4 : 2
+    }
 
     // Home Screen: the day, the tasks, a + to capture.
     private var home: some View {
@@ -98,29 +108,30 @@ struct TodayView: View {
                 }
                 .accessibilityLabel("Add to Today")
             }
-            if entry.tasks.isEmpty {
-                Spacer(minLength: 0)
-                HStack(spacing: Tokens.space2) {
-                    KoreIcon(name: "CheckCircle", size: 16)
-                        .foregroundStyle(Color(token: Tokens.accent))
-                    Text("Nothing left today")
-                        .font(.inter(13, .medium))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                }
-                Spacer(minLength: 0)
+            if entry.tasks.isEmpty, entry.preview.isEmpty {
+                Text("Nothing yet today. Tap to write.")
+                    .font(.inter(13, .medium))
+                    .foregroundStyle(Color(token: Tokens.textSecondary))
             } else {
                 VStack(alignment: .leading, spacing: Tokens.space2) {
                     ForEach(entry.tasks.prefix(limit)) { task in
                         TaskButton(task: task)
                     }
                 }
-                Spacer(minLength: 0)
                 if entry.tasks.count > limit {
                     Text("+\(entry.tasks.count - limit) more")
                         .font(.inter(12, .medium))
                         .foregroundStyle(Color(token: Tokens.textMuted))
                 }
+                // The latest lines: a small widget keeps its room for tasks.
+                if !entry.preview.isEmpty, family != .systemSmall || entry.tasks.isEmpty {
+                    Text(entry.preview)
+                        .font(.inter(13))
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .lineLimit(previewLines)
+                }
             }
+            Spacer(minLength: 0)
         }
     }
 

@@ -13,6 +13,11 @@ enum HeadingFolds {
         /// The lines under it, up to the next heading at its level or above.
         let body: NSRange
         let key: String
+        /// A `> [!kind]-` callout: folded until a tap opens it.
+        var startsFolded = false
+
+        /// Folded now: a remembered tap flips how it starts.
+        func isFolded(_ toggled: Set<String>) -> Bool { toggled.contains(key) != startsFolded }
     }
 
     /// Every heading's section, fences skipped. The note's title line (a
@@ -35,11 +40,39 @@ enum HeadingFolds {
             seen[base] = n + 1
             heads.append((line, level, "\(base):\(n)"))
         }
-        return heads.enumerated().map { i, head in
+        let headings = heads.enumerated().map { i, head in
             let start = NSMaxRange(head.line)
             let end = heads[(i + 1)...].first { $0.level <= head.level }?.line.location ?? text.length
             return Section(line: head.line, body: NSRange(location: start, length: max(0, end - start)), key: head.key)
         }
+        return headings + callouts(text)
+    }
+
+    /// Callouts with a fold marker: the head line, the rest of the callout
+    /// as the body. Keyed by kind and title, counted like headings.
+    static func callouts(_ text: NSString) -> [Section] {
+        var out: [Section] = []
+        var seen: [String: Int] = [:]
+        var fenced = false
+        var location = 0
+        while location < text.length {
+            let line = text.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(line)
+            let raw = text.substring(with: line).trimmingCharacters(in: .newlines)
+            if raw.hasPrefix("```") { fenced.toggle(); continue }
+            guard !fenced, raw.contains("[!"),
+                  let m = EditorSyntax.calloutHead.firstMatch(in: raw, range: NSRange(location: 0, length: (raw as NSString).length)),
+                  m.range(at: 2).length == 1,
+                  let callout = EditorSyntax.callout(text, line), callout.first else { continue }
+            let marker = (raw as NSString).substring(with: m.range(at: 2))
+            let base = "callout:" + (raw as NSString).substring(with: m.range(at: 1)).lowercased() + ":" + (raw as NSString).substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespaces)
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            let start = NSMaxRange(line)
+            out.append(Section(line: line, body: NSRange(location: start, length: max(0, NSMaxRange(callout.block) - start)), key: "\(base):\(n)", startsFolded: marker == "-"))
+            location = max(location, NSMaxRange(callout.block))
+        }
+        return out
     }
 
     private static func level(_ line: String) -> Int? {

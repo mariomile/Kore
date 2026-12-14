@@ -38,6 +38,20 @@ enum NoteMerge {
         return (newer == .ours ? ourHeader : theirHeader) + String(decoding: body, as: UTF8.self) + "\n" + theirBody
     }
 
+    /// The same lines of the body changed two ways: the clash a person
+    /// settles (the note's conflict prompt). Separate lines, the same edit
+    /// twice, or two additions at one spot merge without asking; the
+    /// frontmatter takes the newer side, so it never asks.
+    static func clashes(base: String, ours: String, theirs: String) -> Bool {
+        if same(ours, theirs) { return false }
+        var clash = false
+        _ = mergeLines(splitHeader(base).1, splitHeader(ours).1, splitHeader(theirs).1) { mine, _ in
+            clash = true
+            return mine
+        }
+        return clash
+    }
+
     private static func lineMerge(base: String, ours: String, theirs: String, newer: Newer) -> String {
         let (baseHeader, baseBody) = splitHeader(base)
         let (ourHeader, ourBody) = splitHeader(ours)

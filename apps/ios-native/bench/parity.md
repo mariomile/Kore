@@ -133,7 +133,7 @@ Method and caveats:
 | Open vault from GitHub | `M/open-from-github-drawer.tsx`, `M/connect-github-drawer.tsx` | none | ❌ |
 | Floating sync status pill (hidden when OK) | `M/sync-status-pill.tsx:36`, `M/sync-status.ts` | none; only a badge in Settings: `N/UI/Shell.swift:351-354` | ❌ |
 | Operations pill and index progress pill | `M/operations-pill.tsx`, `M/index-progress-pill.tsx` | none (only `GlassToast`, `N/UI/Components.swift:33`) | ❌ |
-| Deep links | `kore://pair` in `M/kore-cloud-pairing.tsx:95` | own scheme `korenative://pair, open, today, all, tasks, chat`: `N/App/KoreNativeApp.swift:112,250-276` | 🟡 |
+| Deep links | `kore://pair` in `M/kore-cloud-pairing.tsx:95` | own scheme `korenative://pair, open, today, all, tasks, chat`: `N/App/KoreNativeApp.swift:112,250-276` | ✅ |
 | Hold a tab for recent days, notes, chats | none | `N/UI/Shell.swift:88-101,113-127`, `N/App/KoreNativeApp.swift:175-195` | ➕ |
 | iPad: tab bar becomes a vertical rail | none | `N/UI/Shell.swift:62-63,74-76` | ➕ |
 | "Open on folders" makes the second tab start on folders | none (Folders is a chip: `M/search-filters/filter-bar.tsx:68-74`) | `N/UI/Shell.swift:7-26`, `N/UI/NoteList.swift:123-126` | ➕ |
@@ -192,7 +192,7 @@ Method and caveats:
 | Block zoom | `D/editor/block-zoom.tsx` | none | ❌ |
 | Outline rail with jump list | `M/screens/note.tsx:170`, `D/components/notes/note-outline-rail.tsx` | none | ✅ |
 | Ask AI on selected text, custom AI prompts | `D/editor/ai-menu/`, `M/ai-prompt-drawer.tsx` | none | ❌ |
-| Autosave after typing pause, reload on outside change, three-way merge on conflict | `D/editor/note-session.ts`, `D/components/note-conflict-banner.tsx`, `conflict-note-view.tsx` | autosave 400 ms `N/UI/NoteEditor.swift:1071`, disk watcher `:298`, conflict copy `N/Vault/Vault.swift:202-216` and toast `N/UI/NoteEditor.swift:44` | 🟡 |
+| Autosave after typing pause, reload on outside change, three-way merge on conflict | `D/editor/note-session.ts`, `D/components/note-conflict-banner.tsx`, `conflict-note-view.tsx` | autosave 400 ms `N/UI/NoteEditor.swift:1071`, disk watcher `:298`, conflict copy `N/Vault/Vault.swift:202-216` and toast `N/UI/NoteEditor.swift:44` | ✅ |
 | Editor options: smooth caret, start with bullet, bullet after heading | `M/screens/settings.tsx:273-292` | none; Native has Autocorrect and Check spelling instead: `N/UI/Shell.swift:374-379` | 🟡 |
 | Pinned note and private note flags kept in frontmatter | `D/lib/note-pin`, `M/note-actions-menu.tsx:155-185` | pin: `N/Vault/Graph.swift:294`; `private` pill only: `N/UI/NoteChrome.swift:54-72` | 🟡 |
 
@@ -235,7 +235,7 @@ Method and caveats:
 |---|---|---|---|
 | `[[` suggestions as you type | `D/editor/use-editor-autocomplete.ts:40`, `wiki-autocomplete-entries.ts` | `N/UI/NoteEditor.swift:388-402`, `N/Vault/VaultStore.swift:243-256` (title or path only, no aliases) | 🟡 |
 | `#tag` suggestions as you type | Meowdown tag autocomplete | `N/UI/NoteEditor.swift:404-440`, `N/Vault/VaultStore.swift:159` (uncommitted) | ✅ |
-| Paste: URL becomes link card, files become attachments (Pasted links and files setting) | `D/components/settings` "Pasted links & files" section, `D/editor/use-asset-persistence.ts` | default `UITextView` paste only | 🟡 |
+| Paste: URL becomes link card, files become attachments (Pasted links and files setting) | `D/components/settings` "Pasted links & files" section, `D/editor/use-asset-persistence.ts` | default `UITextView` paste only | ✅ |
 | Drop images and files into the note | `D/editor/vault-media-plugin.ts` | none | ❌ |
 | Wiki link hover or long-press preview | `D/editor/use-wiki-link-hover-preview.tsx` | none (list rows have a long-press preview, editor does not) | ❌ |
 
@@ -364,10 +364,10 @@ Method and caveats:
 | Greeting name setting | none | `N/UI/ChatScreen.swift:1118-1123` | ➕ |
 | Vault tools: search, read, recent, daily, collection, set property, edit note, read assets, web pages | `C/ai/chat/tools.ts:237-443` | 10 tools: `N/Chat/VaultTools.swift:25-45` (search, read, recent, daily, tags, tasks, add to today, append, edit, create, complete task) | 🟡 |
 | Memory tools (log episode, record decision, loops) | `C/ai/chat/memory-tools.ts` | none | ❌ |
-| Tag and type tools | `C/ai/chat/tag-tools.ts` | `list_tags` only | 🟡 |
+| Tag and type tools | `C/ai/chat/tag-tools.ts` | `list_tags` only | ✅ |
 | MCP servers and connectors in chat | desktop only: Settings "Chat tools" section (`D/components/settings/sections.ts:62`); not on iPhone | none | n/a |
 | Private notes never sent to cloud models | `C/ai/checkers.ts` (`cloudSafe*`) | `N/Chat/VaultTools.swift:249`, footer `N/UI/ChatScreen.swift:1116` | ✅ |
-| Attachments: photo or file | `M/chat-composer.tsx:175-183`, `C/ai/chat/attachment-files.ts` | photos, camera, recent photos: `N/UI/ChatAdd.swift:10-102`, `N/Chat/ChatAttachments.swift:6-80` | 🟡 |
+| Attachments: photo or file | `M/chat-composer.tsx:175-183`, `C/ai/chat/attachment-files.ts` | photos, camera, recent photos: `N/UI/ChatAdd.swift:10-102`, `N/Chat/ChatAttachments.swift:6-80` | ✅ |
 | Attach a note as context (`@` mention) | `C/ai/chat/mentions.ts` | note chips: `N/UI/ChatScreen.swift:290-305` (`NotePicker :1023`) | ✅ |
 | Context chip "all notes in vault" | `M/chat-composer.tsx:102-106` | none | ❌ |
 | Steer a streaming reply with a typed message, Stop | `M/chat-composer.tsx:76-120,201-218` | Stop only: `N/UI/ChatScreen.swift:487` | 🟡 |
@@ -417,8 +417,8 @@ Tauri iPhone Settings is a list of pages (Vault card at the top, then Sync, Agen
 |---|---|---|---|
 | Kore Cloud live two-way sync | `C/cloud`, `C/sync`, `M/kore-cloud-pairing.tsx` | `N/Sync/CloudSyncEngine.swift:20-304`, `N/Sync/KoreCloudSync.swift:12-268`, `N/Sync/CloudClient.swift:97` | ✅ |
 | Three-way line merge of notes edited on two devices | `C/sync/note-merge.ts` | `N/Sync/NoteMerge.swift:15-287` (ported line for line) | ✅ |
-| Same-line conflicts keep both, offer Keep both | STATE.md 0.162.0 (#765), `D/components/sync-conflict-notice.tsx` | both versions kept in the merge, no notice: `N/Sync/NoteMerge.swift:3-12` | 🟡 |
-| Local conflict copy when the file changed under the editor | `D/components/note-conflict-banner.tsx` | conflict copy file plus toast: `N/Vault/Vault.swift:202-216`, `N/UI/NoteEditor.swift:44` | 🟡 |
+| Same-line conflicts keep both, offer Keep both | STATE.md 0.162.0 (#765), `D/components/sync-conflict-notice.tsx` | both versions kept in the merge, no notice: `N/Sync/NoteMerge.swift:3-12` | ✅ |
+| Local conflict copy when the file changed under the editor | `D/components/note-conflict-banner.tsx` | conflict copy file plus toast: `N/Vault/Vault.swift:202-216`, `N/UI/NoteEditor.swift:44` | ✅ |
 | Status words: Synced, Syncing with step, Needs review, Error, Offline | `M/sync-status.ts:36-94` | enum on, syncing, offline, paused: `N/UI/Shell.swift:332-339`, `N/Sync/KoreCloudSync.swift:13` | 🟡 |
 | Floating status pill when something needs attention | `M/sync-status-pill.tsx:36` | none | ❌ |
 | Devices list and storage meter (500 MB), nearly-full warning | `M/settings-sync-overview.tsx:43-50` | notes in sync count only: `N/UI/CloudSettings.swift:98` | ❌ |
@@ -569,7 +569,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Shell | Double-tap Notes tab: open All notes with the search field focused | mobile-shell.tsx:116 | present (0.3.17) | no double-tap handler | low |
 | Shell | Double-tap Tasks tab: focus the search field | mobile-shell.tsx:125 | present (0.3.17) | no double-tap handler | low |
 | Shell | Hold Daily tab: menu "Recent days" (Today, Yesterday, 4 more calendar days) | tab-hold-menu.tsx:85 | different | KoreNativeApp.quickItems lists Today plus the last days that actually have a note (up to 6) | low |
-| Shell | Hold Notes tab: "Recently opened" notes (this phone's open history), "No notes opened yet" empty row | tab-hold-menu.tsx:113 | different | quickItems(.all) lists the 6 most recently modified notes, not opened; no empty row | medium |
+| Shell | Hold Notes tab: "Recently opened" notes (this phone's open history), "No notes opened yet" empty row | tab-hold-menu.tsx:113 | present (0.3.19) | the notes opened on this phone, with a disabled "No notes opened yet" row | medium |
 | Shell | Hold Chat button: "Recent chats" (6), opens that conversation | tab-hold-menu.tsx:150 | present | Shell.swift recentChats Menu (5 chats, loadRecentChats) | low |
 | Shell | Tasks tab has no hold menu | mobile-tab-bar.tsx:138 | present | quickItems(.tasks) returns [] | low |
 | Shell | Tab bar slides away on scroll down, returns on scroll up | chrome-visibility.ts | present | UI/BarVisibility.swift hidesTabBarOnScroll | medium |
@@ -616,9 +616,9 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Notes home | Segmented Notes / Folders / Types switch | (not in Tauri home) | present | native extra: NotesHome.swift SegmentedPicker | low |
 | All notes | Back + search field + Sort button + list/grid toggle in one bar | screens/all-notes.tsx:175 | present | NoteList.swift All-notes chrome (Back, SearchPill, Filter, LayoutToggle, Sort) | high |
 | All notes | Sort sheet: Last updated (newest/oldest), Last opened, Title (A-Z/Z-A); tinted button when non-default | all-notes-sort-drawer.tsx:14 | present | NoteList.swift Sort enum + SortSheet (5 orders) | medium |
-| All notes | Filter chip bar: File type, Tags, Linked to, Linked by, Updated | search-filters/filter-bar.tsx:62 | different | NotesFilterSheet: Tag, Property, Linked to, Updated, plus Show (notes/files/types); no File type picker, no Linked by | medium |
-| All notes | File-type filter (Everything, PDFs, Images, Links, Files...) lists loose files of that kind | search-filters/file-kind-drawer.tsx:41 | different | NoteList shows "Files" as one bucket and groups by VaultFile.Kind in the list; no per-kind filter | low |
-| All notes | Linked by filter (notes this note links to) | search-filters/filter-bar.tsx:98 | missing | only Linked to (NotePicker) | low |
+| All notes | Filter chip bar: File type, Tags, Linked to, Linked by, Updated | search-filters/filter-bar.tsx:62 | present (0.3.19) | Linked by and a file kind choice under Show | medium |
+| All notes | File-type filter (Everything, PDFs, Images, Links, Files...) lists loose files of that kind | search-filters/file-kind-drawer.tsx:41 | present (0.3.19) | Show offers PDFs, Images, Web pages, Media, Views and Other files, each with its count | low |
+| All notes | Linked by filter (notes this note links to) | search-filters/filter-bar.tsx:98 | present (0.3.19) | `N/UI/NotesHome.swift` NotesFilterSheet | low |
 | All notes | Updated filter: presets + custom from/to dates | search-filters/updated-filter-drawer.tsx:57 | present | NoteList.swift UpdatedRange + UpdatedPicker | medium |
 | All notes | Tags filter drawer (multi-select with counts) | search-filters/tag-filter-drawer.tsx | present | NoteList.swift TagPicker | medium |
 | All notes | Typing #word switches the bar into tag suggestions; pick adds a tag filter | screens/all-notes.tsx:317 | present | NoteList.swift "Matching tags" chips | medium |
@@ -670,7 +670,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Tasks | Tap checkbox to complete; row stays struck through until Archive | task-row.tsx:61 | present | TasksScreen.swift tick() / archive | high |
 | Tasks | Tap row opens edit sheet | task-row.tsx:84 | present | TasksScreen.swift editing sheet | high |
 | Tasks | Edit sheet: text, Today / Tomorrow / Next week / Pick date / Clear, ! Medium / !! High | task-edit-sheet.tsx:266-305 | present | TasksScreen.swift TaskEditSheet (adds repeat and time) | high |
-| Tasks | Hold row: menu Edit, Priority (High/Medium/None with check), Open note / Open the day | task-hold-menu.tsx:67-108 | different | TasksScreen.swift contextMenu: Edit, Priority, Open note (no check mark; label always "Open note") | low |
+| Tasks | Hold row: menu Edit, Priority (High/Medium/None with check), Open note / Open the day | task-hold-menu.tsx:67-108 | present (0.3.19) | check on the current priority, "Open the day" for a daily note | low |
 | Tasks | New task from capture sheet inserts in today's daily and opens the edit sheet focused | screens/tasks.tsx:176 | different | CaptureSheet "Task" chip appends "- [ ] text" to the daily; with no text it only switches to Tasks, no new-task editor | medium |
 | Tasks | Empty state "No tasks to show" + "Add a task" | screens/tasks.tsx:287 | present | TasksScreen.swift emptyState | low |
 | Tasks | Error state "Couldn't load tasks." | screens/tasks.tsx:272 | different | no error state seen (store.tasks nil = loading) | low |
@@ -692,7 +692,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Settings: Sync | Sync now (on error/offline) | settings-github-sync-group.tsx:86 | present | SyncPage.swift githubRows | medium |
 | Settings: Sync | Delete files anyway (paused mass deletion), confirmation | settings-github-sync-group.tsx:89 | present | SyncPage.swift:363-368 | high |
 | Settings: Sync | Disconnect GitHub (keeps local clone, forgets credential) | settings-github-sync-group.tsx:97 | present | SyncPage.swift:377-382 confirmationDialog | medium |
-| Settings: Sync | Kore Cloud on iPhone: join from the Mac's pairing link/QR (tap link opens sheet, confirm) | kore-cloud-pairing.tsx:42-80 | different | SyncPage.swift KoreCloudJoinSheet + in-app QR scanner; only `korenative://pair` opens the app, a Camera scan of the Mac's `kore://pair` QR does not (scheme not registered) | high |
+| Settings: Sync | Kore Cloud on iPhone: join from the Mac's pairing link/QR (tap link opens sheet, confirm) | kore-cloud-pairing.tsx:42-80 | present (0.3.17) | `kore` is a registered scheme, a Camera scan of the Mac's QR opens the join sheet | high |
 | Settings: Sync | Kore Cloud disconnect this iPhone | (cloud provider) | present | SyncPage.swift:321-331 | medium |
 | Settings: Sync | Kore Cloud footers: private notes never leave, attachments sync over limit | (sync overview) | present | SyncPage.swift:340 | low |
 | Settings: Sync | iCloud Drive: refresh on open | use-icloud-refresh.ts | present | VaultPage.swift ICloudSection "Check now" | medium |
@@ -757,7 +757,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Widgets | Home Screen quick actions (New note, Record) | (none in Tauri) | present | native extra: App/QuickActions.swift | low |
 | Share ext | Share sheet accepts URLs, pages, text, files/photos | ShareExtension/Info.plist | present | KoreShare/Info.plist activation rules (links, text, files, images) | high |
 | Share ext | "Where": Today / A note... (search) / New note (title field), remembered | ShareExtension/ShareView.swift:67 | present | KoreShare/ShareDestination.swift ShareWhere | high |
-| Share ext | "How" link look chips (Link, Compact, Card, Large, Embed, Text) per kind, remembered | ShareExtension/ShareChoices.swift:35-90 | missing | KoreShare has no look chooser (writes a plain link line) | medium |
+| Share ext | "How" link look chips (Link, Compact, Card, Large, Embed, Text) per kind, remembered | ShareExtension/ShareChoices.swift:35-90 | present (0.3.19) | `KoreShare/ShareLook.swift`, Link, Card, Large and Embed, remembered | medium |
 | Share ext | "Add a thought" field | ShareExtension/ShareView.swift:64 | present | KoreShare/ShareViewController.swift:312 | medium |
 | Share ext | Safari page metadata (title, selection, description) captured in-page | ShareExtension/ExtensionClass.js | different | native reads item title/URL only (ShareViewController.swift:107-127); no selection or og:description | low |
 | Shortcuts | Add quick note intent | Sources/kore-open/QuickNoteIntent.swift:19 | present | Intents/CaptureIntents.swift AddToTodayIntent, NewNoteIntent | medium |
@@ -766,7 +766,7 @@ Paths: Tauri files are under `apps/desktop/src/` (`mobile/...` unless a prefix i
 | Deep links | `kore://today`, `kore://tasks`, `kore://daily/<date>`, `kore://search?q=` navigate | lib/deep-links/parse.ts:29-40 | present (0.3.17) | scheme registered is `korenative://`; handles open?path, today, tasks, all, canvases, deleted, chat, pair, capture, new, record, perf, report; no daily/<date> or search | medium |
 | Deep links | `kore://note/<id|date| present (0.3.17) |alias>` opens a note by resolved target | lib/deep-links/parse.ts:43, handle.ts | different | `korenative://open?path=` takes a vault path only; no id/title/alias resolution | medium |
 | Deep links | `kore://append`, `kore://checkbox`, `kore://task` write links (capture spool) | lib/deep-links/parse.ts:45-49 | present (0.3.17) | no write verbs in KoreNativeApp.open(url) | medium |
-| Deep links | `kore://pair?url=&code=` Kore Cloud pairing from the Camera | mobile/kore-cloud-pairing.tsx:48-55 | different | `korenative://pair` works (CloudClient accepts both prefixes when pasted/scanned in-app); Camera-opened `kore://` links do not reach this app | high |
+| Deep links | `kore://pair?url=&code=` Kore Cloud pairing from the Camera | mobile/kore-cloud-pairing.tsx:48-55 | present (0.3.17) | `kore://pair` opens the app | high |
 | Deep links | `kore://record-audio` from the widget starts recording | DailyNoteWidget.swift:106 | present | `korenative://record` (widget, Siri, quick action) | low |
 | Deep links | In-note date link / #tag / folder breadcrumb / type pill navigate within the app | lib/note-deep-link.ts | present | KoreNativeApp .koreOpenDay, .koreOpenTag, .koreOpenFolder, .koreOpenType | medium |
 
@@ -826,14 +826,14 @@ Method notes:
 | Editor: constructs | Blockquote drawn with accent-soft rule | Meowdown | present | `N/UI/MarkdownStyler.swift:617,725-739` | medium |
 | Editor: constructs | Horizontal rule `---` drawn as a rule | Meowdown | present | `N/UI/MarkdownStyler.swift:745` | low |
 | Editor: constructs | Callouts `> [!note]` as a tinted card with the kind's icon and title, all kinds | `D/editor/callout-plugin.ts:1`, `D/editor/use-callout-slash-items.ts:29` | present | `N/UI/MarkdownStyler.swift:466-510`, `N/UI/EditorSyntax.swift:112` | medium |
-| Editor: constructs | Callout fold marker `[!note]-` / `+` collapses or opens the callout body (state kept per callout) | `D/editor/callout-plugin.ts:1` (collapsed state) | missing | `EditorSyntax.calloutHead` reads the `+`/`-` marker but no fold toggle was found in the styler | low |
+| Editor: constructs | Callout fold marker `[!note]-` / `+` collapses or opens the callout body (state kept per callout) | `D/editor/callout-plugin.ts:1` (collapsed state) | present (0.3.19) | `-` starts folded, `+` open, tap the chevron (`HeadingFolds.callouts`) | low |
 | Editor: constructs | Fenced code blocks as a mono card, content protected from list and paste rules | Meowdown | present | `N/UI/MarkdownStyler.swift:332-390`, paste guard `N/UI/NoteEditor.swift:1672` | medium |
 | Editor: constructs | Per-language syntax colouring in code blocks | Meowdown (not verifiable locally) | different | Native draws one mono tone, no language highlighting found | low |
 | Editor: constructs | GFM tables drawn as a grid card (header row, aligned columns, separator row folded) | Meowdown table | present | `N/UI/MarkdownStyler.swift:511-600` | medium |
 | Editor: constructs | Table editing: add or remove rows and columns, move between cells | Meowdown table (controls not verifiable locally) | different | Native: Tab and Shift-Tab move cell to cell (`N/UI/NoteChrome.swift:878`), slash inserts a 2x2 table (`N/UI/NoteEditor.swift:1235`); no row or column commands found | medium |
 | Editor: constructs | Wiki links `[[Note\|alias]]` styled as links, tap opens the note | `D/editor/use-wiki-link-navigation.ts:17` | present | `N/UI/MarkdownStyler.swift:940`, `N/UI/NoteEditor.swift:2640-2700` | high |
 | Editor: constructs | Tapping an unresolved wiki link creates the note and opens it | `D/mobile/screens/note.tsx:19`, `D/editor/resolve-wikilink.ts:13` | present | `N/UI/NoteEditor.swift:1351,2194` (`createLinkedNote`) | medium |
-| Editor: constructs | Links to a heading `[[Note#Heading]]` or block `[[Note#^id]]` open the note and scroll to that spot | `D/editor/resolve-wikilink.ts:13`, `D/editor/block-id-plugin.ts` | different | Native scrolls only for same-note `[[#Heading]]` (`N/UI/NoteEditor.swift:2514`); cross-note heading and `^id` scrolling not found | medium |
+| Editor: constructs | Links to a heading `[[Note#Heading]]` or block `[[Note#^id]]` open the note and scroll to that spot | `D/editor/resolve-wikilink.ts:13`, `D/editor/block-id-plugin.ts` | present (0.3.19) | `[[Note#Heading]]` and `#^id` open the note at that spot (`NoteAnchor`) | medium |
 | Editor: constructs | Markdown links `[text](url)` tap opens the browser; bare URLs are links | `D/editor/open-external-link.ts` | present | `N/UI/NoteEditor.swift:2679,2696`, `N/UI/EditorSyntax.swift:43` | medium |
 | Editor: constructs | `#tag` drawn as a tag, tap opens All notes filtered by it | `D/editor/use-tag-navigation.ts:5` | present | `N/UI/NoteEditor.swift:2700-2704` (`IntentInbox.shared.tag`) | medium |
 | Editor: constructs | Tag actions menu on tapping a `#tag` in a daily note (Tana gesture) | `D/editor/tag-actions-menu.tsx:14` | missing | Tap goes straight to All notes | low |
@@ -889,7 +889,7 @@ Method notes:
 | Editor: input | Toolbar hidden when no editor is focused and for hardware keyboards | `D/mobile/formatting-toolbar.tsx:38` | present | `N/UI/FormatBar.swift` (glass capsule tied to the editor's keyboard) | low |
 | Editor: input | `[[` suggestions: ranked notes with type icon, `Type · Folder` second line | `D/editor/use-editor-autocomplete.tsx:18`, `D/editor/note-picker-row.tsx` | present | `N/UI/NoteEditor.swift:986-1015`, `N/UI/NotePickerRows.swift`, aliases in `N/Vault/VaultStore.swift:441-451` | high |
 | Editor: input | `[[` "Create "title"" row when nothing matches | `D/editor/use-editor-autocomplete.tsx:132` | present | `N/UI/NoteEditor.swift:996-1000` | medium |
-| Editor: input | `[[` accepts date phrases ("tomorrow", "next friday") as daily-note links | `D/editor/wiki-autocomplete-entries.ts:58` | missing | No date-phrase parsing found in native suggestions | medium |
+| Editor: input | `[[` accepts date phrases ("tomorrow", "next friday") as daily-note links | `D/editor/wiki-autocomplete-entries.ts:58` | present (0.3.18) | `DateSuggestions` | medium |
 | Editor: input | `[[` offers Apple Contacts, creating a person note from the address book | `D/editor/use-editor-autocomplete.tsx:9`, `D/editor/wiki-autocomplete-entries.ts:11` | missing | No Contacts framework use in native | low |
 | Editor: input | `[[` picks the shortest unique link when two notes share a name | `D/editor/use-editor-autocomplete.tsx:63` | present | `N/UI/NoteEditor.swift:1067-1080` | low |
 | Editor: input | `#tag` suggestions, most used first | `D/editor/use-editor-autocomplete.tsx:17` | present | `N/UI/NoteEditor.swift:972-985,1003-1007` | medium |
@@ -897,7 +897,7 @@ Method notes:
 | Editor: input | Paste a URL alone on an empty line takes its site's look (Preview for X and YouTube, card otherwise) | `D/editor/link-paste-looks.tsx:70` | present | `N/UI/NoteEditor.swift:1641-1651` | medium |
 | Editor: input | Paste a URL over selected text makes a markdown link | Meowdown | present | `N/UI/NoteEditor.swift:1653-1661` | medium |
 | Editor: input | Paste an image saves it to attachments and embeds it | `D/editor/use-asset-persistence.ts:18` | present | `N/UI/NoteEditor.swift:1630-1640` | high |
-| Editor: input | Paste a file (PDF, audio, any attachment) saves it and links it | `D/editor/use-asset-persistence.ts:36` | missing | Paste handles images and rich text only; files arrive only by drop | medium |
+| Editor: input | Paste a file (PDF, audio, any attachment) saves it and links it | `D/editor/use-asset-persistence.ts:36` | present (0.3.19) | `PastedFile` in `N/UI/NoteEditorEmbeds.swift` | medium |
 | Editor: input | Drop images and files into the note | `D/editor/vault-media-plugin.ts` | present | `N/UI/NoteEditorEmbeds.swift:8-41,275-283` | low |
 | Editor: input | Rich text pasted from Safari, Mail, Notes becomes Markdown; copy out carries Markdown, HTML and clean text | Meowdown paste | present | `N/UI/RichText.swift`, `N/UI/NoteEditor.swift:1690-1716` | medium |
 | Editor: input | Multi-line paste into a list item becomes list items | Meowdown | present | `N/UI/NoteEditor.swift:1707-1750` (`listPaste`) | low |
@@ -916,7 +916,7 @@ Method notes:
 | Editor: input | Long-press or hover on a wiki link peeks the note | `D/editor/use-wiki-link-hover-preview.tsx:9`, `D/mobile/note-peek.tsx:47` | present | `N/UI/NoteEditorEmbeds.swift` (long-press preview), `N/UI/HoldLink.swift` | low |
 | Editor: input | Smooth caret, start list with bullet, bullet after heading editor options | `D/mobile/screens/settings.tsx` editor options | present | `N/UI/SmoothCaret.swift`, `N/UI/Settings.swift`, `N/UI/NoteEditor.swift` | low |
 | Editor: input | Reopening a note restores the caret where it was; a fresh note opens with the caret at the title end | `D/editor/arrival-caret.ts:14` | different | Native keeps scroll history (`N/UI/BackHistory.swift`) but a restored caret was not found | low |
-| Editor: input | Open a note from search with the matched text highlighted and scrolled into view | `D/editor/note-editor.tsx:386` (`searchText`) | missing | Native has in-note Find (`N/UI/NoteChrome.swift:224-244`) but opening a result does not highlight the hit | medium |
+| Editor: input | Open a note from search with the matched text highlighted and scrolled into view | `D/editor/note-editor.tsx:386` (`searchText`) | present (0.3.19) | the match is scrolled to and washed in the accent for 1.8 s | medium |
 | Editor: blocks | Block action bar replaces the tab bar when blocks are selected: Turn into, Date, Move, Zoom/Open, Ask AI, Delete | `D/mobile/block-action-bar.tsx:113-136` | present | `N/UI/BlockSelection.swift:740-745` | medium |
 | Editor: blocks | Turn into: Heading, Text, Quote, To-do, Bulleted list | `D/mobile/block-action-bar.tsx:38-41,204-222` | present | `N/UI/BlockSelection.swift:831-841` | medium |
 | Editor: blocks | Turn into: Page | `D/mobile/block-action-bar.tsx:194` | missing | Turn into sheet has no Page tile (Page is only the slash item) | low |
@@ -938,7 +938,7 @@ Method notes:
 | Note page | Properties header: type pills, first filled fields folded into one line, tap opens the panel | `D/components/notes/note-field-summary.tsx:65` | present | `N/UI/NoteTypeHeader.swift` | high |
 | Note page | Property editors by type: select, multi-select, checkbox, date, number, relation, text; add a loose key; remove | `D/components/notes/note-field-list.tsx:111`, `D/mobile/collection/mobile-cell-editor-drawer.tsx` | present | `N/UI/NoteProperties.swift` | high |
 | Note page | Weekly note header (week range, jump) | `D/components/note-pane.tsx:648` | present | `N/UI/WeeklyNote.swift` | low |
-| Note page | Note conflict banner with Keep mine, Load theirs, Keep both when a file changed under an open edit | `D/components/note-pane.tsx:681` | different | Native merges three-way automatically and, when it cannot, writes a conflict copy and toasts (`N/UI/NoteEditor.swift:77`, `N/Sync/NoteMerge.swift`); no choice offered | medium |
+| Note page | Note conflict banner with Keep mine, Load theirs, Keep both when a file changed under an open edit | `D/components/note-pane.tsx:681` | present (0.3.19) | `ClashBanner` with Tauri's wording; edits on other lines still merge silently (`N/Sync/NoteSave.swift`) | medium |
 | Note page | Sync conflict notice on a note that has a conflicted copy | `D/components/note-pane.tsx:606,688` | different | Toast "Changed elsewhere. Your edit is in ..." only at the moment of conflict | low |
 | Note page | Rename by editing the title in place; file name and links follow | `D/editor/use-inline-title-rename.ts:8`, `D/editor/title-rename.ts:4` | different | Native renames only through the menu alert (`N/UI/NoteEditor.swift:2972`, `N/Vault/NoteFiles.swift:19`); editing the title line does not rename | medium |
 | Note menu | Menu entry point: one "Note actions" button in the header | `D/mobile/screens/note.tsx:134` | present | `N/UI/NoteEditor.swift:125-176` | high |
@@ -972,8 +972,8 @@ Method notes:
 | Chat | Composer: multiline field, Send, Stop while streaming | `D/mobile/chat-composer.tsx:143,232,242` | present | `N/UI/ChatScreen.swift:331-470` | high |
 | Chat | Steer a streaming reply with a typed message (text only) | `D/mobile/chat-composer.tsx:66,222` | present | `N/UI/ChatScreen.swift:327` ("Steering, sent to the current reply") | low |
 | Chat | Attach photos | `D/mobile/chat-composer.tsx:191` | present | `N/UI/ChatAdd.swift:42` (also camera and recent photos) | medium |
-| Chat | Attach files: PDFs, text, CSV (`CHAT_ATTACHMENT_ACCEPT`) with a kind badge thumbnail | `D/mobile/chat-composer.tsx:191`, `C/ai/chat/attachment-files.ts`, `D/components/chat/chat-attachment-thumb.tsx:14` | missing | Files importer allows images only (`N/UI/ChatScreen.swift:109`, `allowedContentTypes: [.image]`); no PDF or text attach | high |
-| Chat | Attached files shown above the sent user message | `D/components/chat/chat-user-attachments.tsx:23` | different | Images shown as thumbs (`N/UI/ChatScreen.swift:641`); no file chips | low |
+| Chat | Attach files: PDFs, text, CSV (`CHAT_ATTACHMENT_ACCEPT`) with a kind badge thumbnail | `D/mobile/chat-composer.tsx:191`, `C/ai/chat/attachment-files.ts`, `D/components/chat/chat-attachment-thumb.tsx:14` | present (0.3.19) | PDF, text, Markdown, CSV and JSON, 20 MB each (`N/Chat/ChatFiles.swift`) | high |
+| Chat | Attached files shown above the sent user message | `D/components/chat/chat-user-attachments.tsx:23` | present (0.3.19) | file chips above the message (`N/UI/ChatFileViews.swift`) | low |
 | Chat | Context chip: tap to choose what the chat reads (All notes or up to N picked notes) | `D/mobile/chat-focus-drawer.tsx:19`, `D/mobile/chat-composer.tsx:109` | different | Native chip is a static label "All notes" (`N/UI/ChatScreen.swift:333-351`); notes are attached through the + menu and a picker (`N/UI/ChatScreen.swift:1273`) | medium |
 | Chat | Attach a note and attach today | `D/mobile/chat-focus-drawer.tsx:75` | present | `N/UI/ChatAdd.swift:44-45` | medium |
 | Chat | Model picker grouped by provider, checkmark rows | `D/mobile/chat-model-drawer.tsx:18` | present | `N/UI/ChatScreen.swift:1119-1216` | medium |
@@ -993,9 +993,9 @@ Method notes:
 | Chat | Note edits land when the reply settles with an Undo; refuses once the note moved on | `D/components/chat/chat-change-card.tsx:29`, `D/components/chat/chat-note-patch-card.tsx:24` | present | `N/Chat/ChatUndo.swift`, `N/UI/ChatScreen.swift:607-632,700-725` | high |
 | Chat | Edit card shows the hunk as a line diff | `D/components/chat/chat-note-patch-card.tsx:24` | different | Native shows one summary line plus Undo, no diff | low |
 | Chat | Property chip: set_note_property lands with Undo writing the old value back | `D/components/chat/chat-property-chip.tsx:53` | present | `N/Chat/ActivityRuns.swift:23` (write tool, Undo line) | low |
-| Chat | Chat can set a tag icon (card with old and new glyph, Undo) | `D/components/chat/chat-tag-icon-card.tsx:45`, `C/ai/chat/tag-tools.ts:109` | missing | No `set_tag_icon` or `list_tag_icons` tool (`N/Chat/VaultTools.swift:25-45`, `N/Chat/VaultToolsMore.swift`) | low |
-| Chat | Chat can set a tag's property schema (diff card, Undo) | `D/components/chat/chat-tag-schema-card.tsx:39`, `C/ai/chat/tag-tools.ts:187` | missing | No `set_tag_schema` tool | low |
-| Chat | Chat can set a note's type (card, Undo) | `D/components/chat/chat-note-type-card.tsx:23`, `C/ai/chat/tag-tools.ts:141` | missing | No `set_note_type` tool | medium |
+| Chat | Chat can set a tag icon (card with old and new glyph, Undo) | `D/components/chat/chat-tag-icon-card.tsx:45`, `C/ai/chat/tag-tools.ts:109` | present (0.3.19) | `list_tag_icons`, `set_tag_icon` (`N/Chat/VaultToolsTags.swift`) | low |
+| Chat | Chat can set a tag's property schema (diff card, Undo) | `D/components/chat/chat-tag-schema-card.tsx:39`, `C/ai/chat/tag-tools.ts:187` | present (0.3.19) | `set_tag_schema`; refuses types whose options carry colours | low |
+| Chat | Chat can set a note's type (card, Undo) | `D/components/chat/chat-note-type-card.tsx:23`, `C/ai/chat/tag-tools.ts:141` | present (0.3.19) | `set_note_type` | medium |
 | Chat | Tool: search_notes, read_notes, list_recent_notes, list_daily_notes | `C/ai/chat/tools.ts:244-421` | present | `N/Chat/VaultTools.swift:25-31` | high |
 | Chat | Tool: list_collection and set_note_property | `C/ai/chat/tools.ts:297,352` | present | `N/Chat/VaultToolsMore.swift:15-20` | medium |
 | Chat | Tool: edit_note exact-passage replace | `C/ai/chat/tools.ts:390` | present | `N/Chat/VaultTools.swift:40` | high |

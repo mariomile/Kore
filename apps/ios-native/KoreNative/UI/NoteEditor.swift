@@ -11,7 +11,6 @@ struct NoteEditorScreen: View {
     let note: NoteSummary
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
-    @State private var conflictCopy: String?
     @State private var backlinks: [Backlink]?
     @State private var showBacklinks = false
     @State private var renaming = false
@@ -74,16 +73,13 @@ struct NoteEditorScreen: View {
                 withAnimation(.snappy) { backlinks = found }
             }
             .overlay(alignment: .bottom) {
-                if let conflictCopy {
-                    GlassToast(text: "Changed elsewhere. Your edit is in \(conflictCopy)", icon: "Copy")
-                }
+                if chrome.clash { ClashBanner(chrome: chrome) }
             }
     }
 
     private var page: some View {
         NoteEditor(path: note.path, vault: store.vault, folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { text, outcome in
             store.didSave(path: note.path, text: text)
-            if case let .conflictCopy(name) = outcome { withAnimation(.snappy) { conflictCopy = name } }
         })
         .ignoresSafeArea(.container, edges: .bottom)
         .background(Color(token: Tokens.surfaceApp))
@@ -399,6 +395,7 @@ struct NoteEditor: UIViewRepresentable {
         view.onCommand = { [weak c] command in c?.run(command) }
         // ⌘F, and Find in Note from the page's menu: UIKit's find bar, with replace.
         view.enableFind()
+        c.chrome.resolveClash = { [weak c] choice in c?.resolveClash(choice) }
         c.chrome.find = { [weak view] in
             guard let view else { return }
             // After the menu closes, or the find bar has no window to sit in.
@@ -647,9 +644,46 @@ struct NoteEditor: UIViewRepresentable {
                 view.selectedRange = NSRange(location: (text as NSString).length, length: 0)
             }
             // First frame on screen: the next runloop turn, after layout and commit.
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 view.layoutIfNeeded()
                 Perf.shared.end("note_open")
+                self?.revealAnchor(in: view)
+            }
+        }
+
+        /// A link into this note named a heading or a block: scroll to it, once.
+        private func revealAnchor(in view: UITextView) {
+            guard let anchor = IntentInbox.shared.anchor, anchor.path == path, let page = view as? NoteTextView else { return }
+            IntentInbox.shared.anchor = nil
+            if anchor.find { showMatch(anchor.target, in: page) } else { _ = jumpToHeading("#" + anchor.target, in: page) }
+        }
+
+        /// A search result opened: its words scroll into view under a soft
+        /// accent wash that fades, as the result row marks them (Tauri's
+        /// `searchText`). The whole query first, else its longest word.
+        private func showMatch(_ query: String, in view: NoteTextView) {
+            let text = view.textStorage.string as NSString
+            let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+            var range = text.range(of: query, options: options)
+            if range.location == NSNotFound,
+               let word = query.split(separator: " ").map(String.init).filter({ $0.count > 1 && !$0.contains(":") }).max(by: { $0.count < $1.count }) {
+                range = text.range(of: word, options: options)
+            }
+            guard range.location != NSNotFound else { return }
+            view.reveal(range.location)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak view] in
+                guard let view, let start = view.position(from: view.beginningOfDocument, offset: range.location),
+                      let end = view.position(from: start, offset: range.length),
+                      let span = view.textRange(from: start, to: end) else { return }
+                for rect in view.selectionRects(for: span).map(\.rect) where rect.width > 0 {
+                    let wash = UIView(frame: rect.insetBy(dx: -2, dy: 0))
+                    wash.backgroundColor = Tokens.accentSoft
+                    wash.layer.cornerRadius = 4
+                    wash.isUserInteractionEnabled = false
+                    // Under the text, never over it.
+                    view.insertSubview(wash, at: 0)
+                    UIView.animate(withDuration: 0.6, delay: 1.8, options: [.curveEaseOut]) { wash.alpha = 0 } completion: { _ in wash.removeFromSuperview() }
+                }
             }
         }
 
@@ -715,6 +749,51 @@ struct NoteEditor: UIViewRepresentable {
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.
         private var diskChangeWaiting = false
+        /// The other side of a clash, and the text both started from, while
+        /// the prompt asks. This side stays saved meanwhile.
+        private var clash: (base: String, theirs: String)?
+
+        /// The prompt's answer. Keep mine: the file already holds it. Load
+        /// theirs: their text replaces this page. Keep both: the clashing
+        /// lines twice, this side's first, as sync merges them.
+        func resolveClash(_ choice: ClashChoice) {
+            guard let clash, let view = textView else { chrome.clash = false; return }
+            self.clash = nil
+            chrome.clash = false
+            switch choice {
+            case .mine:
+                Haptics.selection()
+            case .theirs:
+                // After any save still on its way: the queue is serial.
+                pendingSave?.cancel()
+                pendingSave = nil
+                let vault = vault, path = path, theirs = clash.theirs
+                io.async { [weak self] in
+                    let written = (try? vault.save(theirs, to: path, base: (try? vault.read(path)) ?? "")) != nil
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        guard written else {
+                            IntentInbox.shared.notice = "Couldn\u{2019}t load the other version. Yours is still saved."
+                            return
+                        }
+                        self.base = theirs
+                        if let view = self.textView { self.reloadKeepingPlace(caret: view.selectedRange) }
+                        self.onSaved(theirs, .saved)
+                    }
+                }
+            case .both:
+                let mine = saved(view.textStorage.string)
+                let both = NoteMerge.merge(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
+                    ?? NoteMerge.keepBoth(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
+                guard both != mine else { return }
+                let caret = view.selectedRange.location
+                styler.needsFullRestyle = true
+                view.undoManager?.removeAllActions()
+                view.textStorage.replaceCharacters(in: NSRange(location: 0, length: view.textStorage.length), with: both)
+                view.selectedRange = NSRange(location: min(caret, view.textStorage.length), length: 0)
+                textViewDidChange(view)
+            }
+        }
 
         private func diskChanged() {
             guard let view = self.textView else { return }
@@ -762,6 +841,12 @@ struct NoteEditor: UIViewRepresentable {
         private func mergeFromDisk(caret: Int) {
             guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
             let mine = view.textStorage.string
+            // The same lines changed two ways: ask, never double them silently.
+            // Saving this side now finds the clash and shows the prompt.
+            if NoteMerge.clashes(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk)) {
+                flush()
+                return
+            }
             let merged = NoteMerge.merge(base: fromDisk(base), ours: saved(mine), theirs: fromDisk(disk), newer: .ours) ?? mine
             base = disk
             // A private note never asks the web about its links (Kore's note pane).
@@ -1668,6 +1753,15 @@ struct NoteEditor: UIViewRepresentable {
                 }
                 return true
             }
+            if let type = PastedFile.type(board.types), let provider = board.itemProviders.first {
+                var name = provider.suggestedName ?? "Pasted file"
+                if (name as NSString).pathExtension.isEmpty, let ext = type.preferredFilenameExtension { name += "." + ext }
+                _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { [weak self] data, _ in
+                    guard let data else { return }
+                    DispatchQueue.main.async { self?.dropFile(data, named: name) }
+                }
+                return true
+            }
             let selection = view.selectedRange
             // An address pasted on an empty line takes its site's look (Settings, Links).
             if selection.length == 0, let address = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -2544,15 +2638,29 @@ struct NoteEditor: UIViewRepresentable {
         /// `[[#Heading]]`: scrolls to that section of this note.
         private func jumpToHeading(_ target: String, in view: NoteTextView) -> Bool {
             guard target.hasPrefix("#") else { return false }
-            let name = target.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
-            let entries = OutlineRail.headings(in: view.textStorage.string)
-            guard let entry = entries.first(where: { $0.text.lowercased() == name }) else {
+            let name = target.dropFirst().trimmingCharacters(in: .whitespaces)
+            let found = name.hasPrefix("^")
+                ? Self.blockLocation(String(name.dropFirst()), in: view.textStorage.string)
+                : OutlineRail.headings(in: view.textStorage.string).first { $0.text.caseInsensitiveCompare(name) == .orderedSame }?.location
+            guard let found else {
                 Haptics.notify(.warning)
                 return true
             }
             Haptics.selection()
-            view.reveal(entry.location)
+            view.reveal(found)
             return true
+        }
+
+        /// The start of the line a `^id` block marker ends (Obsidian block ids).
+        static func blockLocation(_ id: String, in text: String) -> Int? {
+            guard !id.isEmpty else { return nil }
+            let ns = text as NSString
+            var found: Int?
+            ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byLines) { line, range, _, stop in
+                guard let line = line?.trimmingCharacters(in: .whitespaces) else { return }
+                if line == "^" + id || line.hasSuffix(" ^" + id) { found = range.location; stop.pointee = true }
+            }
+            return found
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
@@ -2613,6 +2721,7 @@ struct NoteEditor: UIViewRepresentable {
             // While blocks are selected every tap adds or drops one.
             if blockSelector?.active == true { return true }
             let point = g.location(in: view)
+            if let hit = fragment(at: point, in: view), hit.fragment.foldKey(at: hit.point) != nil { return true }
             return checkbox(at: point, in: view) != nil || link(at: point, in: view) != nil || image(at: point, in: view) != nil
                 || blockTap(at: point, in: view) != nil
                 || linkCard(at: point, in: view) != nil || link(at: point, in: view, key: .koreURL) != nil
@@ -2749,6 +2858,9 @@ struct NoteEditor: UIViewRepresentable {
         /// The selection menu's Ask AI entry (never in a private note).
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let text = textView.textStorage.string as NSString
+            // In a table, its rows and columns come first, caret or selection.
+            let table = tableMenu(at: range.location, in: textView)
+            if range.length == 0, let table { return UIMenu(children: [table] + suggestedActions) }
             guard range.length > 0, NSMaxRange(range) <= text.length else { return nil }
             // Format writes Markdown; the system's own Format panel edits
             // attributes the file never sees, so it gives way.
@@ -2765,13 +2877,44 @@ struct NoteEditor: UIViewRepresentable {
                     textView.selectedRange = range
                     self.linkSelection(in: textView)
                 }])
-            guard AskAI.available(text: text as String) else { return UIMenu(children: [formats] + kept) }
+            let lead: [UIMenuElement] = table.map { [$0] } ?? []
+            guard AskAI.available(text: text as String) else { return UIMenu(children: lead + [formats] + kept) }
             let selected = text.substring(with: range)
             let ask = UIAction(title: "Ask AI", image: UIImage.kore("Sparkles", size: 20)) { [weak self, weak textView] _ in
                 guard let self, let textView else { return }
                 self.askAI(selected, range: range, in: textView)
             }
-            return UIMenu(children: [ask, formats] + kept)
+            return UIMenu(children: lead + [ask, formats] + kept)
+        }
+
+        /// The Table submenu for a caret inside a table, or nil.
+        private func tableMenu(at location: Int, in view: UITextView) -> UIMenu? {
+            let text = view.textStorage.string as NSString
+            guard location <= text.length, text.length > 0 else { return nil }
+            let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
+            guard let table = EditorSyntax.table(text, line) else { return nil }
+            let rowText = text.substring(with: line).trimmingCharacters(in: .newlines)
+            let column = TableEdit.column(in: rowText, at: location - line.location)
+            let columns = TableEdit.cells(text.substring(with: table.block)).map(\.count).max() ?? 1
+            let actions = TableEdit.available(row: table.row, columns: columns).map { command in
+                UIAction(title: command.title, image: UIImage.kore(command.icon, size: 20), attributes: command == .deleteRow || command == .deleteColumn ? .destructive : []) { [weak self, weak view] _ in
+                    guard let self, let view else { return }
+                    self.edit(table: table.block, command, row: table.row, column: column, in: view)
+                }
+            }
+            return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: actions)
+        }
+
+        /// One table command as one undoable edit, the caret in its cell.
+        private func edit(table block: NSRange, _ command: TableEdit, row: Int, column: Int, in view: UITextView) {
+            let text = view.textStorage.string as NSString
+            guard NSMaxRange(block) <= text.length,
+                  let (rewritten, caret) = command.apply(to: text.substring(with: block), row: row, column: column) else { return }
+            view.edit(block, rewritten)
+            view.selectedRange = NSRange(location: block.location + caret, length: 0)
+            styler.needsFullRestyle = true
+            Haptics.selection()
+            textViewDidChange(view)
         }
 
         func askAI(_ selected: String, range: NSRange, in view: UITextView) {
@@ -2890,8 +3033,8 @@ struct NoteEditor: UIViewRepresentable {
             io.async { [weak self] in
                 let start = DispatchTime.now().uptimeNanoseconds
                 var failure: Error?
-                let outcome: Vault.SaveOutcome?
-                do { outcome = try vault.save(text, to: path, base: base) } catch { failure = error; outcome = nil }
+                let outcome: Vault.EditOutcome?
+                do { outcome = try vault.saveEdit(text, to: path, base: base) } catch { failure = error; outcome = nil }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                 DispatchQueue.main.async {
                     Perf.shared.record("save", ms: ms)
@@ -2909,7 +3052,22 @@ struct NoteEditor: UIViewRepresentable {
                         return
                     }
                     MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
-                    onSaved(text, outcome)
+                    switch outcome {
+                    case .saved:
+                        onSaved(text, .saved)
+                    case .merged(let merged):
+                        // Their lines landed beside ours: the page takes them
+                        // in, merged with anything typed since this save.
+                        onSaved(merged, .saved)
+                        guard let self, let view = self.textView else { return }
+                        self.mergeFromDisk(caret: view.selectedRange.location)
+                    case .clash(let theirs):
+                        onSaved(text, .saved)
+                        guard let self else { return }
+                        self.clash = (base: self.clash?.base ?? base, theirs: theirs)
+                        if !self.chrome.clash { withAnimation(.snappy) { self.chrome.clash = true } }
+                        Haptics.notify(.warning)
+                    }
                 }
             }
         }

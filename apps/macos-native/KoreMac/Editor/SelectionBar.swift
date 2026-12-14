@@ -64,7 +64,7 @@ final class SelectionBar {
         let range = view.selectedRange()
         guard range.length > 0 else { return false }
         let selected = (view.string as NSString).substring(with: range)
-        let notes = MacSession.current?.store?.notes ?? []
+        let notes = MainActor.assumeIsolated { MacSession.current?.store?.notes ?? [] }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: selected, notes: notes) { [weak self, weak popover] link in

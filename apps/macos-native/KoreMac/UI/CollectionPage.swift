@@ -691,9 +691,56 @@ private struct CollectionRow: View {
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
+        case "multiselect":
+            let picked: [String] = { switch value { case .list(let items): items; case .string(let t) where !t.isEmpty: [t]; default: [] } }()
+            Menu {
+                ForEach(property.options, id: \.self) { option in
+                    Toggle(option, isOn: Binding(get: { picked.contains(option) }, set: { on in
+                        let next = on ? picked + [option] : picked.filter { $0 != option }
+                        write(row.note, property.key, next.isEmpty ? nil : .list(next))
+                    }))
+                }
+            } label: {
+                CollectionCell(value: value, property: property)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        case "date":
+            DateCell(value: value, property: property) { write(row.note, property.key, $0) }
+        case "text", "number", "url", "email", "phone":
+            InlineField(text: value?.text ?? "", numeric: property.type == "number", list: false) { typed in
+                let words = typed.trimmingCharacters(in: .whitespaces)
+                if words.isEmpty { write(row.note, property.key, nil); return }
+                write(row.note, property.key, property.type == "number" ? Double(words).map { .number($0) } ?? .string(words) : .string(words))
+            }
+            .font(MacTokens.row)
+            .lineLimit(1)
         default:
             CollectionCell(value: value, property: property)
         }
+    }
+}
+
+/// A date cell: the day it holds, the calendar on a click.
+private struct DateCell: View {
+    let value: FrontmatterValue?
+    let property: SchemaProperty
+    let write: (FrontmatterValue?) -> Void
+    @State private var picks = false
+
+    var body: some View {
+        CollectionCell(value: value, property: property)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { picks = true }
+            .popover(isPresented: $picks, arrowEdge: .bottom) {
+                DateField(day: NoteProperties.isoDay.date(from: value?.text ?? ""),
+                          pick: { write(.string(NoteProperties.isoDay.string(from: $0))) },
+                          clear: { write(nil); picks = false })
+            }
     }
 }
 

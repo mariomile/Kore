@@ -1,0 +1,250 @@
+import AppKit
+import SwiftUI
+
+/// The round pill under a text selection (Tauri's selection-bubble.tsx,
+/// Craft's selection bar): the marks (bold, italic, strikethrough, highlight,
+/// code), Link to a note or a web address (⌘K), and Ask AI (⌘⇧J). It shows a
+/// beat after the selection settles, so a drag-select never flickers it.
+final class SelectionBar {
+    weak var view: MacNoteTextView?
+    let vault: Vault
+    private var host: NSHostingView<SelectionPill>?
+    private var pending: DispatchWorkItem?
+    private var picker: NSPopover?
+
+    init(vault: Vault) { self.vault = vault }
+
+    /// The selection moved: hide now, show again once it rests.
+    func update() {
+        pending?.cancel()
+        hide()
+        guard let view, view.window?.firstResponder === view else { return }
+        let range = view.selectedRange()
+        guard range.length > 0,
+              !(view.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.showWhenSettled(range) } }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    func hide() {
+        host?.removeFromSuperview()
+        host = nil
+    }
+
+    private func showWhenSettled(_ range: NSRange) {
+        guard let view, view.selectedRange() == range else { return }
+        // Still dragging: wait for the mouse to come up.
+        if NSEvent.pressedMouseButtons != 0 {
+            let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.showWhenSettled(range) } }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+            return
+        }
+        let pill = NSHostingView(rootView: SelectionPill(
+            mark: { [weak self] in self?.view?.wrap($0) },
+            link: { [weak self] in self?.showLinkPicker() },
+            ai: { [weak self] in
+                guard let self, let view = self.view else { return }
+                self.hide()
+                MainActor.assumeIsolated { AISelection.show(in: view, vault: self.vault) }
+            }))
+        let size = pill.fittingSize
+        let end = Self.rect(in: view, at: NSMaxRange(range))
+        let x = min(max(view.textContainerInset.width, end.midX - size.width / 2), view.bounds.width - size.width - MacTokens.space2)
+        pill.frame = NSRect(x: x, y: end.maxY + 6, width: size.width, height: size.height)
+        view.addSubview(pill)
+        host = pill
+    }
+
+    /// ⌘K, or the pill's Link: a note picker under the selection. False with
+    /// nothing selected, so ⌘K keeps its usual meaning there.
+    @discardableResult func showLinkPicker() -> Bool {
+        guard let view else { return false }
+        let range = view.selectedRange()
+        guard range.length > 0 else { return false }
+        let selected = (view.string as NSString).substring(with: range)
+        let notes = MacSession.current?.store?.notes ?? []
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: LinkPicker(selected: selected, notes: notes) { [weak self, weak popover] link in
+            popover?.close()
+            guard let self, let view = self.view, let link else { return }
+            let markdown = Self.markdown(link, text: selected)
+            view.insertText(markdown, replacementRange: range)
+            view.setSelectedRange(NSRange(location: range.location + (markdown as NSString).length, length: 0))
+        })
+        let anchor = host?.frame ?? Self.rect(in: view, at: NSMaxRange(range))
+        hide()
+        popover.show(relativeTo: anchor, of: view, preferredEdge: .maxY)
+        picker = popover
+        return true
+    }
+
+    enum Target { case note(NoteSummary), url(String) }
+
+    /// `[[Note|text]]` (`[[Note]]` when the text is the note's name), or
+    /// `[text](url)`, as Tauri's link-selection.ts writes them.
+    static func markdown(_ target: Target, text: String) -> String {
+        switch target {
+        case .note(let note):
+            let stem = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            return text == stem ? "[[\(stem)]]" : "[[\(stem)|\(text)]]"
+        case .url(let url):
+            return "[\(text)](\(url))"
+        }
+    }
+
+    /// The caret rect at `location`, in the view's (flipped) coordinates.
+    static func rect(in view: NSTextView, at location: Int) -> NSRect {
+        guard let window = view.window else { return .zero }
+        let screen = view.firstRect(forCharacterRange: NSRange(location: location, length: 0), actualRange: nil)
+        return view.convert(window.convertFromScreen(screen), from: nil)
+    }
+}
+
+/// The pill: marks, then Link, then Ask AI.
+struct SelectionPill: View {
+    let mark: (String) -> Void
+    let link: () -> Void
+    let ai: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            button("Bold", "Bold  ⌘B") { mark("**") }
+            button("Italic", "Italic  ⌘I") { mark("*") }
+            button("Strikethrough", "Strikethrough  ⌘⇧X") { mark("~~") }
+            button("Highlight", "Highlight  ⌘⇧H") { mark("==") }
+            button("Code", "Code  ⌘E") { mark("`") }
+            Rectangle().fill(.clear).frame(width: MacTokens.space1)
+            button("Link", "Link  ⌘K", action: link)
+            button("Sparkles", "Ask AI  ⌘⇧J", tint: MacTokens.accent, action: ai)
+        }
+        .padding(4)
+        .background(Capsule().fill(MacTokens.surface))
+        .overlay(Capsule().strokeBorder(MacTokens.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .padding(12)
+        .fixedSize()
+    }
+
+    private func button(_ icon: String, _ help: String, tint: Color = MacTokens.textSecondary, action: @escaping () -> Void) -> some View {
+        PillIcon(icon: icon, tint: tint, action: action).help(help)
+    }
+}
+
+private struct PillIcon: View {
+    let icon: String
+    let tint: Color
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            KoreIcon(name: icon, size: 16).foregroundStyle(tint)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Link: search the vault's notes, or paste a web address.
+struct LinkPicker: View {
+    let selected: String
+    let notes: [NoteSummary]
+    let pick: (SelectionBar.Target?) -> Void
+    @State private var query: String
+    @State private var lit = 0
+    @FocusState private var focused: Bool
+
+    init(selected: String, notes: [NoteSummary], pick: @escaping (SelectionBar.Target?) -> Void) {
+        self.selected = selected
+        self.notes = notes
+        self.pick = pick
+        let plain = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+        _query = State(initialValue: plain.count <= 60 ? plain : "")
+    }
+
+    private var url: String? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.hasPrefix("http://") || q.hasPrefix("https://") { return q }
+        if q.contains("."), !q.contains(" "), q.range(of: #"^[\w-]+(\.[\w-]+)+(/\S*)?$"#, options: .regularExpression) != nil { return "https://" + q }
+        return nil
+    }
+
+    private var matches: [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let list = q.isEmpty ? notes.sorted { $0.modified > $1.modified }
+            : notes.filter { $0.displayTitle.localizedStandardContains(q) || $0.aliases.contains { $0.localizedStandardContains(q) } }
+                .sorted { a, b in
+                    let ap = a.displayTitle.lowercased().hasPrefix(q.lowercased()), bp = b.displayTitle.lowercased().hasPrefix(q.lowercased())
+                    return ap != bp ? ap : a.modified > b.modified
+                }
+        return Array(list.prefix(8))
+    }
+
+    private var rows: [SelectionBar.Target] { (url.map { [.url($0)] } ?? []) + matches.map { .note($0) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: MacTokens.space2) {
+                KoreIcon(name: "Search", size: 14).foregroundStyle(MacTokens.textMuted)
+                TextField("", text: $query, prompt: Text("Link to a note, or paste a link").foregroundStyle(MacTokens.textMuted))
+                    .textFieldStyle(.plain)
+                    .font(MacTokens.row)
+                    .focused($focused)
+                    .onSubmit { choose(lit) }
+                    .onKeyPress(.downArrow) { lit = min(lit + 1, max(0, rows.count - 1)); return .handled }
+                    .onKeyPress(.upArrow) { lit = max(lit - 1, 0); return .handled }
+                    .onKeyPress(.escape) { pick(nil); return .handled }
+                    .onChange(of: query) { lit = 0 }
+            }
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: 36)
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    Button { choose(index) } label: { label(row, lit: index == lit) }
+                        .buttonStyle(.plain)
+                        .onHover { if $0 { lit = index } }
+                }
+                if rows.isEmpty {
+                    Text("No note with that name").font(MacTokens.row).foregroundStyle(MacTokens.textMuted)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .padding(.horizontal, MacTokens.space2)
+                }
+            }
+            .padding(MacTokens.space1)
+        }
+        .frame(width: 340)
+        .onAppear { focused = true }
+    }
+
+    private func choose(_ index: Int) {
+        guard rows.indices.contains(index) else { return }
+        pick(rows[index])
+    }
+
+    @ViewBuilder private func label(_ row: SelectionBar.Target, lit: Bool) -> some View {
+        HStack(spacing: MacTokens.space2) {
+            switch row {
+            case .url(let url):
+                KoreIcon(name: "Link", size: 14).foregroundStyle(MacTokens.textSecondary)
+                Text("Link to \(url)").font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+            case .note(let note):
+                KoreIcon(name: "Note", size: 14).foregroundStyle(MacTokens.textSecondary)
+                Text(note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                Spacer(minLength: MacTokens.space2)
+                if !note.folder.isEmpty {
+                    Text(note.folder).font(MacTokens.meta).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, MacTokens.space2)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(lit ? MacTokens.surfaceActive : .clear))
+        .contentShape(Rectangle())
+    }
+}

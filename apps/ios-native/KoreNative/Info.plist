@@ -28,6 +28,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>korenative</string>
+				<string>kore</string>
 			</array>
 		</dict>
 	</array>

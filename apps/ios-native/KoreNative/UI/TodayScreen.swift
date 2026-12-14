@@ -112,6 +112,13 @@ struct TodayScreen: View {
             go(to: request.day)
         }
         .onChange(of: toToday) { _, _ in go(to: .now) }
+        // Left open across midnight: a page resting on the day that just
+        // ended rolls over to the new today (Tauri's useToday).
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            let today = Calendar.current.startOfDay(for: .now)
+            guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today), day == yesterday else { return }
+            go(to: today)
+        }
         // A task lifted on the page may go to a day of the strip.
         .onAppear {
             let drop = DayDrop.shared

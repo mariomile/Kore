@@ -30,6 +30,7 @@ struct TasksScreen: View, Equatable {
     /// The last task that left the list, offered back on a glass Undo.
     @State private var undoable: TaskItem?
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     @State private var counts: [TaskView: Int] = [:]
@@ -130,11 +131,12 @@ struct TasksScreen: View, Equatable {
         .hidesTabBarOnScroll()
         .pullToSearch()
         .scrollDismissesKeyboard(.immediately)
+        .onReceive(NotificationCenter.default.publisher(for: .koreFocusTaskSearch)) { _ in searchFocused = true }
         // Kore's Tasks opens on its search pill, no big title.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: Tokens.space3) {
                 HStack(spacing: Tokens.space2) {
-                    SearchPill(placeholder: "Search tasks…", text: $query)
+                    SearchPill(placeholder: "Search tasks…", text: $query, focused: $searchFocused)
                     // This session's completed tasks, hidden at a tap.
                     if !ticked.isEmpty {
                         roundButton("Archive", label: "Archive \(ticked.count) completed", action: archive)

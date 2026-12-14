@@ -52,6 +52,9 @@ struct KoreTabBar: View {
 
     @Binding var tab: AppTab
     let reselect: (AppTab) -> Void
+    /// A second tap on the tab within a moment (Tauri's double tap): Daily
+    /// writes at the end of today, Notes searches, Tasks searches.
+    var doubleTap: (AppTab) -> Void = { _ in }
     let chat: () -> Void
     let new: () -> Void
     /// What holding a tab offers (recent days, recent notes); empty for none.
@@ -68,6 +71,8 @@ struct KoreTabBar: View {
 
     /// Redraws the bar when "Open on folders" changes its second icon.
     @AppStorage(AppTab.foldersKey) private var foldersFirst = false
+    /// Tauri's use-double-tap window: 450 ms.
+    @State private var lastTap: (tab: AppTab, at: Date)?
     @Namespace private var selection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -152,6 +157,13 @@ struct KoreTabBar: View {
     }
 
     private func select(_ item: AppTab) {
+        let now = Date()
+        if let last = lastTap, last.tab == item, tab == item, now.timeIntervalSince(last.at) < 0.45 {
+            lastTap = nil
+            doubleTap(item)
+            return
+        }
+        lastTap = (item, now)
         if tab == item { reselect(item) }
         withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy) { tab = item }
     }
@@ -472,4 +484,12 @@ struct SwipeBack: UIViewControllerRepresentable {
             false
         }
     }
+}
+
+extension Notification.Name {
+    /// Object: a vault path. That note's editor puts the caret at its end and
+    /// the keyboard up (double tap on Daily).
+    static let koreWriteAtEnd = Notification.Name("koreWriteAtEnd")
+    /// The Tasks search takes focus (double tap on Tasks).
+    static let koreFocusTaskSearch = Notification.Name("koreFocusTaskSearch")
 }

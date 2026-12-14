@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.223.0 (2026-12-14): #1018 typed note fields inside the editor, one layout per open.
 - 0.222.0 (2026-12-14): #1016 type saves keep option colors.
 - 0.221.0 (2026-12-14): #1014 Instinct logo in Connect Agents.
 - 0.220.0 (2026-12-14): #895 cheaper Kore Cloud storage meter, Worker 0.8.9; #894 create_note folder, Worker 0.8.10; #1006 move_note, Worker 0.9.0.

@@ -25,7 +25,6 @@ struct AgentsGroup: View {
     @Environment(KoreCloudSync.self) private var cloud
     @State private var agents: [CloudAgent]?
     @State private var deviceKey: String?
-    @State private var connecting: AgentDestination?
 
     /// Agents Kore Cloud let in that are none of the known ones.
     private var others: [CloudAgent] {
@@ -34,8 +33,14 @@ struct AgentsGroup: View {
 
     var body: some View {
         Group {
-            Section { KoreLinkCard(link: cloud.connectorURL, key: deviceKey) }
-                .listRowSeparator(.hidden)
+            Section {
+                KoreLinkCard(link: cloud.connectorURL, key: deviceKey)
+                    .task(id: cloud.connected) {
+                        agents = cloud.connected ? try? await cloud.agents() : nil
+                        deviceKey = await cloud.keyForAgents()
+                    }
+            }
+            .listRowSeparator(.hidden)
             Section {
                 ForEach(Self.known) { agent in
                     agentRow(agent, connected: agents?.contains(where: agent.serves) == true)
@@ -47,17 +52,12 @@ struct AgentsGroup: View {
             } header: { SectionTitle(text: "Agents") }
             .listRowSeparator(.hidden)
         }
-        .sheet(item: $connecting) { agent in ConnectAgentSheet(agent: agent, deviceKey: deviceKey) }
-        .task(id: cloud.connected) {
-            agents = cloud.connected ? try? await cloud.agents() : nil
-            deviceKey = await cloud.keyForAgents()
-        }
     }
 
     // MARK: Rows
 
     private func agentRow(_ agent: AgentDestination, connected: Bool) -> some View {
-        Button { connecting = agent } label: {
+        SheetRow {
             HStack(spacing: Tokens.space3) {
                 AgentLogo(mark: agent.mark, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
@@ -70,7 +70,7 @@ struct AgentsGroup: View {
             }
             .frame(minHeight: 56, alignment: .leading)
             .contentShape(Rectangle())
-        }
+        } sheet: { ConnectAgentSheet(agent: agent, deviceKey: deviceKey) }
         .buttonStyle(.plain)
         .accessibilityIdentifier("agent-\(agent.name)")
     }

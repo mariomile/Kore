@@ -62,22 +62,12 @@ struct AIGroup: View {
     let part: Part
 
     @State private var store = AIStore.shared
-    @State private var adding = false
-    @State private var managing: AIProviderConfig?
-    @State private var editingSystemPrompt = false
-    @State private var editingPrompt: PromptTarget?
     @Environment(VaultStore.self) private var vaultStore
     @Environment(\.closeSettings) private var closeSettings
     @State private var profiles: [AgentProfile] = []
     @State private var activeSlug = AgentProfiles.activeSlug
     @State private var naming = false
     @State private var newName = ""
-
-    enum PromptTarget: Identifiable {
-        case new
-        case existing(AIPrompt)
-        var id: String { if case .existing(let prompt) = self { prompt.id } else { "new" } }
-    }
 
     var body: some View {
         Group {
@@ -90,25 +80,6 @@ struct AIGroup: View {
             case .audio: audioMemos
             }
         }
-        .sheet(isPresented: $adding) { AddProviderSheet() }
-        .sheet(item: $managing) { config in ProviderActionsSheet(config: config) }
-        .sheet(isPresented: $editingSystemPrompt) { SystemPromptSheet() }
-        .sheet(item: $editingPrompt) { target in
-            switch target {
-            case .new: PromptSheet(prompt: nil)
-            case .existing(let prompt): PromptSheet(prompt: prompt)
-            }
-        }
-        .alert("New personality", isPresented: $naming) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) { newName = "" }
-            Button("Create") { createPersonality() }
-        } message: { Text("A soul (who it is) and a memory (what it learns), as notes in agents/.") }
-        .onAppear(perform: loadPersonalities)
-        .task {
-            guard part == .answers else { return }
-            for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
-        }
     }
 
     // MARK: Models
@@ -116,15 +87,19 @@ struct AIGroup: View {
     @ViewBuilder private var models: some View {
         Section {
             ForEach(store.providers) { config in
-                Button { managing = config } label: {
+                SheetRow {
                     row(logo: config.info.logo, label: config.label, value: config.credential(isDefault: config.id == store.defaultProvider?.id), chevron: true)
-                }
+                } sheet: { ProviderActionsSheet(config: config) }
                 .accessibilityIdentifier("ai-provider-\(config.provider.rawValue)")
             }
-            Button { adding = true } label: {
+            SheetRow {
                 row(icon: "Plus", label: "Add AI provider", tint: Tokens.accent)
-            }
+            } sheet: { AddProviderSheet() }
             .accessibilityIdentifier("ai-add-provider")
+            .onAppear(perform: loadPersonalities)
+            .task {
+                for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
+            }
         } header: { SectionTitle(text: "Who answers") } footer: {
             Text("Keys stay in this device’s keychain and are never synced.").font(.inter(13))
         }
@@ -160,6 +135,11 @@ struct AIGroup: View {
                 row(icon: "Plus", label: "New personality", tint: Tokens.accent)
             }
             .accessibilityIdentifier("personality-new")
+            .alert("New personality", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Cancel", role: .cancel) { newName = "" }
+                Button("Create") { createPersonality() }
+            } message: { Text("A soul (who it is) and a memory (what it learns), as notes in agents/.") }
         } header: { SectionTitle(text: "Personalities") } footer: {
             Text("A soul (who it is, your note) and a memory (what it learns). The active one rides into every chat. Hold one to edit its soul or memory.").font(.inter(13))
         }
@@ -218,9 +198,9 @@ struct AIGroup: View {
     @ViewBuilder private var howItWorks: some View {
         Section {
             LabeledContent("Changes notes for you", value: "Always on").frame(minHeight: 44)
-            Button { editingSystemPrompt = true } label: {
+            SheetRow {
                 row(icon: "Pencil", label: "Instructions", value: ChatSettings.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Default" : "Custom", chevron: true)
-            }
+            } sheet: { SystemPromptSheet() }
             .accessibilityIdentifier("ai-system-prompt")
         } header: { SectionTitle(text: "How it works") } footer: {
             Text("The AI changes your notes directly, with an Undo in the chat. Private notes stay off limits.").font(.inter(13))
@@ -232,13 +212,13 @@ struct AIGroup: View {
     @ViewBuilder private var prompts: some View {
         Section {
             ForEach(store.prompts) { prompt in
-                Button { editingPrompt = .existing(prompt) } label: {
+                SheetRow {
                     row(icon: "Sparkles", label: prompt.label, chevron: true)
-                }
+                } sheet: { PromptSheet(prompt: prompt) }
             }
-            Button { editingPrompt = .new } label: {
+            SheetRow {
                 row(icon: "Plus", label: "Add prompt", tint: Tokens.accent)
-            }
+            } sheet: { PromptSheet(prompt: nil) }
             .accessibilityIdentifier("ai-add-prompt")
         } header: { SectionTitle(text: "Prompts") } footer: {
             Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.inter(13))

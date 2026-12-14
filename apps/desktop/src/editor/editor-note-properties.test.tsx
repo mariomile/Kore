@@ -20,6 +20,10 @@ vi.mock('@/components/notes/note-properties-header', () => ({
     ),
 }))
 
+vi.mock('@/components/notes/note-properties-shown', () => ({
+  useNotePropertiesShown: () => (header.bare ? 'bare' : 'fields'),
+}))
+
 const { EditorNoteProperties } = await import('./editor-note-properties')
 
 function rect(selector: string): DOMRect {
@@ -50,8 +54,9 @@ function withoutMotion(): void {
   })
 }
 
-const nextFrames = (): Promise<unknown> =>
-  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+function nextFrames(): Promise<unknown> {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+}
 
 async function renderNote(content: string): Promise<void> {
   await render(

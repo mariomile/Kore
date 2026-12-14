@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from '@prosekit/pm/model'
-import { Plugin, PluginKey, type EditorState } from '@prosekit/pm/state'
+import { Plugin, PluginKey } from '@prosekit/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@prosekit/pm/view'
+import type { NotePropertiesShown } from '@/components/notes/note-properties-shown'
 import { inlineTitleShown, isBlankParagraph, titleLineEnd } from './inline-title-plugin'
 
 /**
@@ -12,35 +13,26 @@ import { inlineTitleShown, isBlankParagraph, titleLineEnd } from './inline-title
  *
  * The title is the note's name when `inline-title-plugin` draws it, otherwise
  * its `#` title line. A note with neither shows its fields above the body,
- * unless it has nothing but "Add a type" to offer (a fresh, untyped note).
+ * unless it has nothing but "Add a tag" to offer (a fresh, untyped note).
  *
  * Leading and trailing `#tag`-only paragraphs (the membership line, which
  * Type shows as chips) collapse while the fields show.
  */
 export interface NoteFieldsOptions {
   readonly mount: HTMLElement
-}
-
-/**
- * What the host's fields show, read off `mount`: nothing (a template, a
- * phone's plain note), only "Add a type", or the Type and property rows.
- */
-export type NoteFieldsShown = 'none' | 'bare' | 'fields'
-
-export function noteFieldsShown(mount: HTMLElement): NoteFieldsShown {
-  const properties = mount.querySelector(':scope > [aria-label="Properties"]')
-  if (properties === null) {
-    return 'none'
-  }
-  return properties.hasAttribute('data-bare-properties') ? 'bare' : 'fields'
+  /**
+   * What the fields show, read when the plugin starts; the host owns it and
+   * calls {@link showNoteFields} after changing it.
+   */
+  readonly shown: { readonly current: NotePropertiesShown }
 }
 
 /** Where the fields go in a document, and which paragraphs collapse. */
 export interface NoteFieldsPlacement {
   /** The widget's position: right after the title, or the top of the body. */
   readonly pos: number
-  /** Start positions of the membership paragraphs to collapse. */
-  readonly membership: readonly number[]
+  /** The membership paragraphs to collapse, as node ranges. */
+  readonly membership: readonly { readonly from: number; readonly to: number }[]
 }
 
 /**
@@ -50,7 +42,7 @@ export interface NoteFieldsPlacement {
  */
 export function placeNoteFields(
   doc: ProseMirrorNode,
-  { inlineTitle, shown }: { inlineTitle: boolean; shown: NoteFieldsShown },
+  { inlineTitle, shown }: { inlineTitle: boolean; shown: NotePropertiesShown },
 ): NoteFieldsPlacement | null {
   if (shown === 'none') {
     return null
@@ -85,11 +77,11 @@ export function placeNoteFields(
     candidates.add(doc.content.size - doc.lastChild.nodeSize)
   }
   const membership = [...candidates]
-    .filter((start) => {
-      const node = doc.nodeAt(start)
-      return node !== null && isTagOnlyParagraph(node)
-    })
     .sort((left, right) => left - right)
+    .flatMap((from) => {
+      const node = doc.nodeAt(from)
+      return node !== null && isTagOnlyParagraph(node) ? [{ from, to: from + node.nodeSize }] : []
+    })
   return { pos, membership }
 }
 
@@ -131,11 +123,16 @@ export function isTagOnlyParagraph(node: ProseMirrorNode): boolean {
   return tagged && onlyTags
 }
 
-const noteFieldsKey = new PluginKey<null>('kore-note-fields')
+interface NoteFieldsState {
+  readonly shown: NotePropertiesShown
+}
 
-/** Draw the fields afresh: what they show changed (see {@link noteFieldsShown}). */
-export function refreshNoteFields(view: EditorView): void {
-  view.dispatch(view.state.tr.setMeta(noteFieldsKey, true).setMeta('addToHistory', false))
+const noteFieldsKey = new PluginKey<NoteFieldsState>('kore-note-fields')
+
+/** Tell the editor what the fields show now (they loaded, or turned bare). */
+export function showNoteFields(view: EditorView, shown: NotePropertiesShown): void {
+  if (noteFieldsKey.getState(view.state)?.shown === shown) return
+  view.dispatch(view.state.tr.setMeta(noteFieldsKey, { shown }).setMeta('addToHistory', false))
 }
 
 function decorate(
@@ -146,7 +143,7 @@ function decorate(
   if (placement === null) {
     return DecorationSet.empty
   }
-  const decorations = [
+  return DecorationSet.create(doc, [
     Decoration.widget(placement.pos, () => mount, {
       // The same key keeps the same element across edits, so typing in the
       // body never rebuilds the fields (or closes a picker open in them).
@@ -158,50 +155,52 @@ function decorate(
       // The fields handle their own clicks, keys and drops.
       stopEvent: () => true,
     }),
-  ]
-  for (const start of placement.membership) {
-    const node = doc.nodeAt(start)
-    if (node !== null) {
-      decorations.push(
-        Decoration.node(start, start + node.nodeSize, { class: 'kore-membership-line' }),
-      )
-    }
-  }
-  return DecorationSet.create(doc, decorations)
+    ...placement.membership.map(({ from, to }) =>
+      Decoration.node(from, to, { class: 'kore-membership-line' }),
+    ),
+  ])
 }
 
 /** The plugin behind {@link NoteFieldsOptions}. */
-export function createNoteFieldsPlugin({ mount }: NoteFieldsOptions): Plugin<null> {
+export function createNoteFieldsPlugin({
+  mount,
+  shown,
+}: NoteFieldsOptions): Plugin<NoteFieldsState> {
   // The view asks for decorations on every update, the caret's included:
   // they are built again only when the document, the drawn name or what the
   // fields show changed.
   let built: {
-    doc: ProseMirrorNode
-    inlineTitle: boolean
-    shown: NoteFieldsShown
-    decorations: DecorationSet
+    readonly doc: ProseMirrorNode
+    readonly inlineTitle: boolean
+    readonly state: NoteFieldsState
+    readonly decorations: DecorationSet
   } | null = null
-  const decorations = (state: EditorState): DecorationSet => {
-    const inlineTitle = inlineTitleShown(state)
-    const shown = noteFieldsShown(mount)
-    if (
-      built === null ||
-      built.doc !== state.doc ||
-      built.inlineTitle !== inlineTitle ||
-      built.shown !== shown
-    ) {
-      const placement = placeNoteFields(state.doc, { inlineTitle, shown })
-      built = {
-        doc: state.doc,
-        inlineTitle,
-        shown,
-        decorations: decorate(state.doc, mount, placement),
-      }
-    }
-    return built.decorations
-  }
-  return new Plugin<null>({
+  return new Plugin<NoteFieldsState>({
     key: noteFieldsKey,
-    props: { decorations },
+    state: {
+      init: () => ({ shown: shown.current }),
+      apply: (tr, previous) =>
+        (tr.getMeta(noteFieldsKey) as NoteFieldsState | undefined) ?? previous,
+    },
+    props: {
+      decorations: (state) => {
+        const fields = noteFieldsKey.getState(state)!
+        const inlineTitle = inlineTitleShown(state)
+        if (
+          built?.doc !== state.doc ||
+          built.inlineTitle !== inlineTitle ||
+          built.state !== fields
+        ) {
+          const placement = placeNoteFields(state.doc, { inlineTitle, shown: fields.shown })
+          built = {
+            doc: state.doc,
+            inlineTitle,
+            state: fields,
+            decorations: decorate(state.doc, mount, placement),
+          }
+        }
+        return built.decorations
+      },
+    },
   })
 }

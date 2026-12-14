@@ -39,7 +39,10 @@ describe('placeNoteFields', () => {
   it('goes right under the title line, collapsing a membership line there', () => {
     const note = doc(h1('Project'), p(tag('#project')), p(text('Body')))
     const under = note.child(0).nodeSize
-    expect(placeNoteFields(note, fields)).toEqual({ pos: under, membership: [under] })
+    expect(placeNoteFields(note, fields)).toEqual({
+      pos: under,
+      membership: [{ from: under, to: under + note.child(1).nodeSize }],
+    })
   })
 
   it('goes under a title behind blank lines', () => {
@@ -52,7 +55,7 @@ describe('placeNoteFields', () => {
     const note = doc(p(tag('#project')), p(text('Body')))
     expect(placeNoteFields(note, { inlineTitle: true, shown: 'bare' })).toEqual({
       pos: 0,
-      membership: [0],
+      membership: [{ from: 0, to: note.child(0).nodeSize }],
     })
   })
 
@@ -60,7 +63,13 @@ describe('placeNoteFields', () => {
     const note = doc(p(), p(tag('#project')), p(text('Body')), p(tag('#later')))
     const first = note.child(0).nodeSize
     const last = note.content.size - note.lastChild!.nodeSize
-    expect(placeNoteFields(note, fields)).toEqual({ pos: 0, membership: [first, last] })
+    expect(placeNoteFields(note, fields)).toEqual({
+      pos: 0,
+      membership: [
+        { from: first, to: first + note.child(1).nodeSize },
+        { from: last, to: note.content.size },
+      ],
+    })
     expect(placeNoteFields(note, { inlineTitle: false, shown: 'bare' })).toBeNull()
   })
 

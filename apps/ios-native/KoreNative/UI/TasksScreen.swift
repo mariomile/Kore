@@ -38,6 +38,8 @@ struct TasksScreen: View, Equatable {
     @State private var projects = TaskProjects.none
     @State private var showFilters = false
     @State private var editing: TaskItem?
+    /// The edit sheet opens with the keyboard up: a task just captured.
+    @State private var focusEdit = false
     @State private var adding: TaskTarget?
     /// Bumped by a delete, a bullet or a new task, for its haptic.
     @State private var acted = 0
@@ -168,7 +170,10 @@ struct TasksScreen: View, Equatable {
             .background(Color(token: Tokens.surfaceApp))
         }
         .overlay {
-            if (view == .done ? store.completedTasks : store.tasks) != nil, shown.isEmpty {
+            if store.tasksFailed, store.tasks == nil {
+                EmptyState(title: "Couldn’t load tasks.", icon: "AlertTriangle", message: nil,
+                           action: ("Try again", { Task { await store.loadTasks() } }))
+            } else if (view == .done ? store.completedTasks : store.tasks) != nil, shown.isEmpty {
                 if typed.isEmpty {
                     EmptyState(title: Self.emptyTitle(view), icon: view == .upcoming ? "CalendarDays" : "CheckCircle", message: Self.emptyMessage(view),
                                action: view == .done ? nil : ("Add a task", { add(to: todayTarget) }))
@@ -184,12 +189,12 @@ struct TasksScreen: View, Equatable {
                     .id(undoable.id)
             }
         }
-        .sheet(item: $editing) { task in
-            TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked) { text, due, time, priority in
+        .sheet(item: $editing, onDismiss: { focusEdit = false }) { task in
+            TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked, autoFocus: focusEdit) { text, due, time, priority in
                 Task {
                     // The first time a time is set, ask to notify at it.
                     if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
-                    if !(await store.updateTask(task, text: text, due: due, time: time, priority: priority)) { stale += 1 }
+                    if !(await store.updateTask(task, text: text, due: due, time: time, priority: priority)) { refused("Editing task") }
                 }
             } openNote: {
                 Perf.shared.begin("note_open")
@@ -198,17 +203,17 @@ struct TasksScreen: View, Equatable {
                 tick(task)
             } convert: {
                 acted += 1
-                Task { if !(await store.convertTaskToBullet(task)) { stale += 1 } }
+                Task { if !(await store.convertTaskToBullet(task)) { refused("Converting task") } }
             } remove: {
                 acted += 1
-                Task { if !(await store.removeTask(task)) { stale += 1 } }
+                Task { if !(await store.removeTask(task)) { refused("Deleting task") } }
             }
         }
         .sheet(item: $adding) { target in
             TaskEditSheet(task: nil, noteTitle: target.title, completed: false, save: { text, due, time, priority in
                 Task {
                     if time != nil { await TaskReminders.requestIfNeeded() }
-                    if await store.addTask(words: text, due: due, time: time, priority: priority, to: target.path) { acted += 1 } else { stale += 1 }
+                    if await store.addTask(words: text, due: due, time: time, priority: priority, to: target.path) { acted += 1 } else { refused("Adding task") }
                 }
             }, openNote: nil, complete: nil, convert: nil, remove: nil)
         }
@@ -226,6 +231,13 @@ struct TasksScreen: View, Equatable {
         .task(id: store.revision) { await store.loadTasks() }
         .task(id: TaskReload(revision: store.revision, view: view, archived: filters.archived)) {
             if view == .done || filters.archived { await store.loadCompletedTasks() }
+        }
+        .onChange(of: IntentInbox.shared.editTask, initial: true) { _, task in
+            guard let task else { return }
+            IntentInbox.shared.editTask = nil
+            query = ""
+            focusEdit = true
+            editing = task
         }
         .onChange(of: IntentInbox.shared.newTask, initial: true) { _, asked in
             guard asked else { return }
@@ -296,7 +308,7 @@ struct TasksScreen: View, Equatable {
             guard await store.toggle(task) else {
                 ticked[task.id] = nil
                 above[task.id] = nil
-                stale += 1
+                refused(task.checked ? "Reopening task" : "Completing task")
                 return
             }
             guard !undo else { above[task.id] = nil; return }
@@ -371,8 +383,15 @@ struct TasksScreen: View, Equatable {
 
     private func setPriority(_ level: Int, of task: TaskItem) {
         Task {
-            if !(await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: level)) { stale += 1 }
+            if !(await store.updateTask(task, text: task.editableWords, due: task.due, time: task.dueTime, priority: level)) { refused("Editing task") }
         }
+    }
+
+    /// A write the note's file refused (the line moved under us): the haptic,
+    /// and the pill that says what did not happen (Tauri's operations pill).
+    private func refused(_ label: String) {
+        stale += 1
+        Operations.shared.fail(label, "The note has changed. Try again in a moment.")
     }
 
     /// Puts a task that already left back: unticks it in its file.
@@ -381,7 +400,7 @@ struct TasksScreen: View, Equatable {
         // Still struck on screen: ticking again opens it.
         if ticked[task.id] != nil { tick(task); return }
         Task {
-            guard await store.toggle(task) else { stale += 1; return }
+            guard await store.toggle(task) else { refused(task.checked ? "Completing task" : "Reopening task"); return }
             withAnimation(.snappy) { _ = hidden.remove(Self.key(task)) }
         }
     }
@@ -569,6 +588,10 @@ struct TaskEditSheet: View {
     let complete: (() -> Void)?
     let convert: (() -> Void)?
     let remove: (() -> Void)?
+    /// Raise the keyboard on open for a task that already exists (one just
+    /// captured); a new task always does.
+    var autoFocus = false
+    @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var words: String
     @State private var due: Date?
@@ -577,13 +600,13 @@ struct TaskEditSheet: View {
     @State private var priority: Int
     @State private var repeatRule: TaskRepeat?
     @State private var picking = false
-    @FocusState private var focused: Bool
 
-    init(task: TaskItem?, noteTitle: String, completed: Bool, save: @escaping (String, Date?, String?, Int) -> Void,
+    init(task: TaskItem?, noteTitle: String, completed: Bool, autoFocus: Bool = false, save: @escaping (String, Date?, String?, Int) -> Void,
          openNote: (() -> Void)?, complete: (() -> Void)?, convert: (() -> Void)?, remove: (() -> Void)?) {
         self.task = task
         self.noteTitle = noteTitle
         self.completed = completed
+        self.autoFocus = autoFocus
         self.save = save
         self.openNote = openNote
         self.complete = complete
@@ -602,13 +625,18 @@ struct TaskEditSheet: View {
                 KoreIcon(name: "Circle", size: 22)
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .padding(.top, 2)
-                TextField("Task", text: $words, axis: .vertical)
-                    .font(.inter(17))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1...5)
-                    .focused($focused)
-                    .submitLabel(.done)
-                    .onSubmit(commit)
+                // The text as a note's editor styles it: wikilinks, tags, formatting.
+                TaskTextEditor(text: $words, focused: task == nil || autoFocus,
+                               suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) },
+                               typeOf: { store.types(of: $0).first }, onSubmit: commit)
+                    .overlay(alignment: .topLeading) {
+                        if words.isEmpty {
+                            Text("Task")
+                                .font(.inter(17))
+                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
             .padding(Tokens.space4)
             .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
@@ -704,7 +732,6 @@ struct TaskEditSheet: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space5)
         .presentationDetents(picking || pickingTime ? [.large] : [.height(task == nil ? 260 : 470)])
-        .onAppear { if task == nil { focused = true } }
         .presentationBackground(Color(token: Tokens.surfaceApp))
         .presentationCornerRadius(28)
         .koreFeedback(.selection, trigger: due)

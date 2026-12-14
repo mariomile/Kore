@@ -187,6 +187,8 @@ final class VaultStore {
 
     /// Open tasks across the vault; nil until the first load.
     private(set) var tasks: [TaskItem]?
+    /// The last task scan threw: Tasks says so and offers Try again.
+    private(set) var tasksFailed = false
     /// Notes written by this app since launch: the index does not know their
     /// tasks yet, so they are read from disk.
     @ObservationIgnored private var written: Set<String> = []
@@ -194,9 +196,13 @@ final class VaultStore {
     func loadTasks() async {
         Perf.shared.begin("tasks_load")
         let vault = self.vault, fresh = written
-        let loaded = await Task.detached(priority: .userInitiated) { vault.openTasks(fresh: fresh) }.value
-        tasks = loaded
+        let loaded = try? await Task.detached(priority: .userInitiated) { try vault.scanTasks(fresh: fresh) }.value
         Perf.shared.end("tasks_load")
+        // The list on screen stays when a later scan fails; the error shows
+        // only where there is no list yet.
+        tasksFailed = loaded == nil
+        guard let loaded else { return }
+        tasks = loaded
         await TaskReminders.reschedule(loaded)
     }
 

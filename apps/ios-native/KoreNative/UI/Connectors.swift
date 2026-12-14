@@ -1,3 +1,4 @@
+import Contacts
 import EventKit
 import SwiftUI
 
@@ -5,54 +6,93 @@ import SwiftUI
 /// mobile/connector-drawer.tsx): the calendar on the daily note, and the
 /// sources that bring meetings and highlights into the vault as notes.
 struct ConnectedAppsPage: View {
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(CalendarPrefs.key) private var calendarOn = true
-    @State private var access = EKEventStore.authorizationStatus(for: .event)
-    @State private var sheet: ConnectorID?
-    private let sync = ConnectorSync.shared
-
     var body: some View {
         List {
             PageIntro(page: .connected)
-            Section {
-                Toggle("Show today's meetings", isOn: $calendarOn)
-                    .tint(Color(token: Tokens.accent))
-                    .frame(minHeight: 44)
-                    .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
-                if calendarOn, access != .fullAccess, access != .notDetermined {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    } label: {
-                        HStack(spacing: Tokens.space3) {
-                            KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
-                            Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
-                            Spacer()
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                }
-            } header: { SectionTitle(text: "Calendar") } footer: {
-                Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
-            Section {
-                ForEach(ConnectorDef.all, id: \.id) { def in
-                    Button { sheet = def.id } label: { row(def) }
-                        .accessibilityIdentifier("connector-\(def.id.rawValue)")
-                }
-            } header: { SectionTitle(text: "Meetings and highlights") } footer: {
-                Text("Meetings and highlights arrive as plain notes in your vault.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
+            CalendarGroup()
+            ContactsGroup()
+            ConnectorsGroup()
         }
         .font(.inter(15))
         .koreList()
         .navigationTitle("Connected apps")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// People from Contacts in the `[[` suggestions (Tauri's contactsEnabled).
+struct ContactsGroup: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(ContactSuggestions.key) private var contactsOn = false
+    @State private var access = CNContactStore.authorizationStatus(for: .contacts)
+
+    var body: some View {
+        Section {
+            Toggle("Suggest contacts", isOn: $contactsOn)
+                .tint(Color(token: Tokens.accent))
+                .frame(minHeight: 44)
+                .onChange(of: contactsOn) { _, on in if on { ask() } }
+            if contactsOn, access == .denied || access == .restricted {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                } label: {
+                    HStack(spacing: Tokens.space3) {
+                        KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                        Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+            }
+        } header: { SectionTitle(text: "Contacts") } footer: {
+            Text("Typing [[ offers people from Contacts; picking one makes their note with their email and phone. Access stays on this device.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        .onChange(of: scenePhase) { _, _ in access = CNContactStore.authorizationStatus(for: .contacts) }
+    }
+
+    private func ask() {
+        guard access == .notDetermined else { return }
+        Task {
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
+            access = CNContactStore.authorizationStatus(for: .contacts)
+        }
+    }
+}
+
+/// Today's meetings from the calendar (the `calendar` search section).
+struct CalendarGroup: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(CalendarPrefs.key) private var calendarOn = true
+    @State private var access = EKEventStore.authorizationStatus(for: .event)
+
+    var body: some View {
+        Section {
+            Toggle("Show today's meetings", isOn: $calendarOn)
+                .tint(Color(token: Tokens.accent))
+                .frame(minHeight: 44)
+                .onChange(of: calendarOn) { _, on in if on { askForCalendar() } }
+            if calendarOn, access != .fullAccess, access != .notDetermined {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                } label: {
+                    HStack(spacing: Tokens.space3) {
+                        KoreIcon(name: "ExternalLink", size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                        Text("Open Settings").foregroundStyle(Color(token: Tokens.text))
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+            }
+        } header: { SectionTitle(text: "Calendar") } footer: {
+            Text("Today's meetings appear on the daily note. One tap creates a meeting note. Access stays on this device.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
         .onChange(of: scenePhase) { _, _ in access = EKEventStore.authorizationStatus(for: .event) }
-        .sheet(item: $sheet) { id in ConnectorSheet(id: id) }
     }
 
     private func askForCalendar() {
@@ -61,6 +101,25 @@ struct ConnectedAppsPage: View {
             _ = try? await EKEventStore().requestFullAccessToEvents()
             access = EKEventStore.authorizationStatus(for: .event)
         }
+    }
+}
+
+/// Readwise, Granola and the other sources (the `connectors` search section).
+struct ConnectorsGroup: View {
+    @State private var sheet: ConnectorID?
+    private let sync = ConnectorSync.shared
+
+    var body: some View {
+        Section {
+            ForEach(ConnectorDef.all, id: \.id) { def in
+                Button { sheet = def.id } label: { row(def) }
+                    .accessibilityIdentifier("connector-\(def.id.rawValue)")
+            }
+        } header: { SectionTitle(text: "Meetings and highlights") } footer: {
+            Text("Meetings and highlights arrive as plain notes in your vault.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        .sheet(item: $sheet) { id in ConnectorSheet(id: id) }
     }
 
     private func row(_ def: ConnectorDef) -> some View {

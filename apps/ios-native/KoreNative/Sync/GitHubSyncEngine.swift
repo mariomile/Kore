@@ -363,14 +363,23 @@ actor GitHubSyncEngine {
                 return (path, theirs.mode)
             }
         }
-        // Not text, or a side already carries conflict markers: this iPhone's
-        // copy is kept beside the file, GitHub's takes the name.
-        let copy = Self.conflictCopy(path)
-        try? FileManager.default.createDirectory(at: vault.url(for: copy).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try mine.write(to: vault.url(for: copy), options: .atomic)
-        changed.insert(copy)
-        try write(theirData, to: path, blob: theirs.blob, mode: theirs.mode)
-        return nil
+        if let ours = String(data: mine, encoding: .utf8), let incoming = String(data: theirData, encoding: .utf8), Self.isText(path) {
+            // A side already carries conflict markers: both versions stay in
+            // the note, one after the other. Never a copy file for a note.
+            let both = NoteMerge.keepBoth(base: "", ours: ours, theirs: incoming, newer: .theirs)
+            try Data(both.utf8).write(to: url, options: .atomic)
+        } else {
+            // Not text, as Tauri's git merge: this iPhone's file stays in
+            // place and GitHub's lands beside it as "name (conflict).ext".
+            let copy = Self.conflictCopy(path)
+            try write(theirData, to: copy, blob: theirs.blob, mode: theirs.mode)
+            changed.insert(copy)
+        }
+        changed.insert(path)
+        removed.remove(path)
+        // GitHub's copy is the base now; the file differs from it, so the next scan sends it.
+        state.set(path, .init(blob: theirs.blob, modifiedMs: 0, size: theirs.size, mode: theirs.mode))
+        return (path, theirs.mode)
     }
 
     private func write(_ data: Data, to path: String, blob: String, mode: String) throws {
@@ -482,14 +491,19 @@ actor GitHubSyncEngine {
         ["md", "txt", "canvas", "json", "css", "csv"].contains((path as NSString).pathExtension.lowercased())
     }
 
-    private static func conflictCopy(_ path: String) -> String {
+    /// Tauri's `conflict_copy_path`: "name (conflict).ext" beside the file,
+    /// split on the file name only (a dot in a folder name stays put).
+    static func conflictCopy(_ path: String) -> String {
         let ns = path as NSString
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let ext = ns.pathExtension
-        let stem = (ns.deletingPathExtension as NSString).lastPathComponent
-        let name = "\(stem) (this iPhone \(stamp))" + (ext.isEmpty ? "" : ".\(ext)")
         let folder = ns.deletingLastPathComponent
-        return folder.isEmpty ? name : folder + "/" + name
+        let file = ns.lastPathComponent
+        let renamed: String
+        if let dot = file.lastIndex(of: "."), dot != file.startIndex {
+            renamed = "\(file[..<dot]) (conflict)\(file[dot...])"
+        } else {
+            renamed = "\(file) (conflict)"
+        }
+        return folder.isEmpty ? renamed : folder + "/" + renamed
     }
 
     /// The `.gitignore` a new Kore repository starts with (graph_gitignore.rs).

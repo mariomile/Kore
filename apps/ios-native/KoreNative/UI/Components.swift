@@ -201,14 +201,18 @@ struct NoteRowButton<Content: View>: View {
         .gesture(HorizontalPan(isEnabled: swipe, changed: dragChanged, ended: dragEnded))
         .sheet(isPresented: $moving) {
             FolderPicker(current: note.folder) { folder in
-                Task { _ = try? await store.move(note, toFolder: folder) }
+                Task {
+                    do { _ = try await store.move(note, toFolder: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
+                }
             }
             .environment(store)
         }
         .confirmationDialog("Delete \(note.displayTitle)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 NotificationCenter.default.post(name: .koreRetireEditor, object: note.path)
-                Task { _ = try? await store.trash(note) }
+                Task {
+                    do { _ = try await store.trash(note) } catch { Operations.shared.fail("Trashing note", error.localizedDescription) }
+                }
             }
         } message: {
             Text("It moves to the vault's trash, where you can still find it.")

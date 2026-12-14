@@ -126,7 +126,7 @@ extension View {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, backup, graph, search, agents, memory, appearance, calendar, editor, ai, prompts, audio, connectors, about
+    case status, backup, graph, search, agents, memory, appearance, calendar, editor, links, ai, prompts, audio, connectors, about
 
     var title: String {
         switch self {
@@ -139,6 +139,7 @@ enum SettingsSection: CaseIterable {
         case .appearance: "Appearance"
         case .calendar: "Calendar"
         case .editor: "Editor"
+        case .links: "Links"
         case .ai: "AI in Kore"
         case .prompts: "Prompts"
         case .audio: "Voice memos"
@@ -154,7 +155,7 @@ enum SettingsSection: CaseIterable {
         case .agents, .memory: .agents
         case .appearance: .appearance
         case .calendar, .connectors: .connected
-        case .editor: .writing
+        case .editor, .links: .writing
         case .ai, .prompts, .audio: .ai
         case .about: .about
         }
@@ -170,8 +171,9 @@ enum SettingsSection: CaseIterable {
         case .agents: "connect agents other ais claude chatgpt grok instinct cursor codex connect connector mcp add kore link"
         case .memory: "what they know about you memory remember episodes overview sessions loops decisions agents learn profile about you"
         case .appearance: "appearance theme system light ash paper dark graphite ink space midnight codex accent color red orange yellow green teal blue purple pink text size small medium large font sans serif mono spacing compact relaxed corners default round haptic feedback haptics vibration"
-        case .calendar: "calendar events access open settings"
+        case .calendar: "calendar events access open settings contacts people suggest"
         case .editor: "editor smooth caret animation start bullet bullet after heading typography writing autocorrect spelling folders daily notes folder file name format"
+        case .links: "links pasted paste youtube videos x posts twitter other links mention card preview plain look"
         case .ai: "ai in kore who answers provider model how it works instructions system prompt changes notes edit undo api key"
         case .prompts: "prompts ai prompts custom prompt add prompt"
         case .audio: "voice memos audio memo transcription auto format model"
@@ -180,10 +182,21 @@ enum SettingsSection: CaseIterable {
         }
     }
 
-    /// The open vault's name is searchable too, as Tauri's `graph` section is.
-    static func matching(_ query: String, vaultName: String = "") -> [SettingsSection] {
+    /// Its controls are shown inside the results, as Tauri's Settings does for
+    /// every matching group, not only on its page.
+    var showsInline: Bool { true }
+
+    /// What Tauri adds to a section's words: the open vault's name, the
+    /// providers, the prompts, the repository, the version (`dynamicLabels`).
+    static func matching(_ query: String, labels: [SettingsSection: [String]] = [:]) -> [SettingsSection] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return allCases.filter { ($0 == .graph ? "\($0.terms) \(vaultName.lowercased())" : $0.terms).contains(needle) }
+        return allCases.filter { "\($0.terms) \((labels[$0] ?? []).joined(separator: " "))".lowercased().contains(needle) }
+    }
+
+    /// The sections drawn in place. Sync's page is one set of controls for both
+    /// of its sections, so it shows once.
+    static func inline(_ results: [SettingsSection]) -> [SettingsSection] {
+        results.filter { $0.showsInline && !($0 == .backup && results.contains(.status)) }
     }
 }
 
@@ -205,7 +218,20 @@ struct SettingsSheet: View {
     @State private var path: [SettingsPage] = []
     @State private var query = ""
 
-    private var results: [SettingsSection] { SettingsSection.matching(query, vaultName: store.vault.root.lastPathComponent) }
+    private var results: [SettingsSection] { SettingsSection.matching(query, labels: labels) }
+
+    /// The words that change with the vault and the setup (Tauri's `dynamicLabels`).
+    private var labels: [SettingsSection: [String]] {
+        let ai = AIStore.shared
+        return [
+            .graph: [store.vault.root.lastPathComponent],
+            .ai: ai.providers.map(\.label),
+            .prompts: ai.prompts.map(\.label),
+            .audio: ai.configuredTranscriptionProviders.map { AICatalog.info($0).label },
+            .backup: [github.linkedRepo?.fullName ?? ""],
+            .about: [AboutPage.version],
+        ]
+    }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var cloudValue: String {
@@ -356,18 +382,45 @@ struct SettingsSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .listRowBackground(Color.clear)
         } else {
-            Section {
-                ForEach(results, id: \.self) { section in
-                    NavigationLink(value: section.page) {
-                        Label { Text(section.title) } icon: {
-                            KoreIcon(name: section.page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+            // Sections whose controls are here show them in place (Tauri
+            // shows every matching group); the others open their page.
+            let opening = results.filter { !$0.showsInline }
+            if !opening.isEmpty {
+                Section {
+                    ForEach(opening, id: \.self) { section in
+                        NavigationLink(value: section.page) {
+                            Label { Text(section.title) } icon: {
+                                KoreIcon(name: section.page.icon, size: 20).foregroundStyle(Color(token: Tokens.textSecondary))
+                            }
+                            .badge(Text(section.page.title))
+                            .frame(minHeight: 44)
                         }
-                        .badge(Text(section.page.title))
-                        .frame(minHeight: 44)
                     }
                 }
+                .listRowSeparator(.hidden)
             }
-            .listRowSeparator(.hidden)
+            ForEach(SettingsSection.inline(results), id: \.self) { section in
+                switch section {
+                case .status, .backup: SyncControls()
+                case .graph:
+                    VaultStoredGroup()
+                    VaultManageGroup()
+                case .search: VaultSearchGroup()
+                case .agents: AgentsGroup()
+                case .memory: MemoryGroup()
+                case .appearance: AppearanceControls()
+                case .calendar: CalendarGroup(); ContactsGroup()
+                case .editor:
+                    EditorControls()
+                    DailyNotesGroup()
+                case .links: LinksControls()
+                case .ai: AIGroup(part: .answers)
+                case .prompts: AIGroup(part: .prompts)
+                case .audio: AIGroup(part: .audio)
+                case .connectors: ConnectorsGroup()
+                case .about: AboutGroup()
+                }
+            }
         }
     }
 
@@ -389,19 +442,40 @@ struct SettingsSheet: View {
 
 /// Writing: how the note text behaves, and how Notes opens.
 private struct WritingPage: View {
+    @AppStorage(AppTab.foldersKey) private var openOnFolders = false
+
+    var body: some View {
+        List {
+            PageIntro(page: .writing)
+            EditorControls()
+            LinksControls()
+            DailyNotesGroup()
+            Section {
+                Toggle("Open on folders", isOn: $openOnFolders)
+                    .frame(minHeight: 44)
+            } header: { SectionTitle(text: "Notes") } footer: {
+                Text("The second tab shows your folders first. Every note is one tap away.").font(.inter(13))
+            }
+            .tint(Color(token: Tokens.accent))
+            .listRowSeparator(.hidden)
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Writing")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The Editor toggles, on the Writing page and inline in Settings search.
+private struct EditorControls: View {
     @State private var smoothCaret = EditorPrefs.smoothCaret
     @State private var startWithBullet = EditorPrefs.startWithBullet
     @State private var bulletAfterHeading = EditorPrefs.bulletAfterHeading
     @State private var autocorrect = EditorPrefs.autocorrect
     @State private var spellCheck = EditorPrefs.spellCheck
-    @AppStorage(AppTab.foldersKey) private var openOnFolders = false
-    @AppStorage("links.youtube") private var youtubeLook = LinkLook.preview.rawValue
-    @AppStorage("links.x") private var xLook = LinkLook.preview.rawValue
-    @AppStorage("links.other") private var otherLook = LinkLook.card.rawValue
 
     var body: some View {
-        List {
-            PageIntro(page: .writing)
+        Group {
             Section {
                 Toggle("Smooth caret animation", isOn: $smoothCaret)
                     .onChange(of: smoothCaret) { _, on in EditorPrefs.smoothCaret = on }
@@ -423,6 +497,18 @@ private struct WritingPage: View {
             }
             .tint(Color(token: Tokens.accent))
             .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// How a pasted link reads, on the Writing page and inline in Settings search.
+private struct LinksControls: View {
+    @AppStorage("links.youtube") private var youtubeLook = LinkLook.preview.rawValue
+    @AppStorage("links.x") private var xLook = LinkLook.preview.rawValue
+    @AppStorage("links.other") private var otherLook = LinkLook.card.rawValue
+
+    var body: some View {
+        Group {
             Section {
                 linkPicker("YouTube videos", selection: $youtubeLook)
                 linkPicker("X posts", selection: $xLook)
@@ -432,33 +518,13 @@ private struct WritingPage: View {
             }
             .tint(Color(token: Tokens.accent))
             .listRowSeparator(.hidden)
-            DailyNotesGroup()
-            Section {
-                Toggle("Open on folders", isOn: $openOnFolders)
-                    .frame(minHeight: 44)
-            } header: { SectionTitle(text: "Notes") } footer: {
-                Text("The second tab shows your folders first. Every note is one tap away.").font(.inter(13))
-            }
-            .tint(Color(token: Tokens.accent))
-            .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Writing")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 /// About (mobile/screens/settings.tsx): the notes, the version, the privacy
 /// policy, and this prototype's timings.
 struct AboutPage: View {
-    @Environment(VaultStore.self) private var store
-    @Environment(\.openURL) private var openURL
-    @State private var showWhatsNew = false
-
-    /// `PRIVACY_POLICY_URL` (mobile/legal-urls.ts).
-    private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
-
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -469,39 +535,53 @@ struct AboutPage: View {
     var body: some View {
         List {
             PageIntro(page: .about)
-            Section {
-                LabeledContent("Notes", value: "\(store.notes.count)")
-                LabeledContent("Version", value: Self.version)
-                Button { openURL(Self.privacyPolicy) } label: {
-                    HStack(spacing: Tokens.space3) {
-                        Text("Privacy Policy").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        KoreIcon(name: "ExternalLink", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                Button { showWhatsNew = true } label: {
-                    HStack(spacing: Tokens.space3) {
-                        Text("What's new").foregroundStyle(Color(token: Tokens.text))
-                        Spacer()
-                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("settings-whats-new")
-                NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
-            } header: { SectionTitle(text: "About Kore Native") } footer: {
-                Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))
-            }
-            .listRowSeparator(.hidden)
+            AboutGroup()
         }
         .font(.inter(15))
         .koreList()
-        .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
         .navigationTitle("About Kore")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The notes, version, privacy policy and timings (the `about` search section).
+struct AboutGroup: View {
+    @Environment(VaultStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var showWhatsNew = false
+
+    /// `PRIVACY_POLICY_URL` (mobile/legal-urls.ts).
+    private static let privacyPolicy = URL(string: "https://github.com/mariomile/Kore/blob/master/docs/privacy.md")!
+
+    var body: some View {
+        Section {
+            LabeledContent("Notes", value: "\(store.notes.count)")
+            LabeledContent("Version", value: AboutPage.version)
+            Button { openURL(Self.privacyPolicy) } label: {
+                HStack(spacing: Tokens.space3) {
+                    Text("Privacy Policy").foregroundStyle(Color(token: Tokens.text))
+                    Spacer()
+                    KoreIcon(name: "ExternalLink", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            Button { showWhatsNew = true } label: {
+                HStack(spacing: Tokens.space3) {
+                    Text("What's new").foregroundStyle(Color(token: Tokens.text))
+                    Spacer()
+                    KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("settings-whats-new")
+            NavigationLink("Timings") { PerfSheet(source: store.source, count: store.notes.count) }
+        } header: { SectionTitle(text: "About Kore Native") } footer: {
+            Text("An experiment: a native iPhone Kore next to the main app.").font(.inter(13))
+        }
+        .listRowSeparator(.hidden)
+        .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
     }
 }
 
@@ -511,6 +591,20 @@ struct AboutPage: View {
 /// text size, font, line spacing, corners and the haptics switch. Theme and
 /// accent repaint this sheet at once; the pages under it follow on close.
 private struct AppearancePage: View {
+    var body: some View {
+        List {
+            PageIntro(page: .appearance)
+            AppearanceControls()
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("Appearance")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Appearance's sections, on their page and inline in Settings search.
+private struct AppearanceControls: View {
     @State private var theme = Appearance.theme
     @State private var accent = Appearance.accent
     @State private var textSize = EditorPrefs.textSize
@@ -521,8 +615,7 @@ private struct AppearancePage: View {
     private let signal = AppearanceSignal.shared
 
     var body: some View {
-        List {
-            PageIntro(page: .appearance)
+        Group {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Tokens.space2)], spacing: Tokens.space2) {
                     ForEach(ThemeChoice.allCases) { choice in themeChip(choice) }
@@ -540,8 +633,8 @@ private struct AppearancePage: View {
                 VStack(alignment: .leading, spacing: Tokens.space3) {
                     Text("Text size")
                     Picker("Text size", selection: $textSize) {
-                        ForEach(EditorPrefs.sizes, id: \.self) { size in
-                            Text("Aa").font(.inter(size - 2, .medium)).tag(size)
+                        ForEach(EditorPrefs.choices, id: \.size) { choice in
+                            Text(choice.title).tag(choice.size)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -568,10 +661,6 @@ private struct AppearancePage: View {
             .tint(Color(token: Tokens.accent))
             .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("Appearance")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func picker<T: AppearanceChoice>(_ title: String, selection: Binding<T>, options: [T], set: @escaping (T) -> Void) -> some View {

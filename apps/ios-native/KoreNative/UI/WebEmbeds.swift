@@ -81,7 +81,9 @@ final class WebEmbeds: NSObject {
             self?.onHeight?(key, height)
         }
         let card: any LiveCard
-        if case .collection(let fence) = spec.source, let makeCollection {
+        if case .media(let url, let video, let title) = spec.source {
+            card = MediaCard(url: url, video: video, title: title) { measured(spec.key, $0) }
+        } else if case .collection(let fence) = spec.source, let makeCollection {
             card = makeCollection(fence) { measured(spec.key, $0) }
         } else if case .base(let target, let view) = spec.source, let makeBase {
             card = makeBase(target, view) { measured(spec.key, $0) }
@@ -159,7 +161,7 @@ final class WebCard: UIView, LiveCard, WKNavigationDelegate, WKScriptMessageHand
             web.loadHTMLString(Self.document(body: html, traits: traitCollection), baseURL: nil)
         case .mermaid(let source):
             web.loadHTMLString(Self.diagram(source, traits: traitCollection), baseURL: nil)
-        case .collection, .base:
+        case .collection, .base, .media:
             break
         }
     }

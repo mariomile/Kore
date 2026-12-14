@@ -7,6 +7,45 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.20 (2026-12-14)
+
+### New
+- Video and audio files in a note (`![[clip.mp4]]`, `.mov`, `.m4a`, `.mp3`, `.wav`) play right in the note, one at a time.
+- A PDF in a note shows its first page above its name; tap to open it.
+- Code blocks colour keywords, strings, comments and numbers for the language the block names.
+- Typing [[ can offer people from Contacts; picking one makes their note with their email and phone. Turn on Suggest contacts in Settings, Connected apps.
+- Reopening a note puts the caret back where you left it; a new note starts at the end of its title.
+- Changing a note's title line renames its file, and links follow, when you leave the note.
+- Tap a bullet or number to zoom into that item. The zoom bar is a breadcrumb you can tap to go back up.
+- Tapping a #tag in a daily note offers Open #tag or Turn this line into a #tag note.
+- Turn into has a Page tile.
+- A first or last paragraph that is only #tags tucks away, since the Type field shows them.
+- Keyboard shortcuts: Cmd-Shift-J asks AI about the selection, Cmd-Shift-. and Cmd-Shift-, zoom in and out, Cmd-Shift-M moves the block, Cmd-Option-Return folds the heading, Cmd-Option-P turns the block into a page.
+- A note's icon sits at the start of its title line, as on the Mac.
+- Adding a file over 25 MB says so: git keeps every version, and GitHub rejects files over 100 MB.
+- The chat's context chip shows what it reads, all notes or the notes you picked, up to five.
+- Each chat reply shows which notes it used, in a small pill you can open.
+- When the chat edits a note, the edit shows as a line diff.
+- The chat shows Thinking while it works, the model's summary when it shares one, and Thought for 12s after.
+- The on-device model can give a note a type and give a type an icon.
+- Sharing from Safari keeps the page's selection and description; a new Text option quotes them under the link.
+- A note with sync conflict markers from another tool opens with both versions and a choice of what to keep, as on the Mac.
+- When an agent shows you a note, Kore opens it and lights the passages it named.
+- Lines an agent writes into the open note write themselves in, with the agent's avatar on the last line.
+- A failed move, delete or refused task change says so in a small pill above the tab bar; tap it to dismiss.
+- A task added from the capture sheet opens its edit sheet, ready to type.
+- The task edit sheet edits the text like a note: [[ links, #tags, bold, italic, code.
+- Tasks says Couldn’t load tasks. with Try again when the vault cannot be read.
+- Swipe the Daily week strip to look at other weeks without leaving the day you are on.
+- A type can have an icon and build on other types, and Save and show notes opens its notes.
+- Settings search shows each setting's controls right in the results.
+- The chat keeps the notes you picked for the whole conversation.
+
+### Fixed
+- A save that meets a change from elsewhere merges it into the note instead of leaving a conflict copy.
+- Two different versions of a picture or PDF from GitHub keep this iPhone's file and add GitHub's beside it as "name (conflict)", as on the Mac.
+- Appearance text size reads Small, Medium, Large.
+
 ## 0.3.19 (2026-12-14)
 
 ### New

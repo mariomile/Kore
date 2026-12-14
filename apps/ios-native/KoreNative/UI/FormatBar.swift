@@ -83,6 +83,9 @@ final class FormatBar: UIView {
     }
 
     private let onAction: (Action) -> Void
+    /// The tools this bar offers; nil is all of them. A one-line field (a
+    /// task's text) has no lists, indents, images or slash menu.
+    private let only: Set<Action>?
     private let actions = UIStackView()
     private let suggestionsScroll = UIScrollView()
     private let suggestions = UIStackView()
@@ -91,6 +94,8 @@ final class FormatBar: UIView {
     private var repeatTimer: Timer?
     private var capabilities = Capabilities()
     private var showingFormats = false
+
+    private func offers(_ action: Action) -> Bool { only?.contains(action) ?? true }
 
     /// Dims the line tools that can't act on the caret's line.
     func update(_ new: Capabilities) {
@@ -119,7 +124,8 @@ final class FormatBar: UIView {
         }
     }
 
-    init(onAction: @escaping (Action) -> Void) {
+    init(only: Set<Action>? = nil, onAction: @escaping (Action) -> Void) {
+        self.only = only
         self.onAction = onAction
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 60))
         autoresizingMask = .flexibleWidth
@@ -175,7 +181,7 @@ final class FormatBar: UIView {
                 button.addGestureRecognizer(hold)
             }
             button.accessibilityIdentifier = "format-\(action)"
-            button.isHidden = action.formats
+            button.isHidden = action.formats || !offers(action)
             buttons[action] = button
             if action == .dismiss { stack.addArrangedSubview(button) } else { tools.addArrangedSubview(button) }
         }
@@ -229,7 +235,7 @@ final class FormatBar: UIView {
         showingFormats = on
         UIView.transition(with: actions, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15, options: .transitionCrossDissolve) {
             for (action, button) in self.buttons where action != .dismiss {
-                button.isHidden = action.formats != on
+                button.isHidden = action.formats != on || !self.offers(action)
             }
         }
     }

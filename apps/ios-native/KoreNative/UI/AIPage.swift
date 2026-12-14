@@ -28,8 +28,40 @@ struct ProviderMark: View {
 }
 
 struct AIPage: View {
-    @State private var store = AIStore.shared
     @State private var name = ChatSettings.name
+
+    var body: some View {
+        List {
+            PageIntro(page: .ai)
+            Group {
+                AIGroup(part: .answers)
+                AIGroup(part: .prompts)
+                AIGroup(part: .audio)
+            }
+            .listRowSeparator(.hidden)
+            Section {
+                TextField("Your first name", text: $name)
+                    .textContentType(.givenName)
+                    .onChange(of: name) { _, value in ChatSettings.name = value }
+                    .frame(minHeight: 44)
+            } header: { SectionTitle(text: "What should Kore call you?") }
+            .listRowSeparator(.hidden)
+        }
+        .font(.inter(15))
+        .koreList()
+        .navigationTitle("AI in Kore")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One of the three AI groups of the page, so Settings search can show it in
+/// place: who answers with the personalities and how it works (`ai`), the
+/// prompts, and the voice memos.
+struct AIGroup: View {
+    enum Part { case answers, prompts, audio }
+    let part: Part
+
+    @State private var store = AIStore.shared
     @State private var adding = false
     @State private var managing: AIProviderConfig?
     @State private var editingSystemPrompt = false
@@ -48,28 +80,16 @@ struct AIPage: View {
     }
 
     var body: some View {
-        List {
-            PageIntro(page: .ai)
-            Group {
+        Group {
+            switch part {
+            case .answers:
                 models
                 personalities
                 howItWorks
-                prompts
-                audioMemos
+            case .prompts: prompts
+            case .audio: audioMemos
             }
-            .listRowSeparator(.hidden)
-            Section {
-                TextField("Your first name", text: $name)
-                    .textContentType(.givenName)
-                    .onChange(of: name) { _, value in ChatSettings.name = value }
-                    .frame(minHeight: 44)
-            } header: { SectionTitle(text: "What should Kore call you?") }
-            .listRowSeparator(.hidden)
         }
-        .font(.inter(15))
-        .koreList()
-        .navigationTitle("AI in Kore")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $adding) { AddProviderSheet() }
         .sheet(item: $managing) { config in ProviderActionsSheet(config: config) }
         .sheet(isPresented: $editingSystemPrompt) { SystemPromptSheet() }
@@ -86,6 +106,7 @@ struct AIPage: View {
         } message: { Text("A soul (who it is) and a memory (what it learns), as notes in agents/.") }
         .onAppear(perform: loadPersonalities)
         .task {
+            guard part == .answers else { return }
             for config in store.providers where !store.hasLive(config.id) { await LLM.refreshModels(config) }
         }
     }

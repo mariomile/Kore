@@ -57,8 +57,31 @@ final class NoteSaveTests: XCTestCase {
         XCTAssertEqual(try files(), ["Note.md"], "no conflict copy")
     }
 
+    /// Saves from outside the editor (chat tools, capture, Shortcuts, the
+    /// share sheet) merge too: no copy file, nothing lost.
+    func testPlainSaveMergesInsteadOfACopy() throws {
+        try write("one\ntheirs\nthree!\n")
+        let outcome = try vault.save("one!\nmine\nthree\n", to: "Note.md", base: "one\ntwo\nthree\n")
+        guard case .merged(let merged) = outcome else { return XCTFail("expected a merge, got \(outcome)") }
+        XCTAssertEqual(try vault.read("Note.md"), merged)
+        XCTAssertTrue(merged.hasPrefix("one!\n") && merged.contains("mine") && merged.contains("theirs") && merged.contains("three!"), "both sides land, got \(merged.debugDescription)")
+        XCTAssertEqual(try files(), ["Note.md"], "no conflict copy")
+    }
+
     func testKeepBothPutsMineFirst() {
         let both = NoteMerge.merge(base: "one\ntwo\nthree\n", ours: "one\nmine\nthree\n", theirs: "one\ntheirs\nthree\n", newer: .ours)
         XCTAssertEqual(both, "one\nmine\ntheirs\nthree\n")
+    }
+}
+
+/// GitHub sync names a binary conflict as Tauri's git merge does.
+final class GitHubConflictNameTests: XCTestCase {
+    func testConflictCopyNamesMatchTauri() {
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets/img.png"), "assets/img (conflict).png")
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets.v1/img"), "assets.v1/img (conflict)")
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets.v1/img.png"), "assets.v1/img (conflict).png")
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("topfile.bin"), "topfile (conflict).bin")
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("noext"), "noext (conflict)")
+        XCTAssertEqual(GitHubSyncEngine.conflictCopy("assets/.hidden"), "assets/.hidden (conflict)")
     }
 }

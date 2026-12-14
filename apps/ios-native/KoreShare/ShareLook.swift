@@ -13,6 +13,8 @@ enum ShareLook: String, CaseIterable {
     case large
     /// `![](url)`: the real post, the playable video.
     case embed
+    /// The bare URL with the selected text (else the page's description) quoted under it.
+    case text
 
     enum Kind: String {
         case post, video, page
@@ -26,12 +28,13 @@ enum ShareLook: String, CaseIterable {
             return .page
         }
 
-        /// The looks offered, in the order the sheet lists them.
-        var looks: [ShareLook] {
+        /// The looks offered, in the order the sheet lists them. Text needs
+        /// words from the page to quote.
+        func looks(quoting: Bool) -> [ShareLook] {
             switch self {
             case .post: [.link, .embed]
             case .video: [.link, .embed, .card]
-            case .page: [.link, .card, .large]
+            case .page: [.link, .card, .large] + (quoting ? [.text] : [])
             }
         }
 
@@ -49,13 +52,14 @@ enum ShareLook: String, CaseIterable {
         case .card: "Card"
         case .large: "Large"
         case .embed: kind == .video ? "Video" : "Embed"
+        case .text: "Text"
         }
     }
 
     /// The last look picked for `kind`, else its default.
-    static func remembered(for kind: Kind) -> ShareLook {
+    static func remembered(for kind: Kind, quoting: Bool) -> ShareLook {
         UserDefaults.standard.string(forKey: "share.look." + kind.rawValue).flatMap(ShareLook.init)
-            .flatMap { kind.looks.contains($0) ? $0 : nil } ?? kind.defaultLook
+            .flatMap { kind.looks(quoting: quoting).contains($0) ? $0 : nil } ?? kind.defaultLook
     }
 
     static func remember(_ look: ShareLook, for kind: Kind) {
@@ -65,7 +69,7 @@ enum ShareLook: String, CaseIterable {
     /// The lines that write `address` this way, a thought after it. A list
     /// item but for the large fence, which never sits after a list marker;
     /// a card or an embed keeps its line to itself, so the thought goes below.
-    func markdown(address: String, label: String, thought: String) -> String {
+    func markdown(address: String, label: String, thought: String, quote: String? = nil) -> String {
         switch self {
         case .link:
             return "- [\(label)](\(address))" + (thought.isEmpty ? "" : " · " + thought)
@@ -73,6 +77,10 @@ enum ShareLook: String, CaseIterable {
             return "- \(address)" + (thought.isEmpty ? "" : "\n  " + thought)
         case .embed:
             return "- ![](\(address))" + (thought.isEmpty ? "" : "\n  " + thought)
+        case .text:
+            // Each line quoted, under the URL inside the list item.
+            let lines = (quote ?? "").components(separatedBy: .newlines).map { $0.isEmpty ? "  >" : "  > " + $0 }
+            return "- \(address)" + (quote == nil ? "" : "\n" + lines.joined(separator: "\n")) + (thought.isEmpty ? "" : "\n  " + thought)
         case .large:
             return "```embed\n\(address)\nlayout: large\n```" + (thought.isEmpty ? "" : "\n" + thought)
         }
@@ -92,7 +100,7 @@ struct ShareHow: View {
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .padding(.horizontal, Tokens.space2)
             HStack(spacing: Tokens.space2) {
-                ForEach(kind.looks, id: \.self) { look in
+                ForEach(kind.looks(quoting: model.page?.quotable != nil), id: \.self) { look in
                     let active = model.look == look
                     Button {
                         model.look = look

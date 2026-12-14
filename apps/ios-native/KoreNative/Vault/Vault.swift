@@ -209,21 +209,21 @@ struct Vault: Sendable {
         try String(contentsOf: url(for: path), encoding: .utf8)
     }
 
-    enum SaveOutcome: Sendable { case saved, conflictCopy(String) }
+    enum SaveOutcome: Sendable { case saved, merged(String) }
 
     /// Atomic write with Kore's compare-before-write rule (#437): when the file
-    /// on disk is no longer the text this editor loaded, another writer (sync,
-    /// the Mac, an agent) got there first, so the edit goes to a conflict copy
-    /// next to the note instead of overwriting theirs.
+    /// on disk is no longer the text this writer loaded, another writer (sync,
+    /// the Mac, an agent) got there first, so the two merge three-way as Kore's
+    /// note session merges: separate lines both land, the same lines changed
+    /// two ways keep both versions, this side first. Never a copy file (#568).
     func save(_ text: String, to path: String, base: String) throws -> SaveOutcome {
         let target = url(for: path)
         let onDisk = try? String(contentsOf: target, encoding: .utf8)
         if let onDisk, onDisk != base, onDisk != text {
-            let stem = target.deletingPathExtension().lastPathComponent
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let copy = target.deletingLastPathComponent().appendingPathComponent("\(stem) (conflict \(stamp)).md")
-            try text.write(to: copy, atomically: true, encoding: .utf8)
-            return .conflictCopy(copy.lastPathComponent)
+            let merged = NoteMerge.merge(base: base, ours: text, theirs: onDisk, newer: .ours)
+                ?? NoteMerge.keepBoth(base: base, ours: text, theirs: onDisk, newer: .ours)
+            try merged.write(to: target, atomically: true, encoding: .utf8)
+            return .merged(merged)
         }
         // A daily note's folder may not exist yet: the first keystroke creates both.
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)

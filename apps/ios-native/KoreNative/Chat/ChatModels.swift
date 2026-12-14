@@ -65,6 +65,10 @@ struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     /// Files sent with a user message (PDF, text, Markdown, CSV, JSON).
     /// Optional so conversations saved before it still open.
     var files: [ChatFileRef]? = nil
+    /// On a reply: the reasoning summary and how long it took.
+    var thinking: ChatThinking? = nil
+    /// On a reply: paths of the notes that rode along with the question.
+    var sources: [String]? = nil
 }
 
 struct Conversation: Codable, Hashable, Identifiable, Sendable {
@@ -155,6 +159,8 @@ enum ChatEffort: String, Codable, CaseIterable, Identifiable, Sendable {
 enum ChatEvent: Sendable {
     case text(String)
     case activity(ToolActivity)
+    /// More of the model's reasoning summary.
+    case reasoning(String)
     /// A tool changed a note: the screens showing it reload.
     case wrote(String)
 }

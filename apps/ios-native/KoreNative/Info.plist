@@ -40,6 +40,8 @@
 	<string>Kore shows today's events on your daily note and makes meeting notes from them.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Kore uses the camera to scan the code your Mac shows, and to take photos you send in the chat.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Kore suggests people from your contacts when you link a note, and makes their note with their email and phone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Kore listens when you tap the mic, to turn your voice into text.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

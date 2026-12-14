@@ -825,15 +825,17 @@ final class EditorContentTests: XCTestCase {
         h.type("X")
         h.diskChange("aY\nb")
         h.save()
-        // Native keeps both versions in the note, mine first, each on its
-        // own line (NoteMerge, newer: .ours): nothing is lost and nothing
-        // waits in a copy the reader never sees. Tauri asks instead.
-        XCTAssertEqual(h.file, "aX\naY\nb", "CON-06: both versions kept, mine first, got \(h.file.debugDescription)")
+        // As Tauri (NoteConflictBanner): mine is saved, theirs waits for a
+        // choice, never in a copy on disk. Keep both puts them in, mine first,
+        // each on its own line.
+        XCTAssertEqual(h.file, "aX\nb", "CON-06: mine is saved, got \(h.file.debugDescription)")
+        XCTAssertTrue(h.coordinator.chrome.clash, "CON-06: the clash prompt shows")
         let copies = (try? FileManager.default.contentsOfDirectory(atPath: h.root.appendingPathComponent("notes").path)) ?? []
-        let everything = ([h.text, h.file] + copies.compactMap { try? String(contentsOf: h.root.appendingPathComponent("notes/\($0)"), encoding: .utf8) }).joined(separator: "\u{0}")
-        XCTAssertTrue(h.text.contains("aX"), "CON-06: my typing stays, got \(h.text.debugDescription)")
-        XCTAssertTrue(everything.contains("aY"), "CON-06: theirs is parked, not lost, got \(everything.debugDescription)")
-        XCTAssertFalse(h.text.contains("aXaY") || h.text.contains("aYaX"), "CON-06: the two versions are not glued into one line, got \(h.text.debugDescription)")
+        XCTAssertEqual(copies.count, 1, "CON-06: no conflict copy, got \(copies)")
+        h.coordinator.resolveClash(.both)
+        h.save()
+        XCTAssertEqual(h.file, "aX\naY\nb", "CON-06: Keep both, mine first, got \(h.file.debugDescription)")
+        XCTAssertFalse(h.coordinator.chrome.clash, "CON-06: the prompt goes away")
     }
 
     func testCON07_aChangeWithNoTypingReloadsInPlace() {

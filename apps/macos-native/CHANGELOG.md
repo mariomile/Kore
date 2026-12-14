@@ -5,6 +5,16 @@ the changes under `### New`, `### Faster` and `### Fixed` (only the groups it
 has), one `- ` line each. Settings, About Kore, What's new lists every version
 this way. Plain words for the person using the app.
 
+## 0.2.10 (2026-12-14)
+
+### New
+- Folder and type tables have no grid lines: a row shows hover and selection as a soft rounded tone.
+
+### Fixed
+- Choosing an icon no longer puts it on top of the note's title.
+- After Add icon or a property change, the caret stays where it was, so the note's properties don't open as raw text.
+- Opening Incoming backlinks no longer draws the list over the note's text.
+
 ## 0.2.9 (2026-12-14)
 
 ### New

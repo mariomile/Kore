@@ -34,6 +34,7 @@ struct OnboardingScreen: View {
     @State private var pending: String?
     @State private var error: String?
     @State private var github = false
+    @State private var picking = false
     /// Kore Cloud and iCloud Drive never carry the same vault: with Kore
     /// Cloud on, the iCloud choices are shown but closed, with the reason.
     @State private var cloudOn = KoreCloudSync.isOn
@@ -61,9 +62,16 @@ struct OnboardingScreen: View {
                             try await session.create(name: name, storage: .device)
                         }
                     }
+                    VaultQuietButton(title: "Open a folder as a vault", icon: "FolderOpen", disabled: busy) { picking = true }
+                        .accessibilityIdentifier("onboarding-open-folder")
                     VaultQuietButton(title: "Open a vault from GitHub", icon: "GithubMark", disabled: busy) { github = true }
                 }
                 .frame(maxWidth: .infinity)
+                if let lost = session.lostFolder {
+                    VaultNotice(tone: .error, VaultLibraryError.folderLost(lost.name).localizedDescription)
+                    VaultPrimaryButton(title: "Open \(lost.name) again", icon: "FolderOpen") { picking = true }
+                        .accessibilityIdentifier("onboarding-repick")
+                }
                 if let error { VaultNotice(tone: .error, error) }
             }
             .padding(.horizontal, Tokens.space5)
@@ -75,6 +83,10 @@ struct OnboardingScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea())
         .sheet(isPresented: $github) { OpenFromGitHubSheet() }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            guard case let .success(url) = result else { return }
+            run("folder") { try await session.openFolder(url) }
+        }
         .accessibilityIdentifier("onboarding")
     }
 

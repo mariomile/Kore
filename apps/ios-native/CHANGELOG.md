@@ -7,6 +7,18 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.16 (2026-12-14)
+
+### New
+- Sync starts from its cards: tap Kore Cloud or GitHub and its own steps open. For Kore Cloud, scan the code or paste the link, then watch your notes come in. Switching from one to the other asks first.
+- Connect Agents (it was Other AIs): tap Claude, ChatGPT, Grok, Instinct, Claude Code, Codex, Cursor or any other app for numbered steps, each with its own button to open the app or copy the link, command or message, and see when it is connected.
+- Open any folder in Files as a vault, from the first screen or Settings, Vault: On My iPhone, a drive, or another app's storage. Kore keeps reaching it across launches, and asks for it again if it moves out of reach.
+
+### Fixed
+- Every page scrolls to its last row, clear of the tab bar: Connect GitHub on Sync and the last agents are reachable again.
+- A pairing link pasted from a message, in quotes, or split over two lines is accepted.
+- Disconnecting this iPhone from Kore Cloud takes it off the Mac's device list too.
+
 ## 0.3.15 (2026-12-13)
 
 ### New

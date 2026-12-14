@@ -30,6 +30,11 @@ notes="$(printf '%s\n' "$section" | awk '/^### /{g=substr($0,5);next} /^- /{prin
 [ -n "$notes" ] || { echo "error: the $version section has no '- ' lines under ### New, Faster or Fixed" >&2; exit 1; }
 printf '%s\n' "$section" | awk '/^- /&&!g{bad=1} /^### /{g=1} END{exit bad}' || { echo "error: a '- ' line in $version sits above its ### group" >&2; exit 1; }
 
+# Nothing ships that the release gate did not pass (bench/release-gate.md):
+# its stamp must name exactly this code.
+[ -f "$here/build-gate.stamp" ] && [ "$(cat "$here/build-gate.stamp")" = "$("$here/scripts/gate-stamp.sh")" ] || {
+  echo "error: the release gate has not passed on this code. Run apps/ios-native/scripts/release-gate.sh first." >&2; exit 1; }
+
 cd "$here"
 sed -i '' "s/^    MARKETING_VERSION: '.*'/    MARKETING_VERSION: '$version'/; s/^    CURRENT_PROJECT_VERSION: '.*'/    CURRENT_PROJECT_VERSION: '$build'/" project.yml
 xcodegen -q

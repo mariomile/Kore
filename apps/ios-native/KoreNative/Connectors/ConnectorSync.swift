@@ -24,6 +24,9 @@ final class ConnectorSync {
     @ObservationIgnored private var sessionStart = Date()
     @ObservationIgnored private var tick: Task<Void, Never>?
     @ObservationIgnored private let generations = Generations()
+    /// True while another app writes these sources into the same vault (the
+    /// Kore app on a Mac): automatic passes wait, so nothing lands twice.
+    @ObservationIgnored var holds: () -> Bool = { false }
 
     /// Ties the runner to the open vault and starts its clock.
     func attach(_ store: VaultStore) {
@@ -103,6 +106,7 @@ final class ConnectorSync {
 
     /// An automatic pass: every connected, enabled source that is due.
     func pass() {
+        guard !holds() else { return }
         let now = Date()
         for def in ConnectorDef.all where connected.contains(def.id) && current(def.id).enabled {
             if ConnectorSettingsStore.isDue(current(def.id), now: now, sessionStart: sessionStart) { syncNow(def.id) }

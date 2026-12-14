@@ -1,0 +1,30 @@
+# Kore Native release gate
+
+Every Native build runs this gate. `scripts/testflight.sh` refuses to upload unless it passed on exactly the code being shipped. `scripts/gate-stamp.sh` hashes the commit plus every uncommitted change under `apps/ios-native`, ignoring only the two version lines the upload writes. Any edit made after a pass voids it.
+
+```bash
+apps/ios-native/scripts/release-gate.sh
+```
+
+Commit first, then run the gate, then upload. The gate uses the agreed simulator, one test at a time, and shuts it down at the end.
+
+## What it checks
+
+| # | Check | Where | Fails when |
+|---|---|---|---|
+| 1 | Pairing end to end on a fake Kore Cloud (a real HTTP Worker on 127.0.0.1) | `KoreNativeTests/PairingFlowTests` | The link Tauri's Add iPhone makes (`kore://pair?url=<form-encoded>&code=<48 hex>`) doesn't parse in each of its pasted forms: inside text, in quotes or brackets, wrapped over lines, upper case. Also when connect, the first pull or disconnect fails, or the device is still in `/devices` afterwards (Worker 0.8.8). Also when an older Worker (401) blocks the local disconnect, a dead Worker holds Disconnect up, or a folder opened from Files deletes anything on its first sync. |
+| 2 | Sync suites | `MoveSync`, `SyncSafety`, `BackgroundSync`, `CloudFileSync`, `VaultSwitchSync`, `DeletionHold`, `SyncRow` | Any test fails |
+| 3 | Editor suites | `EditorKeys`, `EditorUIRowsA`, `EditorUIRowsB`, `EditorIME`, `CollectionFence`, `EditorContent` | Any test fails |
+| 4 | Fuzzers | `EditorFuzz`, `FuzzShrink` | Any test fails |
+| 5 | Settings reach, light then dark | `KoreNativeUITests/ReachTests` | See below |
+
+Check 5 covers Settings home, then each page: Sync, AI in Kore, Connect Agents (with Memory and the Connect Claude sheet), Connected apps, Appearance, Writing, About Kore, and Vault. It scrolls each one to the bottom. It fails if the last row ends under the floating tab bar, or if that row doesn't take a tap. It also checks that the Sync page's Kore Cloud card opens its join steps with a working Paste button. A screenshot of each page's bottom goes to `$TMPDIR/kore-native-gate/shots/gate-<page>-<scheme>.png`.
+
+## Why it exists
+
+Build 0.3.15 shipped with two bugs:
+
+- The Sync page couldn't scroll to Connect GitHub. On every List page, the last rows sat under the tab bar.
+- A pasted pairing link was refused.
+
+No test opened those pages or pasted a link. The gate opens and pastes them on every build.

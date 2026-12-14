@@ -12,11 +12,15 @@ struct VaultEntry: Codable, Hashable, Identifiable, Sendable {
         case device
         /// A folder at a given path: the harness's `-KoreVaultPath`.
         case folder
+        /// A folder the user picked in Files (On My iPhone, a drive, a
+        /// provider), reached through a security-scoped bookmark.
+        case picked
     }
 
     let storage: Storage
     /// icloud: the folder's name in the container's `Documents/`. device: the
-    /// path under the app's local base. folder: an absolute path.
+    /// path under the app's local base. folder: an absolute path. picked:
+    /// `<bookmark id>/<folder name>`.
     let folder: String
 
     var id: String { "\(storage.rawValue):\(folder)" }
@@ -26,6 +30,7 @@ struct VaultEntry: Codable, Hashable, Identifiable, Sendable {
         switch storage {
         case .icloud: "iCloud Drive"
         case .device, .folder: "This device"
+        case .picked: "Files"
         }
     }
 }
@@ -82,6 +87,7 @@ enum VaultLibrary {
         case .icloud: documents?.appendingPathComponent(entry.folder, isDirectory: true)
         case .device: localBase.appendingPathComponent(entry.folder, isDirectory: true)
         case .folder: URL(fileURLWithPath: entry.folder, isDirectory: true)
+        case .picked: try? PickedFolders.open(entry)
         }
     }
 
@@ -152,7 +158,7 @@ enum VaultLibrary {
             entry = VaultEntry(storage: .icloud, folder: clean)
         case .device:
             entry = VaultEntry(storage: .device, folder: "\(deviceFolders)/\(clean)")
-        case .folder:
+        case .folder, .picked:
             throw VaultLibraryError.badName
         }
         guard let root = root(of: entry, documents: documents) else { throw VaultLibraryError.icloudUnavailable }
@@ -177,6 +183,8 @@ enum VaultLibraryError: LocalizedError {
     case nameTaken(String)
     case icloudUnavailable
     case icloudWithKoreCloud
+    case folderLost(String)
+    case folderUnreadable
 
     var errorDescription: String? {
         switch self {
@@ -184,6 +192,87 @@ enum VaultLibraryError: LocalizedError {
         case .nameTaken(let name): "A vault named \(name) already exists here."
         case .icloudUnavailable: "iCloud Drive isn’t available on this device."
         case .icloudWithKoreCloud: "Kore Cloud is on, so your notes stay on this iPhone. Disconnect Kore Cloud in Settings, Sync to use iCloud Drive."
+        case .folderLost(let name): "Kore can no longer reach the folder \(name). Open it again to keep using it."
+        case .folderUnreadable: "Kore can't open that folder. Pick a folder you can write to."
         }
+    }
+}
+
+/// Folders opened from Files: each kept as a security-scoped bookmark, so the
+/// folder stays reachable across launches (and its move or rename), never as
+/// a path. Access starts when a vault opens and lasts while the app runs.
+enum PickedFolders {
+    private static let key = "vaults.picked"
+    /// Folders whose access is open, so each is started once.
+    private static var open: Set<String> = []
+
+    private static var bookmarks: [String: Data] {
+        get { (UserDefaults.standard.dictionary(forKey: key) as? [String: Data]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    /// The vaults opened from Files, by name.
+    static func all() -> [VaultEntry] {
+        bookmarks.keys.compactMap { id -> VaultEntry? in
+            guard let data = bookmarks[id] else { return nil }
+            var stale = false
+            let name = (try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale))?.lastPathComponent
+            return VaultEntry(storage: .picked, folder: "\(id)/\(name ?? "Folder")")
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Keeps a folder the picker returned and answers its vault. The same
+    /// folder picked twice is one vault.
+    static func add(_ url: URL) throws -> VaultEntry {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw VaultLibraryError.folderUnreadable }
+        let data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        for entry in all() where (try? resolve(entry).path) == url.standardizedFileURL.path {
+            bookmarks[id(of: entry)] = data
+            return entry
+        }
+        let id = UUID().uuidString
+        bookmarks[id] = data
+        return VaultEntry(storage: .picked, folder: "\(id)/\(url.lastPathComponent)")
+    }
+
+    /// The folder of a picked vault, its access started. A bookmark iOS calls
+    /// stale is saved again; one that no longer resolves throws `folderLost`.
+    static func open(_ entry: VaultEntry) throws -> URL {
+        let url = try resolve(entry)
+        if !open.contains(url.path) {
+            guard url.startAccessingSecurityScopedResource() else { throw VaultLibraryError.folderLost(entry.name) }
+            open.insert(url.path)
+        }
+        return url
+    }
+
+    static func forget(_ entry: VaultEntry) {
+        bookmarks[id(of: entry)] = nil
+    }
+
+    private static func id(of entry: VaultEntry) -> String {
+        String(entry.folder.split(separator: "/").first ?? "")
+    }
+
+    private static func resolve(_ entry: VaultEntry) throws -> URL {
+        guard let data = bookmarks[id(of: entry)] else { throw VaultLibraryError.folderLost(entry.name) }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
+              FileManager.default.fileExists(atPath: url.path) || url.startAccessingSecurityScopedResource() else {
+            throw VaultLibraryError.folderLost(entry.name)
+        }
+        if stale, let fresh = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            bookmarks[id(of: entry)] = fresh
+        }
+        return url
+    }
+
+    /// True for a folder iCloud Drive keeps (Mobile Documents, or any
+    /// ubiquitous item): Kore Cloud never syncs one, as with iCloud vaults.
+    static func isICloud(_ url: URL) -> Bool {
+        url.path.contains("/Mobile Documents/") || FileManager.default.isUbiquitousItem(at: url)
     }
 }

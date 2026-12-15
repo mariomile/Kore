@@ -233,12 +233,6 @@ const radius = Object.entries(corners).map(([name, attr]) => {
   return [name, px(vars['--radius'])]
 })
 const ms = (v) => parseFloat(v)
-const bezier = (v) =>
-  v
-    .match(/cubic-bezier\(([^)]+)\)/)[1]
-    .split(',')
-    .map((x) => num(Number(x)))
-
 // ---- Type roles (spec section 2): points, weight; iPhone and Mac ----
 
 const roles = [
@@ -338,17 +332,16 @@ w('        var xl: Double { radius + 4 }')
 w('        var xl2: Double { radius + 8 }')
 w('    }')
 w()
-w('    /// spacing.css motion.')
+w('    /// spacing.css motion: three springs and a fade. Nothing else moves.')
 w('    enum Motion {')
-w(`        static let fast: Double = ${ms(spaceVars['--duration-fast']) / 1000}`)
-w(`        static let base: Double = ${ms(spaceVars['--duration-base']) / 1000}`)
-w(`        static let slow: Double = ${ms(spaceVars['--duration-slow']) / 1000}`)
-w(
-  `        static let easeStandard: (Double, Double, Double, Double) = (${bezier(spaceVars['--ease-standard']).join(', ')})`,
-)
-w(
-  `        static let easeSwift: (Double, Double, Double, Double) = (${bezier(spaceVars['--ease-swift']).join(', ')})`,
-)
+w('        /// Damping 1 settles without overshoot; below 1 it overshoots.')
+w('        struct Spring: Sendable { let duration: Double; let damping: Double }')
+for (const name of ['snappy', 'smooth', 'bouncy']) {
+  const duration = ms(spaceVars[`--spring-${name}-duration`]) / 1000
+  const damping = Number(spaceVars[`--spring-${name}-damping`])
+  w(`        static let ${name} = Spring(duration: ${duration}, damping: ${damping})`)
+}
+w(`        static let fade: Double = ${ms(spaceVars['--fade-duration']) / 1000}`)
 w('    }')
 w()
 w('    enum Weight: Sendable { case regular, medium, semibold }')

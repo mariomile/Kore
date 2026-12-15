@@ -4857,13 +4857,14 @@ enum KoreTokensGen {
         var xl2: Double { radius + 8 }
     }
 
-    /// spacing.css motion.
+    /// spacing.css motion: three springs and a fade. Nothing else moves.
     enum Motion {
-        static let fast: Double = 0.1
-        static let base: Double = 0.15
-        static let slow: Double = 0.3
-        static let easeStandard: (Double, Double, Double, Double) = (0.6, 0.6, 0, 1)
-        static let easeSwift: (Double, Double, Double, Double) = (0.22, 1, 0.36, 1)
+        /// Damping 1 settles without overshoot; below 1 it overshoots.
+        struct Spring: Sendable { let duration: Double; let damping: Double }
+        static let snappy = Spring(duration: 0.3, damping: 0.9)
+        static let smooth = Spring(duration: 0.4, damping: 1)
+        static let bouncy = Spring(duration: 0.35, damping: 0.7)
+        static let fade: Double = 0.15
     }
 
     enum Weight: Sendable { case regular, medium, semibold }

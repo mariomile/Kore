@@ -238,6 +238,12 @@ Short and calm. `--duration-fast` (100ms) for color and opacity,
 curve, `--ease-swift` (fast out, soft landing). No bounces, no springs, no
 motion on hover except the color change itself.
 
+The native iPhone and Mac apps use three springs and a fade instead
+(`--spring-snappy/smooth/bouncy-*`, `--fade-duration`; `koreSnappy`,
+`koreSmooth`, `koreBouncy`, `koreFade` in Swift). Bouncy is only for a small
+reward such as a check. Transform and opacity only, always interruptible, the
+new content on screen at the tap. Reduce Motion turns every spring into the fade.
+
 `prefers-reduced-motion` collapses every transition and animation app-wide
 (`index.css`); do not gate individual animations by hand, and do not use
 `motion-reduce:` utilities to reintroduce motion.

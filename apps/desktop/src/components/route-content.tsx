@@ -1,7 +1,6 @@
 import {
   lazy,
   Suspense,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,11 +12,9 @@ import { PageLoading } from '@/components/page-loading'
 import { ChatScreen } from '@/components/chat/chat-screen'
 import { DailyView } from '@/components/daily-view'
 import { SearchRoute } from '@/components/search-route'
-import { useSwipeBack } from '@/components/swipe-back'
-import { RevealedWarmNoteContext, WarmNoteViews } from '@/components/warm-note-views'
+import { WarmNoteViews } from '@/components/warm-note-views'
 import { pageChangeAnimates, playPageEntrance } from '@/routing/page-entrance'
-import { routesEqual, type Route } from '@/routing/route'
-import { RouterAt, useRouter } from '@/routing/router'
+import { useRouter } from '@/routing/router'
 import { ScrollRestored } from '@/routing/scroll-restore'
 
 // The routes below are reached deliberately, never on boot. Statically imported they
@@ -102,80 +99,42 @@ const SettingsScreen = lazy(() =>
  * crash in one note or view stays in its pane instead of blanking the app.
  */
 export function RouteContent(): ReactElement {
-  const { route, backRoute, canBack, viewBack, back } = useRouter()
+  const { route, backRoute } = useRouter()
   useEffect(() => prefetchKeystrokeRoutes(), [])
   const surface = useRef<HTMLDivElement>(null)
-  // The page a swipe lands on has slid in already, so it plays no entrance.
-  const swipeLanding = useRef<Route | null>(null)
-  // A zoomed block steps out on Back instead of leaving the page, so the
-  // swipe, which shows the page leaving, waits until it has.
-  const swipe = useSwipeBack(surface, {
-    enabled: canBack && !viewBack && backRoute !== null,
-    onCommit: () => {
-      swipeLanding.current = backRoute
-      back()
-    },
-  })
   // A new page shows in the commit that brings it, and settles in on top.
   const shownRoute = useRef(route)
   useLayoutEffect(() => {
     const from = shownRoute.current
-    const landing = swipeLanding.current
     shownRoute.current = route
-    swipeLanding.current = null
-    const slidIn = landing !== null && routesEqual(landing, route)
-    if (surface.current !== null && !slidIn && pageChangeAnimates(from, route)) {
+    if (surface.current !== null && pageChangeAnimates(from, route)) {
       playPageEntrance(surface.current)
     }
   }, [route])
   const notePath = route.kind === 'note' ? route.path : null
   const backNotePath = backRoute?.kind === 'note' ? backRoute.path : null
-  const swiping = swipe !== 'idle'
-  // Any page Back lands on that is not a warm note is built only once a
-  // swipe shows it: deferred, so building it (the daily stream is heavy)
-  // yields to the frames of the slide instead of freezing its start.
-  const drawBack = useDeferredValue(swiping)
-  // The page on screen and the warm notes do not change while a swipe
-  // starts and ends, so they are not re-rendered when it does.
+  // The warm notes do not change while another route shows, so they are
+  // not re-rendered when it does.
   const warmNotes = useMemo(
     () => <WarmNoteViews activePath={notePath} backPath={backNotePath} />,
     [notePath, backNotePath],
   )
-  const page = useMemo(
-    () =>
-      notePath === null ? (
-        <div className="kore-swipe-page h-full">
-          <PaneErrorBoundary
-            resetKey={JSON.stringify(route)}
-            surface={route.kind}
-            path={'path' in route ? route.path : null}
-          >
-            <Suspense fallback={<PageLoading className="h-full" />}>
-              <RouteView />
-            </Suspense>
-          </PaneErrorBoundary>
-        </div>
-      ) : null,
-    [notePath, route],
-  )
   return (
-    // `data-swipe` is the swipe's own, set by useSwipeBack.
-    <div ref={surface} className="relative h-full overflow-hidden">
+    <div ref={surface} data-pane-surface className="relative h-full overflow-hidden">
       {/* Note routes render through the pane's warm notes, so a tab shown
           again is not rebuilt; every other route renders here. */}
-      <RevealedWarmNoteContext value={swiping ? backNotePath : null}>
-        {warmNotes}
-      </RevealedWarmNoteContext>
-      {swiping && drawBack && backRoute !== null && backRoute.kind !== 'note' ? (
-        <div aria-hidden inert className="absolute inset-0">
-          <RouterAt route={backRoute}>
-            <Suspense fallback={null}>
-              <RouteView />
-            </Suspense>
-          </RouterAt>
-        </div>
+      {warmNotes}
+      {notePath === null ? (
+        <PaneErrorBoundary
+          resetKey={JSON.stringify(route)}
+          surface={route.kind}
+          path={'path' in route ? route.path : null}
+        >
+          <Suspense fallback={<PageLoading className="h-full" />}>
+            <RouteView />
+          </Suspense>
+        </PaneErrorBoundary>
       ) : null}
-      {page}
     </div>
   )
 }

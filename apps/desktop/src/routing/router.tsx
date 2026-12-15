@@ -200,17 +200,6 @@ export function RouterFreeze({ frozen, children }: RouterFreezeProps): ReactElem
   return <RouterContext value={frozen ? captured : live}>{children}</RouterContext>
 }
 
-/**
- * Draw a subtree as if the router stood on `route`, pinned like
- * {@link RouterFreeze}: the screen a Mac back-swipe reveals is the one Back
- * lands on, live, before the router has moved there.
- */
-export function RouterAt({ route, children }: { route: Route; children: ReactNode }): ReactElement {
-  const live = useRouter()
-  const [pinned] = useState(() => ({ ...live, route }))
-  return <RouterContext value={pinned}>{children}</RouterContext>
-}
-
 interface RouterBeneathProps {
   /** Routes drawn over the workspace (Settings) rather than inside it. */
   covers: (route: Route) => boolean

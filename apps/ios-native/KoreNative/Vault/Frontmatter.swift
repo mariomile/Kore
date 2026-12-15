@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 
 /// A frontmatter value as Kore's YAML writer lays it out: a string, a number,
 /// a boolean or a list of strings.
@@ -143,7 +142,7 @@ extension NoteText {
 // MARK: Tag schemas
 
 /// A property a tag declares (`properties:` on its definition note, read from
-/// the index's `tag_types`).
+/// its file).
 struct SchemaProperty: Sendable, Hashable {
     let name: String
     let key: String
@@ -159,45 +158,4 @@ struct TagSchema: Sendable, Equatable {
     let tag: String
     let icon: String?
     let properties: [SchemaProperty]
-}
-
-extension Vault {
-    /// The schemas of the typed tags among `tags`, in order. A sub-tag with no
-    /// definition of its own inherits its nearest defined ancestor's, as core
-    /// does. Empty when the vault has no index.
-    func tagSchemas(for tags: [String]) -> [TagSchema] {
-        guard !tags.isEmpty, let db = openIndex() else { return [] }
-        defer { sqlite3_close(db) }
-        func fold(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
-        func decode(_ json: String, tag: String) -> TagSchema? {
-            guard let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return nil }
-            let props = (object["properties"] as? [[String: Any]] ?? []).compactMap { raw -> SchemaProperty? in
-                guard let key = raw["key"] as? String, let type = raw["type"] as? String else { return nil }
-                return SchemaProperty(name: raw["name"] as? String ?? key, key: key, type: type, options: raw["options"] as? [String] ?? [], target: raw["target"] as? String,
-                                      colors: (raw["colors"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String })
-            }
-            return TagSchema(tag: tag, icon: object["icon"] as? String, properties: props)
-        }
-        func lookup(_ key: String) -> String? {
-            var stmt: OpaquePointer?
-            var sql = "SELECT COALESCE(resolved_json, schema_json) FROM tag_types WHERE tag_key = ?1"
-            if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) != SQLITE_OK {
-                sqlite3_finalize(stmt)
-                // An older index has no resolved column.
-                sql = "SELECT schema_json FROM tag_types WHERE tag_key = ?1"
-                guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { sqlite3_finalize(stmt); return nil }
-            }
-            defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_text(stmt, 1, key, -1, Self.transient)
-            return sqlite3_step(stmt) == SQLITE_ROW ? Self.text(stmt, 0) : nil
-        }
-        return tags.compactMap { tag in
-            var key = fold(tag)
-            while true {
-                if let json = lookup(key) { return decode(json, tag: tag) }
-                guard let slash = key.lastIndex(of: "/") else { return nil }
-                key = String(key[..<slash])
-            }
-        }
-    }
 }

@@ -33,21 +33,16 @@ enum NoteTemplates {
         static let weekly = "templates/weekly.md"
 
         static func load(root: URL) -> Layout {
+            let obsidian = ObsidianSettings(root: root)
+            func clean(_ value: String?) -> String? {
+                let text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : text
+            }
             var layout = Layout()
-            func json(_ name: String) -> [String: Any] {
-                (try? Data(contentsOf: root.appendingPathComponent(".obsidian/" + name)))
-                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            }
-            func clean(_ value: Any?) -> String? {
-                let s = ((value as? String) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-                return s.isEmpty ? nil : s
-            }
-            let templates = json("templates.json")
-            if let folder = clean(templates["folder"]) { layout.folder = folder }
-            else if let folder = clean(json("plugins/templater-obsidian/data.json")["templates_folder"]) { layout.folder = folder }
-            layout.dateFormat = clean(templates["dateFormat"])
-            layout.timeFormat = clean(templates["timeFormat"])
-            if let template = clean(json("daily-notes.json")["template"]) {
+            layout.folder = obsidian.templates ?? layout.folder
+            layout.dateFormat = clean(obsidian.dateFormat)
+            layout.timeFormat = clean(obsidian.timeFormat)
+            if let template = DailyLayout.normalize(obsidian.daily?.template ?? ""), !template.isEmpty {
                 layout.dailyTemplate = template.hasSuffix(".md") ? template : template + ".md"
             }
             return layout

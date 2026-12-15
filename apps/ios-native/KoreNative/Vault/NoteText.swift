@@ -1,8 +1,7 @@
 import Foundation
 
-/// The small slice of Kore's note policy the list needs, mirroring
-/// crates/note-policy (frontmatter split, `title:` field, first H1) and the TS
-/// list preview. A real port would call those crates through UniFFI instead.
+/// A note as the list shows it, and small edits to its frontmatter. What a
+/// note means is read in one place, `Index/IndexedNote.swift`.
 enum NoteText {
     struct Summary {
         let title: String
@@ -13,36 +12,25 @@ enum NoteText {
         var heading: String? = nil
     }
 
-    /// A note's row from its first lines. With `naming` (and the note's
-    /// `path`), a vault that names files after titles names the note by its
-    /// file when its H1 says something else (#872).
-    static func summarize(_ text: String, fileName: String, path: String? = nil, naming: NoteNaming? = nil) -> Summary {
-        let (frontmatter, body) = splitFrontmatter(text)
-        let fmTitle = frontmatter.flatMap(frontmatterTitle)
-        var title = fmTitle
-        var heading: String?
-        var preview = ""
-        var inFence = false
-        for rawLine in body.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") { inFence.toggle(); continue }
-            if inFence || line.isEmpty { continue }
-            if heading == nil, line.hasPrefix("# ") {
-                let h1 = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
-                if !h1.isEmpty {
-                    heading = h1
-                    if title == nil, !(naming.map { $0.fileNameNamesNote(heading: h1, frontmatterTitle: fmTitle, path: path ?? fileName + ".md") } ?? false) { title = h1 }
-                    continue
-                }
-            }
-            if line.hasPrefix("#") { continue }
-            if preview.isEmpty {
-                preview = plain(line)
-            }
-            if heading != nil, !preview.isEmpty { break }
-        }
-        return Summary(title: title ?? fileName, preview: String(preview.prefix(160)), pinned: frontmatter.map(isPinned) ?? false, aliases: frontmatter.map { aliases($0, text) } ?? [], heading: heading)
+    /// A note's row, read as the index reads it: its title wherever the
+    /// heading stands, and the first words under it.
+    static func summarize(_ text: String, path: String, naming: NoteNaming = .standard) -> Summary {
+        let note = IndexedNote(path: path, source: text, layout: NoteLayout(daily: naming.daily, templates: "templates", byFileName: naming.byFileName))
+        return Summary(title: note.title, preview: note.preview, pinned: note.frontmatter.pin.isPinned, aliases: note.aliases, heading: note.heading)
     }
+
+    /// A row from the first 4 KB when they name the note, else from all of it.
+    static func summarize(head: String, path: String, naming: NoteNaming, whole: () -> String) -> Summary {
+        guard head.utf8.count >= headLength - 4 else { return summarize(head, path: path, naming: naming) }
+        // Up to the last full line, so a cut never ends a construct early.
+        let lines = String(head[..<(head.utf8.lastIndex(of: 10) ?? head.endIndex)])
+        let isCut = head.utf8.starts(with: "---".utf8) && NoteFrontmatter.split(lines) == nil
+        let found = isCut ? nil : summarize(lines, path: path, naming: naming)
+        guard let found, found.heading != nil || NoteFrontmatter(lines).title != nil else { return summarize(whole(), path: path, naming: naming) }
+        return found
+    }
+
+    static let headLength = 4096
 
     /// The note's title line: its first line after the frontmatter, when
     /// that line is a `# ` heading (Kore's `titleLineText`).
@@ -56,45 +44,15 @@ enum NoteText {
         return heading.isEmpty ? nil : heading
     }
 
-    /// `---\n...\n---\n` at the very top, as frontmatter.ts splits it.
+    /// The YAML between the `---` lines at the very top, and the body after them.
     static func splitFrontmatter(_ text: String) -> (String?, Substring) {
-        guard text.hasPrefix("---\n") || text.hasPrefix("---\r\n") else { return (nil, Substring(text)) }
-        let afterOpen = text.index(text.startIndex, offsetBy: text.hasPrefix("---\r\n") ? 5 : 4)
-        guard let close = text.range(of: "\n---", range: afterOpen..<text.endIndex) else { return (nil, Substring(text)) }
-        let yaml = String(text[afterOpen..<close.lowerBound])
-        var bodyStart = close.upperBound
-        if let newline = text[bodyStart...].firstIndex(of: "\n") { bodyStart = text.index(after: newline) } else { bodyStart = text.endIndex }
-        return (yaml, text[bodyStart...])
-    }
-
-    /// `pinned: true` (or a number: a pinned order) pins, as model.ts reads it.
-    private static func isPinned(_ yaml: String) -> Bool {
-        for line in yaml.split(separator: "\n") where line.hasPrefix("pinned:") {
-            let value = line.dropFirst(7).trimmingCharacters(in: .whitespaces).lowercased()
-            return ["true", "yes", "on", "1"].contains(value) || (Double(value).map { $0.isFinite && $0 != 0 } ?? false)
-        }
-        return false
-    }
-
-    /// The other names a note answers to in `[[links]]`: `aliases:` (or
-    /// `alias:`), a list or a comma string, as Obsidian and Kore read it.
-    private static func aliases(_ yaml: String, _ text: String) -> [String] {
-        guard yaml.contains("alias") else { return [] }
-        return NoteProperty.parse(text).first { ["aliases", "alias"].contains($0.key.lowercased()) }?.value
-            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? []
+        guard let (yaml, body) = NoteFrontmatter.split(text) else { return (nil, Substring(text)) }
+        return (String(text[yaml]), text[body...])
     }
 
     /// `private: true` in the frontmatter: the note never leaves the device,
     /// so only the on-device model may read it (Kore's chat rule).
-    static func isPrivate(_ text: String) -> Bool {
-        // CRLF files split into "\r\n" graphemes: normalise first.
-        guard let yaml = splitFrontmatter(text.replacingOccurrences(of: "\r\n", with: "\n")).0 else { return false }
-        for line in yaml.split(separator: "\n") where line.lowercased().hasPrefix("private:") {
-            let value = line.dropFirst(8).trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))).lowercased()
-            return ["true", "yes", "on", "1"].contains(value)
-        }
-        return false
-    }
+    static func isPrivate(_ text: String) -> Bool { NoteFrontmatter(text).isPrivate }
 
     /// Sets `key: value` in the frontmatter (nil removes it), keeping every
     /// other line exactly as written. A note without frontmatter gets one;
@@ -165,16 +123,6 @@ enum NoteText {
         return result == text ? nil : result
     }
 
-    private static func frontmatterTitle(_ yaml: String) -> String? {
-        for line in yaml.split(separator: "\n") where line.hasPrefix("title:") {
-            let value = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            return value.isEmpty ? nil : value
-        }
-        return nil
-    }
-
-    /// Strips the Markdown a list row should not show.
     /// The note's prose as one plain run, for the Today widget's latest
     /// lines: no frontmatter, headings, code or task lines (those are the
     /// widget's task rows), at most `limit` characters (core daily-widget.ts).

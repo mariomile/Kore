@@ -57,6 +57,8 @@ struct SettingsSheet: View {
     }
 
     static let pageKey = "kore.mac.settingsPage"
+    /// The app's look revision: a change redraws the page, in place.
+    var look = 0
 
     @Environment(MacSession.self) private var session
     @AppStorage(SettingsSheet.pageKey) private var stored = Page.sync.rawValue
@@ -91,28 +93,43 @@ struct SettingsSheet: View {
     }
 
     private var card: some View {
+        // A look change repaints the card's chrome in place (`look` keys only
+        // the parts that colour it), so the scroll and the card itself stay.
         HStack(spacing: 0) {
-            navigator
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: MacTokens.space2) {
-                        Text(page.title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
+            navigator.id(look)
+            VStack(spacing: 0) {
+                // The page's title once, on a bar that stays put while the page
+                // scrolls under it, the close button at its end.
+                HStack(spacing: MacTokens.space3) {
+                    Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                    Spacer(minLength: 0)
+                    StripButton(icon: "Close", help: "Close  esc") { close() }
+                }
+                .padding(.leading, MacTokens.pageGutter + MacTokens.space4)
+                .padding(.trailing, MacTokens.space3)
+                .frame(height: 52)
+                .id(look)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
                         Text(page.detail).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
                             .frame(maxWidth: 576, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, MacTokens.space6)
+                        VStack(alignment: .leading, spacing: 0) { content }
+                            .environment(\.settingsPageTitle, page.title)
+                            .id("\(page.rawValue)#\(look)")
                     }
-                    .padding(.bottom, MacTokens.space8)
-                    content.id(page)
+                    .frame(maxWidth: 672, alignment: .leading)
+                    .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
+                    .padding(.top, MacTokens.space1)
+                    .padding(.bottom, MacTokens.pageGutter)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 672, alignment: .leading)
-                .padding(.horizontal, MacTokens.pageGutter + MacTokens.space4)
-                .padding(.vertical, MacTokens.pageGutter)
-                .frame(maxWidth: .infinity)
+                .scrollIndicators(.automatic)
             }
-            .scrollIndicators(.automatic)
-            .background(MacTokens.surface)
+            .background { MacTokens.surface.id(look) }
         }
-        .background(MacTokens.surfaceApp)
+        .background { MacTokens.surfaceApp.id(look) }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.16), lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 28, y: 12)
@@ -130,18 +147,10 @@ struct SettingsSheet: View {
 
     private var navigator: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Settings").font(MacTokens.headline).foregroundStyle(MacTokens.text)
-                Spacer()
-                Button { close() } label: {
-                    KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted)
-                        .frame(width: 24, height: 24).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help("Close  esc")
-            }
-            .padding(.leading, 10)
-            .padding(.bottom, MacTokens.space5)
+            Text("Settings").font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
+                .padding(.leading, MacTokens.space2)
+                .frame(height: 52)
+                .padding(.bottom, MacTokens.space2)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Page.allCases) { entry in
                     if entry.breaks { Color.clear.frame(height: MacTokens.space3) }
@@ -151,7 +160,7 @@ struct SettingsSheet: View {
             Spacer()
         }
         .padding(.horizontal, MacTokens.space3)
-        .padding(.vertical, MacTokens.space5)
+        .padding(.bottom, MacTokens.space5)
         .frame(width: 224)
         .background(MacTokens.surfaceApp)
     }
@@ -204,6 +213,12 @@ struct SettingsSheet: View {
 
 // MARK: Building blocks (Tauri's settings/section.tsx, field.tsx, switch-field.tsx)
 
+extension EnvironmentValues {
+    /// The open Settings page's title: a section of the same name drops its
+    /// header, so a one-section page never says its name twice.
+    @Entry var settingsPageTitle = ""
+}
+
 /// One section of a page: its folding header over a sunken card.
 struct SettingsSection<Content: View>: View {
     let title: String
@@ -215,8 +230,11 @@ struct SettingsSection<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.settingsPageTitle) private var pageTitle
+
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
+            if title != pageTitle {
             Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(title).font(MacTokens.font(13, .semibold)).foregroundStyle(MacTokens.text)
@@ -227,7 +245,8 @@ struct SettingsSection<Content: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if open {
+            }
+            if open || title == pageTitle {
                 VStack(alignment: .leading, spacing: 0) { content }
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -448,12 +467,12 @@ struct OptionCards<Option: Identifiable & RawRepresentable>: View where Option.R
                             .frame(height: 34)
                     }
                 }
-                .foregroundStyle(lit ? MacTokens.accentSoftText : MacTokens.textSecondary)
+                .foregroundStyle(lit ? MacTokens.text : MacTokens.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(lit ? MacTokens.accentSoft : hovering ? MacTokens.surfaceHover : MacTokens.surface))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(lit ? MacTokens.accent.opacity(0.7) : MacTokens.textMuted.opacity(0.18), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(hovering && !lit ? MacTokens.surfaceHover : MacTokens.surface))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(lit ? MacTokens.accent : MacTokens.text.opacity(0.08), lineWidth: lit ? 1.5 : 1))
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)

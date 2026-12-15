@@ -7,7 +7,13 @@ import WidgetKit
 @MainActor
 @Observable
 final class VaultStore {
-    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil } }
+    private(set) var notes: [NoteSummary] = [] { didSet { typeCounts = nil; notesVersion &+= 1 } }
+    /// Bumped on every change to `notes`: lists derived from it (a sorted,
+    /// filtered page) key their cache on this instead of redoing the work
+    /// on every draw.
+    private(set) var notesVersion = 0
+    /// Bumped on every change to `tasks` or `completedTasks`, for the same caches.
+    private(set) var tasksVersion = 0
     private(set) var loaded = false
     /// How far the first read of the vault is, while there is one (Tauri #975).
     private(set) var firstRead: FirstReadProgress?
@@ -157,7 +163,7 @@ final class VaultStore {
     // MARK: Tasks
 
     /// Open tasks across the vault; nil until the first load.
-    private(set) var tasks: [TaskItem]?
+    private(set) var tasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
     /// The last task scan threw: Tasks says so and offers Try again.
     private(set) var tasksFailed = false
 
@@ -202,7 +208,7 @@ final class VaultStore {
     }
 
     /// Ticked tasks for the Done view; nil until first asked for.
-    private(set) var completedTasks: [TaskItem]?
+    private(set) var completedTasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
 
     func loadCompletedTasks() async {
         let vault = self.vault

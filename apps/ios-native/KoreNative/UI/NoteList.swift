@@ -37,6 +37,7 @@ struct NoteListScreen: View {
     @AppStorage("kore.allNotes.layout") private var layout = Layout.list
     @AppStorage("kore.allNotes.sort") private var sort = Sort.updatedDesc
     @State private var query = ""
+    @State private var shownOnce = Once<ShownKey, [NoteSummary]>()
     /// The first read's count shows under a miss only while the keyboard hides its pill.
     @State private var keyboard = KeyboardWatch()
     /// The home is on screen (search, Pinned, All notes).
@@ -1099,7 +1100,28 @@ struct NoteListScreen: View {
         ParsedSearchQuery.pendingTag(in: query)?.rest ?? query
     }
 
+    /// What `listed` reads.
+    private struct ShownKey: Equatable {
+        let notes: Int, found: [NoteSummary]?, searching: Bool
+        let folder: String?, below: Bool, show: Show
+        let types: [String: [String]]?, known: [NoteType]?
+        let tagged, withProperty, linked, linkedFrom: Set<String>?
+        let updated: UpdatedRange?, sort: Sort, opens: [String: Date]?
+    }
+
     private var shown: [NoteSummary] {
+        let show = show ?? defaultShow
+        let byType = switch show { case .noType, .type: true; default: false }
+        let key = ShownKey(
+            notes: store.notesVersion, found: searching ? store.searchResults : nil, searching: searching,
+            folder: folder, below: includeSubfolders.wrappedValue, show: show,
+            types: byType ? store.noteTags : nil, known: byType ? store.types : nil,
+            tagged: tagged, withProperty: withProperty, linked: linked, linkedFrom: linkedFrom,
+            updated: updated, sort: sort, opens: sort.field == .opened ? store.opens : nil)
+        return shownOnce(key) { listed }
+    }
+
+    private var listed: [NoteSummary] {
         var notes = searching ? (store.searchResults ?? []) : store.notes
         // A folder page lists its own notes, and its subfolders' only when
         // its settings say so; search looks through the folder and below.

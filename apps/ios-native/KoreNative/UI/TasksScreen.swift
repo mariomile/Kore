@@ -34,6 +34,13 @@ struct TasksScreen: View, Equatable {
     @AppStorage("kore.tasks.view") private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     @State private var counts: [TaskView: Int] = [:]
+    /// What the groups on screen are worked out from.
+    private struct ShownKey: Equatable {
+        let tasks, notes, revision: Int, typed: String, view: TaskView, filters: TaskFilters
+        let ticked: [String: TaskItem], above: [String: String?], hidden: Set<String>, order: [String: Int]
+        let projects: TaskProjects, day: Date
+    }
+    @State private var shownOnce = Once<ShownKey, [TaskGroup]>()
     /// Folder notes and the projects task lines link, for the Projects view.
     @State private var projects = TaskProjects.none
     @State private var showFilters = false
@@ -47,8 +54,12 @@ struct TasksScreen: View, Equatable {
 
     var body: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
-        let tasks = rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) }
-        let shown = groups(of: tasks)
+        let key = ShownKey(
+            tasks: store.tasksVersion, notes: store.notesVersion, revision: store.revision, typed: typed, view: view, filters: filters,
+            ticked: ticked, above: above, hidden: hidden, order: order, projects: projects, day: Calendar.current.startOfDay(for: .now))
+        let shown = shownOnce(key) {
+            groups(of: rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) })
+        }
         List {
             ForEach(shown) { group in
                 Section {

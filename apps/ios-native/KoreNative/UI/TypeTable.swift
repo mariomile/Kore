@@ -174,6 +174,7 @@ struct TypeTable: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.colorScheme) private var scheme
     @State private var loaded = false
+    @State private var keptOnce = Once<TypeRowsKey, TypeRows>()
     @State private var values: [String: [String: FrontmatterValue]] = [:]
     /// How far the fields have scrolled sideways: the header follows it.
     @State private var scrollX: CGFloat = 0
@@ -210,10 +211,8 @@ struct TypeTable: View {
 
     var body: some View {
         let properties = type.properties
-        let notes = source?.notes ?? store.notes(ofType: type.key)
-        let typed = notes.map { TypeRow(note: $0, values: values[$0.path] ?? [:]) }
-        let kept = source != nil ? typed : TypeLens.sort(TypeLens.filter(typed, lens.filters, match: lens.match, properties: properties), lens.sorts, properties: properties)
-        let found = TypeLens.search(kept, query, properties: properties)
+        let typeRows = keptOnce(TypeRowsKey(type: type, lens: lens, values: values, source: source, store: store)) { TypeLens.kept(type: type, lens: lens, values: values, source: source, store: store) }
+        let found = TypeLens.search(typeRows.kept, query, properties: properties)
         let words = TypeSearch.words(query)
         Group {
             if found.isEmpty && !loaded && !lens.filters.isEmpty {
@@ -238,8 +237,8 @@ struct TypeTable: View {
                 table(groups(found), notes: found.map(\.note))
             }
         }
-        .task(id: notes.map(\.path) + [String(store.revision), String(source?.revision ?? 0)]) {
-            let vault = store.vault, paths = notes.map(\.path)
+        .task(id: typeRows.paths + [String(store.revision), String(source?.revision ?? 0)]) {
+            let vault = store.vault, paths = typeRows.paths
             values = TypeSource.merged(await Task.detached(priority: .userInitiated) { vault.frontmatter(of: paths) }.value, source)
             loaded = true
         }

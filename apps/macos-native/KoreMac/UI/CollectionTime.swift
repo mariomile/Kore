@@ -160,7 +160,7 @@ struct CollectionTimeline: View {
                     .buttonStyle(.plain)
                 }
                 Spacer(minLength: 0)
-                Button { withAnimation(MacTokens.swift) { position.scrollTo(x: max(0, todayX - viewport / 4)) } } label: {
+                Button { withAnimation(MacTokens.smooth) { position.scrollTo(x: max(0, todayX - viewport / 4)) } } label: {
                     Text("Today").font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                         .padding(.horizontal, MacTokens.space3).frame(height: 28)
                         .background(Capsule().fill(MacTokens.surfaceHover))

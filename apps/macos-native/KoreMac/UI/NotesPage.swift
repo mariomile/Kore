@@ -710,7 +710,7 @@ struct LayoutToggle: View {
     }
 
     private func option(_ value: String, icon: String, help: String) -> some View {
-        Button { withAnimation(MacTokens.swift) { layout = value } } label: {
+        Button { withAnimation(MacTokens.snappy) { layout = value } } label: {
             KoreIcon(name: icon, size: 14)
                 .foregroundStyle(layout == value ? MacTokens.text : MacTokens.textMuted)
                 .frame(width: 26, height: 24)

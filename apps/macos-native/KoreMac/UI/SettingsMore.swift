@@ -19,7 +19,7 @@ struct ConnectedAppsSettings: View {
         if let open {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
                 SettingsButton(title: "Connected apps", icon: "ChevronLeft", kind: .link) {
-                    withAnimation(MacTokens.swift) { self.open = nil }
+                    withAnimation(MacTokens.smooth) { self.open = nil }
                 }
                 switch open {
                 case .connector(let id): ConnectorDetail(id: id)
@@ -41,7 +41,7 @@ struct ConnectedAppsSettings: View {
         }
     }
 
-    private func show(_ card: Card) { withAnimation(MacTokens.swift) { open = card } }
+    private func show(_ card: Card) { withAnimation(MacTokens.smooth) { open = card } }
 
     private func status(_ id: ConnectorID) -> String {
         guard sync.connected.contains(id) else { return "Not connected" }
@@ -91,7 +91,7 @@ struct ConnectedAppsSettings: View {
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
-            .onHover { on in withAnimation(MacTokens.swift) { hovering = on } }
+            .onHover { on in withAnimation(MacTokens.fade) { hovering = on } }
         }
     }
 }

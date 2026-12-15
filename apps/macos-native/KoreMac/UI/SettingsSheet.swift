@@ -85,7 +85,7 @@ struct SettingsSheet: View {
             }
         }
         .ignoresSafeArea()
-        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
+        .onAppear { withAnimation(MacTokens.smooth) { shown = true } }
         .background {
             // Escape puts Settings away wherever the focus is.
             Button("Close Settings") { close() }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
@@ -179,7 +179,7 @@ struct SettingsSheet: View {
     }
 
     private func close() {
-        withAnimation(MacTokens.swift) { session.showsSettings = false }
+        withAnimation(MacTokens.smooth) { session.showsSettings = false }
     }
 
     private struct PageRow: View {
@@ -235,7 +235,7 @@ struct SettingsSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
             if title != pageTitle {
-            Button { withAnimation(MacTokens.swift) { open.toggle() } } label: {
+            Button { withAnimation(MacTokens.snappy) { open.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(title).font(MacTokens.font(13, .semibold)).foregroundStyle(MacTokens.text)
                     KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
@@ -478,7 +478,7 @@ struct OptionCards<Option: Identifiable & RawRepresentable>: View where Option.R
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
-            .animation(MacTokens.swift, value: lit)
+            .animation(MacTokens.snappy, value: lit)
         }
     }
 }

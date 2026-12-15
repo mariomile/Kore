@@ -52,7 +52,7 @@ struct FolderCard: View {
         }
         .buttonStyle(KorePress(scale: 0.985))
         .onHover { hovering = $0 }
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.2), value: hovering)
+        .animation(MacTokens.snappy, value: hovering)
         .accessibilityLabel("\((folder as NSString).lastPathComponent), \(countLabel)")
         .contextMenu { Button("Open in New Tab") { session.newTab(.folder(folder)) } }
     }

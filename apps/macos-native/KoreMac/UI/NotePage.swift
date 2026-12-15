@@ -49,7 +49,7 @@ struct NotePage: View {
                     ClashBanner { handle.resolveClash($0) }
                 }
             }
-            .animation(MacTokens.swift, value: NoteClashes.shared.open.contains(path))
+            .animation(MacTokens.snappy, value: NoteClashes.shared.open.contains(path))
             // Handoff: the iPhone's Kore Native offers this note in its app
             // switcher (type and key agreed with the iPhone app).
             .userActivity(Handoff.noteType) { activity in
@@ -386,7 +386,7 @@ struct IncomingBacklinks: View {
             Color.clear.frame(height: 1)
         } else {
             VStack(alignment: .leading, spacing: MacTokens.space4) {
-                Button { withAnimation(MacTokens.swift) { session.backlinksOpen.toggle() } } label: {
+                Button { withAnimation(MacTokens.snappy) { session.backlinksOpen.toggle() } } label: {
                     HStack(spacing: MacTokens.space2) {
                         KoreIcon(name: "ChevronDown", size: 12)
                             .rotationEffect(.degrees(open ? 0 : -90))

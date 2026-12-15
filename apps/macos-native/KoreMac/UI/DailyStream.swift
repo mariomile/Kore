@@ -47,7 +47,7 @@ struct DailyStream: View {
                 DispatchQueue.main.async { reader.scrollTo(target, anchor: .top) }
             }
             .onChange(of: day) { _, next in
-                withAnimation(MacTokens.swift) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
+                withAnimation(MacTokens.smooth) { reader.scrollTo(Calendar.current.startOfDay(for: next), anchor: .top) }
             }
         }
         .overlay(alignment: .topTrailing) {

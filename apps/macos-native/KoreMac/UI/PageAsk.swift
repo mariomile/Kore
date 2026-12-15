@@ -60,7 +60,7 @@ struct AskComposer: View {
     var body: some View {
         Button {
             subject.start(session.chat)
-            withAnimation(MacTokens.swift) { session.askingOn = subject.key }
+            withAnimation(MacTokens.smooth) { session.askingOn = subject.key }
         } label: {
             HStack(spacing: 10) {
                 KoreIcon(name: "Sparkles", size: 16).foregroundStyle(MacTokens.accent)
@@ -92,7 +92,7 @@ struct PageAskPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: MacTokens.space2) {
                 RoundIconButton(icon: "ChevronLeft", help: "Back to details") {
-                    withAnimation(MacTokens.swift) { session.askingOn = nil }
+                    withAnimation(MacTokens.smooth) { session.askingOn = nil }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ask about this \(subject.noun)")

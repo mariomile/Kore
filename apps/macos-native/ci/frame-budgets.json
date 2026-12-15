@@ -1,0 +1,4 @@
+{
+  "note": "Ceilings for the medians of native-perf.json, in ms, checked by ci/frame-gate.mjs. turn.* is the longest main-thread run-loop turn while an action settles; the goal is 8.3 (one frame at 120 Hz). Lower a ceiling when a change makes Kore faster; never raise one.",
+  "budgets": {}
+}

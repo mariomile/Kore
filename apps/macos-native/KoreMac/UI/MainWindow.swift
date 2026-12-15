@@ -82,13 +82,13 @@ struct MainWindow: View {
                     .transition(.opacity)
             }
         }
-        .animation(MacTokens.swift, value: session.showsQuickOpen)
+        .animation(MacTokens.smooth, value: session.showsQuickOpen)
         .overlay {
             if let dialog = session.dialog {
                 KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)
             }
         }
-        .animation(MacTokens.swift, value: session.dialog?.id)
+        .animation(MacTokens.smooth, value: session.dialog?.id)
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
@@ -328,7 +328,7 @@ private struct ResizeHandle: View {
                     }
                     .onEnded { _ in start = nil }
             )
-            .onTapGesture(count: 2) { withAnimation(MacTokens.swift) { width = fallback } }
+            .onTapGesture(count: 2) { withAnimation(MacTokens.snappy) { width = fallback } }
             .accessibilityLabel("Resize")
     }
 

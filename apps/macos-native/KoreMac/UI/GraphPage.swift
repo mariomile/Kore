@@ -135,7 +135,7 @@ struct GraphPage: View {
             .onContinuousHover { phase in
                 if case .active(let at) = phase { hovered = paint.hit(at, points: points, view: view) } else { hovered = nil }
             }
-            .onTapGesture(count: 2) { withAnimation(MacTokens.swift) { view.touched = false; view.fit(points, in: size) } }
+            .onTapGesture(count: 2) { withAnimation(MacTokens.smooth) { view.touched = false; view.fit(points, in: size) } }
             .onTapGesture { at in
                 if let i = paint.hit(at, points: points, view: view) { session.go(.note(map.nodes[i].path)) }
             }
@@ -166,7 +166,7 @@ struct GraphPage: View {
             })
             .overlay(alignment: .bottomTrailing) {
                 RoundIconButton(icon: "Locate", help: "Fit the whole map  double-click") {
-                    withAnimation(MacTokens.swift) { view.touched = false; view.fit(points, in: size) }
+                    withAnimation(MacTokens.smooth) { view.touched = false; view.fit(points, in: size) }
                 }
                 .padding(MacTokens.space4)
             }

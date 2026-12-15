@@ -24,8 +24,8 @@ struct TabStrip: View {
                     StripButton(icon: "Plus", help: "New tab  ⇧⌘T") { session.newTab() }
                 }
                 .padding(.horizontal, MacTokens.space1)
-                .animation(MacTokens.swift, value: session.active)
-                .animation(MacTokens.swift, value: session.tabs.map(\.id))
+                .animation(MacTokens.snappy, value: session.active)
+                .animation(MacTokens.snappy, value: session.tabs.map(\.id))
             }
             .scrollIndicators(.never)
             Spacer(minLength: 0)

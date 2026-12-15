@@ -26,7 +26,7 @@ struct CanvasesPage: View {
                 }
                 let archived = entries.filter(\.archived)
                 if !archived.isEmpty {
-                    Button { withAnimation(MacTokens.swift) { showsArchived.toggle() } } label: {
+                    Button { withAnimation(MacTokens.snappy) { showsArchived.toggle() } } label: {
                         HStack(spacing: MacTokens.space2) {
                             KoreIcon(name: showsArchived ? "ChevronDown" : "ChevronRight", size: 14)
                             Text("Archived").font(MacTokens.row)
@@ -99,7 +99,7 @@ private struct NewCanvasCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(MacTokens.swift, value: hovering)
+        .animation(MacTokens.snappy, value: hovering)
     }
 }
 

@@ -126,7 +126,7 @@ struct MonthOverlay: View {
                     .transition(.scale(scale: 1.12).combined(with: .opacity))
             }
         }
-        .animation(MacTokens.swift, value: session.showsMonth)
+        .animation(MacTokens.smooth, value: session.showsMonth)
     }
 }
 

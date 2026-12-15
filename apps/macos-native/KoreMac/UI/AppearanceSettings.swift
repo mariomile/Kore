@@ -127,7 +127,7 @@ private struct AccentGrid: View {
             .help(accent.label)
             .accessibilityLabel(accent.label)
             .accessibilityAddTraits(lit ? .isSelected : [])
-            .animation(MacTokens.swift, value: lit)
+            .animation(MacTokens.snappy, value: lit)
         }
     }
 }

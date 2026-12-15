@@ -162,7 +162,7 @@ private struct QuickEntryView: View {
         .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.textMuted.opacity(0.18)))
         .koreGlass(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous), tint: MacTokens.surface.opacity(0.6), interactive: false)
         .padding(6)
-        .animation(MacTokens.swift, value: asTask)
+        .animation(MacTokens.snappy, value: asTask)
         .onAppear { focused = true }
     }
 

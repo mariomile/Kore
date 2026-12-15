@@ -19,7 +19,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
         HStack(spacing: 2) {
             ForEach(options) { option in
                 Segment(title: label(option), lit: option.rawValue == selected, thumb: thumb) {
-                    withAnimation(MacTokens.swift) { selected = option.rawValue }
+                    withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
         }
@@ -155,7 +155,7 @@ struct PreviewCard<Preview: View>: View {
         .onHover { hovering = $0 }
         .accessibilityLabel(label)
         .accessibilityAddTraits(lit ? .isSelected : [])
-        .animation(MacTokens.swift, value: lit)
+        .animation(MacTokens.snappy, value: lit)
     }
 }
 

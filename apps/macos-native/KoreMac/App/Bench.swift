@@ -106,6 +106,7 @@ struct Bench {
         await typing(huge, keystroke: "hugeNoteKeystroke", save: nil)
         await noteScroll(huge)
         await listScroll()
+        await actions()
         // After the numbers (a sample pauses the app): where the main
         // thread's time goes after a save and in the list scroll.
         await profile(long)
@@ -217,6 +218,69 @@ struct Bench {
         let scrolls = Self.all(NSScrollView.self, in: window.contentView).filter { !($0.documentView is NSTextView) && !$0.isHiddenOrHasHiddenAncestor }
         guard let scroll = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
         await scrollPasses(scroll, metric: "listScrollFrame", step: 400, turn: false)
+    }
+
+    /// The key actions Mario feels, each five times: the time from asking to
+    /// the drawn frame (`action.<name>`), and the longest main-thread turn
+    /// while it settles, its animation included (`turn.<name>`). A turn over
+    /// 8.3 ms is a frame missed at 120 Hz. ci/frame-budgets.json holds the
+    /// ceilings, which only ever go down.
+    private mutating func actions() async {
+        session.go(.today); await settle()
+        let accent = UserDefaults.standard.string(forKey: MacAppearance.accentKey)
+        let steps: [(String, () -> Void)] = [
+            ("sidebarClose", { session.showsSidebar = false }),
+            ("sidebarOpen", { session.showsSidebar = true }),
+            ("monthOpen", { session.showsMonth = true }),
+            ("monthClose", { session.showsMonth = false }),
+            ("pageAllNotes", { session.go(.allNotes) }),
+            ("pageDaily", { session.go(.today) }),
+            ("pageGraph", { session.go(.graph) }),
+            ("pageTasks", { session.go(.tasks) }),
+            ("pageBack", { session.go(.today) }),
+            ("settingsOpen", { session.showsSettings = true }),
+            ("settingsAccent", {
+                let next = UserDefaults.standard.string(forKey: MacAppearance.accentKey) == "teal" ? "indigo" : "teal"
+                UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
+                MacAppearance.changed()
+            }),
+            ("settingsClose", { session.showsSettings = false }),
+        ]
+        for _ in 0..<5 {
+            for (name, step) in steps {
+                let (ms, turn) = await measured(step)
+                record("action." + name, ms)
+                record("turn." + name, turn)
+            }
+        }
+        if let accent { UserDefaults.standard.set(accent, forKey: MacAppearance.accentKey) } else { UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey) }
+        MacAppearance.changed()
+        await settle()
+    }
+
+    /// `action` to its drawn frame, then the longest run-loop turn of the
+    /// main thread over the next 700 ms (a spring settles in 400).
+    private func measured(_ action: () -> Void) async -> (Double, Double) {
+        final class Turns { var start = 0.0; var worst = 0.0 }
+        let turns = Turns()
+        // Last of the before-waiting observers, so Core Animation's commit
+        // (layout and drawing of the turn) counts in the turn.
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in turns.start = CACurrentMediaTime() }
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+            if turns.start > 0 { turns.worst = max(turns.worst, CACurrentMediaTime() - turns.start) }
+        }
+        let t0 = CACurrentMediaTime()
+        turns.start = t0
+        CFRunLoopAddObserver(CFRunLoopGetMain(), wake, .commonModes)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), sleep, .commonModes)
+        action()
+        await nextFrame()
+        let ms = (CACurrentMediaTime() - t0) * 1000
+        try? await Task.sleep(for: .milliseconds(700))
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), wake, .commonModes)
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), sleep, .commonModes)
+        try? await Task.sleep(for: .milliseconds(300))
+        return (ms, turns.worst * 1000)
     }
 
     private mutating func scrollPasses(_ scroll: NSScrollView, metric: String, step: CGFloat, turn: Bool) async {

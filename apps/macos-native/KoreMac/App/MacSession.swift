@@ -28,6 +28,29 @@ enum MacRoute: Hashable {
     /// A read-only file from a coding agent's folder: its root id, its path.
     case library(String, String)
 
+    /// The signpost a visit to this page is measured under (ActionSignpost).
+    var signpost: String {
+        switch self {
+        case .today, .day: "open.daily"
+        case .allNotes: "open.allNotes"
+        case .tasks: "open.tasks"
+        case .graph: "open.graph"
+        case .chat: "open.chat"
+        case .note: "open.note"
+        case .folder: "open.folder"
+        case .type: "open.type"
+        case .tag: "open.tag"
+        case .canvases: "open.canvases"
+        case .canvas: "open.canvas"
+        case .memory: "open.memory"
+        case .insights: "open.insights"
+        case .trash: "open.trash"
+        case .base: "open.base"
+        case .file: "open.file"
+        case .library: "open.library"
+        }
+    }
+
     /// Today is a day like any other once it is not today any more.
     var isDaily: Bool {
         switch self {
@@ -89,7 +112,9 @@ final class MacSession {
     /// The open Kore dialog, drawn over the whole window (KoreDialog.swift).
     var dialog: KoreDialogItem?
     /// Settings, a card over the window as in Tauri (⌘,).
-    var showsSettings = false
+    var showsSettings = false {
+        didSet { if showsSettings != oldValue { ActionSignpost.begin(showsSettings ? "settingsOpen" : "settingsClose") } }
+    }
 
     /// Settings (the card over the window) on one page.
     func openSettings(_ page: SettingsSheet.Page) {
@@ -97,7 +122,9 @@ final class MacSession {
         showsSettings = true
     }
     /// Daily zoomed out to its month.
-    var showsMonth = false
+    var showsMonth = false {
+        didSet { if showsMonth != oldValue { ActionSignpost.begin(showsMonth ? "monthOpen" : "monthClose") } }
+    }
     /// The row picked on a notes table, read in the rail's preview.
     var previewPath: String?
     /// The page whose rail is a conversation about it (AskSubject.key).
@@ -124,7 +151,10 @@ final class MacSession {
     }
 
     var showsSidebar = UserDefaults.standard.object(forKey: "kore.mac.sidebar") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar") }
+        didSet {
+            UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar")
+            if showsSidebar != oldValue { ActionSignpost.begin(showsSidebar ? "sidebarOpen" : "sidebarClose") }
+        }
     }
 
     /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
@@ -250,6 +280,7 @@ final class MacSession {
 
     func go(_ next: MacRoute) {
         guard next != route else { return }
+        ActionSignpost.begin(next.signpost)
         tabs[active].visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
     }
@@ -264,6 +295,7 @@ final class MacSession {
 
     /// ⇧⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
+        ActionSignpost.begin("tabNew")
         tabs.insert(MacTab(route: route), at: active + 1)
         active += 1
     }
@@ -275,7 +307,7 @@ final class MacSession {
     }
 
     func select(_ tab: MacTab.ID) {
-        if let i = tabs.firstIndex(where: { $0.id == tab }) { active = i }
+        if let i = tabs.firstIndex(where: { $0.id == tab }), i != active { ActionSignpost.begin("tabSwitch"); active = i }
     }
 
     /// ⌘W: the last tab never closes, it goes back to Today.

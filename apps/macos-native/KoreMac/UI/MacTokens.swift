@@ -40,6 +40,12 @@ enum MacTokens {
 
     static func color(_ ink: Ink) -> Color { Color(nsColor: ns(ink)) }
 
+    /// `ink` as a colour scheme draws it, whatever the window shows now:
+    /// Settings' scheme previews paint each theme in its own colours.
+    static func ink(_ ink: Ink, theme: KoreTheme, dark: Bool) -> Color {
+        Color(nsColor: KoreAccent.ink(ink, accent: MacAppearance.accent, dark: dark) ?? theme.inks?[ink] ?? (dark ? Self.dark : light)[ink]!)
+    }
+
     /// `--scrim`: black in every theme; its strength is an opacity step.
     static let scrim = Color.black
     static let surface = color(.surface)

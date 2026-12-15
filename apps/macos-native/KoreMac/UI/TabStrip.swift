@@ -33,7 +33,8 @@ struct TabStrip: View {
         // The rail's toggle sits in the window's top-right corner (MainWindow);
         // with the rail closed the strip leaves it room.
         .padding(.trailing, session.railShown ? 0 : 36)
-        .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance)
+        // Collapsed, the strip starts past the traffic lights over the 44 pt rail (Tauri's pl-10).
+        .padding(.leading, session.showsSidebar ? MacTokens.space2 : MacTokens.trafficLightClearance - CollapsedRail.width)
     }
 }
 

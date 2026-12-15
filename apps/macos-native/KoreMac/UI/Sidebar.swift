@@ -11,19 +11,32 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The title bar's line: the traffic lights, then search.
+            // The title bar's line: the traffic lights, then search. With the
+            // tabs in the sidebar the strip's controls take this line and the
+            // search a row of its own.
             HStack(spacing: MacTokens.space2) {
-                SearchPill { session.showsQuickOpen = true }
+                if session.tabsInSidebar {
+                    SidebarStripControls()
+                    Spacer(minLength: 0)
+                } else {
+                    SearchPill { session.showsQuickOpen = true }
+                }
                 AudioMemoButton()
             }
             .padding(.leading, MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space2)
             .frame(height: MacTokens.titleBar)
+            if session.tabsInSidebar {
+                SearchPill { session.showsQuickOpen = true }
+                    .padding(.horizontal, MacTokens.space2)
+                    .padding(.top, MacTokens.space1)
+            }
             NavRow()
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, MacTokens.space2)
             ScrollView {
                 VStack(alignment: .leading, spacing: MacTokens.space4) {
+                    if session.tabsInSidebar { SidebarTabs() }
                     pinned
                     types
                     folders

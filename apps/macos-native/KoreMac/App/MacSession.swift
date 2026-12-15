@@ -127,6 +127,15 @@ final class MacSession {
         didSet { UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar") }
     }
 
+    /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
+    /// open tabs list in the sidebar and the tab bar goes, so pages use the
+    /// full height. With the sidebar collapsed the bar comes back.
+    static let sidebarTabsKey = "kore.mac.sidebarTabs"
+    var sidebarTabs = UserDefaults.standard.bool(forKey: MacSession.sidebarTabsKey) {
+        didSet { UserDefaults.standard.set(sidebarTabs, forKey: Self.sidebarTabsKey) }
+    }
+    var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
+
     static let vaultKey = "kore.mac.vaultPath"
 
     init() {
@@ -278,6 +287,16 @@ final class MacSession {
     }
 
     func closeActiveTab() { close(tabs[active].id) }
+
+    /// A tab dragged onto another in the sidebar's Tabs shelf takes its place;
+    /// the tab in front stays in front.
+    func moveTab(_ tab: MacTab.ID, to target: MacTab.ID) {
+        guard tab != target, let from = tabs.firstIndex(where: { $0.id == tab }),
+              let to = tabs.firstIndex(where: { $0.id == target }) else { return }
+        let front = tabs[active].id
+        tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        active = tabs.firstIndex(where: { $0.id == front }) ?? 0
+    }
 
     /// Keeps one tab and closes the rest.
     func closeOthers(_ tab: MacTab.ID) {

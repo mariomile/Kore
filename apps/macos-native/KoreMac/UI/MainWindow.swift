@@ -11,19 +11,32 @@ struct MainWindow: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // The column takes its width at once and only its content moves
+            // (Tauri's kore-rail-in): a width animation would relay the page
+            // out on every frame, which is what read as choppy.
             if session.showsSidebar {
                 Sidebar()
+                    .railIn(from: -MacTokens.space2)
                     .frame(width: session.sidebarWidth)
                     .overlay(alignment: .trailing) {
                         ResizeHandle(width: Bindable(session).sidebarWidth, range: 200...800, fallback: MacTokens.sidebarWidth,
                                      grows: 1, other: session.railShown ? session.railWidth : 0)
                             .offset(x: MacTokens.space1)
                     }
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .transition(.identity)
+            } else {
+                CollapsedRail()
+                    .railIn(from: -MacTokens.space2)
+                    .transition(.identity)
             }
             VStack(spacing: 0) {
-                TabStrip()
-                    .frame(height: MacTokens.titleBar)
+                if session.tabsInSidebar {
+                    // No tab bar: the page takes its height back.
+                    Color.clear.frame(height: MacTokens.space2)
+                } else {
+                    TabStrip()
+                        .frame(height: MacTokens.titleBar)
+                }
                 TabPages()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(MacTokens.surface)
@@ -47,7 +60,8 @@ struct MainWindow: View {
                     .padding(.leading, MacTokens.space2)
                     .padding(.top, MacTokens.titleBar)
                     .padding(.bottom, MacTokens.space2)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .railIn(from: MacTokens.space2)
+                    .transition(.identity)
             }
         }
         .padding(.trailing, MacTokens.space2)
@@ -68,16 +82,7 @@ struct MainWindow: View {
                     .transition(.opacity)
             }
         }
-        .animation(MacTokens.swift, value: session.showsSidebar)
-        .animation(MacTokens.swift, value: session.railShown)
-        .overlay {
-            if session.showsSettings {
-                SettingsSheet()
-                    .transition(.opacity)
-            }
-        }
         .animation(MacTokens.swift, value: session.showsQuickOpen)
-        .animation(MacTokens.swift, value: session.showsSettings)
         .overlay {
             if let dialog = session.dialog {
                 KoreDialogLayer(item: dialog).id(dialog.id).transition(.opacity)

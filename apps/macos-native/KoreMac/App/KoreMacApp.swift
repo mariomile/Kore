@@ -94,6 +94,17 @@ struct RootView: View {
                 MainWindow()
                     .environment(store)
                     .id("\(store.vaultID)#\(look)")
+                    // Settings sits outside the tree a look change rebuilds:
+                    // changing a setting redraws its page in place, never
+                    // makes the card appear again (Mario 2026-12-15, "bounce").
+                    .overlay {
+                        if session.showsSettings {
+                            SettingsSheet(look: look)
+                                .environment(store)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(MacTokens.swift, value: session.showsSettings)
             } else {
                 VaultChooser()
             }

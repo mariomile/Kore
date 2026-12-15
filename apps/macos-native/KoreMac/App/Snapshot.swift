@@ -183,6 +183,60 @@ extension MacSession {
                 showsSettings = false
                 try? await Task.sleep(for: .milliseconds(500))
             }
+            // A setting changed with Settings open: the card must hold still
+            // (no bounce), only the page redraws.
+            if let window {
+                UserDefaults.standard.set(SettingsSheet.Page.appearance.rawValue, forKey: SettingsSheet.pageKey)
+                showsSettings = true
+                try? await Task.sleep(for: .milliseconds(900))
+                UserDefaults.standard.set("teal", forKey: MacAppearance.accentKey)
+                MacAppearance.changed()
+                for ms in [30, 120] {
+                    try? await Task.sleep(for: .milliseconds(ms == 30 ? 30 : 90))
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-settings-change-\(ms).png"))
+                }
+                UserDefaults.standard.removeObject(forKey: MacAppearance.accentKey)
+                MacAppearance.changed()
+                showsSettings = false
+                try? await Task.sleep(for: .milliseconds(600))
+            }
+            // The sidebar closing and opening, frame by frame: the column
+            // snaps, only its content fades in from 8 pt (Tauri's kore-rail-in).
+            if let window {
+                go(.today)
+                try? await Task.sleep(for: .milliseconds(800))
+                showsSidebar = false
+                var last = 0
+                for ms in [16, 75, 300] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-sidebar-close-\(ms).png"))
+                }
+                showsSidebar = true
+                last = 0
+                for ms in [16, 75, 300] {
+                    try? await Task.sleep(for: .milliseconds(ms - last))
+                    last = ms
+                    Self.capture(window, to: dir.appendingPathComponent("\(mode)-motion-sidebar-open-\(ms).png"))
+                }
+            }
+            // Tabs in the sidebar (Settings > Appearance): three tabs as rows, no tab bar.
+            if let window {
+                sidebarTabs = true
+                go(.today)
+                newTab(.allNotes)
+                if let note { newTab(.note(note)) } else { newTab(.tasks) }
+                try? await Task.sleep(for: .milliseconds(1500))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs-sidebar.png"))
+                showsSidebar = false
+                try? await Task.sleep(for: .milliseconds(800))
+                Self.capture(window, to: dir.appendingPathComponent("\(mode)-collapsed.png"))
+                showsSidebar = true
+                sidebarTabs = false
+                closeOthers(tabs[active].id)
+                go(.today)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             // The link card: the note page, the card over its first [[link]].
             if let note, let window {
                 go(.note(note))

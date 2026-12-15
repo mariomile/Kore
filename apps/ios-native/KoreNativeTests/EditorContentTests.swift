@@ -1042,7 +1042,7 @@ final class EditorContentTests: XCTestCase {
         let text = "\n\n# Title\nbody\n"
         let h = opened(text)
         defer { h.tearDown() }
-        let summary = NoteText.summarize(text, fileName: "Case", path: h.path, naming: h.vault.naming)
+        let summary = NoteText.summarize(text, path: h.path, naming: h.vault.naming)
         XCTAssertEqual(summary.title, "Title", "SHP-17: the title line is found behind blank lines")
         XCTAssertFalse(h.coordinator.styler.demotesTitleLine, "SHP-17: the note's own title line is not demoted")
     }
@@ -1165,7 +1165,7 @@ final class EditorContentTests: XCTestCase {
         h.save()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
         XCTAssertEqual(names.filter { !$0.hasPrefix(".") }, ["Case.md"], "LIF-11: a save leaves only the note, got \(names)")
-        XCTAssertFalse(h.vault.listNotes().notes.contains { $0.path.contains(".sb-") }, "LIF-11: a leftover temp file is never listed as a note")
+        XCTAssertFalse(h.vault.listNotes().contains { $0.path.contains(".sb-") }, "LIF-11: a leftover temp file is never listed as a note")
     }
 
     // MARK: AGT

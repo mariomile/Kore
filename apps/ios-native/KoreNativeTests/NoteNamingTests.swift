@@ -22,17 +22,17 @@ final class NoteNamingTests: XCTestCase {
     }
 
     private func title(_ text: String, _ path: String) -> String {
-        NoteText.summarize(text, fileName: NoteNaming.stem(path), path: path, naming: NoteNaming.load(root: root)).title
+        NoteText.summarize(text, path: path, naming: NoteNaming.load(root: root)).title
     }
 
     func testKoreVaultKeepsTheHeadingAsName() {
-        XCTAssertFalse(NoteNaming.namesFilesByTitle(root: root))
+        XCTAssertFalse(ObsidianSettings(root: root).namesFilesByTitle)
         XCTAssertEqual(title("# Mario Miletta\n\nCV for Cohere.", "CVs/CV Cohere.md"), "Mario Miletta")
     }
 
     func testObsidianVaultNamesTheNoteByItsFile() throws {
         try obsidian()
-        XCTAssertTrue(NoteNaming.namesFilesByTitle(root: root))
+        XCTAssertTrue(ObsidianSettings(root: root).namesFilesByTitle)
         XCTAssertEqual(title("# Mario Miletta\n\nCV for Cohere.", "CVs/CV Cohere.md"), "CV Cohere")
     }
 
@@ -55,7 +55,7 @@ final class NoteNamingTests: XCTestCase {
 
     func testBrokenAppJsonIsNotObsidianNaming() throws {
         try obsidian("not json")
-        XCTAssertFalse(NoteNaming.namesFilesByTitle(root: root))
+        XCTAssertFalse(ObsidianSettings(root: root).namesFilesByTitle)
     }
 
     func testTitleLineDiffers() throws {

@@ -11,9 +11,12 @@ What it shares with Kore today:
 - **The vault.** Plain Markdown files, read and written in place (atomic
   write, compare-before-write like #437: if the file changed under you, your
   edit goes to a conflict copy).
-- **The index.** When the vault has `.kore/index.sqlite` (written by the Rust
-  `kore-index-store`), the list reads the `notes` projection from it,
-  read-only. Without it, the app walks the folder.
+- **The index's rules.** The app keeps its own index of the vault in
+  Application Support (`KoreNative/Vault/Index/`), since a synced vault brings
+  none. It answers as `packages/core/src/indexing` does:
+  `ci/index-fixture.ts` writes what Kore says of three made-up vaults, and
+  `VaultIndexParityTests` holds the app to it. Run it again when those rules
+  change.
 - **The design tokens.** `UI/Theme.swift` mirrors `design-system/tokens/`,
   and the fonts are static cuts of the same InterVariable.
 

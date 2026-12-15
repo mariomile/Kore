@@ -9,8 +9,7 @@ budgets the release gate enforces (`bench/perf-budgets.json`).
 
 Everything here is measured on the iOS Simulator (iPhone 17 Pro, iOS 27.2,
 UDID `9C39DD6E-A4E2-4167-AF0B-FF90F3026110`, Apple Silicon Mac), Release
-build, synthetic 5k vault (`bench/make-bench-vault.py` plus
-`bench/make-search-index.py`). These are **ratios, not iPhone timings**: they
+build, synthetic 5k vault (`bench/make-bench-vault.py`). These are **ratios, not iPhone timings**: they
 compare one build with the next, and Native with Tauri on the same simulator.
 Three things on the simulator differ from a phone:
 

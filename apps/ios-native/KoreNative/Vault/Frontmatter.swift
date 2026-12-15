@@ -141,8 +141,7 @@ extension NoteText {
 
 // MARK: Tag schemas
 
-/// A property a tag declares (`properties:` on its definition note, read from
-/// its file).
+/// A property a tag declares (`properties:` on its definition note).
 struct SchemaProperty: Sendable, Hashable {
     let name: String
     let key: String

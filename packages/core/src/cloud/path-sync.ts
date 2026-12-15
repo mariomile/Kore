@@ -339,7 +339,6 @@ export function createPathSync<
       const { send, held } = deletionHold.split(
         outs,
         (out) => kind.isDeletion(out) && !moves.has(kind.pathOf(out)),
-        tracked,
       )
       if (held.length > 0) {
         paused = {
@@ -411,7 +410,7 @@ export function createPathSync<
       // Files this disk holds but never agreed on count as tracked too.
       trackedAtStart ??= records.size
       trackedAtStart += untracked
-      if (confirmed !== 'incoming' && isMassDeletion(removed + removing.length, trackedAtStart)) {
+      if (confirmed !== 'incoming' && isMassDeletion(removed + removing.length)) {
         paused = {
           state: 'paused',
           direction: 'incoming',

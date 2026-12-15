@@ -154,6 +154,23 @@ describe('sync mass-deletion guard', () => {
     expect(await clocked.get('5.md')).not.toBeNull()
   })
 
+  it('pauses at 20 deletions an hour, however large the vault', async () => {
+    for (let start = 40; start < 200; start += 20) {
+      await clocked.writeMany(
+        Array.from({ length: 20 }, (_, n) => ({
+          path: `${start + n}.md`,
+          source: `# ${start + n}\n`,
+          baseVersion: 0,
+        })),
+      )
+    }
+    expect((await pushTo({ writes: deletions(0, 19) })).paused).toBeUndefined()
+    expect(await pushTo({ writes: deletions(19, 1) })).toMatchObject({
+      paused: { deleted: 20, tracked: 200 },
+    })
+    expect(await clocked.get('19.md')).not.toBeNull()
+  })
+
   it('keeps holding deletions an hour later instead of letting them trickle through', async () => {
     await pushTo({ writes: deletions(0, 5) })
     expect((await pushTo({ writes: deletions(5, 15) })).paused).toBeDefined()

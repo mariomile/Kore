@@ -97,7 +97,7 @@ final class VaultStore {
         loaded = true
         firstRead = nil
         let listed = result.notes
-        Task.detached(priority: .background) { await NoteSearchIndex.replaceAll(with: listed) }
+        Task.detached(priority: .background) { await NoteSearchIndex.refresh(with: listed, root: vault.root) }
         Perf.shared.end("list_load")
         print("[kore-native] list_count \(result.notes.count) source=\(result.source.rawValue)")
         await loadOrganization()

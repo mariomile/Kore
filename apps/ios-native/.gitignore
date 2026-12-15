@@ -2,3 +2,5 @@
 build/
 DerivedData/
 build-device/
+build-*/
+build-gate.stamp

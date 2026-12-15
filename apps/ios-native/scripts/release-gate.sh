@@ -46,6 +46,11 @@ grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
 grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
+# A fresh app: a demo or a test run can leave a made-up Kore Cloud connection
+# in the simulator's keychain, and Settings then shows other pages.
+xcrun simctl bootstatus "$udid" -b > /dev/null
+xcrun simctl uninstall "$udid" app.kore.native.proto
+xcrun simctl keychain "$udid" reset
 for scheme in light dark; do
   echo "gate: settings reach ($scheme)"
   TEST_RUNNER_KORE_VAULT="$work/vault" TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \

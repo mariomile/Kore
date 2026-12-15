@@ -35,7 +35,7 @@ xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests"
+unit="PairingFlowTests SyncSpeedTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests"
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "gate: unit ($unit)"
@@ -43,6 +43,7 @@ echo "gate: unit ($unit)"
 "$heavy" xcodebuild test -project KoreNative.xcodeproj -scheme KoreNativeUnit -destination "id=$udid" \
   -derivedDataPath build-chk $only > "$work/unit.log" 2>&1 || { tail -40 "$work/unit.log"; echo "gate: unit tests FAILED ($work/unit.log)" >&2; exit 1; }
 grep -E "Executed [0-9]+ tests" "$work/unit.log" | tail -1
+grep -ho "\[sync-bench\].*" "$work/unit.log" | head -1
 
 python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
 for scheme in light dark; do

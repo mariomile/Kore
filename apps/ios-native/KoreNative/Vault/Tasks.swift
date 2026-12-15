@@ -290,6 +290,7 @@ extension Vault {
             text += spawned + "\n"
         }
         try text.write(to: url(for: task.notePath), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: task.notePath))
         return text
     }
 }

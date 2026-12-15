@@ -7,6 +7,20 @@ every version this way, and after an update a toast names the headline change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.24 (2026-12-15)
+
+### Faster
+- What you write reaches Kore Cloud right away, as on the Mac: only the note you changed is sent, without checking the whole vault first.
+- Many notes arriving together update only their own rows, so lists stay smooth while Kore Cloud fills them.
+- Twenty notes go up at once instead of five, so a first sync and big changes finish sooner.
+
+### Fixed
+- After Kore Cloud has a problem, your next edit is sent straight away instead of waiting up to five minutes.
+- The sync button no longer flashes each time you stop typing. It shows only when sync needs you, or when you ask for it.
+- What you type while a note is being sent is kept when another device changed the same note.
+- A slow photo upload no longer holds your notes back, and a photo that can't be sent now shows in the sync status.
+- Moving blocks to another note syncs both notes together.
+
 ## 0.3.23 (2026-12-14)
 
 ### New

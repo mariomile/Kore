@@ -196,6 +196,7 @@ extension Vault {
         let text = (try? read(path)) ?? ""
         let typed = NoteText.settingProperty(text, key: "tags", value: .list([type.tag]))
         try typed.write(to: url(for: path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(for: path))
         return path
     }
 }

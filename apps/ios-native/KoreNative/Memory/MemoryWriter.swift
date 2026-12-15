@@ -157,6 +157,7 @@ struct MemoryWriter {
         guard CyberBrainConfig.isSafeFolder(path) else { throw Failure("Refused: \(path) is outside the vault.") }
         try FileManager.default.createDirectory(at: url(path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url(path), atomically: true, encoding: .utf8)
+        Vault.wrote(url(path))
     }
 
     /// The text with its trailing whitespace replaced by one newline (the kit's `replace(/\s*$/, "\n")`).

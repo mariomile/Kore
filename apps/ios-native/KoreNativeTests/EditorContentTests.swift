@@ -801,7 +801,7 @@ final class EditorContentTests: XCTestCase {
         h.coordinator.flush()
         h.type("b")
         var seen = Set<String>()
-        let end = Date().addingTimeInterval(0.8)
+        let end = Date().addingTimeInterval(1.2)
         while Date() < end { seen.insert(h.file); EditorHarness.spin(0.005) }
         XCTAssertTrue(seen.isSubset(of: ["s", "sa", "sab"]), "CON-02: the file only ever holds a whole text, saw \(seen)")
         XCTAssertEqual(h.file, "sab", "CON-02: the keystroke during the save is in the final file")

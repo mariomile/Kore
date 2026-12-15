@@ -61,7 +61,7 @@ struct GraphPage: View {
                     .layoutPriority(-1)
             }
             Spacer(minLength: MacTokens.space2)
-            FilterField(text: $highlight, placeholder: "Highlight", width: 92)
+            FilterField(text: $highlight, placeholder: "Highlight", width: 132)
                 .fixedSize()
             Toggle(isOn: $daily) {
                 Text("Daily notes").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.text)

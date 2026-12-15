@@ -357,6 +357,10 @@ struct NoteEditor: UIViewRepresentable {
             if let folder {
                 c.chrome.isPage = true
                 c.styler.hidesTagMembership = true
+                c.chrome.titleFoldChanged = { [weak c, weak view] in
+                    guard let c, let view else { return }
+                    c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
+                }
                 c.chrome.relayout = { [weak view] in
                     guard let view, view.window != nil else { return }
                     view.chromeChanged()
@@ -837,8 +841,14 @@ struct NoteEditor: UIViewRepresentable {
             }
             NotificationCenter.default.addObserver(forName: .koreAddTag, object: nil, queue: .main) { [weak self] note in
                 guard let self, note.object as? String == self.path, let tag = note.userInfo?["tag"] as? String else { return }
-                self.transformText { NoteText.addingTag($0, tag: tag) }
-                Haptics.notify(.success)
+                // The fields are read off the main thread: a type that numbers
+                // its notes looks through them all for the next one.
+                let vault = self.vault
+                Task { @MainActor [weak self] in
+                    let fields = await Task.detached(priority: .userInitiated) { vault.startingFields(for: tag) }.value
+                    self?.transformText { NoteText.joining($0, tag: tag, fields: fields) }
+                    Haptics.notify(.success)
+                }
             }
             // The header, the property sheets and the note menu change the text through here.
             chrome.edit = { [weak self] change in self?.transformText(change) }
@@ -1169,6 +1179,7 @@ struct NoteEditor: UIViewRepresentable {
         /// above the text otherwise (Tauri's note-title-icon).
         private func placeTitleIcon() {
             guard let view = textView else { return }
+            styler.setTitleFold(chrome.titleFold, in: view.textStorage)
             styler.setTitleGlyph(chrome.fieldsBelowTitle ? chrome.appearance.glyph : nil, in: view.textStorage)
         }
 
@@ -1712,7 +1723,10 @@ struct NoteEditor: UIViewRepresentable {
         /// Cmd-Option-Return: folds the heading the caret is on or under.
         private func foldHeadingAtCaret(in view: UITextView) {
             let caret = view.selectedRange.location
-            let sections = HeadingFolds.sections(view.textStorage.string as NSString)
+            let text = view.textStorage.string as NSString
+            let title = styler.titleLineRange(in: text)
+            if let title, NSLocationInRange(caret, title), styler.titleFold != nil { toggleFold(HeadingFolds.properties, in: view); return }
+            let sections = HeadingFolds.sections(text, title: title)
                 .filter { NSLocationInRange(caret, $0.line) || NSLocationInRange(caret, $0.body) || caret == NSMaxRange($0.body) && caret == view.textStorage.length }
             guard let inner = sections.max(by: { $0.line.location < $1.line.location }) else { Haptics.notify(.warning); return }
             toggleFold(inner.key, in: view)
@@ -1740,6 +1754,10 @@ struct NoteEditor: UIViewRepresentable {
 
         /// Folds or unfolds a heading's section, remembered for this note.
         private func toggleFold(_ key: String, in view: UITextView) {
+            if key == HeadingFolds.properties {
+                chrome.toggleProperties()
+                return
+            }
             if styler.folded.contains(key) { styler.folded.remove(key) } else { styler.folded.insert(key) }
             HeadingFolds.write(styler.folded, for: path)
             Haptics.selection()

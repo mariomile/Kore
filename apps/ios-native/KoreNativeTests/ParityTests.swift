@@ -41,6 +41,26 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(text.substring(with: sections[2].body), "three\n")
     }
 
+    /// The title after frontmatter never folds the note: its chevron is the
+    /// properties', drawn only while the note has some.
+    @MainActor
+    func testTheTitlesChevronFoldsTheProperties() throws {
+        let text = "---\ntags: [project]\n---\n# Atlas\n\nWords.\n\n## Plan\nMore.\n"
+        let ns = text as NSString
+        let styler = MarkdownStyler()
+        let storage = NSTextStorage(string: text)
+        styler.restyleAll(storage)
+        let title = try XCTUnwrap(styler.titleLineRange(in: ns))
+        XCTAssertEqual(HeadingFolds.sections(ns, title: title).map(\.key), ["2:Plan:0"])
+        func mark() -> FoldMark? { storage.attribute(.koreFold, at: title.location, effectiveRange: nil) as? FoldMark }
+        XCTAssertNil(mark(), "nothing to fold, no chevron")
+        styler.setTitleFold(true, in: storage)
+        XCTAssertEqual(mark()?.key, HeadingFolds.properties)
+        XCTAssertEqual(mark()?.folded, true)
+        styler.setTitleFold(false, in: storage)
+        XCTAssertEqual(mark()?.folded, false)
+    }
+
     func testXBylineReadsKoresCaptureLine() throws {
         let byline = try XCTUnwrap(XByline("- ![|40](assets/x-avatar-me.jpg) **Sam Rivera** [@sam](https://x.com/sam) [8 Dec 2026](https://x.com/sam/status/1) [[X posts]]"))
         XCTAssertEqual(byline.avatar, "assets/x-avatar-me.jpg")

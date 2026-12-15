@@ -7,6 +7,7 @@ code. New target work belongs in the [roadmap](roadmap.md), not here.
 
 ## Shipped (this fork)
 
+- 0.224.0 (2026-12-15): #1020 Mac two-finger swipe back removed.
 - 0.223.0 (2026-12-14): #1018 typed note fields inside the editor, one layout per open.
 - 0.222.0 (2026-12-14): #1016 type saves keep option colors.
 - 0.221.0 (2026-12-14): #1014 Instinct logo in Connect Agents.

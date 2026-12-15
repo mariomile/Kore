@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-15 — 0.224.0
+
+- Shipped #1020 Mac two-finger swipe back removed (back = < or ⌘[, history on right-click).
+
 ## 2026-12-14 — 0.223.0
 
 - Shipped #1018 typed note fields drawn inside the editor (one layout per open). Mac/Windows also get #1016 (0.222.0 Mac build never got a runner).

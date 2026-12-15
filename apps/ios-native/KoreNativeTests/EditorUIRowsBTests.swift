@@ -541,7 +541,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let before = try? FileManager.default.attributesOfItem(atPath: h.root.appendingPathComponent(h.path).path)[.modificationDate] as? Date
         XCTAssertTrue(drag(h, from: "b", to: "d", finish: .cancelled), "BLK-11: the block lifts")
         XCTAssertEqual(h.text, "a\nb\nc\nd", "BLK-11: the block returned")
-        EditorHarness.spin(0.7)
+        EditorHarness.spin(1.1)
         XCTAssertEqual(h.file, "a\nb\nc\nd", "BLK-11: nothing changed on disk")
         let after = try? FileManager.default.attributesOfItem(atPath: h.root.appendingPathComponent(h.path).path)[.modificationDate] as? Date
         XCTAssertEqual(before, after, "BLK-11: the file was not even rewritten")
@@ -1111,7 +1111,7 @@ final class EditorUIRowsBTests: XCTestCase {
         // Killed here: nothing flushed. A relaunch opens what is on disk.
         h.reopen()
         XCTAssertEqual(h.text, "ab", "LIF-03: the relaunch shows the last saved text whole, got \(h.text.debugDescription)")
-        EditorHarness.spin(0.6)
+        EditorHarness.spin(1.1)
         XCTAssertEqual(h.file, "ab", "LIF-03: no half-written file")
         let dir = h.root.appendingPathComponent("notes")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []

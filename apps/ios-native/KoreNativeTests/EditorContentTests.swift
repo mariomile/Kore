@@ -863,7 +863,7 @@ final class EditorContentTests: XCTestCase {
             h.save()
             try? FileManager.default.removeItem(at: h.root.appendingPathComponent(h.path))
             NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: h.path)
-            EditorHarness.spin(0.7)
+            EditorHarness.spin(1.1)
             XCTAssertFalse(FileManager.default.fileExists(atPath: h.root.appendingPathComponent(h.path).path), "CON-10: the deleted file is not written back")
             XCTAssertEqual(h.text, "", "CON-10: the page reads as empty, got \(h.text.debugDescription)")
             h.tearDown()
@@ -877,7 +877,7 @@ final class EditorContentTests: XCTestCase {
         NotificationCenter.default.post(name: .koreRetireEditor, object: h.path)
         XCTAssertEqual(h.file, "ab", "CON-11: the retire flushed what was typed")
         h.type("c")
-        EditorHarness.spin(0.7)
+        EditorHarness.spin(1.1)
         XCTAssertEqual(h.file, "ab", "CON-11: nothing writes to the old path after retire")
         NotificationCenter.default.post(name: .koreRetireEditor, object: h.path, userInfo: ["revive": true])
         h.type("d")
@@ -915,7 +915,7 @@ final class EditorContentTests: XCTestCase {
             let until = Date().addingTimeInterval(0.1)
             while Date() < until { note(); EditorHarness.spin(0.005) }
         }
-        let until = Date().addingTimeInterval(0.8)
+        let until = Date().addingTimeInterval(1.2)
         while Date() < until { note(); EditorHarness.spin(0.005) }
         XCTAssertEqual(seen, ["start", "startabc"], "CON-17: no write per key, one after the pause, saw \(seen)")
     }
@@ -1133,7 +1133,7 @@ final class EditorContentTests: XCTestCase {
         let moved = h.root.appendingPathComponent("notes/Renamed.md")
         try? FileManager.default.moveItem(at: h.root.appendingPathComponent(h.path), to: moved)
         h.type("c")
-        EditorHarness.spin(0.7)
+        EditorHarness.spin(1.1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: h.root.appendingPathComponent(h.path).path), "LIF-06: the old path is not recreated")
         XCTAssertEqual((try? String(contentsOf: moved, encoding: .utf8)) ?? "", "ab", "LIF-06: the renamed note holds what was typed before the rename")
     }

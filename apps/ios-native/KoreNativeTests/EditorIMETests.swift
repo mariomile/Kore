@@ -81,7 +81,7 @@ final class EditorIMETests: XCTestCase {
         h.save()
         compose(h, ["に", "にほ"])
         h.coordinator.flush()
-        EditorHarness.spin(0.6)
+        EditorHarness.spin(1.1)
         XCTAssertFalse(h.file.contains("にほ"), "IME-10: the file never holds marked text, got \(h.file.debugDescription)")
         compose(h, ["日本"])
         commit(h)

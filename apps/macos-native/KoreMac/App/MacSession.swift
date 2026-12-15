@@ -192,6 +192,9 @@ final class MacSession {
 
     // MARK: Vault
 
+    /// Other apps' writes into the open vault (App/VaultWatcher.swift).
+    @ObservationIgnored private var watcher: VaultWatcher?
+
     func open(_ root: URL, remember: Bool = true) {
         let store = VaultStore(vault: Vault(root: root), id: root.standardizedFileURL.path)
         self.store = store
@@ -206,8 +209,13 @@ final class MacSession {
             cloud?.localChanged()
             GitBackup.shared.noteSaved()
         }
+        watcher?.stop()
+        let watcher = VaultWatcher(store: store)
+        self.watcher = watcher
         Task {
             await store.load()
+            watcher.start()
+            await watcher.reconcile()
             resumeCloud()
             // Granola and Readwise, the shared runner; the Kore app writes
             // them itself while it is open.
@@ -270,6 +278,8 @@ final class MacSession {
     }
 
     func closeVault() {
+        watcher?.stop()
+        watcher = nil
         cloud?.suspend()
         cloud = nil
         store = nil

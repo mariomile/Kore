@@ -1,0 +1,147 @@
+import CoreServices
+import Foundation
+
+/// The vault folder as other apps change it: Claude Code, Codex, Obsidian,
+/// the Kore app, a `git pull`. One FSEvents stream for the whole vault (as
+/// Tauri's watcher), never a timer per open note. Kore Native's own writes
+/// (saves, Kore Cloud pulls) are marked by FSEvents and skipped: those
+/// already tell the app what they wrote.
+///
+/// On launch it also squares the list with the disk: the list may come from
+/// Tauri's `.kore/index.sqlite`, which stops when Tauri does, so notes added,
+/// removed or changed since its last write are read again (Native vs Tauri
+/// report 2026-12-15, point 3).
+@MainActor
+final class VaultWatcher {
+    private let store: VaultStore
+    private let root: String
+    private var stream: FSEventStreamRef?
+    private var listening: NSObjectProtocol?
+
+    init(store: VaultStore) {
+        self.store = store
+        root = store.vault.root.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    func start() {
+        guard stream == nil else { return }
+        // Every "this note changed on disk" (this watcher, a Kore Cloud pull)
+        // refreshes its row, tags and links in the list.
+        listening = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { [store] note in
+            guard let path = note.object as? String else { return }
+            MainActor.assumeIsolated { store.noteChangedOnDisk(path) }
+        }
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
+            guard let info else { return }
+            let watcher = Unmanaged<VaultWatcher>.fromOpaque(info).takeUnretainedValue()
+            let list = unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []
+            let events = (0..<count).map { (list[$0], flags[$0]) }
+            MainActor.assumeIsolated { watcher.handle(events) }
+        }
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagMarkSelf
+            | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot)
+        guard let made = FSEventStreamCreate(nil, callback, &context, [root] as CFArray,
+                                             FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3, flags) else { return }
+        FSEventStreamSetDispatchQueue(made, .main)
+        FSEventStreamStart(made)
+        stream = made
+    }
+
+    func stop() {
+        if let listening { NotificationCenter.default.removeObserver(listening); self.listening = nil }
+        guard let stream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+        self.stream = nil
+    }
+
+    private func handle(_ events: [(String, FSEventStreamEventFlags)]) {
+        var changed: Set<String> = [], removed: Set<String> = [], files: Set<String> = []
+        var rescan = false
+        for (absolute, flag) in events {
+            if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagOwnEvent) != 0 { continue }
+            if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged) != 0 { rescan = true; continue }
+            guard let path = relative(absolute) else { continue }
+            let isDirectory = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
+            let moved = flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved) != 0
+            if isDirectory {
+                // A folder moved or deleted carries every note under it.
+                if moved { rescan = true }
+                continue
+            }
+            let exists = FileManager.default.fileExists(atPath: absolute)
+            if VaultPath.isNote(path) {
+                if exists { changed.insert(path) } else { removed.insert(path) }
+            } else {
+                files.insert(path)
+            }
+        }
+        apply(changed: changed, removed: removed, files: files, rescan: rescan)
+    }
+
+    private func apply(changed: Set<String>, removed: Set<String>, files: Set<String>, rescan: Bool) {
+        if !files.isEmpty { NotificationCenter.default.post(name: .koreFilesChangedOnDisk, object: Array(files)) }
+        if rescan || changed.count + removed.count > 50 {
+            // A big batch (a pull, a branch switch): the list read once, then
+            // squared with the disk, since the index it reads may be behind.
+            Task { await store.load(); await reconcile(force: true) }
+            return
+        }
+        Task { await announce(changed: changed, removed: removed) }
+    }
+
+    /// The list, the editor showing a note and every other reader hear a
+    /// change as they hear a Kore Cloud pull, a few at a time so no turn of
+    /// the main thread grows long.
+    private func announce(changed: Set<String>, removed: Set<String>) async {
+        for path in removed { store.noteRemovedOnDisk(path) }
+        for (i, path) in changed.sorted().enumerated() {
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
+            if i % 8 == 7 { await Task.yield() }
+        }
+    }
+
+    /// Vault-relative, or nil for Kore's and other apps' own folders
+    /// (`.kore`, `.git`, `.obsidian`, `.trash`) and anything outside.
+    private func relative(_ absolute: String) -> String? {
+        let path = (absolute as NSString).standardizingPath
+        guard path.hasPrefix(root + "/") else { return nil }
+        let rel = String(path.dropFirst(root.count + 1))
+        guard !rel.split(separator: "/").contains(where: { $0.hasPrefix(".") }) else { return nil }
+        return rel
+    }
+
+    // MARK: Launch
+
+    /// After a list read from Tauri's index: what changed on disk since.
+    /// Only file dates are read (no text) and off the main thread.
+    func reconcile(force: Bool = false) async {
+        guard force || store.source == .index else { return }
+        let known = Dictionary(store.notes.map { ($0.path, $0.modified) }, uniquingKeysWith: { a, _ in a })
+        let rootURL = store.vault.root
+        let disk = await Task.detached(priority: .utility) { () -> [String: Date] in
+            let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+            guard let walker = FileManager.default.enumerator(at: rootURL, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [:] }
+            let prefix = rootURL.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+            var found: [String: Date] = [:]
+            for case let url as URL in walker where url.pathExtension == "md" {
+                let full = url.resolvingSymlinksInPath().standardizedFileURL.path
+                guard full.hasPrefix(prefix), let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+                found[String(full.dropFirst(prefix.count))] = values.contentModificationDate ?? .distantPast
+            }
+            return found
+        }.value
+        guard !disk.isEmpty else { return }
+        let removed = Set(known.keys.filter { disk[$0] == nil })
+        // A second of slack: the index stamps what it read, the disk may round.
+        let changed = Set(disk.compactMap { path, date in
+            guard VaultPath.isNote(path) else { return nil }
+            guard let listed = known[path] else { return path }
+            return date.timeIntervalSince(listed) > 1 ? path : nil
+        } as [String])
+        print("[kore-native] reconcile changed=\(changed.count) removed=\(removed.count)")
+        await announce(changed: changed, removed: removed)
+    }
+}

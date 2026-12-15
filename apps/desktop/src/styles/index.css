@@ -2737,16 +2737,6 @@ html[data-sidebar-resizing] aside {
 /* A note tab kept drawn while another tab shows (warm-note-views.tsx): out
    of layout, paint and hit testing, with its rendering state (scroll,
    selection) kept for when it shows again. */
-/* Mac two-finger swipe back (components/swipe-back.ts): the page on screen
-   lifts over the page Back lands on, on a layer of its own, and the gesture
-   moves it with its own transform (written per frame by the hook). */
-:is([data-swipe='dragging'], [data-swipe='settling']) > .kore-swipe-page {
-  position: relative;
-  z-index: 1;
-  background: var(--color-background);
-  box-shadow: var(--shadow-md);
-  will-change: transform;
-}
 .kore-warm-note {
   position: absolute;
   inset: 0;

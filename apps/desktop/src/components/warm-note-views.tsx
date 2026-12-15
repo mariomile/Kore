@@ -1,4 +1,4 @@
-import { createContext, memo, use, useEffect, useRef, useState, type ReactElement } from 'react'
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react'
 import { PaneErrorBoundary } from '@/components/pane-error-boundary'
 import { SingleNoteView } from '@/components/single-note-view'
 import { usePaneIsActive } from '@/providers/panes-provider'
@@ -8,15 +8,9 @@ import { nextWarmNotes, type WarmNote } from '@/lib/warm-notes'
 import { useEditorHoverRelease } from '@/editor/pointer-hover'
 
 /**
- * The hidden warm note a back-swipe is uncovering, drawn under the page that
- * slides away. Provided by the pane's swipe surface; null when nothing is.
- */
-export const RevealedWarmNoteContext = createContext<string | null>(null)
-
-/**
  * Every warm note of the pane, the active one shown and the rest hidden. Only
  * paths that are still open tabs, the note on screen and the note one Back
- * away (`backPath`: Back is instant and a back-swipe reveals it live) stay
+ * away (`backPath`, so Back is instant) stay
  * warm, so a closed, renamed or deleted note never lingers with a session on
  * its old path.
  */
@@ -52,7 +46,6 @@ export function WarmNoteViews({
 function WarmNoteView({ path, active }: { path: string; active: boolean }): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
   const paneIsActive = usePaneIsActive()
-  const revealed = use(RevealedWarmNoteContext) === path
   const wasActive = useRef(active)
   // Coming back to a warm tab hands the caret back to its editor, where it
   // was: the editor keeps its selection while hidden. Commands run from
@@ -68,9 +61,7 @@ function WarmNoteView({ path, active }: { path: string; active: boolean }): Reac
   return (
     <div
       ref={ref}
-      className={
-        active ? 'kore-swipe-page h-full' : revealed ? 'absolute inset-0' : 'kore-warm-note'
-      }
+      className={active ? 'h-full' : 'kore-warm-note'}
       inert={!active}
       aria-hidden={active ? undefined : true}
       data-warm-note={active ? undefined : path}
@@ -81,9 +72,8 @@ function WarmNoteView({ path, active }: { path: string; active: boolean }): Reac
 }
 
 /**
- * The note itself, kept out of the wrapper's renders: a swipe starting or
- * ending changes which note is revealed, which must not re-render every
- * warm note's editor.
+ * The note itself, kept out of the wrapper's renders, so a wrapper render
+ * never re-renders every warm note's editor.
  */
 const WarmNoteContent = memo(function WarmNoteContent({
   path,

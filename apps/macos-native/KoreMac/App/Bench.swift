@@ -112,6 +112,34 @@ struct Bench {
         await profile(long)
         await profileOpen(huge, away: plain.first ?? long)
         await profileTabs(Array(plain.prefix(2)))
+        await profileActions()
+    }
+
+    /// Where the main thread's time goes in the slowest key actions, each
+    /// done and undone six times under `sample`.
+    private func profileActions() async {
+        let session = session
+        let pairs: [(String, () -> Void, () -> Void)] = [
+            ("page all notes", { session.go(.allNotes) }, { session.go(.today) }),
+            ("page tasks", { session.go(.tasks) }, { session.go(.today) }),
+            ("sidebar", { session.showsSidebar = false }, { session.showsSidebar = true }),
+            ("month", { session.showsMonth = true }, { session.showsMonth = false }),
+            ("settings accent", {
+                session.showsSettings = true
+                let next = UserDefaults.standard.string(forKey: MacAppearance.accentKey) == "teal" ? "indigo" : "teal"
+                UserDefaults.standard.set(next, forKey: MacAppearance.accentKey)
+                MacAppearance.changed()
+            }, { session.showsSettings = false }),
+        ]
+        session.go(.today); await settle()
+        for (label, there, back) in pairs {
+            let sampler = Self.startSample(seconds: 4)
+            for _ in 0..<6 {
+                there(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
+                back(); await nextFrame(); try? await Task.sleep(for: .milliseconds(250))
+            }
+            Self.printMain(await Self.finish(sampler), label: label)
+        }
     }
 
     /// Where the main thread's time goes on a switch between two kept tabs.

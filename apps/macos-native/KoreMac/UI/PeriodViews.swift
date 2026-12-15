@@ -137,6 +137,9 @@ struct MonthZoom: View {
     @Environment(VaultStore.self) private var store
     @State private var month: Date
     @State private var digests: [Date: DayDigest] = [:]
+    /// Tiles narrower than this show the day and its marks only: words cut
+    /// to "Co…" read as noise, never as a preview.
+    @State private var roomy = true
 
     init(origin: Date, close: @escaping () -> Void) {
         self.origin = origin
@@ -193,6 +196,7 @@ struct MonthZoom: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            .onGeometryChange(for: Bool.self) { ($0.size.width - 6 * MacTokens.space2) / 7 >= DayTile.roomyWidth } action: { roomy = $0 }
             HStack(alignment: .bottom, spacing: MacTokens.space6) {
                 stat(inMonth.filter { !$0.preview.isEmpty }.count, "days written")
                 stat(inMonth.reduce(0) { $0 + $1.tasksDone }, "tasks done")
@@ -231,7 +235,7 @@ struct MonthZoom: View {
     }
 
     private func tile(_ day: Date) -> some View {
-        DayTile(day: day, digest: digests[day],
+        DayTile(day: day, digest: digests[day], roomy: roomy,
                 inMonth: Calendar.current.isDate(day, equalTo: month, toGranularity: .month),
                 isOrigin: Calendar.current.isDate(day, inSameDayAs: origin)) {
             session.go(Calendar.current.isDateInToday(day) ? .today : .day(day))
@@ -289,8 +293,12 @@ private struct DayTile: View {
         .lineLimit(1)
     }
 
+    /// The tile width from which the preview and the month name fit.
+    static let roomyWidth: CGFloat = 104
+
     let day: Date
     let digest: DayDigest?
+    let roomy: Bool
     let inMonth: Bool
     let isOrigin: Bool
     let open: () -> Void
@@ -303,8 +311,8 @@ private struct DayTile: View {
         let marks = Self.marks(digest)
         Button(action: open) {
             VStack(alignment: .leading, spacing: MacTokens.space1) {
-                dayLabel(withMonth: number == 1 || !inMonth, number: number, isToday: isToday)
-                if let preview = digest?.preview, !preview.isEmpty {
+                dayLabel(withMonth: roomy && (number == 1 || !inMonth), number: number, isToday: isToday)
+                if roomy, let preview = digest?.preview, !preview.isEmpty {
                     Text(preview).font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textSecondary)
                         .lineLimit(marks.isEmpty ? 3 : 2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,11 +320,12 @@ private struct DayTile: View {
                 }
                 Spacer(minLength: 0)
                 if !marks.isEmpty {
-                    HStack(spacing: 10) {
+                    HStack(spacing: roomy ? 10 : 6) {
                         ForEach(marks, id: \.text) { mark in
                             HStack(spacing: 4) {
                                 KoreIcon(name: mark.icon, size: 14)
-                                Text(mark.text).lineLimit(1)
+                                // Narrow: the count alone ("2"), never "2 d…".
+                                Text(roomy ? mark.text : String(mark.text.prefix { $0.isNumber })).lineLimit(1)
                             }
                         }
                     }

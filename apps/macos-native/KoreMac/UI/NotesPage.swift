@@ -37,7 +37,7 @@ struct NotesPage: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: 56)
                 .clipped()
-            if notes.isEmpty && store.loaded {
+            if notes.isEmpty && subfolderList.isEmpty && folderFiles.isEmpty && store.loaded {
                 EmptyState(icon: "Notes", title: "No notes here yet", detail: "Notes you write in this place show up here.")
                 Spacer()
             } else if layout == "cards" {

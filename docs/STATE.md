@@ -1,5 +1,9 @@
 # Kore working state
 
+## 2026-12-15 — 0.225.0
+
+- Shipped #1022 mass-deletion guard flat 20 files everywhere (git sync, Kore Cloud client, Worker 0.9.1, kore sync).
+
 ## 2026-12-15 — 0.224.0
 
 - Shipped #1020 Mac two-finger swipe back removed (back = < or ⌘[, history on right-click).

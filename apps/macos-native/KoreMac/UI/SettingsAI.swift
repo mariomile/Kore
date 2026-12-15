@@ -283,9 +283,9 @@ struct OtherAIsSettings: View {
         }
         SettingsSection("What they know about you") {
             Button { openAboutYou() } label: { knowledge("User", "About you", "Who you are and how you work. Your AIs keep it current.") }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             Button { close(); session.go(.memory) } label: { knowledge("Book", "Memory", "Facts, open loops and sessions your AIs save on their own.") }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
         }
         .task {
             refreshLocal()

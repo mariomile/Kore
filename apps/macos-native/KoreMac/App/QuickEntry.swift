@@ -143,7 +143,7 @@ private struct QuickEntryView: View {
                         .frame(height: 24)
                         .background(Capsule().fill(asTask ? MacTokens.accentSoft : MacTokens.surfaceHover))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .keyboardShortcut("t")
                 Text("esc  Close").font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
             }

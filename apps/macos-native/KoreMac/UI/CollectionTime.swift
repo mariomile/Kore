@@ -25,7 +25,7 @@ struct CollectionCalendar: View {
                 Spacer(minLength: 0)
                 step("ChevronLeft", -1)
                 Button("Today") { month = Self.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() }
-                    .buttonStyle(.plain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
+                    .buttonStyle(.korePlain).font(MacTokens.control).foregroundStyle(MacTokens.textSecondary)
                 step("ChevronRight", 1)
             }
             HStack(spacing: MacTokens.space1) {
@@ -56,7 +56,7 @@ struct CollectionCalendar: View {
         Button { month = Self.calendar.date(byAdding: .month, value: by, to: month) ?? month } label: {
             KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textSecondary).frame(width: 28, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 
     private static var weekdays: [String] {
@@ -107,7 +107,7 @@ private struct DayCell: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
             if rows.count > 3 {
                 Text("+\(rows.count - 3) more").font(MacTokens.secondary).foregroundStyle(MacTokens.textMuted).padding(.leading, 6)
@@ -157,7 +157,7 @@ struct CollectionTimeline: View {
                             .padding(.horizontal, MacTokens.space3).frame(height: 28)
                             .background(Capsule().fill(level == zoom ? MacTokens.surfaceActive : .clear))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
                 Spacer(minLength: 0)
                 Button { withAnimation(MacTokens.smooth) { position.scrollTo(x: max(0, todayX - viewport / 4)) } } label: {
@@ -165,7 +165,7 @@ struct CollectionTimeline: View {
                         .padding(.horizontal, MacTokens.space3).frame(height: 28)
                         .background(Capsule().fill(MacTokens.surfaceHover))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
             if bars.isEmpty {
                 Text(TypeTimelineLayout.emptyLine(field: fields.start.name)).font(MacTokens.row).foregroundStyle(MacTokens.textSecondary)
@@ -226,7 +226,7 @@ struct CollectionTimeline: View {
                     .frame(width: length, height: 22, alignment: .leading)
                     .background(Capsule().fill(MacTokens.accentFill))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help(span.startText == span.endText ? "\(row.note.displayTitle), \(span.startText)" : "\(row.note.displayTitle), \(span.startText) to \(span.endText)")
         }
         .frame(height: Self.rowHeight)

@@ -44,7 +44,7 @@ struct FilePage: View {
                     .frame(height: 28)
                     .background(Capsule().fill(MacTokens.surfaceHover))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .fixedSize()
             }
             .padding(.leading, NotesTable.inset)
@@ -98,7 +98,7 @@ struct PillToggle: View {
                             .shadow(color: .black.opacity(i == selected ? 0.08 : 0), radius: 1, y: 1))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
         }
         .padding(2)

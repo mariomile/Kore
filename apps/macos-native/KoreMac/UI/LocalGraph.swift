@@ -97,7 +97,7 @@ private struct GraphControl: View {
                 .background(RoundedRectangle(cornerRadius: 4).fill(on || hovering ? MacTokens.surfaceActive : .clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }

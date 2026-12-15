@@ -181,7 +181,7 @@ private struct OutlineRow: View {
                     .fill(hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -322,7 +322,7 @@ private struct OnThisDaySection: View {
                         .fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .padding(.bottom, MacTokens.space1)
         }
@@ -443,7 +443,7 @@ struct RailProperty: View {
                 Button { session.openLink(target[0]) } label: {
                     Text(target.last ?? target[0]).foregroundStyle(MacTokens.accent).lineLimit(1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             } else if let day = Self.isoDay.date(from: text) {
                 Text(day.formatted(.dateTime.day().month(.abbreviated).year())).foregroundStyle(MacTokens.text)
             } else {
@@ -497,7 +497,7 @@ struct FoldingRailSection<Content: View>: View {
                 .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .padding(.horizontal, MacTokens.space4)
             if open {
                 VStack(alignment: .leading, spacing: 0) { content }
@@ -525,7 +525,7 @@ struct RailRow: View {
             .frame(minHeight: MacTokens.rowSingle)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .opacity(hovering ? 0.8 : 1)
         .onHover { hovering = $0 }
     }
@@ -567,7 +567,7 @@ private struct NoteActions: View {
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 }
 

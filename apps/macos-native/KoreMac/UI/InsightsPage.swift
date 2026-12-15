@@ -181,7 +181,7 @@ private struct InsightRow<Content: View>: View {
                 .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .padding(.horizontal, -10)
         .onHover { hovering = $0 }
     }

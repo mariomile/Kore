@@ -65,7 +65,7 @@ struct DayEventsSection: View {
                         .frame(minHeight: MacTokens.rowSingle + MacTokens.space1)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
             } else if !calendar.events.isEmpty {
                 RailSection(title: "Events") {
@@ -112,7 +112,7 @@ private struct EventRow: View {
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help("Add to daily note")
         .onHover { hovering = $0 }
     }
@@ -229,7 +229,7 @@ private struct FlowChips: View {
             HStack(spacing: 4) {
                 Text(item).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text)
                 Button { remove(item) } label: { KoreIcon(name: "Close", size: 12).foregroundStyle(MacTokens.textMuted) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                     .help("Remove \(item)")
             }
             .padding(.leading, 10)

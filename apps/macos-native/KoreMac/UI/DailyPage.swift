@@ -92,7 +92,7 @@ private struct WeekEyebrow: View {
             .padding(.horizontal, -6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .help("Open week \(week.week)")
     }
@@ -113,7 +113,7 @@ struct DatePill: View {
                     .frame(width: 26, height: 26)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help("Month view · pinch in")
             PeriodPill(label: day.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))),
                        labelHelp: "Jump to today  ⌘D", onLabel: { session.go(.today) },

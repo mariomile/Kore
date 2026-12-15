@@ -204,7 +204,7 @@ struct SettingsSheet: View {
                     .fill(lit ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
@@ -244,7 +244,7 @@ struct SettingsSection<Content: View>: View {
                 .padding(.horizontal, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             }
             if open || title == pageTitle {
                 VStack(alignment: .leading, spacing: 0) { content }
@@ -376,7 +376,7 @@ struct SettingsButton: View {
                 .strokeBorder(kind == .plain ? MacTokens.textMuted.opacity(0.22) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
         .onHover { hovering = $0 }
@@ -475,7 +475,7 @@ struct OptionCards<Option: Identifiable & RawRepresentable>: View where Option.R
                     .strokeBorder(lit ? MacTokens.accent : MacTokens.text.opacity(0.08), lineWidth: lit ? 1.5 : 1))
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
             .animation(MacTokens.snappy, value: lit)

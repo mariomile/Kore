@@ -25,7 +25,7 @@ struct ShortcutsSheet: View {
                 Button { dismiss() } label: {
                     KoreIcon(name: "Close", size: 14).foregroundStyle(MacTokens.textMuted).frame(width: 28, height: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .keyboardShortcut(.cancelAction)
             }
             ScrollView {

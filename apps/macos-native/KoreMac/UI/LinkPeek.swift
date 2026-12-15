@@ -127,7 +127,7 @@ private struct LinkPeekCard: View {
             .frame(width: 320, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 
     private var meta: String {

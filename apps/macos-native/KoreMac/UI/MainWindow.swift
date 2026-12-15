@@ -328,7 +328,7 @@ private struct ResizeHandle: View {
                     }
                     .onEnded { _ in start = nil }
             )
-            .onTapGesture(count: 2) { withAnimation(MacTokens.snappy) { width = fallback } }
+            .onTapGesture(count: 2) { MacAppearance.knock(.alignment); withAnimation(MacTokens.smooth) { width = fallback } }
             .accessibilityLabel("Resize")
     }
 

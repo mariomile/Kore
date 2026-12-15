@@ -189,7 +189,7 @@ struct NoteHeader: View {
                 ForEach(Array(folders.enumerated()), id: \.offset) { i, name in
                     if i > 0 { KoreIcon(name: "ChevronRight", size: 12).foregroundStyle(MacTokens.textMuted) }
                     Button(name) { session.go(.folder(folders[...i].joined(separator: "/"))) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.korePlain)
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textMuted)
                 }
@@ -263,7 +263,7 @@ struct NoteHeader: View {
             .frame(width: 56, height: 56)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help("Change icon")
         .popover(isPresented: $pickingIcon) { iconPicker }
     }
@@ -289,7 +289,7 @@ struct NoteHeader: View {
                 .background(Circle().fill(appearance.cover != nil ? MacTokens.surface.opacity(0.9) : .clear))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .help(help)
     }
 
@@ -302,7 +302,7 @@ struct NoteHeader: View {
                 .frame(height: 26)
                 .background(Capsule().fill(MacTokens.surface.opacity(0.9)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 
     private var iconPicker: some View {
@@ -349,7 +349,7 @@ struct NoteIconPicker: View {
                 Spacer()
                 if current != nil {
                     Button("Remove") { pick(nil) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.korePlain)
                         .font(MacTokens.font(MacTokens.textXs))
                         .foregroundStyle(MacTokens.textSecondary)
                 }
@@ -363,7 +363,7 @@ struct NoteIconPicker: View {
                                 .fill(glyph == current ? MacTokens.surfaceActive : .clear))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
             }
         }
@@ -396,12 +396,12 @@ struct IncomingBacklinks: View {
                     .foregroundStyle(MacTokens.textMuted)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 // Folded: the source titles alone; open: each with its line.
                 ForEach(links) { link in
                     VStack(alignment: .leading, spacing: MacTokens.space1) {
                         Button(link.note.displayTitle) { session.go(.note(link.note.path)) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.korePlain)
                             .font(MacTokens.font(MacTokens.textSm))
                             .foregroundStyle(MacTokens.accent)
                         if open {

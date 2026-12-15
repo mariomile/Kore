@@ -76,7 +76,7 @@ struct AskComposer: View {
                 .fill(hovering ? MacTokens.surfaceHover : MacTokens.surfaceHover.opacity(0.6)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .padding(MacTokens.space2)
     }
@@ -133,7 +133,7 @@ struct RoundIconButton: View {
                 .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)

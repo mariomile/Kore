@@ -34,7 +34,7 @@ struct CanvasesPage: View {
                         }
                         .foregroundStyle(MacTokens.textSecondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                     .padding(.top, MacTokens.space4)
                     if showsArchived {
                         LazyVGrid(columns: columns, alignment: .leading, spacing: MacTokens.space4) {
@@ -97,7 +97,7 @@ private struct NewCanvasCard: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .animation(MacTokens.snappy, value: hovering)
     }
@@ -148,7 +148,7 @@ private struct CanvasTile: View {
             .background(RoundedRectangle(cornerRadius: MacTokens.radius2xl, style: .continuous).fill(hovering ? MacTokens.surfaceHover.opacity(0.5) : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
@@ -262,7 +262,7 @@ struct CanvasPage: View {
                 Text("−").font(MacTokens.font(MacTokens.textBase)).foregroundStyle(MacTokens.textSecondary)
                     .frame(width: 28, height: 28).contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help("Zoom out")
             Text("\(Int((zoom * 100).rounded()))%")
                 .font(MacTokens.font(MacTokens.textXs))

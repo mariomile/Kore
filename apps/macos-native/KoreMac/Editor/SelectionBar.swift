@@ -146,7 +146,7 @@ private struct PillIcon: View {
                 .background(Circle().fill(hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -207,7 +207,7 @@ struct LinkPicker: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     Button { choose(index) } label: { label(row, lit: index == lit) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.korePlain)
                         .onHover { if $0 { lit = index } }
                 }
                 if rows.isEmpty {

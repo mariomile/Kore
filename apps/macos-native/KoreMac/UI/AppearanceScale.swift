@@ -57,9 +57,11 @@ extension MacAppearance {
         changed()
     }
 
-    /// A Force Touch knock when a switch flips (Settings > Appearance > Haptic feedback).
-    @MainActor static func knock() {
+    /// A Force Touch knock when a switch flips or a task is done (Settings >
+    /// Appearance > Haptic feedback).
+    /// `.alignment` when something snaps into place (a column back to its width).
+    @MainActor static func knock(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .generic) {
         guard UserDefaults.standard.object(forKey: hapticsKey) as? Bool ?? true else { return }
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 }

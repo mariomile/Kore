@@ -52,7 +52,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
                     }
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
         }

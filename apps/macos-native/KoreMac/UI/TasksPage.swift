@@ -141,7 +141,7 @@ struct TasksPage: View {
                     .background(Capsule().fill(on ? MacTokens.accentSoft : MacTokens.surfaceHover))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
             }
         }
     }
@@ -211,6 +211,7 @@ struct TasksPage: View {
     }
 
     private func toggle(_ task: TaskItem) {
+        if !task.checked { MacAppearance.knock() }
         withAnimation(MacTokens.bouncy) { _ = ticking.insert(task.id) }
         Task {
             _ = await store.toggle(task)
@@ -250,14 +251,14 @@ private struct GroupHeader: View {
                         .font(MacTokens.row)
                         .foregroundStyle(MacTokens.accent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.korePlain)
                 }
             }
             .foregroundStyle(tint)
             .frame(height: MacTokens.rowSingle + MacTokens.space2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
     }
 
     private var icon: String {
@@ -322,7 +323,7 @@ struct TaskRow: View {
                 .font(MacTokens.font(MacTokens.text2xs))
                 .foregroundStyle(MacTokens.textMuted)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .help(store.note(for: task).displayTitle)
         }
         .padding(.leading, CGFloat(task.depth) * MacTokens.space6)

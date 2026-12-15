@@ -143,7 +143,7 @@ private struct NoteHistorySheet: View {
                                 .fill(version == picked ? MacTokens.surfaceActive : .clear))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.korePlain)
                     }
                 }
                 .padding(MacTokens.space2)

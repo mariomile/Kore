@@ -85,7 +85,7 @@ private struct TabPill: View {
                     .frame(width: 16, height: 16)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.korePlain)
             .opacity(active || hovering ? 1 : 0)
             .help("Close tab  ⌘W")
         }

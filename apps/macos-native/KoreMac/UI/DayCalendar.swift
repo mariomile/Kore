@@ -106,7 +106,7 @@ private struct DayCell: View {
                     .fill(open ? MacTokens.accentFill : hovering ? MacTokens.surfaceHover : .clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }
@@ -139,7 +139,7 @@ struct WeekCard: View {
                 .fill(hovering ? MacTokens.surfaceActive : MacTokens.surfaceHover))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.korePlain)
         .onHover { hovering = $0 }
     }
 }

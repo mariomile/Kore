@@ -18,7 +18,7 @@ struct WhatsNewSheet: View {
                     KoreIcon(name: "Close", size: 16).foregroundStyle(MacTokens.textMuted)
                         .frame(width: 28, height: 28).background(Circle().fill(MacTokens.surfaceHover))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.korePlain)
                 .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, MacTokens.space5)
@@ -34,7 +34,7 @@ struct WhatsNewSheet: View {
                     ForEach(published.prefix(limit)) { card($0) }
                     if published.count > limit {
                         Button("Show earlier versions") { limit += 16 }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.korePlain)
                             .font(MacTokens.font(MacTokens.textSm, .medium))
                             .foregroundStyle(MacTokens.textSecondary)
                             .padding(.horizontal, MacTokens.space4)

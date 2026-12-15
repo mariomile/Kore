@@ -118,6 +118,19 @@ final class VaultIndex: @unchecked Sendable {
         queue.sync { catchUp(progress: progress) }
     }
 
+    /// Asks the system to read the index into memory ahead of the first
+    /// query, as the search field opens. Returns at once; the first 64 MB
+    /// at most.
+    func warm() {
+        let handle = open(file.path, O_RDONLY)
+        guard handle >= 0 else { return }
+        defer { close(handle) }
+        var info = stat()
+        guard fstat(handle, &info) == 0 else { return }
+        var ahead = radvisory(ra_offset: 0, ra_count: Int32(min(info.st_size, 64 << 20)))
+        _ = fcntl(handle, F_RDADVISE, &ahead)
+    }
+
     /// Waits until every write so far is in the index. Taking the turn is
     /// the wait: the last of them may still be being saved.
     private func settle() {

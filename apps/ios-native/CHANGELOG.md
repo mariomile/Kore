@@ -37,7 +37,8 @@ words for the person using the app: what they can now do, what works better.
 - Convert to Kore layout in Settings, Vault, for vaults that come from Obsidian: preview which folders become daily notes, attachments and templates.
 
 ### Faster
-- Search answers in a blink, even with thousands of notes.
+- Search answers in a blink, even with thousands of notes, and its list no longer redraws twice per letter.
+- Opening Kore no longer sends every note to the iPhone's own search again, only the ones that changed. Easier on the battery.
 - Notes open and type more quickly, and Kore starts sooner.
 
 ### Fixed

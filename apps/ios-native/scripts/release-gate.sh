@@ -35,7 +35,7 @@ xcodegen -q
 node "$here/scripts/gen-tokens.mjs" --check
 "$here/scripts/ds-ratchet.sh"
 
-unit="PairingFlowTests SyncSpeedTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests"
+unit="PairingFlowTests SpotlightChangesTests MoveSyncTests SyncSafetyTests BackgroundSyncTests CloudFileSyncTests VaultSwitchSyncTests DeletionHoldTests SyncRowTests EditorKeysTests EditorUIRowsATests EditorUIRowsBTests EditorIMETests CollectionFenceTests EditorContentTests EditorFuzzTests FuzzShrinkTests NoteSaveTests GitHubConflictNameTests TableEditTests CodeHighlightTests CodeHighlightStylerTests ContactSuggestionsTests MediaEmbedsTests ChatReplyPartsTests SharedPageTests ConflictMarkersTests AgentActivityTests EditorParityTests EditorParity2Tests ShellParityTests TagToolsTests ChatFilesTests DateSuggestionsTests BlockSelectionTests ParityTests TagRenameTests TypeEditorTests TypeDefinitionTests TypeRenameTests SyncSpeedTests"
 only=""
 for t in $unit; do only="$only -only-testing:KoreNativeTests/$t"; done
 echo "gate: unit ($unit)"
@@ -60,6 +60,9 @@ echo "gate: perf budgets (bench/perf-budgets.json)"
 "$heavy" "$here/scripts/perf-gate.sh" "$udid" > "$work/perf.log" 2>&1 \
   || { tail -30 "$work/perf.log"; echo "gate: perf FAILED ($work/perf.log)" >&2; exit 1; }
 grep -E "^\||perf: green" "$work/perf.log"
+# This build is what the next one is measured beside when the Mac is slow.
+rm -rf "$here/build-previous" && mkdir "$here/build-previous"
+cp -Rp "$here/build-perf/Build/Products/Release-iphonesimulator/Kore Native.app" "$here/build-previous/"
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
 "$here/scripts/gate-stamp.sh" > "$here/build-gate.stamp"
